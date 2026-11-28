@@ -69,6 +69,12 @@ class MeshGenerationDialogTest(unittest.TestCase):
                 self.assertIn("Main right port: OUTLET", tee.mode_description.text())
                 self.assertIn("Vertical branch: INLET", tee.mode_description.text())
                 self.assertEqual(Path(tee.case_directory.text()).name, "branch_inlet")
+                tee.geometry_source.setCurrentIndex(tee.geometry_source.findData("manual_stl"))
+                self.assertEqual(
+                    tee._case_id(), "stl_to_gmsh_pipe_tee_circular_duct_manual_stl"
+                )
+                self.assertIn("run_pipe_tee_manual_stl_case.py", tee.command_view.toPlainText())
+                self.assertIn("faceted approximation", tee.mode_description.text())
                 tee.geometry_source.setCurrentIndex(tee.geometry_source.findData("occ_to_stl"))
                 self.assertEqual(tee.geometry_variant.text(), "Circular duct")
                 self.assertIn("occ_to_stl", tee.mode_description.text())

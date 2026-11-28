@@ -631,6 +631,10 @@ class MeshCaseCatalogTest(unittest.TestCase):
         )
         self.assertEqual(benchmark["geometry"]["main_pipe"]["inner_diameter"], 0.14)
         self.assertEqual(benchmark["geometry"]["branch_pipe"]["inner_diameter"], 0.10)
+        self.assertEqual(
+            benchmark["geometry_sources"]["manual_stl"]["status"],
+            "implemented_approximate",
+        )
         self.assertEqual(benchmark["operating_conditions"]["main_inlet"]["volumetric_flow_rate_m3_s"], 0.009)
         self.assertEqual(benchmark["operating_conditions"]["branch_inlet"]["volumetric_flow_rate_m3_s"], 0.006)
 

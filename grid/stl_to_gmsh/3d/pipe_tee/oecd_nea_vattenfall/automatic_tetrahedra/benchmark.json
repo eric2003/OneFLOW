@@ -390,5 +390,20 @@
       "branch_inflow"
     ],
     "note": "The canonical OECD/NEA-Vattenfall Case meshes the original OpenCASCADE BooleanUnion volume directly and emits distinct main_inflow and branch_inflow Physical Groups. Its exported STL region manifest retains a compatibility inflow patch as the union of the two inlet subregions for generic STL-region consumers; this compatibility patch is not the Physical Group contract of the direct OCC MSH4 mesh."
+  },
+  "geometry_sources": {
+    "occ_native": {
+      "status": "implemented",
+      "description": "OpenCASCADE BooleanUnion volume meshing without STL re-import."
+    },
+    "occ_to_stl": {
+      "status": "implemented",
+      "description": "OpenCASCADE BooleanUnion surface exported to STL and passed through generic STL volume meshing."
+    },
+    "manual_stl": {
+      "status": "implemented_approximate",
+      "surface_method": "Python analytic signed-distance union sampled on a Cartesian grid and triangulated with marching tetrahedra.",
+      "note": "This independent STL route matches the stated bore dimensions and port identities but is a faceted approximation, not an exact OCC or CAD surface."
+    }
   }
 }

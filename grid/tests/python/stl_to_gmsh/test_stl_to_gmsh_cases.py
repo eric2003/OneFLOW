@@ -57,6 +57,7 @@ EXPECTED_IDS = {
     "stl_to_gmsh_pipe_bend_90_degree",
     "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
     "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
+    "stl_to_gmsh_pipe_tee_circular_duct_manual_stl",
     "stl_to_gmsh_pipe_tee_square_duct",
     "stl_to_gmsh_pipe_tee_square_duct_occ_native",
     "stl_to_gmsh_pipe_tee_square_duct_occ_to_stl",

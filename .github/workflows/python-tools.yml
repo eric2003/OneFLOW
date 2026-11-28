@@ -324,6 +324,8 @@ jobs:
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_cpp" --gmsh gmsh --mesh-size 0.045
       - name: Run square-duct T-junction OCC and OCC-to-STL Gmsh integration
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_square_occ
+      - name: Run circular-duct manual STL T-junction Gmsh integration
+        run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_circular_manual
 
   background-task-python-315:
     name: Background task lifecycle (Windows, Python 3.15)

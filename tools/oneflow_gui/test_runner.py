@@ -224,6 +224,7 @@ _PYTHON_UNIT_TESTS = (
     ("Pipe-tee benchmark geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_tee_geometry")),
     ("Square-duct T-junction geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_square_pipe_tee")),
     ("Square-duct OCC T-junction route tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_tee_square_occ")),
+    ("Circular-duct manual STL T-junction tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_tee_circular_manual")),
     ("STL surface validation tests", ("-m", "unittest", "grid.tests.python.stl_import.test_surface_validation")),
     ("Analytic cylinder cutting tests", ("-m", "unittest", "grid.tests.python.stl_import.test_analytic_cylinder_cut")),
     ("Generic STL surface cutting tests", ("-m", "unittest", "grid.tests.python.stl_import.test_generic_stl_surface_cut")),

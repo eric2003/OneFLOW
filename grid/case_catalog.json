@@ -778,6 +778,53 @@
       ]
     },
     {
+      "id": "stl_to_gmsh_pipe_tee_circular_duct_manual_stl",
+      "title": "T-Junction: Circular-duct Manual STL to Automatic TETRA_4",
+      "directory": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra",
+      "group": "STL to Gmsh",
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_manual_stl_case.py",
+        "generates_input": true,
+        "requires_gmsh": true
+      },
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "benchmark_family": "pipe_tee",
+      "geometry_variant": "circular_duct",
+      "geometry_source": "manual_stl",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "geometry_provenance": {
+        "kind": "generated",
+        "generator": "Python signed-distance union sampled with marching tetrahedra",
+        "notes": "Independent manual STL surface built from the analytic union of the two circular fluid bores. The STL is a faceted Cartesian-grid approximation, not an OCC export or exact CAD surface."
+      },
+      "geometry_stl_filename": "pipe_tee_oecd_nea_vattenfall_manual.stl",
+      "port_identities": [
+        "main_left",
+        "main_right",
+        "branch"
+      ]
+    },
+    {
       "id": "stl_to_gmsh_pipe_tee_square_duct",
       "title": "T-Junction: Hand-faceted Square-duct STL to Automatic TETRA_4",
       "directory": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra",

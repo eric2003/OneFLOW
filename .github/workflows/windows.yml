@@ -375,6 +375,29 @@ jobs:
               if ($null -eq $stage -or $stage.status -ne "PASS") { throw "Square OCC-to-STL stage '$stageName' did not pass." }
           }
 
+          # Circular-duct manual STL route: independent faceted surface, not an OCC export.
+          $circularManualRoot = Join-Path $env:RUNNER_TEMP "oneflow-circular-pipe-tee-manual-stl-case"
+          $circularManualHome = Join-Path $env:RUNNER_TEMP "oneflow-circular-pipe-tee-manual-stl-home"
+          $env:ONEFLOW_HOME = $circularManualHome
+          python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_manual_stl_case.py --case-directory $circularManualRoot --gmsh $gmsh.Source --mesh-size 0.04 --operating-mode main_inlets
+          if ($LASTEXITCODE -ne 0) { throw "Circular-duct manual STL T-junction mesh generation failed." }
+          $circularManualMesh = Join-Path $circularManualRoot "results/pipe_tee_oecd_nea_vattenfall.msh"
+          $circularManualStl = Join-Path $circularManualRoot "input/pipe_tee_oecd_nea_vattenfall_manual.stl"
+          if (-not (Test-Path $circularManualMesh) -or -not (Test-Path $circularManualStl)) { throw "Circular manual STL T-junction artifacts are missing." }
+          $circularManualStage = Join-Path $env:RUNNER_TEMP "oneflow-circular-pipe-tee-manual-stl-validation"
+          python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_tee_circular_duct_manual_stl --mesh-file $circularManualMesh --project-directory $circularManualRoot --stage-root $circularManualStage --operating-mode main_inlets --cfd-template-id laminar_flat_plate --max-steps 2
+          if ($LASTEXITCODE -ne 0) { throw "Circular manual STL T-junction two-step CFD smoke test failed." }
+          $circularManualReportPath = Join-Path $circularManualStage "mesh-validation-report.json"
+          if (-not (Test-Path $circularManualReportPath)) { throw "Circular manual STL validation report is missing." }
+          $circularManualReport = Get-Content -Raw $circularManualReportPath | ConvertFrom-Json
+          if ($circularManualReport.exit_code -ne 0) { throw "Circular manual STL validation report has non-zero exit code." }
+          if ($circularManualReport.geometry_source -ne "manual_stl" -or $circularManualReport.geometry_variant -ne "circular_duct") { throw "Circular manual STL report lost its geometry identity." }
+          if (($circularManualReport.port_identities -join ",") -ne "main_left,main_right,branch") { throw "Circular manual STL report lost stable port identities." }
+          foreach ($stageName in @("existing_msh_input", "gmsh_to_cgns", "cgns_to_oneflow", "cfd_smoke")) {
+              $stage = $circularManualReport.stages.PSObject.Properties[$stageName].Value
+              if ($null -eq $stage -or $stage.status -ne "PASS") { throw "Circular manual STL stage '$stageName' did not pass." }
+          }
+
       - name: Upload generic STL mesh-to-CFD smoke evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -398,6 +421,9 @@ jobs:
             ${{ runner.temp }}/oneflow-square-pipe-tee-occ-to-stl-case
             ${{ runner.temp }}/oneflow-square-pipe-tee-occ-to-stl-home
             ${{ runner.temp }}/oneflow-square-pipe-tee-occ-to-stl-validation
+            ${{ runner.temp }}/oneflow-circular-pipe-tee-manual-stl-case
+            ${{ runner.temp }}/oneflow-circular-pipe-tee-manual-stl-home
+            ${{ runner.temp }}/oneflow-circular-pipe-tee-manual-stl-validation
           if-no-files-found: ignore
 
       - name: Run OneFLOW Regression Tests

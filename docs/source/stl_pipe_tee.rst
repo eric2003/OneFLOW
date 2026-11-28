@@ -140,6 +140,10 @@ a separate selector from the operating mode:
   meshed directly.
 * ``Circular duct / OCC → STL`` — the same circular OCC geometry exported to
   STL and passed through the generic STL volume mesher.
+* ``Circular duct / Manual STL`` — an independently generated analytic
+  circular-bore surface, sampled on a Cartesian grid and triangulated with
+  marching tetrahedra. This is an explicitly faceted approximation, not an
+  OCC export or exact CAD representation.
 * ``Square duct / OCC Native`` — overlapping OCC box primitives are
   Boolean-unioned and meshed directly as one connected volume.
 * ``Square duct / OCC → STL`` — the square OCC surface is exported with
@@ -149,9 +153,10 @@ a separate selector from the operating mode:
   reference STL, passed through the generic STL volume mesher.
 
 The geometry variant and geometry source are separate selectors. Only
-registered combinations are offered; the circular manual-STL route is not yet
-registered. The page previews the command, output directory and all three
-port assignments.
+registered combinations are offered. The circular manual-STL route is a
+separate, faceted geometry implementation and must not be interpreted as an
+exact reconstruction of the OCC surface. The page previews the command,
+output directory and all three port assignments.
 The three operating modes are ``main_left_branch_inlets``, ``main_inlets``
 and ``branch_inlet``; they are not geometry-source labels. After mesh
 generation, ``Mesh-to-CFD Validation...`` opens validation for the selected
@@ -159,6 +164,7 @@ catalog Case and mode. Its output is directed to the canonical
 ``pipe_tee/<geometry_variant>/<geometry_source>/automatic_tetrahedra/<mode>``
 workspace under the user's OneFLOW mesh-validation directory.
 
-The UI uses a coarse 0.75 m target for the square-duct manual-STL reference and
-0.03 m for the circular-duct OCC routes as starting mesh controls. These are
+The UI uses a coarse 0.75 m target for the square-duct routes and 0.03 m
+for the circular-duct routes as starting volume-mesh controls. The circular
+manual-STL generator also uses an explicitly recorded Cartesian surface step. These are
 mesh-generation defaults, not mesh-convergence or physical-accuracy settings.
