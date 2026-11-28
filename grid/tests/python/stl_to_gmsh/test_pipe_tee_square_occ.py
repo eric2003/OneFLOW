@@ -62,6 +62,9 @@ class SquarePipeTeeOccTest(unittest.TestCase):
             manifest = json.loads(
                 (Path(temporary) / "input" / "region_manifest.json").read_text(encoding="utf-8")
             )
+            self.assertGreater(manifest["regions"]["wall"]["triangle_count"], 0)
+            self.assertGreater(manifest["regions"]["inflow"]["triangle_count"], 0)
+            self.assertGreater(manifest["regions"]["outflow"]["triangle_count"], 0)
             self.assertEqual(
                 {name: item["parent_region"] for name, item in manifest["subregions"].items()},
                 {

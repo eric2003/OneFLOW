@@ -244,7 +244,7 @@ def export_surface(msh: Path, output: Path, operating_mode: str) -> dict:
     nodes, ports = _subdivide_surface(nodes, ports, levels=2)
     ports = _orient_surface_groups(nodes, ports)
     mapping = OPERATING_MODES[operating_mode]
-    regions = {"wall": [], "inflow": [], "outflow": []}
+    regions = {"wall": list(ports["wall"]), "inflow": [], "outflow": []}
     subregions = {}
     for port, (region, subregion) in mapping.items():
         regions[region].extend(ports[port])
