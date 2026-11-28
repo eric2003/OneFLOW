@@ -1475,6 +1475,9 @@ def _effective_required_physical_groups(mesh_entry: dict, project_data: dict) ->
     ):
         subregions = set(project_data.get("boundary_subregions") or [])
         valid_subregion_sets = (
+            # Legacy project manifests used aggregate port labels before the
+            # operating-mode names were normalized. Accept them for reading.
+            {"main_inflow", "branch_inflow", "main_outflow"},
             # Main-left and branch inlets, with the main-right outlet.
             {"main_left_inflow", "branch_inflow", "main_right_outflow"},
             # Symmetric main-duct inlets and branch outlet.
