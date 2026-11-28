@@ -24,7 +24,7 @@
       "axis": "+Z",
       "diameter": 1.0,
       "extension_above_main": 2.0,
-      "z_min": -0.5,
+      "z_min": 0.0,
       "z_max": 2.5,
       "centerline_xy": [0.0, 0.0]
     },
