@@ -125,3 +125,28 @@ both main ports as inlets and the branch as outlet. The region manifest retains 
 subregions. The first volume mesh target is deliberately coarse (0.75 m) and
 uses TETRA_4 elements. The registered CFD validation is a two-step smoke test
 only; physical accuracy is not claimed.
+
+Mesh Generation workbench
+-------------------------
+
+The ``T-Junction (3-Port Internal Flow)`` page exposes geometry provenance as
+a separate selector from the operating mode:
+
+* ``OCC Native`` — circular-duct OCC Boolean geometry, meshed directly.
+* ``OCC → STL`` — the same circular OCC geometry exported to STL and passed
+  through the generic STL volume mesher.
+* ``Manual STL`` — the hand-authored square-duct reference STL, passed through
+  the generic STL volume mesher.
+
+The selected geometry variant is shown separately from the source route. The
+page previews the command, output directory and all three port assignments.
+The three operating modes are ``main_left_branch_inlets``, ``main_inlets``
+and ``branch_inlet``; they are not geometry-source labels. After mesh
+generation, ``Mesh-to-CFD Validation...`` opens validation for the selected
+catalog Case and mode. Its output is directed to the canonical
+``pipe_tee/<geometry_variant>/<geometry_source>/automatic_tetrahedra/<mode>``
+workspace under the user's OneFLOW mesh-validation directory.
+
+The UI uses a coarse 0.75 m target for the square-duct manual-STL reference and
+0.03 m for the circular-duct OCC routes as starting mesh controls. These are
+mesh-generation defaults, not mesh-convergence or physical-accuracy settings.

@@ -191,7 +191,8 @@ class MeshValidationDialog(QDialog):
         self, repository_root: Path, *, executable: str = "",
         mesh_file: Path | None = None, project_directory: Path | None = None,
         mesh_case_id: str = "stl_to_gmsh_sphere_automatic_tetrahedra",
-        operating_mode: str = "main_left_branch_inlets",
+        operating_mode: str | None = None,
+        stage_root: Path | None = None,
         parent=None,
     ) -> None:
         super().__init__(parent)
@@ -203,6 +204,7 @@ class MeshValidationDialog(QDialog):
             if project_directory else (self._mesh_file.parent if self._mesh_file else None)
         )
         self._mesh_case_id = mesh_case_id
+        self._stage_root = Path(stage_root).expanduser().resolve() if stage_root else None
         self.setWindowTitle("Mesh-to-CFD Validation")
         self.resize(1180, 760)
         self.setMinimumSize(900, 620)
@@ -401,9 +403,13 @@ class MeshValidationDialog(QDialog):
         content_layout.addLayout(form)
 
         workspace = (
-            self._project_directory / "validation"
-            if self._mesh_file is not None and self._project_directory is not None
-            else UserDataPaths.discover().mesh_validation
+            self._stage_root
+            if self._stage_root is not None
+            else (
+                self._project_directory / "validation"
+                if self._mesh_file is not None and self._project_directory is not None
+                else UserDataPaths.discover().mesh_validation
+            )
         )
         self.workspace_label = QLabel("Validation output: " + str(workspace))
         self.workspace_label.setWordWrap(True)
@@ -585,6 +591,8 @@ class MeshValidationDialog(QDialog):
                 ])
             if executable is not None:
                 arguments.extend(["--oneflow-executable", str(executable)])
+            if self._stage_root is not None:
+                arguments.extend(["--stage-root", str(self._stage_root)])
             if self._mesh_file is not None:
                 if not self._mesh_file.is_file():
                     QMessageBox.warning(

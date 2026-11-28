@@ -606,7 +606,7 @@ class StlGeometryDialog(QDialog):
 
 
 class PipeTeeMeshDialog(QDialog):
-    """Generate one T-junction mesh with either symmetric three-port flow mode."""
+    """Generate a T-junction mesh using explicit geometry source and port assignment."""
 
     def __init__(self, repository_root: Path, parent=None) -> None:
         super().__init__(parent)
@@ -625,19 +625,26 @@ class PipeTeeMeshDialog(QDialog):
         root.addWidget(heading)
         description = QLabel(
             "Generate the connected fluid volume of the orthogonal T-junction. "
-            "Both modes use the same connected fluid geometry. Gmsh generates "
-            "the volume mesh with the selected inlet/outlet Physical Groups."
+            "Choose geometry provenance independently from the port assignment. "
+            "All routes preserve main_left, main_right and branch as distinct ports."
         )
         description.setWordWrap(True)
         root.addWidget(description)
 
         form = QFormLayout()
         self.geometry_source = QComboBox()
-        self.geometry_source.addItem("OCC native (circular duct)", "occ_native")
-        self.geometry_source.addItem("OCC -> STL -> Gmsh (circular duct)", "occ_to_stl")
-        self.geometry_source.addItem("Hand-faceted STL reference (square duct)", "manual_stl")
+        self.geometry_source.addItem("OCC Native", "occ_native")
+        self.geometry_source.addItem("OCC → STL", "occ_to_stl")
+        self.geometry_source.addItem("Manual STL", "manual_stl")
         form.addRow("Geometry source", self.geometry_source)
+        self.geometry_variant = QLabel("Circular duct")
+        self.geometry_variant.setObjectName("pipeTeeGeometryVariant")
+        form.addRow("Geometry variant", self.geometry_variant)
         self.operating_mode = QComboBox()
+        self.operating_mode.addItem(
+            "Main-left + branch inlets -> main-right outlet",
+            "main_left_branch_inlets",
+        )
         self.operating_mode.addItem(
             "Two main-pipe inlets -> branch outlet", "main_inlets"
         )
@@ -646,6 +653,8 @@ class PipeTeeMeshDialog(QDialog):
         )
         form.addRow("Operating mode", self.operating_mode)
         self.mesh_size = QLineEdit("0.03")
+        self._mesh_size_is_default = True
+        self.mesh_size.textEdited.connect(self._mark_custom_mesh_size)
         form.addRow("Target mesh size (m)", self.mesh_size)
         self.gmsh_path = QLineEdit(discover_gmsh() or "")
         self.gmsh_path.setPlaceholderText("Auto-detected Gmsh executable")
@@ -674,6 +683,14 @@ class PipeTeeMeshDialog(QDialog):
         self.run_button = QPushButton("Generate T-Junction Mesh")
         self.run_button.clicked.connect(self._run)
         actions.addWidget(self.run_button)
+        self.validate_button = QPushButton("Mesh-to-CFD Validation...")
+        self.validate_button.setEnabled(False)
+        self.validate_button.setToolTip(
+            "Validate this generated mesh through CGNS conversion, OneFLOW ingestion "
+            "and a short CFD smoke test."
+        )
+        self.validate_button.clicked.connect(self._validate_generated_mesh)
+        actions.addWidget(self.validate_button)
         root.addLayout(actions)
 
         root.addWidget(QLabel("Execution Output"))
@@ -689,10 +706,12 @@ class PipeTeeMeshDialog(QDialog):
         self.mesh_size.textChanged.connect(self._refresh_command)
         self.gmsh_path.textChanged.connect(self._refresh_command)
         self.case_directory.textChanged.connect(self._refresh_command)
+        self.case_directory.textChanged.connect(self._refresh_validation_button)
         self._mode_changed()
+        self._refresh_validation_button()
 
     def _default_case_directory(self) -> Path:
-        mode = str(self.operating_mode.currentData() or "main_inlets")
+        mode = str(self.operating_mode.currentData() or "main_left_branch_inlets")
         source = str(self.geometry_source.currentData() or "occ_native")
         variant = "square_duct" if source == "manual_stl" else "circular_duct"
         return (
@@ -703,30 +722,94 @@ class PipeTeeMeshDialog(QDialog):
     def _mark_custom_directory(self, _value: str) -> None:
         self._directory_is_default = False
 
+    def _mark_custom_mesh_size(self, _value: str) -> None:
+        self._mesh_size_is_default = False
+
     def _source_changed(self, *_args) -> None:
         if self._directory_is_default:
             self.case_directory.setText(str(self._default_case_directory()))
+        if self._mesh_size_is_default:
+            self.mesh_size.setText(
+                "0.75" if self.geometry_source.currentData() == "manual_stl" else "0.03"
+            )
         self._mode_changed()
 
     def _mode_changed(self, *_args) -> None:
         if self._directory_is_default:
             self.case_directory.setText(str(self._default_case_directory()))
-        mode_text = (
-            "Main left port: INLET  |  Main right port: INLET  |  "
-            "Vertical branch: OUTLET"
-            if self.operating_mode.currentData() == "main_inlets"
-            else
-            "Main left port: OUTLET  |  Main right port: OUTLET  |  "
-            "Vertical branch: INLET"
-        )
+        port_assignments = {
+            "main_left_branch_inlets": (
+                "Main left port: INLET  |  Main right port: OUTLET  |  "
+                "Vertical branch: INLET"
+            ),
+            "main_inlets": (
+                "Main left port: INLET  |  Main right port: INLET  |  "
+                "Vertical branch: OUTLET"
+            ),
+            "branch_inlet": (
+                "Main left port: OUTLET  |  Main right port: OUTLET  |  "
+                "Vertical branch: INLET"
+            ),
+        }
+        mode_text = port_assignments[str(self.operating_mode.currentData())]
         source = str(self.geometry_source.currentData() or "occ_native")
-        source_text = {
-            "occ_native": "OCC Native: direct OpenCASCADE Boolean geometry and volume mesh.",
-            "occ_to_stl": "OCC to STL: export the OCC surface, re-import STL, then tetrahedralize.",
-            "manual_stl": "Manual STL: hand-faceted square-duct reference surface; external STL files can be imported from the Mesh Projects section.",
-        }[source]
-        self.mode_description.setText(source_text + "\n" + mode_text)
+        source_details = {
+            "occ_native": ("Circular duct", "Direct OpenCASCADE Boolean geometry and volume meshing; no STL re-import."),
+            "occ_to_stl": ("Circular duct", "Export the same OCC surface to STL, then use the generic STL volume mesher."),
+            "manual_stl": ("Square duct", "Hand-authored planar-facet STL passed through the generic STL volume mesher."),
+        }
+        variant, source_text = source_details[source]
+        self.geometry_variant.setText(variant)
+        self.mode_description.setText(
+            f"Route: {variant} / {source} / automatic_tetrahedra\n"
+            + source_text + "\n" + mode_text
+        )
         self._refresh_command()
+        self._refresh_validation_button()
+
+    def _case_id(self) -> str:
+        return {
+            "occ_native": "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
+            "occ_to_stl": "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
+            "manual_stl": "stl_to_gmsh_pipe_tee_square_duct",
+        }[str(self.geometry_source.currentData())]
+
+    def _generated_mesh_path(self) -> Path:
+        mesh_name = (
+            "square_tee.msh"
+            if self.geometry_source.currentData() == "manual_stl"
+            else "pipe_tee_oecd_nea_vattenfall.msh"
+        )
+        return Path(self.case_directory.text()).expanduser() / "results" / mesh_name
+
+    def _refresh_validation_button(self) -> None:
+        self.validate_button.setEnabled(
+            self._process.state() == QProcess.ProcessState.NotRunning
+            and self._generated_mesh_path().is_file()
+        )
+
+    def _validate_generated_mesh(self) -> None:
+        mesh = self._generated_mesh_path()
+        if not mesh.is_file():
+            QMessageBox.warning(self, "Mesh file not found", f"Generate the mesh first: {mesh}")
+            self._refresh_validation_button()
+            return
+        from .mesh_validation import mesh_validation_workspace
+        from .mesh_validation_dialog import MeshValidationDialog
+
+        mode = str(self.operating_mode.currentData())
+        case_id = self._case_id()
+        stage_root = mesh_validation_workspace(self._repository_root, case_id, mode)
+        dialog = MeshValidationDialog(
+            self._repository_root,
+            mesh_file=mesh,
+            project_directory=Path(self.case_directory.text()).expanduser(),
+            mesh_case_id=case_id,
+            operating_mode=mode,
+            stage_root=stage_root,
+            parent=self,
+        )
+        dialog.exec()
 
     def _arguments(self) -> list[str]:
         try:
@@ -793,6 +876,7 @@ class PipeTeeMeshDialog(QDialog):
         self.output_view.appendPlainText(f"Command: {self.command_view.toPlainText()}")
         self._process.setWorkingDirectory(str(self._repository_root))
         self.run_button.setEnabled(False)
+        self.validate_button.setEnabled(False)
         for control in (
             self.geometry_source, self.operating_mode, self.mesh_size,
             self.gmsh_path, self.case_directory,
@@ -815,13 +899,9 @@ class PipeTeeMeshDialog(QDialog):
             control.setEnabled(True)
         self.run_button.setEnabled(True)
         if exit_code == 0:
-            mesh_name = (
-                "square_tee.msh"
-                if self.geometry_source.currentData() == "manual_stl"
-                else "pipe_tee_oecd_nea_vattenfall.msh"
-            )
-            mesh = Path(self.case_directory.text()).expanduser() / "results" / mesh_name
+            mesh = self._generated_mesh_path()
             self.status_label.setText(f"Mesh generated successfully: {mesh}")
+            self._refresh_validation_button()
         else:
             self.status_label.setText(f"Mesh generation failed (exit code {exit_code}). See execution output.")
         self._refresh_command()
@@ -834,6 +914,7 @@ class PipeTeeMeshDialog(QDialog):
         ):
             control.setEnabled(True)
         self.run_button.setEnabled(True)
+        self._refresh_validation_button()
         self.status_label.setText("T-junction mesh process error. See execution output.")
 
     def closeEvent(self, event) -> None:
@@ -906,11 +987,14 @@ class StlToGmshDialog(QDialog):
         )
         form.addRow("Geometry preset", self.geometry_preset)
         self.pipe_tee_mode = QComboBox()
+        self.pipe_tee_mode.addItem(
+            "Main-left + branch inlets → main-right outlet", "main_left_branch_inlets"
+        )
         self.pipe_tee_mode.addItem("Two main-pipe inlets → branch outlet", "main_inlets")
         self.pipe_tee_mode.addItem("Branch inlet → two main-pipe outlets", "branch_inlet")
         self.pipe_tee_mode.setToolTip(
-            "The two ends of the straight main pipe always share one boundary type; "
-            "the perpendicular branch uses the opposite type."
+            "Each port keeps a stable identity: main_left, main_right and branch. "
+            "Choose which ports are inlets and which are outlets."
         )
         self.pipe_tee_mode.setVisible(False)
         form.addRow("T-junction operating mode", self.pipe_tee_mode)
@@ -1154,7 +1238,7 @@ class StlToGmshDialog(QDialog):
                 if not gmsh:
                     raise FileNotFoundError("Gmsh is required to generate the T-junction STL surface.")
                 stl.parent.mkdir(parents=True, exist_ok=True)
-                mode = str(self.pipe_tee_mode.currentData() or "main_inlets")
+                mode = str(self.pipe_tee_mode.currentData() or "main_left_branch_inlets")
                 generate_pipe_tee_stl(stl, gmsh, operating_mode=mode)
                 if self._project is not None:
                     self._project = replace_project_stl(self._project, stl)
@@ -1616,7 +1700,7 @@ class StlToGmshDialog(QDialog):
             operating_mode=(
                 str(self.pipe_tee_mode.currentData())
                 if self.geometry_preset.currentData() == "pipe_tee_oecd_nea_vattenfall"
-                else "benchmark"
+                else None
             ),
             parent=self,
         )

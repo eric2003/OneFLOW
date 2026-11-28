@@ -44,7 +44,7 @@ from tools.oneflow_gui.mesh_project import (
 
 
 class MeshGenerationDialogTest(unittest.TestCase):
-    def test_mesh_generation_exposes_pipe_tee_entry_and_symmetric_modes(self) -> None:
+    def test_mesh_generation_exposes_pipe_tee_routes_and_three_port_modes(self) -> None:
         dialog = MeshGenerationDialog(self.repository_root)
         try:
             buttons = [item.text() for item in dialog.findChildren(QPushButton)]
@@ -52,8 +52,14 @@ class MeshGenerationDialogTest(unittest.TestCase):
             tee = PipeTeeMeshDialog(self.repository_root, dialog)
             try:
                 tee.gmsh_path.setText("gmsh")
-                self.assertEqual(tee.operating_mode.currentData(), "main_inlets")
-                self.assertIn("--operating-mode main_inlets", tee.command_view.toPlainText())
+                self.assertEqual(tee.operating_mode.currentData(), "main_left_branch_inlets")
+                self.assertIn("--operating-mode main_left_branch_inlets", tee.command_view.toPlainText())
+                self.assertEqual(tee.geometry_variant.text(), "Circular duct")
+                self.assertIn("occ_native", tee.mode_description.text())
+                self.assertIn("Main left port: INLET", tee.mode_description.text())
+                self.assertIn("Main right port: OUTLET", tee.mode_description.text())
+                self.assertIn("Vertical branch: INLET", tee.mode_description.text())
+                tee.operating_mode.setCurrentIndex(tee.operating_mode.findData("main_inlets"))
                 self.assertIn("Main left port: INLET", tee.mode_description.text())
                 self.assertIn("Main right port: INLET", tee.mode_description.text())
                 self.assertIn("Vertical branch: OUTLET", tee.mode_description.text())
@@ -63,6 +69,33 @@ class MeshGenerationDialogTest(unittest.TestCase):
                 self.assertIn("Main right port: OUTLET", tee.mode_description.text())
                 self.assertIn("Vertical branch: INLET", tee.mode_description.text())
                 self.assertEqual(Path(tee.case_directory.text()).name, "branch_inlet")
+                tee.geometry_source.setCurrentIndex(tee.geometry_source.findData("occ_to_stl"))
+                self.assertEqual(tee.geometry_variant.text(), "Circular duct")
+                self.assertIn("occ_to_stl", tee.mode_description.text())
+                tee.geometry_source.setCurrentIndex(tee.geometry_source.findData("manual_stl"))
+                self.assertEqual(tee.geometry_variant.text(), "Square duct")
+                self.assertIn("manual_stl", tee.mode_description.text())
+                self.assertEqual(tee._case_id(), "stl_to_gmsh_pipe_tee_square_duct")
+                self.assertFalse(tee.validate_button.isEnabled())
+                self.assertEqual(tee.mesh_size.text(), "0.75")
+                with tempfile.TemporaryDirectory() as temp:
+                    tee.case_directory.setText(temp)
+                    mesh = tee._generated_mesh_path()
+                    mesh.parent.mkdir(parents=True, exist_ok=True)
+                    mesh.write_text("test mesh", encoding="ascii")
+                    tee._refresh_validation_button()
+                    self.assertTrue(tee.validate_button.isEnabled())
+                    with patch("tools.oneflow_gui.mesh_validation_dialog.MeshValidationDialog") as validation_type:
+                        tee._validate_generated_mesh()
+                    validation_type.assert_called_once()
+                    kwargs = validation_type.call_args.kwargs
+                    self.assertEqual(kwargs["mesh_case_id"], "stl_to_gmsh_pipe_tee_square_duct")
+                    self.assertEqual(kwargs["operating_mode"], "branch_inlet")
+                    self.assertEqual(
+                        kwargs["stage_root"].parts[-4:],
+                        ("square_duct", "manual_stl", "automatic_tetrahedra", "branch_inlet"),
+                    )
+                    validation_type.return_value.exec.assert_called_once()
             finally:
                 tee.close()
         finally:
@@ -811,7 +844,7 @@ class MeshGenerationDialogTest(unittest.TestCase):
                     mesh_file=mesh.resolve(),
                     project_directory=mesh.parent.resolve(),
                     mesh_case_id="stl_to_gmsh_sphere_automatic_tetrahedra",
-                    operating_mode="benchmark",
+                    operating_mode=None,
                     parent=dialog,
                 )
                 dialog_type.return_value.exec.assert_called_once()
@@ -1099,7 +1132,7 @@ class MeshGenerationDialogTest(unittest.TestCase):
             workspace = Path(directory) / "mesh-generation"
             calls = []
 
-            def fake_generate(stl, gmsh, operating_mode="benchmark"):
+            def fake_generate(stl, gmsh, operating_mode="main_left_branch_inlets"):
                 stl = Path(stl)
                 stl.parent.mkdir(parents=True, exist_ok=True)
                 stl.write_bytes(b"generated tee surface")
@@ -1121,7 +1154,11 @@ class MeshGenerationDialogTest(unittest.TestCase):
                     dialog.geometry_preset.setCurrentIndex(index)
                     stl = Path(dialog.stl_path.text())
                     self.assertTrue(stl.is_file())
-                    self.assertEqual(calls[-1], ("gmsh", "main_inlets"))
+                    self.assertEqual(calls[-1], ("gmsh", "main_left_branch_inlets"))
+                    self.assertEqual(
+                        [dialog.pipe_tee_mode.itemData(i) for i in range(dialog.pipe_tee_mode.count())],
+                        ["main_left_branch_inlets", "main_inlets", "branch_inlet"],
+                    )
                     self.assertFalse(dialog.pipe_tee_mode.isHidden())
                     self.assertEqual(
                         dialog._mesh_case_id,
