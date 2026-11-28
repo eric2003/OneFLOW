@@ -128,7 +128,7 @@ def mesh_occ_volume(geo: Path, msh: Path, gmsh: str, geometry: dict,
     return summary
 
 
-def run_case(case_directory: Path, *, gmsh: str, mesh_size: float = 0.03,
+def run_case(case_directory: Path, *, gmsh: str, mesh_size: float = 0.05,
              operating_mode: str = "main_left_branch_inlets", meshing_route: str = "direct_occ") -> Path:
     if meshing_route not in {"direct_occ", "stl"}:
         raise ValueError(f"Unsupported T-junction meshing route: {meshing_route}")
@@ -164,7 +164,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
-    parser.add_argument("--mesh-size", type=float, default=0.03)
+    parser.add_argument("--mesh-size", type=float, default=0.05)
     parser.add_argument("--operating-mode", choices=tuple(OPERATING_MODES), default="main_left_branch_inlets")
     parser.add_argument("--meshing-route", choices=("direct_occ", "stl"), default="direct_occ")
     args = parser.parse_args()
