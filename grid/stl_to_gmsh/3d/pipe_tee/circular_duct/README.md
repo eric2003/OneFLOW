@@ -9,7 +9,7 @@ which retains the published experimental benchmark dimensions.
 
 - Main duct: 4.0 m long, diameter 1.0 m, axis +X, x=-2.0 to +2.0 m.
 - Branch duct: diameter 1.0 m, axis +Z.
-- Branch starts at z=-0.5 m, overlaps the main duct, and ends at z=+2.5 m.
+- Branch starts at z=0.0 m inside the main duct, overlaps it by 0.5 m, and ends at z=+2.5 m.
 - Branch extension above the main duct's upper surface: 2.0 m.
 - Stable ports: `main_left`, `main_right`, and `branch`.
 - Initial TETRA_4 target volume mesh size: **0.75 m**, matching the square
