@@ -26,7 +26,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         module = load_module("oneflow_circular_tee_occ", OCC_PATH)
         geo = module.geo_text(0.75, "main_left_branch_inlets", preserve_ports=False)
         self.assertIn("Cylinder(1) = {-2.0, 0, 0, 4.0, 0, 0, 0.5};", geo)
-        self.assertIn("Cylinder(2) = {0, 0, -0.5, 0, 0, 3.0, 0.5};", geo)
+        self.assertIn("Cylinder(2) = {0, 0, 0.0, 0, 0, 2.5, 0.5};", geo)
         self.assertIn('Physical Surface("main_left_inflow"', geo)
         self.assertIn('Physical Surface("branch_inflow"', geo)
         self.assertIn('Physical Surface("main_right_outflow"', geo)
