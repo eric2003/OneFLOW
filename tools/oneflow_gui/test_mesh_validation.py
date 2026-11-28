@@ -154,33 +154,53 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
                 {"required_physical_groups": required},
             )
 
-    def test_circular_t_junction_has_exactly_three_unique_geometry_routes(self):
+    def test_pipe_tee_catalog_separates_comparison_and_oecd_geometry_families(self):
         root = Path(__file__).resolve().parents[2]
         from tools.oneflow_gui.mesh_validation import _catalog
         catalog = _catalog(root)
         choices = dict(mesh_case_choices(root))
-        expected = {
-            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
+        circular = {
+            "stl_to_gmsh_pipe_tee_circular_duct_occ_native",
             "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
             "stl_to_gmsh_pipe_tee_circular_duct_manual_stl",
         }
-        actual = {
+        oecd = {
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl",
+        }
+        square = {
+            "stl_to_gmsh_pipe_tee_square_duct",
+            "stl_to_gmsh_pipe_tee_square_duct_occ_native",
+            "stl_to_gmsh_pipe_tee_square_duct_occ_to_stl",
+        }
+        pipe_tee_ids = {
             case_id for case_id in choices
             if case_id.startswith("stl_to_gmsh_pipe_tee")
-            and case_id != "stl_to_gmsh_pipe_tee_square_duct"
-            and "square_duct" not in case_id
         }
-        self.assertEqual(actual, expected)
+        self.assertEqual(pipe_tee_ids, circular | oecd | square)
+        by_id = {item["id"]: item for item in catalog["cases"]}
+        self.assertEqual(
+            {by_id[item]["geometry_variant"] for item in circular},
+            {"circular_duct"},
+        )
+        self.assertEqual(
+            {by_id[item]["geometry_variant"] for item in oecd},
+            {"oecd_nea_vattenfall"},
+        )
+        self.assertEqual(
+            {by_id[item]["geometry_variant"] for item in square},
+            {"square_duct"},
+        )
+        self.assertTrue(all("/circular_duct/automatic_tetrahedra/" in by_id[item]["directory"] for item in circular))
+        self.assertTrue(all("/oecd_nea_vattenfall/automatic_tetrahedra/" in by_id[item]["directory"] for item in oecd))
         self.assertFalse(any(
             item.get("id") == "stl_to_gmsh_pipe_tee_stl_regions"
             for item in catalog.get("mesh_validation_inputs", [])
         ))
-        circular_titles = [
-            title for case_id, title in choices.items()
-            if case_id in expected
-        ]
-        self.assertEqual(len(circular_titles), 3)
-        self.assertFalse(any("Exported STL" in title for title in circular_titles))
+        self.assertFalse(any(
+            "Exported STL" in choices[item] for item in circular | oecd
+        ))
 
     def test_case_contract_takes_precedence_over_legacy_project_regions(self):
         root = Path(__file__).resolve().parents[2]
