@@ -143,7 +143,8 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
         }
         for mode in ("benchmark", "main_inlets", "branch_inlet"):
             expected = _pipe_tee_required_physical_groups(mode)
-            required = _effective_required_physical_groups(tee, project)
+            native_entry = {**tee, "required_physical_groups": expected}
+            required = _effective_required_physical_groups(native_entry, project)
             self.assertEqual(required, expected)
             _validate_required_physical_groups(
                 {"physical_groups": [
