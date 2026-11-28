@@ -78,7 +78,7 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
         # intentionally has a different Physical Group contract.
         tee = next(
             item for item in catalog["cases"]
-            if item["id"] == "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl"
+            if item["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl"
         )
         project = {
             "geometry": "pipe_tee_oecd_nea_vattenfall",
