@@ -5,9 +5,12 @@ import importlib.util
 import json
 import tempfile
 import unittest
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 GEOMETRY = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/geometry/python"
 OCC_PATH = GEOMETRY / "circular_tee_occ.py"
 MANUAL_PATH = GEOMETRY / "generate_circular_tee_manual.py"
