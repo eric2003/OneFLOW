@@ -42,25 +42,35 @@ class PipeTeeGeometryTest(unittest.TestCase):
         self.assertAlmostEqual(0.006 / branch_area, 0.7639, places=4)
         self.assertAlmostEqual(0.015 / main_area, 0.9744, places=4)
 
-    def test_catalog_registers_python_and_native_cpp_stl_meshing_routes(self):
+    def test_catalog_registers_separate_oecd_native_and_stl_routes(self):
         catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
-        case = next(
-            item for item in catalog["cases"]
-            if item["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
-        )
-        implementations = {
-            item["id"]: item for item in case["execution"]["implementations"]
+        cases = {item["id"]: item for item in catalog["cases"]}
+        native = cases["stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"]
+        stl = cases["stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl"]
+        native_implementations = {
+            item["id"]: item for item in native["execution"]["implementations"]
         }
-        self.assertIn("python_stl_regions", implementations)
-        self.assertIn("native_cpp_stl_regions", implementations)
-        self.assertTrue(
-            (ROOT / implementations["python_stl_regions"]["script"]).is_file()
-        )
-        self.assertTrue(
-            (ROOT / implementations["native_cpp_stl_regions"]["script"]).is_file()
+        stl_implementations = {
+            item["id"]: item for item in stl["execution"]["implementations"]
+        }
+        self.assertIn("python_reference", native_implementations)
+        self.assertIn("native_cpp_geometry", native_implementations)
+        self.assertNotIn("python_stl_regions", native_implementations)
+        self.assertIn("python_stl_regions", stl_implementations)
+        self.assertIn("native_cpp_stl_regions", stl_implementations)
+        for implementation in (
+            *native_implementations.values(), *stl_implementations.values()
+        ):
+            self.assertTrue(
+                (ROOT / implementation["script"]).is_file(),
+                implementation["script"],
+            )
+        self.assertEqual(
+            native_implementations["native_cpp_geometry"]["compiler_standard"],
+            "c++17",
         )
         self.assertEqual(
-            implementations["native_cpp_stl_regions"]["compiler_standard"],
+            stl_implementations["native_cpp_stl_regions"]["compiler_standard"],
             "c++17",
         )
         self.assertFalse(
