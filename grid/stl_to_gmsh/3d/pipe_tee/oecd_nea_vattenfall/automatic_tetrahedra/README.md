@@ -163,3 +163,20 @@ directory, with separate folders for all three modes.
 
 This is a geometry/mesh and boundary-ingestion smoke-test facility. It does
 not claim physical validation against the OECD/NEA–Vattenfall measurements.
+
+## Geometry-source route organization
+
+The OECD/NEA–Vattenfall geometry is kept separate from the same-scale
+`circular_duct` comparison geometry. Its three producers have independent
+entry points and workspaces under this directory:
+
+- `occ_native/run_case.py`: direct OCC volume meshing.
+- `occ_to_stl/run_case.py`: OCC surface export followed by generic STL volume meshing.
+- `manual_stl/run_case.py`: independent manual STL surface followed by generic STL volume meshing.
+
+The native C++ OCC implementation is exposed alongside the Python reference
+entry point in `occ_native/run_cpp_case.py`. The native C++ STL-region producer
+remains available as an implementation of the `occ_to_stl` route. These routes
+retain the OECD/NEA–Vattenfall dimensions in `benchmark.json`; none uses the
+1 m diameter same-scale circular comparison geometry.
+
