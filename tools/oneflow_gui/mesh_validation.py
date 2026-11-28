@@ -610,23 +610,23 @@ def mesh_validation_workspace(
     geometry = _mesh_geometry_contract(entry)
     base = UserDataPaths.discover().mesh_validation
     if geometry:
-        # Runtime identity is expressed by geometry variant, provenance,
-        # meshing method and (for T-junctions) operating mode. The catalog Case
-        # ID is metadata, not an extra directory level.
-        workspace = (
+        identity_workspace = (
             base / geometry["benchmark_family"]
             / geometry["geometry_variant"]
             / geometry["geometry_source"]
             / geometry["volume_mesh_method"]
         )
         if geometry["benchmark_family"] == "pipe_tee":
+            # For T-junctions, the geometry identity plus operating mode is
+            # sufficient; the catalog Case ID stays in report metadata.
             selected_mode = operating_mode or DEFAULT_PIPE_TEE_OPERATING_MODE
             if selected_mode not in PIPE_TEE_OPERATING_MODES:
                 raise ValueError(f"Unsupported T-junction operating mode: {selected_mode!r}")
-            return workspace / selected_mode
+            return identity_workspace / selected_mode
         if operating_mode is not None:
             raise ValueError("Operating mode selection is only supported by a T-junction Case.")
-        return workspace
+        # Other geometry families retain Case-level isolation.
+        return identity_workspace / mesh_case_id
 
     if operating_mode is not None:
         raise ValueError("Operating mode selection is only supported by a T-junction Case.")
