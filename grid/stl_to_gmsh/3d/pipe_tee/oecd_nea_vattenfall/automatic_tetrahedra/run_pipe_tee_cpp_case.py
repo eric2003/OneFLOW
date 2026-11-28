@@ -49,7 +49,7 @@ def build(build_dir: Path, compiler: str | None = None) -> Path:
     return executable
 
 
-def run_case(case_directory: Path, *, gmsh: str, mesh_size: float = 0.03,
+def run_case(case_directory: Path, *, gmsh: str, mesh_size: float = 0.05,
              compiler: str | None = None, operating_mode: str = "main_left_branch_inlets",
              meshing_route: str = "direct_occ") -> Path:
     case_directory = case_directory.expanduser().resolve()
@@ -97,7 +97,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
-    parser.add_argument("--mesh-size", type=float, default=0.03)
+    parser.add_argument("--mesh-size", type=float, default=0.05)
     parser.add_argument("--compiler")
     parser.add_argument("--operating-mode", choices=("main_left_branch_inlets", "main_inlets", "branch_inlet"), default="main_left_branch_inlets")
     parser.add_argument("--meshing-route", choices=("direct_occ", "stl"), default="direct_occ")
