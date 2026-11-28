@@ -184,6 +184,19 @@ class PipeTeeGeometryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "inside the branch bore"):
             MODULE._validate_pipe_tee_surface_geometry(nodes, groups, params)
 
+    def test_stl_runner_uses_the_shared_operating_mode_contract(self):
+        runner = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall"
+            / "automatic_tetrahedra" / "run_pipe_tee_stl_case.py"
+        )
+        result = subprocess.run(
+            [sys.executable, str(runner), "--help"],
+            check=True, capture_output=True, text=True,
+        )
+        for mode in ("main_left_branch_inlets", "main_inlets", "branch_inlet"):
+            self.assertIn(mode, result.stdout)
+        self.assertNotIn("{benchmark,", result.stdout)
+
     def test_exporter_creates_closed_surface_and_checksum_bound_regions(self):
         from grid.stl_import.reader import read_stl
         from grid.stl_import.validation import analyze_surface
