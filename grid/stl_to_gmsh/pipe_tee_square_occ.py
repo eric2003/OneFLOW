@@ -116,6 +116,37 @@ def _parse_msh2(path: Path):
     return nodes, faces
 
 
+def _subdivide_surface(nodes: dict, groups: dict, levels: int = 2):
+    """Refine every physical surface consistently while preserving shared edges."""
+    nodes = dict(nodes)
+    groups = {name: list(faces) for name, faces in groups.items()}
+    next_id = max(nodes, default=0) + 1
+    for _ in range(levels):
+        midpoint_ids = {}
+
+        def midpoint(a: int, b: int) -> int:
+            nonlocal next_id
+            edge = (a, b) if a < b else (b, a)
+            if edge not in midpoint_ids:
+                pa, pb = nodes[a], nodes[b]
+                midpoint_ids[edge] = next_id
+                nodes[next_id] = tuple((pa[k] + pb[k]) * 0.5 for k in range(3))
+                next_id += 1
+            return midpoint_ids[edge]
+
+        refined = {}
+        for name, faces in groups.items():
+            output = []
+            for a, b, c in faces:
+                ab = midpoint(a, b)
+                bc = midpoint(b, c)
+                ca = midpoint(c, a)
+                output.extend(((a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)))
+            refined[name] = output
+        groups = refined
+    return nodes, groups
+
+
 def _write_stl(path: Path, nodes: dict, faces: list[tuple[int, int, int]], label: str) -> None:
     with path.open("wb") as stream:
         stream.write((f"OneFLOW OCC square T-junction {label}").encode("ascii")[:80].ljust(80, b"\0"))
@@ -140,6 +171,8 @@ def export_surface(msh: Path, output: Path, operating_mode: str) -> dict:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
     output = output.expanduser().resolve()
     nodes, ports = _parse_msh2(msh)
+    original_node_count = len(nodes)
+    nodes, ports = _subdivide_surface(nodes, ports, levels=2)
     mapping = OPERATING_MODES[operating_mode]
     regions = {"wall": [], "inflow": [], "outflow": []}
     subregions = {}
@@ -176,7 +209,12 @@ def export_surface(msh: Path, output: Path, operating_mode: str) -> dict:
             "junction": "OpenCASCADE BooleanUnion of overlapping boxes",
         },
         "generator": {"kind": "gmsh_occ", "method": "BooleanUnion"},
-        "surface_mesh": {"file": msh.name, "sha256": _sha(msh), "node_count": len(nodes)},
+        "surface_mesh": {
+            "file": msh.name, "sha256": _sha(msh),
+            "gmsh_node_count": original_node_count,
+            "refined_node_count": len(nodes),
+            "uniform_refinement_levels": 2,
+        },
         "region_manifest": manifest_path.name, "stl_file": output.name,
         "stl_sha256": _sha(output),
         "surface": {"triangle_count": len(all_faces),
