@@ -1,36 +1,58 @@
 # Pipe Tee Mesh Benchmark
 
-This benchmark separates cross-section shape from geometry provenance. Every
-registered Case declares the same identity fields:
+The pipe-tee suite separates cross-section shape, geometry provenance, and
+validation scope. Every registered Case uses the same identity dimensions:
 
 - `benchmark_family`: `pipe_tee`
 - `geometry_variant`: `square_duct` or `circular_duct`
 - `geometry_source`: `occ_native`, `occ_to_stl`, or `manual_stl`
 - `volume_mesh_method`: `automatic_tetrahedra`
 
-## Geometry-source routes
+## Currently registered geometry routes
 
-| Source | Circular duct | Square duct | Contract |
+| Geometry variant | OCC Native | OCC → STL | Manual STL |
 | --- | --- | --- | --- |
-| `occ_native` | Implemented | Planned | Construct and mesh the OCC fluid volume directly; no STL re-import. |
-| `occ_to_stl` | Implemented | Planned | Construct with OCC, export the boundary as STL, re-import it, then generate tetrahedra through the generic STL mesher. |
-| `manual_stl` | Not yet registered as an independent route | Implemented | Use a hand-authored STL surface; no OCC geometry construction. |
+| Circular duct | Registered | Registered | Registered |
+| Square duct | Registered | Registered | Registered |
 
-The square-duct reference geometry is a deterministic, hand-faceted surface.
-Its current registered Case is `stl_to_gmsh_pipe_tee_square_duct`. A previous
-`*_smoke` alias duplicated the same producer and geometry and has been removed:
-CFD smoke is a lifecycle stage of a geometry Case, not a second geometry identity.
+Each route is a distinct producer. An OCC route constructs the fluid domain
+with OpenCASCADE; OCC → STL exports that boundary and re-imports it through the
+generic STL mesher; Manual STL constructs an independent faceted surface
+without OCC geometry construction.
 
-The circular-duct implementation provides the reference architecture for adding
-the two missing square-duct OCC routes. The routes must be real, independently
-executed producers; an OCC route must not be simulated by relabeling the manual
-STL output.
+**Important scope distinction:** the currently registered circular-duct Cases
+use the OECD/NEA–Vattenfall dimensions (main diameter 0.14 m, branch diameter
+0.10 m, main half-length 1.22 m, branch cap at z=0.693 m). They are not yet
+dimensionally comparable with the square-duct Cases. The OECD/NEA–Vattenfall
+reference geometry and its experimental-validation roadmap must remain intact.
 
-## Shared geometry and operating-mode contract
+## Planned same-scale comparison geometry
 
-Both cross-section variants represent a connected internal-flow volume with two
-ends on the straight main duct and one perpendicular branch. Stable port
-identities are `main_left`, `main_right`, and `branch`.
+A separate circular comparison geometry is to be added; it must not replace or
+silently modify the OECD/NEA–Vattenfall benchmark. It will match the square-duct
+reference's overall envelope and port layout:
+
+| Parameter | Square reference | Circular comparison |
+| --- | ---: | ---: |
+| Main duct length | 4.0 m | 4.0 m |
+| Main cross-section | 1.0 × 1.0 m | diameter 1.0 m |
+| Branch extension above main duct | 2.0 m | 2.0 m |
+| Branch cross-section | 1.0 × 1.0 m | diameter 1.0 m |
+| Initial volume mesh size | 0.75 m | 0.75 m |
+
+The circular branch centreline is +Z and its end cap is at z=2.5 m, matching
+the square geometry's upper extent. The main duct axis is +X. Both geometries
+retain the same three port identities: `main_left`, `main_right`, and
+`branch`.
+
+The comparison is intended to isolate the effect of cross-section shape and
+geometry-generation route. It is a numerical method/debugging case, not an
+experimental benchmark and not a substitute for the OECD/NEA–Vattenfall
+geometry. Coarse meshes are used first to expose topology, boundary, and
+handoff defects quickly; medium/fine refinement follows only after all routes
+pass the same checks.
+
+## Shared operating-mode contract
 
 - `main_left_branch_inlets`: the left main port and branch are inlets; the right main port is the outlet.
 - `main_inlets`: both main-duct ends are inlets; the branch is the outlet.
@@ -39,7 +61,7 @@ identities are `main_left`, `main_right`, and `branch`.
 For OCC-native meshes, mode-specific port Physical Groups are retained directly
 in MSH. For STL-reimport routes, MSH uses aggregate `wall`, `inflow`, and
 `outflow` groups; the three stable port identities remain in the checksum-bound
-region manifest. These are distinct artifact contracts.
+region manifest.
 
 ## Validation workspace
 
@@ -49,11 +71,9 @@ Mesh-to-CFD output is stored outside the source tree under
 `geometry_variant / geometry_source / volume_mesh_method / operating_mode`.
 
 The Case ID remains in the run report as metadata; it is not duplicated as a
-workspace directory level.
-
-Each Case owns a separate leaf directory. The report records geometry identity,
-operating mode, mesh evidence, CGNS conversion, OneFLOW ingestion, and the
-bounded CFD smoke-test result.
+workspace directory level. Each Case owns a separate leaf directory. The report
+records geometry identity, operating mode, mesh evidence, CGNS conversion,
+OneFLOW ingestion, and the bounded CFD smoke-test result.
 
 A two-step CFD smoke test checks execution and data handoff only. It does not
 claim mesh-quality acceptance or physical CFD accuracy.
