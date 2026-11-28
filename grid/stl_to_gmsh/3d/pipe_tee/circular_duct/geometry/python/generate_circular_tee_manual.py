@@ -48,8 +48,8 @@ def _union_sdf(x, y, z):
         np.sqrt(y * y + z * z), x, MAIN_RADIUS, MAIN_HALF_LENGTH
     )
     branch = _capped_cylinder_sdf(
-        np.sqrt(x * x + y * y), z - 1.0,
-        BRANCH_RADIUS, 1.5,
+        np.sqrt(x * x + y * y), z - 1.25,
+        BRANCH_RADIUS, 1.25,
     )
     return np.minimum(main, branch)
 
@@ -329,9 +329,9 @@ def generate_surface(case_directory: Path, mesh_size: float, operating_mode: str
         "parameters": {
             "main_pipe_diameter": 1.0,
             "main_length": 4.0,
-            "branch_pipe_diameter": 1.0, "branch_extension_above_main": 2.0, "branch_end_plane_z": 2.5,
+            "branch_pipe_diameter": 1.0, "branch_start_plane_z": 0.0, "branch_extension_above_main": 2.0, "branch_end_plane_z": 2.5,
             "main_axis": "+X", "branch_axis": "+Z",
-            "junction": "Union of perpendicular circular fluid bores; branch extends from z=-0.5 to z=2.5",
+            "junction": "Union of perpendicular circular fluid bores; branch extends from z=0.0 to z=2.5",
         },
         "generator": {
             "kind": "python_signed_distance_marching_tetrahedra",
