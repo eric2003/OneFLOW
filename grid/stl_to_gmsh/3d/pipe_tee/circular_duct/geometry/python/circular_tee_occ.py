@@ -274,7 +274,7 @@ def export_surface(msh: Path, output: Path, operating_mode: str) -> dict:
         "geometry": "circular_duct_comparison_pipe_tee", "geometry_source": "occ_to_stl",
         "operating_mode": operating_mode, "units": "m",
         "parameters": {
-            "main_length": 4.0, "main_diameter": 1.0, "branch_extension_above_main": 2.0, "branch_diameter": 1.0,
+            "main_length": 4.0, "main_diameter": 1.0, "branch_start_plane_z": 0.0, "branch_extension_above_main": 2.0, "branch_end_plane_z": 2.5, "branch_diameter": 1.0,
             "diameter": 1.0, "main_axis": "+X", "branch_axis": "+Z",
             "junction": "OpenCASCADE BooleanUnion of overlapping cylinders",
         },
