@@ -30,17 +30,27 @@ def run_case(case_directory: Path, gmsh: str, mesh_size: float = 0.75,
     if meshing_route not in {"direct_occ", "stl"}:
         raise ValueError(f"Unsupported OCC T-junction route: {meshing_route}")
     executable = shutil.which(gmsh) or gmsh
+    geometry_mesh_size = min(mesh_size, 0.25) if meshing_route == "stl" else mesh_size
     geo, surface_msh, stl = prepare(
-        case_directory, executable, mesh_size, operating_mode,
+        case_directory, executable, geometry_mesh_size, operating_mode,
         preserve_ports=(meshing_route == "stl"),
     )
     output = Path(case_directory).expanduser().resolve() / "results" / "square_tee.msh"
     output.parent.mkdir(parents=True, exist_ok=True)
     if meshing_route == "direct_occ":
-        subprocess.run(
-            [executable, str(geo), "-3", "-format", "msh4", "-o", str(output)],
-            check=True, capture_output=True, text=True,
+        volume_geo = output.with_suffix(".geo")
+        volume_geo.write_text(
+            geo.read_text(encoding="ascii") + "\nMesh.MshFileVersion = 4.1;\n",
+            encoding="ascii",
         )
+        try:
+            subprocess.run(
+                [executable, str(volume_geo), "-3", "-format", "msh4", "-o", str(output)],
+                check=True, capture_output=True, text=True,
+            )
+        except subprocess.CalledProcessError as error:
+            detail = error.stderr or error.stdout or str(error)
+            raise RuntimeError(f"Gmsh OCC volume meshing failed: {detail[-4000:]}") from error
         summary = inspect_msh4(output)
         actual = {(item["dimension"], item["name"]) for item in summary["physical_groups"]}
         expected = _expected_groups(operating_mode)
@@ -63,10 +73,14 @@ def run_case(case_directory: Path, gmsh: str, mesh_size: float = 0.75,
             json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
     else:
-        subprocess.run(
-            [executable, str(geo), "-2", "-format", "msh2", "-o", str(surface_msh)],
-            check=True, capture_output=True, text=True,
-        )
+        try:
+            subprocess.run(
+                [executable, str(geo), "-2", "-format", "msh2", "-o", str(surface_msh)],
+                check=True, capture_output=True, text=True,
+            )
+        except subprocess.CalledProcessError as error:
+            detail = error.stderr or error.stdout or str(error)
+            raise RuntimeError(f"Gmsh OCC surface meshing failed: {detail[-4000:]}") from error
         export_surface(surface_msh, stl, operating_mode)
         result = generate_volume_mesh(stl, output, executable, mesh_size, mesh_size)
         if result.get("validated") is not True:
