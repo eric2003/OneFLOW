@@ -74,9 +74,11 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         from tools.oneflow_gui.mesh_validation import _catalog
         catalog = _catalog(root)
+        # Use an actual STL-reimport catalog entry. The OCC-native entry
+        # intentionally has a different Physical Group contract.
         tee = next(
             item for item in catalog["cases"]
-            if item["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
+            if item["id"] == "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl"
         )
         project = {
             "geometry": "pipe_tee_oecd_nea_vattenfall",
@@ -120,6 +122,36 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
         project["boundary_subregions"] = ["main_left_inflow"]
         with self.assertRaisesRegex(ValueError, "all three named port subregions"):
             _effective_required_physical_groups(tee, project)
+
+    def test_occ_native_project_manifest_does_not_override_port_physical_groups(self):
+        root = Path(__file__).resolve().parents[2]
+        from tools.oneflow_gui.mesh_validation import _catalog, _pipe_tee_required_physical_groups
+        catalog = _catalog(root)
+        tee = next(
+            item for item in catalog["cases"]
+            if item["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
+        )
+        # The project is created from the companion STL, so its boundary
+        # manifest contains aggregate STL regions. The MSH itself, however,
+        # came directly from OCC and must retain mode-specific port groups.
+        project = {
+            "geometry": "pipe_tee_oecd_nea_vattenfall",
+            "boundary_regions": ["wall", "inflow", "outflow"],
+            "boundary_subregions": [
+                "main_left_inflow", "main_right_inflow", "branch_outflow"
+            ],
+        }
+        for mode in ("benchmark", "main_inlets", "branch_inlet"):
+            expected = _pipe_tee_required_physical_groups(mode)
+            required = _effective_required_physical_groups(tee, project)
+            self.assertEqual(required, expected)
+            _validate_required_physical_groups(
+                {"physical_groups": [
+                    {"dimension": item["dimension"], "name": item["name"]}
+                    for item in expected
+                ]},
+                {"required_physical_groups": required},
+            )
 
     def test_region_aware_t_junction_stl_case_is_registered_with_generic_groups(self):
         root = Path(__file__).resolve().parents[2]
