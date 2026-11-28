@@ -46,9 +46,11 @@ def geo_text(mesh_size: float, operating_mode: str, *, preserve_ports: bool) -> 
         ]
     else:
         mapping = OPERATING_MODES[operating_mode]
+        selector_arrays = {"main_left": "left", "main_right": "right", "branch": "branch"}
         for tag, port in enumerate(("main_left", "main_right", "branch"), 2):
-            region, name = mapping[port]
-            groups.append(f'Physical Surface("{name}", {tag}) = {{{port}[]}};')
+            _region, name = mapping[port]
+            selector = selector_arrays[port]
+            groups.append(f'Physical Surface("{name}", {tag}) = {{{selector}[]}};')
     return f"""SetFactory("OpenCASCADE");
 Geometry.OCCBooleanPreserveNumbering = 0;
 Mesh.MshFileVersion = 2.2;
@@ -166,6 +168,73 @@ def _write_stl(path: Path, nodes: dict, faces: list[tuple[int, int, int]], label
             stream.write(struct.pack("<12fH", *normal, *a, *b, *c, 0))
 
 
+def _orient_surface_groups(nodes: dict, groups: dict):
+    """Orient all OCC boundary triangles consistently and verify a closed shell."""
+    records = [(name, face) for name, faces in groups.items() for face in faces]
+    edge_uses = {}
+    for face_index, (_name, face) in enumerate(records):
+        a, b, c = face
+        for start, end in ((a, b), (b, c), (c, a)):
+            edge = (start, end) if start < end else (end, start)
+            direction = 1 if start < end else -1
+            edge_uses.setdefault(edge, []).append((face_index, direction))
+    invalid = [(edge, uses) for edge, uses in edge_uses.items() if len(uses) != 2]
+    if invalid:
+        counts = {}
+        for _edge, uses in invalid:
+            counts[len(uses)] = counts.get(len(uses), 0) + 1
+        raise ValueError(
+            "OCC surface Physical Groups do not form one closed two-manifold shell; "
+            f"invalid edge-use counts: {counts}"
+        )
+    adjacency = [[] for _ in records]
+    for uses in edge_uses.values():
+        (first, first_direction), (second, second_direction) = uses
+        flip_neighbor = first_direction == second_direction
+        adjacency[first].append((second, flip_neighbor))
+        adjacency[second].append((first, flip_neighbor))
+    flips = {}
+    component_count = 0
+    for root in range(len(records)):
+        if root in flips:
+            continue
+        component_count += 1
+        flips[root] = False
+        pending = [root]
+        while pending:
+            current = pending.pop()
+            for neighbor, flip_neighbor in adjacency[current]:
+                required = flips[current] ^ flip_neighbor
+                if neighbor in flips:
+                    if flips[neighbor] != required:
+                        raise ValueError("OCC surface mesh has contradictory triangle orientation constraints.")
+                    continue
+                flips[neighbor] = required
+                pending.append(neighbor)
+    if component_count != 1:
+        raise ValueError(f"OCC surface mesh has {component_count} disconnected shell components.")
+    oriented = {}
+    for index, (name, face) in enumerate(records):
+        a, b, c = face
+        oriented.setdefault(name, []).append((a, c, b) if flips[index] else face)
+    signed_volume = 0.0
+    for faces in oriented.values():
+        for a_id, b_id, c_id in faces:
+            a, b, c = nodes[a_id], nodes[b_id], nodes[c_id]
+            signed_volume += (
+                a[0] * (b[1]*c[2] - b[2]*c[1])
+                + a[1] * (b[2]*c[0] - b[0]*c[2])
+                + a[2] * (b[0]*c[1] - b[1]*c[0])
+            ) / 6.0
+    if signed_volume < 0.0:
+        oriented = {name: [(a, c, b) for a, b, c in faces]
+                    for name, faces in oriented.items()}
+        signed_volume = -signed_volume
+    if signed_volume <= 0.0:
+        raise ValueError("OCC surface mesh has non-positive enclosed volume.")
+    return oriented
+
+
 def export_surface(msh: Path, output: Path, operating_mode: str) -> dict:
     if operating_mode not in OPERATING_MODES:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
@@ -173,6 +242,7 @@ def export_surface(msh: Path, output: Path, operating_mode: str) -> dict:
     nodes, ports = _parse_msh2(msh)
     original_node_count = len(nodes)
     nodes, ports = _subdivide_surface(nodes, ports, levels=2)
+    ports = _orient_surface_groups(nodes, ports)
     mapping = OPERATING_MODES[operating_mode]
     regions = {"wall": [], "inflow": [], "outflow": []}
     subregions = {}
