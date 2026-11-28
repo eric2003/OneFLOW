@@ -93,8 +93,7 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
         for subregions in valid_subregion_sets:
             project["boundary_subregions"] = subregions
             expected_groups = {
-                (2, "wall"),
-                *((2, name) for name in subregions),
+                (2, "wall"), (2, "inflow"), (2, "outflow"),
                 (3, "fluid_domain"),
             }
             required = _effective_required_physical_groups(tee, project)
@@ -102,17 +101,17 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
                 {(item["dimension"], item["name"]) for item in required},
                 expected_groups,
             )
-            # Aggregate groups alone are not a substitute for the named ports.
-            with self.assertRaisesRegex(ValueError, "main_|branch_"):
-                _validate_required_physical_groups(
-                    {"physical_groups": [
-                        {"dimension": 2, "name": "wall"},
-                        {"dimension": 2, "name": "inflow"},
-                        {"dimension": 2, "name": "outflow"},
-                        {"dimension": 3, "name": "fluid_domain"},
-                    ]},
-                    {"required_physical_groups": required},
-                )
+            # MSH carries aggregate regions; port identities remain in the
+            # checksum-bound project/region manifest and are validated there.
+            _validate_required_physical_groups(
+                {"physical_groups": [
+                    {"dimension": 2, "name": "wall"},
+                    {"dimension": 2, "name": "inflow"},
+                    {"dimension": 2, "name": "outflow"},
+                    {"dimension": 3, "name": "fluid_domain"},
+                ]},
+                {"required_physical_groups": required},
+            )
 
         # Three arbitrary names are not enough: preserve the three-port contract.
         project["boundary_subregions"] = ["port_a", "port_b", "port_c"]
