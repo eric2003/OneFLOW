@@ -15,7 +15,7 @@ from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_me
 from grid.stl_to_gmsh.pipe_tee_circular_manual import OPERATING_MODES, generate_surface
 
 
-def run_case(case_directory: Path, gmsh: str, mesh_size: float = 0.03,
+def run_case(case_directory: Path, gmsh: str, mesh_size: float = 0.05,
              operating_mode: str = "main_left_branch_inlets") -> Path:
     executable = shutil.which(gmsh) or gmsh
     surface = generate_surface(case_directory, mesh_size, operating_mode)
@@ -31,7 +31,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
-    parser.add_argument("--mesh-size", type=float, default=0.03)
+    parser.add_argument("--mesh-size", type=float, default=0.05)
     parser.add_argument("--operating-mode", choices=tuple(OPERATING_MODES), default="main_left_branch_inlets")
     args = parser.parse_args()
     try:
