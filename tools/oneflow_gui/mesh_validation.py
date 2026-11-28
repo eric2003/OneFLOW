@@ -1453,7 +1453,7 @@ def _mesh_case_command(
 
 
 def _effective_required_physical_groups(mesh_entry: dict, project_data: dict) -> list[dict]:
-    """Resolve named T-junction port groups from verified project evidence."""
+    """Resolve mesh Physical Groups without confusing port identity with mesh regions."""
     if (
         _mesh_geometry_contract(mesh_entry).get("benchmark_family") == "pipe_tee"
         and _mesh_geometry_contract(mesh_entry).get("geometry_source") in {
@@ -1475,16 +1475,13 @@ def _effective_required_physical_groups(mesh_entry: dict, project_data: dict) ->
             raise ValueError(
                 "T-junction STL project must preserve all three named port subregions."
             )
-        # T-junction STL projects export each port as its own Physical Group.
-        # Requiring aggregate inflow/outflow groups here rejects valid MSH files
-        # because those aggregate groups are not emitted by the region-aware
-        # surface pipeline.
+        # STL-derived meshes expose the three aggregate surface Physical Groups.
+        # The checksum-bound region manifest preserves the individual port
+        # identities as subregions; they are not separate MSH Physical Groups.
         return [
             {"name": "wall", "dimension": 2},
-            *(
-                {"name": name, "dimension": 2}
-                for name in sorted(subregions)
-            ),
+            {"name": "inflow", "dimension": 2},
+            {"name": "outflow", "dimension": 2},
             {"name": "fluid_domain", "dimension": 3},
         ]
     declared = mesh_entry.get("required_physical_groups")
