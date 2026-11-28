@@ -191,7 +191,7 @@ class MeshValidationDialog(QDialog):
         self, repository_root: Path, *, executable: str = "",
         mesh_file: Path | None = None, project_directory: Path | None = None,
         mesh_case_id: str = "stl_to_gmsh_sphere_automatic_tetrahedra",
-        operating_mode: str = "main_inlets",
+        operating_mode: str = "main_left_branch_inlets",
         parent=None,
     ) -> None:
         super().__init__(parent)
@@ -362,7 +362,8 @@ class MeshValidationDialog(QDialog):
             self.template_combo.addItem(title, template_id)
         self.operating_mode_combo = QComboBox()
         self.operating_mode_combo.addItem(
-            "Benchmark (original port assignment)", "benchmark"
+            "Main-left + branch inlets -> main-right outlet",
+            "main_left_branch_inlets",
         )
         self.operating_mode_combo.addItem(
             "Two main-pipe inlets -> branch outlet", "main_inlets"
@@ -371,8 +372,8 @@ class MeshValidationDialog(QDialog):
             "Branch inlet -> two main-pipe outlets", "branch_inlet"
         )
         self.operating_mode_combo.setToolTip(
-            "Applied only when an OECD/NEA-Vattenfall T-junction Case is selected. "
-            "The two main-pipe end ports share one boundary type."
+            "Applied only when a T-junction Case is selected. "
+            "Each of the three named ports keeps its own boundary identity."
         )
         selected_mode_index = self.operating_mode_combo.findData(operating_mode)
         if selected_mode_index >= 0:
@@ -577,10 +578,7 @@ class MeshValidationDialog(QDialog):
                 "--cfd-template-id", str(self.template_combo.currentData()),
                 "--max-steps", str(self.steps_spin.value()),
             ]
-            if case_id in {
-                "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
-                "stl_to_gmsh_pipe_tee_stl_regions",
-            }:
+            if case_id.startswith("stl_to_gmsh_pipe_tee"):
                 arguments.extend([
                     "--operating-mode",
                     str(self.operating_mode_combo.currentData()),

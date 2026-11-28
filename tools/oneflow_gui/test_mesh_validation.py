@@ -141,7 +141,7 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
                 "main_left_inflow", "main_right_inflow", "branch_outflow"
             ],
         }
-        for mode in ("benchmark", "main_inlets", "branch_inlet"):
+        for mode in ("main_left_branch_inlets", "main_inlets", "branch_inlet"):
             expected = _pipe_tee_required_physical_groups(mode)
             native_entry = {**tee, "required_physical_groups": expected}
             required = _effective_required_physical_groups(native_entry, project)
@@ -1260,7 +1260,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             self.assertEqual(stage_states[stage_id]["implementation_status"], "implemented")
             self.assertTrue(stage_states[stage_id]["in_current_scope"])
 
-    def test_pipe_tee_validation_supports_both_symmetric_operating_modes(self):
+    def test_pipe_tee_validation_supports_all_three_operating_modes(self):
         repository_root = Path(__file__).resolve().parents[2]
         catalog = json.loads(
             (repository_root / "grid/case_catalog.json").read_text(encoding="utf-8")
@@ -1270,6 +1270,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             if item["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
         )
         for mode, expected_boundaries in (
+            ("main_left_branch_inlets", {"main_left_inflow", "branch_inflow", "main_right_outflow"}),
             ("main_inlets", {"main_left_inflow", "main_right_inflow", "branch_outflow"}),
             ("branch_inlet", {"main_left_outflow", "main_right_outflow", "branch_inflow"}),
         ):
@@ -1287,29 +1288,24 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 [item for item in groups if item["dimension"] == 3],
                 [{"name": "fluid_domain", "dimension": 3}],
             )
+        with self.assertRaisesRegex(ValueError, "Unsupported T-junction operating mode"):
+            _pipe_tee_required_physical_groups("benchmark")
         occ_workspace = mesh_validation_workspace(
-            repository_root, "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall", "main_inlets"
+            repository_root, "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
         )
         stl_workspace = mesh_validation_workspace(
-            repository_root, "stl_to_gmsh_pipe_tee_stl_regions", "main_inlets"
+            repository_root, "stl_to_gmsh_pipe_tee_stl_regions"
         )
-        self.assertEqual(occ_workspace.name, "main_inlets")
-        self.assertEqual(occ_workspace.parent.name, "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall")
-        self.assertEqual(stl_workspace.name, "main_inlets")
-        self.assertEqual(stl_workspace.parent.name, "stl_to_gmsh_pipe_tee_stl_regions")
-        self.assertEqual(
-            occ_workspace.parent.parent.name, "automatic_tetrahedra"
-        )
-        self.assertEqual(
-            stl_workspace.parent.parent.name, "automatic_tetrahedra"
-        )
+        self.assertEqual(occ_workspace.parts[-4:], (
+            "circular_duct", "occ_native", "automatic_tetrahedra", "main_left_branch_inlets",
+        ))
+        self.assertEqual(stl_workspace.parts[-4:], (
+            "circular_duct", "occ_to_stl", "automatic_tetrahedra", "main_left_branch_inlets",
+        ))
         self.assertNotEqual(occ_workspace, stl_workspace)
-        self.assertEqual(
-            occ_workspace.parents[4].name, "pipe_tee"
-        )
-        self.assertEqual(
-            stl_workspace.parents[4].name, "pipe_tee"
-        )
+        self.assertEqual(occ_workspace.parts[-5], "pipe_tee")
+        self.assertEqual(stl_workspace.parts[-5], "pipe_tee")
+        self.assertNotIn("stl_to_gmsh_pipe_tee_oecd_nea_vattenfall", occ_workspace.parts)
         self.assertNotEqual(
             mesh_validation_workspace(
                 repository_root, "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall", "main_inlets"
@@ -2020,9 +2016,9 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 mesh_validation_workspace(
                     repository_root, "stl_to_gmsh_pipe_tee_square_duct_smoke"
                 )
-        self.assertEqual(generated.parts[-5:], (
+        self.assertEqual(generated.parts[-4:], (
             "square_duct", "manual_stl", "automatic_tetrahedra",
-            "stl_to_gmsh_pipe_tee_square_duct", "benchmark",
+            "main_left_branch_inlets",
         ))
         self.assertIn("pipe_tee", generated.parts)
 

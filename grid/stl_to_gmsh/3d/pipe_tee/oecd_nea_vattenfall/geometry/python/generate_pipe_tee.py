@@ -241,7 +241,7 @@ def _write_stl(path: Path, nodes: dict, faces: list[tuple[int, int, int]], label
 def export_surface(msh: Path, output: Path, *, generator_kind: str = "python",
                    generator_source: Path | None = None, mesh_size: float | None = None,
                    geometry_parameters: dict | None = None,
-                   operating_mode: str = "benchmark") -> dict:
+                   operating_mode: str = "main_left_branch_inlets") -> dict:
     output = output.expanduser().resolve()
     if output.suffix.lower() != ".stl":
         raise ValueError("T-junction output must use the .stl extension.")
@@ -252,14 +252,25 @@ def export_surface(msh: Path, output: Path, *, generator_kind: str = "python",
     nodes, groups = _parse_msh2(msh)
     geometry_validation = (_validate_pipe_tee_surface_geometry(nodes, groups, geometry_parameters)
                            if geometry_parameters is not None else None)
-    if operating_mode not in {"benchmark", "main_inlets", "branch_inlet"}:
+    if operating_mode not in {"main_left_branch_inlets", "main_inlets", "branch_inlet"}:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
     port_faces = {
         "main_left": groups["main_inflow"],
         "main_right": groups["outflow"],
         "branch": groups["branch_inflow"],
     }
-    if operating_mode == "main_inlets":
+    if operating_mode == "main_left_branch_inlets":
+        final_regions = {
+            "wall": groups["wall"],
+            "inflow": port_faces["main_left"] + port_faces["branch"],
+            "outflow": port_faces["main_right"],
+        }
+        named_subregions = {
+            "main_left_inflow": ("inflow", port_faces["main_left"]),
+            "branch_inflow": ("inflow", port_faces["branch"]),
+            "main_right_outflow": ("outflow", port_faces["main_right"]),
+        }
+    elif operating_mode == "main_inlets":
         final_regions = {
             "wall": groups["wall"],
             "inflow": port_faces["main_left"] + port_faces["main_right"],
@@ -280,17 +291,6 @@ def export_surface(msh: Path, output: Path, *, generator_kind: str = "python",
             "branch_inflow": ("inflow", port_faces["branch"]),
             "main_left_outflow": ("outflow", port_faces["main_left"]),
             "main_right_outflow": ("outflow", port_faces["main_right"]),
-        }
-    else:
-        final_regions = {
-            "wall": groups["wall"],
-            "inflow": port_faces["main_left"] + port_faces["branch"],
-            "outflow": port_faces["main_right"],
-        }
-        named_subregions = {
-            "main_inflow": ("inflow", port_faces["main_left"]),
-            "branch_inflow": ("inflow", port_faces["branch"]),
-            "main_outflow": ("outflow", port_faces["main_right"]),
         }
     all_faces = final_regions["wall"] + final_regions["inflow"] + final_regions["outflow"]
     _write_stl(output, nodes, all_faces, "closed-fluid-domain")
@@ -379,7 +379,7 @@ def export_surface(msh: Path, output: Path, *, generator_kind: str = "python",
 
 
 def generate(output: Path, gmsh: str, mesh_size: float = DEFAULTS["mesh_size"],
-             operating_mode: str = "benchmark") -> dict:
+             operating_mode: str = "main_left_branch_inlets") -> dict:
     if not math.isfinite(mesh_size) or mesh_size <= 0:
         raise ValueError("mesh_size must be positive and finite.")
     executable = shutil.which(gmsh) or (str(Path(gmsh).resolve()) if Path(gmsh).is_file() else None)
@@ -406,7 +406,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--gmsh")
     parser.add_argument("--mesh-size", type=float, default=DEFAULTS["mesh_size"])
-    parser.add_argument("--operating-mode", choices=("benchmark", "main_inlets", "branch_inlet"), default="benchmark")
+    parser.add_argument("--operating-mode", choices=("main_left_branch_inlets", "main_inlets", "branch_inlet"), default="main_left_branch_inlets")
     parser.add_argument("--extract-msh", type=Path)
     parser.add_argument("--generator-kind", choices=("python", "cpp"), default="python")
     parser.add_argument("--generator-source", type=Path)

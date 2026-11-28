@@ -14,13 +14,19 @@
     "units": "m",
     "main_duct": {
       "axis": "+X",
-      "length": 4.0,
-      "cross_section": [1.0, 1.0]
+      "length": 4,
+      "cross_section": [
+        1,
+        1
+      ]
     },
     "branch_duct": {
       "axis": "+Z",
-      "length": 2.0,
-      "cross_section": [1.0, 1.0]
+      "length": 2,
+      "cross_section": [
+        1,
+        1
+      ]
     },
     "junction": "Sharp planar T intersection with exact shared coordinates."
   },
@@ -35,7 +41,7 @@
       "main_left": "outflow",
       "main_right": "outflow"
     },
-    "benchmark": {
+    "main_left_branch_inlets": {
       "main_left": "inflow",
       "branch": "inflow",
       "main_right": "outflow"

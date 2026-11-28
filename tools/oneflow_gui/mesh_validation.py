@@ -31,6 +31,11 @@ _CFD_TEMPLATES = (
      "directory": "test/cfd/plateuns2dslau2"},
 )
 
+DEFAULT_PIPE_TEE_OPERATING_MODE = "main_left_branch_inlets"
+PIPE_TEE_OPERATING_MODES = (
+    "main_left_branch_inlets", "main_inlets", "branch_inlet",
+)
+
 
 def _catalog(root: Path) -> dict:
     value = json.loads((root / "grid/case_catalog.json").read_text(encoding="utf-8"))
@@ -581,7 +586,7 @@ def _external(path: Path) -> Path:
 
 
 def mesh_validation_workspace(
-    repository_root: Path, mesh_case_id: str, operating_mode: str = "benchmark",
+    repository_root: Path, mesh_case_id: str, operating_mode: str | None = None,
 ) -> Path:
     """Return a Case-owned workspace keyed by geometry family, source and method."""
     root = Path(repository_root).resolve()
@@ -605,25 +610,25 @@ def mesh_validation_workspace(
     geometry = _mesh_geometry_contract(entry)
     base = UserDataPaths.discover().mesh_validation
     if geometry:
-        # Do not derive runtime identity from descriptive source-tree paths.
-        # Several catalog entries may intentionally share a producer directory;
-        # each gets a unique leaf, and geometry provenance remains visible.
+        # Runtime identity is expressed by geometry variant, provenance,
+        # meshing method and (for T-junctions) operating mode. The catalog Case
+        # ID is metadata, not an extra directory level.
         workspace = (
             base / geometry["benchmark_family"]
             / geometry["geometry_variant"]
             / geometry["geometry_source"]
             / geometry["volume_mesh_method"]
-            / mesh_case_id
         )
         if geometry["benchmark_family"] == "pipe_tee":
-            if operating_mode not in {"benchmark", "main_inlets", "branch_inlet"}:
-                raise ValueError(f"Unsupported T-junction operating mode: {operating_mode!r}")
-            return workspace / operating_mode
-        if operating_mode != "benchmark":
+            selected_mode = operating_mode or DEFAULT_PIPE_TEE_OPERATING_MODE
+            if selected_mode not in PIPE_TEE_OPERATING_MODES:
+                raise ValueError(f"Unsupported T-junction operating mode: {selected_mode!r}")
+            return workspace / selected_mode
+        if operating_mode is not None:
             raise ValueError("Operating mode selection is only supported by a T-junction Case.")
         return workspace
 
-    if operating_mode != "benchmark":
+    if operating_mode is not None:
         raise ValueError("Operating mode selection is only supported by a T-junction Case.")
 
     # Preserve collision protection for older catalog entries that have not
@@ -1394,7 +1399,9 @@ def _mesh_validation_stage_results(result, *, existing_mesh: bool = False) -> di
 def _pipe_tee_required_physical_groups(operating_mode: str) -> list[dict]:
     """Return the exact port and volume groups required for a T-junction mode."""
     boundaries = {
-        "benchmark": ("main_inflow", "branch_inflow", "outflow"),
+        "main_left_branch_inlets": (
+            "main_left_inflow", "branch_inflow", "main_right_outflow",
+        ),
         "main_inlets": ("main_left_inflow", "main_right_inflow", "branch_outflow"),
         "branch_inlet": ("main_left_outflow", "main_right_outflow", "branch_inflow"),
     }
@@ -1415,7 +1422,7 @@ def _mesh_case_command(
     oneflow_executable: Path,
     gmsh_executable: Path,
     case_directory: Path,
-    operating_mode: str = "benchmark",
+    operating_mode: str | None = None,
 ) -> list[str]:
     """Build the selected mesh producer command without coupling to its language."""
     execution = mesh_entry.get("execution") or {}
@@ -1439,10 +1446,11 @@ def _mesh_case_command(
     ]
     geometry = _mesh_geometry_contract(mesh_entry)
     if geometry.get("benchmark_family") == "pipe_tee":
-        if operating_mode not in {"benchmark", "main_inlets", "branch_inlet"}:
-            raise ValueError(f"Unsupported T-junction operating mode: {operating_mode!r}")
-        command.extend(["--operating-mode", operating_mode])
-    elif operating_mode != "benchmark":
+        selected_mode = operating_mode or DEFAULT_PIPE_TEE_OPERATING_MODE
+        if selected_mode not in PIPE_TEE_OPERATING_MODES:
+            raise ValueError(f"Unsupported T-junction operating mode: {selected_mode!r}")
+        command.extend(["--operating-mode", selected_mode])
+    elif operating_mode is not None:
         raise ValueError("Operating mode selection is only supported by a T-junction Case.")
     output_argument = execution.get("output_directory_argument")
     if output_argument:
@@ -1467,8 +1475,8 @@ def _effective_required_physical_groups(mesh_entry: dict, project_data: dict) ->
     ):
         subregions = set(project_data.get("boundary_subregions") or [])
         valid_subregion_sets = (
-            # Original OECD/NEA benchmark: main inlet + branch inlet + main outlet.
-            {"main_inflow", "branch_inflow", "main_outflow"},
+            # Main-left and branch inlets, with the main-right outlet.
+            {"main_left_inflow", "branch_inflow", "main_right_outflow"},
             # Symmetric main-duct inlets and branch outlet.
             {"main_left_inflow", "main_right_inflow", "branch_outflow"},
             # Branch inlet and symmetric main-duct outlets.
@@ -1577,7 +1585,7 @@ def run_mesh_validation(
     cfd_template_id: str = "laminar_flat_plate", max_steps: int = 2,
     stage_root: Path | None = None, mesh_file: Path | None = None,
     project_directory: Path | None = None,
-    operating_mode: str = "benchmark",
+    operating_mode: str | None = None,
 ) -> int:
     """Run a mesh producer or validate an existing MSH, then convert and consume it."""
     executable = oneflow.expanduser().resolve()
@@ -1595,11 +1603,12 @@ def run_mesh_validation(
     mesh_execution = mesh_entry.get("execution") or {}
     geometry_contract = _mesh_geometry_contract(mesh_entry)
     if geometry_contract.get("benchmark_family") == "pipe_tee":
+        operating_mode = operating_mode or DEFAULT_PIPE_TEE_OPERATING_MODE
+        if operating_mode not in PIPE_TEE_OPERATING_MODES:
+            raise ValueError(f"Unsupported T-junction operating mode: {operating_mode!r}")
         if geometry_contract["geometry_source"] == "occ_native":
             required_groups = _pipe_tee_required_physical_groups(operating_mode)
         else:
-            if operating_mode not in {"benchmark", "main_inlets", "branch_inlet"}:
-                raise ValueError(f"Unsupported T-junction operating mode: {operating_mode!r}")
             required_groups = [
                 {"name": "wall", "dimension": 2},
                 {"name": "inflow", "dimension": 2},
@@ -1607,7 +1616,7 @@ def run_mesh_validation(
                 {"name": "fluid_domain", "dimension": 3},
             ]
         mesh_entry = {**mesh_entry, "required_physical_groups": required_groups}
-    elif operating_mode != "benchmark":
+    elif operating_mode is not None:
         raise ValueError("Operating mode selection is only supported by a T-junction Case.")
     if source_mesh is None and mesh_execution.get("kind") == "existing_mesh":
         existing_mesh_paths = existing_mesh_case_paths(REPOSITORY_ROOT, mesh_case_id)
@@ -1993,9 +2002,9 @@ def main() -> int:
     parser.add_argument("--max-steps", type=int, default=2)
     parser.add_argument(
         "--operating-mode",
-        choices=("benchmark", "main_inlets", "branch_inlet"),
-        default="benchmark",
-        help="T-junction port assignment.",
+        choices=PIPE_TEE_OPERATING_MODES,
+        default=None,
+        help="T-junction inlet-port assignment.",
     )
     parser.add_argument(
         "--stage-root", type=Path,

@@ -224,16 +224,25 @@ class PipeTeeGeometryTest(unittest.TestCase):
                 self.assertTrue((root / record["file"]).is_file())
                 self.assertEqual(record["triangle_count"], len(read_stl(root / record["file"])))
             self.assertEqual(set(manifest["regions"]), {"wall", "inflow", "outflow"})
-            self.assertEqual(set(manifest["subregions"]), {"main_inflow", "branch_inflow", "main_outflow"})
+            self.assertEqual(set(manifest["subregions"]), {"main_left_inflow", "branch_inflow", "main_right_outflow"})
             self.assertEqual({record["parent_region"] for record in manifest["subregions"].values()}, {"inflow", "outflow"})
             self.assertEqual(manifest["regions"]["inflow"]["triangle_count"], 2)
-            self.assertEqual(manifest["subregions"]["main_inflow"]["triangle_count"], 1)
+            self.assertEqual(manifest["subregions"]["main_left_inflow"]["triangle_count"], 1)
             self.assertEqual(manifest["subregions"]["branch_inflow"]["triangle_count"], 1)
-            self.assertEqual(manifest["subregions"]["main_outflow"]["triangle_count"], 2)
+            self.assertEqual(manifest["subregions"]["main_right_outflow"]["triangle_count"], 2)
 
             # The true STL route maps all three ports to the requested flow
             # assignment while retaining each port as a distinct subregion.
             for mode, expected_regions, expected_subregions in (
+                (
+                    "main_left_branch_inlets",
+                    {"wall": 8, "inflow": 2, "outflow": 2},
+                    {
+                        "main_left_inflow": "inflow",
+                        "branch_inflow": "inflow",
+                        "main_right_outflow": "outflow",
+                    },
+                ),
                 (
                     "main_inlets",
                     {"wall": 8, "inflow": 3, "outflow": 1},
@@ -353,7 +362,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
             self.assertGreater(volume["geometry_validation"]["checked_tetrahedra"], 0)
             self.assertIn('Physical Volume("fluid_domain"', geo.read_text(encoding="utf-8"))
 
-            # Exercise both UI operating modes with the real Gmsh parser and
+            # Exercise all operating modes with the real Gmsh parser and
             # verify that the two main ports receive one shared Physical Group.
             import runpy
             runner_path = (
@@ -363,6 +372,10 @@ class PipeTeeGeometryTest(unittest.TestCase):
             )
             configure_mode = runpy.run_path(str(runner_path))["configure_operating_mode"]
             expected_mode_groups = {
+                "main_left_branch_inlets": {
+                    (2, "wall"), (2, "main_left_inflow"), (2, "branch_inflow"),
+                    (2, "main_right_outflow"), (3, "fluid_domain")
+                },
                 "main_inlets": {
                     (2, "wall"), (2, "main_left_inflow"), (2, "main_right_inflow"),
                     (2, "branch_outflow"), (3, "fluid_domain")

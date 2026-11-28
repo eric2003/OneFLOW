@@ -136,7 +136,7 @@ partition, so it combines the two inlet patches into the compatibility
 remain available for future benchmark-specific inlet profiles and temperatures.
 
 
-## Mesh Generation workbench: symmetric T-junction operating modes
+## Mesh Generation workbench: T-junction operating modes
 
 The Mesh Generation workbench exposes the three-port T-junction as a dedicated
 internal-flow operation. It uses the existing OECD/NEA–Vattenfall geometry and
@@ -144,21 +144,22 @@ direct OpenCASCADE Boolean-union volume-mesh route. The selected operating mode
 changes only the Gmsh Physical Surface assignment; it does not alter the
 geometry or generate a different topology.
 
-Two modes are available:
+Three modes are available:
 
 | Mode | Main-pipe left end | Main-pipe right end | Vertical branch |
 |---|---|---|---|
+| `main_left_branch_inlets` | Inlet | Outlet | Inlet |
 | `main_inlets` | Inlet | Inlet | Outlet |
 | `branch_inlet` | Outlet | Outlet | Inlet |
 
-The two main-pipe ends retain separate Physical Surface identities; the vertical port is named `branch_outflow` or `branch_inflow` as appropriate
-(`main_left_inflow` / `main_right_inflow` or
-`main_left_outflow` / `main_right_outflow`). The OneFLOW Gmsh-to-CGNS
-adapter maps both names in each pair to the same CGNS boundary type. This
-preserves port identity for later independent flow-rate or pressure settings.
-The branch receives the opposite type. Wall and fluid-volume groups are
+All three ports retain separate Physical Surface identities in OCC-native
+meshes. The selected mode determines each port name, for example
+`main_left_inflow`, `branch_inflow`, and `main_right_outflow` in
+`main_left_branch_inlets` mode. The OneFLOW Gmsh-to-CGNS adapter maps each named Physical Surface to its
+corresponding CGNS boundary type. This preserves port identity for later
+independent flow-rate or pressure settings. Wall and fluid-volume groups are
 unchanged. Output is written under the user's OneFLOW mesh-generation
-directory, with separate folders for the two modes.
+directory, with separate folders for all three modes.
 
 This is a geometry/mesh and boundary-ingestion smoke-test facility. It does
 not claim physical validation against the OECD/NEA–Vattenfall measurements.

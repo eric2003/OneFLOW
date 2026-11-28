@@ -17,8 +17,8 @@ def write_stl(path,faces,label):
   for face in faces:
    n=cross(*face); mag=math.sqrt(sum(v*v for v in n)); n=tuple(v/mag for v in n) if mag else (0.,0.,0.)
    stream.write(struct.pack("<12fH",*n,*face[0],*face[1],*face[2],0))
-def generate(output:Path,operating_mode="main_inlets"):
- if operating_mode not in {"benchmark","main_inlets","branch_inlet"}: raise ValueError(f"Unsupported operating mode: {operating_mode}")
+def generate(output:Path,operating_mode="main_left_branch_inlets"):
+ if operating_mode not in {"main_left_branch_inlets","main_inlets","branch_inlet"}: raise ValueError(f"Unsupported operating mode: {operating_mode}")
  output=output.expanduser().resolve()
  if output==ROOT or ROOT in output.parents: raise ValueError("Generated STL assets must stay outside the OneFLOW source tree.")
  output.parent.mkdir(parents=True,exist_ok=True)
@@ -44,15 +44,15 @@ def generate(output:Path,operating_mode="main_inlets"):
  if signed_volume(sum(groups.values(),[]))<0:
   for name in groups: groups[name]=[(a,c,b) for a,b,c in groups[name]]
  ports={"main_left":groups["main_left"],"main_right":groups["main_right"],"branch":groups["branch"]}
- if operating_mode=="main_inlets":
+ if operating_mode=="main_left_branch_inlets":
+  regions={"wall":groups["wall"],"inflow":ports["main_left"]+ports["branch"],"outflow":ports["main_right"]}
+  named={"main_left_inflow":("inflow",ports["main_left"]),"branch_inflow":("inflow",ports["branch"]),"main_right_outflow":("outflow",ports["main_right"])}
+ elif operating_mode=="main_inlets":
   regions={"wall":groups["wall"],"inflow":ports["main_left"]+ports["main_right"],"outflow":ports["branch"]}
   named={"main_left_inflow":("inflow",ports["main_left"]),"main_right_inflow":("inflow",ports["main_right"]),"branch_outflow":("outflow",ports["branch"])}
  elif operating_mode=="branch_inlet":
   regions={"wall":groups["wall"],"inflow":ports["branch"],"outflow":ports["main_left"]+ports["main_right"]}
   named={"branch_inflow":("inflow",ports["branch"]),"main_left_outflow":("outflow",ports["main_left"]),"main_right_outflow":("outflow",ports["main_right"])}
- else:
-  regions={"wall":groups["wall"],"inflow":ports["main_left"]+ports["branch"],"outflow":ports["main_right"]}
-  named={"main_inflow":("inflow",ports["main_left"]),"branch_inflow":("inflow",ports["branch"]),"main_outflow":("outflow",ports["main_right"])}
  faces=regions["wall"]+regions["inflow"]+regions["outflow"]; edges={}
  for f in faces:
   for a,b in ((f[0],f[1]),(f[1],f[2]),(f[2],f[0])):
@@ -77,7 +77,7 @@ def generate(output:Path,operating_mode="main_inlets"):
  return {"stl":output,"geometry_manifest":sidecar,"region_manifest":region_path,"surface":surface}
 def main():
  parser=argparse.ArgumentParser(description=__doc__); parser.add_argument("--output",type=Path,required=True)
- parser.add_argument("--operating-mode",choices=("benchmark","main_inlets","branch_inlet"),default="main_inlets")
+ parser.add_argument("--operating-mode",choices=("main_left_branch_inlets","main_inlets","branch_inlet"),default="main_left_branch_inlets")
  args=parser.parse_args(); result=generate(args.output,args.operating_mode)
  print(json.dumps({k:str(v) if isinstance(v,Path) else v for k,v in result.items()},indent=2)); return 0
 if __name__=="__main__": raise SystemExit(main())

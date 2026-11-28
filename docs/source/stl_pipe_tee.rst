@@ -119,8 +119,9 @@ duct, a 2 m x 1 m x 1 m branch, a sharp orthogonal junction, and an explicitly
 triangulated STL surface with exact shared coordinates. No Boolean geometry
 intersection is used to generate this STL.
 
-The default operating mode assigns both main ports as inlets and the branch as
-outlet. The region manifest retains all three ports as separately named
+The default operating mode assigns the left main port and branch as inlets,
+with the right main port as outlet. The alternative ``main_inlets`` mode assigns
+both main ports as inlets and the branch as outlet. The region manifest retains all three ports as separately named
 subregions. The first volume mesh target is deliberately coarse (0.75 m) and
 uses TETRA_4 elements. The registered CFD validation is a two-step smoke test
 only; physical accuracy is not claimed.

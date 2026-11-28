@@ -17,18 +17,16 @@ GENERATOR = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/geometry/py
 
 
 OPERATING_MODES = {
-    "benchmark": "Original OECD/NEA-Vattenfall benchmark assignment: one main inlet and one branch inlet.",
+    "main_left_branch_inlets": "The left main port and vertical branch are inlets; the right main port is the outlet.",
     "main_inlets": "Both ends of the straight main pipe are inlets; the vertical branch is the outlet.",
     "branch_inlet": "The vertical branch is the inlet; both ends of the straight main pipe are outlets.",
 }
 
 
 def configure_operating_mode(geo: Path, operating_mode: str) -> None:
-    """Assign symmetric main-pipe ports and the opposite branch boundary type."""
+    """Assign the selected inlet/outlet roles to the three stable port identities."""
     if operating_mode not in OPERATING_MODES:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
-    if operating_mode == "benchmark":
-        return
     source = geo.read_text(encoding="utf-8")
     old_groups = (
         'Physical Surface("main_inflow", 2) = {inlet[]};',
@@ -39,7 +37,11 @@ def configure_operating_mode(geo: Path, operating_mode: str) -> None:
         raise ValueError("The generated T-junction geometry does not contain the expected three-port Physical Groups.")
     for item in old_groups:
         source = source.replace(item, "")
-    if operating_mode == "main_inlets":
+    if operating_mode == "main_left_branch_inlets":
+        groups = """Physical Surface("main_left_inflow", 2) = {inlet[]};
+Physical Surface("main_right_outflow", 4) = {outlet[]};
+Physical Surface("branch_inflow", 3) = {branch_inlet[]};"""
+    elif operating_mode == "main_inlets":
         groups = """Physical Surface("main_left_inflow", 2) = {inlet[]};
 Physical Surface("main_right_inflow", 4) = {outlet[]};
 Physical Surface("branch_outflow", 5) = {branch_inlet[]};"""
@@ -55,7 +57,7 @@ Physical Surface("branch_inflow", 3) = {branch_inlet[]};"""
 
 
 def mesh_occ_volume(geo: Path, msh: Path, gmsh: str, geometry: dict,
-                    operating_mode: str = "benchmark") -> dict:
+                    operating_mode: str = "main_left_branch_inlets") -> dict:
     """Mesh the original OpenCASCADE BooleanUnion directly, never reconstruct it from STL."""
     configure_operating_mode(geo, operating_mode)
     from grid.stl_to_gmsh.converter import inspect_msh4
@@ -78,10 +80,10 @@ def mesh_occ_volume(geo: Path, msh: Path, gmsh: str, geometry: dict,
         "main_outlet_length": geometry["main_pipe"]["outlet_length"],
         "branch_inlet_length": geometry["branch_pipe"]["inlet_length"],
     })
-    if operating_mode == "benchmark":
+    if operating_mode == "main_left_branch_inlets":
         expected_groups = {
-            (2, "wall"), (2, "main_inflow"), (2, "branch_inflow"),
-            (2, "outflow"), (3, "fluid_domain"),
+            (2, "wall"), (2, "main_left_inflow"), (2, "branch_inflow"),
+            (2, "main_right_outflow"), (3, "fluid_domain"),
         }
     elif operating_mode == "main_inlets":
         expected_groups = {
@@ -127,7 +129,7 @@ def mesh_occ_volume(geo: Path, msh: Path, gmsh: str, geometry: dict,
 
 
 def run_case(case_directory: Path, *, gmsh: str, mesh_size: float = 0.03,
-             operating_mode: str = "benchmark", meshing_route: str = "direct_occ") -> Path:
+             operating_mode: str = "main_left_branch_inlets", meshing_route: str = "direct_occ") -> Path:
     if meshing_route not in {"direct_occ", "stl"}:
         raise ValueError(f"Unsupported T-junction meshing route: {meshing_route}")
     case_directory = case_directory.expanduser().resolve()
@@ -163,7 +165,7 @@ def main() -> int:
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
     parser.add_argument("--mesh-size", type=float, default=0.03)
-    parser.add_argument("--operating-mode", choices=tuple(OPERATING_MODES), default="benchmark")
+    parser.add_argument("--operating-mode", choices=tuple(OPERATING_MODES), default="main_left_branch_inlets")
     parser.add_argument("--meshing-route", choices=("direct_occ", "stl"), default="direct_occ")
     args = parser.parse_args()
     try:

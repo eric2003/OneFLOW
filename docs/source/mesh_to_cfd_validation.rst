@@ -89,11 +89,11 @@ scope remains governed by the selected Case lifecycle contract.
 -----------------------------
 
 The OECD/NEA-Vattenfall T-junction is available in Mesh-to-CFD Validation
-with three explicit port-assignment modes. **Two main-pipe inlets -> branch
-outlet** assigns the two ends of the straight pipe as separate inlet Physical
-Groups and the vertical branch as the outlet. **Branch inlet -> two main-pipe
-outlets** reverses those roles. The original benchmark assignment remains
-available as a separate default mode.
+with three explicit port-assignment modes. **Main-left and branch inlets ->
+main-right outlet** assigns the left main-pipe end and vertical branch as inlets,
+with the right main-pipe end as outlet. **Two main-pipe inlets -> branch
+outlet** assigns both ends of the straight pipe as separate inlet Physical
+Groups. **Branch inlet -> two main-pipe outlets** reverses those roles.
 
 The selected mode is passed to the mesh producer, and the MSH validation
 requires the corresponding mode-specific Physical Groups before conversion.
@@ -103,13 +103,12 @@ This preserves the ability to specify independent flow rates, temperatures or
 other boundary-state data in a future boundary-condition contract.
 
 Each operating mode has its own validation output directory under
-``~/.oneflow/mesh-validation``. The two geometry-generation routes are also
-isolated: the STL-derived route is the default comparison path and writes to
-``.../automatic_tetrahedra/stl/<mode>/``; the OpenCASCADE route is retained
-as a reference and writes to ``.../automatic_tetrahedra/occ/<mode>/``.
-Both routes use the same downstream stage layout, while their reports record
-``meshing_route: stl`` or ``meshing_route: occ``. Existing results in the
-previous unqualified ``<mode>/`` directory are left untouched.
+``~/.oneflow/mesh-validation/pipe_tee/``. The canonical hierarchy is
+``<geometry_variant>/<geometry_source>/<volume_mesh_method>/<operating_mode>/``;
+for example, ``circular_duct/occ_native/automatic_tetrahedra/main_left_branch_inlets/``.
+The Case ID remains report metadata and does not create another directory
+level. The three geometry-source routes (``occ_native``, ``occ_to_stl`` and
+``manual_stl``) therefore have parallel, independently isolated workspaces.
 Changing either the route or port assignment therefore cannot silently reuse
 or overwrite another run's generated mesh and CFD evidence.
 The current solver stage remains a short smoke test. Successful generation,

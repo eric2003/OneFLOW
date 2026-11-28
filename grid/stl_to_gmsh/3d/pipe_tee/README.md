@@ -32,9 +32,9 @@ Both cross-section variants represent a connected internal-flow volume with two
 ends on the straight main duct and one perpendicular branch. Stable port
 identities are `main_left`, `main_right`, and `branch`.
 
+- `main_left_branch_inlets`: the left main port and branch are inlets; the right main port is the outlet.
 - `main_inlets`: both main-duct ends are inlets; the branch is the outlet.
 - `branch_inlet`: the branch is the inlet; both main-duct ends are outlets.
-- `benchmark`: preserve the original benchmark assignment where supported.
 
 For OCC-native meshes, mode-specific port Physical Groups are retained directly
 in MSH. For STL-reimport routes, MSH uses aggregate `wall`, `inflow`, and
@@ -46,7 +46,10 @@ region manifest. These are distinct artifact contracts.
 Mesh-to-CFD output is stored outside the source tree under
 `%USERPROFILE%/.oneflow/mesh-validation/pipe_tee/`, partitioned by:
 
-`geometry_variant / geometry_source / volume_mesh_method / case_id / operating_mode`.
+`geometry_variant / geometry_source / volume_mesh_method / operating_mode`.
+
+The Case ID remains in the run report as metadata; it is not duplicated as a
+workspace directory level.
 
 Each Case owns a separate leaf directory. The report records geometry identity,
 operating mode, mesh evidence, CGNS conversion, OneFLOW ingestion, and the
