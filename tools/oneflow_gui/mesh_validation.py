@@ -1453,12 +1453,15 @@ def _mesh_case_command(
 
 
 def _effective_required_physical_groups(mesh_entry: dict, project_data: dict) -> list[dict]:
-    """Resolve mesh Physical Groups without confusing port identity with mesh regions."""
+    """Resolve route-specific MSH groups without confusing port identity with STL regions."""
+    geometry = _mesh_geometry_contract(mesh_entry)
+    # Only STL-reimport routes use aggregate wall/inflow/outflow Physical Groups.
+    # OCC-native meshes retain their explicit port Physical Groups; the project
+    # manifest may still describe the accompanying exported STL using generic
+    # regions, but that manifest must never rewrite the native MSH contract.
     if (
-        _mesh_geometry_contract(mesh_entry).get("benchmark_family") == "pipe_tee"
-        and _mesh_geometry_contract(mesh_entry).get("geometry_source") in {
-            "occ_native", "occ_to_stl", "manual_stl"
-        }
+        geometry.get("benchmark_family") == "pipe_tee"
+        and geometry.get("geometry_source") in {"occ_to_stl", "manual_stl"}
         and project_data.get("geometry") == "pipe_tee_oecd_nea_vattenfall"
         and set(project_data.get("boundary_regions") or []) == {"wall", "inflow", "outflow"}
     ):
