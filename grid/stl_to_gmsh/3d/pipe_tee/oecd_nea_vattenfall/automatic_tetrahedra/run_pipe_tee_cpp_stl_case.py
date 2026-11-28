@@ -17,8 +17,8 @@ def main() -> int:
     parser.add_argument("--compiler")
     parser.add_argument(
         "--operating-mode",
-        choices=("benchmark", "main_inlets", "branch_inlet"),
-        default="main_inlets",
+        choices=("main_left_branch_inlets", "main_inlets", "branch_inlet"),
+        default="main_left_branch_inlets",
     )
     args = parser.parse_args()
     try:

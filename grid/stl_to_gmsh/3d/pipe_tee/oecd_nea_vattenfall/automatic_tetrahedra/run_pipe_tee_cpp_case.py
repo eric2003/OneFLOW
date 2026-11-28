@@ -50,14 +50,14 @@ def build(build_dir: Path, compiler: str | None = None) -> Path:
 
 
 def run_case(case_directory: Path, *, gmsh: str, mesh_size: float = 0.03,
-             compiler: str | None = None, operating_mode: str = "benchmark",
+             compiler: str | None = None, operating_mode: str = "main_left_branch_inlets",
              meshing_route: str = "direct_occ") -> Path:
     case_directory = case_directory.expanduser().resolve()
     input_dir, results_dir = case_directory / "input", case_directory / "results"
     build_dir = case_directory / ".build"
     input_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
-    if operating_mode not in {"benchmark", "main_inlets", "branch_inlet"}:
+    if operating_mode not in {"main_left_branch_inlets", "main_inlets", "branch_inlet"}:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
     if meshing_route not in {"direct_occ", "stl"}:
         raise ValueError(f"Unsupported T-junction meshing route: {meshing_route}")
@@ -99,7 +99,7 @@ def main() -> int:
     parser.add_argument("--gmsh", required=True)
     parser.add_argument("--mesh-size", type=float, default=0.03)
     parser.add_argument("--compiler")
-    parser.add_argument("--operating-mode", choices=("benchmark", "main_inlets", "branch_inlet"), default="benchmark")
+    parser.add_argument("--operating-mode", choices=("main_left_branch_inlets", "main_inlets", "branch_inlet"), default="main_left_branch_inlets")
     parser.add_argument("--meshing-route", choices=("direct_occ", "stl"), default="direct_occ")
     args = parser.parse_args()
     try:

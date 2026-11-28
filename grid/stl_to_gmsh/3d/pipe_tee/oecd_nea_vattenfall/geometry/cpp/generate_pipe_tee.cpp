@@ -71,9 +71,9 @@ int main(int argc, char** argv) {
     const double meshSize = args.count("--mesh-size") ? std::stod(args["--mesh-size"]) : 0.03;
     if (!(meshSize > 0.0)) throw std::invalid_argument("mesh size must be positive");
     const std::string operatingMode = args.count("--operating-mode")
-        ? args["--operating-mode"] : "benchmark";
-    if (operatingMode != "benchmark" && operatingMode != "main_inlets"
-        && operatingMode != "branch_inlet") {
+        ? args["--operating-mode"] : "main_left_branch_inlets";
+    if (operatingMode != "main_left_branch_inlets"
+        && operatingMode != "main_inlets" && operatingMode != "branch_inlet") {
       throw std::invalid_argument("unsupported T-junction operating mode");
     }
     const double mainRadius = (args.count("--main-diameter") ? std::stod(args["--main-diameter"]) : 0.140) / 2.0;
