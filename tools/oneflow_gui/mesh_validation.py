@@ -79,7 +79,7 @@ def _mesh_geometry_contract(entry: dict) -> dict:
                 f"Mesh Case {entry.get('id')!r} has an invalid {key}: {value!r}"
             )
     if contract["benchmark_family"] == "pipe_tee":
-        if contract["geometry_variant"] not in {"square_duct", "circular_duct"}:
+        if contract["geometry_variant"] not in {"square_duct", "circular_duct", "oecd_nea_vattenfall"}:
             raise ValueError(
                 f"Unsupported T-junction geometry variant: {contract['geometry_variant']!r}"
             )
