@@ -85,7 +85,7 @@ def run_case(case_directory: Path, gmsh: str, mesh_size: float = 0.75,
         export_surface(surface_msh, stl, operating_mode)
         result = generate_volume_mesh(stl, output, executable, mesh_size, mesh_size)
         if result.get("validated") is not True:
-            raise RuntimeError("OCC-to-STL square T-junction volume meshing failed.")
+            raise RuntimeError("OCC-to-STL circular comparison T-junction volume meshing failed.")
     return output
 
 
