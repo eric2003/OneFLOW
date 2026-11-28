@@ -160,6 +160,8 @@ class MeshCaseCatalogTest(unittest.TestCase):
             "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
             "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
             "stl_to_gmsh_pipe_tee_square_duct",
+            "stl_to_gmsh_pipe_tee_square_duct_occ_native",
+            "stl_to_gmsh_pipe_tee_square_duct_occ_to_stl",
         })
         for case_id in (
             "stl_to_gmsh_square",
@@ -632,7 +634,7 @@ class MeshCaseCatalogTest(unittest.TestCase):
         self.assertEqual(benchmark["operating_conditions"]["main_inlet"]["volumetric_flow_rate_m3_s"], 0.009)
         self.assertEqual(benchmark["operating_conditions"]["branch_inlet"]["volumetric_flow_rate_m3_s"], 0.006)
 
-    def test_square_pipe_tee_has_one_manual_stl_identity_and_explicit_route_matrix(self) -> None:
+    def test_square_pipe_tee_has_explicit_geometry_source_matrix(self) -> None:
         catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")
         entries = [*catalog["cases"], *catalog.get("mesh_validation_inputs", [])]
         square = [
@@ -642,14 +644,23 @@ class MeshCaseCatalogTest(unittest.TestCase):
         ]
         self.assertEqual(
             [item["id"] for item in square],
-            ["stl_to_gmsh_pipe_tee_square_duct"],
+            [
+                "stl_to_gmsh_pipe_tee_square_duct",
+                "stl_to_gmsh_pipe_tee_square_duct_occ_native",
+                "stl_to_gmsh_pipe_tee_square_duct_occ_to_stl",
+            ],
         )
-        self.assertEqual(square[0]["geometry_source"], "manual_stl")
-        self.assertEqual(square[0]["volume_mesh_method"], "automatic_tetrahedra")
         self.assertEqual(
-            square[0]["directory"],
-            "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra",
+            {item["geometry_source"] for item in square},
+            {"manual_stl", "occ_native", "occ_to_stl"},
         )
+        for item in square:
+            self.assertEqual(item["volume_mesh_method"], "automatic_tetrahedra")
+            self.assertEqual(
+                item["directory"],
+                "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra",
+            )
+            self.assertEqual(item["port_identities"], ["main_left", "main_right", "branch"])
         benchmark = json.loads(
             (REPOSITORY_ROOT / square[0]["directory"] / "benchmark.json").read_text(
                 encoding="utf-8"
@@ -659,8 +670,8 @@ class MeshCaseCatalogTest(unittest.TestCase):
             benchmark["status"],
             {
                 "manual_stl": "implemented",
-                "occ_native": "planned",
-                "occ_to_stl": "planned",
+                "occ_native": "implemented",
+                "occ_to_stl": "implemented",
                 "cfd_smoke": "smoke_test_only",
                 "physical_validation": "not_started",
             },

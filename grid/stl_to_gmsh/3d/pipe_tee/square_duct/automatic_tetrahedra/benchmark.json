@@ -5,8 +5,8 @@
   "title": "Square-duct T-junction geometry and mesh handoff benchmark",
   "status": {
     "manual_stl": "implemented",
-    "occ_native": "planned",
-    "occ_to_stl": "planned",
+    "occ_native": "implemented",
+    "occ_to_stl": "implemented",
     "cfd_smoke": "smoke_test_only",
     "physical_validation": "not_started"
   },
@@ -48,7 +48,7 @@
     }
   },
   "meshing": {
-    "default_route": "manual_stl",
+    "default_route": "occ_native",
     "element_type": "TETRA_4",
     "initial_mesh_size": 0.75,
     "scope": "Coarse smoke-test mesh; no boundary layers or local refinement."
