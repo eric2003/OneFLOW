@@ -656,25 +656,25 @@
     },
     {
       "id": "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
-      "title": "T-Junction: Circular-duct OCC Native to Automatic TETRA_4",
-      "directory": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra",
+      "title": "T-Junction: OECD/NEA–Vattenfall Circular-duct OCC Native to Automatic TETRA_4",
+      "directory": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_native",
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_case.py",
+        "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_native/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
           {
             "id": "python_reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_native/run_case.py",
             "default": true
           },
           {
             "id": "native_cpp_geometry",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_native/run_cpp_case.py",
             "compiler_standard": "c++17"
           },
           {
@@ -721,30 +721,31 @@
         "notes": "Circular three-port duct constructed and volume-meshed directly from OCC geometry; no STL re-import occurs in this route."
       },
       "benchmark_family": "pipe_tee",
-      "geometry_variant": "circular_duct",
+      "geometry_variant": "oecd_nea_vattenfall",
       "geometry_source": "occ_native",
       "volume_mesh_method": "automatic_tetrahedra",
       "port_identities": [
         "main_left",
         "main_right",
         "branch"
-      ]
+      ],
+      "geometry_shape": "circular_duct"
     },
     {
-      "id": "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
-      "title": "T-Junction: Circular-duct OCC to STL to Automatic TETRA_4",
-      "directory": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra",
+      "id": "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
+      "title": "T-Junction: OECD/NEA–Vattenfall Circular-duct OCC to STL to Automatic TETRA_4",
+      "directory": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_to_stl",
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_stl_case.py",
+        "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_to_stl/run_case.py",
         "generates_input": true,
         "requires_gmsh": true
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
       "benchmark_family": "pipe_tee",
-      "geometry_variant": "circular_duct",
+      "geometry_variant": "oecd_nea_vattenfall",
       "geometry_source": "occ_to_stl",
       "volume_mesh_method": "automatic_tetrahedra",
       "required_physical_groups": [
@@ -775,23 +776,24 @@
         "main_left",
         "main_right",
         "branch"
-      ]
+      ],
+      "geometry_shape": "circular_duct"
     },
     {
-      "id": "stl_to_gmsh_pipe_tee_circular_duct_manual_stl",
-      "title": "T-Junction: Circular-duct Manual STL to Automatic TETRA_4",
-      "directory": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra",
+      "id": "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl",
+      "title": "T-Junction: OECD/NEA–Vattenfall Circular-duct Manual STL to Automatic TETRA_4",
+      "directory": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/manual_stl",
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_manual_stl_case.py",
+        "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/manual_stl/run_case.py",
         "generates_input": true,
         "requires_gmsh": true
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
       "benchmark_family": "pipe_tee",
-      "geometry_variant": "circular_duct",
+      "geometry_variant": "oecd_nea_vattenfall",
       "geometry_source": "manual_stl",
       "volume_mesh_method": "automatic_tetrahedra",
       "required_physical_groups": [
@@ -822,7 +824,8 @@
         "main_left",
         "main_right",
         "branch"
-      ]
+      ],
+      "geometry_shape": "circular_duct"
     },
     {
       "id": "stl_to_gmsh_pipe_tee_square_duct",
@@ -967,6 +970,150 @@
         "generator": "Gmsh OpenCASCADE BooleanUnion exported as STL",
         "notes": "The same OCC Boolean-unioned square-duct geometry is surface-meshed, exported to STL with checksum-bound wall, inlet/outlet and three-port subregions, then remeshed through the generic STL volume mesher."
       }
+    },
+    {
+      "id": "stl_to_gmsh_pipe_tee_circular_duct_occ_native",
+      "title": "T-Junction: Circular-comparison OCC Native to Automatic TETRA_4",
+      "directory": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_native",
+      "group": "STL to Gmsh",
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_native/run_case.py",
+        "generates_input": true,
+        "requires_gmsh": true
+      },
+      "dimension": 3,
+      "lifecycle_contract": "stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/case-lifecycle.json",
+      "mesh_validation": "cfd_smoke",
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "geometry_provenance": {
+        "kind": "generated",
+        "generator": "Gmsh OpenCASCADE BooleanUnion of perpendicular cylinders",
+        "notes": "Same-scale numerical comparison geometry: 4 m main duct, 1 m diameter; 2 m branch extension above the main duct, 1 m diameter. Not the OECD/NEA–Vattenfall experimental geometry."
+      },
+      "benchmark_family": "pipe_tee",
+      "geometry_variant": "circular_duct",
+      "geometry_source": "occ_native",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "port_identities": [
+        "main_left",
+        "main_right",
+        "branch"
+      ],
+      "geometry_shape": "circular_duct"
+    },
+    {
+      "id": "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
+      "title": "T-Junction: Circular-comparison OCC to STL to Automatic TETRA_4",
+      "directory": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_to_stl",
+      "group": "STL to Gmsh",
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_to_stl/run_case.py",
+        "generates_input": true,
+        "requires_gmsh": true
+      },
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "benchmark_family": "pipe_tee",
+      "geometry_variant": "circular_duct",
+      "geometry_source": "occ_to_stl",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "geometry_provenance": {
+        "kind": "generated",
+        "generator": "Gmsh OpenCASCADE BooleanUnion exported as STL",
+        "notes": "Same-scale circular comparison geometry, exported from OCC and re-imported through the generic STL mesher; not the OECD/NEA–Vattenfall geometry."
+      },
+      "geometry_stl_filename": "circular_tee_occ.stl",
+      "port_identities": [
+        "main_left",
+        "main_right",
+        "branch"
+      ],
+      "geometry_shape": "circular_duct"
+    },
+    {
+      "id": "stl_to_gmsh_pipe_tee_circular_duct_manual_stl",
+      "title": "T-Junction: Circular-comparison Manual STL to Automatic TETRA_4",
+      "directory": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/manual_stl",
+      "group": "STL to Gmsh",
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/manual_stl/run_case.py",
+        "generates_input": true,
+        "requires_gmsh": true
+      },
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "benchmark_family": "pipe_tee",
+      "geometry_variant": "circular_duct",
+      "geometry_source": "manual_stl",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "geometry_provenance": {
+        "kind": "generated",
+        "generator": "Independent Python signed-distance surface and marching tetrahedra",
+        "notes": "Same-scale 4 m main duct and 2 m branch extension, both 1 m diameter. Surface approximation is independently generated and is not an OCC export."
+      },
+      "geometry_stl_filename": "circular_tee_manual.stl",
+      "port_identities": [
+        "main_left",
+        "main_right",
+        "branch"
+      ],
+      "geometry_shape": "circular_duct"
     }
   ],
   "mesh_validation_inputs": [
