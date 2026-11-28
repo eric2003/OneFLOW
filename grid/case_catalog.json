@@ -991,11 +991,15 @@
           "dimension": 2
         },
         {
-          "name": "inflow",
+          "name": "main_left_inflow",
           "dimension": 2
         },
         {
-          "name": "outflow",
+          "name": "branch_inflow",
+          "dimension": 2
+        },
+        {
+          "name": "main_right_outflow",
           "dimension": 2
         },
         {
