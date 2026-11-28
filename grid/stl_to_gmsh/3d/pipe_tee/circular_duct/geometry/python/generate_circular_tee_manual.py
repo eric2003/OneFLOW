@@ -266,7 +266,7 @@ def generate_surface(case_directory: Path, mesh_size: float, operating_mode: str
     if not math.isfinite(mesh_size) or mesh_size <= 0.0:
         raise ValueError("Mesh size must be positive and finite.")
     case_directory = case_directory.expanduser().resolve()
-    repository_root = Path(__file__).resolve().parents[2]
+    repository_root = Path(__file__).resolve().parents[6]
     if case_directory == repository_root or repository_root in case_directory.parents:
         raise ValueError("Generated T-junction assets must stay outside the OneFLOW source tree.")
     input_dir = case_directory / "input"
