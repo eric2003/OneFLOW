@@ -830,11 +830,11 @@
     {
       "id": "stl_to_gmsh_pipe_tee_square_duct",
       "title": "T-Junction: Hand-faceted Square-duct STL to Automatic TETRA_4",
-      "directory": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra",
+      "directory": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/manual_stl",
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_case.py",
+        "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/manual_stl/run_case.py",
         "generates_input": true,
         "requires_gmsh": true
       },
@@ -878,7 +878,7 @@
     {
       "id": "stl_to_gmsh_pipe_tee_square_duct_occ_native",
       "title": "T-Junction: Square-duct OCC Native to Automatic TETRA_4",
-      "directory": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra",
+      "directory": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/occ_native",
       "group": "STL to Gmsh",
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -892,7 +892,7 @@
       ],
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_occ_case.py",
+        "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/occ_native/run_case.py",
         "generates_input": true,
         "requires_gmsh": true
       },
@@ -928,7 +928,7 @@
     {
       "id": "stl_to_gmsh_pipe_tee_square_duct_occ_to_stl",
       "title": "T-Junction: Square-duct OCC to STL to Automatic TETRA_4",
-      "directory": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra",
+      "directory": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/occ_to_stl",
       "group": "STL to Gmsh",
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -942,7 +942,7 @@
       ],
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_occ_to_stl_case.py",
+        "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/occ_to_stl/run_case.py",
         "generates_input": true,
         "requires_gmsh": true
       },
