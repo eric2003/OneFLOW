@@ -154,35 +154,33 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
                 {"required_physical_groups": required},
             )
 
-    def test_region_aware_t_junction_stl_case_is_registered_with_generic_groups(self):
+    def test_circular_t_junction_has_exactly_three_unique_geometry_routes(self):
         root = Path(__file__).resolve().parents[2]
-        case_id = "stl_to_gmsh_pipe_tee_stl_regions"
-        choices = dict(mesh_case_choices(root))
-        self.assertIn(case_id, choices)
-        steps = build_mesh_validation_cases(root, case_id, "laminar_flat_plate")
-        self.assertEqual(steps[0]["id"], "stl_to_gmsh")
-        self.assertEqual(steps[-1]["id"], "oneflow_cfd_solve")
         from tools.oneflow_gui.mesh_validation import _catalog
-        entry = next(
-            item for item in _catalog(root)["mesh_validation_inputs"]
-            if item["id"] == case_id
-        )
-        self.assertEqual(
-            _effective_required_physical_groups(entry, {}),
-            [
-                {"name": "wall", "dimension": 2},
-                {"name": "inflow", "dimension": 2},
-                {"name": "outflow", "dimension": 2},
-                {"name": "fluid_domain", "dimension": 3},
-            ],
-        )
-        command = _mesh_case_command(
-            root, entry, Path("OneFLOW"), Path("gmsh"),
-            Path("staged-tee"), operating_mode="branch_inlet",
-        )
-        self.assertIn("run_pipe_tee_stl_case.py", command[1])
-        self.assertIn("--operating-mode", command)
-        self.assertIn("branch_inlet", command)
+        catalog = _catalog(root)
+        choices = dict(mesh_case_choices(root))
+        expected = {
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
+            "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
+            "stl_to_gmsh_pipe_tee_circular_duct_manual_stl",
+        }
+        actual = {
+            case_id for case_id in choices
+            if case_id.startswith("stl_to_gmsh_pipe_tee")
+            and case_id != "stl_to_gmsh_pipe_tee_square_duct"
+            and "square_duct" not in case_id
+        }
+        self.assertEqual(actual, expected)
+        self.assertFalse(any(
+            item.get("id") == "stl_to_gmsh_pipe_tee_stl_regions"
+            for item in catalog.get("mesh_validation_inputs", [])
+        ))
+        circular_titles = [
+            title for case_id, title in choices.items()
+            if case_id in expected
+        ]
+        self.assertEqual(len(circular_titles), 3)
+        self.assertFalse(any("Exported STL" in title for title in circular_titles))
 
     def test_case_contract_takes_precedence_over_legacy_project_regions(self):
         root = Path(__file__).resolve().parents[2]
