@@ -329,6 +329,52 @@ jobs:
               if ($null -eq $stage -or $stage.status -ne "PASS") { throw "Square T-junction stage '$stageName' did not pass." }
           }
 
+          # Square-duct OCC Native route: direct BooleanUnion volume meshing.
+          $squareOccNativeRoot = Join-Path $env:RUNNER_TEMP "oneflow-square-pipe-tee-occ-native-case"
+          $squareOccNativeHome = Join-Path $env:RUNNER_TEMP "oneflow-square-pipe-tee-occ-native-home"
+          $env:ONEFLOW_HOME = $squareOccNativeHome
+          python grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_occ_case.py --case-directory $squareOccNativeRoot --gmsh $gmsh.Source --mesh-size 0.75 --operating-mode main_inlets --meshing-route direct_occ
+          if ($LASTEXITCODE -ne 0) { throw "Square-duct OCC Native T-junction mesh generation failed." }
+          $squareOccNativeMesh = Join-Path $squareOccNativeRoot "results/square_tee.msh"
+          if (-not (Test-Path $squareOccNativeMesh)) { throw "Square OCC Native T-junction MSH is missing." }
+          $squareOccNativeStage = Join-Path $env:RUNNER_TEMP "oneflow-square-pipe-tee-occ-native-validation"
+          python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_tee_square_duct_occ_native --mesh-file $squareOccNativeMesh --project-directory $squareOccNativeRoot --stage-root $squareOccNativeStage --operating-mode main_inlets --cfd-template-id laminar_flat_plate --max-steps 2
+          if ($LASTEXITCODE -ne 0) { throw "Square OCC Native T-junction two-step CFD smoke test failed." }
+          $squareOccNativeReportPath = Join-Path $squareOccNativeStage "mesh-validation-report.json"
+          if (-not (Test-Path $squareOccNativeReportPath)) { throw "Square OCC Native validation report is missing." }
+          $squareOccNativeReport = Get-Content -Raw $squareOccNativeReportPath | ConvertFrom-Json
+          if ($squareOccNativeReport.exit_code -ne 0) { throw "Square OCC Native validation report has non-zero exit code." }
+          if ($squareOccNativeReport.geometry_source -ne "occ_native" -or $squareOccNativeReport.geometry_variant -ne "square_duct") { throw "Square OCC Native report lost its geometry identity." }
+          if (($squareOccNativeReport.port_identities -join ",") -ne "main_left,main_right,branch") { throw "Square OCC Native report lost stable port identities." }
+          foreach ($stageName in @("existing_msh_input", "gmsh_to_cgns", "cgns_to_oneflow", "cfd_smoke")) {
+              $stage = $squareOccNativeReport.stages.PSObject.Properties[$stageName].Value
+              if ($null -eq $stage -or $stage.status -ne "PASS") { throw "Square OCC Native stage '$stageName' did not pass." }
+          }
+
+          # Square-duct OCC-to-STL route: preserve the same geometry and port regions,
+          # then reconstruct the volume through the generic STL surface mesher.
+          $squareOccStlRoot = Join-Path $env:RUNNER_TEMP "oneflow-square-pipe-tee-occ-to-stl-case"
+          $squareOccStlHome = Join-Path $env:RUNNER_TEMP "oneflow-square-pipe-tee-occ-to-stl-home"
+          $env:ONEFLOW_HOME = $squareOccStlHome
+          python grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_occ_to_stl_case.py --case-directory $squareOccStlRoot --gmsh $gmsh.Source --mesh-size 0.75 --operating-mode main_inlets
+          if ($LASTEXITCODE -ne 0) { throw "Square-duct OCC-to-STL T-junction mesh generation failed." }
+          $squareOccStlMesh = Join-Path $squareOccStlRoot "results/square_tee.msh"
+          $squareOccStl = Join-Path $squareOccStlRoot "input/square_tee_occ.stl"
+          if (-not (Test-Path $squareOccStlMesh) -or -not (Test-Path $squareOccStl)) { throw "Square OCC-to-STL T-junction artifacts are missing." }
+          $squareOccStlStage = Join-Path $env:RUNNER_TEMP "oneflow-square-pipe-tee-occ-to-stl-validation"
+          python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_tee_square_duct_occ_to_stl --mesh-file $squareOccStlMesh --project-directory $squareOccStlRoot --stage-root $squareOccStlStage --operating-mode main_inlets --cfd-template-id laminar_flat_plate --max-steps 2
+          if ($LASTEXITCODE -ne 0) { throw "Square OCC-to-STL T-junction two-step CFD smoke test failed." }
+          $squareOccStlReportPath = Join-Path $squareOccStlStage "mesh-validation-report.json"
+          if (-not (Test-Path $squareOccStlReportPath)) { throw "Square OCC-to-STL validation report is missing." }
+          $squareOccStlReport = Get-Content -Raw $squareOccStlReportPath | ConvertFrom-Json
+          if ($squareOccStlReport.exit_code -ne 0) { throw "Square OCC-to-STL validation report has non-zero exit code." }
+          if ($squareOccStlReport.geometry_source -ne "occ_to_stl" -or $squareOccStlReport.geometry_variant -ne "square_duct") { throw "Square OCC-to-STL report lost its geometry identity." }
+          if (($squareOccStlReport.port_identities -join ",") -ne "main_left,main_right,branch") { throw "Square OCC-to-STL report lost stable port identities." }
+          foreach ($stageName in @("existing_msh_input", "gmsh_to_cgns", "cgns_to_oneflow", "cfd_smoke")) {
+              $stage = $squareOccStlReport.stages.PSObject.Properties[$stageName].Value
+              if ($null -eq $stage -or $stage.status -ne "PASS") { throw "Square OCC-to-STL stage '$stageName' did not pass." }
+          }
+
       - name: Upload generic STL mesh-to-CFD smoke evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -346,6 +392,12 @@ jobs:
             ${{ runner.temp }}/oneflow-square-pipe-tee-case
             ${{ runner.temp }}/oneflow-square-pipe-tee-home
             ${{ runner.temp }}/oneflow-square-pipe-tee-validation
+            ${{ runner.temp }}/oneflow-square-pipe-tee-occ-native-case
+            ${{ runner.temp }}/oneflow-square-pipe-tee-occ-native-home
+            ${{ runner.temp }}/oneflow-square-pipe-tee-occ-native-validation
+            ${{ runner.temp }}/oneflow-square-pipe-tee-occ-to-stl-case
+            ${{ runner.temp }}/oneflow-square-pipe-tee-occ-to-stl-home
+            ${{ runner.temp }}/oneflow-square-pipe-tee-occ-to-stl-validation
           if-no-files-found: ignore
 
       - name: Run OneFLOW Regression Tests
