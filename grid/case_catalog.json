@@ -676,17 +676,6 @@
             "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_native/run_cpp_case.py",
             "compiler_standard": "c++17"
-          },
-          {
-            "id": "python_stl_regions",
-            "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_stl_case.py"
-          },
-          {
-            "id": "native_cpp_stl_regions",
-            "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_stl_case.py",
-            "compiler_standard": "c++17"
           }
         ]
       },
@@ -740,7 +729,21 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_to_stl/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_stl_regions",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_to_stl/run_case.py",
+            "default": true
+          },
+          {
+            "id": "native_cpp_stl_regions",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_stl_case.py",
+            "compiler_standard": "c++17"
+          }
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
