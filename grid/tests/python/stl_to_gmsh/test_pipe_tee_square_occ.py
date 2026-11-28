@@ -1,0 +1,76 @@
+from __future__ import annotations
+
+import importlib.util
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[4]
+SCRIPT = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_occ_case.py"
+SPEC = importlib.util.spec_from_file_location("run_square_tee_occ_case", SCRIPT)
+MODULE = importlib.util.module_from_spec(SPEC)
+assert SPEC.loader is not None
+SPEC.loader.exec_module(MODULE)
+
+
+class SquarePipeTeeOccTest(unittest.TestCase):
+    def test_geo_contract_has_connected_occ_union_and_three_stable_ports(self):
+        from grid.stl_to_gmsh.pipe_tee_square_occ import geo_text
+
+        text = geo_text(0.75, "main_left_branch_inlets", preserve_ports=True)
+        self.assertIn('BooleanUnion{ Volume{1}; Delete; }{ Volume{2}; Delete; }', text)
+        self.assertIn('Physical Surface("main_left", 2)', text)
+        self.assertIn('Physical Surface("main_right", 3)', text)
+        self.assertIn('Physical Surface("branch", 4)', text)
+        self.assertIn('Physical Volume("fluid_domain", 1)', text)
+
+    @unittest.skipUnless(shutil.which("gmsh"), "Gmsh is required for OCC T-junction integration tests")
+    def test_direct_occ_route_generates_tetrahedral_volume_mesh(self):
+        from grid.stl_to_gmsh.converter import inspect_msh4
+
+        with tempfile.TemporaryDirectory() as temporary:
+            mesh = MODULE.run_case(
+                Path(temporary), shutil.which("gmsh"), 1.0,
+                "main_inlets", "direct_occ",
+            )
+            summary = inspect_msh4(mesh)
+            groups = {(item["dimension"], item["name"]) for item in summary["physical_groups"]}
+            self.assertEqual(groups, {
+                (2, "wall"), (2, "main_left_inflow"), (2, "main_right_inflow"),
+                (2, "branch_outflow"), (3, "fluid_domain"),
+            })
+            self.assertGreater(summary["tetrahedron_elements"], 0)
+            self.assertGreater(summary["triangle_elements"], 0)
+
+    @unittest.skipUnless(shutil.which("gmsh"), "Gmsh is required for OCC-to-STL T-junction integration tests")
+    def test_occ_to_stl_route_preserves_three_port_subregions(self):
+        import json
+        from grid.stl_to_gmsh.converter import inspect_msh4
+
+        with tempfile.TemporaryDirectory() as temporary:
+            mesh = MODULE.run_case(
+                Path(temporary), shutil.which("gmsh"), 1.0,
+                "branch_inlet", "stl",
+            )
+            summary = inspect_msh4(mesh)
+            groups = {(item["dimension"], item["name"]) for item in summary["physical_groups"]}
+            self.assertEqual(groups, {
+                (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain"),
+            })
+            self.assertGreater(summary["tetrahedron_elements"], 0)
+            manifest = json.loads(
+                (Path(temporary) / "input" / "region_manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                {name: item["parent_region"] for name, item in manifest["subregions"].items()},
+                {
+                    "branch_inflow": "inflow",
+                    "main_left_outflow": "outflow",
+                    "main_right_outflow": "outflow",
+                },
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

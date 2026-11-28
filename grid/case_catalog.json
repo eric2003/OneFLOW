@@ -824,6 +824,102 @@
         "main_right",
         "branch"
       ]
+    },
+    {
+      "id": "stl_to_gmsh_pipe_tee_square_duct_occ_native",
+      "title": "T-Junction: Square-duct OCC Native to Automatic TETRA_4",
+      "directory": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra",
+      "group": "STL to Gmsh",
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "benchmark_family": "pipe_tee",
+      "geometry_variant": "square_duct",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "port_identities": [
+        "main_left",
+        "main_right",
+        "branch"
+      ],
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_occ_case.py",
+        "generates_input": true,
+        "requires_gmsh": true
+      },
+      "geometry_source": "occ_native",
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "main_left_inflow",
+          "dimension": 2
+        },
+        {
+          "name": "branch_inflow",
+          "dimension": 2
+        },
+        {
+          "name": "main_right_outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "geometry_provenance": {
+        "kind": "generated",
+        "generator": "Gmsh OpenCASCADE Box BooleanUnion",
+        "notes": "The 4 x 1 x 1 m main duct and 1 x 1 x 3 m branch primitives are Boolean-unioned into one connected square-duct fluid volume and meshed directly without STL re-import."
+      }
+    },
+    {
+      "id": "stl_to_gmsh_pipe_tee_square_duct_occ_to_stl",
+      "title": "T-Junction: Square-duct OCC to STL to Automatic TETRA_4",
+      "directory": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra",
+      "group": "STL to Gmsh",
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "benchmark_family": "pipe_tee",
+      "geometry_variant": "square_duct",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "port_identities": [
+        "main_left",
+        "main_right",
+        "branch"
+      ],
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_occ_to_stl_case.py",
+        "generates_input": true,
+        "requires_gmsh": true
+      },
+      "geometry_source": "occ_to_stl",
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "geometry_provenance": {
+        "kind": "generated",
+        "generator": "Gmsh OpenCASCADE BooleanUnion exported as STL",
+        "notes": "The same OCC Boolean-unioned square-duct geometry is surface-meshed, exported to STL with checksum-bound wall, inlet/outlet and three-port subregions, then remeshed through the generic STL volume mesher."
+      }
     }
   ],
   "mesh_validation_inputs": [

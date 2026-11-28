@@ -632,14 +632,15 @@ class PipeTeeMeshDialog(QDialog):
         root.addWidget(description)
 
         form = QFormLayout()
+        self.geometry_variant_selector = QComboBox()
+        self.geometry_variant_selector.addItem("Circular duct", "circular_duct")
+        self.geometry_variant_selector.addItem("Square duct", "square_duct")
+        form.addRow("Geometry variant", self.geometry_variant_selector)
         self.geometry_source = QComboBox()
-        self.geometry_source.addItem("OCC Native", "occ_native")
-        self.geometry_source.addItem("OCC → STL", "occ_to_stl")
-        self.geometry_source.addItem("Manual STL", "manual_stl")
         form.addRow("Geometry source", self.geometry_source)
         self.geometry_variant = QLabel("Circular duct")
         self.geometry_variant.setObjectName("pipeTeeGeometryVariant")
-        form.addRow("Geometry variant", self.geometry_variant)
+        form.addRow("Selected geometry", self.geometry_variant)
         self.operating_mode = QComboBox()
         self.operating_mode.addItem(
             "Main-left + branch inlets -> main-right outlet",
@@ -701,8 +702,10 @@ class PipeTeeMeshDialog(QDialog):
         self.status_label.setWordWrap(True)
         root.addWidget(self.status_label)
 
+        self.geometry_variant_selector.currentIndexChanged.connect(self._variant_changed)
         self.geometry_source.currentIndexChanged.connect(self._source_changed)
         self.operating_mode.currentIndexChanged.connect(self._mode_changed)
+        self._variant_changed()
         self.mesh_size.textChanged.connect(self._refresh_command)
         self.gmsh_path.textChanged.connect(self._refresh_command)
         self.case_directory.textChanged.connect(self._refresh_command)
@@ -713,7 +716,7 @@ class PipeTeeMeshDialog(QDialog):
     def _default_case_directory(self) -> Path:
         mode = str(self.operating_mode.currentData() or "main_left_branch_inlets")
         source = str(self.geometry_source.currentData() or "occ_native")
-        variant = "square_duct" if source == "manual_stl" else "circular_duct"
+        variant = str(self.geometry_variant_selector.currentData() or "circular_duct")
         return (
             UserDataPaths.discover().mesh_generation
             / "pipe_tee" / variant / source / "automatic_tetrahedra" / mode
@@ -725,12 +728,26 @@ class PipeTeeMeshDialog(QDialog):
     def _mark_custom_mesh_size(self, _value: str) -> None:
         self._mesh_size_is_default = False
 
+    def _variant_changed(self, *_args) -> None:
+        variant = str(self.geometry_variant_selector.currentData() or "circular_duct")
+        current_source = self.geometry_source.currentData()
+        self.geometry_source.blockSignals(True)
+        self.geometry_source.clear()
+        self.geometry_source.addItem("OCC Native", "occ_native")
+        self.geometry_source.addItem("OCC → STL", "occ_to_stl")
+        if variant == "square_duct":
+            self.geometry_source.addItem("Manual STL", "manual_stl")
+        index = self.geometry_source.findData(current_source)
+        self.geometry_source.setCurrentIndex(index if index >= 0 else 0)
+        self.geometry_source.blockSignals(False)
+        self._source_changed()
+
     def _source_changed(self, *_args) -> None:
         if self._directory_is_default:
             self.case_directory.setText(str(self._default_case_directory()))
         if self._mesh_size_is_default:
             self.mesh_size.setText(
-                "0.75" if self.geometry_source.currentData() == "manual_stl" else "0.03"
+                "0.75" if self.geometry_variant_selector.currentData() == "square_duct" else "0.03"
             )
         self._mode_changed()
 
@@ -753,13 +770,16 @@ class PipeTeeMeshDialog(QDialog):
         }
         mode_text = port_assignments[str(self.operating_mode.currentData())]
         source = str(self.geometry_source.currentData() or "occ_native")
+        variant = str(self.geometry_variant_selector.currentData() or "circular_duct")
         source_details = {
-            "occ_native": ("Circular duct", "Direct OpenCASCADE Boolean geometry and volume meshing; no STL re-import."),
-            "occ_to_stl": ("Circular duct", "Export the same OCC surface to STL, then use the generic STL volume mesher."),
-            "manual_stl": ("Square duct", "Hand-authored planar-facet STL passed through the generic STL volume mesher."),
+            ("circular_duct", "occ_native"): "Direct circular OCC Boolean geometry and volume meshing; no STL re-import.",
+            ("circular_duct", "occ_to_stl"): "Export the circular OCC surface to STL, then use the generic STL volume mesher.",
+            ("square_duct", "occ_native"): "Boolean-union square-duct boxes and mesh the OCC fluid volume directly.",
+            ("square_duct", "occ_to_stl"): "Export the square OCC surface to STL, then use the generic STL volume mesher.",
+            ("square_duct", "manual_stl"): "Hand-authored planar-facet square-duct STL passed through the generic STL volume mesher.",
         }
-        variant, source_text = source_details[source]
-        self.geometry_variant.setText(variant)
+        source_text = source_details[(variant, source)]
+        self.geometry_variant.setText("Circular duct" if variant == "circular_duct" else "Square duct")
         self.mode_description.setText(
             f"Route: {variant} / {source} / automatic_tetrahedra\n"
             + source_text + "\n" + mode_text
@@ -768,16 +788,20 @@ class PipeTeeMeshDialog(QDialog):
         self._refresh_validation_button()
 
     def _case_id(self) -> str:
+        variant = str(self.geometry_variant_selector.currentData())
+        source = str(self.geometry_source.currentData())
         return {
-            "occ_native": "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
-            "occ_to_stl": "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
-            "manual_stl": "stl_to_gmsh_pipe_tee_square_duct",
-        }[str(self.geometry_source.currentData())]
+            ("circular_duct", "occ_native"): "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
+            ("circular_duct", "occ_to_stl"): "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
+            ("square_duct", "manual_stl"): "stl_to_gmsh_pipe_tee_square_duct",
+            ("square_duct", "occ_native"): "stl_to_gmsh_pipe_tee_square_duct_occ_native",
+            ("square_duct", "occ_to_stl"): "stl_to_gmsh_pipe_tee_square_duct_occ_to_stl",
+        }[(variant, source)]
 
     def _generated_mesh_path(self) -> Path:
         mesh_name = (
             "square_tee.msh"
-            if self.geometry_source.currentData() == "manual_stl"
+            if self.geometry_variant_selector.currentData() == "square_duct"
             else "pipe_tee_oecd_nea_vattenfall.msh"
         )
         return Path(self.case_directory.text()).expanduser() / "results" / mesh_name
@@ -825,26 +849,38 @@ class PipeTeeMeshDialog(QDialog):
         if not directory:
             raise ValueError("Choose an output directory.")
         source = str(self.geometry_source.currentData() or "occ_native")
+        variant = str(self.geometry_variant_selector.currentData())
         scripts = {
-            "occ_native": (
+            ("circular_duct", "occ_native"): (
                 "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
                 "automatic_tetrahedra/run_pipe_tee_case.py"
             ),
-            "occ_to_stl": (
+            ("circular_duct", "occ_to_stl"): (
                 "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
                 "automatic_tetrahedra/run_pipe_tee_stl_case.py"
             ),
-            "manual_stl": (
+            ("square_duct", "manual_stl"): (
                 "grid/stl_to_gmsh/3d/pipe_tee/square_duct/"
                 "automatic_tetrahedra/run_square_tee_case.py"
             ),
+            ("square_duct", "occ_native"): (
+                "grid/stl_to_gmsh/3d/pipe_tee/square_duct/"
+                "automatic_tetrahedra/run_square_tee_occ_case.py"
+            ),
+            ("square_duct", "occ_to_stl"): (
+                "grid/stl_to_gmsh/3d/pipe_tee/square_duct/"
+                "automatic_tetrahedra/run_square_tee_occ_to_stl_case.py"
+            ),
         }
-        script = self._repository_root / scripts[source]
-        return [
+        script = self._repository_root / scripts[(variant, source)]
+        args = [
             str(script), "--case-directory", str(Path(directory).expanduser()),
             "--gmsh", gmsh, "--mesh-size", self.mesh_size.text().strip(),
             "--operating-mode", str(self.operating_mode.currentData()),
         ]
+        if (variant, source) == ("square_duct", "occ_native"):
+            args.extend(["--meshing-route", "direct_occ"])
+        return args
 
     def _refresh_command(self, *_args) -> None:
         try:
@@ -878,8 +914,8 @@ class PipeTeeMeshDialog(QDialog):
         self.run_button.setEnabled(False)
         self.validate_button.setEnabled(False)
         for control in (
-            self.geometry_source, self.operating_mode, self.mesh_size,
-            self.gmsh_path, self.case_directory,
+            self.geometry_variant_selector, self.geometry_source, self.operating_mode,
+            self.mesh_size, self.gmsh_path, self.case_directory,
         ):
             control.setEnabled(False)
         self.status_label.setText("Generating T-junction volume mesh...")
@@ -893,8 +929,8 @@ class PipeTeeMeshDialog(QDialog):
     def _process_finished(self, exit_code: int, _exit_status) -> None:
         self._read_output()
         for control in (
-            self.geometry_source, self.operating_mode, self.mesh_size,
-            self.gmsh_path, self.case_directory,
+            self.geometry_variant_selector, self.geometry_source, self.operating_mode,
+            self.mesh_size, self.gmsh_path, self.case_directory,
         ):
             control.setEnabled(True)
         self.run_button.setEnabled(True)
@@ -909,8 +945,8 @@ class PipeTeeMeshDialog(QDialog):
     def _process_error(self, _error) -> None:
         self._read_output()
         for control in (
-            self.geometry_source, self.operating_mode, self.mesh_size,
-            self.gmsh_path, self.case_directory,
+            self.geometry_variant_selector, self.geometry_source, self.operating_mode,
+            self.mesh_size, self.gmsh_path, self.case_directory,
         ):
             control.setEnabled(True)
         self.run_button.setEnabled(True)

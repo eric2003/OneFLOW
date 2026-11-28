@@ -113,11 +113,15 @@ References
 Square-duct T-junction benchmark
 --------------------------------
 
-The new ``square_duct`` case complements the circular OECD/NEA–Vattenfall
-case. It is a controlled planar topology benchmark: a 4 m x 1 m x 1 m main
-duct, a 2 m x 1 m x 1 m branch, a sharp orthogonal junction, and an explicitly
-triangulated STL surface with exact shared coordinates. No Boolean geometry
-intersection is used to generate this STL.
+The ``square_duct`` family complements the circular OECD/NEA–Vattenfall
+case. Its common dimensions are a 4 m x 1 m x 1 m main duct and a 1 m x 1 m
+branch extension of 2 m beyond the main-duct wall. The same fluid domain is
+available through three distinct geometry-source routes: a hand-faceted
+planar STL, an OpenCASCADE BooleanUnion meshed directly, and the same OCC
+surface exported to STL before generic surface-based volume meshing. The OCC
+routes Boolean-union overlapping box primitives into one connected fluid
+volume; the manual route remains an independently authored planar-facet
+surface and is not represented as an OCC export.
 
 The default operating mode assigns the left main port and branch as inlets,
 with the right main port as outlet. The alternative ``main_inlets`` mode assigns
@@ -132,14 +136,22 @@ Mesh Generation workbench
 The ``T-Junction (3-Port Internal Flow)`` page exposes geometry provenance as
 a separate selector from the operating mode:
 
-* ``OCC Native`` — circular-duct OCC Boolean geometry, meshed directly.
-* ``OCC → STL`` — the same circular OCC geometry exported to STL and passed
-  through the generic STL volume mesher.
-* ``Manual STL`` — the hand-authored square-duct reference STL, passed through
+* ``Circular duct / OCC Native`` — circular OCC Boolean geometry,
+  meshed directly.
+* ``Circular duct / OCC → STL`` — the same circular OCC geometry exported to
+  STL and passed through the generic STL volume mesher.
+* ``Square duct / OCC Native`` — overlapping OCC box primitives are
+  Boolean-unioned and meshed directly as one connected volume.
+* ``Square duct / OCC → STL`` — the square OCC surface is exported with
+  checksum-bound wall, inlet/outlet and port subregions, then passed through
   the generic STL volume mesher.
+* ``Square duct / Manual STL`` — the independently hand-authored planar-facet
+  reference STL, passed through the generic STL volume mesher.
 
-The selected geometry variant is shown separately from the source route. The
-page previews the command, output directory and all three port assignments.
+The geometry variant and geometry source are separate selectors. Only
+registered combinations are offered; the circular manual-STL route is not yet
+registered. The page previews the command, output directory and all three
+port assignments.
 The three operating modes are ``main_left_branch_inlets``, ``main_inlets``
 and ``branch_inlet``; they are not geometry-source labels. After mesh
 generation, ``Mesh-to-CFD Validation...`` opens validation for the selected

@@ -72,8 +72,24 @@ class MeshGenerationDialogTest(unittest.TestCase):
                 tee.geometry_source.setCurrentIndex(tee.geometry_source.findData("occ_to_stl"))
                 self.assertEqual(tee.geometry_variant.text(), "Circular duct")
                 self.assertIn("occ_to_stl", tee.mode_description.text())
-                tee.geometry_source.setCurrentIndex(tee.geometry_source.findData("manual_stl"))
+                tee.geometry_variant_selector.setCurrentIndex(
+                    tee.geometry_variant_selector.findData("square_duct")
+                )
+                tee.geometry_source.setCurrentIndex(
+                    tee.geometry_source.findData("occ_native")
+                )
                 self.assertEqual(tee.geometry_variant.text(), "Square duct")
+                self.assertIn("occ_native", tee.mode_description.text())
+                self.assertEqual(
+                    tee._case_id(), "stl_to_gmsh_pipe_tee_square_duct_occ_native"
+                )
+                self.assertIn("--meshing-route direct_occ", tee.command_view.toPlainText())
+                tee.geometry_source.setCurrentIndex(tee.geometry_source.findData("occ_to_stl"))
+                self.assertEqual(
+                    tee._case_id(), "stl_to_gmsh_pipe_tee_square_duct_occ_to_stl"
+                )
+                self.assertIn("run_square_tee_occ_to_stl_case.py", tee.command_view.toPlainText())
+                tee.geometry_source.setCurrentIndex(tee.geometry_source.findData("manual_stl"))
                 self.assertIn("manual_stl", tee.mode_description.text())
                 self.assertEqual(tee._case_id(), "stl_to_gmsh_pipe_tee_square_duct")
                 self.assertFalse(tee.validate_button.isEnabled())
