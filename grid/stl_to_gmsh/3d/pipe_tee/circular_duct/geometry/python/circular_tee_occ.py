@@ -300,7 +300,7 @@ def export_surface(msh: Path, output: Path, operating_mode: str) -> dict:
 def prepare(case_directory: Path, gmsh: str, mesh_size: float, operating_mode: str,
             *, preserve_ports: bool) -> tuple[Path, Path, Path]:
     case_directory = case_directory.expanduser().resolve()
-    repository_root = Path(__file__).resolve().parents[2]
+    repository_root = Path(__file__).resolve().parents[6]
     if case_directory == repository_root or repository_root in case_directory.parents:
         raise ValueError("Generated T-junction assets must stay outside the OneFLOW source tree.")
     input_dir = case_directory / "input"
