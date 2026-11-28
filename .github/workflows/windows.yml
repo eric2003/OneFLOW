@@ -312,7 +312,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path (Split-Path $squareProjectMesh) | Out-Null
           Copy-Item $squareMesh $squareProjectMesh -Force
           $squareStageRoot = Join-Path $env:RUNNER_TEMP "oneflow-square-pipe-tee-validation"
-          python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_tee_square_duct_smoke --mesh-file $squareProjectMesh --project-directory $squareProjectRoot --stage-root $squareStageRoot --cfd-template-id laminar_flat_plate --max-steps 2
+          python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_tee_square_duct --mesh-file $squareProjectMesh --project-directory $squareProjectRoot --stage-root $squareStageRoot --cfd-template-id laminar_flat_plate --max-steps 2
           if ($LASTEXITCODE -ne 0) { throw "Square T-junction two-step CFD smoke test failed." }
           $squareReportPath = Join-Path $squareStageRoot "mesh-validation-report.json"
           if (-not (Test-Path $squareReportPath)) { throw "Square T-junction validation report is missing." }

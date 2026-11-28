@@ -2003,7 +2003,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             self.assertTrue(prepared_again.samefile(workspace))
             self.assertFalse((workspace / "mesh-validation-report.json").exists())
 
-    def test_overlapping_square_duct_cases_get_isolated_workspaces(self):
+    def test_square_duct_case_uses_one_registered_route_workspace(self):
         repository_root = Path(__file__).resolve().parents[2]
         paths = type(
             "Paths", (),
@@ -2016,21 +2016,15 @@ class MeshValidationCatalogTest(unittest.TestCase):
             generated = mesh_validation_workspace(
                 repository_root, "stl_to_gmsh_pipe_tee_square_duct"
             )
-            smoke_alias = mesh_validation_workspace(
-                repository_root, "stl_to_gmsh_pipe_tee_square_duct_smoke"
-            )
-        self.assertNotEqual(generated, smoke_alias)
-        self.assertEqual(generated.parts[-4:], (
-            "manual_stl", "automatic_tetrahedra",
+            with self.assertRaisesRegex(ValueError, "Unknown mesh-generation Case"):
+                mesh_validation_workspace(
+                    repository_root, "stl_to_gmsh_pipe_tee_square_duct_smoke"
+                )
+        self.assertEqual(generated.parts[-5:], (
+            "square_duct", "manual_stl", "automatic_tetrahedra",
             "stl_to_gmsh_pipe_tee_square_duct", "benchmark",
         ))
-        self.assertEqual(smoke_alias.parts[-2:], (
-            "stl_to_gmsh_pipe_tee_square_duct_smoke", "benchmark",
-        ))
-        with self.assertRaises(ValueError):
-            generated.relative_to(smoke_alias)
-        with self.assertRaises(ValueError):
-            smoke_alias.relative_to(generated)
+        self.assertIn("pipe_tee", generated.parts)
 
     def test_pipe_tee_geometry_sources_are_explicit_and_workspace_scoped(self):
         from tools.oneflow_gui.mesh_validation import _catalog, _mesh_geometry_contract
