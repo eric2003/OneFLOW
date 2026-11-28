@@ -632,6 +632,44 @@ class MeshCaseCatalogTest(unittest.TestCase):
         self.assertEqual(benchmark["operating_conditions"]["main_inlet"]["volumetric_flow_rate_m3_s"], 0.009)
         self.assertEqual(benchmark["operating_conditions"]["branch_inlet"]["volumetric_flow_rate_m3_s"], 0.006)
 
+    def test_square_pipe_tee_has_one_manual_stl_identity_and_explicit_route_matrix(self) -> None:
+        catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")
+        entries = [*catalog["cases"], *catalog.get("mesh_validation_inputs", [])]
+        square = [
+            item for item in entries
+            if item.get("benchmark_family") == "pipe_tee"
+            and item.get("geometry_variant") == "square_duct"
+        ]
+        self.assertEqual(
+            [item["id"] for item in square],
+            ["stl_to_gmsh_pipe_tee_square_duct"],
+        )
+        self.assertEqual(square[0]["geometry_source"], "manual_stl")
+        self.assertEqual(square[0]["volume_mesh_method"], "automatic_tetrahedra")
+        self.assertEqual(
+            square[0]["directory"],
+            "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra",
+        )
+        benchmark = json.loads(
+            (REPOSITORY_ROOT / square[0]["directory"] / "benchmark.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(
+            benchmark["status"],
+            {
+                "manual_stl": "implemented",
+                "occ_native": "planned",
+                "occ_to_stl": "planned",
+                "cfd_smoke": "smoke_test_only",
+                "physical_validation": "not_started",
+            },
+        )
+        self.assertNotIn(
+            "stl_to_gmsh_pipe_tee_square_duct_smoke",
+            {item["id"] for item in entries},
+        )
+
     def test_lifecycle_contract_allows_incremental_stages_but_rejects_cycles(self) -> None:
         contract = {
             "schema": "oneflow.case-lifecycle",
