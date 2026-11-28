@@ -61,7 +61,7 @@ Mesh.MeshSizeExtendFromBoundary = 1;
 // Circular main duct: length 4 m, diameter 1 m. Branch diameter 1 m,
 // overlapping the main duct by 0.5 m to form one connected fluid volume.
 Cylinder(1) = {{-2.0, 0, 0, 4.0, 0, 0, 0.5}};
-Cylinder(2) = {{0, 0, -0.5, 0, 0, 3.0, 0.5}};
+Cylinder(2) = {{0, 0, 0.0, 0, 0, 2.5, 0.5}};
 fluid[] = BooleanUnion{{ Volume{{1}}; Delete; }}{{ Volume{{2}}; Delete; }};
 surfaces[] = Boundary{{ Volume{{fluid[]}}; }};
 eps = 1e-7;
