@@ -290,6 +290,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libglu1-mesa
+      - name: Install Python geometry dependency for manual circular T-junction
+        run: python -m pip install numpy
       - name: Install Gmsh (Linux)
         if: runner.os == 'Linux'
         shell: bash
