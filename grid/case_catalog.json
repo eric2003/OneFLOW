@@ -1044,52 +1044,6 @@
           "dimension": 3
         }
       ]
-    },
-    {
-      "id": "stl_to_gmsh_pipe_tee_stl_regions",
-      "title": "T-Junction: Circular-duct OCC Exported STL to TETRA_4",
-      "directory": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra",
-      "group": "STL to Gmsh",
-      "dimension": 3,
-      "mesh_validation": "cfd_smoke",
-      "execution": {
-        "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_stl_case.py",
-        "requires_gmsh": true
-      },
-      "required_physical_groups": [
-        {
-          "name": "wall",
-          "dimension": 2
-        },
-        {
-          "name": "inflow",
-          "dimension": 2
-        },
-        {
-          "name": "outflow",
-          "dimension": 2
-        },
-        {
-          "name": "fluid_domain",
-          "dimension": 3
-        }
-      ],
-      "benchmark_family": "pipe_tee",
-      "geometry_variant": "circular_duct",
-      "geometry_source": "occ_to_stl",
-      "volume_mesh_method": "automatic_tetrahedra",
-      "geometry_provenance": {
-        "kind": "generated",
-        "generator": "Gmsh OpenCASCADE BooleanUnion exported as STL",
-        "notes": "The OCC-built circular T-junction is exported to STL and then re-imported for generic surface-based automatic tetrahedral meshing."
-      },
-      "geometry_stl_filename": "pipe_tee_oecd_nea_vattenfall.stl",
-      "port_identities": [
-        "main_left",
-        "main_right",
-        "branch"
-      ]
     }
   ]
 }
