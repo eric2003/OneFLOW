@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from run_pipe_tee_case import run_case
+from run_pipe_tee_case import OPERATING_MODES, run_case
 
 
 def main() -> int:
@@ -17,8 +17,8 @@ def main() -> int:
     parser.add_argument("--mesh-size", type=float, default=0.03)
     parser.add_argument(
         "--operating-mode",
-        choices=("benchmark", "main_inlets", "branch_inlet"),
-        default="main_inlets",
+        choices=tuple(OPERATING_MODES),
+        default="main_left_branch_inlets",
     )
     args = parser.parse_args()
     try:
