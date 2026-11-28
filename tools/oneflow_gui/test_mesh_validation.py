@@ -74,54 +74,58 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         from tools.oneflow_gui.mesh_validation import _catalog
         catalog = _catalog(root)
-        # Use an actual STL-reimport catalog entry. The OCC-native entry
-        # intentionally has a different Physical Group contract.
-        tee = next(
-            item for item in catalog["cases"]
-            if item["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl"
+        case_ids = (
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
+            "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
+            "stl_to_gmsh_pipe_tee_circular_duct_manual_stl",
         )
-        project = {
-            "geometry": "pipe_tee_oecd_nea_vattenfall",
-            "boundary_regions": ["wall", "inflow", "outflow"],
-            "boundary_subregions": [
-                "main_left_inflow", "main_right_inflow", "branch_outflow"
-            ],
-        }
         valid_subregion_sets = (
             ["main_inflow", "branch_inflow", "main_outflow"],
             ["main_left_inflow", "main_right_inflow", "branch_outflow"],
             ["main_left_outflow", "main_right_outflow", "branch_inflow"],
         )
-        for subregions in valid_subregion_sets:
-            project["boundary_subregions"] = subregions
-            expected_groups = {
-                (2, "wall"), (2, "inflow"), (2, "outflow"),
-                (3, "fluid_domain"),
-            }
-            required = _effective_required_physical_groups(tee, project)
-            self.assertEqual(
-                {(item["dimension"], item["name"]) for item in required},
-                expected_groups,
-            )
-            # MSH carries aggregate regions; port identities remain in the
-            # checksum-bound project/region manifest and are validated there.
-            _validate_required_physical_groups(
-                {"physical_groups": [
-                    {"dimension": 2, "name": "wall"},
-                    {"dimension": 2, "name": "inflow"},
-                    {"dimension": 2, "name": "outflow"},
-                    {"dimension": 3, "name": "fluid_domain"},
-                ]},
-                {"required_physical_groups": required},
-            )
+        expected_groups = {
+            (2, "wall"), (2, "inflow"), (2, "outflow"),
+            (3, "fluid_domain"),
+        }
+        for case_id in case_ids:
+            tee = next(item for item in catalog["cases"] if item["id"] == case_id)
+            for subregions in valid_subregion_sets:
+                project = {
+                    "geometry": (
+                        "pipe_tee_oecd_nea_vattenfall"
+                        if tee["geometry_variant"] == "oecd_nea_vattenfall"
+                        else "circular_duct_comparison_pipe_tee"
+                    ),
+                    "boundary_regions": ["wall", "inflow", "outflow"],
+                    "boundary_subregions": subregions,
+                }
+                required = _effective_required_physical_groups(tee, project)
+                self.assertEqual(
+                    {(item["dimension"], item["name"]) for item in required},
+                    expected_groups,
+                    case_id,
+                )
+                _validate_required_physical_groups(
+                    {"physical_groups": [
+                        {"dimension": 2, "name": "wall"},
+                        {"dimension": 2, "name": "inflow"},
+                        {"dimension": 2, "name": "outflow"},
+                        {"dimension": 3, "name": "fluid_domain"},
+                    ]},
+                    {"required_physical_groups": required},
+                )
 
-        # Three arbitrary names are not enough: preserve the three-port contract.
-        project["boundary_subregions"] = ["port_a", "port_b", "port_c"]
-        with self.assertRaisesRegex(ValueError, "all three named port subregions"):
-            _effective_required_physical_groups(tee, project)
-        project["boundary_subregions"] = ["main_left_inflow"]
-        with self.assertRaisesRegex(ValueError, "all three named port subregions"):
-            _effective_required_physical_groups(tee, project)
+            project = {
+                "geometry": "circular_duct_comparison_pipe_tee",
+                "boundary_regions": ["wall", "inflow", "outflow"],
+                "boundary_subregions": ["port_a", "port_b", "port_c"],
+            }
+            with self.assertRaisesRegex(ValueError, "all three named port subregions"):
+                _effective_required_physical_groups(tee, project)
+            project["boundary_subregions"] = ["main_left_inflow"]
+            with self.assertRaisesRegex(ValueError, "all three named port subregions"):
+                _effective_required_physical_groups(tee, project)
 
     def test_occ_native_project_manifest_does_not_override_port_physical_groups(self):
         root = Path(__file__).resolve().parents[2]
