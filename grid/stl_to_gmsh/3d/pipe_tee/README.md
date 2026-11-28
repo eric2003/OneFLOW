@@ -62,7 +62,7 @@ and port positions while changing only the cross-section shape:
 | Initial target volume mesh size | 0.75 m | **0.75 m** |
 
 The main circular cylinder spans x=-2.0 to x=+2.0 m and is centered at y=z=0.
-The branch cylinder spans z=-0.5 to z=+2.5 m and is centered at x=y=0.
+The branch cylinder spans z=0.0 to z=+2.5 m and is centered at x=y=0, so its lower cap is fully internal to the main bore.
 Its upper cap therefore matches the square reference's z=+2.5 m endpoint.
 The Manual STL surface approximation is controlled independently from the
 0.75 m target volume-mesh size; the surface grid must not silently redefine
