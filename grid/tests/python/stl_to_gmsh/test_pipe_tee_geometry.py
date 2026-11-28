@@ -63,19 +63,12 @@ class PipeTeeGeometryTest(unittest.TestCase):
             implementations["native_cpp_stl_regions"]["compiler_standard"],
             "c++17",
         )
-        validation_input = next(
-            item for item in catalog["mesh_validation_inputs"]
-            if item["id"] == "stl_to_gmsh_pipe_tee_stl_regions"
-        )
-        self.assertEqual(
-            {
-                (item["dimension"], item["name"])
-                for item in validation_input["required_physical_groups"]
-            },
-            {
-                (2, "wall"), (2, "inflow"), (2, "outflow"),
-                (3, "fluid_domain"),
-            },
+        self.assertFalse(
+            any(
+                item["id"] == "stl_to_gmsh_pipe_tee_stl_regions"
+                for item in catalog["mesh_validation_inputs"]
+            ),
+            "The removed duplicate GUI entry must not be reintroduced.",
         )
 
     def test_geo_definition_has_boolean_union_and_separate_inlet_surface_regions(self):
