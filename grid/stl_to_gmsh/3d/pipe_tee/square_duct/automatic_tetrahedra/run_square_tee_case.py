@@ -14,9 +14,7 @@ def run_case(case_directory:Path,gmsh:str,mesh_size:float=0.75,operating_mode:st
  inp.mkdir(parents=True,exist_ok=True); out.mkdir(parents=True,exist_ok=True)
  stl=inp/"square_tee.stl"; mesh=out/"square_tee.msh"
  subprocess.run([sys.executable,str(GENERATOR),"--output",str(stl),"--operating-mode",operating_mode],check=True,cwd=ROOT)
- # Keep sharp analytic corners when reconstructing the manual STL shell.
- report=generate_volume_mesh(stl,mesh,gmsh,mesh_size,mesh_size,
-                             surface_angle_degrees=40.0,curve_angle_degrees=40.0)
+ report=generate_volume_mesh(stl,mesh,gmsh,mesh_size,mesh_size)
  if report.get("validated") is not True: raise RuntimeError("Square T-junction STL-derived volume meshing failed.")
  boundary_geometry=validate_square_tee_msh_geometry(mesh)
  validation={"schema":"oneflow.square-pipe-tee-boundary-validation","version":1,
