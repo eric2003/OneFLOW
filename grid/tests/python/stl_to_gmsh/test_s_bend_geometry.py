@@ -91,6 +91,49 @@ class SBendGeometryTest(unittest.TestCase):
             finally:
                 self._preserve_gmsh_diagnostics(root, gmsh, "native_stl")
 
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
+        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for the reproducibility experiment",
+    )
+    def test_gmsh_reproducible_option_against_default_three_run_baseline(self):
+        from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
+
+        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        repeat_count = self._gmsh_repeat_count()
+        for scenario, reproducible in (("default", None), ("reproducible", True)):
+            with tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                try:
+                    stl = root / "input" / "s_bend.stl"
+                    generate(stl)
+                    for attempt in range(repeat_count):
+                        report = generate_volume_mesh(
+                            stl,
+                            root / "results" / f"run_{attempt + 1:02d}" / "s_bend.msh",
+                            gmsh,
+                            0.30,
+                            0.30,
+                            gmsh_num_threads=1,
+                            gmsh_reproducible=reproducible,
+                        )
+                        self.assertTrue(report["validated"], report)
+                        self.assertEqual(report["gmsh_reproducible"], reproducible)
+                        self.assertEqual(report["gmsh_num_threads"], 1)
+                        self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+                        groups = {
+                            (item["dimension"], item["name"]): item.get("element_count", 0)
+                            for item in report["mesh_summary"]["physical_groups"]
+                        }
+                        expected = {
+                            (2, "wall"), (2, "inflow"), (2, "outflow"),
+                            (3, "fluid_domain"),
+                        }
+                        self.assertEqual(set(groups), expected)
+                        self.assertTrue(all(groups[group] > 0 for group in expected))
+                finally:
+                    self._preserve_gmsh_diagnostics(root, gmsh, f"native_reproducibility_{scenario}")
+
     def _cut_s_bend_with_generic_planes(self, source_stl: Path, output: Path):
         offset = 2.0 * DEFAULT_PARAMETERS["centerline_radius"] * (
             1.0 - math.cos(math.radians(DEFAULT_PARAMETERS["arc_angle_degrees"]))
