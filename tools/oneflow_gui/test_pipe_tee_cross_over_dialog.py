@@ -4,7 +4,6 @@ from __future__ import annotations
 import tempfile
 import unittest
 from unittest.mock import patch
-from datetime import datetime
 from pathlib import Path
 
 from tools.oneflow_gui.home_window import WorkbenchHomeWindow
