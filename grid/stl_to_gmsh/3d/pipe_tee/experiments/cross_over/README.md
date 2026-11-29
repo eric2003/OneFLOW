@@ -13,13 +13,13 @@ This experiment asks whether the complete Circular OCC-to-STL generation method 
 
 The geometry provider is held fixed within each row. The method column selects the OCC surface-mesh conventions, Physical Group naming contract, STL surface exporter, refinement/orientation behavior, region manifest generation, and shared STL-to-volume-mesh handoff as one route. The methods are not mixed step-by-step.
 
-The geometry is never scaled or replaced by the other geometry. Its own benchmark dimensions and port planes remain authoritative. The mesh target is scaled by the target main-pipe diameter (0.35 D) for similar relative resolution. The Circular method retains its surface-size cap (min(volume size, 0.25 m)); the OECD method uses the same surface and volume target size.
+The geometry is never scaled or replaced by the other geometry. Its own benchmark dimensions and port planes remain authoritative. The mesh target is scaled by the target main-pipe diameter (0.35 D) for similar relative resolution. The Circular method retains its surface-size cap (min(volume size, 0.25 m)); the OECD method uses the same surface and volume target size. OCC port-selector tolerance is adapted to the target mesh scale: the Circular method original absolute 1e-7 m slab was too small on the 0.14 m OECD main pipe and selected no port faces. The cross-over adapter therefore uses max(1e-7 m, 1e-3 x target surface mesh size) for that selector. This changes only the experiment OCC face-selection tolerance; it does not change geometry dimensions or the Circular STL refinement/orientation algorithm.
 
 ## Isolation guarantees
 
 - All new source files live under this `experiments/cross_over/` directory.
 - No existing Case runner, benchmark JSON, Catalog, GUI registration, or production converter is modified.
-- `--output-root` is mandatory and must resolve outside the repository.
+- `--output-root` is mandatory and must resolve outside the repository. The GUI uses the stable `%USERPROFILE%/.oneflow/mesh-validation/pipe_tee/cross_over` directory directly; it does not add timestamped `run_*` folders.
 - Each matrix cell writes to its own `geometry/method/input` and `geometry/method/results` directory.
 - The experiment writes checksums and an experiment-specific provenance sidecar.
 - Use a new output directory dedicated to this experiment; do not reuse an existing mesh-validation Case output directory.
@@ -48,7 +48,7 @@ The isolated geometry and method-contract tests are in `grid/tests/python/stl_to
 
 ## Interpretation and limitations
 
-The harness records process completion, generated MSH summary, converter geometry report, and source/asset hashes. `PROCESS_PASS` means only that the existing STL converter completed its current checks. It does not prove tetrahedra lie inside the intended fluid domain, that the independent fluid volume is correct, or that mesh quality is acceptable. The generic report marks tetrahedron quality as `NOT_CHECKED`.
+The harness records process completion, generated MSH summary, converter geometry report, and source/asset hashes. A failed matrix cell is recorded as `PROCESS_FAIL` and does not prevent the remaining cells from running, so the matrix report preserves all available control/cross-over evidence. `PROCESS_PASS` means only that the existing STL converter completed its current checks. It does not prove tetrahedra lie inside the intended fluid domain, that the independent fluid volume is correct, or that mesh quality is acceptable. The generic report marks tetrahedron quality as `NOT_CHECKED`.
 
 This first experiment can identify whether a complete route is sensitive to the target geometry, but `PROCESS_PASS` is not geometry acceptance. Before drawing a final conclusion, inspect all four artifacts consistently for surface closure, port cap areas, boundary coverage, tetrahedron centroid containment, independent domain volume, and tetrahedron quality. Do not use CFD as a substitute for these checks.
 
