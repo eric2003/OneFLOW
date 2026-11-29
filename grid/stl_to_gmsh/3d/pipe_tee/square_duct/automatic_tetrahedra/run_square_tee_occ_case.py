@@ -99,6 +99,7 @@ def run_case(case_directory: Path, gmsh: str, mesh_size: float = 0.75,
         "geometry_variant": "square_duct",
         "operating_mode": operating_mode,
         "mesh": str(output),
+        "mesh_summary": inspect_msh4(output),
         "boundary_geometry": boundary_geometry,
     }
     report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
