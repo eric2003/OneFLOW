@@ -72,7 +72,7 @@ def build_cross_over_command(
     ]
 
 
-def matrix_rows(matrix: object) -> list[tuple[str, str, str, str, str, str]]:
+def matrix_rows(matrix: object) -> list[tuple[str, str, str, str, str, str, str]]:
     """Convert a matrix report into display-only rows without upgrading status."""
     if not isinstance(matrix, dict):
         return []
