@@ -296,7 +296,51 @@ def build_cfd_validation_command(
     ]
 
 
-def run_one(geometry_id: str, strategy: str, output_root: Path, gmsh: str, oneflow_executable: Path | None = None, max_steps: int = 2) -> dict:
+def _load_existing_cell_result(
+    case_dir: Path, geometry_id: str, strategy: str,
+) -> dict:
+    """Load and checksum-check the completed matrix cell without regenerating it."""
+    input_dir, result_dir = case_dir / "input", case_dir / "results"
+    stl = input_dir / "cross_over_surface.stl"
+    surface_msh = input_dir / "cross_over_surface.msh"
+    volume_msh = result_dir / "cross_over_volume.msh"
+    volume_report = volume_msh.with_suffix(".report.json")
+    result_path = result_dir / "cross-over-result.json"
+    required = (stl, surface_msh, input_dir / "region_manifest.json",
+                stl.with_suffix(".geometry.json"), volume_msh, volume_report, result_path)
+    missing = [str(path) for path in required if not path.is_file()]
+    if missing:
+        raise FileNotFoundError(
+            "Cannot reuse this cross-over cell; required artifacts are missing: "
+            + ", ".join(missing)
+        )
+    previous = json.loads(result_path.read_text(encoding="utf-8"))
+    if (
+        previous.get("geometry_id") != geometry_id
+        or previous.get("generation_method") != strategy
+        or previous.get("status") != "PROCESS_PASS"
+    ):
+        raise ValueError(
+            f"Existing cross-over result does not match {geometry_id}/{strategy} or did not pass."
+        )
+    if previous.get("stl_sha256") != _sha(stl):
+        raise ValueError("Existing cross-over STL checksum differs from its recorded result.")
+    if previous.get("surface_msh_sha256") != _sha(surface_msh):
+        raise ValueError("Existing cross-over surface MSH checksum differs from its recorded result.")
+    report = json.loads(volume_report.read_text(encoding="utf-8"))
+    if report.get("validated") is not True:
+        raise ValueError("Existing volume-mesh report does not record validated=true.")
+    result = dict(previous)
+    result.update({
+        "status": "PROCESS_PASS",
+        "volume_mesh": str(volume_msh),
+        "volume_report": str(volume_report),
+        "reused_existing_mesh": True,
+    })
+    return result
+
+
+def run_one(geometry_id: str, strategy: str, output_root: Path, gmsh: str, oneflow_executable: Path | None = None, max_steps: int = 2, reuse_existing_mesh: bool = False) -> dict:
     geometry = _geometry(geometry_id)
     case_dir = output_root / geometry_id / f"{strategy}_method"
     input_dir, result_dir = case_dir / "input", case_dir / "results"
@@ -306,67 +350,70 @@ def run_one(geometry_id: str, strategy: str, output_root: Path, gmsh: str, onefl
     surface_msh = input_dir / "cross_over_surface.msh"
     stl = input_dir / "cross_over_surface.stl"
     volume_msh = result_dir / "cross_over_volume.msh"
-    geo.write_text(_geo_text(geometry, strategy), encoding="ascii")
-    executable = shutil.which(gmsh) or gmsh
-    subprocess.run(
-        [executable, str(geo), "-2", "-format", "msh2", "-o", str(surface_msh)],
-        check=True, cwd=input_dir, capture_output=True, text=True,
-    )
-
-    if strategy == "circular":
-        method = _load_module("cross_over_circular_method", CIRCULAR_PY / "circular_tee_occ.py")
-        method.export_surface(surface_msh, stl, MODE)
+    if reuse_existing_mesh:
+        result = _load_existing_cell_result(case_dir, geometry_id, strategy)
     else:
-        method = _load_module("cross_over_oecd_method", OECD_PY / "generate_pipe_tee.py")
-        method.export_surface(
-            surface_msh, stl, mesh_size=_surface_mesh_size(geometry, strategy),
-            geometry_parameters={
-                "main_diameter": geometry["main_diameter"],
-                "branch_diameter": geometry["branch_diameter"],
-                "main_inlet_length": geometry["main_left"],
-                "main_outlet_length": geometry["main_right"],
-                "branch_inlet_length": geometry["branch_end"],
-                "mesh_size": _surface_mesh_size(geometry, strategy),
-            },
-            operating_mode=MODE,
+        geo.write_text(_geo_text(geometry, strategy), encoding="ascii")
+        executable = shutil.which(gmsh) or gmsh
+        subprocess.run(
+            [executable, str(geo), "-2", "-format", "msh2", "-o", str(surface_msh)],
+            check=True, cwd=input_dir, capture_output=True, text=True,
         )
 
-    # The imported exporters write their original Case identity into sidecars.
-    # Replace only the experiment sidecar so provenance describes this matrix cell.
-    experiment_manifest = {
-        "schema": "oneflow.pipe-tee-cross-over-experiment",
-        "version": 1,
-        "geometry_id": geometry_id,
-        "generation_method": strategy,
-        "operating_mode": MODE,
-        "geometry_parameters_m": geometry,
-        "surface_mesh_size_m": _surface_mesh_size(geometry, strategy),
-        "volume_mesh_size_m": geometry["mesh_size"],
-        "surface_msh_sha256": _sha(surface_msh),
-        "stl_sha256": _sha(stl),
-        "region_manifest": "region_manifest.json",
-        "method_source": (
-            "circular_duct/geometry/python/circular_tee_occ.py"
-            if strategy == "circular"
-            else "oecd_nea_vattenfall/geometry/python/generate_pipe_tee.py"
-        ),
-        "experimental_only": True,
-    }
-    stl.with_suffix(".cross-over.json").write_text(
-        json.dumps(experiment_manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
+        if strategy == "circular":
+            method = _load_module("cross_over_circular_method", CIRCULAR_PY / "circular_tee_occ.py")
+            method.export_surface(surface_msh, stl, MODE)
+        else:
+            method = _load_module("cross_over_oecd_method", OECD_PY / "generate_pipe_tee.py")
+            method.export_surface(
+                surface_msh, stl, mesh_size=_surface_mesh_size(geometry, strategy),
+                geometry_parameters={
+                    "main_diameter": geometry["main_diameter"],
+                    "branch_diameter": geometry["branch_diameter"],
+                    "main_inlet_length": geometry["main_left"],
+                    "main_outlet_length": geometry["main_right"],
+                    "branch_inlet_length": geometry["branch_end"],
+                    "mesh_size": _surface_mesh_size(geometry, strategy),
+                },
+                operating_mode=MODE,
+            )
 
-    from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
-    report = generate_volume_mesh(stl, volume_msh, executable,
-                                  geometry["mesh_size"], geometry["mesh_size"])
-    result = {
-        **experiment_manifest,
-        "status": "PROCESS_PASS" if report.get("validated") else "PROCESS_FAIL",
-        "volume_mesh": str(volume_msh),
-        "volume_report": str(volume_msh.with_suffix(".report.json")),
-        "volume_mesh_summary": report.get("mesh_summary"),
-        "geometry_validation": report.get("geometry_validation"),
-    }
+        # The imported exporters write their original Case identity into sidecars.
+        # Replace only the experiment sidecar so provenance describes this matrix cell.
+        experiment_manifest = {
+            "schema": "oneflow.pipe-tee-cross-over-experiment",
+            "version": 1,
+            "geometry_id": geometry_id,
+            "generation_method": strategy,
+            "operating_mode": MODE,
+            "geometry_parameters_m": geometry,
+            "surface_mesh_size_m": _surface_mesh_size(geometry, strategy),
+            "volume_mesh_size_m": geometry["mesh_size"],
+            "surface_msh_sha256": _sha(surface_msh),
+            "stl_sha256": _sha(stl),
+            "region_manifest": "region_manifest.json",
+            "method_source": (
+                "circular_duct/geometry/python/circular_tee_occ.py"
+                if strategy == "circular"
+                else "oecd_nea_vattenfall/geometry/python/generate_pipe_tee.py"
+            ),
+            "experimental_only": True,
+        }
+        stl.with_suffix(".cross-over.json").write_text(
+            json.dumps(experiment_manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+
+        from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
+        report = generate_volume_mesh(stl, volume_msh, executable,
+                                      geometry["mesh_size"], geometry["mesh_size"])
+        result = {
+            **experiment_manifest,
+            "status": "PROCESS_PASS" if report.get("validated") else "PROCESS_FAIL",
+            "volume_mesh": str(volume_msh),
+            "volume_report": str(volume_msh.with_suffix(".report.json")),
+            "volume_mesh_summary": report.get("mesh_summary"),
+            "geometry_validation": report.get("geometry_validation"),
+        }
     if oneflow_executable is not None and result["status"] == "PROCESS_PASS":
         try:
             oneflow_path = Path(oneflow_executable).expanduser()
@@ -456,6 +503,8 @@ def main() -> int:
                         help="OneFLOW executable used for CGNS ingestion and CFD smoke tests.")
     parser.add_argument("--max-steps", type=int, default=2,
                         help="Bounded CFD smoke-test iteration count (default: 2).")
+    parser.add_argument("--reuse-existing-meshes", action="store_true",
+                        help="Reuse checksum-matched MSH/STL artifacts and skip mesh regeneration.")
     parser.add_argument("--geometry", choices=("circular_duct", "oecd_nea_vattenfall", "all"), default="all")
     parser.add_argument("--strategy", choices=("circular", "oecd", "all"), default="all")
     args = parser.parse_args()
@@ -481,6 +530,7 @@ def main() -> int:
                 results.append(run_one(
                     geometry_id, strategy, output_root, args.gmsh,
                     args.oneflow_executable, args.max_steps,
+                    args.reuse_existing_meshes,
                 ))
             except Exception as error:
                 traceback.print_exc()
