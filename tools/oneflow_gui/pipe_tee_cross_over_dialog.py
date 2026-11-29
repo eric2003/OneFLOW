@@ -199,10 +199,10 @@ class PipeTeeCrossOverDialog(QDialog):
 
         layout = QVBoxLayout(self)
         intro = QLabel(
-            "Experimental-only 2 x 2 comparison. Each generated MSH is then passed "
-            "through the shared Gmsh-to-CGNS, OneFLOW ingestion and bounded CFD smoke "
-            "workflow. CFD output is retained per matrix cell for inspection; this is "
-            "not a physical-accuracy claim."
+            "Experimental-only 2 x 2 comparison. Existing MSH files are reused by "
+            "default; each selected mesh is passed through the shared Gmsh-to-CGNS, "
+            "OneFLOW ingestion and bounded CFD smoke workflow. CFD output is retained "
+            "per matrix cell for inspection; this is not a physical-accuracy claim."
         )
         intro.setWordWrap(True)
         layout.addWidget(intro)
