@@ -256,10 +256,22 @@ class PipeTeeCrossOverExperimentTest(unittest.TestCase):
                 "stl_sha256": EXPERIMENT._sha(stl),
                 "surface_msh_sha256": EXPERIMENT._sha(surface_msh),
             }), encoding="utf-8")
-            result = EXPERIMENT._load_existing_cell_result(
-                case_dir, "circular_duct", "oecd"
-            )
+            with unittest.mock.patch.object(
+                EXPERIMENT,
+                "_inspect_cross_over_volume_mesh",
+                return_value={
+                    "geometry_validation": {
+                        "status": "PASS",
+                        "checked_tetrahedra": 1,
+                    },
+                    "tetrahedron_elements": 1,
+                },
+            ):
+                result = EXPERIMENT._load_existing_cell_result(
+                    case_dir, "circular_duct", "oecd"
+                )
             self.assertTrue(result["reused_existing_mesh"])
+            self.assertEqual(result["geometry_validation"]["status"], "PASS")
             self.assertEqual(Path(result["volume_mesh"]), volume_msh)
             self.assertEqual(result["volume_mesh_sha256"], EXPERIMENT._sha(volume_msh))
 
