@@ -172,6 +172,72 @@ contract:
   separately verified milestones. A successful Gmsh run must not be described
   as proof of CFD correctness.
 
+## Cross-platform Gmsh diagnosis record (2026-11-29)
+
+The repeatability experiment uses the same generated S-bend STL inputs and
+Gmsh 4.15.2 on Windows and Ubuntu. The source STL SHA-256 values match across
+the two runners. The MSH files are not expected to be byte-identical across
+operating systems, but repeated runs on one platform should be compared for
+stable topology and acceptable quality.
+
+### Three-run baseline
+
+The first three-run CI experiment produced the following results:
+
+| Route | Platform | Nodes across 3 runs | Tetrahedra across 3 runs | Minimum tetrahedron quality |
+| --- | --- | --- | --- | --- |
+| Native STL | Ubuntu | 736 / 736 / 736 | 2213 / 2213 / 2213 | 0.1835 / 0.1835 / 0.1835 |
+| Native STL | Windows | 715 / 716 / 734 | 2106 / 2123 / 2161 | 0.1573 / 0.1958 / 0.0118 |
+| Generic Circular Cut | Ubuntu | 721 / 721 / 721 | 2171 / 2171 / 2171 | 0.1763 / 0.1763 / 0.1763 |
+| Generic Circular Cut | Windows | 691 / 709 / 710 | 2063 / 2113 / 2157 | 0.1598 / 0.1453 / 0.0591 |
+
+This disproves the assumption that one successful Windows run is enough to
+establish repeatability. The Windows output varied even when the STL hashes
+and Gmsh version matched. One run also produced a very low minimum tetrahedron
+quality value.
+
+### Single-thread isolation
+
+A follow-up experiment passed `-nt 1` to Gmsh and recorded the full command in
+each run report. This did **not** establish a single-thread fix:
+
+- The Windows Native STL route again failed during 3-D meshing with
+  `PLC Error: A segment and a facet intersect at point`.
+- The reported intersection was approximately
+  `(2.29163, 0.606726, 0.112912)`; Gmsh also reported 22 invalid elements on
+  surface 1 and no elements in volume 1.
+- The Windows Generic Circular Cut route completed all three runs, but its
+  node and tetrahedron counts still varied.
+- Ubuntu remained repeatable for both routes.
+
+The error is a Delaunay boundary-recovery failure. It is not, by itself, proof
+that the source STL self-intersects. The input shell passes the current
+watertightness, connected-component, orientation and degenerate-triangle
+checks; those checks do not prove that every downstream tetrahedralization
+will succeed.
+
+### Algorithm comparison in progress
+
+Gmsh 4.15.2 documents the default 3-D Delaunay algorithm as using TetGen/BR
+boundary recovery, while the Frontal 3-D algorithm uses Netgen. The next
+diagnostic test explicitly selects `Mesh.Algorithm3D = 4` (Frontal), keeping
+the STL input, mesh-size settings and thread limit unchanged.
+
+This is an experiment, not yet a new default or a claim that Frontal is
+universally better. Compare its Windows and Ubuntu results before changing
+the production algorithm. Reference: the
+[Gmsh 4.15.2 reference manual](https://gmsh.info/doc/texinfo/gmsh.html),
+sections 1.2.1 and 7.4.
+
+### Quality status
+
+The run reports contain minimum and mean tetrahedron quality statistics, but
+the `mesh_quality` stage is deliberately still `NOT_CHECKED`: no project-wide
+acceptance threshold has been approved. These values are diagnostic evidence,
+not a mesh-quality PASS. Do not infer CFD suitability from Gmsh exit code,
+non-empty tetrahedra or complete Physical Groups. Quality acceptance and
+CGNS/OneFLOW/CFD validation remain separate milestones.
+
 ## Comparison and acceptance strategy
 
 Compare the routes using the same nominal geometry and mesh-size settings
