@@ -18,7 +18,7 @@ from PySide6.QtCore import QThread, Signal, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
-    QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox,
+    QCheckBox, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox,
     QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
@@ -53,6 +53,7 @@ def build_cross_over_command(
     strategy: str = "all",
     oneflow_executable: str = "",
     max_steps: int = 2,
+    reuse_existing_meshes: bool = False,
     python_executable: str = sys.executable,
 ) -> list[str]:
     """Build the exact CLI invocation used by the GUI and its tests."""
@@ -61,7 +62,7 @@ def build_cross_over_command(
         / "grid" / "stl_to_gmsh" / "3d" / "pipe_tee"
         / "experiments" / "cross_over" / "run_cross_over.py"
     )
-    return [
+    command = [
         str(python_executable), str(script),
         "--gmsh", gmsh,
         "--output-root", str(Path(output_root).expanduser().resolve()),
@@ -70,6 +71,9 @@ def build_cross_over_command(
         "--oneflow-executable", oneflow_executable,
         "--max-steps", str(max_steps),
     ]
+    if reuse_existing_meshes:
+        command.append("--reuse-existing-meshes")
+    return command
 
 
 def matrix_rows(matrix: object) -> list[tuple[str, str, str, str, str, str, str, str]]:
@@ -234,6 +238,15 @@ class PipeTeeCrossOverDialog(QDialog):
         form.addRow("Gmsh executable", self.gmsh_edit)
         form.addRow("OneFLOW executable", self.oneflow_edit)
         form.addRow("CFD smoke-test steps", self.max_steps_spin)
+        self.reuse_existing_checkbox = QCheckBox(
+            "Reuse existing 2 × 2 meshes (skip mesh regeneration)"
+        )
+        self.reuse_existing_checkbox.setChecked(True)
+        self.reuse_existing_checkbox.setToolTip(
+            "Use the four MSH/STL results already under cross_over. Only the shared "
+            "CGNS/OneFLOW/CFD validation outputs and result reports are updated."
+        )
+        form.addRow(self.reuse_existing_checkbox)
         form.addRow("Experiment output", output_row)
         layout.addLayout(form)
 
@@ -312,12 +325,50 @@ class PipeTeeCrossOverDialog(QDialog):
                 "The experiment output path exists but is not a directory.",
             )
             return
+        geometry_value = str(self.geometry_combo.currentData())
+        method_value = str(self.method_combo.currentData())
+        selected_geometries = (
+            ("circular_duct", "oecd_nea_vattenfall")
+            if geometry_value == "all" else (geometry_value,)
+        )
+        selected_methods = (
+            ("circular", "oecd") if method_value == "all" else (method_value,)
+        )
+        reuse_existing = self.reuse_existing_checkbox.isChecked()
+        if reuse_existing:
+            missing = []
+            for geometry_id in selected_geometries:
+                for method_id in selected_methods:
+                    cell = output / geometry_id / f"{method_id}_method"
+                    for relative in (
+                        Path("input/cross_over_surface.stl"),
+                        Path("input/cross_over_surface.msh"),
+                        Path("input/region_manifest.json"),
+                        Path("results/cross_over_volume.msh"),
+                        Path("results/cross_over_volume.report.json"),
+                        Path("results/cross-over-result.json"),
+                    ):
+                        if not (cell / relative).is_file():
+                            missing.append(str(cell / relative))
+            if missing:
+                QMessageBox.warning(
+                    self, "Existing cross-over meshes incomplete",
+                    "Reuse mode requires the completed matrix artifacts. Uncheck "
+                    "'Reuse existing 2 × 2 meshes' to regenerate the missing cells.\n\n"
+                    + "\n".join(missing),
+                )
+                return
         if output.exists() and any(output.iterdir()):
+            message = (
+                "Existing MSH/STL geometry and volume meshes will be reused unchanged. "
+                "Only project metadata, CFD validation outputs and result reports will "
+                "be updated. Continue?"
+                if reuse_existing else
+                "Existing generated mesh artifacts for the selected cells may be "
+                "replaced. Continue?"
+            )
             answer = QMessageBox.question(
-                self,
-                "Reuse cross-over output directory",
-                "This experiment uses stable geometry/method paths below cross_over. "
-                "Existing files for the selected cells may be replaced. Continue?",
+                self, "Reuse cross-over output directory", message,
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             )
@@ -333,6 +384,7 @@ class PipeTeeCrossOverDialog(QDialog):
             strategy=str(self.method_combo.currentData()),
             oneflow_executable=str(oneflow.resolve()),
             max_steps=self.max_steps_spin.value(),
+            reuse_existing_meshes=reuse_existing,
         )
         self.log.clear()
         self.results.setRowCount(0)
