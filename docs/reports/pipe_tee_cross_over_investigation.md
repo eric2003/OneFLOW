@@ -128,3 +128,42 @@ This memo can be promoted from investigation design to a root-cause record only 
 3. the fix passes a regression test that would have caught the original failure;
 4. the relevant user-facing documentation, Catalog metadata and CI inventory are updated;
 5. remaining limitations are stated explicitly.
+
+
+## 2026-11-29 run evidence and source re-inspection
+
+**Run evidence supplied by the developer:** local Windows run started at 2026-11-29 01:22 UTC. The following are observed results from that run, not results of the cross-over matrix.
+
+| OECD/NEA geometry route | Input surface evidence | Final tetrahedra | Total tetrahedron volume (m³) | Minimum mean ratio |
+| --- | ---: | ---: | ---: | ---: |
+| OCC Native | 777 nodes in MSH; 1,438 boundary triangles | 2,016 | 0.03992984775 | 0.4033426 |
+| OCC → STL | 721 STL-surface nodes; 1,438 STL triangles | 67 | 0.10420429866 | 0.00767768 |
+| Manual STL | 23 STL-surface nodes; 32 STL triangles | 60 | 0.04828389603 | 0.00756641 |
+
+The OCC → STL result has approximately 2.61 times the direct-OCC tetrahedron volume, but only 67 tetrahedra versus 2,016. All 67 tetrahedra have mean ratio below 0.1. The Manual STL result is also poor: 27 of 60 tetrahedra have mean ratio below 0.1 and all 60 are below 0.3. These differences are strong rejection evidence; they do not, by themselves, prove which side of the surface Gmsh filled. A centroid/inside-domain test and inspection of the generated GEO/MSH are still required.
+
+The log also demonstrates a validation gap: the pipeline reported overall PASS and completed two CFD iterations even though mesh quality was explicitly NOT CHECKED and the tetrahedron volume/quality metrics were unacceptable. Mesh-generation PASS must therefore be separated from geometric acceptance and mesh-quality acceptance.
+
+### Additional source facts confirmed on current `hexin` HEAD
+
+The branch HEAD at re-inspection is `7288c2b3ed81eff40dae8e5c0cfbae9144d625b0`; the earlier HEAD recorded at the top of this memo was stale.
+
+- Both OCC-to-STL routes ultimately call the same `generate_volume_mesh()` and the region-aware path in `converter.py`.
+- The Circular OCC-to-STL route exports its OCC surface through `circular_tee_occ.export_surface()`, which subdivides the surface triangles by two levels before orienting and writing the STL.
+- The OECD/NEA OCC-to-STL route exports the MSH2 triangles through `generate_pipe_tee.export_surface()` without that two-level subdivision. It has additional benchmark-specific port-plane, area, centroid, radius and wall-membership checks.
+- The shared region-aware converter imports wall/inflow/outflow patches, applies `Coherence Mesh`, `CreateTopology`, `CreateGeometry`, then creates `Surface Loop(1)` and `Volume(1)`. This is a critical common stage to instrument, but no defect in it has yet been proven.
+- The OECD manual-STL implementation currently writes geometry metadata with `geometry_variant: circular_duct` even though its dimensions are 0.14 m and 0.10 m and its geometry name includes the OECD/NEA identifier. Its legacy module/file naming is also misleading. This is a metadata/traceability defect to correct separately; it is not evidence that the OCC-to-STL failure is caused by the same issue.
+- Existing validation checks that tetrahedra and boundary triangles exist and that Physical Groups are populated. It does not yet prove tetrahedron centroids lie inside the intended pipe union, does not compare the final volume against an independent geometry volume, and does not enforce a tetrahedron-quality threshold.
+
+### Updated decision
+
+Do not change the benchmark dimensions, port definitions, or fluid-domain definition to make the result look better. Do not yet change the shared volume mesher based only on the observed volume ratio. First capture the exact GEO generated for each route, compare the imported surface entities and their orientation after Gmsh topology creation, and run the four-cell method/geometry cross-over with the same downstream volume-meshing implementation.
+
+For every matrix cell, add independent geometric acceptance:
+1. tetrahedron centroid inside the intended analytic fluid-domain union (with a documented boundary tolerance);
+2. tetrahedron signed-volume sum compared with the analytic or independently integrated fluid-domain volume;
+3. boundary triangle coverage and port-cap area compared with each geometry's own contract;
+4. no tetrahedron outside the fluid domain and no uncovered internal voids;
+5. quality distribution thresholds reported separately from geometric correctness.
+
+A Gmsh exit code, nonempty TETRA_4 section, populated Physical Groups, successful CGNS conversion, or short CFD run must never override a failed geometric acceptance check.
