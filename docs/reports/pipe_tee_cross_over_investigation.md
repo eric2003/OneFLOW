@@ -351,3 +351,50 @@ Independent inspection of that artifact found the main-left, main-right and bran
 The objective is not to make the containment checker pass by changing tolerances, nor to reject a useful mesh solely because a strict sampled analytic test has a marginal discrepancy. The objective is to generate the intended internal fluid domain and demonstrate that with independent geometric evidence and a bounded CFD run. Geometry/volume checks are supporting engineering evidence and regression guards; they are not the deliverable by themselves.
 
 **Status:** this priority correction records the user's engineering direction and the current evidence. It is not a source-code fix. The OECD/NEA OCC-to-STL volume-reconstruction defect remains open.
+
+
+## 2026-11-29: Windows run 46237801329 artifact proves the OECD/NEA STL volume is outside the pipe
+
+The uploaded Windows artifact was inspected directly, including the generated GEO/MSH files. This is stronger evidence than the earlier sampled cross-over failure.
+
+### Same source shell, two very different volume meshes
+
+The source closed STL has 3,626 triangles, 1,815 vertices, Euler characteristic 2, and signed volume 0.041462924876 m³. Its wall region contains 3,487 triangles; the two main-port caps contain 57 triangles each and the branch cap 25 triangles. The region partition is checksum-bound and exact.
+
+The direct OCC Boolean route in the same artifact produced 8,008 tetrahedra with total volume 0.041462923781 m³. Every tetrahedron centroid was inside the analytic union of the two finite cylindrical bores (main axis +X, radius 0.07 m, x=-1.22..1.22 m; branch axis +Z, radius 0.05 m, z=0..0.693 m). This is a positive geometric control for the source dimensions and the analytic membership test.
+
+The region-aware OCC-to-STL route produced 27,013 tetrahedra with total volume 0.134688255625 m³. An independent parser of the archived MSH 4.1 file found:
+- 18,048 of 27,013 tetrahedron centroids outside the analytic union (66.81% of cells);
+- those outside-centroid tetrahedra account for 0.092858328070 m³, or 68.94% of the generated tetrahedron volume;
+- output boundary contains only 43 wall triangles, versus 3,487 triangles in the input wall STL; the port caps remain 114 inflow and 25 outflow triangles.
+- the output bounding box remains close to the intended pipe bounds, so a bounding-box check alone would not catch the failure.
+
+The OCC-to-STL volume is 3.25 times the source-shell signed volume and 3.37 times the previously recorded OCC Native tetrahedron volume. This is a real wrong-volume reconstruction, not a marginal analytic tolerance discrepancy. The centroid test is a decisive rejection signal: a large majority of cells are centered outside both cylindrical bores.
+
+### What the artifact says about the failing stage
+
+The generated region-aware GEO is:
+
+```geo
+Coherence Mesh;
+CreateTopology;
+CreateGeometry;
+Surface Loop(1) = {wall[], inflow[], outflow[]};
+Volume(1) = {1};
+```
+
+There is no feature-angle classification or wall-patch splitting in this region-aware path. It imports the entire connected curved tee wall as one region surface, while the planar port caps remain separate. This is consistent with the earlier hypothesis that the intersecting curved wall is not being reconstructed into suitable discrete surface patches. The dramatic collapse from 3,487 source wall facets to 43 output wall triangles is a key diagnostic signature. It does not, by itself, prove the precise Gmsh internal failure mechanism.
+
+The next controlled experiment should split only the wall region into connected feature-angle patches, preserve the three cap subregions and exact triangle partition, then compare the resulting surface entities, boundary mesh, total volume and analytic-union centroid containment. Test multiple documented angle thresholds and retain the direct OCC route as the positive control. Do not change the port geometry or weaken the containment tolerance.
+
+### Important distinction about CFD smoke in this run
+
+The log reports that the generic Mesh-to-CFD smoke command exited successfully, but the archived `oneflow_cfd_solve/grid/plate20182d.ofl` and flat-plate result files show that this stage ran the generic flat-plate smoke template. It did not solve the OECD/NEA tee mesh. Therefore this run provides no evidence that the incorrect OECD tetrahedral volume is usable for tee CFD. Keep the user's earlier circular_duct CFD smoke evidence separate; it remains a positive control for that distinct case.
+
+### Unrelated Windows job failure
+
+After the OECD/NEA STL mesh, CGNS conversion and generic flat-plate smoke stages completed, the Windows job later failed on the separate square T-junction case with:
+`Mesh-to-CFD Validation failed: T-junction STL project must preserve all three named port subregions.`
+This is a separate region-manifest/port-subregion regression and is not the cause of the OECD/NEA wrong-volume mesh. Track it separately so it does not distract from the primary OECD fluid-domain reconstruction defect.
+
+**Conclusion:** the OECD/NEA STL-to-Gmsh route is currently generating a volume that is mostly outside the intended internal fluid domain. The first production fix should target wall feature decomposition and discrete-surface reconstruction, with a mesh-domain acceptance check that compares tetrahedron centroids and total volume against the declared geometry before reporting success.
