@@ -17,7 +17,7 @@
     "units": "m",
     "parameters": {
       "radius": 0.5,
-      "centerline_radius": 5,
+      "centerline_radius": 5.0,
       "inlet_length": 3,
       "outlet_length": 3,
       "arc_angle_degrees": 30,

@@ -1049,7 +1049,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             cases[case_id]["stages"],
             (
                 ("Geometry / STL", "READY"),
-                ("Gmsh volume mesh", "NOT_IMPLEMENTED"),
+                ("Gmsh volume mesh", "IN_PROGRESS"),
                 ("CGNS conversion", "NOT_IMPLEMENTED"),
                 ("OneFLOW ingestion", "NOT_IMPLEMENTED"),
                 ("CFD smoke", "NOT_IMPLEMENTED"),
