@@ -327,6 +327,9 @@ def _load_existing_cell_result(
         raise ValueError("Existing cross-over STL checksum differs from its recorded result.")
     if previous.get("surface_msh_sha256") != _sha(surface_msh):
         raise ValueError("Existing cross-over surface MSH checksum differs from its recorded result.")
+    expected_volume_sha = previous.get("volume_mesh_sha256")
+    if expected_volume_sha and expected_volume_sha != _sha(volume_msh):
+        raise ValueError("Existing volume MSH checksum differs from its recorded result.")
     report = json.loads(volume_report.read_text(encoding="utf-8"))
     if report.get("validated") is not True:
         raise ValueError("Existing volume-mesh report does not record validated=true.")
