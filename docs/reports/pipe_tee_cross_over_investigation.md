@@ -311,3 +311,43 @@ Only after these two distinct issues are understood should the feature-classific
 3. physical mesh quality and CFD behavior (which remains downstream of geometry acceptance).
 
 **Status:** the log establishes that the four meshes are not accepted by the current analytic gate. It does not establish that all four have the same root cause. No tolerance relaxation or mesh acceptance bypass is justified by this evidence.
+
+
+## 2026-11-29 priority correction: solve the OECD/NEA internal-fluid-domain failure first
+
+The engineering priority is the correctness and practical usability of the generated fluid mesh, not passing an analytic detector for its own sake. The circular-duct route has previously completed a bounded OneFLOW CFD smoke run. Its current analytic-containment rejection is still useful diagnostic information, but it must not be treated as equivalent to the OECD/NEA failure or used to divert the main effort away from the latter. Keep the known CFD-smoke-capable circular route as a positive control and avoid destabilizing it while repairing the OECD route.
+
+### Primary blocker: OECD/NEA OCC-to-STL volume reconstruction
+
+The local 2026-11-29 comparison recorded:
+
+| OECD/NEA route | Tetrahedra | Total tetrahedron volume (m³) | Minimum mean ratio |
+| --- | ---: | ---: | ---: |
+| OCC Native | 2,016 | 0.03992984775 | 0.4033426 |
+| OCC → STL | 67 | 0.10420429866 | 0.00767768 |
+| Manual STL | 60 | 0.04828389603 | 0.00756641 |
+
+The OCC→STL volume is about 2.61 times the OCC Native result, with only 67 tetrahedra and all tetrahedra below mean ratio 0.1. Manual STL is also poor. These are not small analytic-boundary tolerance discrepancies. They indicate that the generated volume mesh is not a credible representation of the intended internal pipe domain. The OCC Native result is the geometry/volume reference for this investigation, not an automatic proof that its own mesh is physically validated.
+
+A separate Windows CI artifact (run 46225374166) provides evidence from an earlier failed STL reconstruction attempt. The exported source shell had 3,626 triangles, Euler characteristic 2, and positive signed volume 0.041462924876 m³. The region-aware converter accepted its closed-shell topology and exact region partition, but Gmsh failed after `Coherence Mesh; CreateTopology; CreateGeometry;` with:
+
+```text
+Warning: 53 elements remain invalid in surface 1
+Error: Invalid boundary mesh (overlapping facets) on surface 1 surface 4
+Warning: No elements in volume 1
+```
+
+Independent inspection of that artifact found the main-left, main-right and branch cap normals pointing in the expected outward directions. This narrows the investigation toward the discrete-surface reconstruction/parameterization and the resulting volume definition; it does not yet prove one specific Gmsh defect. The later 67-tetrahedron result and this earlier overlapping-facets failure are different observed outcomes of the same broad OCC-to-STL reconstruction route and must not be conflated.
+
+### Work order
+
+1. **Repair the OECD/NEA STL-to-volume path.** Preserve the benchmark dimensions, +X main axis, +Z branch axis, port identities and intended Boolean-union fluid domain. Compare the reconstructed shell and resulting tetrahedra against the working OCC Native route. Inspect the generated GEO, classified surface entities, surface-loop orientation, tetrahedron centroids, total volume and quality distribution. Focus first on why the STL-derived route creates a volume far larger than the internal fluid domain or fails with overlapping facets.
+2. **Use feature-angle surface classification as a targeted reconstruction experiment.** The tee wall contains intersecting curved cylinder sheets. Test classification on the wall while preserving the port caps and region provenance. A successful Gmsh exit code is not sufficient: the result must represent the internal fluid volume, retain the three port regions, and produce a usable tetrahedral quality distribution. Compare a controlled set of angle thresholds; do not promote a threshold without evidence.
+3. **Run OECD/NEA CFD smoke only after the fluid-domain mesh is credible.** Verify CGNS handoff, port-to-BC mapping, actual solver boundary-condition report, finite residuals and a plausible internal flow field. The current flat-plate template is only a process smoke and cannot establish tee-flow correctness.
+4. **Retain circular_duct as a regression/CFD positive control.** Record its prior smoke-pass evidence and preserve its current generation behavior during the OECD repair. Its analytic-containment discrepancy remains an open diagnostic item, but is lower priority than the OECD mesh that appears to occupy the wrong volume and is not computationally credible.
+
+### Acceptance principle
+
+The objective is not to make the containment checker pass by changing tolerances, nor to reject a useful mesh solely because a strict sampled analytic test has a marginal discrepancy. The objective is to generate the intended internal fluid domain and demonstrate that with independent geometric evidence and a bounded CFD run. Geometry/volume checks are supporting engineering evidence and regression guards; they are not the deliverable by themselves.
+
+**Status:** this priority correction records the user's engineering direction and the current evidence. It is not a source-code fix. The OECD/NEA OCC-to-STL volume-reconstruction defect remains open.
