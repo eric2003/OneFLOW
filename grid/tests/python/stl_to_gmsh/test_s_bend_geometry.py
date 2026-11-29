@@ -54,36 +54,39 @@ class SBendGeometryTest(unittest.TestCase):
         gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            stl = root / "input" / "s_bend.stl"
-            generate(stl)
-            report = generate_volume_mesh(
-                stl,
-                root / "results" / "s_bend.msh",
-                gmsh,
-                0.30,
-                0.30,
-            )
-            self.assertEqual(report["stages"]["geometry"]["status"], "PASS")
-            self.assertEqual(report["stages"]["gmsh"]["status"], "PASS")
-            self.assertEqual(report["stages"]["mesh_structure"]["status"], "PASS")
-            self.assertEqual(report["stages"]["physical_groups"]["status"], "PASS")
-            self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
-            self.assertGreater(report["mesh_summary"]["triangle_elements"], 0)
-            groups = {
-                (item["dimension"], item["name"])
-                for item in report["mesh_summary"]["physical_groups"]
-            }
-            self.assertEqual(groups, {
-                (2, "wall"),
-                (2, "inflow"),
-                (2, "outflow"),
-                (3, "fluid_domain"),
-            })
-            counts = {
-                (item["dimension"], item["name"]): item.get("element_count", 0)
-                for item in report["mesh_summary"]["physical_groups"]
-            }
-            self.assertTrue(all(counts[group] > 0 for group in groups))
+            try:
+                stl = root / "input" / "s_bend.stl"
+                generate(stl)
+                report = generate_volume_mesh(
+                    stl,
+                    root / "results" / "s_bend.msh",
+                    gmsh,
+                    0.30,
+                    0.30,
+                )
+                self.assertEqual(report["stages"]["geometry"]["status"], "PASS")
+                self.assertEqual(report["stages"]["gmsh"]["status"], "PASS")
+                self.assertEqual(report["stages"]["mesh_structure"]["status"], "PASS")
+                self.assertEqual(report["stages"]["physical_groups"]["status"], "PASS")
+                self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+                self.assertGreater(report["mesh_summary"]["triangle_elements"], 0)
+                groups = {
+                    (item["dimension"], item["name"])
+                    for item in report["mesh_summary"]["physical_groups"]
+                }
+                self.assertEqual(groups, {
+                    (2, "wall"),
+                    (2, "inflow"),
+                    (2, "outflow"),
+                    (3, "fluid_domain"),
+                })
+                counts = {
+                    (item["dimension"], item["name"]): item.get("element_count", 0)
+                    for item in report["mesh_summary"]["physical_groups"]
+                }
+                self.assertTrue(all(counts[group] > 0 for group in groups))
+            finally:
+                self._preserve_gmsh_diagnostics(root, gmsh)
 
     def _cut_s_bend_with_generic_planes(self, source_stl: Path, output: Path):
         offset = 2.0 * DEFAULT_PARAMETERS["centerline_radius"] * (
