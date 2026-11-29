@@ -18,6 +18,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[6]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 TEE_ROOT = ROOT / "grid/stl_to_gmsh/3d/pipe_tee"
 CIRCULAR_PY = TEE_ROOT / "circular_duct/geometry/python"
 OECD_PY = TEE_ROOT / "oecd_nea_vattenfall/geometry/python"
@@ -48,6 +50,7 @@ def _geometry(geometry_id: str) -> dict:
             "main_right": float(g["main_duct"]["x_max"]),
             "branch_end": float(g["branch_duct"]["z_max"]),
             "mesh_size": 0.35 * main_d,
+            "surface_mesh_size": min(0.35 * main_d, 0.25),
         }
     g = data["geometry"]
     return {
@@ -58,6 +61,7 @@ def _geometry(geometry_id: str) -> dict:
         "main_right": float(g["main_pipe"]["outlet_length"]),
         "branch_end": float(g["branch_pipe"]["inlet_length"]),
         "mesh_size": 0.35 * float(g["main_pipe"]["inner_diameter"]),
+        "surface_mesh_size": 0.35 * float(g["main_pipe"]["inner_diameter"]),
     }
 
 
@@ -65,7 +69,7 @@ def _geo_text(geometry: dict, strategy: str) -> str:
     """Create the target geometry using the selected route's OCC meshing conventions."""
     ml, mr = geometry["main_left"], geometry["main_right"]
     rm, rb = geometry["main_diameter"] / 2.0, geometry["branch_diameter"] / 2.0
-    lb, h = geometry["branch_end"], geometry["mesh_size"]
+    lb, h = geometry["branch_end"], geometry["surface_mesh_size"]
     if strategy == "circular":
         eps = 1.0e-7
         groups = """
@@ -131,14 +135,14 @@ def run_one(geometry_id: str, strategy: str, output_root: Path, gmsh: str) -> di
     else:
         method = _load_module("cross_over_oecd_method", OECD_PY / "generate_pipe_tee.py")
         exported = method.export_surface(
-            surface_msh, stl, mesh_size=geometry["mesh_size"],
+            surface_msh, stl, mesh_size=geometry["surface_mesh_size"],
             geometry_parameters={
                 "main_diameter": geometry["main_diameter"],
                 "branch_diameter": geometry["branch_diameter"],
                 "main_inlet_length": geometry["main_left"],
                 "main_outlet_length": geometry["main_right"],
                 "branch_inlet_length": geometry["branch_end"],
-                "mesh_size": geometry["mesh_size"],
+                "mesh_size": geometry["surface_mesh_size"],
             },
             operating_mode=MODE,
         )
@@ -152,7 +156,8 @@ def run_one(geometry_id: str, strategy: str, output_root: Path, gmsh: str) -> di
         "generation_method": strategy,
         "operating_mode": MODE,
         "geometry_parameters_m": geometry,
-        "surface_mesh_size_m": geometry["mesh_size"],
+        "surface_mesh_size_m": geometry["surface_mesh_size"],
+        "volume_mesh_size_m": geometry["mesh_size"],
         "surface_msh_sha256": _sha(surface_msh),
         "stl_sha256": _sha(stl),
         "region_manifest": "region_manifest.json",
