@@ -74,6 +74,15 @@ class SquarePipeTeeOccTest(unittest.TestCase):
                 },
             )
 
+            validation = json.loads(
+                mesh.with_suffix(".geometry-validation.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(validation["boundary_geometry"]["status"], "PASS")
+            self.assertAlmostEqual(validation["boundary_geometry"]["boundary_area"], 26.0, places=7)
+            self.assertAlmostEqual(validation["boundary_geometry"]["face_areas"]["y_min"], 6.0, places=7)
+            self.assertAlmostEqual(validation["boundary_geometry"]["face_areas"]["y_max"], 6.0, places=7)
+
+
 
 if __name__ == "__main__":
     unittest.main()
