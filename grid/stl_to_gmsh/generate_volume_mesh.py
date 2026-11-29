@@ -195,7 +195,7 @@ def generate(
              if key in geometry_report})
 
         active_stage = "gmsh"
-        gmsh_command = [gmsh, str(geo), "-3"]
+        gmsh_command = [gmsh, str(geo)]
         if gmsh_num_threads is not None:
             gmsh_command.extend(["-nt", str(gmsh_num_threads)])
         if gmsh_algorithm_3d is not None:
@@ -206,7 +206,8 @@ def generate(
             gmsh_command.extend(["-setnumber", "Mesh.RandomFactor3D", str(gmsh_random_factor_3d)])
         if gmsh_random_seed is not None:
             gmsh_command.extend(["-setnumber", "Mesh.RandomSeed", str(gmsh_random_seed)])
-        gmsh_command.extend(["-format", "msh4", "-o", str(output)])
+        # Apply all option overrides before requesting mesh generation.
+        gmsh_command.extend(["-3", "-format", "msh4", "-o", str(output)])
         subprocess.run(
             gmsh_command,
             check=True,
