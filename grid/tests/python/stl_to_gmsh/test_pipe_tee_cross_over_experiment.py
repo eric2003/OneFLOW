@@ -52,8 +52,10 @@ class PipeTeeCrossOverExperimentTest(unittest.TestCase):
 
         self.assertAlmostEqual(circular["mesh_size"] / circular["main_diameter"], 0.35)
         self.assertAlmostEqual(oecd["mesh_size"] / oecd["main_diameter"], 0.35)
-        self.assertEqual(circular["surface_mesh_size"], 0.25)
-        self.assertAlmostEqual(oecd["surface_mesh_size"], 0.049)
+        self.assertEqual(EXPERIMENT._surface_mesh_size(circular, "circular"), 0.25)
+        self.assertAlmostEqual(EXPERIMENT._surface_mesh_size(circular, "oecd"), 0.35)
+        self.assertAlmostEqual(EXPERIMENT._surface_mesh_size(oecd, "circular"), 0.049)
+        self.assertAlmostEqual(EXPERIMENT._surface_mesh_size(oecd, "oecd"), 0.049)
 
     def test_all_generated_geo_variants_preserve_target_cylinder_dimensions(self):
         for geometry_id in ("circular_duct", "oecd_nea_vattenfall"):
