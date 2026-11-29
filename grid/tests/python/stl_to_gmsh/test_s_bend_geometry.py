@@ -166,7 +166,7 @@ class SBendGeometryTest(unittest.TestCase):
             "stl_sha256": stl_hashes,
         }
         (destination / "cross_platform_diagnostics.json").write_text(
-            json.dumps(metadata, indent=2, sort_keys=True) + "\\n", encoding="utf-8"
+            json.dumps(metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
 
     @unittest.skipUnless(
