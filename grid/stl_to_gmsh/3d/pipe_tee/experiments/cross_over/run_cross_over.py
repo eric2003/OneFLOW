@@ -271,7 +271,7 @@ def run_one(geometry_id: str, strategy: str, output_root: Path, gmsh: str, onefl
         "volume_mesh_summary": report.get("mesh_summary"),
         "geometry_validation": report.get("geometry_validation"),
     }
-    if oneflow_executable is not None:
+    if oneflow_executable is not None and result["status"] == "PROCESS_PASS":
         try:
             oneflow_path = Path(oneflow_executable).expanduser()
             resolved_oneflow = shutil.which(str(oneflow_path)) or (
@@ -327,6 +327,11 @@ def run_one(geometry_id: str, strategy: str, output_root: Path, gmsh: str, onefl
                 "error": str(error),
                 "note": "CFD validation failed after mesh generation; matrix execution continues.",
             }
+    elif oneflow_executable is not None:
+        result["cfd_validation"] = {
+            "status": "NOT_RUN",
+            "note": "CFD was skipped because the volume-mesh generation checks did not pass.",
+        }
     else:
         result["cfd_validation"] = {
             "status": "NOT_RUN",
