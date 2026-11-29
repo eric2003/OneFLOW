@@ -26,13 +26,10 @@ class PipeTeeCrossOverDialogContractTest(unittest.TestCase):
             self.assertIn("experiments", command[1])
             self.assertEqual(command[-4:], ["--geometry", "all", "--strategy", "all"])
 
-    def test_default_output_is_separate_from_source_tree_and_timestamped(self):
-        with tempfile.TemporaryDirectory() as directory:
-            stamp = datetime(2026, 11, 29, 12, 34, 56)
-            # The path provider remains user-owned; this checks only the unique suffix.
-            path = default_cross_over_output_root(now=stamp)
-            self.assertEqual(path.name, "run_20261129_123456_000000")
-            self.assertEqual(path.parts[-3:], ("pipe_tee", "cross_over", "run_20261129_123456_000000"))
+    def test_default_output_uses_stable_cross_over_directory_without_run_suffix(self):
+        path = default_cross_over_output_root()
+        self.assertEqual(path.parts[-2:], ("pipe_tee", "cross_over"))
+        self.assertFalse(path.name.startswith("run_"))
 
 
     def test_home_window_handler_opens_the_isolated_experiment_dialog(self):
