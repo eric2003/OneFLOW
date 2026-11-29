@@ -286,7 +286,6 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     env:
       ONEFLOW_RUN_GMSH_TESTS: "1"
-      ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -328,6 +327,8 @@ jobs:
       - name: Record Gmsh runtime version
         run: gmsh --version
       - name: Run generic STL cutting, pipe-bend and S-bend Gmsh volume-mesh integration
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -m unittest grid.tests.python.stl_import.test_generic_stl_surface_cut grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_gmsh_generates_pipe_bend_volume_with_named_physical_groups grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_gmsh_generates_s_bend_volume_with_named_physical_groups grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_gmsh_generates_s_bend_volume_after_generic_circular_cut
       - name: Upload S-bend cross-platform Gmsh diagnostics
         if: always()
