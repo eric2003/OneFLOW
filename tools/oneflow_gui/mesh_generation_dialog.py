@@ -1619,8 +1619,11 @@ class StlToGmshDialog(QDialog):
                 definition, self._repository_root, output_root=output_root
             )
             stl.parent.mkdir(parents=True, exist_ok=True)
+            # build_stage_generator_command returns arguments that already
+            # begin with the script path (same contract used by the progressive
+            # case dialog); do not prepend the script a second time.
             subprocess.run(
-                [sys.executable, str(script), *arguments],
+                [sys.executable, *arguments],
                 cwd=self._repository_root,
                 check=True,
                 capture_output=True,

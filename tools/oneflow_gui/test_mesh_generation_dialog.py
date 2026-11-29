@@ -1371,10 +1371,11 @@ class MeshGenerationDialogTest(unittest.TestCase):
                     )
                     self.assertEqual(len(generated), 1)
                     command, kwargs = generated[0]
-                    self.assertIn(
-                        str(self.repository_root / definition["generator"]["script"]),
-                        command,
+                    generator_script = str(
+                        self.repository_root / definition["generator"]["script"]
                     )
+                    self.assertEqual(command.count(generator_script), 1)
+                    self.assertEqual(command[1], generator_script)
                     self.assertIn("--centerline-radius", command)
                     self.assertIn("5.0", command)
                     self.assertEqual(kwargs["cwd"], self.repository_root)
