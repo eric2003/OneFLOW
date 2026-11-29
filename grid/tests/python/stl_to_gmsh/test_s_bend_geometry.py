@@ -57,34 +57,36 @@ class SBendGeometryTest(unittest.TestCase):
             try:
                 stl = root / "input" / "s_bend.stl"
                 generate(stl)
-                report = generate_volume_mesh(
-                    stl,
-                    root / "results" / "s_bend.msh",
-                    gmsh,
-                    0.30,
-                    0.30,
-                )
-                self.assertEqual(report["stages"]["geometry"]["status"], "PASS")
-                self.assertEqual(report["stages"]["gmsh"]["status"], "PASS")
-                self.assertEqual(report["stages"]["mesh_structure"]["status"], "PASS")
-                self.assertEqual(report["stages"]["physical_groups"]["status"], "PASS")
-                self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
-                self.assertGreater(report["mesh_summary"]["triangle_elements"], 0)
-                groups = {
-                    (item["dimension"], item["name"])
-                    for item in report["mesh_summary"]["physical_groups"]
-                }
-                self.assertEqual(groups, {
-                    (2, "wall"),
-                    (2, "inflow"),
-                    (2, "outflow"),
-                    (3, "fluid_domain"),
-                })
-                counts = {
-                    (item["dimension"], item["name"]): item.get("element_count", 0)
-                    for item in report["mesh_summary"]["physical_groups"]
-                }
-                self.assertTrue(all(counts[group] > 0 for group in groups))
+                repeat_count = self._gmsh_repeat_count()
+                for attempt in range(repeat_count):
+                    report = generate_volume_mesh(
+                        stl,
+                        root / "results" / f"native_run_{attempt + 1:02d}" / "s_bend.msh",
+                        gmsh,
+                        0.30,
+                        0.30,
+                    )
+                    self.assertEqual(report["stages"]["geometry"]["status"], "PASS")
+                    self.assertEqual(report["stages"]["gmsh"]["status"], "PASS")
+                    self.assertEqual(report["stages"]["mesh_structure"]["status"], "PASS")
+                    self.assertEqual(report["stages"]["physical_groups"]["status"], "PASS")
+                    self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+                    self.assertGreater(report["mesh_summary"]["triangle_elements"], 0)
+                    groups = {
+                        (item["dimension"], item["name"])
+                        for item in report["mesh_summary"]["physical_groups"]
+                    }
+                    self.assertEqual(groups, {
+                        (2, "wall"),
+                        (2, "inflow"),
+                        (2, "outflow"),
+                        (3, "fluid_domain"),
+                    })
+                    counts = {
+                        (item["dimension"], item["name"]): item.get("element_count", 0)
+                        for item in report["mesh_summary"]["physical_groups"]
+                    }
+                    self.assertTrue(all(counts[group] > 0 for group in groups))
             finally:
                 self._preserve_gmsh_diagnostics(root, gmsh, "native_stl")
 
@@ -141,6 +143,15 @@ class SBendGeometryTest(unittest.TestCase):
                 for item in manifest["regions"].values()
             ))
 
+    def _gmsh_repeat_count(self) -> int:
+        try:
+            count = int(os.environ.get("ONEFLOW_GMSH_REPEAT_COUNT", "1"))
+        except ValueError as error:
+            raise ValueError("ONEFLOW_GMSH_REPEAT_COUNT must be an integer from 1 to 10") from error
+        if not 1 <= count <= 10:
+            raise ValueError("ONEFLOW_GMSH_REPEAT_COUNT must be an integer from 1 to 10")
+        return count
+
     def _preserve_gmsh_diagnostics(self, root: Path, gmsh: str, scenario: str) -> None:
         """Keep each S-bend route independently reproducible across CI platforms."""
         configured = os.environ.get("ONEFLOW_GMSH_DIAGNOSTICS_DIR", "").strip()
@@ -157,7 +168,37 @@ class SBendGeometryTest(unittest.TestCase):
             stl_hashes[str(path.relative_to(destination)).replace("\\", "/")] = hashlib.sha256(
                 path.read_bytes()
             ).hexdigest()
+        mesh_reports = {}
+        for report_path in sorted(destination.rglob("*.report.json")):
+            try:
+                report = json.loads(report_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            mesh_name = report_path.name.removesuffix(".report.json") + ".msh"
+            mesh_path = report_path.with_name(mesh_name)
+            mesh = report.get("mesh_summary") or {}
+            quality = mesh.get("tetrahedron_quality") or {}
+            mesh_reports[str(report_path.relative_to(destination)).replace("\\", "/")] = {
+                "status": report.get("status"),
+                "exit_code": report.get("exit_code"),
+                "mesh_sha256": (
+                    hashlib.sha256(mesh_path.read_bytes()).hexdigest()
+                    if mesh_path.is_file() else None
+                ),
+                "nodes": mesh.get("nodes"),
+                "tetrahedron_elements": mesh.get("tetrahedron_elements"),
+                "triangle_elements": mesh.get("triangle_elements"),
+                "minimum_tetrahedron_quality": quality.get("minimum_quality"),
+                "mean_tetrahedron_quality": quality.get("mean_quality"),
+                "physical_groups": mesh.get("physical_groups", []),
+                "stages": {
+                    name: value.get("status")
+                    for name, value in (report.get("stages") or {}).items()
+                },
+            }
         metadata = {
+            "scenario": scenario,
+            "repeat_count": len(mesh_reports),
             "platform": platform.platform(),
             "system": platform.system(),
             "python": platform.python_version(),
@@ -167,6 +208,7 @@ class SBendGeometryTest(unittest.TestCase):
             "gmsh_version_stdout": version.stdout.strip(),
             "gmsh_version_stderr": version.stderr.strip(),
             "stl_sha256": stl_hashes,
+            "mesh_reports": mesh_reports,
         }
         (destination / "cross_platform_diagnostics.json").write_text(
             json.dumps(metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8"
@@ -188,31 +230,33 @@ class SBendGeometryTest(unittest.TestCase):
                 generate(source)
                 cut_directory = root / "generic_cut"
                 self._cut_s_bend_with_generic_planes(source, cut_directory)
-                report = generate_volume_mesh(
-                    cut_directory / "closed_surface.stl",
-                    root / "results" / "s_bend_generic_cut.msh",
-                    gmsh,
-                    0.30,
-                    0.30,
-                )
-                self.assertTrue(report["validated"], report)
-                self.assertEqual(report["stages"]["physical_groups"]["status"], "PASS")
-                mesh = report["mesh_summary"]
-                self.assertGreater(mesh["tetrahedron_elements"], 0)
-                groups = {
-                    (item["dimension"], item["name"]): item.get("element_count", 0)
-                    for item in mesh["physical_groups"]
-                }
-                expected = {
-                    (2, "wall"), (2, "inflow"), (2, "outflow"),
-                    (3, "fluid_domain"),
-                }
-                self.assertEqual(set(groups), expected)
-                self.assertTrue(all(groups[group] > 0 for group in expected))
-                self.assertEqual(
-                    sum(groups[(2, name)] for name in ("wall", "inflow", "outflow")),
-                    mesh["triangle_elements"],
-                )
+                repeat_count = self._gmsh_repeat_count()
+                for attempt in range(repeat_count):
+                    report = generate_volume_mesh(
+                        cut_directory / "closed_surface.stl",
+                        root / "results" / f"generic_cut_run_{attempt + 1:02d}" / "s_bend.msh",
+                        gmsh,
+                        0.30,
+                        0.30,
+                    )
+                    self.assertTrue(report["validated"], report)
+                    self.assertEqual(report["stages"]["physical_groups"]["status"], "PASS")
+                    mesh = report["mesh_summary"]
+                    self.assertGreater(mesh["tetrahedron_elements"], 0)
+                    groups = {
+                        (item["dimension"], item["name"]): item.get("element_count", 0)
+                        for item in mesh["physical_groups"]
+                    }
+                    expected = {
+                        (2, "wall"), (2, "inflow"), (2, "outflow"),
+                        (3, "fluid_domain"),
+                    }
+                    self.assertEqual(set(groups), expected)
+                    self.assertTrue(all(groups[group] > 0 for group in expected))
+                    self.assertEqual(
+                        sum(groups[(2, name)] for name in ("wall", "inflow", "outflow")),
+                        mesh["triangle_elements"],
+                    )
             finally:
                 self._preserve_gmsh_diagnostics(root, gmsh, "generic_circular_cut")
 
