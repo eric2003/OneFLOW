@@ -443,6 +443,30 @@ def validate_square_tee_msh_geometry(mesh_path: Path, tolerance: float = 1.0e-8)
         "zmin": min(point[2] for point in observed),
         "zmax": max(point[2] for point in observed),
     }
+    # Every true corner of the extruded T-shaped cross-section must survive
+    # as a boundary node. Otherwise a sharp edge can be silently beveled.
+    profile_corners = (
+        (-2.0, -0.5), (2.0, -0.5), (2.0, 0.5), (0.5, 0.5),
+        (0.5, 2.5), (-0.5, 2.5), (-0.5, 0.5), (-2.0, 0.5),
+    )
+    boundary_nodes = {point for triangle in triangles for point in triangle}
+    missing_corners = [
+        (x, y, z)
+        for x, z in profile_corners
+        for y in (-0.5, 0.5)
+        if not any(
+            abs(point[0] - x) <= tolerance
+            and abs(point[1] - y) <= tolerance
+            and abs(point[2] - z) <= tolerance
+            for point in boundary_nodes
+        )
+    ]
+    if missing_corners:
+        raise ValueError(
+            "Square-tee sharp boundary corners are missing from the MSH surface mesh: "
+            f"{missing_corners}"
+        )
+
     expected_bounds = {"xmin": -2.0, "xmax": 2.0, "ymin": -0.5,
                        "ymax": 0.5, "zmin": -0.5, "zmax": 2.5}
     for name, expected in expected_bounds.items():
