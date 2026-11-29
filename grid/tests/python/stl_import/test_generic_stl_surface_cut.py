@@ -149,8 +149,10 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
                 1.0e-8,
             )
             self.assertIn("Coherence Mesh;", geo)
-            self.assertIn("CreateTopology;", geo)
-            self.assertLess(geo.index("CreateTopology;"), geo.index("CreateGeometry;"))
+            self.assertNotIn("CreateTopology;", geo)
+            self.assertEqual(geo.count("ClassifySurfaces{"), 3)
+            self.assertEqual(geo.count("CreateGeometry;"), 3)
+            self.assertLess(geo.index('Merge "'), geo.index("ClassifySurfaces{"))
             self.assertIn('Physical Surface("wall")', geo)
             self.assertIn('Physical Surface("inflow")', geo)
             self.assertIn('Physical Surface("outflow")', geo)
@@ -211,6 +213,16 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
             self.assertEqual(set(groups), expected)
             for group in expected:
                 self.assertGreater(groups[group], 0, group)
+            self.assertGreater(
+                groups[(2, "wall")],
+                groups[(2, "inflow")],
+                "Curved wall reconstruction must not collapse to a small remnant",
+            )
+            self.assertGreater(
+                groups[(2, "wall")],
+                groups[(2, "outflow")],
+                "Curved wall reconstruction must not collapse to a small remnant",
+            )
             self.assertEqual(
                 sum(groups[(2, name)] for name in ("wall", "inflow", "outflow")),
                 mesh["triangle_elements"],
