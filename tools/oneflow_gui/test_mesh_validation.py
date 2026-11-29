@@ -1350,10 +1350,11 @@ class MeshValidationCatalogTest(unittest.TestCase):
             "oneflow_cfd_solve",
         ]
         self.assertEqual([item["id"] for item in cases], expected_steps)
-        self.assertEqual(
-            cases[0]["directory"],
-            "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra",
+        catalog_entry = next(
+            item for item in _catalog(repository_root)["cases"]
+            if item["id"] == case_id
         )
+        self.assertEqual(cases[0]["directory"], catalog_entry["directory"])
         self.assertEqual(
             cases[0]["outputs"][0]["path"],
             "results/pipe_tee_oecd_nea_vattenfall.msh",
@@ -2095,9 +2096,9 @@ class MeshValidationCatalogTest(unittest.TestCase):
             repository_root, entries["stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl"],
             Path("OneFLOW"), Path("gmsh"), Path("mesh-run"), "branch_inlet",
         )
-        self.assertIn(
-            "run_pipe_tee_stl_case.py",
-            occ_to_stl_command[1],
+        self.assertEqual(
+            Path(occ_to_stl_command[1]).name,
+            Path(entries["stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl"]["execution"]["script"]).name,
         )
         self.assertEqual(
             occ_to_stl_command[occ_to_stl_command.index("--operating-mode") + 1],
@@ -2107,7 +2108,10 @@ class MeshValidationCatalogTest(unittest.TestCase):
             repository_root, entries["stl_to_gmsh_pipe_tee_square_duct"],
             Path("OneFLOW"), Path("gmsh"), Path("mesh-run"), "main_inlets",
         )
-        self.assertIn("run_square_tee_case.py", manual_stl_command[1])
+        self.assertEqual(
+            Path(manual_stl_command[1]).name,
+            Path(entries["stl_to_gmsh_pipe_tee_square_duct"]["execution"]["script"]).name,
+        )
 
     def test_workspace_uses_mesh_case_relative_directory(self):
         paths = type(
