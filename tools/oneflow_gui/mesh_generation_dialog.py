@@ -1197,7 +1197,7 @@ class StlToGmshDialog(QDialog):
                 self.boundary_name.setEnabled(False)
                 self.volume_name.setEnabled(False)
             elif project.get("geometry") == "pipe_tee_oecd_nea_vattenfall":
-                self._mesh_case_id = "stl_to_gmsh_pipe_tee_stl_regions"
+                self._mesh_case_id = "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl"
                 self.geometry_preset.setCurrentIndex(
                     self.geometry_preset.findData("pipe_tee_oecd_nea_vattenfall")
                 )
@@ -1301,7 +1301,7 @@ class StlToGmshDialog(QDialog):
                     manifest_path = Path(self._project["directory"]) / "project.json"
                     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
                     manifest["template_case_id"] = None
-                    manifest["mesh_case_id"] = "stl_to_gmsh_pipe_tee_stl_regions"
+                    manifest["mesh_case_id"] = "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl"
                     manifest_path.write_text(
                         json.dumps(manifest, indent=2, sort_keys=True) + "\n",
                         encoding="utf-8",
@@ -1312,7 +1312,7 @@ class StlToGmshDialog(QDialog):
                     self.stl_path.setText(str(self._project["stl_path"]))
                 else:
                     self.stl_path.setText(str(stl))
-                self._mesh_case_id = "stl_to_gmsh_pipe_tee_stl_regions"
+                self._mesh_case_id = "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl"
                 self.boundary_name.setEnabled(False)
                 self.volume_name.setEnabled(False)
                 if output_is_default:
@@ -1788,7 +1788,7 @@ class StlToGmshDialog(QDialog):
         from .mesh_validation_dialog import MeshValidationDialog
 
         if (
-            self._mesh_case_id == "stl_to_gmsh_pipe_tee_stl_regions"
+            self._mesh_case_id == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl"
             and self._project is None
         ):
             try:
