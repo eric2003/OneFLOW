@@ -567,9 +567,16 @@ class MeshGenerationDialogTest(unittest.TestCase):
         dialog = StlToGmshDialog(self.repository_root)
         try:
             self.assertIn("generic closed STL shell", dialog.reconstruction_info.text())
-            dialog.geometry_preset.setCurrentIndex(
-                dialog.geometry_preset.findData("pipe_tee_oecd_nea_vattenfall")
-            )
+            # This is a UI/report unit test. Do not invoke the external Gmsh
+            # generator when switching presets: CI may not have Gmsh installed,
+            # and the production error path opens a modal QMessageBox.
+            with patch(
+                "tools.oneflow_gui.mesh_generation_dialog.generate_pipe_tee_stl"
+            ) as generate_stl:
+                dialog.geometry_preset.setCurrentIndex(
+                    dialog.geometry_preset.findData("pipe_tee_oecd_nea_vattenfall")
+                )
+            generate_stl.assert_called_once()
             self.assertIn("wall, inflow and outflow STL patches", dialog.reconstruction_info.text())
             self.assertIn("does not use pipe radii or axes", dialog.reconstruction_info.text())
             with tempfile.TemporaryDirectory() as directory:
