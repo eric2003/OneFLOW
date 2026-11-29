@@ -57,7 +57,10 @@ from .cylinder_cut_dialog import CylinderCutWorkbenchDialog
 from .generic_surface_cut_dialog import GenericSurfaceCutDialog
 from .mesh_validation_dialog import MeshValidationDialog
 from .oblique_cylinder_cut_dialog import ObliqueCylinderCutDialog
-from .mesh_stage_registry import discover_mesh_stage_cases
+from .mesh_stage_registry import (
+    build_stage_generator_command,
+    discover_mesh_stage_cases,
+)
 
 
 class MeshGenerationDialog(QDialog):
@@ -379,17 +382,11 @@ class RegisteredMeshCaseDialog(QDialog):
         self._process.finished.connect(self._process_finished)
 
     def _generate_stl(self) -> None:
-        generator = self._definition["generator"]
-        script = (self._repository_root / generator["script"]).resolve()
-        output = (
-            Path.home() / ".oneflow" / "mesh-generation"
-            / self._definition["id"] / generator["output"]
+        _script, command_arguments, output = build_stage_generator_command(
+            self._definition, self._repository_root
         )
         output.parent.mkdir(parents=True, exist_ok=True)
-        arguments = [str(script), "--output", str(output)]
-        for name, value in generator.get("parameters", {}).items():
-            arguments.extend((f"--{name.replace('_', '-')}", str(value)))
-        arguments.extend(("--units", generator.get("units", "m")))
+        arguments = list(command_arguments)
         self.generate_button.setEnabled(False)
         self.output_view.appendPlainText(
             "Command: " + (subprocess.list2cmdline([sys.executable, *arguments]) if os.name == "nt" else shlex.join([sys.executable, *arguments]))
@@ -407,7 +404,16 @@ class RegisteredMeshCaseDialog(QDialog):
         )
 
     def _process_finished(self, exit_code: int, _exit_status) -> None:
-        self.generate_button.setEnabled(exit_code != 0)
+        self.generate_button.setEnabled(True)
+        if exit_code == 0:
+            for stage in self._definition.get("stages", []):
+                if stage.get("id") == "stl":
+                    stage["status"] = "PASS"
+            self.stage_view.setPlainText("\\n".join(
+                f"{stage.get('label', stage['id'])}: {stage.get('status', 'NOT_IMPLEMENTED')}"
+                + (f" — {stage['note']}" if stage.get("note") else "")
+                for stage in self._definition.get("stages", [])
+            ))
         self.output_view.appendPlainText(
             f"STL generation {'PASS' if exit_code == 0 else 'ERROR'} (exit code {exit_code})."
         )

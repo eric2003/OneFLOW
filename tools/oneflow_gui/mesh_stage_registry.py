@@ -51,3 +51,25 @@ def discover_mesh_stage_cases(repository_root: Path) -> tuple[dict, ...]:
     if len(ids) != len(set(ids)):
         raise ValueError("Duplicate mesh stage case ids were discovered.")
     return tuple(cases)
+
+
+def build_stage_generator_command(
+    definition: dict, repository_root: Path, output_root: Path | None = None
+) -> tuple[Path, tuple[str, ...], Path]:
+    """Resolve a registered generator into an executable, arguments and output path."""
+    generator = definition.get("generator")
+    if not generator:
+        raise ValueError(f"Mesh case {definition.get('id')!r} has no generator.")
+    root = Path(repository_root).resolve()
+    script = (root / generator["script"]).resolve()
+    if root not in script.parents or not script.is_file():
+        raise ValueError(f"Generator script is missing or outside repository: {script}")
+    destination = Path(output_root) if output_root is not None else (
+        Path.home() / ".oneflow" / "mesh-generation"
+    )
+    output = destination / definition["id"] / generator["output"]
+    arguments = [str(script), "--output", str(output)]
+    for name, value in generator.get("parameters", {}).items():
+        arguments.extend((f"--{name.replace('_', '-')}", str(value)))
+    arguments.extend(("--units", generator.get("units", "m")))
+    return script, tuple(arguments), output

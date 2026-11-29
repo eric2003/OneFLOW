@@ -45,12 +45,21 @@ from tools.oneflow_gui.mesh_project import (
 
 class MeshGenerationDialogTest(unittest.TestCase):
     def test_registered_s_bend_entry_and_incremental_stage_contract(self) -> None:
-        from tools.oneflow_gui.mesh_stage_registry import discover_mesh_stage_cases
+        from tools.oneflow_gui.mesh_stage_registry import (
+            build_stage_generator_command, discover_mesh_stage_cases
+        )
         from tools.oneflow_gui.mesh_generation_dialog import RegisteredMeshCaseDialog
 
         cases = discover_mesh_stage_cases(self.repository_root)
         definition = next(item for item in cases if item["id"] == "pipe_bend_s_bend_constant_diameter")
         self.assertEqual(definition["naming"]["geometry"], "pipe_bend/s_bend")
+        script, arguments, output = build_stage_generator_command(
+            definition, self.repository_root, Path("generated")
+        )
+        self.assertTrue(script.is_file())
+        self.assertEqual(output, Path("generated") / definition["id"] / "s_bend.stl")
+        self.assertIn("--centerline-radius", arguments)
+        self.assertIn("5.0", arguments)
         self.assertEqual(
             [stage["status"] for stage in definition["stages"]],
             ["READY", "NOT_IMPLEMENTED", "NOT_IMPLEMENTED", "NOT_IMPLEMENTED", "NOT_IMPLEMENTED"],
