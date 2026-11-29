@@ -2051,6 +2051,32 @@ class MeshValidationCatalogTest(unittest.TestCase):
         ))
         self.assertIn("pipe_tee", generated.parts)
 
+    def test_geometry_contract_accepts_new_variants_and_sources_without_allowlists(self):
+        from tools.oneflow_gui.mesh_validation import _mesh_geometry_contract
+
+        entry = {
+            "id": "stl_to_gmsh_curved_duct_cad_import",
+            "benchmark_family": "duct_network",
+            "geometry_variant": "curved_branch",
+            "geometry_source": "cad_import",
+            "volume_mesh_method": "hybrid_prism_tetrahedra",
+            "port_identities": ["inlet_a", "outlet_b"],
+        }
+        self.assertEqual(
+            _mesh_geometry_contract(entry),
+            {
+                "benchmark_family": "duct_network",
+                "geometry_variant": "curved_branch",
+                "geometry_source": "cad_import",
+                "volume_mesh_method": "hybrid_prism_tetrahedra",
+                "port_identities": ["inlet_a", "outlet_b"],
+            },
+        )
+
+        entry["port_identities"] = ["inlet_a", "inlet_a"]
+        with self.assertRaisesRegex(ValueError, "port identity"):
+            _mesh_geometry_contract(entry)
+
     def test_pipe_tee_geometry_sources_are_explicit_and_workspace_scoped(self):
         from tools.oneflow_gui.mesh_validation import _catalog, _mesh_geometry_contract
 
