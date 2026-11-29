@@ -53,3 +53,10 @@ The harness records process completion, generated MSH summary, converter geometr
 This first experiment can identify whether a complete route is sensitive to the target geometry, but `PROCESS_PASS` is not geometry acceptance. Before drawing a final conclusion, inspect all four artifacts consistently for surface closure, port cap areas, boundary coverage, tetrahedron centroid containment, independent domain volume, and tetrahedron quality. Do not use CFD as a substitute for these checks.
 
 The experiment fixes one operating mode (`main_left_branch_inlets`) to avoid adding boundary-role changes as another variable. It is not a physical OECD/NEA benchmark validation.
+
+
+## Workbench GUI
+
+The OneFLOW Workbench home page provides **Pipe Tee Cross-over Experiment...** as a separate experimental entry. It invokes this harness directly and stores each run below the user data root at `mesh-validation/pipe_tee/cross_over/` (under `%USERPROFILE%\.oneflow` by default, or the configured `ONEFLOW_HOME` root).
+
+The dialog supports the full 2 × 2 matrix or an individual geometry/method selection, displays process status and available tetrahedron counts, and preserves `NOT_REPORTED` / `NOT_CHECKED` states for volume and quality metrics that the current converter does not calculate. It does not add these experimental cells to the production Mesh-to-CFD Case catalog.
