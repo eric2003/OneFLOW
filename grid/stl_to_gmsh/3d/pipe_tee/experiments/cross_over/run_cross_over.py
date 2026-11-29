@@ -370,6 +370,15 @@ def main() -> int:
     parser.add_argument("--geometry", choices=("circular_duct", "oecd_nea_vattenfall", "all"), default="all")
     parser.add_argument("--strategy", choices=("circular", "oecd", "all"), default="all")
     args = parser.parse_args()
+    if args.max_steps < 1:
+        parser.error("--max-steps must be at least one.")
+    oneflow_path = args.oneflow_executable.expanduser()
+    resolved_oneflow = shutil.which(str(oneflow_path)) or (
+        str(oneflow_path.resolve()) if oneflow_path.is_file() else None
+    )
+    if not resolved_oneflow:
+        parser.error(f"OneFLOW executable not found: {args.oneflow_executable}")
+    args.oneflow_executable = Path(resolved_oneflow)
     output_root = args.output_root.expanduser().resolve()
     if output_root == ROOT or ROOT in output_root.parents:
         parser.error("--output-root must be outside the OneFLOW source tree.")
