@@ -312,3 +312,148 @@ def prepare(case_directory: Path, gmsh: str, mesh_size: float, operating_mode: s
     surface_msh = input_dir / "square_tee_occ_surface.msh"
     stl = input_dir / "square_tee_occ.stl"
     return geo, surface_msh, stl
+
+
+def validate_square_tee_msh_geometry(mesh_path: Path, tolerance: float = 1.0e-8) -> dict:
+    """Verify that a generated MSH boundary exactly covers the analytic square tee.
+
+    The check is independent of boundary triangulation: nodes may differ between
+    routes, but every boundary triangle must remain on an expected planar face
+    and the accumulated area of every face family must match the analytic model.
+    """
+    mesh_path = Path(mesh_path)
+    if not math.isfinite(tolerance) or tolerance <= 0.0:
+        raise ValueError("Geometry tolerance must be positive and finite.")
+    lines = mesh_path.read_text(encoding="ascii").splitlines()
+
+    def section(name: str) -> list[str]:
+        try:
+            start = lines.index("$" + name) + 1
+            stop = lines.index("$End" + name, start)
+        except ValueError as error:
+            raise ValueError(f"MSH file is missing the {name} section.") from error
+        return lines[start:stop]
+
+    node_tokens = " ".join(section("Nodes")).split()
+    if len(node_tokens) < 4:
+        raise ValueError("MSH Nodes section is empty.")
+    block_count, node_count = map(int, node_tokens[:2])
+    cursor = 4
+    nodes = {}
+    for _ in range(block_count):
+        dimension, _entity, parametric, count = map(int, node_tokens[cursor:cursor + 4])
+        cursor += 4
+        tags = list(map(int, node_tokens[cursor:cursor + count]))
+        cursor += count
+        for tag in tags:
+            nodes[tag] = tuple(float(value) for value in node_tokens[cursor:cursor + 3])
+            cursor += 3 + (dimension if parametric else 0)
+    if len(nodes) != node_count:
+        raise ValueError("MSH node count does not match its Nodes section.")
+
+    element_tokens = " ".join(section("Elements")).split()
+    if len(element_tokens) < 4:
+        raise ValueError("MSH Elements section is empty.")
+    block_count, element_count = map(int, element_tokens[:2])
+    cursor = 4
+    triangles = []
+    parsed_elements = 0
+    for _ in range(block_count):
+        dimension, _entity, element_type, count = map(int, element_tokens[cursor:cursor + 4])
+        cursor += 4
+        arity = {1: 2, 2: 3, 3: 4, 4: 4, 5: 8}.get(element_type)
+        if arity is None:
+            raise ValueError(f"Unsupported MSH element type {element_type}.")
+        for _ in range(count):
+            _tag = int(element_tokens[cursor])
+            connectivity = tuple(map(int, element_tokens[cursor + 1:cursor + 1 + arity]))
+            cursor += 1 + arity
+            parsed_elements += 1
+            if dimension == 2 and element_type == 2:
+                triangles.append(tuple(nodes[tag] for tag in connectivity))
+    if parsed_elements != element_count or not triangles:
+        raise ValueError("MSH boundary triangle count is missing or inconsistent.")
+
+    def near(value: float, expected: float) -> bool:
+        return abs(value - expected) <= tolerance
+
+    areas = {
+        "y_min": 0.0, "y_max": 0.0, "x_min": 0.0, "x_max": 0.0,
+        "z_min": 0.0, "z_main_top": 0.0,
+        "branch_x_min": 0.0, "branch_x_max": 0.0, "branch_top": 0.0,
+    }
+    observed = []
+    for triangle in triangles:
+        xs = [point[0] for point in triangle]
+        ys = [point[1] for point in triangle]
+        zs = [point[2] for point in triangle]
+        ux = tuple(triangle[1][i] - triangle[0][i] for i in range(3))
+        vx = tuple(triangle[2][i] - triangle[0][i] for i in range(3))
+        cross = (ux[1]*vx[2]-ux[2]*vx[1],
+                 ux[2]*vx[0]-ux[0]*vx[2],
+                 ux[0]*vx[1]-ux[1]*vx[0])
+        area = 0.5 * math.sqrt(sum(value*value for value in cross))
+        if area <= tolerance*tolerance:
+            raise ValueError("MSH contains a degenerate boundary triangle.")
+
+        category = None
+        if all(near(value, -0.5) for value in ys):
+            category = "y_min"
+        elif all(near(value, 0.5) for value in ys):
+            category = "y_max"
+        elif all(near(value, -2.0) for value in xs):
+            category = "x_min"
+        elif all(near(value, 2.0) for value in xs):
+            category = "x_max"
+        elif all(near(value, -0.5) for value in zs):
+            category = "z_min"
+        elif all(near(value, 2.5) for value in zs):
+            category = "branch_top"
+        elif all(near(value, 0.5) for value in zs):
+            if max(xs) <= -0.5 + tolerance or min(xs) >= 0.5 - tolerance:
+                category = "z_main_top"
+        elif all(near(value, -0.5) for value in xs) and min(zs) >= 0.5 - tolerance:
+            category = "branch_x_min"
+        elif all(near(value, 0.5) for value in xs) and min(zs) >= 0.5 - tolerance:
+            category = "branch_x_max"
+        if category is None:
+            raise ValueError(
+                "MSH boundary triangle is not on an analytic square-tee face; "
+                f"triangle coordinates={triangle}"
+            )
+        areas[category] += area
+        observed.extend(triangle)
+
+    expected_areas = {
+        "y_min": 6.0, "y_max": 6.0, "x_min": 1.0, "x_max": 1.0,
+        "z_min": 4.0, "z_main_top": 3.0,
+        "branch_x_min": 2.0, "branch_x_max": 2.0, "branch_top": 1.0,
+    }
+    for name, expected in expected_areas.items():
+        if abs(areas[name] - expected) > max(tolerance * 100.0, expected * 1.0e-8):
+            raise ValueError(
+                f"Square-tee boundary face {name} has area {areas[name]:.12g}; "
+                f"expected {expected:.12g}."
+            )
+    bounds = {
+        "xmin": min(point[0] for point in observed),
+        "xmax": max(point[0] for point in observed),
+        "ymin": min(point[1] for point in observed),
+        "ymax": max(point[1] for point in observed),
+        "zmin": min(point[2] for point in observed),
+        "zmax": max(point[2] for point in observed),
+    }
+    expected_bounds = {"xmin": -2.0, "xmax": 2.0, "ymin": -0.5,
+                       "ymax": 0.5, "zmin": -0.5, "zmax": 2.5}
+    for name, expected in expected_bounds.items():
+        if not near(bounds[name], expected):
+            raise ValueError(
+                f"Square-tee boundary bound {name}={bounds[name]:.12g}; "
+                f"expected {expected:.12g}."
+            )
+    return {
+        "status": "PASS", "geometry": "analytic_square_duct_pipe_tee",
+        "boundary_triangle_count": len(triangles), "boundary_area": sum(areas.values()),
+        "face_areas": areas, "coordinate_bounds": bounds,
+        "tolerance": tolerance,
+    }
