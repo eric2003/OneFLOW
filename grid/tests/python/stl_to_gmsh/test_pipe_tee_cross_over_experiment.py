@@ -57,6 +57,14 @@ class PipeTeeCrossOverExperimentTest(unittest.TestCase):
         self.assertAlmostEqual(EXPERIMENT._surface_mesh_size(oecd, "circular"), 0.049)
         self.assertAlmostEqual(EXPERIMENT._surface_mesh_size(oecd, "oecd"), 0.049)
 
+    def test_circular_method_selector_tolerance_scales_for_small_target_geometry(self):
+        geometry = EXPERIMENT._geometry("oecd_nea_vattenfall")
+        geo = EXPERIMENT._geo_text(geometry, "circular")
+        expected_eps = max(1.0e-7, EXPERIMENT._surface_mesh_size(geometry, "circular") * 1.0e-3)
+        self.assertIn(f"{-geometry['main_left'] - expected_eps:.12g}", geo)
+        self.assertIn(f"{geometry['branch_end'] + expected_eps:.12g}", geo)
+        self.assertGreater(expected_eps, 1.0e-7)
+
     def test_all_generated_geo_variants_preserve_target_cylinder_dimensions(self):
         for geometry_id in ("circular_duct", "oecd_nea_vattenfall"):
             geometry = EXPERIMENT._geometry(geometry_id)
