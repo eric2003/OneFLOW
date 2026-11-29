@@ -43,6 +43,30 @@ class SquarePipeTeeOccTest(unittest.TestCase):
             self.assertGreater(summary["tetrahedron_elements"], 0)
             self.assertGreater(summary["triangle_elements"], 0)
 
+    @unittest.skipUnless(shutil.which("gmsh"), "Gmsh is required for manual STL boundary validation")
+    def test_manual_stl_route_preserves_analytic_square_tee_boundary(self):
+        import json
+        import runpy
+
+        runner = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/square_duct"
+            / "automatic_tetrahedra" / "run_square_tee_case.py"
+        )
+        run_case = runpy.run_path(str(runner))["run_case"]
+        with tempfile.TemporaryDirectory() as temporary:
+            mesh = run_case(Path(temporary), shutil.which("gmsh"), 0.75, "main_inlets")
+            report = json.loads(
+                mesh.with_suffix(".geometry-validation.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(report["geometry_source"], "manual_stl")
+            self.assertEqual(report["boundary_geometry"]["status"], "PASS")
+            self.assertAlmostEqual(report["boundary_geometry"]["boundary_area"], 26.0, places=7)
+            self.assertEqual(
+                report["boundary_geometry"]["coordinate_bounds"],
+                {"xmin": -2.0, "xmax": 2.0, "ymin": -0.5,
+                 "ymax": 0.5, "zmin": -0.5, "zmax": 2.5},
+            )
+
     @unittest.skipUnless(shutil.which("gmsh"), "Gmsh is required for OCC-to-STL T-junction integration tests")
     def test_occ_to_stl_route_preserves_three_port_subregions(self):
         import json
