@@ -20,16 +20,17 @@ class PipeTeeCrossOverDialogContractTest(unittest.TestCase):
                 root, root / "out", "gmsh.exe",
                 geometry="all", strategy="all",
                 oneflow_executable="OneFLOW.exe", max_steps=3,
-                python_executable="python",
+                reuse_existing_meshes=True, python_executable="python",
             )
             self.assertEqual(command[0], "python")
             self.assertEqual(command[2:4], ["--gmsh", "gmsh.exe"])
             self.assertEqual(command[4], "--output-root")
             self.assertIn("experiments", command[1])
             self.assertEqual(
-                command[-8:],
+                command[-9:],
                 ["--geometry", "all", "--strategy", "all",
-                 "--oneflow-executable", "OneFLOW.exe", "--max-steps", "3"],
+                 "--oneflow-executable", "OneFLOW.exe", "--max-steps", "3",
+                 "--reuse-existing-meshes"],
             )
 
     def test_default_output_uses_stable_cross_over_directory_without_run_suffix(self):
