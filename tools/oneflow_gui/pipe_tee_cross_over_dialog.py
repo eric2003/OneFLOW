@@ -12,6 +12,7 @@ import subprocess
 import sys
 import threading
 from datetime import datetime
+import os
 from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal, QUrl
@@ -71,7 +72,7 @@ def build_cross_over_command(
     ]
 
 
-def matrix_rows(matrix: object) -> list[tuple[str, str, str, str, str]]:
+def matrix_rows(matrix: object) -> list[tuple[str, str, str, str, str, str]]:
     """Convert a matrix report into display-only rows without upgrading status."""
     if not isinstance(matrix, dict):
         return []
@@ -190,7 +191,6 @@ class PipeTeeCrossOverDialog(QDialog):
         self.method_combo = QComboBox()
         for label, value in METHODS:
             self.method_combo.addItem(label, value)
-        import os
         configured_gmsh = os.environ.get("GMSH_EXECUTABLE", "").strip()
         self.gmsh_edit = QLineEdit(configured_gmsh or shutil.which("gmsh") or shutil.which("gmsh.exe") or "")
         self.gmsh_edit.setPlaceholderText("Path to gmsh executable")
