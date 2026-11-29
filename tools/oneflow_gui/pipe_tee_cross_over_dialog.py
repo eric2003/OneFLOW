@@ -39,12 +39,8 @@ METHODS = (
 
 
 def default_cross_over_output_root() -> Path:
-    """Return a unique, user-owned experiment output directory."""
-    stamp = (now or datetime.now()).strftime("%Y%m%d_%H%M%S_%f")
-    return (
-        UserDataPaths.discover().mesh_validation
-        / "pipe_tee" / "cross_over" / f"run_{stamp}"
-    )
+    """Return the stable user-owned root for all Pipe Tee cross-over matrix cells."""
+    return UserDataPaths.discover().mesh_validation / "pipe_tee" / "cross_over"
 
 
 def build_cross_over_command(
@@ -265,12 +261,23 @@ class PipeTeeCrossOverDialog(QDialog):
                 "Experiment output must be outside the OneFLOW source tree.",
             )
             return
-        if output.exists() and (not output.is_dir() or any(output.iterdir())):
+        if output.exists() and not output.is_dir():
             QMessageBox.warning(
-                self, "Output directory is not empty",
-                "Choose a new, empty directory. Existing experiment artifacts will not be overwritten.",
+                self, "Invalid output path",
+                "The experiment output path exists but is not a directory.",
             )
             return
+        if output.exists() and any(output.iterdir()):
+            answer = QMessageBox.question(
+                self,
+                "Reuse cross-over output directory",
+                "This experiment uses stable geometry/method paths below cross_over. "
+                "Existing files for the selected cells may be replaced. Continue?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
         script = self.repository_root / "grid/stl_to_gmsh/3d/pipe_tee/experiments/cross_over/run_cross_over.py"
         if not script.is_file():
             QMessageBox.critical(self, "Experiment unavailable", f"Missing experiment script: {script}")
