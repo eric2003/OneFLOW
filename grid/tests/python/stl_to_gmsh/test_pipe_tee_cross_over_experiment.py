@@ -206,6 +206,45 @@ class PipeTeeCrossOverExperimentTest(unittest.TestCase):
             self.assertIsNotNone(summary)
             self.assertFalse(summary["finite"])
 
+    def test_existing_cross_over_meshes_are_reused_only_when_checksums_match(self):
+        import json
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as temporary:
+            case_dir = Path(temporary)
+            input_dir = case_dir / "input"
+            result_dir = case_dir / "results"
+            input_dir.mkdir()
+            result_dir.mkdir()
+            stl = input_dir / "cross_over_surface.stl"
+            surface_msh = input_dir / "cross_over_surface.msh"
+            volume_msh = result_dir / "cross_over_volume.msh"
+            volume_report = volume_msh.with_suffix(".report.json")
+            stl.write_text("stl", encoding="ascii")
+            surface_msh.write_text("surface msh", encoding="ascii")
+            (input_dir / "region_manifest.json").write_text("{}", encoding="ascii")
+            stl.with_suffix(".geometry.json").write_text("{}", encoding="ascii")
+            volume_msh.write_text("volume msh", encoding="ascii")
+            volume_report.write_text('{"validated": true}', encoding="utf-8")
+            (result_dir / "cross-over-result.json").write_text(json.dumps({
+                "geometry_id": "circular_duct",
+                "generation_method": "oecd",
+                "status": "PROCESS_PASS",
+                "stl_sha256": EXPERIMENT._sha(stl),
+                "surface_msh_sha256": EXPERIMENT._sha(surface_msh),
+            }), encoding="utf-8")
+            result = EXPERIMENT._load_existing_cell_result(
+                case_dir, "circular_duct", "oecd"
+            )
+            self.assertTrue(result["reused_existing_mesh"])
+            self.assertEqual(Path(result["volume_mesh"]), volume_msh)
+
+            surface_msh.write_text("changed", encoding="ascii")
+            with self.assertRaisesRegex(ValueError, "surface MSH checksum"):
+                EXPERIMENT._load_existing_cell_result(
+                    case_dir, "circular_duct", "oecd"
+                )
+
     def test_cross_over_cfd_command_rejects_zero_steps(self):
         with self.assertRaisesRegex(ValueError, "at least one"):
             EXPERIMENT.build_cfd_validation_command(
