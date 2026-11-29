@@ -94,9 +94,15 @@ class MeshGenerationDialog(QDialog):
 
         registered_cases = discover_mesh_stage_cases(self._repository_root)
         if registered_cases:
-            registered_heading = QLabel("Progressive Mesh Cases")
-            registered_heading.setStyleSheet("font-size: 16px; font-weight: 600;")
-            root.addWidget(registered_heading)
+            progressive_group = QGroupBox("Progressive Mesh Cases")
+            progressive_group.setObjectName("progressiveMeshCasesGroup")
+            progressive_layout = QVBoxLayout(progressive_group)
+            progressive_description = QLabel(
+                "Cases are registered from stage.json. Select one to inspect its "
+                "implemented and planned stages."
+            )
+            progressive_description.setWordWrap(True)
+            progressive_layout.addWidget(progressive_description)
             for stage_case in registered_cases:
                 case_button = QPushButton(f"{stage_case['title']}...")
                 case_button.setObjectName(f"meshStageCase_{stage_case['id']}")
@@ -109,7 +115,8 @@ class MeshGenerationDialog(QDialog):
                         self._repository_root, definition, self
                     ).exec()
                 )
-                root.addWidget(case_button)
+                progressive_layout.addWidget(case_button)
+            root.addWidget(progressive_group)
 
         geometry_library_button = QPushButton("Geometry Library...")
         geometry_library_button.setMinimumHeight(64)
@@ -1138,6 +1145,17 @@ class StlToGmshDialog(QDialog):
         self.geometry_preset.addItem("Internal-flow cylinder STL", "cylinder_internal_flow")
         self.geometry_preset.addItem("90-Degree Pipe Bend STL", "pipe_bend_90_degree")
         self.geometry_preset.addItem("OECD/NEA–Vattenfall T-Junction STL", "pipe_tee_oecd_nea_vattenfall")
+        self._mesh_stage_cases = {
+            case["id"]: case
+            for case in discover_mesh_stage_cases(self._repository_root)
+            if case.get("generator")
+            and any(
+                stage.get("id") == "stl" and stage.get("status") == "READY"
+                for stage in case.get("stages", [])
+            )
+        }
+        for case_id, stage_case in self._mesh_stage_cases.items():
+            self.geometry_preset.addItem(f"{stage_case['title']} STL", case_id)
         self.geometry_preset.addItem("Closed STL shell (genus zero)", "closed_shell")
         self.geometry_preset.setToolTip(
             "Selects a bundled or generated geometry, its STL input, validation Case and default output location."
@@ -1394,6 +1412,12 @@ class StlToGmshDialog(QDialog):
         definition = self._geometry_preset_paths(preset)
         self.pipe_tee_mode.setVisible(preset == "pipe_tee_oecd_nea_vattenfall")
 
+        if preset in self._mesh_stage_cases:
+            self._prepare_registered_geometry_preset(
+                preset, previous, output_is_default
+            )
+            return
+
         if preset == "pipe_tee_oecd_nea_vattenfall":
             stl = (
                 UserDataPaths.discover().mesh_generation
@@ -1584,6 +1608,64 @@ class StlToGmshDialog(QDialog):
         self._active_geometry_preset = preset
         self._refresh_command()
 
+    def _prepare_registered_geometry_preset(
+        self, preset: str, previous: str, output_is_default: bool,
+    ) -> None:
+        """Generate a registered STL from its stage.json contract."""
+        definition = self._mesh_stage_cases[preset]
+        output_root = UserDataPaths.discover().mesh_generation / "generated_stl"
+        try:
+            script, arguments, stl = build_stage_generator_command(
+                definition, self._repository_root, output_root=output_root
+            )
+            stl.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run(
+                [sys.executable, str(script), *arguments],
+                cwd=self._repository_root,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            if not stl.is_file():
+                raise FileNotFoundError(
+                    f"Registered geometry generator did not create its STL: {stl}"
+                )
+            if self._project is not None:
+                self._project = replace_project_stl(self._project, stl)
+                manifest_path = Path(self._project["directory"]) / "project.json"
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                manifest["template_case_id"] = None
+                manifest["mesh_case_id"] = "stl_to_gmsh_generic_3d_mesh_handoff"
+                manifest_path.write_text(
+                    json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+                    encoding="utf-8",
+                    newline="\n",
+                )
+                self._project = load_mesh_project(Path(self._project["directory"]))
+                self._project_directory = Path(self._project["directory"])
+                self.stl_path.setText(str(self._project["stl_path"]))
+            else:
+                self.stl_path.setText(str(stl))
+            self._mesh_case_id = "stl_to_gmsh_generic_3d_mesh_handoff"
+            self.boundary_name.setEnabled(False)
+            self.volume_name.setEnabled(False)
+            if output_is_default:
+                self.output_path.setText(str(self._geometry_default_output(preset)))
+        except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+            detail = getattr(error, "stderr", None) or str(error)
+            QMessageBox.warning(
+                self, "Cannot prepare registered STL geometry", str(detail)
+            )
+            self.geometry_preset.blockSignals(True)
+            self.geometry_preset.setCurrentIndex(
+                self.geometry_preset.findData(previous)
+            )
+            self.geometry_preset.blockSignals(False)
+            return
+
+        self._active_geometry_preset = preset
+        self._refresh_command()
+
     def _browse_stl(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
             self, "Select STL surface", str(Path.home()), "STL files (*.stl);;All files (*)"
@@ -1697,10 +1779,11 @@ class StlToGmshDialog(QDialog):
                 "and verifies that the patches form an exact triangle partition. "
                 "This is a generic surface workflow: it does not use pipe radii or axes."
             )
-        elif preset == "cylinder_internal_flow":
+        elif preset == "cylinder_internal_flow" or preset in self._mesh_stage_cases:
             message = (
-                "Reconstruction method: classified closed STL shell with named wall, "
-                "inflow and outflow boundaries."
+                "Reconstruction method: region-aware closed STL shell. The geometry "
+                "generator supplies a region manifest for wall, inflow and outflow; "
+                "the generic STL-to-Gmsh adapter preserves these Physical Groups."
             )
         else:
             message = (

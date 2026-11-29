@@ -1293,6 +1293,110 @@ class MeshGenerationDialogTest(unittest.TestCase):
                 finally:
                     dialog.close()
 
+    def test_progressive_mesh_cases_are_visible_in_a_group_before_geometry_library(self) -> None:
+        from PySide6.QtWidgets import QGroupBox
+
+        dialog = MeshGenerationDialog(self.repository_root)
+        try:
+            group = next(
+                item for item in dialog.findChildren(QGroupBox)
+                if item.objectName() == "progressiveMeshCasesGroup"
+            )
+            self.assertEqual(group.title(), "Progressive Mesh Cases")
+            self.assertFalse(group.isHidden())
+            case_button = group.findChild(
+                QPushButton,
+                "meshStageCase_pipe_bend_s_bend_constant_diameter",
+            )
+            self.assertIsNotNone(case_button)
+            buttons = [item.text() for item in dialog.findChildren(QPushButton)]
+            self.assertLess(
+                buttons.index(case_button.text()),
+                buttons.index("Geometry Library..."),
+            )
+        finally:
+            dialog.close()
+
+    def test_stl_to_gmsh_exposes_registered_s_bend_and_uses_stage_json_generator(self) -> None:
+        from types import SimpleNamespace
+        from tools.oneflow_gui.mesh_stage_registry import discover_mesh_stage_cases
+
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory) / "mesh-generation"
+            generated = []
+            definition = next(
+                item for item in discover_mesh_stage_cases(self.repository_root)
+                if item["id"] == "pipe_bend_s_bend_constant_diameter"
+            )
+
+            def fake_run(command, **kwargs):
+                generated.append((command, kwargs))
+                stl = Path(command[command.index("--output") + 1])
+                stl.parent.mkdir(parents=True, exist_ok=True)
+                stl.write_bytes(b"generated S-bend STL")
+                stl.with_suffix(".geometry.json").write_text(
+                    json.dumps({"geometry": "pipe_bend_s_bend_constant_diameter"}),
+                    encoding="utf-8",
+                )
+                (stl.parent / "region_manifest.json").write_text(
+                    json.dumps({"regions": {"wall": {}, "inflow": {}, "outflow": {}}}),
+                    encoding="utf-8",
+                )
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+            with (
+                patch(
+                    "tools.oneflow_gui.mesh_generation_dialog.UserDataPaths.discover",
+                    return_value=SimpleNamespace(mesh_generation=workspace),
+                ),
+                patch(
+                    "tools.oneflow_gui.mesh_generation_dialog.subprocess.run",
+                    side_effect=fake_run,
+                ),
+            ):
+                dialog = StlToGmshDialog(self.repository_root)
+                try:
+                    index = dialog.geometry_preset.findData(definition["id"])
+                    self.assertGreaterEqual(index, 0)
+                    self.assertEqual(
+                        dialog.geometry_preset.itemText(index),
+                        "S-bend Pipe (Constant Diameter) STL",
+                    )
+                    dialog.geometry_preset.setCurrentIndex(index)
+                    stl = Path(dialog.stl_path.text())
+                    self.assertTrue(stl.is_file())
+                    self.assertEqual(
+                        stl,
+                        workspace / "generated_stl" / definition["id"] / "s_bend.stl",
+                    )
+                    self.assertEqual(len(generated), 1)
+                    command, kwargs = generated[0]
+                    self.assertIn(
+                        str(self.repository_root / definition["generator"]["script"]),
+                        command,
+                    )
+                    self.assertIn("--centerline-radius", command)
+                    self.assertIn("5.0", command)
+                    self.assertEqual(kwargs["cwd"], self.repository_root)
+                    self.assertTrue(kwargs["check"])
+                    self.assertEqual(
+                        dialog.output_path.text(),
+                        str(workspace / definition["id"] / f"{definition['id']}.msh"),
+                    )
+                    self.assertEqual(
+                        dialog._mesh_case_id,
+                        "stl_to_gmsh_generic_3d_mesh_handoff",
+                    )
+                    self.assertFalse(dialog.boundary_name.isEnabled())
+                    self.assertFalse(dialog.volume_name.isEnabled())
+                    self.assertIn("region-aware closed STL", dialog.reconstruction_info.text())
+                    self.assertIn("generate_volume_mesh.py", dialog.command_view.toPlainText())
+                    self.assertIn(str(stl), dialog.command_view.toPlainText())
+                    self.assertTrue(stl.with_suffix(".geometry.json").is_file())
+                    self.assertTrue((stl.parent / "region_manifest.json").is_file())
+                finally:
+                    dialog.close()
+
     def test_stl_to_gmsh_pipe_bend_preset_generates_user_workspace_input(self) -> None:
         from types import SimpleNamespace
 
