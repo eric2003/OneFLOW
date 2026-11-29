@@ -9,6 +9,8 @@ import struct
 import subprocess
 from pathlib import Path
 
+from grid.stl_to_gmsh.region_surface_patches import group_coplanar_connected_triangles
+
 OPERATING_MODES = {
     "main_left_branch_inlets": {
         "main_left": ("inflow", "main_left_inflow"),
@@ -249,6 +251,20 @@ def export_surface(msh: Path, output: Path, operating_mode: str) -> dict:
     for port, (region, subregion) in mapping.items():
         regions[region].extend(ports[port])
         subregions[subregion] = (region, ports[port])
+
+    # A single wall STL can contain many perpendicular planar faces. Keep
+    # each connected plane as its own manifest subregion so Gmsh's discrete
+    # surface reconstruction cannot bridge a sharp edge between them.
+    wall_triangles = [
+        tuple(nodes[node_id] for node_id in face) for face in regions["wall"]
+    ]
+    wall_patches = group_coplanar_connected_triangles(wall_triangles)
+    for patch_index, triangle_indices in enumerate(wall_patches):
+        patch_name = f"wall_planar_{patch_index:03d}"
+        subregions[patch_name] = (
+            "wall", [regions["wall"][index] for index in triangle_indices]
+        )
+
     all_faces = regions["wall"] + regions["inflow"] + regions["outflow"]
     _write_stl(output, nodes, all_faces, "closed-fluid-domain")
     records = {}
@@ -289,7 +305,10 @@ def export_surface(msh: Path, output: Path, operating_mode: str) -> dict:
         "stl_sha256": _sha(output),
         "surface": {"triangle_count": len(all_faces),
                     "region_triangle_counts": {k: len(v) for k, v in regions.items()},
-                    "port_subregion_triangle_counts": {k: len(v[1]) for k, v in subregions.items()}},
+                    "port_subregion_triangle_counts": {
+                         k: len(v[1]) for k, v in subregions.items()
+                         if not k.startswith("wall_planar_")},
+                     "wall_planar_patch_count": len(wall_patches)},
     }
     sidecar = output.with_suffix(".geometry.json")
     sidecar.write_text(json.dumps(geometry, indent=2, sort_keys=True) + "\n", encoding="utf-8")
