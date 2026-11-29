@@ -151,7 +151,7 @@ class SBendGeometryTest(unittest.TestCase):
         )
         stl_hashes = {}
         for path in sorted(destination.rglob("*.stl")):
-            stl_hashes[str(path.relative_to(destination)).replace("\\\\", "/")] = hashlib.sha256(
+            stl_hashes[str(path.relative_to(destination)).replace("\\", "/")] = hashlib.sha256(
                 path.read_bytes()
             ).hexdigest()
         metadata = {
