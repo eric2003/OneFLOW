@@ -229,3 +229,26 @@ The containment check samples four tetrahedron vertices, six edge midpoints and 
 - the geometry tolerance used.
 
 This is diagnostic instrumentation only. It does not relax or bypass the containment gate. The next run must use the regenerated artifacts and the detailed first-failure diagnostics to decide whether the issue is in the finite-cylinder contract or in the STL-region reconstruction / Gmsh volume. Do not alter the tolerance or proceed to CFD until that distinction is established.
+
+
+## 2026-11-29 Windows CI: OCC-to-STL region-aware remeshing failure
+
+Windows run [46225374166](https://github.com/eric2003/OneFLOW/actions/runs/46225374166) completed build and unit tests successfully, and its existing OECD/NEA–Vattenfall MSH passed CGNS conversion, OneFLOW ingestion and a two-step CFD smoke. The job then failed in the separate OCC-exported-STL re-import path while Gmsh attempted to create the tetrahedral volume:
+
+`Warning: 53 elements remain invalid in surface 1`
+`Error: Invalid boundary mesh (overlapping facets) on surface 1 surface 4`
+`Warning: No elements in volume 1`
+
+The uploaded CI artifact was inspected. It provides useful separation of concerns:
+
+- The source closed STL has 3,626 triangles, 1,815 vertices, Euler characteristic 2, and signed volume 0.041462924876 m³.
+- The region partition is exact: wall (3,487), inflow (114) and outflow (25) reproduce the source triangle set exactly, with no missing, extra or duplicated triangles.
+- The merged source shell is a closed, consistently oriented, single connected genus-zero surface. The wall and port STL patches have exactly matching shared boundary edges.
+- The generated volume-mesh GEO imports the wall and each port as separate discrete surfaces, runs `Coherence Mesh; CreateTopology; CreateGeometry;`, then constructs a surface loop from those imported surface arrays.
+- Gmsh identifies the conflict between surface 1 (wall patch) and surface 4 (branch-port patch). The direct OCC-generated MSH used earlier in the same job remains valid and completes the two-step smoke.
+
+This evidence makes a missing/duplicated region-triangle partition unlikely. It also shows that the failure is specific to the discrete-surface re-import / topology / geometry reconstruction and volume meshing stage, rather than the source OCC fluid-volume construction or the downstream CGNS/OneFLOW path.
+
+A leading hypothesis is that the wall is being treated as one large discrete surface spanning the two intersecting cylindrical wall sheets. Reparameterizing that sharp T-junction as one surface may produce invalid facets or an overlapping parametrization near the branch intersection. This is not yet proven; the next controlled experiment should split the wall into feature-connected surface patches (without geometry-specific hard-coded names), retain source-region provenance for every patch, and compare Gmsh's classified surfaces and failing element locations. Do not bypass the boundary-mesh validity check or reduce the mesh quality gate.
+
+The log also confirms that the currently selected operating mode is `main_inlets`: the two main end ports are grouped as inflow and the branch port as outflow. The earlier separate validation's successful two-step CFD smoke is a pipeline smoke only, not physical validation.
