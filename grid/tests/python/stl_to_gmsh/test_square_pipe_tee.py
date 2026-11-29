@@ -16,7 +16,11 @@ class SquarePipeTeeGeometryTest(unittest.TestCase):
    self.assertEqual(set(result["surface"]["port_subregion_triangle_counts"]),{"main_left_inflow","main_right_inflow","branch_outflow"})
    manifest=json.loads(result["region_manifest"].read_text(encoding="utf-8"))
    self.assertEqual(set(manifest["regions"]),{"wall","inflow","outflow"})
-   self.assertEqual(set(manifest["subregions"]),{"main_left_inflow","main_right_inflow","branch_outflow"})
+   port_subregions={name:record for name,record in manifest["subregions"].items() if record.get("parent_region") != "wall"}
+   wall_patches={name:record for name,record in manifest["subregions"].items() if record.get("parent_region") == "wall"}
+   self.assertEqual(set(port_subregions),{"main_left_inflow","main_right_inflow","branch_outflow"})
+   self.assertTrue(wall_patches)
+   self.assertEqual(sum(record["triangle_count"] for record in wall_patches.values()),manifest["regions"]["wall"]["triangle_count"])
    for record in (*manifest["regions"].values(),*manifest["subregions"].values()):
     patch=Path(temp)/record["file"]; self.assertTrue(patch.is_file()); self.assertEqual(MODULE.sha(patch),record["sha256"])
  def test_main_left_branch_inlets_mode_keeps_three_port_names(self):
@@ -25,7 +29,11 @@ class SquarePipeTeeGeometryTest(unittest.TestCase):
    self.assertEqual(set(result["surface"]["port_subregion_triangle_counts"]),{"main_left_inflow","branch_inflow","main_right_outflow"})
    manifest=json.loads(result["region_manifest"].read_text(encoding="utf-8"))
    self.assertEqual(set(manifest["regions"]),{"wall","inflow","outflow"})
-   self.assertEqual(set(manifest["subregions"]),{"main_left_inflow","branch_inflow","main_right_outflow"})
+   port_subregions={name:record for name,record in manifest["subregions"].items() if record.get("parent_region") != "wall"}
+   wall_patches={name:record for name,record in manifest["subregions"].items() if record.get("parent_region") == "wall"}
+   self.assertEqual(set(port_subregions),{"main_left_inflow","branch_inflow","main_right_outflow"})
+   self.assertTrue(wall_patches)
+   self.assertEqual(sum(record["triangle_count"] for record in wall_patches.values()),manifest["regions"]["wall"]["triangle_count"])
  def test_branch_inlet_mode_keeps_three_port_names(self):
   with tempfile.TemporaryDirectory() as temp:
    result=MODULE.generate(Path(temp)/"square_tee.stl","branch_inlet")
