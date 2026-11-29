@@ -15,6 +15,23 @@ SPEC.loader.exec_module(MODULE)
 
 
 class SquarePipeTeeOccTest(unittest.TestCase):
+    def test_planar_patch_grouping_splits_sharp_edges_and_disconnected_faces(self):
+        from grid.stl_to_gmsh.region_surface_patches import (
+            group_coplanar_connected_triangles,
+        )
+
+        triangles = [
+            ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 0.0)),
+            ((0.0, 0.0, 0.0), (1.0, 1.0, 0.0), (0.0, 1.0, 0.0)),
+            ((1.0, 0.0, 0.0), (1.0, 1.0, 0.0), (1.0, 1.0, 1.0)),
+            ((1.0, 0.0, 0.0), (1.0, 1.0, 1.0), (1.0, 0.0, 1.0)),
+            ((3.0, 0.0, 0.0), (4.0, 0.0, 0.0), (3.0, 1.0, 0.0)),
+        ]
+        groups = group_coplanar_connected_triangles(triangles)
+        self.assertEqual(sorted(len(group) for group in groups), [1, 2, 2])
+        self.assertEqual(sorted(index for group in groups for index in group),
+                         list(range(len(triangles))))
+
     def test_geo_contract_has_connected_occ_union_and_three_stable_ports(self):
         from grid.stl_to_gmsh.pipe_tee_square_occ import geo_text
 
@@ -96,13 +113,26 @@ class SquarePipeTeeOccTest(unittest.TestCase):
             self.assertGreater(manifest["regions"]["wall"]["triangle_count"], 0)
             self.assertGreater(manifest["regions"]["inflow"]["triangle_count"], 0)
             self.assertGreater(manifest["regions"]["outflow"]["triangle_count"], 0)
+            port_subregions = {
+                name: item for name, item in manifest["subregions"].items()
+                if not name.startswith("wall_planar_")
+            }
             self.assertEqual(
-                {name: item["parent_region"] for name, item in manifest["subregions"].items()},
+                {name: item["parent_region"] for name, item in port_subregions.items()},
                 {
                     "branch_inflow": "inflow",
                     "main_left_outflow": "outflow",
                     "main_right_outflow": "outflow",
                 },
+            )
+            wall_patches = {
+                name: item for name, item in manifest["subregions"].items()
+                if name.startswith("wall_planar_")
+            }
+            self.assertTrue(wall_patches)
+            self.assertEqual(
+                sum(item["triangle_count"] for item in wall_patches.values()),
+                manifest["regions"]["wall"]["triangle_count"],
             )
 
             validation = json.loads(
