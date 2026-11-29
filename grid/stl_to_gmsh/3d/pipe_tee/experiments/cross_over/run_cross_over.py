@@ -130,9 +130,24 @@ def _write_project_manifest(
         raise ValueError(f"Unsupported cross-over region manifest: {region_path}")
     if set(regions.get("regions", {})) != {"wall", "inflow", "outflow"}:
         raise ValueError("Cross-over STL must retain wall, inflow and outflow regions.")
+    if _sha(stl) != regions.get("closed_surface_sha256"):
+        raise ValueError("Cross-over STL checksum does not match region_manifest.json.")
     subregions = regions.get("subregions", {})
     if not isinstance(subregions, dict) or not subregions:
         raise ValueError("Cross-over STL must retain named port subregions.")
+    for collection_name in ("regions", "subregions"):
+        records = regions[collection_name]
+        for region_name, record in records.items():
+            if not isinstance(record, dict):
+                raise ValueError(f"Invalid {collection_name} record: {region_name}")
+            filename = record.get("file")
+            if not isinstance(filename, str) or Path(filename).name != filename:
+                raise ValueError(f"Unsafe STL region filename for {region_name}: {filename!r}")
+            region_file = stl.parent / filename
+            if not region_file.is_file() or _sha(region_file) != record.get("sha256"):
+                raise ValueError(f"Missing or checksum-mismatched STL region: {region_file}")
+            if collection_name == "subregions" and record.get("parent_region") not in regions["regions"]:
+                raise ValueError(f"Invalid parent region for STL subregion: {region_name}")
     geometry_name = (
         "circular_duct_comparison_pipe_tee"
         if geometry_id == "circular_duct"
