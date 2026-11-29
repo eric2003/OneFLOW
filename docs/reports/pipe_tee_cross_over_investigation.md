@@ -252,3 +252,28 @@ This evidence makes a missing/duplicated region-triangle partition unlikely. It 
 A leading hypothesis is that the wall is being treated as one large discrete surface spanning the two intersecting cylindrical wall sheets. Reparameterizing that sharp T-junction as one surface may produce invalid facets or an overlapping parametrization near the branch intersection. This is not yet proven; the next controlled experiment should split the wall into feature-connected surface patches (without geometry-specific hard-coded names), retain source-region provenance for every patch, and compare Gmsh's classified surfaces and failing element locations. Do not bypass the boundary-mesh validity check or reduce the mesh quality gate.
 
 The log also confirms that the currently selected operating mode is `main_inlets`: the two main end ports are grouped as inflow and the branch port as outflow. The earlier separate validation's successful two-step CFD smoke is a pipeline smoke only, not physical validation.
+
+
+## 2026-11-29 follow-up: distinguish connected subregions from feature patches
+
+A re-inspection of the current region-aware converter found an important distinction in the existing implementation:
+
+- The manifest's optional `subregions` are imported independently, but the converter does not calculate their geometric feature boundaries. Its comment and behavior treat them as connected subregions; a connected wall STL is still imported as one discrete surface.
+- The current `region_surface_patches.py` helper groups **coplanar connected** triangles. It is suitable for planar faces, but cannot separate two intersecting curved wall sheets such as the main and branch bores.
+- Consequently, the earlier proposed “feature-connected wall patch” experiment is not implemented by the current code. Merely adding another connected-component entry to the manifest would not test that hypothesis.
+
+Gmsh 4.15.2 provides a documented mesh-classification operation for this exact class of reconstruction problem: `ClassifySurfaces` classifies the imported triangle mesh using a dihedral-angle threshold and creates discrete surfaces, curves and points; its reparametrization option attempts to create surfaces suitable for `CreateGeometry`. See the [Gmsh 4.15.2 reference](https://gmsh.info/doc/texinfo/) and the official [t13 tutorial](https://gmsh.info/doc/texinfo/gmsh.html#t13).
+
+### Next controlled experiment (not yet a production fix)
+
+1. Start from the same checksum-verified wall/inflow/outflow patch STLs and exact region manifest. Do not alter the source mesh or region triangle membership.
+2. Import and classify the wall patch using Gmsh's feature-angle classification before the port patches are added. Record the angle threshold, number of generated wall surfaces/curves, and whether `CreateGeometry` succeeds.
+3. Add the inflow/outflow caps, construct the volume and run the same meshing command and mesh-size controls as the baseline.
+4. Compare the baseline and classified variants using identical inputs. Capture Gmsh stdout/stderr, generated GEO, MSH entity counts, boundary-mesh validity, tetrahedron volume, quality distribution, and analytic-domain containment.
+5. Repeat on at least one smooth single-bore shell and one sharp-featured non-tee shell. This is necessary to show that the classification setting is generic and does not fragment ordinary curved walls excessively.
+
+The experiment must retain region provenance: every classified wall entity remains part of the wall Physical Group, and port entities remain in their original inflow/outflow groups. If Gmsh's classification changes or loses the intended region entity membership, the variant is rejected even if volume meshing succeeds.
+
+The first threshold should be an explicit experiment parameter (not a pipe-tee-specific constant hidden in the converter). Compare a small controlled set of thresholds, e.g. 30, 40 and 50 degrees, while holding all other inputs fixed. These values are experiment candidates, not universal defaults. Do not promote a threshold or change the production path until the generated entity topology and mesh acceptance evidence support it.
+
+**Current status:** this is a better-defined next experiment, not a confirmed root cause or a committed meshing fix. The docs-only CI for the preceding evidence update completed successfully: Sphinx HTML build and documentation path-reference checks both passed in run [46234526527](https://github.com/eric2003/OneFLOW/actions/runs/46234526527).
