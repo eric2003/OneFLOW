@@ -28,6 +28,11 @@ OECD_PY = TEE_ROOT / "oecd_nea_vattenfall/geometry/python"
 CIRCULAR_BENCHMARK = TEE_ROOT / "circular_duct/automatic_tetrahedra/benchmark.json"
 OECD_BENCHMARK = TEE_ROOT / "oecd_nea_vattenfall/automatic_tetrahedra/benchmark.json"
 MODE = "main_left_branch_inlets"
+# Use one controlled target size for both surface strategies on each geometry.
+# 20% of the smallest port diameter gives the smaller branch at least five
+# target edge lengths across its diameter; the prior 35% of main diameter
+# produced only about two target lengths across the OECD branch.
+CROSS_OVER_MESH_SIZE_RATIO = 0.20
 
 
 def _load_module(name: str, path: Path):
@@ -51,7 +56,7 @@ def _geometry(geometry_id: str) -> dict:
             "main_left": abs(float(g["main_duct"]["x_min"])),
             "main_right": float(g["main_duct"]["x_max"]),
             "branch_end": float(g["branch_duct"]["z_max"]),
-            "mesh_size": 0.35 * main_d,
+            "mesh_size": CROSS_OVER_MESH_SIZE_RATIO * min(main_d, branch_d),
         }
     g = data["geometry"]
     return {
@@ -61,15 +66,46 @@ def _geometry(geometry_id: str) -> dict:
         "main_left": float(g["main_pipe"]["inlet_length"]),
         "main_right": float(g["main_pipe"]["outlet_length"]),
         "branch_end": float(g["branch_pipe"]["inlet_length"]),
-        "mesh_size": 0.35 * float(g["main_pipe"]["inner_diameter"]),
+        "mesh_size": CROSS_OVER_MESH_SIZE_RATIO * min(
+            float(g["main_pipe"]["inner_diameter"]),
+            float(g["branch_pipe"]["inner_diameter"]),
+        ),
     }
 
 
 def _surface_mesh_size(geometry: dict, strategy: str) -> float:
-    """Apply the selected method's own surface-resolution rule."""
-    if strategy == "circular":
-        return min(geometry["mesh_size"], 0.25)
+    """Return the geometry-controlled target size shared by both strategies.
+
+    Strategy-specific refinement/export behavior remains under test, but the
+    target OCC surface and downstream volume mesh resolution must be identical
+    within each geometry row of the cross-over matrix.
+    """
+    if strategy not in {"circular", "oecd"}:
+        raise ValueError(f"Unsupported cross-over surface strategy: {strategy}")
     return geometry["mesh_size"]
+
+
+def _inspect_cross_over_volume_mesh(path: Path, geometry: dict) -> dict:
+    """Require every tetrahedron to lie within the intended analytic pipe union."""
+    from grid.stl_to_gmsh.converter import inspect_msh4
+
+    contract = {
+        "main_diameter": geometry["main_diameter"],
+        "branch_diameter": geometry["branch_diameter"],
+        "main_inlet_length": geometry["main_left"],
+        "main_outlet_length": geometry["main_right"],
+        "branch_inlet_length": geometry["branch_end"],
+    }
+    summary = inspect_msh4(path, geometry_contract=contract)
+    validation = summary.get("geometry_validation") or {}
+    if (
+        validation.get("status") != "PASS"
+        or validation.get("checked_tetrahedra") != summary.get("tetrahedron_elements")
+    ):
+        raise ValueError(
+            "Cross-over volume mesh failed analytic fluid-domain containment validation."
+        )
+    return summary
 
 
 def _geo_text(geometry: dict, strategy: str) -> str:
@@ -347,12 +383,15 @@ def _load_existing_cell_result(
     report = json.loads(volume_report.read_text(encoding="utf-8"))
     if report.get("validated") is not True:
         raise ValueError("Existing volume-mesh report does not record validated=true.")
+    mesh_summary = _inspect_cross_over_volume_mesh(volume_msh, _geometry(geometry_id))
     result = dict(previous)
     result.update({
         "status": "PROCESS_PASS",
         "volume_mesh": str(volume_msh),
         "volume_report": str(volume_report),
         "volume_mesh_sha256": _sha(volume_msh),
+        "volume_mesh_summary": mesh_summary,
+        "geometry_validation": mesh_summary["geometry_validation"],
         "reused_existing_mesh": True,
     })
     return result
@@ -407,6 +446,8 @@ def run_one(geometry_id: str, strategy: str, output_root: Path, gmsh: str, onefl
             "geometry_parameters_m": geometry,
             "surface_mesh_size_m": _surface_mesh_size(geometry, strategy),
             "volume_mesh_size_m": geometry["mesh_size"],
+            "mesh_size_ratio_to_minimum_port_diameter": CROSS_OVER_MESH_SIZE_RATIO,
+            "experiment_scope": "shared_geometry_and_volume_mesher; compare surface_strategy_export_refinement",
             "surface_msh_sha256": _sha(surface_msh),
             "stl_sha256": _sha(stl),
             "region_manifest": "region_manifest.json",
@@ -424,14 +465,17 @@ def run_one(geometry_id: str, strategy: str, output_root: Path, gmsh: str, onefl
         from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
         report = generate_volume_mesh(stl, volume_msh, executable,
                                       geometry["mesh_size"], geometry["mesh_size"])
+        if report.get("validated") is not True:
+            raise RuntimeError("Shared STL-to-volume meshing did not pass structural validation.")
+        mesh_summary = _inspect_cross_over_volume_mesh(volume_msh, geometry)
         result = {
             **experiment_manifest,
-            "status": "PROCESS_PASS" if report.get("validated") else "PROCESS_FAIL",
+            "status": "PROCESS_PASS",
             "volume_mesh": str(volume_msh),
             "volume_report": str(volume_msh.with_suffix(".report.json")),
             "volume_mesh_sha256": _sha(volume_msh),
-            "volume_mesh_summary": report.get("mesh_summary"),
-            "geometry_validation": report.get("geometry_validation"),
+            "volume_mesh_summary": mesh_summary,
+            "geometry_validation": mesh_summary.get("geometry_validation"),
         }
     if oneflow_executable is not None and result["status"] == "PROCESS_PASS":
         try:
