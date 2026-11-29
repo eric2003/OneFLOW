@@ -68,9 +68,21 @@ class MeshGenerationDialogTest(unittest.TestCase):
         try:
             button = next(
                 item for item in dialog.findChildren(QPushButton)
-                if item.text() == "S-bend Pipe (Constant Diameter)..."
+                if item.objectName() == "meshStageCase_pipe_bend_s_bend_constant_diameter"
             )
-            self.assertIsNotNone(button)
+            self.assertEqual(button.text(), "S-bend Pipe (Constant Diameter)...")
+            labels = [item.text() for item in dialog.findChildren(QPushButton)]
+            self.assertLess(
+                labels.index(button.text()), labels.index("Geometry Library...")
+            )
+            with patch(
+                "tools.oneflow_gui.mesh_generation_dialog.RegisteredMeshCaseDialog"
+            ) as case_dialog_type:
+                button.click()
+            case_dialog_type.assert_called_once_with(
+                self.repository_root, definition, dialog
+            )
+            case_dialog_type.return_value.exec.assert_called_once()
             stage_dialog = RegisteredMeshCaseDialog(self.repository_root, definition, dialog)
             try:
                 self.assertTrue(stage_dialog.generate_button.isEnabled())

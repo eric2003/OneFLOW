@@ -92,6 +92,25 @@ class MeshGenerationDialog(QDialog):
         intro.setWordWrap(True)
         root.addWidget(intro)
 
+        registered_cases = discover_mesh_stage_cases(self._repository_root)
+        if registered_cases:
+            registered_heading = QLabel("Progressive Mesh Cases")
+            registered_heading.setStyleSheet("font-size: 16px; font-weight: 600;")
+            root.addWidget(registered_heading)
+            for stage_case in registered_cases:
+                case_button = QPushButton(f"{stage_case['title']}...")
+                case_button.setObjectName(f"meshStageCase_{stage_case['id']}")
+                case_button.setMinimumHeight(54)
+                case_button.setToolTip(
+                    stage_case.get("description", "Progressive mesh case workflow.")
+                )
+                case_button.clicked.connect(
+                    lambda checked=False, definition=stage_case: RegisteredMeshCaseDialog(
+                        self._repository_root, definition, self
+                    ).exec()
+                )
+                root.addWidget(case_button)
+
         geometry_library_button = QPushButton("Geometry Library...")
         geometry_library_button.setMinimumHeight(64)
         geometry_library_button.setToolTip(
@@ -183,17 +202,6 @@ class MeshGenerationDialog(QDialog):
         )
         validation_button.clicked.connect(self._open_mesh_validation)
         root.addWidget(validation_button)
-
-        for stage_case in discover_mesh_stage_cases(self._repository_root):
-            case_button = QPushButton(f"{stage_case['title']}...")
-            case_button.setMinimumHeight(54)
-            case_button.setToolTip(stage_case.get("description", "Progressive mesh case workflow."))
-            case_button.clicked.connect(
-                lambda checked=False, definition=stage_case: RegisteredMeshCaseDialog(
-                    self._repository_root, definition, self
-                ).exec()
-            )
-            root.addWidget(case_button)
 
         knowledge_button = QPushButton("Mesh Knowledge")
         knowledge_button.setMinimumHeight(54)
