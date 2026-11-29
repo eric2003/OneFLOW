@@ -1,0 +1,96 @@
+{
+  "schema": "oneflow.pipe-geometry",
+  "version": 1,
+  "id": "pipe_straight_variable_diameter",
+  "title": "Straight pipe (variable diameter)",
+  "dimension": 3,
+  "units": "m",
+  "geometry": {
+    "centerline": {
+      "kind": "straight",
+      "parameters": {
+        "length": 10,
+        "direction": [
+          1,
+          0,
+          0
+        ]
+      }
+    },
+    "cross_section": {
+      "kind": "circular",
+      "parameters": {
+        "profile": "piecewise_linear",
+        "station_radius_pairs": [
+          [
+            0,
+            0.5
+          ],
+          [
+            2,
+            0.5
+          ],
+          [
+            5,
+            0.35
+          ],
+          [
+            8,
+            0.25
+          ],
+          [
+            10,
+            0.25
+          ]
+        ]
+      }
+    }
+  },
+  "ports": [
+    {
+      "role": "inlet",
+      "point": [
+        0,
+        0,
+        0
+      ],
+      "normal": [
+        -1,
+        0,
+        0
+      ]
+    },
+    {
+      "role": "outlet",
+      "point": [
+        10,
+        0,
+        0
+      ],
+      "normal": [
+        1,
+        0,
+        0
+      ]
+    }
+  ],
+  "boundaries": {
+    "wall": "wall",
+    "inflow": "inflow",
+    "outflow": "outflow"
+  },
+  "routes": [
+    "occ_native",
+    "occ_to_stl",
+    "manual_stl",
+    "generic_circular_cut"
+  ],
+  "stages": [
+    "geometry",
+    "surface",
+    "gmsh",
+    "cgns",
+    "oneflow",
+    "cfd_smoke"
+  ]
+}
