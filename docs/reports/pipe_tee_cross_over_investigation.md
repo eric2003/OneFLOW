@@ -130,6 +130,45 @@ This memo can be promoted from investigation design to a root-cause record only 
 5. remaining limitations are stated explicitly.
 
 
+
+## 2026-11-29 cross-over matrix interpretation and corrective action
+
+The developer reported the completed 2×2 matrix:
+
+| Target geometry | Surface strategy | Nodes | Total elements | Surface triangles | Tetrahedra |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Circular | Circular | 275 | 1,206 | 520 | 686 |
+| Circular | OECD | 268 | 1,194 | 506 | 688 |
+| OECD/NEA | Circular | 35 | 139 | 64 | 75 |
+| OECD/NEA | OECD | 36 | 139 | 64 | 75 |
+
+The geometry-dependent pattern is clear: both methods produce similarly tiny OECD meshes, while both produce substantially more resolved circular meshes. This is not evidence that both surface strategies independently fail. The two OECD cells share the same target-size rule and the same generated OCC cylinder-union geometry and downstream STL-to-volume mesher.
+
+Source inspection identified a concrete resolution defect in the cross-over driver:
+
+- It assigned mesh_size = 0.35 * main_diameter for both geometry families.
+- For OECD/NEA this gives 0.049 m, or 49% of the 0.10 m branch diameter.
+- The native OECD generator's default surface mesh size is 0.030 m; the cross-over was therefore coarser than the native default.
+- The circular geometry has equal 1.0 m main and branch diameters, so scaling only by the main diameter does not hide a smaller branch feature. OECD has a 0.10 m branch, so it does.
+- The two strategies also used different size rules on the circular row (the Circular route was capped at 0.25 m, while OECD used 0.35 m). That made the original 2×2 comparison less controlled.
+
+The experiment driver has now been corrected on hexin:
+
+1. Use one geometry-specific target size for both strategies in each row: 20% of the smaller port diameter. For OECD this is 0.020 m, rather than 0.049 m. This is a controlled smoke-mesh starting profile, not a physical-validation resolution claim.
+2. Apply the same target surface and volume size to both strategies within a geometry row. The strategies still retain their own surface refinement/orientation/export behavior.
+3. After volume generation, call the existing inspect_msh4(..., geometry_contract=...) validation. It samples every tetrahedron's vertices, edge midpoints and centroid against the analytic Boolean-union fluid domain. A mesh that falls outside the intended fluid domain is rejected before CFD is started.
+4. Re-run the same geometric containment validation when reusing an existing cross-over mesh. A previous generic validated=true structural report is no longer sufficient.
+
+The experiment scope is now recorded honestly: both strategies share the target OCC geometry construction and the downstream volume mesher; this matrix compares their surface-strategy export/refinement behavior. It must not be described as a comparison of every stage of the two original case generators.
+
+### What remains to prove
+
+- The revised OECD meshes must be regenerated and inspected. The old 35/36-node, 64-triangle, 75-tetrahedron meshes are superseded and should not be reused as accepted results.
+- The analytic containment check proves sampled tetrahedron points lie in the pipe union; it does not yet compare total tetrahedron volume against an independent exact/integrated volume or impose a quality threshold.
+- The next evidence must include per-cell node/triangle/tetrahedron counts, total tetrahedron volume, quality distribution, containment status, CGNS handoff, and bounded CFD smoke outputs.
+- If the finer meshes still fail containment, stop before CFD and inspect the exact STL/region manifest and Gmsh reconstruction. If containment passes but CFD behavior is still wrong, inspect port-area coverage, port orientation/normal direction, region-to-BC mapping, and the solver's actual boundary-condition report.
+
+
 ## 2026-11-29 run evidence and source re-inspection
 
 **Run evidence supplied by the developer:** local Windows run started at 2026-11-29 01:22 UTC. The following are observed results from that run, not results of the cross-over matrix.
