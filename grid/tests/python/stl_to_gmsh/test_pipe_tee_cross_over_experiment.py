@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[4]
 SCRIPT = (
@@ -256,7 +257,7 @@ class PipeTeeCrossOverExperimentTest(unittest.TestCase):
                 "stl_sha256": EXPERIMENT._sha(stl),
                 "surface_msh_sha256": EXPERIMENT._sha(surface_msh),
             }), encoding="utf-8")
-            with unittest.mock.patch.object(
+            with mock.patch.object(
                 EXPERIMENT,
                 "_inspect_cross_over_volume_mesh",
                 return_value={
