@@ -14,6 +14,36 @@ from grid.stl_import.surface import StlGeometryError, _weld_vertices, extract_bo
 
 Stl2DError = StlGeometryError
 
+def _t_junction_sample_membership(
+    sample: Point, main_radius: float, branch_radius: float,
+    main_inlet: float, main_outlet: float, branch_length: float,
+    tolerance: float,
+) -> dict:
+    """Classify one sample against each finite cylindrical bore and expose margins."""
+    x, y, z = sample
+    main_axial_excess = max(-main_inlet - tolerance - x, 0.0,
+                            x - (main_outlet + tolerance))
+    main_radial_excess = max(
+        0.0, math.hypot(y, z) - (main_radius + tolerance)
+    )
+    branch_axial_excess = max(-tolerance - z, 0.0,
+                              z - (branch_length + tolerance))
+    branch_radial_excess = max(
+        0.0, math.hypot(x, y) - (branch_radius + tolerance)
+    )
+    in_main = main_axial_excess == 0.0 and main_radial_excess == 0.0
+    in_branch = branch_axial_excess == 0.0 and branch_radial_excess == 0.0
+    return {
+        "inside_union": in_main or in_branch,
+        "inside_main_bore": in_main,
+        "inside_branch_bore": in_branch,
+        "main_axial_excess": main_axial_excess,
+        "main_radial_excess": main_radial_excess,
+        "branch_axial_excess": branch_axial_excess,
+        "branch_radial_excess": branch_radial_excess,
+    }
+
+
 def read_stl(path: Path) -> list[Triangle]:
     """Preserve the converter's historical exception type for STL read errors."""
     try:
@@ -1138,20 +1168,28 @@ def inspect_msh4(path: Path, geometry_contract: dict | None = None) -> dict:
                         for axis in range(3)
                     ))
                     geometry_tolerance = max(1.0e-9, coordinate_scale * 1.0e-8)
-                    for sample in samples:
-                        x, y, z = sample
-                        in_main_bore = (
-                            -main_inlet - geometry_tolerance <= x <= main_outlet + geometry_tolerance
-                            and y*y + z*z <= (main_radius + geometry_tolerance) ** 2
+                    sample_labels = (
+                        "vertex_0", "vertex_1", "vertex_2", "vertex_3",
+                        "edge_01", "edge_02", "edge_03", "edge_12", "edge_13", "edge_23",
+                        "centroid",
+                    )
+                    for sample_index, sample in enumerate(samples):
+                        membership = _t_junction_sample_membership(
+                            sample, main_radius, branch_radius, main_inlet,
+                            main_outlet, branch_length, geometry_tolerance,
                         )
-                        in_branch_bore = (
-                            -geometry_tolerance <= z <= branch_length + geometry_tolerance
-                            and x*x + y*y <= (branch_radius + geometry_tolerance) ** 2
-                        )
-                        if not (in_main_bore or in_branch_bore):
+                        if not membership["inside_union"]:
+                            margins = {
+                                key: round(value, 12)
+                                for key, value in membership.items()
+                                if key.endswith("_excess")
+                            }
                             raise Stl2DError(
-                                f"Tetrahedron {_tag} has a vertex/edge/centroid sample outside "
-                                "the Boolean-union fluid domain."
+                                f"Tetrahedron {_tag} sample {sample_labels[sample_index]} "
+                                f"at ({sample[0]:.12g}, {sample[1]:.12g}, {sample[2]:.12g}) "
+                                "is outside the Boolean-union fluid domain; "
+                                f"outside-distance diagnostics (m): {margins}; "
+                                f"geometry_tolerance={geometry_tolerance:.12g} m."
                             )
                     geometry_checked_samples += len(samples)
                     geometry_checked_tetrahedra += 1
