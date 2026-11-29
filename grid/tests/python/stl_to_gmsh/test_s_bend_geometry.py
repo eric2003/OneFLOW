@@ -4,6 +4,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[4]
 sys.path.insert(0,str(ROOT/"grid/stl_to_gmsh/3d/pipe_bend/s_bend/geometry/python"))
 from generate_s_bend import DEFAULT_PARAMETERS,build_centerline,build_surface,generate,inspect_surface
+from grid.stl_import.cut_surface_cli import main as cut_surface_main
 
 class SBendGeometryTest(unittest.TestCase):
     def test_parallel_ends_and_reference_offset(self):
@@ -83,6 +84,100 @@ class SBendGeometryTest(unittest.TestCase):
                 for item in report["mesh_summary"]["physical_groups"]
             }
             self.assertTrue(all(counts[group] > 0 for group in groups))
+
+    def _cut_s_bend_with_generic_planes(self, source_stl: Path, output: Path):
+        offset = 2.0 * DEFAULT_PARAMETERS["centerline_radius"] * (
+            1.0 - math.cos(math.radians(DEFAULT_PARAMETERS["arc_angle_degrees"]))
+        )
+        # Cut one axial surface station inside each original cap. This makes
+        # the generic cutter discover fresh loops instead of reusing coplanar
+        # source cap triangles.
+        inlet_x = -DEFAULT_PARAMETERS["inlet_length"] + (
+            DEFAULT_PARAMETERS["inlet_length"] / DEFAULT_PARAMETERS["inlet_divisions"]
+        )
+        outlet_x = (
+            2.0 * DEFAULT_PARAMETERS["centerline_radius"]
+            * math.sin(math.radians(DEFAULT_PARAMETERS["arc_angle_degrees"]))
+            + DEFAULT_PARAMETERS["outlet_length"]
+            - DEFAULT_PARAMETERS["outlet_length"] / DEFAULT_PARAMETERS["outlet_divisions"]
+        )
+        arguments = [
+            "--input", str(source_stl),
+            "--output-directory", str(output),
+            "--inlet-point", str(inlet_x), "0", "0",
+            "--inlet-normal", "1", "0", "0",
+            "--outlet-point", str(outlet_x), str(offset), "0",
+            "--outlet-normal", "1", "0", "0",
+            "--inlet-keep", "positive",
+            "--outlet-keep", "negative",
+        ]
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(cut_surface_main(arguments), 0)
+        return json.loads((output / "cut_report.json").read_text(encoding="utf-8"))
+
+    def test_generic_circular_cut_creates_fresh_s_bend_ports_without_geometry_metadata(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source" / "s_bend.stl"
+            generate(source)
+            output = root / "generic_cut"
+            report = self._cut_s_bend_with_generic_planes(source, output)
+            self.assertFalse(report["analytic_geometry_metadata_read"])
+            self.assertGreater(report["counts"]["inlet_loop_vertex_count"], 8)
+            self.assertGreater(report["counts"]["outlet_loop_vertex_count"], 8)
+            self.assertGreater(report["counts"]["inlet_cap_triangle_count"], 0)
+            self.assertGreater(report["counts"]["outlet_cap_triangle_count"], 0)
+            manifest = json.loads(
+                (output / "region_manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(set(manifest["regions"]), {"wall", "inflow", "outflow"})
+            self.assertTrue(all(
+                item["triangle_count"] > 0
+                for item in manifest["regions"].values()
+            ))
+
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
+        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for the generic-cut S-bend integration test",
+    )
+    def test_gmsh_generates_s_bend_volume_after_generic_circular_cut(self):
+        from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source" / "s_bend.stl"
+            generate(source)
+            cut_directory = root / "generic_cut"
+            self._cut_s_bend_with_generic_planes(source, cut_directory)
+            gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+            report = generate_volume_mesh(
+                cut_directory / "closed_surface.stl",
+                root / "results" / "s_bend_generic_cut.msh",
+                gmsh,
+                0.30,
+                0.30,
+            )
+            self.assertTrue(report["validated"], report)
+            self.assertEqual(report["stages"]["physical_groups"]["status"], "PASS")
+            mesh = report["mesh_summary"]
+            self.assertGreater(mesh["tetrahedron_elements"], 0)
+            groups = {
+                (item["dimension"], item["name"]): item.get("element_count", 0)
+                for item in mesh["physical_groups"]
+            }
+            expected = {
+                (2, "wall"), (2, "inflow"), (2, "outflow"),
+                (3, "fluid_domain"),
+            }
+            self.assertEqual(set(groups), expected)
+            self.assertTrue(all(groups[group] > 0 for group in expected))
+            self.assertEqual(
+                sum(groups[(2, name)] for name in ("wall", "inflow", "outflow")),
+                mesh["triangle_elements"],
+            )
 
     def test_invalid_parameters_are_rejected(self):
         with self.assertRaisesRegex(ValueError,"centerline_radius must exceed"): build_surface(centerline_radius=.4)
