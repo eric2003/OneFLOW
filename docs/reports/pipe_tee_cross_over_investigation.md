@@ -206,3 +206,26 @@ For every matrix cell, add independent geometric acceptance:
 5. quality distribution thresholds reported separately from geometric correctness.
 
 A Gmsh exit code, nonempty TETRA_4 section, populated Physical Groups, successful CGNS conversion, or short CFD run must never override a failed geometric acceptance check.
+
+
+## 2026-11-29 cross-over containment failures and diagnostic improvement
+
+The next local Windows run disproved the expectation that the revised mesh-size rule alone would clear the analytic containment gate. The first three reported cells all generated structurally readable MSH 4.1 meshes, but failed the same analytic union test:
+
+| Geometry | Surface strategy | Nodes | Surface triangles | Tetrahedra | First reported failing tetrahedron |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Circular comparison | Circular | 980 | 1,528 | 3,384 | 1,729 |
+| Circular comparison | OECD | 998 | 1,556 | 3,482 | 2,142 |
+| OECD/NEA–Vattenfall | Circular | 1,063 | 336 | 5,974 | 338 |
+
+The fourth cell's full result was not present in the captured output. The three failures already establish that this is not an OECD-only resolution issue and that both surface-strategy variants can reach the same failing downstream gate. They do **not** yet establish whether the generated volume is wrong or the analytic containment contract is mismatched.
+
+The mesh-generation report's SUCCESS means Gmsh completed and the MSH structure/physical groups passed their current checks. It is not geometric acceptance. CFD must remain blocked when analytic containment fails.
+
+The containment check samples four tetrahedron vertices, six edge midpoints and the centroid. Its previous exception named only the tetrahedron tag, which was insufficient to distinguish an axial-range mismatch, a radial mismatch, or a near-boundary discrepancy. The checker now reports:
+- the sample type (vertex, edge midpoint or centroid);
+- the sample's exact XYZ coordinates;
+- the distance outside each finite cylinder's axial and radial limits;
+- the geometry tolerance used.
+
+This is diagnostic instrumentation only. It does not relax or bypass the containment gate. The next run must use the regenerated artifacts and the detailed first-failure diagnostics to decide whether the issue is in the finite-cylinder contract or in the STL-region reconstruction / Gmsh volume. Do not alter the tolerance or proceed to CFD until that distinction is established.
