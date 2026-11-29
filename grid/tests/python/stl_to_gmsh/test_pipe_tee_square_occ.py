@@ -83,6 +83,18 @@ class SquarePipeTeeOccTest(unittest.TestCase):
                 mesh.with_suffix(".geometry-validation.json").read_text(encoding="utf-8")
             )
             self.assertEqual(report["geometry_source"], "manual_stl")
+            manifest = json.loads(
+                (mesh.parent.parent / "input" / "region_manifest.json").read_text(encoding="utf-8")
+            )
+            wall_patches = {
+                name: item for name, item in manifest["subregions"].items()
+                if name.startswith("wall_planar_")
+            }
+            self.assertTrue(wall_patches)
+            self.assertEqual(
+                sum(item["triangle_count"] for item in wall_patches.values()),
+                manifest["regions"]["wall"]["triangle_count"],
+            )
             self.assertEqual(report["boundary_geometry"]["status"], "PASS")
             self.assertAlmostEqual(report["boundary_geometry"]["boundary_area"], 26.0, places=7)
             self.assertEqual(
