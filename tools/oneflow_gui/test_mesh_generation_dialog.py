@@ -762,11 +762,18 @@ class MeshGenerationDialogTest(unittest.TestCase):
                 dialog._case_items,
             )
 
-            # Pick a category with multiple registered cases so unchecking
-            # one child must leave the category in a partial state.
+            # Pick a category with multiple enabled, selectable cases.
+            # Informational progressive entries are deliberately disabled and
+            # must not count as selectable siblings for this parent-state test.
             case_item = next(
                 item for item in dialog._case_items.values()
-                if item.parent() is not None and item.parent().childCount() > 1
+                if item.parent() is not None
+                and sum(
+                    1
+                    for index in range(item.parent().childCount())
+                    if item.parent().child(index).flags() & Qt.ItemFlag.ItemIsEnabled
+                    and item.parent().child(index).flags() & Qt.ItemFlag.ItemIsUserCheckable
+                ) > 1
             )
             category_item = case_item.parent()
             dimension_item = category_item.parent()
