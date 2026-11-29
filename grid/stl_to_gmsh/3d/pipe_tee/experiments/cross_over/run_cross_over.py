@@ -319,9 +319,13 @@ def _load_existing_cell_result(
         previous.get("geometry_id") != geometry_id
         or previous.get("generation_method") != strategy
         or previous.get("status") != "PROCESS_PASS"
+        or previous.get("operating_mode") != MODE
+        or previous.get("geometry_parameters_m") != _geometry(geometry_id)
+        or previous.get("surface_mesh_size_m") != _surface_mesh_size(_geometry(geometry_id), strategy)
+        or previous.get("volume_mesh_size_m") != _geometry(geometry_id)["mesh_size"]
     ):
         raise ValueError(
-            f"Existing cross-over result does not match {geometry_id}/{strategy} or did not pass."
+            f"Existing cross-over result does not match the current {geometry_id}/{strategy} contract or did not pass."
         )
     if previous.get("stl_sha256") != _sha(stl):
         raise ValueError("Existing cross-over STL checksum differs from its recorded result.")
