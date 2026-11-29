@@ -11,8 +11,8 @@ import shutil
 import subprocess
 import sys
 import threading
-from datetime import datetime
 import os
+from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal, QUrl
@@ -316,5 +316,26 @@ class PipeTeeCrossOverDialog(QDialog):
 
     def _open_output(self) -> None:
         output = Path(self.output_edit.text()).expanduser().resolve()
+        if output == self.repository_root or self.repository_root in output.parents:
+            QMessageBox.warning(
+                self, "Unsafe output path",
+                "Experiment output must be outside the OneFLOW source tree.",
+            )
+            return
+        if output.exists() and not output.is_dir():
+            QMessageBox.warning(self, "Invalid output path", "The output path is a file.")
+            return
         output.mkdir(parents=True, exist_ok=True)
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(output)))
+
+    def closeEvent(self, event) -> None:
+        if self.worker is not None and self.worker.isRunning():
+            self.worker.request_stop()
+            if not self.worker.wait(15000):
+                QMessageBox.warning(
+                    self, "Experiment is still stopping",
+                    "The experiment process tree has not stopped yet. Keep this dialog open.",
+                )
+                event.ignore()
+                return
+        event.accept()
