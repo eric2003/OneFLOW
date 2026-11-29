@@ -113,8 +113,11 @@ class GenerateVolumeMeshReportTest(unittest.TestCase):
                 ["-setnumber", "Mesh.RandomSeed", "17"],
             ]
             for option in expected_options:
-                start = command.index(option[0])
-                self.assertEqual(command[start:start + len(option)], option)
+                self.assertTrue(
+                    any(command[index:index + len(option)] == option
+                        for index in range(len(command) - len(option) + 1)),
+                    f"Missing Gmsh option: {option}",
+                )
             saved = json.loads(output.with_suffix(".report.json").read_text(encoding="utf-8"))
             self.assertTrue(report["validated"])
             self.assertIs(saved["gmsh_reproducible"], True)
