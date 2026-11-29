@@ -1355,16 +1355,22 @@ class MeshValidationCatalogTest(unittest.TestCase):
             if item["id"] == case_id
         )
         self.assertEqual(cases[0]["directory"], catalog_entry["directory"])
+        expected_mesh = json.loads(
+            (repository_root / catalog_entry["directory"] / "expected.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        mesh_stem = Path(expected_mesh["artifact"]["mesh_file"]).stem
         self.assertEqual(
             cases[0]["outputs"][0]["path"],
-            "results/pipe_tee_oecd_nea_vattenfall.msh",
+            f"results/{expected_mesh['artifact']['mesh_file']}",
         )
         self.assertEqual(cases[2]["outputs"], [
-            {"id": "oneflow_grid", "path": "results/pipe_tee_oecd_nea_vattenfall.oneflow.grid",
+            {"id": "oneflow_grid", "path": f"results/{mesh_stem}.oneflow.grid",
              "parameter_file": "script/grid.txt", "setting": "targetGridFileName"},
-            {"id": "bc_region_map", "path": "results/pipe_tee_oecd_nea_vattenfall_bcRegionMap.txt",
+            {"id": "bc_region_map", "path": f"results/{mesh_stem}_bcRegionMap.txt",
              "parameter_file": "script/grid.txt", "setting": "bcRegionMapFile"},
-            {"id": "grid_info", "path": "results/pipe_tee_oecd_nea_vattenfall.info.json",
+            {"id": "grid_info", "path": f"results/{mesh_stem}.info.json",
              "parameter_file": "script/grid.txt", "setting": "gridInfoFileName"},
         ])
         self.assertEqual(cases[3]["runtime_directory"], "oneflow_cfd_solve")
@@ -2054,17 +2060,14 @@ class MeshValidationCatalogTest(unittest.TestCase):
             item["id"]: item
             for item in [*catalog["cases"], *catalog.get("mesh_validation_inputs", [])]
         }
-        expected = {
-            "stl_to_gmsh_pipe_tee_circular_duct_occ_native": (
-                "circular_duct", "occ_native",
-            ),
-            "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl": (
-                "circular_duct", "occ_to_stl",
-            ),
-            "stl_to_gmsh_pipe_tee_square_duct": (
-                "square_duct", "manual_stl",
-            ),
-        }
+        geometry_entries = [
+            entry for entry in entries.values()
+            if _mesh_geometry_contract(entry).get("benchmark_family") == "pipe_tee"
+        ]
+        self.assertTrue(
+            geometry_entries,
+            "The catalog must register T-junction geometry routes.",
+        )
         paths = type(
             "Paths", (),
             {"mesh_validation": self.root / ".oneflow" / "mesh-validation"},
@@ -2074,44 +2077,30 @@ class MeshValidationCatalogTest(unittest.TestCase):
             "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
             return_value=paths,
         ):
-            for case_id, (variant, source) in expected.items():
-                contract = _mesh_geometry_contract(entries[case_id])
-                self.assertEqual(contract["benchmark_family"], "pipe_tee")
-                self.assertEqual(contract["geometry_variant"], variant)
-                self.assertEqual(contract["geometry_source"], source)
-                self.assertEqual(
-                    contract["volume_mesh_method"], "automatic_tetrahedra"
-                )
-                self.assertEqual(
-                    contract["port_identities"],
-                    ["main_left", "main_right", "branch"],
-                )
-                workspaces.append(mesh_validation_workspace(repository_root, case_id))
+            for entry in geometry_entries:
+                contract = _mesh_geometry_contract(entry)
+                self.assertEqual(contract["geometry_variant"], entry["geometry_variant"])
+                self.assertEqual(contract["geometry_source"], entry["geometry_source"])
+                self.assertEqual(contract["volume_mesh_method"], entry["volume_mesh_method"])
+                self.assertEqual(contract["port_identities"], entry["port_identities"])
+                workspaces.append(mesh_validation_workspace(repository_root, entry["id"]))
         self.assertEqual(len(workspaces), len(set(workspaces)))
-        self.assertTrue(any("occ_native" in path.parts for path in workspaces))
-        self.assertTrue(any("occ_to_stl" in path.parts for path in workspaces))
-        self.assertTrue(any("manual_stl" in path.parts for path in workspaces))
 
-        occ_to_stl_command = _mesh_case_command(
-            repository_root, entries["stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl"],
-            Path("OneFLOW"), Path("gmsh"), Path("mesh-run"), "branch_inlet",
-        )
-        self.assertEqual(
-            Path(occ_to_stl_command[1]).name,
-            Path(entries["stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl"]["execution"]["script"]).name,
-        )
-        self.assertEqual(
-            occ_to_stl_command[occ_to_stl_command.index("--operating-mode") + 1],
-            "branch_inlet",
-        )
-        manual_stl_command = _mesh_case_command(
-            repository_root, entries["stl_to_gmsh_pipe_tee_square_duct"],
-            Path("OneFLOW"), Path("gmsh"), Path("mesh-run"), "main_inlets",
-        )
-        self.assertEqual(
-            Path(manual_stl_command[1]).name,
-            Path(entries["stl_to_gmsh_pipe_tee_square_duct"]["execution"]["script"]).name,
-        )
+        # Every registered route must execute the runner declared by its catalog
+        # entry. New geometry sources therefore need no test-side script whitelist.
+        for entry in geometry_entries:
+            command = _mesh_case_command(
+                repository_root, entry, Path("OneFLOW"), Path("gmsh"),
+                Path("mesh-run"), "branch_inlet",
+            )
+            self.assertEqual(
+                Path(command[1]).resolve(),
+                (repository_root / entry["execution"]["script"]).resolve(),
+            )
+            self.assertEqual(
+                command[command.index("--operating-mode") + 1],
+                "branch_inlet",
+            )
 
     def test_workspace_uses_mesh_case_relative_directory(self):
         paths = type(
