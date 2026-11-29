@@ -44,8 +44,10 @@ python grid/stl_to_gmsh/3d/pipe_tee/experiments/cross_over/run_cross_over.py `
   --gmsh "C:\path\to\gmsh.exe" `
   --oneflow-executable "C:\path\to\OneFLOW.exe" `
   --max-steps 2 `
+  --reuse-existing-meshes `
   --output-root "$env:USERPROFILE\.oneflow\mesh-validation\pipe_tee\cross_over"
 ```
+
 
 A single row or method can be run independently with `--geometry` and `--strategy`. The full matrix is the default.
 
