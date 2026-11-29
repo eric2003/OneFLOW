@@ -258,3 +258,38 @@ The current direct named-region and generic-cut Gmsh integration tests
 establish MSH 4.1 readability, non-empty tetrahedral elements and named
 Physical Groups. Tetrahedron quality acceptance, CGNS conversion, OneFLOW
 ingestion and CFD smoke remain separate milestones until their own tests pass.
+
+
+### Gmsh reproducibility-option experiment (added 2026-11-30)
+
+The next controlled experiment isolates the experimental
+`Mesh.Reproducible` option. It compares two configurations on the same
+generated S-bend surface, with the same Gmsh executable, mesh sizes and
+single-thread limit:
+
+| Configuration | `Mesh.Reproducible` | `-nt` | Other options |
+| --- | ---: | ---: | --- |
+| Default baseline | Gmsh default (0) | 1 | Gmsh defaults |
+| Reproducible experiment | 1 | 1 | Gmsh defaults |
+
+Each configuration is repeated according to
+`ONEFLOW_GMSH_REPEAT_COUNT` (3 in the dedicated CI job). The diagnostic
+artifact records the exact command, platform, Gmsh version, STL hashes, MSH
+hashes, node/tetrahedron counts, quality statistics and Physical Groups.
+
+This is deliberately a one-variable experiment. It does not simultaneously
+change the 3-D algorithm, random seed or random perturbation factor. If
+`Mesh.Reproducible=1` does not improve repeatability, the next experiment
+will independently control `Mesh.RandomSeed` and
+`Mesh.RandomFactor3D`; it will not combine all options and obscure which
+change mattered.
+
+The volume-mesh generator now accepts optional
+`gmsh_reproducible`, `gmsh_random_factor_3d` and `gmsh_random_seed`
+arguments (also exposed as CLI options). Omitted values preserve Gmsh's
+defaults. The effective values and full command are written to the run report.
+No production default has changed. In Gmsh 4.15.2, the documented defaults
+are `Mesh.Reproducible=0`, `Mesh.RandomFactor3D=1e-12` and
+`Mesh.RandomSeed=1`. See the
+[Gmsh 4.15.2 reference manual](https://gmsh.info/doc/texinfo/gmsh.html),
+chapter 7.
