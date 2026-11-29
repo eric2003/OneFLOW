@@ -62,7 +62,7 @@ class MeshGenerationDialogTest(unittest.TestCase):
         self.assertIn("5.0", arguments)
         self.assertEqual(
             [stage["status"] for stage in definition["stages"]],
-            ["READY", "NOT_IMPLEMENTED", "NOT_IMPLEMENTED", "NOT_IMPLEMENTED", "NOT_IMPLEMENTED"],
+            ["READY", "IN_PROGRESS", "NOT_IMPLEMENTED", "NOT_IMPLEMENTED", "NOT_IMPLEMENTED"],
         )
         dialog = MeshGenerationDialog(self.repository_root)
         try:
@@ -86,7 +86,7 @@ class MeshGenerationDialogTest(unittest.TestCase):
             stage_dialog = RegisteredMeshCaseDialog(self.repository_root, definition, dialog)
             try:
                 self.assertTrue(stage_dialog.generate_button.isEnabled())
-                self.assertIn("Gmsh volume mesh: NOT_IMPLEMENTED", stage_dialog.stage_view.toPlainText())
+                self.assertIn("Gmsh volume mesh: IN_PROGRESS", stage_dialog.stage_view.toPlainText())
             finally:
                 stage_dialog.close()
         finally:
@@ -762,7 +762,12 @@ class MeshGenerationDialogTest(unittest.TestCase):
                 dialog._case_items,
             )
 
-            case_item = next(iter(dialog._case_items.values()))
+            # Pick a category with multiple registered cases so unchecking
+            # one child must leave the category in a partial state.
+            case_item = next(
+                item for item in dialog._case_items.values()
+                if item.parent() is not None and item.parent().childCount() > 1
+            )
             category_item = case_item.parent()
             dimension_item = category_item.parent()
             case_item.setCheckState(0, Qt.CheckState.Unchecked)

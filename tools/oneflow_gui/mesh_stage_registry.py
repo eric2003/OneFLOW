@@ -6,7 +6,9 @@ import re
 from pathlib import Path
 
 _CASE_ID = re.compile(r"^[a-z0-9]+(?:_[a-z0-9]+)*$")
-_ALLOWED_STAGE_STATES = {"NOT_IMPLEMENTED", "READY", "PASS", "WARNING", "REVIEW"}
+_ALLOWED_STAGE_STATES = {
+    "NOT_IMPLEMENTED", "READY", "IN_PROGRESS", "PASS", "WARNING", "REVIEW"
+}
 
 
 def load_mesh_stage_case(path: Path, repository_root: Path) -> dict:
