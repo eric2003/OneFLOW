@@ -114,12 +114,11 @@ class SBendGeometryTest(unittest.TestCase):
                             gmsh,
                             0.30,
                             0.30,
-                            gmsh_num_threads=1,
                             gmsh_reproducible=reproducible,
                         )
                         self.assertTrue(report["validated"], report)
                         self.assertEqual(report["gmsh_reproducible"], reproducible)
-                        self.assertEqual(report["gmsh_num_threads"], 1)
+                        self.assertIsNone(report["gmsh_num_threads"])
                         self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
                         groups = {
                             (item["dimension"], item["name"]): item.get("element_count", 0)
