@@ -16,7 +16,11 @@ class SBendGeometryTest(unittest.TestCase):
         self.assertAlmostEqual(expected/1.0,1.3397459621556136,places=12)
 
     def test_surface_is_closed_connected_oriented_and_non_degenerate(self):
-        vertices,faces,_=build_surface(); report=inspect_surface(vertices,faces)
+        vertices,faces,_=build_surface()
+        explicit_vertices,explicit_faces,_=build_surface(**DEFAULT_PARAMETERS)
+        self.assertEqual(vertices,explicit_vertices)
+        self.assertEqual(faces,explicit_faces)
+        report=inspect_surface(vertices,faces)
         self.assertTrue(report["watertight"],report)
         self.assertEqual(report["connected_component_count"],1)
         self.assertEqual(report["boundary_or_nonmanifold_edge_count"],0)

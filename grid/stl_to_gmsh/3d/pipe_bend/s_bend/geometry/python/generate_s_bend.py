@@ -19,7 +19,7 @@ def _sub(a,b): return tuple(a[i]-b[i] for i in range(3))
 def _dot(a,b): return sum(a[i]*b[i] for i in range(3))
 def _norm(a): return math.sqrt(_dot(a,a))
 
-def build_centerline(centerline_radius=2.5,inlet_length=3.0,outlet_length=3.0,
+def build_centerline(centerline_radius=5.0,inlet_length=3.0,outlet_length=3.0,
                      arc_angle_degrees=30.0,arc_divisions=24,inlet_divisions=12,outlet_divisions=12):
     values=(centerline_radius,inlet_length,outlet_length,arc_angle_degrees)
     if any(not math.isfinite(v) for v in values): raise ValueError("Centerline parameters must be finite.")
@@ -46,7 +46,7 @@ def build_centerline(centerline_radius=2.5,inlet_length=3.0,outlet_length=3.0,
         stations.append(((end[0]+x,end[1],0.),(1.,0.,0.),(0.,1.,0.)))
     return stations
 
-def build_surface(radius=0.5,centerline_radius=2.5,inlet_length=3.,outlet_length=3.,
+def build_surface(radius=0.5,centerline_radius=5.0,inlet_length=3.,outlet_length=3.,
                   arc_angle_degrees=30.,circumferential_divisions=48,arc_divisions=24,
                   inlet_divisions=12,outlet_divisions=12):
     if not math.isfinite(radius) or radius<=0: raise ValueError("Pipe radius must be finite and positive.")
