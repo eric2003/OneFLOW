@@ -6,6 +6,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[6]
 if str(ROOT) not in sys.path: sys.path.insert(0,str(ROOT))
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
+from grid.stl_to_gmsh.pipe_tee_square_occ import validate_square_tee_msh_geometry
 GENERATOR=ROOT/"grid/stl_to_gmsh/3d/pipe_tee/square_duct/geometry/python/generate_square_tee.py"
 def run_case(case_directory:Path,gmsh:str,mesh_size:float=0.75,operating_mode:str="main_left_branch_inlets")->Path:
  case_directory=case_directory.expanduser().resolve(); inp=case_directory/"input"; out=case_directory/"results"
@@ -14,6 +15,13 @@ def run_case(case_directory:Path,gmsh:str,mesh_size:float=0.75,operating_mode:st
  subprocess.run([sys.executable,str(GENERATOR),"--output",str(stl),"--operating-mode",operating_mode],check=True,cwd=ROOT)
  report=generate_volume_mesh(stl,mesh,gmsh,mesh_size,mesh_size)
  if report.get("validated") is not True: raise RuntimeError("Square T-junction STL-derived volume meshing failed.")
+ boundary_geometry=validate_square_tee_msh_geometry(mesh)
+ validation={"schema":"oneflow.square-pipe-tee-boundary-validation","version":1,
+             "geometry_source":"manual_stl","geometry_variant":"square_duct",
+             "operating_mode":operating_mode,"mesh":str(mesh),
+             "boundary_geometry":boundary_geometry}
+ mesh.with_suffix(".geometry-validation.json").write_text(
+     __import__("json").dumps(validation,indent=2,sort_keys=True)+"\n",encoding="utf-8")
  return mesh
 def main():
  parser=argparse.ArgumentParser(description=__doc__); parser.add_argument("--case-directory",type=Path,required=True)
