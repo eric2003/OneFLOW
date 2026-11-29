@@ -1,0 +1,53 @@
+# Pipe-tee full-route cross-over experiment
+
+**Status: isolated experiment; not a production Case or benchmark result.**
+
+This experiment asks whether the complete Circular OCC-to-STL generation method works on the OECD/NEA geometry, and whether the complete OECD/NEA OCC-to-STL method works on the circular comparison geometry.
+
+## 2 × 2 matrix
+
+| Target geometry (fixed) | Circular method | OECD/NEA method |
+| --- | --- | --- |
+| `circular_duct` | Existing-method control | Cross-over A |
+| `oecd_nea_vattenfall` | Cross-over B | Existing-method control |
+
+The geometry provider is held fixed within each row. The method column selects the OCC surface-mesh conventions, Physical Group naming contract, STL surface exporter, refinement/orientation behavior, region manifest generation, and shared STL-to-volume-mesh handoff as one route. The methods are not mixed step-by-step.
+
+The geometry is never scaled or replaced by the other geometry. Its own benchmark dimensions and port planes remain authoritative. The mesh target is scaled by the target main-pipe diameter (0.35 D) for similar relative resolution. The Circular method retains its surface-size cap (min(volume size, 0.25 m)); the OECD method uses the same surface and volume target size.
+
+## Isolation guarantees
+
+- All new source files live under this `experiments/cross_over/` directory.
+- No existing Case runner, benchmark JSON, Catalog, GUI registration, or production converter is modified.
+- `--output-root` is mandatory and must resolve outside the repository.
+- Each matrix cell writes to its own `geometry/method/input` and `geometry/method/results` directory.
+- The experiment writes checksums and an experiment-specific provenance sidecar.
+- Use a new output directory dedicated to this experiment; do not reuse an existing mesh-validation Case output directory.
+
+## Run
+
+From the repository root:
+
+```bash
+python grid/stl_to_gmsh/3d/pipe_tee/experiments/cross_over/run_cross_over.py \
+  --gmsh gmsh \
+  --output-root "$HOME/.oneflow/mesh-validation/pipe_tee/cross_over_2026-11-29"
+```
+
+Windows PowerShell:
+
+```powershell
+python grid/stl_to_gmsh/3d/pipe_tee/experiments/cross_over/run_cross_over.py `
+  --gmsh "C:\path\to\gmsh.exe" `
+  --output-root "$env:USERPROFILE\.oneflow\mesh-validation\pipe_tee\cross_over_2026-11-29"
+```
+
+A single row or method can be run independently with `--geometry` and `--strategy`. The full matrix is the default.
+
+## Interpretation and limitations
+
+The harness records process completion, generated MSH summary, converter geometry report, and source/asset hashes. `PROCESS_PASS` means only that the existing STL converter completed its current checks. It does not prove tetrahedra lie inside the intended fluid domain, that the independent fluid volume is correct, or that mesh quality is acceptable. The generic report marks tetrahedron quality as `NOT_CHECKED`.
+
+This first experiment can identify whether a complete route is sensitive to the target geometry, but `PROCESS_PASS` is not geometry acceptance. Before drawing a final conclusion, inspect all four artifacts consistently for surface closure, port cap areas, boundary coverage, tetrahedron centroid containment, independent domain volume, and tetrahedron quality. Do not use CFD as a substitute for these checks.
+
+The experiment fixes one operating mode (`main_left_branch_inlets`) to avoid adding boundary-role changes as another variable. It is not a physical OECD/NEA benchmark validation.
