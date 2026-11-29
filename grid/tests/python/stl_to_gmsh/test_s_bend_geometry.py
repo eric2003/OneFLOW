@@ -220,8 +220,15 @@ class SBendGeometryTest(unittest.TestCase):
         and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
         "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for the generic-cut S-bend integration test",
     )
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
+        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for this integration test",
+    )
     def test_gmsh_generates_s_bend_volume_with_frontal_3d_algorithm(self):
-        gmsh = self._gmsh()
+        from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
+
+        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             try:
