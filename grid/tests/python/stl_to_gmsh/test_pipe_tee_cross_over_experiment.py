@@ -4,6 +4,7 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 import unittest
+from grid.stl_to_gmsh.converter import _t_junction_sample_membership
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -18,6 +19,21 @@ SPEC.loader.exec_module(EXPERIMENT)
 
 
 class PipeTeeCrossOverExperimentTest(unittest.TestCase):
+    def test_t_junction_sample_membership_reports_cylinder_margins(self):
+        inside_main = _t_junction_sample_membership(
+            (0.0, 0.0, 0.25), 0.5, 0.5, 2.0, 2.0, 2.5, 1.0e-8
+        )
+        self.assertTrue(inside_main["inside_union"])
+        self.assertTrue(inside_main["inside_main_bore"])
+        self.assertEqual(inside_main["main_radial_excess"], 0.0)
+
+        outside_both = _t_junction_sample_membership(
+            (0.75, 0.0, 1.0), 0.5, 0.5, 2.0, 2.0, 2.5, 1.0e-8
+        )
+        self.assertFalse(outside_both["inside_union"])
+        self.assertAlmostEqual(outside_both["main_radial_excess"], 0.5 - 1.0e-8)
+        self.assertAlmostEqual(outside_both["branch_radial_excess"], 0.25 - 1.0e-8)
+
     def test_target_geometry_dimensions_remain_distinct_and_unchanged(self):
         circular = EXPERIMENT._geometry("circular_duct")
         oecd = EXPERIMENT._geometry("oecd_nea_vattenfall")
