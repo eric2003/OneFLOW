@@ -277,3 +277,37 @@ The experiment must retain region provenance: every classified wall entity remai
 The first threshold should be an explicit experiment parameter (not a pipe-tee-specific constant hidden in the converter). Compare a small controlled set of thresholds, e.g. 30, 40 and 50 degrees, while holding all other inputs fixed. These values are experiment candidates, not universal defaults. Do not promote a threshold or change the production path until the generated entity topology and mesh acceptance evidence support it.
 
 **Current status:** this is a better-defined next experiment, not a confirmed root cause or a committed meshing fix. The docs-only CI for the preceding evidence update completed successfully: Sphinx HTML build and documentation path-reference checks both passed in run [46234526527](https://github.com/eric2003/OneFLOW/actions/runs/46234526527).
+
+
+## 2026-11-29 follow-up: cross-over analytic-containment output
+
+The latest local cross-over log changes the interpretation of the earlier failures. All four Gmsh invocations completed and produced readable volume meshes with populated physical groups, but the cross-over wrapper then rejected the meshes during its separate analytic containment check. The printed `STL -> Gmsh: SUCCESS` stage summary does **not** include that cross-over geometry-contract gate, and must not be read as an overall cross-over pass.
+
+### Distinguish the two failure scales
+
+**Circular-duct target (both methods):**
+
+- Circular method: tetrahedron 1647, edge sample `edge_02`, at (0.324237415766, 0.416015088448, 0.308259169155) m. Main-cylinder radial excess is 0.017776233293 m; branch-cylinder radial excess is 0.027445175733 m.
+- OECD method: tetrahedron 1662, edge sample `edge_02`, at (0.388914814573, 0.355454492760, 0.406042324746) m. Main-cylinder radial excess is 0.039646386754 m; branch-cylinder radial excess is 0.026880050170 m.
+
+Both samples are outside **both** analytic cylinders by centimetre-scale margins. This is not explained by the tiny endpoint tolerance discrepancy seen in the OECD-sized geometry. It is a genuine disagreement between the generated tetrahedral mesh and the analytic Boolean-union contract, subject to confirming the exact MSH and generated GEO files. Do not waive it by increasing the geometry tolerance.
+
+**OECD/NEA target (both methods):**
+
+- Both methods fail at tetrahedron 335 near the main inlet plane x=-1.22 m.
+- The reported main axial excess is 4.21e-9 m while the applied geometry tolerance is 2.44e-8 m. This means the sample is only 4.21 nm beyond the already-expanded allowed axial bound (approximately 28.6 nm beyond the nominal plane). The large branch radial excess (about 1.17 m) is not the controlling margin: the sample is near the main inlet end cap and is naturally nowhere near the branch cylinder's radial footprint.
+- This is a tolerance-boundary case, not evidence that the branch-axis definition is wrong. The benchmark contract explicitly defines the main axis +X and branch axis +Z, and the cross-over OCC construction uses those same axes.
+
+The OECD failure therefore calls for a scale-aware, kernel-aware endpoint tolerance investigation, with a strict upper bound and dedicated tests—not a blanket tolerance increase. In particular, distinguish nominal-boundary distance, allowed tolerance, and residual excess in diagnostics. A candidate tolerance change must be validated against deliberately out-of-domain points at materially larger distances so real geometry errors remain rejected.
+
+### Consequence for the next debugging step
+
+Do not start by changing the feature-angle classification threshold. First preserve and inspect the four exact generated `.geo` and `.msh` files and compare their coordinates with the analytic cylinders. For the circular target, inspect the reported tetrahedra and adjacent boundary triangles to determine whether the OCC Boolean surface/mesh is outside the analytic cylinders or whether the cross-over contract dimensions are not the same as the generated geometry. For OECD, separately determine why Gmsh places the end-cap node about 28.6 nm beyond the nominal plane and whether that is within the documented OCC modeling tolerance.
+
+Only after these two distinct issues are understood should the feature-classification experiment be used to investigate the separate Windows discrete-STL re-import/overlapping-facets failure. These are three different validation questions and should not be conflated:
+
+1. Gmsh OCC Boolean mesh versus analytic cylinder-union containment (this cross-over log);
+2. STL region-surface reconstruction and Gmsh invalid/overlapping facets (the Windows OCC-to-STL CI failure);
+3. physical mesh quality and CFD behavior (which remains downstream of geometry acceptance).
+
+**Status:** the log establishes that the four meshes are not accepted by the current analytic gate. It does not establish that all four have the same root cause. No tolerance relaxation or mesh acceptance bypass is justified by this evidence.
