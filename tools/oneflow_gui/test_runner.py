@@ -225,6 +225,8 @@ _PYTHON_UNIT_TESTS = (
     ("Circular-tee comparison geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_circular_tee_comparison")),
     ("Square-duct T-junction geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_square_pipe_tee")),
     ("Square-duct OCC T-junction route tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_tee_square_occ")),
+    ("Pipe Tee cross-over experiment tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_tee_cross_over_experiment")),
+    ("Pipe Tee cross-over Workbench tests", ("-m", "unittest", "tools.oneflow_gui.test_pipe_tee_cross_over_dialog")),
     ("Circular-duct manual STL T-junction tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_tee_circular_manual")),
     ("STL surface validation tests", ("-m", "unittest", "grid.tests.python.stl_import.test_surface_validation")),
     ("Analytic cylinder cutting tests", ("-m", "unittest", "grid.tests.python.stl_import.test_analytic_cylinder_cut")),
