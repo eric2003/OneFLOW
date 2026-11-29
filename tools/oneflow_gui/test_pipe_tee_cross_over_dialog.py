@@ -62,8 +62,28 @@ class PipeTeeCrossOverDialogContractTest(unittest.TestCase):
             ]
         })
         self.assertEqual(rows, [
-            ("circular_duct", "oecd", "PROCESS_PASS", "NOT_RUN", "12", "1.25", "NOT_CHECKED")
+            ("circular_duct", "oecd", "PROCESS_PASS", "NOT_RUN", "12", "1.25", "NOT_CHECKED", "NOT_REPORTED")
         ])
+
+        residual_rows = matrix_rows({
+            "results": [{
+                "geometry_id": "oecd_nea_vattenfall",
+                "generation_method": "circular",
+                "status": "PROCESS_PASS",
+                "cfd_validation": {
+                    "status": "PASS",
+                    "residual_summary": {
+                        "finite": True,
+                        "residuals_last": {"res1": 1.0e-5, "res2": 2.5e-4},
+                    },
+                },
+            }]
+        })
+        self.assertEqual(
+            residual_rows[0][-1],
+            "res1=1.000e-05, res2=2.500e-04",
+        )
+
         self.assertEqual(matrix_rows(None), [])
 
 
