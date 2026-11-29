@@ -1,0 +1,322 @@
+"""Isolated GUI for the Pipe Tee full-route cross-over experiment.
+
+This dialog invokes only the experiment harness under grid/.../experiments and
+writes artifacts below the user's OneFLOW data directory. It does not register
+or alter production mesh Cases.
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+import threading
+from datetime import datetime
+from pathlib import Path
+from urllib.parse import quote
+
+from PySide6.QtCore import QThread, Signal, QUrl
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import (
+    QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
+    QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem,
+    QVBoxLayout,
+)
+
+from .process_control import process_group_options, terminate_process_tree
+from .user_data_paths import UserDataPaths
+
+
+GEOMETRIES = (
+    ("Both geometries (2 × 2)", "all"),
+    ("Circular Duct", "circular_duct"),
+    ("OECD/NEA–Vattenfall", "oecd_nea_vattenfall"),
+)
+METHODS = (
+    ("Both complete methods", "all"),
+    ("Circular method", "circular"),
+    ("OECD/NEA method", "oecd"),
+)
+
+
+def default_cross_over_output_root(*, now: datetime | None = None) -> Path:
+    """Return a unique, user-owned experiment output directory."""
+    stamp = (now or datetime.now()).strftime("%Y%m%d_%H%M%S")
+    return (
+        UserDataPaths.discover().mesh_validation
+        / "pipe_tee" / "cross_over" / f"run_{stamp}"
+    )
+
+
+def build_cross_over_command(
+    repository_root: Path,
+    output_root: Path,
+    gmsh: str,
+    *,
+    geometry: str = "all",
+    strategy: str = "all",
+    python_executable: str = sys.executable,
+) -> list[str]:
+    """Build the exact CLI invocation used by the GUI and its tests."""
+    script = (
+        Path(repository_root).resolve()
+        / "grid" / "stl_to_gmsh" / "3d" / "pipe_tee"
+        / "experiments" / "cross_over" / "run_cross_over.py"
+    )
+    return [
+        str(python_executable), str(script),
+        "--gmsh", gmsh,
+        "--output-root", str(Path(output_root).expanduser().resolve()),
+        "--geometry", geometry,
+        "--strategy", strategy,
+    ]
+
+
+def matrix_rows(matrix: object) -> list[tuple[str, str, str, str, str]]:
+    """Convert a matrix report into display-only rows without upgrading status."""
+    if not isinstance(matrix, dict):
+        return []
+    rows = []
+    for result in matrix.get("results", []):
+        if not isinstance(result, dict):
+            continue
+        summary = result.get("volume_mesh_summary")
+        if not isinstance(summary, dict):
+            summary = {}
+        cells = summary.get("element_counts", {})
+        if not isinstance(cells, dict):
+            cells = {}
+        tetrahedra = cells.get("tetrahedra", summary.get("tetrahedra", "—"))
+        volume = summary.get("total_tetrahedron_volume", summary.get("tetrahedron_volume", "—"))
+        quality = summary.get("minimum_mean_ratio", summary.get("min_mean_ratio", "—"))
+        rows.append((
+            str(result.get("geometry_id", "—")),
+            str(result.get("generation_method", "—")),
+            str(result.get("status", "UNKNOWN")),
+            str(tetrahedra),
+            str(volume),
+        ))
+    return rows
+
+
+class CrossOverWorker(QThread):
+    """Execute the isolated experiment off the GUI thread."""
+
+    output_line = Signal(str)
+    completed = Signal(bool, str, object)
+
+    def __init__(self, command: list[str], working_directory: Path, output_root: Path):
+        super().__init__()
+        self.command = command
+        self.working_directory = Path(working_directory)
+        self.output_root = Path(output_root)
+        self._cancel = threading.Event()
+        self._process: subprocess.Popen[str] | None = None
+        self._lock = threading.Lock()
+
+    def request_stop(self) -> None:
+        self._cancel.set()
+        with self._lock:
+            process = self._process
+        if process is not None:
+            terminate_process_tree(process)
+
+    def run(self) -> None:
+        try:
+            with subprocess.Popen(
+                self.command,
+                cwd=self.working_directory,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                bufsize=1,
+                **process_group_options(),
+            ) as process:
+                with self._lock:
+                    self._process = process
+                try:
+                    if process.stdout is not None:
+                        for line in process.stdout:
+                            self.output_line.emit(line.rstrip("\r\n"))
+                            if self._cancel.is_set():
+                                terminate_process_tree(process)
+                                break
+                    return_code = process.wait()
+                finally:
+                    with self._lock:
+                        if self._process is process:
+                            self._process = None
+            matrix_path = self.output_root / "cross-over-matrix.json"
+            matrix = None
+            if matrix_path.is_file():
+                matrix = json.loads(matrix_path.read_text(encoding="utf-8"))
+            success = return_code == 0 and isinstance(matrix, dict)
+            message = (
+                f"Experiment process exited with code {return_code}."
+                if not self._cancel.is_set()
+                else "Experiment cancelled."
+            )
+            self.completed.emit(success, message, matrix)
+        except (OSError, ValueError, json.JSONDecodeError) as error:
+            self.completed.emit(False, f"Experiment could not be completed: {error}", None)
+
+
+class PipeTeeCrossOverDialog(QDialog):
+    """Run and compare isolated Circular/OECD full-route methods."""
+
+    def __init__(self, repository_root: Path, parent=None):
+        super().__init__(parent)
+        self.repository_root = Path(repository_root).resolve()
+        self.output_root = default_cross_over_output_root()
+        self.worker: CrossOverWorker | None = None
+        self.setWindowTitle("Pipe Tee Cross-over Experiment")
+        self.resize(980, 680)
+        self.setMinimumSize(760, 540)
+
+        layout = QVBoxLayout(self)
+        intro = QLabel(
+            "Experimental-only 2 × 2 comparison. Each row keeps its target geometry "
+            "fixed while the complete Circular or OECD/NEA generation method is "
+            "exchanged. Existing production Cases and benchmark settings are not changed."
+        )
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+
+        form = QFormLayout()
+        self.geometry_combo = QComboBox()
+        for label, value in GEOMETRIES:
+            self.geometry_combo.addItem(label, value)
+        self.method_combo = QComboBox()
+        for label, value in METHODS:
+            self.method_combo.addItem(label, value)
+        self.gmsh_edit = QLineEdit(shutil.which("gmsh") or "")
+        self.gmsh_edit.setPlaceholderText("Path to gmsh executable")
+        self.output_edit = QLineEdit(str(self.output_root))
+        browse = QPushButton("Browse...")
+        browse.clicked.connect(self._browse_output)
+        output_row = QHBoxLayout()
+        output_row.addWidget(self.output_edit, 1)
+        output_row.addWidget(browse)
+        output_widget = QLineEdit()
+        output_widget.setReadOnly(True)
+        output_widget.setVisible(False)
+        form.addRow("Target geometry", self.geometry_combo)
+        form.addRow("Complete generation method", self.method_combo)
+        form.addRow("Gmsh executable", self.gmsh_edit)
+        form.addRow("Experiment output", output_row)
+        layout.addLayout(form)
+
+        self.status_label = QLabel("Ready. No experiment has been run from this dialog.")
+        self.status_label.setWordWrap(True)
+        layout.addWidget(self.status_label)
+
+        self.results = QTableWidget(0, 5)
+        self.results.setHorizontalHeaderLabels(
+            ["Target geometry", "Method", "Process status", "Tetrahedra", "Tet volume"]
+        )
+        self.results.horizontalHeader().setStretchLastSection(True)
+        self.results.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        layout.addWidget(self.results, 1)
+
+        self.log = __import__("PySide6.QtWidgets", fromlist=["QPlainTextEdit"]).QPlainTextEdit()
+        self.log.setReadOnly(True)
+        self.log.setPlaceholderText("Experiment output will appear here.")
+        layout.addWidget(self.log, 1)
+
+        note = QLabel(
+            "Important: PROCESS_PASS is only a process/converter result. It is NOT "
+            "mesh acceptance. Surface closure, port coverage, centroid containment, "
+            "independent fluid volume and quality distribution still require separate checks."
+        )
+        note.setWordWrap(True)
+        layout.addWidget(note)
+
+        actions = QHBoxLayout()
+        self.run_button = QPushButton("Run selected matrix")
+        self.stop_button = QPushButton("Stop")
+        self.stop_button.setEnabled(False)
+        self.open_button = QPushButton("Open output folder")
+        self.open_button.clicked.connect(self._open_output)
+        self.run_button.clicked.connect(self._run)
+        self.stop_button.clicked.connect(self._stop)
+        actions.addWidget(self.run_button)
+        actions.addWidget(self.stop_button)
+        actions.addStretch(1)
+        actions.addWidget(self.open_button)
+        layout.addLayout(actions)
+
+    def _browse_output(self) -> None:
+        selected = QFileDialog.getExistingDirectory(
+            self, "Select experiment output parent", str(Path(self.output_edit.text()).parent)
+        )
+        if selected:
+            self.output_edit.setText(str(Path(selected) / Path(self.output_edit.text()).name))
+
+    def _run(self) -> None:
+        if self.worker is not None and self.worker.isRunning():
+            return
+        gmsh = self.gmsh_edit.text().strip()
+        if not gmsh:
+            QMessageBox.warning(self, "Gmsh required", "Select a Gmsh executable before running.")
+            return
+        output = Path(self.output_edit.text()).expanduser().resolve()
+        if output == self.repository_root or self.repository_root in output.parents:
+            QMessageBox.warning(
+                self, "Unsafe output path",
+                "Experiment output must be outside the OneFLOW source tree.",
+            )
+            return
+        if output.exists() and any(output.iterdir()):
+            QMessageBox.warning(
+                self, "Output directory is not empty",
+                "Choose a new, empty directory. Existing experiment artifacts will not be overwritten.",
+            )
+            return
+        script = self.repository_root / "grid/stl_to_gmsh/3d/pipe_tee/experiments/cross_over/run_cross_over.py"
+        if not script.is_file():
+            QMessageBox.critical(self, "Experiment unavailable", f"Missing experiment script: {script}")
+            return
+        command = build_cross_over_command(
+            self.repository_root, output, gmsh,
+            geometry=str(self.geometry_combo.currentData()),
+            strategy=str(self.method_combo.currentData()),
+        )
+        self.log.clear()
+        self.results.setRowCount(0)
+        self.status_label.setText("Running the isolated experiment...")
+        self.run_button.setEnabled(False)
+        self.stop_button.setEnabled(True)
+        self.geometry_combo.setEnabled(False)
+        self.method_combo.setEnabled(False)
+        self.worker = CrossOverWorker(command, self.repository_root, output)
+        self.worker.output_line.connect(self.log.appendPlainText)
+        self.worker.completed.connect(self._completed)
+        self.worker.start()
+
+    def _completed(self, success: bool, message: str, matrix: object) -> None:
+        self.status_label.setText(message)
+        rows = matrix_rows(matrix)
+        self.results.setRowCount(len(rows))
+        for row_index, row in enumerate(rows):
+            for column, value in enumerate(row):
+                self.results.setItem(row_index, column, QTableWidgetItem(value))
+        if success:
+            self.status_label.setText(
+                message + " Review the reports; PROCESS_PASS is not mesh acceptance."
+            )
+        self.run_button.setEnabled(True)
+        self.stop_button.setEnabled(False)
+        self.geometry_combo.setEnabled(True)
+        self.method_combo.setEnabled(True)
+
+    def _stop(self) -> None:
+        if self.worker is not None:
+            self.worker.request_stop()
+            self.status_label.setText("Stopping experiment processes...")
+
+    def _open_output(self) -> None:
+        output = Path(self.output_edit.text()).expanduser().resolve()
+        output.mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(output)))
