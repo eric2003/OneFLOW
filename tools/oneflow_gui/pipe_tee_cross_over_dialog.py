@@ -12,7 +12,6 @@ import subprocess
 import sys
 import threading
 import os
-from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal, QUrl
@@ -39,7 +38,7 @@ METHODS = (
 )
 
 
-def default_cross_over_output_root(*, now: datetime | None = None) -> Path:
+def default_cross_over_output_root() -> Path:
     """Return a unique, user-owned experiment output directory."""
     stamp = (now or datetime.now()).strftime("%Y%m%d_%H%M%S_%f")
     return (
