@@ -168,3 +168,40 @@ The UI uses a coarse 0.75 m target for the square-duct routes and 0.03 m
 for the circular-duct routes as starting volume-mesh controls. The circular
 manual-STL generator also uses an explicitly recorded Cartesian surface step. These are
 mesh-generation defaults, not mesh-convergence or physical-accuracy settings.
+
+
+Cross-over investigation and reusable lessons
+----------------------------------------------
+
+The Circular comparison geometry and OECD/NEA geometry are also used as a
+controlled cross-over pair to isolate generation-strategy defects. Their
+physical dimensions are deliberately different and must remain unchanged.
+Only the surface-generation/export strategy is exchanged in the first
+experiment; the STL-to-volume reconstruction stage is held constant.
+
+The required 2 x 2 matrix is:
+
+* Circular geometry with Circular surface strategy (baseline).
+* Circular geometry with OECD/NEA surface strategy (cross-over).
+* OECD/NEA geometry with Circular surface strategy (cross-over).
+* OECD/NEA geometry with OECD/NEA surface strategy (baseline).
+
+Each run must preserve intermediate GEO, surface MSH, STL, region manifest
+and final volume MSH artifacts, together with hashes, tool versions, stage
+reports and geometry-aware checks. A zero Gmsh exit code or a non-empty
+tetrahedron set is not sufficient evidence that the tetrahedra occupy the
+intended fluid domain.
+
+Initial source inspection found that the Circular OCC-to-STL path limits its
+surface-mesh size separately from the volume-mesh size and subdivides the
+exported surface triangles twice before orientation and closed-shell checks.
+The OECD/NEA path uses its own geometry-aware surface exporter, with port,
+area, radius and internal-wall checks, but does not use that subdivision
+step. Both paths call the shared generic STL volume mesher. These are observed
+implementation differences, not a proven root cause.
+
+The experiment design, current source observations, interpretation guide and
+completion criteria are recorded in
+:file:`../reports/pipe_tee_cross_over_investigation.md`. The memo must be
+updated with measured results and evidence before any root-cause statement is
+promoted to a confirmed lesson.
