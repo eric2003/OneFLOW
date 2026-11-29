@@ -191,9 +191,9 @@
     },
     {
       "kind": "python_test",
-      "reference": "StlToGmshCaseTest.test_native_and_python_cases_are_registered_separately",
+      "reference": "StlToGmshCaseTest.test_registered_cases_are_unique_and_have_complete_case_contracts",
       "status": "linked_not_executed",
-      "scope": "grid/tests/python/stl_to_gmsh/test_stl_to_gmsh_cases.py; validates distinct catalog entries and native Case parameter layout."
+      "scope": "grid/tests/python/stl_to_gmsh/test_stl_to_gmsh_cases.py; derives the STL-to-Gmsh Case inventory from grid/case_catalog.json, checks unique IDs, and validates every registered Case contract."
     },
     {
       "kind": "python_test",
