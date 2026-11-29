@@ -11,6 +11,8 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import math
+import re
 import shutil
 import subprocess
 import sys
@@ -187,6 +189,81 @@ def _write_project_manifest(
     return path
 
 
+def _residual_summary(report: dict, validation_root: Path) -> dict | None:
+    """Summarize the solver residual table when the shared workflow recorded it."""
+    artifact_records = (report.get("artifacts") or {}).get("files", [])
+    candidates = []
+    for record in artifact_records:
+        if not isinstance(record, dict) or not isinstance(record.get("path"), str):
+            continue
+        relative = Path(record["path"])
+        if (
+            not relative.is_absolute()
+            and ".." not in relative.parts
+            and "oneflow_cfd_solve" in relative.parts
+            and relative.suffix.lower() == ".dat"
+            and relative.name.lower().startswith("res")
+        ):
+            candidate = validation_root / relative
+            if candidate.is_file():
+                candidates.append(candidate)
+    if not candidates:
+        return None
+    residual_file = sorted(candidates, key=lambda item: item.as_posix().casefold())[0]
+    variables: list[str] = []
+    rows: list[list[float]] = []
+    reading_variables = False
+    for line in residual_file.read_text(encoding="utf-8", errors="replace").splitlines():
+        stripped = line.strip()
+        if stripped.lower().startswith("variables"):
+            reading_variables = True
+            variables.extend(re.findall(r'"([^"]+)"', stripped))
+            continue
+        if reading_variables and stripped.startswith('"'):
+            variables.extend(re.findall(r'"([^"]+)"', stripped))
+            continue
+        if not variables or not stripped:
+            continue
+        fields = stripped.split()
+        if len(fields) != len(variables):
+            continue
+        try:
+            values = [float(field) for field in fields]
+        except ValueError:
+            continue
+        rows.append(values)
+    residual_indices = [
+        index for index, name in enumerate(variables)
+        if name.lower().startswith("res")
+    ]
+    if not rows or not residual_indices:
+        return None
+    first = rows[0]
+    last = rows[-1]
+    first_residuals = {variables[index]: first[index] for index in residual_indices}
+    last_residuals = {variables[index]: last[index] for index in residual_indices}
+    finite = all(
+        math.isfinite(row[index])
+        for row in rows for index in residual_indices
+    )
+    ratios = {
+        variables[index]: (
+            last[index] / first[index] if first[index] != 0.0 else None
+        )
+        for index in residual_indices
+    }
+    return {
+        "file": residual_file.relative_to(validation_root).as_posix(),
+        "row_count": len(rows),
+        "first_iteration": first[0],
+        "last_iteration": last[0],
+        "residuals_first": first_residuals,
+        "residuals_last": last_residuals,
+        "last_to_first_ratio": ratios,
+        "finite": finite,
+    }
+
+
 def build_cfd_validation_command(
     repository_root: Path, geometry_id: str, mesh_file: Path,
     project_directory: Path, stage_root: Path, oneflow_executable: Path,
@@ -320,11 +397,18 @@ def run_one(geometry_id: str, strategy: str, output_root: Path, gmsh: str, onefl
             cfd_report = None
             if report_path.is_file():
                 cfd_report = json.loads(report_path.read_text(encoding="utf-8"))
+            residual_summary = (
+                _residual_summary(cfd_report, validation_root)
+                if isinstance(cfd_report, dict) else None
+            )
             cfd_passed = (
                 completed.returncode == 0
                 and isinstance(cfd_report, dict)
                 and cfd_report.get("schema") == "oneflow.run-report"
+                and (residual_summary is None or residual_summary["finite"])
             )
+            if residual_summary is not None:
+                print("CFD residual summary: " + json.dumps(residual_summary, sort_keys=True), flush=True)
             result["cfd_validation"] = {
                 "status": "PASS" if cfd_passed else "FAIL",
                 "exit_code": completed.returncode,
@@ -333,7 +417,8 @@ def run_one(geometry_id: str, strategy: str, output_root: Path, gmsh: str, onefl
                 "project_manifest": str(project_manifest),
                 "stages": cfd_report.get("stages", {}) if isinstance(cfd_report, dict) else {},
                 "metrics": cfd_report.get("metrics", {}) if isinstance(cfd_report, dict) else {},
-                "note": "CFD smoke completion is not mesh-quality acceptance or physical validation.",
+                "residual_summary": residual_summary,
+                "note": "CFD smoke completion and finite residuals are diagnostic only; they are not mesh-quality acceptance or physical validation.",
             }
         except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
             result["cfd_validation"] = {
