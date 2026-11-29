@@ -238,6 +238,7 @@ class PipeTeeCrossOverExperimentTest(unittest.TestCase):
             )
             self.assertTrue(result["reused_existing_mesh"])
             self.assertEqual(Path(result["volume_mesh"]), volume_msh)
+            self.assertEqual(result["volume_mesh_sha256"], EXPERIMENT._sha(volume_msh))
 
             surface_msh.write_text("changed", encoding="ascii")
             with self.assertRaisesRegex(ValueError, "surface MSH checksum"):
