@@ -537,18 +537,17 @@ def _region_aware_closed_surface_volume_geo(
             or mesh_size_min > mesh_size_max):
         raise Stl2DError("mesh size bounds must be positive, finite and ordered")
 
-    surface_angle = float(config.get("surface_angle_degrees", 40.0))
-    curve_angle = float(config.get("curve_angle_degrees", 180.0))
-    if not math.isfinite(surface_angle) or not 0 < surface_angle < 180:
-        raise Stl2DError("surface_angle_degrees must be between 0 and 180")
-    if not math.isfinite(curve_angle) or not 0 < curve_angle <= 180:
-        raise Stl2DError("curve_angle_degrees must be in (0, 180]")
+    # Import each connected subregion independently. A combined inlet STL can
+    # contain multiple disconnected caps; CreateTopology/CreateGeometry may
+    # split such a discrete surface and invalidate its pre-conversion tag array.
+    patch_inputs: list[tuple[str, str, Path]] = []
+    for region in ("wall", "inflow", "outflow"):
+        children = subregion_paths[region]
+        if children:
+            patch_inputs.extend((region, name, path) for name, path in children)
+        else:
+            patch_inputs.append((region, region, region_paths[region]))
 
-    # Reconstruct one semantic region at a time. Classify and parameterize each
-    # imported patch before loading the next one: CreateGeometry can split a
-    # curved discrete wall into many entities, so entity arrays captured before
-    # that operation are not stable. Already parameterized regions are retained
-    # while the next region is imported and classified.
     lines = [
         "// Region-preserving generic STL cutting volume mesh.",
         'SetFactory("Built-in");',
@@ -556,31 +555,38 @@ def _region_aware_closed_surface_volume_geo(
         "Mesh.Binary = 0;",
         "Mesh.ElementOrder = 1;",
     ]
-    previous_surfaces = "importedSurfaces"
-    for index, region in enumerate(("wall", "inflow", "outflow")):
-        path = region_paths[region]
+    region_patch_variables: dict[str, list[str]] = {name: [] for name in regions}
+    for index, (region, patch_name, path) in enumerate(patch_inputs):
         path_text = path.as_posix()
         if '"' in path_text:
-            raise Stl2DError(f"{region} region STL path must not contain a quote character")
+            raise Stl2DError(f"{patch_name} region STL path must not contain a quote character")
         variable = f"regionPatch{index}"
         lines.extend((
             f'Merge "{path_text}";',
-            f"ClassifySurfaces{{{surface_angle:.17g} * Pi / 180, 1, 1, {curve_angle:.17g} * Pi / 180}};",
-            "CreateGeometry;",
             "allImportedSurfaces[] = Surface{:};",
             f"{variable}[] = allImportedSurfaces[];",
         ))
         if index == 0:
-            lines.append(f"{previous_surfaces}[] = {variable}[];")
+            lines.append(f"importedSurfaces[] = {variable}[];")
         else:
             lines.extend((
-                f"{variable}[] -= {previous_surfaces}[];",
-                f"{previous_surfaces}[] += {variable}[];",
+                f"{variable}[] -= importedSurfaces[];",
+                f"importedSurfaces[] += {variable}[];",
             ))
-        lines.append(f"{region}[] = {variable}[];")
+        region_patch_variables[region].append(variable)
+
+    for region in ("wall", "inflow", "outflow"):
+        variables = region_patch_variables[region]
+        if not variables:
+            raise Stl2DError(f"no STL patches were provided for {region}")
+        lines.append(f"{region}[] = {variables[0]}[];")
+        for variable in variables[1:]:
+            lines.append(f"{region}[] += {variable}[];")
 
     lines.extend((
         "Coherence Mesh;",
+        "CreateTopology;",
+        "CreateGeometry;",
         "Surface Loop(1) = {wall[], inflow[], outflow[]};",
         "Volume(1) = {1};",
         f"Mesh.MeshSizeMin = {mesh_size_min:.17g};",
@@ -600,14 +606,11 @@ def _region_aware_closed_surface_volume_geo(
         "physical_groups": ["wall", "inflow", "outflow", "fluid_domain"],
         "mesh_size_min": mesh_size_min,
         "mesh_size_max": mesh_size_max,
-        "surface_angle_degrees": surface_angle,
-        "curve_angle_degrees": curve_angle,
         "region_manifest": str(manifest_path),
         "region_subregion_counts": {
             parent: len(patches) for parent, patches in subregion_paths.items() if patches
         },
     }
-
 
 def _closed_surface_volume_geo(
     stl: Path, triangles: list[Triangle], config: dict, tolerance: float
