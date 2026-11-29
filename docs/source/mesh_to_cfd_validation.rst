@@ -78,12 +78,12 @@ to ``3`` in the isolated runtime Case. When the project carries a
 checksum-verified ``region_manifest.json``, its named regions become required
 MSH Physical Groups for that run.
 
-The generated 90-degree pipe-bend Case shares the same geometry-neutral
-region-aware converter, but its own lifecycle contract currently selects a
-shorter milestone ending at CGNS conversion. The declared lifecycle scope
-determines which workflow stages are run and which stages are expected to
-remain ``NOT_RUN``; the generic four-stage route must not be inferred for
-every geometry Case.
+The generated 90-degree pipe-bend Case shares the geometry-neutral
+region-aware converter and declares the complete Mesh-to-CFD smoke lifecycle.
+The lifecycle contract, rather than a geometry-specific workflow branch,
+selects the stages to execute. Geometry and mesh-quality diagnostics are
+advisory; they do not gate CGNS conversion, OneFLOW ingestion, or CFD smoke.
+Physical CFD validation remains a separate future milestone.
 
 90-degree pipe bend
 -------------------
@@ -92,17 +92,19 @@ The parameterized 90-degree pipe bend is registered as a generated
 Python-reference Case in the 3-D **Mesh-to-CFD Validation** tree. The producer
 runs the parameterized geometry generator and the shared region-aware Gmsh
 volume mesher, then copies the resulting MSH into an isolated validation run.
-Its current lifecycle scope includes geometry, named surface regions, the
-tetrahedral volume mesh and Gmsh-to-CGNS conversion. The four required MSH
-Physical Groups are dimension-2 ``wall``, ``inflow`` and ``outflow``,
-plus dimension-3 ``fluid_domain``.
+Its lifecycle contract covers geometry, named surface regions, tetrahedral
+volume meshing, Gmsh-to-CGNS conversion, CGNS-to-OneFLOW ingestion, and a
+bounded native CFD smoke run. The four required MSH Physical Groups are
+dimension-2 ``wall``, ``inflow`` and ``outflow``, plus dimension-3
+``fluid_domain``.
 
-The declared milestone ends after CGNS conversion. CGNS-to-OneFLOW ingestion,
-the native solver smoke test and physical CFD validation remain separate
-future milestones; the current milestone is not considered failed because
-those later stages are ``planned``. Mesh-quality metrics are diagnostic and
-do not gate conversion. This milestone verifies software geometry/mesh/format
-handoff only, not pressure loss, secondary-flow accuracy or mesh independence.
+The workflow verifies software geometry/mesh/format handoff and solver
+execution only. The CFD stage is a short smoke test, not a physical validation
+of pressure loss, secondary-flow accuracy, or mesh independence. Mesh-quality
+and geometry-domain diagnostics are advisory: warnings are recorded for
+engineering review but do not prevent CGNS conversion, OneFLOW ingestion, or
+the CFD smoke stage. Actual tool failures and missing required artifacts still
+fail their dependent stages.
 
 When a generated mesh project is opened directly, the project-scoped
 **Mesh-to-CFD Validation...** action validates that exact project. Its workflow
