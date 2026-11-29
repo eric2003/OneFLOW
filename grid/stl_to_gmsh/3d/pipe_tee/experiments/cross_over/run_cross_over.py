@@ -50,7 +50,6 @@ def _geometry(geometry_id: str) -> dict:
             "main_right": float(g["main_duct"]["x_max"]),
             "branch_end": float(g["branch_duct"]["z_max"]),
             "mesh_size": 0.35 * main_d,
-            "surface_mesh_size": min(0.35 * main_d, 0.25),
         }
     g = data["geometry"]
     return {
@@ -61,15 +60,21 @@ def _geometry(geometry_id: str) -> dict:
         "main_right": float(g["main_pipe"]["outlet_length"]),
         "branch_end": float(g["branch_pipe"]["inlet_length"]),
         "mesh_size": 0.35 * float(g["main_pipe"]["inner_diameter"]),
-        "surface_mesh_size": 0.35 * float(g["main_pipe"]["inner_diameter"]),
     }
+
+
+def _surface_mesh_size(geometry: dict, strategy: str) -> float:
+    """Apply the selected method's own surface-resolution rule."""
+    if strategy == "circular":
+        return min(geometry["mesh_size"], 0.25)
+    return geometry["mesh_size"]
 
 
 def _geo_text(geometry: dict, strategy: str) -> str:
     """Create the target geometry using the selected route's OCC meshing conventions."""
     ml, mr = geometry["main_left"], geometry["main_right"]
     rm, rb = geometry["main_diameter"] / 2.0, geometry["branch_diameter"] / 2.0
-    lb, h = geometry["branch_end"], geometry["surface_mesh_size"]
+    lb, h = geometry["branch_end"], _surface_mesh_size(geometry, strategy)
     if strategy == "circular":
         eps = 1.0e-7
         groups = """
@@ -135,7 +140,7 @@ def run_one(geometry_id: str, strategy: str, output_root: Path, gmsh: str) -> di
     else:
         method = _load_module("cross_over_oecd_method", OECD_PY / "generate_pipe_tee.py")
         exported = method.export_surface(
-            surface_msh, stl, mesh_size=geometry["surface_mesh_size"],
+            surface_msh, stl, mesh_size=_surface_mesh_size(geometry, strategy),
             geometry_parameters={
                 "main_diameter": geometry["main_diameter"],
                 "branch_diameter": geometry["branch_diameter"],
@@ -156,7 +161,7 @@ def run_one(geometry_id: str, strategy: str, output_root: Path, gmsh: str) -> di
         "generation_method": strategy,
         "operating_mode": MODE,
         "geometry_parameters_m": geometry,
-        "surface_mesh_size_m": geometry["surface_mesh_size"],
+        "surface_mesh_size_m": _surface_mesh_size(geometry, strategy),
         "volume_mesh_size_m": geometry["mesh_size"],
         "surface_msh_sha256": _sha(surface_msh),
         "stl_sha256": _sha(stl),
