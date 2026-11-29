@@ -18,10 +18,11 @@ from PySide6.QtCore import QThread, Signal, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
-    QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem,
-    QVBoxLayout,
+    QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox,
+    QTableWidget, QTableWidgetItem, QVBoxLayout,
 )
 
+from .executable_discovery import executable_candidates
 from .process_control import process_group_options, terminate_process_tree
 from .user_data_paths import UserDataPaths
 
@@ -50,6 +51,8 @@ def build_cross_over_command(
     *,
     geometry: str = "all",
     strategy: str = "all",
+    oneflow_executable: str = "",
+    max_steps: int = 2,
     python_executable: str = sys.executable,
 ) -> list[str]:
     """Build the exact CLI invocation used by the GUI and its tests."""
@@ -64,6 +67,8 @@ def build_cross_over_command(
         "--output-root", str(Path(output_root).expanduser().resolve()),
         "--geometry", geometry,
         "--strategy", strategy,
+        "--oneflow-executable", oneflow_executable,
+        "--max-steps", str(max_steps),
     ]
 
 
@@ -87,6 +92,7 @@ def matrix_rows(matrix: object) -> list[tuple[str, str, str, str, str, str]]:
             str(result.get("geometry_id", "-")),
             str(result.get("generation_method", "-")),
             str(result.get("status", "UNKNOWN")),
+            str((result.get("cfd_validation") or {}).get("status", "NOT_RUN")),
             str(tetrahedra),
             str(volume),
             str(quality),
@@ -172,9 +178,10 @@ class PipeTeeCrossOverDialog(QDialog):
 
         layout = QVBoxLayout(self)
         intro = QLabel(
-            "Experimental-only 2 x 2 comparison. Each row keeps its target geometry "
-            "fixed while the complete Circular or OECD/NEA generation method is "
-            "exchanged. Existing production Cases and benchmark settings are not changed."
+            "Experimental-only 2 x 2 comparison. Each generated MSH is then passed "
+            "through the shared Gmsh-to-CGNS, OneFLOW ingestion and bounded CFD smoke "
+            "workflow. CFD output is retained per matrix cell for inspection; this is "
+            "not a physical-accuracy claim."
         )
         intro.setWordWrap(True)
         layout.addWidget(intro)
@@ -189,6 +196,16 @@ class PipeTeeCrossOverDialog(QDialog):
         configured_gmsh = os.environ.get("GMSH_EXECUTABLE", "").strip()
         self.gmsh_edit = QLineEdit(configured_gmsh or shutil.which("gmsh") or shutil.which("gmsh.exe") or "")
         self.gmsh_edit.setPlaceholderText("Path to gmsh executable")
+        configured_oneflow = os.environ.get("ONEFLOW_EXECUTABLE", "").strip()
+        candidates = executable_candidates(self.repository_root)
+        self.oneflow_edit = QLineEdit(
+            configured_oneflow or (str(candidates[0]) if candidates else "")
+        )
+        self.oneflow_edit.setPlaceholderText("Path to OneFLOW executable")
+        self.max_steps_spin = QSpinBox()
+        self.max_steps_spin.setRange(1, 100000)
+        self.max_steps_spin.setValue(2)
+        self.max_steps_spin.setToolTip("Bounded CFD smoke-test iteration count.")
         self.output_edit = QLineEdit(str(self.output_root))
         browse = QPushButton("Browse...")
         browse.clicked.connect(self._browse_output)
@@ -198,6 +215,8 @@ class PipeTeeCrossOverDialog(QDialog):
         form.addRow("Target geometry", self.geometry_combo)
         form.addRow("Complete generation method", self.method_combo)
         form.addRow("Gmsh executable", self.gmsh_edit)
+        form.addRow("OneFLOW executable", self.oneflow_edit)
+        form.addRow("CFD smoke-test steps", self.max_steps_spin)
         form.addRow("Experiment output", output_row)
         layout.addLayout(form)
 
@@ -205,9 +224,10 @@ class PipeTeeCrossOverDialog(QDialog):
         self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
 
-        self.results = QTableWidget(0, 6)
+        self.results = QTableWidget(0, 7)
         self.results.setHorizontalHeaderLabels(
-            ["Target geometry", "Method", "Process status", "Tetrahedra", "Tet volume", "Min Mean Ratio"]
+            ["Target geometry", "Method", "Mesh status", "CFD status",
+             "Tetrahedra", "Tet volume", "Min Mean Ratio"]
         )
         self.results.horizontalHeader().setStretchLastSection(True)
         self.results.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
@@ -219,9 +239,10 @@ class PipeTeeCrossOverDialog(QDialog):
         layout.addWidget(self.log, 1)
 
         note = QLabel(
-            "Important: PROCESS_PASS is only a process/converter result. It is NOT "
-            "mesh acceptance. Surface closure, port coverage, centroid containment, "
-            "independent fluid volume and quality distribution still require separate checks."
+            "PROCESS_PASS means mesh generation completed. CFD PASS means the shared "
+            "conversion, OneFLOW ingestion and bounded solver run completed. Inspect "
+            "each cell's cfd_validation folder and residual/visual/restart outputs; "
+            "neither status proves mesh quality or physical accuracy."
         )
         note.setWordWrap(True)
         layout.addWidget(note)
@@ -253,6 +274,13 @@ class PipeTeeCrossOverDialog(QDialog):
         gmsh = self.gmsh_edit.text().strip()
         if not gmsh:
             QMessageBox.warning(self, "Gmsh required", "Select a Gmsh executable before running.")
+            return
+        oneflow = Path(self.oneflow_edit.text().strip()).expanduser()
+        if not oneflow.is_file():
+            QMessageBox.warning(
+                self, "OneFLOW executable required",
+                "Select a valid OneFLOW executable to run the CFD smoke test for all four matrix cells.",
+            )
             return
         output = Path(self.output_edit.text()).expanduser().resolve()
         if output == self.repository_root or self.repository_root in output.parents:
@@ -286,6 +314,8 @@ class PipeTeeCrossOverDialog(QDialog):
             self.repository_root, output, gmsh,
             geometry=str(self.geometry_combo.currentData()),
             strategy=str(self.method_combo.currentData()),
+            oneflow_executable=str(oneflow.resolve()),
+            max_steps=self.max_steps_spin.value(),
         )
         self.log.clear()
         self.results.setRowCount(0)
