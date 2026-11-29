@@ -84,6 +84,7 @@ class PipeTeeCrossOverExperimentTest(unittest.TestCase):
                          "main_left_branch_inlets")
 
     def test_cross_over_project_manifest_preserves_region_and_geometry_identity(self):
+        import hashlib
         import json
         import tempfile
 
@@ -92,16 +93,34 @@ class PipeTeeCrossOverExperimentTest(unittest.TestCase):
             input_dir = case_dir / "input"
             input_dir.mkdir()
             stl = input_dir / "cross_over_surface.stl"
-            stl.write_text("solid placeholder\\nendsolid placeholder\\n", encoding="ascii")
+            stl.write_text("solid placeholder\nendsolid placeholder\n", encoding="ascii")
+            region_records = {}
+            for name in ("wall", "inflow", "outflow"):
+                region_file = input_dir / f"{name}.stl"
+                region_file.write_text(f"solid {name}\nendsolid {name}\n", encoding="ascii")
+                region_records[name] = {
+                    "file": region_file.name,
+                    "sha256": hashlib.sha256(region_file.read_bytes()).hexdigest(),
+                }
+            subregion_records = {}
+            for name, parent in (
+                ("main_left_inflow", "inflow"),
+                ("branch_inflow", "inflow"),
+                ("main_right_outflow", "outflow"),
+            ):
+                region_file = input_dir / f"{name}.stl"
+                region_file.write_text(f"solid {name}\nendsolid {name}\n", encoding="ascii")
+                subregion_records[name] = {
+                    "file": region_file.name,
+                    "sha256": hashlib.sha256(region_file.read_bytes()).hexdigest(),
+                    "parent_region": parent,
+                }
             (input_dir / "region_manifest.json").write_text(json.dumps({
                 "schema": "oneflow.stl-surface-regions",
                 "version": 1,
-                "regions": {"wall": {}, "inflow": {}, "outflow": {}},
-                "subregions": {
-                    "main_left_inflow": {"parent_region": "inflow"},
-                    "branch_inflow": {"parent_region": "inflow"},
-                    "main_right_outflow": {"parent_region": "outflow"},
-                },
+                "closed_surface_sha256": hashlib.sha256(stl.read_bytes()).hexdigest(),
+                "regions": region_records,
+                "subregions": subregion_records,
             }), encoding="utf-8")
             path = EXPERIMENT._write_project_manifest(
                 case_dir, "oecd_nea_vattenfall", "circular",
@@ -117,6 +136,28 @@ class PipeTeeCrossOverExperimentTest(unittest.TestCase):
                 manifest["boundary_subregions"],
                 ["branch_inflow", "main_left_inflow", "main_right_outflow"],
             )
+
+    def test_cross_over_project_manifest_rejects_region_checksum_mismatch(self):
+        import json
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as temporary:
+            case_dir = Path(temporary)
+            input_dir = case_dir / "input"
+            input_dir.mkdir()
+            stl = input_dir / "cross_over_surface.stl"
+            stl.write_text("solid placeholder\nendsolid placeholder\n", encoding="ascii")
+            (input_dir / "region_manifest.json").write_text(json.dumps({
+                "schema": "oneflow.stl-surface-regions",
+                "regions": {"wall": {}, "inflow": {}, "outflow": {}},
+                "subregions": {"main_left_inflow": {"parent_region": "inflow"}},
+                "closed_surface_sha256": "incorrect",
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                EXPERIMENT._write_project_manifest(
+                    case_dir, "circular_duct", "circular",
+                    EXPERIMENT._geometry("circular_duct"), stl,
+                )
 
     def test_cross_over_cfd_command_rejects_zero_steps(self):
         with self.assertRaisesRegex(ValueError, "at least one"):
