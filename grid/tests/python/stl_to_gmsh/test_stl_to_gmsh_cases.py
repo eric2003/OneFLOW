@@ -27,43 +27,6 @@ def _manual_gmsh():
     return shutil.which("gmsh") or shutil.which("gmsh.exe")
 
 
-EXPECTED_IDS = {
-    "stl_to_gmsh_square",
-    "stl_to_gmsh_square_two_triangles",
-    "stl_to_gmsh_square_automatic_triangles",
-    "stl_to_gmsh_square_2x2",
-    "stl_to_gmsh_two_square_cells",
-    "stl_to_gmsh_circle_external_flow",
-    "stl_to_gmsh_python_square",
-    "stl_to_gmsh_python_square_two_triangles",
-    "stl_to_gmsh_python_square_automatic_triangles",
-    "stl_to_gmsh_python_two_square_cells",
-    "stl_to_gmsh_python_circle_external_flow",
-    "stl_to_gmsh_python_channel_internal_flow",
-    "stl_to_gmsh_cube_single_hex",
-    "stl_to_gmsh_python_cube_single_hex",
-    "stl_to_gmsh_cube_six_tetrahedra",
-    "stl_to_gmsh_python_cube_six_tetrahedra",
-    "stl_to_gmsh_cube_automatic_tetrahedra",
-    "stl_to_gmsh_python_cube_automatic_tetrahedra",
-    "stl_to_gmsh_sphere_automatic_tetrahedra",
-    "stl_to_gmsh_python_sphere_automatic_tetrahedra",
-    "stl_to_gmsh_prolate_spheroid_automatic_tetrahedra",
-    "stl_to_gmsh_python_prolate_spheroid_automatic_tetrahedra",
-    "stl_to_gmsh_python_cylinder_internal_flow_automatic_tetrahedra",
-    "stl_to_gmsh_cylinder_internal_flow_automatic_tetrahedra",
-    "stl_to_gmsh_cylinder_internal_flow_oblique_cut",
-    "stl_to_gmsh_python_cylinder_internal_flow_oblique_cut",
-    "stl_to_gmsh_pipe_bend_90_degree",
-    "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
-    "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
-    "stl_to_gmsh_pipe_tee_circular_duct_manual_stl",
-    "stl_to_gmsh_pipe_tee_square_duct",
-    "stl_to_gmsh_pipe_tee_square_duct_occ_native",
-    "stl_to_gmsh_pipe_tee_square_duct_occ_to_stl",
-}
-
-
 class StlToGmshCaseTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
