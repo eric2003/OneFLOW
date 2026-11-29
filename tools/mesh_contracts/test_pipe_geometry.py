@@ -52,6 +52,18 @@ class PipeGeometryContractTest(unittest.TestCase):
         with self.assertRaisesRegex(PipeGeometryContractError, "unknown route"):
             validate_pipe_geometry_definition(d)
 
+    def test_requires_both_inlet_and_outlet_roles(self):
+        d = self.load("pipe_s_bend.json")
+        d["ports"].pop()
+        with self.assertRaisesRegex(PipeGeometryContractError, "both inlet and outlet"):
+            validate_pipe_geometry_definition(d)
+
+    def test_rejects_non_circular_cross_section_until_adapter_exists(self):
+        d = self.load("pipe_s_bend.json")
+        d["geometry"]["cross_section"]["kind"] = "rectangular"
+        with self.assertRaisesRegex(PipeGeometryContractError, "requires a circular"):
+            validate_pipe_geometry_definition(d)
+
     def test_rejects_stage_reordering(self):
         d = self.load("pipe_s_bend.json"); d["stages"].reverse()
         with self.assertRaisesRegex(PipeGeometryContractError, "shared order"):
