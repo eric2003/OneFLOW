@@ -92,10 +92,13 @@ does not prevent the remaining matrix cells from running.
 
 The solver uses the current shared `laminar_flat_plate` consumer template with the
 T-junction operating mode `main_left_branch_inlets`. This is a bounded execution and
-field-output smoke test, not a validated T-junction physical model. Inspect the
-per-cell residual, visual and restart artifacts under
-`cfd_validation/oneflow_cfd_solve/results/`. A successful solver exit does not prove
-that the flow field is physically correct.
+field-output smoke test, not a validated T-junction physical model. The runner parses
+the residual table when available and records iteration range, first/last residuals,
+last-to-first ratios, and finite-value status in the matrix result and console. A
+non-finite residual marks that cell's CFD stage as failed. Inspect the per-cell residual,
+visual and restart artifacts under `cfd_validation/oneflow_cfd_solve/results/`.
+A successful solver exit and finite residuals do not prove that the flow field is
+physically correct.
 
 ## Interpretation and limitations
 
