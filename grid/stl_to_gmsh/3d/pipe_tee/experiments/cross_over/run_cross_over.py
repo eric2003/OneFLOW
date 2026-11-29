@@ -350,11 +350,11 @@ def run_one(geometry_id: str, strategy: str, output_root: Path, gmsh: str, onefl
     surface_msh = input_dir / "cross_over_surface.msh"
     stl = input_dir / "cross_over_surface.stl"
     volume_msh = result_dir / "cross_over_volume.msh"
+    executable = shutil.which(gmsh) or gmsh
     if reuse_existing_mesh:
         result = _load_existing_cell_result(case_dir, geometry_id, strategy)
     else:
         geo.write_text(_geo_text(geometry, strategy), encoding="ascii")
-        executable = shutil.which(gmsh) or gmsh
         subprocess.run(
             [executable, str(geo), "-2", "-format", "msh2", "-o", str(surface_msh)],
             check=True, cwd=input_dir, capture_output=True, text=True,
