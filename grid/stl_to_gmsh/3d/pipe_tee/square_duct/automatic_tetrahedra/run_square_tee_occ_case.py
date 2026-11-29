@@ -14,7 +14,9 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.converter import inspect_msh4
-from grid.stl_to_gmsh.pipe_tee_square_occ import OPERATING_MODES, export_surface, prepare
+from grid.stl_to_gmsh.pipe_tee_square_occ import (
+    OPERATING_MODES, export_surface, prepare, validate_square_tee_msh_geometry,
+)
 
 
 def _expected_groups(mode: str):
@@ -85,6 +87,21 @@ def run_case(case_directory: Path, gmsh: str, mesh_size: float = 0.75,
         result = generate_volume_mesh(stl, output, executable, mesh_size, mesh_size)
         if result.get("validated") is not True:
             raise RuntimeError("OCC-to-STL square T-junction volume meshing failed.")
+
+    # Geometry is a hard contract across routes; a successful mesh and valid
+    # Physical Groups are insufficient if the boundary was altered.
+    boundary_geometry = validate_square_tee_msh_geometry(output)
+    report_path = output.with_suffix(".geometry-validation.json")
+    report = {
+        "schema": "oneflow.square-pipe-tee-boundary-validation",
+        "version": 1,
+        "geometry_source": "occ_native" if meshing_route == "direct_occ" else "occ_to_stl",
+        "geometry_variant": "square_duct",
+        "operating_mode": operating_mode,
+        "mesh": str(output),
+        "boundary_geometry": boundary_geometry,
+    }
+    report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return output
 
 
