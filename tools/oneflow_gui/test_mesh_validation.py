@@ -1034,6 +1034,29 @@ class MeshValidationCatalogTest(unittest.TestCase):
             self.assertEqual(steps[3]["directory"], "test/cfd/plateuns2dslau2")
 
 
+    def test_s_bend_progressive_case_is_listed_without_claiming_msh_validation_readiness(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        from tools.oneflow_gui.mesh_validation import progressive_mesh_case_summaries
+
+        cases = {
+            item["id"]: item
+            for item in progressive_mesh_case_summaries(repository_root)
+        }
+        case_id = "pipe_bend_s_bend_constant_diameter"
+        self.assertIn(case_id, cases)
+        self.assertEqual(cases[case_id]["title"], "S-bend Pipe (Constant Diameter)")
+        self.assertEqual(
+            cases[case_id]["stages"],
+            (
+                ("Geometry / STL", "READY"),
+                ("Gmsh volume mesh", "NOT_IMPLEMENTED"),
+                ("CGNS conversion", "NOT_IMPLEMENTED"),
+                ("OneFLOW ingestion", "NOT_IMPLEMENTED"),
+                ("CFD smoke", "NOT_IMPLEMENTED"),
+            ),
+        )
+        self.assertNotIn(case_id, dict(mesh_case_choices(repository_root)))
+
     def test_mesh_selector_groups_cases_by_spatial_dimension(self):
         groups = mesh_case_groups(self.root)
         self.assertEqual([dimension for dimension, _cases in groups], ["2D", "3D"])

@@ -25,6 +25,7 @@ from .executable_discovery import executable_candidates
 from .mesh_validation import (
     cfd_template_choices, existing_mesh_case_paths, mesh_case_group_categories,
     mesh_case_lifecycle_summary, mesh_case_requires_oneflow_executable,
+    progressive_mesh_case_summaries,
     run_report_stage_rows,
     geometry_lineage_rows,
     _collect_run_artifacts, _artifact_file_state,
@@ -305,6 +306,40 @@ class MeshValidationDialog(QDialog):
                         item.setCheckState(0, Qt.CheckState.Checked)
                         self._case_items[case_id] = item
                     category_item.setCheckState(0, Qt.CheckState.Checked)
+                if dimension_label == "3D":
+                    progressive_cases = progressive_mesh_case_summaries(
+                        self._repository_root
+                    )
+                    if progressive_cases:
+                        progressive_category = QTreeWidgetItem(dimension_item)
+                        progressive_category.setText(0, "Progressive Mesh Cases")
+                        progressive_category.setToolTip(
+                            0, "Registered geometry cases whose STL stage is ready "
+                            "but which are not yet executable MSH validation Cases."
+                        )
+                        for progressive_case in progressive_cases:
+                            stage_summary = ", ".join(
+                                f"{label}: {status}"
+                                for label, status in progressive_case["stages"]
+                            )
+                            item = QTreeWidgetItem(progressive_category)
+                            item.setText(
+                                0,
+                                f'{progressive_case["title"]}  '
+                                "[STL ready; Gmsh/CFD stages pending]",
+                            )
+                            item.setToolTip(
+                                0,
+                                progressive_case["description"]
+                                + "\n\nStage status: " + stage_summary
+                                + "\nThis entry is informational and cannot be run "
+                                "as a Mesh-to-CFD validation Case yet.",
+                            )
+                            item.setFlags(
+                                item.flags() & ~Qt.ItemFlag.ItemIsEnabled
+                                & ~Qt.ItemFlag.ItemIsUserCheckable
+                            )
+                        progressive_category.setExpanded(True)
                 dimension_item.setCheckState(0, Qt.CheckState.Checked)
             self.case_tree.itemChanged.connect(self._update_group_state)
             self.case_tree.expandToDepth(1)

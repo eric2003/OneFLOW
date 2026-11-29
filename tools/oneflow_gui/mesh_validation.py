@@ -20,6 +20,7 @@ if str(REPOSITORY_ROOT) not in sys.path:
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.run_report import build_run_report, format_run_summary, stage_result, write_run_report
 from tools.oneflow_gui.user_data_paths import UserDataPaths
+from tools.oneflow_gui.mesh_stage_registry import discover_mesh_stage_cases
 from tools.oneflow_gui.workflow_graph_runner import run_case_graph
 from tools.oneflow_gui.workflow_plan import build_case_graph_plan
 from tools.oneflow_gui.workflow_process import run_process
@@ -152,6 +153,36 @@ def mesh_case_group_categories(
             categories.append(("Existing Gmsh Mesh", tuple(existing)))
         result.append((dimension, tuple(categories)))
     return tuple(result)
+
+def progressive_mesh_case_summaries(
+    repository_root: Path,
+) -> tuple[dict, ...]:
+    """Describe registered progressive cases not yet promoted to executable MSH Cases."""
+    root = Path(repository_root).resolve()
+    catalog_ids = {
+        str(item["id"])
+        for item in _mesh_validation_entries(_catalog(root))
+        if isinstance(item, dict) and "id" in item
+    }
+    summaries = []
+    for definition in discover_mesh_stage_cases(root):
+        if definition["id"] in catalog_ids:
+            continue
+        stages = definition.get("stages", [])
+        states = {stage.get("id"): stage.get("status", "NOT_IMPLEMENTED") for stage in stages}
+        if states.get("stl") != "READY":
+            continue
+        summaries.append({
+            "id": definition["id"],
+            "title": definition.get("title", definition["id"]),
+            "description": definition.get("description", ""),
+            "stages": tuple(
+                (stage.get("label", stage["id"]), stage.get("status", "NOT_IMPLEMENTED"))
+                for stage in stages
+            ),
+        })
+    return tuple(summaries)
+
 
 def mesh_case_choices(repository_root: Path) -> tuple[tuple[str, str], ...]:
     """List supported STL-to-Gmsh producers and existing-mesh inputs."""
