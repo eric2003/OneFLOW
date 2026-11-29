@@ -13,13 +13,12 @@ import sys
 import threading
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import quote
 
 from PySide6.QtCore import QThread, Signal, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
-    QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem,
+    QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QTableWidget, QTableWidgetItem,
     QVBoxLayout,
 )
 
@@ -41,7 +40,7 @@ METHODS = (
 
 def default_cross_over_output_root(*, now: datetime | None = None) -> Path:
     """Return a unique, user-owned experiment output directory."""
-    stamp = (now or datetime.now()).strftime("%Y%m%d_%H%M%S")
+    stamp = (now or datetime.now()).strftime("%Y%m%d_%H%M%S_%f")
     return (
         UserDataPaths.discover().mesh_validation
         / "pipe_tee" / "cross_over" / f"run_{stamp}"
@@ -83,18 +82,18 @@ def matrix_rows(matrix: object) -> list[tuple[str, str, str, str, str]]:
         summary = result.get("volume_mesh_summary")
         if not isinstance(summary, dict):
             summary = {}
-        cells = summary.get("element_counts", {})
-        if not isinstance(cells, dict):
-            cells = {}
-        tetrahedra = cells.get("tetrahedra", summary.get("tetrahedra", "—"))
-        volume = summary.get("total_tetrahedron_volume", summary.get("tetrahedron_volume", "—"))
-        quality = summary.get("minimum_mean_ratio", summary.get("min_mean_ratio", "—"))
+        tetrahedra = summary.get("tetrahedron_elements", "NOT_REPORTED")
+        # The current generic converter does not calculate tetra volume or quality.
+        # Keep these states explicit rather than implying an acceptance result.
+        volume = summary.get("total_tetrahedron_volume", "NOT_REPORTED")
+        quality = summary.get("minimum_mean_ratio", "NOT_CHECKED")
         rows.append((
             str(result.get("geometry_id", "—")),
             str(result.get("generation_method", "—")),
             str(result.get("status", "UNKNOWN")),
             str(tetrahedra),
             str(volume),
+            str(quality),
         ))
     return rows
 
@@ -191,7 +190,9 @@ class PipeTeeCrossOverDialog(QDialog):
         self.method_combo = QComboBox()
         for label, value in METHODS:
             self.method_combo.addItem(label, value)
-        self.gmsh_edit = QLineEdit(shutil.which("gmsh") or "")
+        import os
+        configured_gmsh = os.environ.get("GMSH_EXECUTABLE", "").strip()
+        self.gmsh_edit = QLineEdit(configured_gmsh or shutil.which("gmsh") or shutil.which("gmsh.exe") or "")
         self.gmsh_edit.setPlaceholderText("Path to gmsh executable")
         self.output_edit = QLineEdit(str(self.output_root))
         browse = QPushButton("Browse...")
@@ -199,9 +200,6 @@ class PipeTeeCrossOverDialog(QDialog):
         output_row = QHBoxLayout()
         output_row.addWidget(self.output_edit, 1)
         output_row.addWidget(browse)
-        output_widget = QLineEdit()
-        output_widget.setReadOnly(True)
-        output_widget.setVisible(False)
         form.addRow("Target geometry", self.geometry_combo)
         form.addRow("Complete generation method", self.method_combo)
         form.addRow("Gmsh executable", self.gmsh_edit)
@@ -212,15 +210,15 @@ class PipeTeeCrossOverDialog(QDialog):
         self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
 
-        self.results = QTableWidget(0, 5)
+        self.results = QTableWidget(0, 6)
         self.results.setHorizontalHeaderLabels(
-            ["Target geometry", "Method", "Process status", "Tetrahedra", "Tet volume"]
+            ["Target geometry", "Method", "Process status", "Tetrahedra", "Tet volume", "Min Mean Ratio"]
         )
         self.results.horizontalHeader().setStretchLastSection(True)
         self.results.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         layout.addWidget(self.results, 1)
 
-        self.log = __import__("PySide6.QtWidgets", fromlist=["QPlainTextEdit"]).QPlainTextEdit()
+        self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
         self.log.setPlaceholderText("Experiment output will appear here.")
         layout.addWidget(self.log, 1)
@@ -268,7 +266,7 @@ class PipeTeeCrossOverDialog(QDialog):
                 "Experiment output must be outside the OneFLOW source tree.",
             )
             return
-        if output.exists() and any(output.iterdir()):
+        if output.exists() and (not output.is_dir() or any(output.iterdir())):
             QMessageBox.warning(
                 self, "Output directory is not empty",
                 "Choose a new, empty directory. Existing experiment artifacts will not be overwritten.",
