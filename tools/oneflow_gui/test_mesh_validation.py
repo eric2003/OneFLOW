@@ -1313,7 +1313,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unsupported T-junction operating mode"):
             _pipe_tee_required_physical_groups("benchmark")
         occ_workspace = mesh_validation_workspace(
-            repository_root, "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
+            repository_root, "stl_to_gmsh_pipe_tee_circular_duct_occ_native"
         )
         stl_workspace = mesh_validation_workspace(
             repository_root, "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl"
@@ -2054,7 +2054,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             for item in [*catalog["cases"], *catalog.get("mesh_validation_inputs", [])]
         }
         expected = {
-            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall": (
+            "stl_to_gmsh_pipe_tee_circular_duct_occ_native": (
                 "circular_duct", "occ_native",
             ),
             "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl": (
