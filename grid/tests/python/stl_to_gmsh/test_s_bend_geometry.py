@@ -86,7 +86,7 @@ class SBendGeometryTest(unittest.TestCase):
                 }
                 self.assertTrue(all(counts[group] > 0 for group in groups))
             finally:
-                self._preserve_gmsh_diagnostics(root, gmsh)
+                self._preserve_gmsh_diagnostics(root, gmsh, "native_stl")
 
     def _cut_s_bend_with_generic_planes(self, source_stl: Path, output: Path):
         offset = 2.0 * DEFAULT_PARAMETERS["centerline_radius"] * (
@@ -141,12 +141,12 @@ class SBendGeometryTest(unittest.TestCase):
                 for item in manifest["regions"].values()
             ))
 
-    def _preserve_gmsh_diagnostics(self, root: Path, gmsh: str) -> None:
-        """Keep reproducible inputs when CI compares platform-specific Gmsh behavior."""
+    def _preserve_gmsh_diagnostics(self, root: Path, gmsh: str, scenario: str) -> None:
+        """Keep each S-bend route independently reproducible across CI platforms."""
         configured = os.environ.get("ONEFLOW_GMSH_DIAGNOSTICS_DIR", "").strip()
         if not configured:
             return
-        destination = Path(configured) / "s_bend_generic_circular_cut"
+        destination = Path(configured) / f"s_bend_{scenario}"
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(root, destination, dirs_exist_ok=True)
         version = subprocess.run(
@@ -214,7 +214,7 @@ class SBendGeometryTest(unittest.TestCase):
                     mesh["triangle_elements"],
                 )
             finally:
-                self._preserve_gmsh_diagnostics(root, gmsh)
+                self._preserve_gmsh_diagnostics(root, gmsh, "generic_circular_cut")
 
     def test_invalid_parameters_are_rejected(self):
         with self.assertRaisesRegex(ValueError,"centerline_radius must exceed"): build_surface(centerline_radius=.4)
