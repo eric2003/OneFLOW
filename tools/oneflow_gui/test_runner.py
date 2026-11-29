@@ -238,6 +238,7 @@ _PYTHON_UNIT_TESTS = (
     ("Native and Python STL-to-Gmsh Case tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_stl_to_gmsh_cases")),
     ("Mesh-to-CFD Validation tests", ("-m", "unittest", "tools.oneflow_gui.test_mesh_validation")),
     ("MeshSnapshot contract tests", ("-m", "unittest", "tools.mesh_contracts.test_snapshot")),
+    ("Pipe geometry family contract tests", ("-m", "unittest", "tools.mesh_contracts.test_pipe_geometry")),
     ("Unstructured CGNS writer architecture tests", ("-m", "unittest", "tools.mesh_contracts.test_unstructured_cgns_writer_architecture")),
     ("Flat-plate layout compiler tests", ("-m", "unittest", "grid.tests.python.mesh_layout.test_compile_flat_plate")),
     ("Explicit layout topology tests", ("-m", "unittest", "grid.tests.python.mesh_layout.test_layout_topology")),
