@@ -1,59 +1,194 @@
-# S-bend pipe: independent STL-to-Gmsh routes
+# S-bend pipe: four geometry-to-volume-mesh routes
 
 This case is a constant-diameter planar S-bend with two equal-radius,
 opposite-curvature arcs. The inlet and outlet centerline directions are
 parallel. The geometry contract and default parameters are defined in
 `stage.json` and `geometry/python/generate_s_bend.py`.
 
-## Route A: generated named regions
+## Shared geometry contract
 
-The primary route generates the closed fluid-domain STL and the three named
-surface patches directly:
+The current reference geometry uses:
 
-- `wall`
-- `inflow`
-- `outflow`
+| Parameter | Value |
+| --- | ---: |
+| Pipe diameter, D | 1.0 |
+| Pipe radius, r | 0.5 |
+| Centerline bend radius, R | 5.0 |
+| R / D | 5 |
+| First and second arc angles | 30 degrees each, opposite curvature |
+| Straight inlet length | 3 D |
+| Straight outlet length | 3 D |
+| Inlet/outlet directions | Parallel |
+| Centerline lateral offset | 2 R (1 - cos(30 degrees)) = 1.339745962 D |
 
-The checksum-bound `region_manifest.json` identifies the patches. The shared
-region-aware STL volume mesher reconstructs the Gmsh geometry and creates
-Physical Groups `wall`, `inflow`, `outflow`, and `fluid_domain`.
+All lengths use the units declared in the case configuration. No implicit
+unit conversion is performed. The four routes share this geometry contract,
+but their discrete surfaces and meshes are not expected to be bitwise
+identical. Every run must record its effective parameters and geometry
+measurements.
 
-This route preserves the full geometry definition, including the complete
-straight inlet and outlet lengths.
+## Route 1: OCC Native — native CAD solid to volume mesh
 
-## Route B: generic circular-port cutting
+OCC Native constructs the fluid-domain solid directly with the OpenCASCADE
+geometry kernel. The intended construction is a circular section swept along
+the S-bend centerline, with the two straight portions and opposite-curvature
+arcs represented by the same analytic design parameters. Gmsh meshes the
+resulting OCC volume directly.
 
-The independent comparison route deliberately treats the generated closed
-STL as a blind triangle shell. It does not read the S-bend geometry manifest,
-centerline, radius, or patch metadata.
+Pipeline:
 
-The shared generic two-plane cutter trims the shell at two planes normal to
-the parallel inlet/outlet directions, extracts one closed loop at each plane,
-triangulates fresh end caps, and writes:
+`case parameters -> OCC curves/section/sweep -> OCC fluid solid -> Gmsh tetrahedra`
 
-- `closed_surface.stl`
-- `wall.stl`
-- `inflow.stl`
-- `outflow.stl`
-- `region_manifest.json`
-- `cut_report.json`
+Characteristics:
 
-For the integration test, each cutting plane is placed one axial surface
-station inside the original end cap. This avoids coincident source-cap
-triangles and demonstrates that the generic cutter can discover new circular
-port loops from the surface alone. Consequently, this comparison route has
-slightly shorter straight sections than Route A; it is not a bitwise or
-dimensionally identical duplicate of the primary route.
+- No STL export/import or triangle-shell reconstruction is involved.
+- CAD surface and volume topology remain available during meshing.
+- Inlet, outlet and wall faces are identified from geometric properties
+  (location, normal, area and adjacency), never from assumed OCC tag numbers.
+- The OCC volume must be valid, closed and non-self-intersecting; the boundary
+  must contain exactly the expected port faces and wall faces.
+- The sweep frame must be checked at the curvature transition. A Frenet frame
+  must not be assumed safe without testing for section rotation or twisting.
 
-Both routes use the same Gmsh volume-meshing service and are required to
-produce non-empty dimension-2 `wall`, `inflow`, and `outflow` groups plus
-the dimension-3 `fluid_domain` group. The exterior triangle groups must form
-an exact partition of the MSH boundary triangles.
+This is the CAD-native reference route. It is useful for establishing a
+high-quality geometry baseline against which STL-derived routes can be
+compared. It does not, by itself, prove that a later CGNS conversion or CFD
+run is correct.
 
-## Verification boundary
+## Route 2: OCC -> STL — CAD-derived triangulated surface
 
-The current Gmsh integration checks establish MSH 4.1 readability, non-empty
-tetrahedral volume elements, and named Physical Groups. Tetrahedron quality
-acceptance, CGNS conversion, OneFLOW ingestion, and CFD smoke execution are
-separate downstream milestones. A successful Gmsh run does not claim those
-stages are complete.
+This route starts from the same OCC fluid solid as OCC Native, but explicitly
+exports its boundary as a triangulated STL surface. That STL then enters the
+shared STL validation and region-aware volume-meshing pipeline.
+
+Pipeline:
+
+`case parameters -> OCC fluid solid -> tessellated STL -> surface validation/region handling -> Gmsh tetrahedra`
+
+Characteristics:
+
+- The STL has a known, reproducible CAD source.
+- Tessellation settings control chordal approximation and surface resolution.
+- Analytic CAD faces and much of their topological identity are no longer
+  directly available after export; named regions must be carried through
+  export metadata or robustly recovered.
+- It measures the geometric and meshing effects of the CAD-to-triangle
+  conversion.
+- It is not the same as Manual STL: the source geometry and its provenance are
+  generated by this case.
+
+The OCC Native and OCC -> STL routes should use identical design parameters.
+Their geometric differences should be measured rather than hidden.
+
+## Route 3: Manual STL — externally supplied surface
+
+Manual STL treats the surface mesh as an external input. It may have been
+exported from another CAD package, generated by another mesher, or supplied
+by an engineering partner. OneFLOW does not require that the source CAD
+construction be known.
+
+Pipeline:
+
+`external STL -> input checks -> topology/region preparation -> Gmsh tetrahedra`
+
+Characteristics:
+
+- No dependency on the OCC geometry-construction stage.
+- Exercises the real-world import path for arbitrary engineering STL assets.
+- Input checks must report open boundaries, non-manifold edges, inconsistent
+  orientation, disconnected shells, degenerate triangles and unit/provenance
+  uncertainty where detectable.
+- Boundary labels must be explicit or established through a documented
+  geometry-processing step. Missing inlet/outlet definitions must not be
+  silently guessed.
+- The original input must remain unchanged; generated assets and reports go
+  to the configured user output directory.
+
+Manual STL is an input-source category, not a special meshing algorithm. It
+should eventually support more than pipe geometries.
+
+## Route 4: Generic Circular Cut — reusable STL boundary-preparation algorithm
+
+Generic Circular Cut is not a CAD kernel and not a separate source-geometry
+format. It is a geometry-processing operation that can be applied to a
+suitable closed STL shell, whether that shell came from OCC -> STL or Manual
+STL.
+
+The caller supplies an inlet plane and an outlet plane (each by a point and a
+normal, plus the retained-side convention). The algorithm intersects the
+planes with the triangle shell, extracts the cut loops, creates new cap
+triangles, and labels the resulting patches as `inflow`, `outflow` and
+`wall`.
+
+Pipeline:
+
+`closed STL -> parameterized plane cuts -> loop/cap construction -> named surface regions -> Gmsh tetrahedra`
+
+Characteristics:
+
+- The cutter must not depend on S-bend centerline metadata, a particular
+  bend angle, or hard-coded pipe dimensions.
+- Plane points, normals and retained sides are caller-supplied inputs.
+- It must validate loop closure, loop multiplicity, cap triangulation,
+  orientation, watertightness and region partitioning.
+- It is suitable for straight pipes, curved pipes, variable-section ducts and
+  other STL surfaces when the requested cuts produce valid loops.
+- It is an optional preparation step, not mandatory for every STL. If a
+  source already has reliable named inlet/outlet patches, direct region-aware
+  processing may be preferable.
+
+The current S-bend comparison places each cut plane one axial surface station
+inside the original end cap. This avoids coincident source-cap triangles and
+discovers fresh circular port loops from the surface alone. Consequently,
+this cut result has slightly shorter straight sections than the original
+surface; it is not a bitwise or dimensionally identical duplicate.
+
+## How the four routes relate
+
+| Route | Geometry source | STL involved? | Main question answered |
+| --- | --- | --- | --- |
+| OCC Native | OCC solid constructed from case parameters | No | Can native CAD geometry produce the reference volume mesh? |
+| OCC -> STL | The same OCC solid, tessellated | Yes, generated by this case | What accuracy/robustness is lost or changed by CAD-to-STL conversion? |
+| Manual STL | External STL supplied by a user/tool | Yes, external input | Can OneFLOW reliably accept independent engineering surfaces? |
+| Generic Circular Cut | An existing suitable closed STL | Yes, input to an algorithm | Can generic plane cuts create reliable ports and named boundary patches? |
+
+These are not four mutually exclusive file formats. OCC -> STL and Manual STL
+describe where an STL comes from; Generic Circular Cut describes an operation
+that may be applied to an STL. For example, a valid experiment can be
+`OCC -> STL -> Generic Circular Cut -> Gmsh` or
+`Manual STL -> Generic Circular Cut -> Gmsh`.
+
+## Common downstream contract
+
+All four routes must converge on the same downstream naming and handoff
+contract:
+
+- Dimension-2 Physical Groups: `wall`, `inflow`, `outflow`.
+- Dimension-3 Physical Group: `fluid_domain`.
+- A readable Gmsh MSH 4.1 file with non-empty volume and boundary elements.
+- Geometry and mesh reports containing effective parameters, source
+  provenance, geometry checks, element counts and stage status.
+- Subsequent CGNS conversion, OneFLOW ingestion and short CFD smoke are
+  separately verified milestones. A successful Gmsh run must not be described
+  as proof of CFD correctness.
+
+## Comparison and acceptance strategy
+
+Compare the routes using the same nominal geometry and mesh-size settings
+where applicable. Record at least:
+
+1. Geometry: bounding box, inlet/outlet center and direction, port area,
+   centerline offset, fluid volume and relative volume difference.
+2. Surface: triangle count, connected components, watertightness, orientation
+   and non-manifold/degenerate counts.
+3. Volume mesh: node, tetrahedron and boundary-triangle counts; mesh quality
+   metrics when an acceptance criterion is implemented.
+4. Boundary contract: all three surface groups are non-empty, disjoint and
+   together partition the exterior boundary; the volume group is non-empty.
+5. Handoff: CGNS read-back, OneFLOW ingestion and the configured short CFD
+   smoke run.
+
+The current direct named-region and generic-cut Gmsh integration tests
+establish MSH 4.1 readability, non-empty tetrahedral elements and named
+Physical Groups. Tetrahedron quality acceptance, CGNS conversion, OneFLOW
+ingestion and CFD smoke remain separate milestones until their own tests pass.
