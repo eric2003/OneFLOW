@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Generate an exact, manually triangulated square-duct T-junction STL."""
 from __future__ import annotations
-import argparse, hashlib, json, math, struct
+import argparse, hashlib, json, math, struct, sys
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[7]
+if str(ROOT) not in sys.path: sys.path.insert(0,str(ROOT))
+from grid.stl_to_gmsh.region_surface_patches import group_coplanar_connected_triangles
 def cross(a,b,c):
  u=tuple(b[i]-a[i] for i in range(3)); v=tuple(c[i]-a[i] for i in range(3))
  return (u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])
@@ -69,6 +71,12 @@ def generate(output:Path,operating_mode="main_left_branch_inlets"):
  for name,(parent,patch_faces) in named.items():
   path=output.parent/f"{output.stem}.{name}.stl"; write_stl(path,patch_faces,name)
   subs[name]={"file":path.name,"sha256":sha(path),"triangle_count":len(patch_faces),"parent_region":parent}
+ wall_patches=group_coplanar_connected_triangles(regions["wall"])
+ for patch_index,triangle_indices in enumerate(wall_patches):
+  name=f"wall_planar_{patch_index:03d}"
+  patch_faces=[regions["wall"][index] for index in triangle_indices]
+  path=output.parent/f"{output.stem}.{name}.stl"; write_stl(path,patch_faces,name)
+  subs[name]={"file":path.name,"sha256":sha(path),"triangle_count":len(patch_faces),"parent_region":"wall"}
  region_path=output.parent/"region_manifest.json"
  region_path.write_text(json.dumps({"schema":"oneflow.stl-surface-regions","version":1,"closed_surface_sha256":sha(output),"regions":records,"subregions":subs},indent=2,sort_keys=True)+"\n",encoding="utf-8")
  surface={"triangle_count":len(faces),"region_triangle_counts":{k:len(v) for k,v in regions.items()},"port_subregion_triangle_counts":{k:len(v) for k,(_p,v) in named.items()},"invalid_edge_count":bad,"signed_volume_m3":volume}
