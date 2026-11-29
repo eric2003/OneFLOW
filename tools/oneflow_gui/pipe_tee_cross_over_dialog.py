@@ -301,10 +301,12 @@ class PipeTeeCrossOverDialog(QDialog):
     def _run(self) -> None:
         if self.worker is not None and self.worker.isRunning():
             return
+        reuse_existing = self.reuse_existing_checkbox.isChecked()
         gmsh = self.gmsh_edit.text().strip()
-        if not gmsh:
-            QMessageBox.warning(self, "Gmsh required", "Select a Gmsh executable before running.")
+        if not gmsh and not reuse_existing:
+            QMessageBox.warning(self, "Gmsh required", "Select a Gmsh executable before regenerating meshes.")
             return
+        gmsh = gmsh or "gmsh"
         oneflow = Path(self.oneflow_edit.text().strip()).expanduser()
         if not oneflow.is_file():
             QMessageBox.warning(
@@ -334,7 +336,6 @@ class PipeTeeCrossOverDialog(QDialog):
         selected_methods = (
             ("circular", "oecd") if method_value == "all" else (method_value,)
         )
-        reuse_existing = self.reuse_existing_checkbox.isChecked()
         if reuse_existing:
             missing = []
             for geometry_id in selected_geometries:
