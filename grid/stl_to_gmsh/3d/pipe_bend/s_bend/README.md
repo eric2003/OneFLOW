@@ -269,11 +269,14 @@ single-thread limit:
 
 | Configuration | `Mesh.Reproducible` | `-nt` | Other options |
 | --- | ---: | ---: | --- |
-| Default baseline | Gmsh default (0) | 1 | Gmsh defaults |
-| Reproducible experiment | 1 | 1 | Gmsh defaults |
+| Default baseline | Gmsh default (0) | Gmsh default thread selection | Gmsh defaults |
+| Reproducible experiment | 1 | Gmsh default thread selection | Gmsh defaults |
 
 Each configuration is repeated according to
-`ONEFLOW_GMSH_REPEAT_COUNT` (3 in the dedicated CI job). The diagnostic
+`ONEFLOW_GMSH_REPEAT_COUNT` (3 in the dedicated CI job). The test leaves
+Gmsh's thread selection unchanged: `Mesh.Reproducible` is specifically
+documented for reproducibility in multi-threaded meshing, so forcing `-nt 1`
+would make this an incomplete test of its intended behavior. The diagnostic
 artifact records the exact command, platform, Gmsh version, STL hashes, MSH
 hashes, node/tetrahedron counts, quality statistics and Physical Groups.
 
