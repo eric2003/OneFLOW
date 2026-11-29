@@ -44,6 +44,8 @@ python grid/stl_to_gmsh/3d/pipe_tee/experiments/cross_over/run_cross_over.py `
 
 A single row or method can be run independently with `--geometry` and `--strategy`. The full matrix is the default.
 
+The isolated geometry and method-contract tests are in `grid/tests/python/stl_to_gmsh/test_pipe_tee_cross_over_experiment.py` and run as part of the Python tooling test suite.
+
 ## Interpretation and limitations
 
 The harness records process completion, generated MSH summary, converter geometry report, and source/asset hashes. `PROCESS_PASS` means only that the existing STL converter completed its current checks. It does not prove tetrahedra lie inside the intended fluid domain, that the independent fluid volume is correct, or that mesh quality is acceptable. The generic report marks tetrahedron quality as `NOT_CHECKED`.
