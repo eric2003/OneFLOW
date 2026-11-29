@@ -84,13 +84,7 @@ def run_case(case_directory: Path, gmsh: str, mesh_size: float = 0.75,
             detail = error.stderr or error.stdout or str(error)
             raise RuntimeError(f"Gmsh OCC surface meshing failed: {detail[-4000:]}") from error
         export_surface(surface_msh, stl, operating_mode)
-        # Preserve the exact right-angle edges of this analytic square duct.
-        # The generic 180-degree curve threshold can let STL reparametrization
-        # bridge adjacent planar faces and bevel the T-junction boundary.
-        result = generate_volume_mesh(
-            stl, output, executable, mesh_size, mesh_size,
-            surface_angle_degrees=40.0, curve_angle_degrees=40.0,
-        )
+        result = generate_volume_mesh(stl, output, executable, mesh_size, mesh_size)
         if result.get("validated") is not True:
             raise RuntimeError("OCC-to-STL square T-junction volume meshing failed.")
 
