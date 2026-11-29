@@ -335,6 +335,7 @@ def _load_existing_cell_result(
         "status": "PROCESS_PASS",
         "volume_mesh": str(volume_msh),
         "volume_report": str(volume_report),
+        "volume_mesh_sha256": _sha(volume_msh),
         "reused_existing_mesh": True,
     })
     return result
@@ -411,6 +412,7 @@ def run_one(geometry_id: str, strategy: str, output_root: Path, gmsh: str, onefl
             "status": "PROCESS_PASS" if report.get("validated") else "PROCESS_FAIL",
             "volume_mesh": str(volume_msh),
             "volume_report": str(volume_msh.with_suffix(".report.json")),
+            "volume_mesh_sha256": _sha(volume_msh),
             "volume_mesh_summary": report.get("mesh_summary"),
             "geometry_validation": report.get("geometry_validation"),
         }
