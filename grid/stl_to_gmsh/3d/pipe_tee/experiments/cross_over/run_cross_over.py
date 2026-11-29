@@ -14,6 +14,7 @@ import json
 import shutil
 import subprocess
 import sys
+import traceback
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[6]
@@ -75,7 +76,10 @@ def _geo_text(geometry: dict, strategy: str) -> str:
     rm, rb = geometry["main_diameter"] / 2.0, geometry["branch_diameter"] / 2.0
     lb, h = geometry["branch_end"], _surface_mesh_size(geometry, strategy)
     if strategy == "circular":
-        eps = 1.0e-7
+        # The original absolute 1e-7 m OCC selector tolerance is not scale-safe
+        # when this route is transferred to the much smaller OECD geometry.
+        # Adapt only the selector slab; retain Circular STL refinement/orientation.
+        eps = max(1.0e-7, h * 1.0e-3)
         groups = """
 Physical Surface("main_left", 2) = {left[]};
 Physical Surface("main_right", 3) = {right[]};
@@ -210,14 +214,25 @@ def main() -> int:
     for geometry_id in geometries:
         for strategy in strategies:
             print(f"=== Cross-over: geometry={geometry_id}, method={strategy} ===", flush=True)
-            results.append(run_one(geometry_id, strategy, output_root, args.gmsh))
+            try:
+                results.append(run_one(geometry_id, strategy, output_root, args.gmsh))
+            except Exception as error:
+                traceback.print_exc()
+                results.append({
+                    "geometry_id": geometry_id,
+                    "generation_method": strategy,
+                    "status": "PROCESS_FAIL",
+                    "error_type": type(error).__name__,
+                    "error": str(error),
+                    "experimental_only": True,
+                })
     summary = {"schema": "oneflow.pipe-tee-cross-over-matrix", "version": 1,
                "experimental_only": True, "results": results}
     output_root.mkdir(parents=True, exist_ok=True)
     (output_root / "cross-over-matrix.json").write_text(
         json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
-    return 0
+    return 0 if all(item.get("status") == "PROCESS_PASS" for item in results) else 1
 
 
 if __name__ == "__main__":
