@@ -46,16 +46,33 @@ class PipeTeeCrossOverExperimentTest(unittest.TestCase):
         self.assertIn('Physical Surface("outflow", 3)', oecd_geo)
         self.assertIn('Physical Surface("branch_inflow", 4)', oecd_geo)
 
-    def test_mesh_resolution_is_scaled_to_target_geometry_not_shared_as_absolute_value(self):
+    def test_mesh_resolution_uses_smallest_port_and_is_equal_for_both_strategies(self):
         circular = EXPERIMENT._geometry("circular_duct")
         oecd = EXPERIMENT._geometry("oecd_nea_vattenfall")
 
-        self.assertAlmostEqual(circular["mesh_size"] / circular["main_diameter"], 0.35)
-        self.assertAlmostEqual(oecd["mesh_size"] / oecd["main_diameter"], 0.35)
-        self.assertEqual(EXPERIMENT._surface_mesh_size(circular, "circular"), 0.25)
-        self.assertAlmostEqual(EXPERIMENT._surface_mesh_size(circular, "oecd"), 0.35)
-        self.assertAlmostEqual(EXPERIMENT._surface_mesh_size(oecd, "circular"), 0.049)
-        self.assertAlmostEqual(EXPERIMENT._surface_mesh_size(oecd, "oecd"), 0.049)
+        self.assertAlmostEqual(
+            circular["mesh_size"],
+            EXPERIMENT.CROSS_OVER_MESH_SIZE_RATIO * min(
+                circular["main_diameter"], circular["branch_diameter"]
+            ),
+        )
+        self.assertAlmostEqual(
+            oecd["mesh_size"],
+            EXPERIMENT.CROSS_OVER_MESH_SIZE_RATIO * min(
+                oecd["main_diameter"], oecd["branch_diameter"]
+            ),
+        )
+        for geometry in (circular, oecd):
+            self.assertEqual(
+                EXPERIMENT._surface_mesh_size(geometry, "circular"),
+                EXPERIMENT._surface_mesh_size(geometry, "oecd"),
+            )
+            self.assertEqual(
+                EXPERIMENT._surface_mesh_size(geometry, "circular"),
+                geometry["mesh_size"],
+            )
+        self.assertAlmostEqual(oecd["mesh_size"], 0.02)
+        self.assertAlmostEqual(oecd["mesh_size"] / oecd["branch_diameter"], 0.20)
 
     def test_circular_method_selector_tolerance_scales_for_small_target_geometry(self):
         geometry = EXPERIMENT._geometry("oecd_nea_vattenfall")
