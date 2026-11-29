@@ -107,6 +107,7 @@ class GenerateVolumeMeshReportTest(unittest.TestCase):
                     gmsh_random_seed=17,
                 )
             command = run.call_args.args[0]
+            self.assertLess(command.index("Mesh.Reproducible"), command.index("-3"))
             expected_options = [
                 ["-setnumber", "Mesh.Reproducible", "1"],
                 ["-setnumber", "Mesh.RandomFactor3D", "0"],
