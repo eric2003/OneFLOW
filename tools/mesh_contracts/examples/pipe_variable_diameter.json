@@ -82,8 +82,7 @@
   "routes": [
     "occ_native",
     "occ_to_stl",
-    "manual_stl",
-    "generic_circular_cut"
+    "manual_stl"
   ],
   "stages": [
     "geometry",
@@ -92,5 +91,8 @@
     "cgns",
     "oneflow",
     "cfd_smoke"
+  ],
+  "surface_operations": [
+    "generic_circular_cut"
   ]
 }
