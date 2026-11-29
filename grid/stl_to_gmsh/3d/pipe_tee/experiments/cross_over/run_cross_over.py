@@ -143,7 +143,11 @@ def _write_project_manifest(
             if not isinstance(record, dict):
                 raise ValueError(f"Invalid {collection_name} record: {region_name}")
             filename = record.get("file")
-            if not isinstance(filename, str) or Path(filename).name != filename:
+            if (
+                not isinstance(filename, str)
+                or Path(filename).name != filename
+                or "/" in filename or "\\" in filename
+            ):
                 raise ValueError(f"Unsafe STL region filename for {region_name}: {filename!r}")
             region_file = stl.parent / filename
             if not region_file.is_file() or _sha(region_file) != record.get("sha256"):
