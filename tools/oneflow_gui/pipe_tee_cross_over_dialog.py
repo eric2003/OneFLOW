@@ -344,6 +344,7 @@ class PipeTeeCrossOverDialog(QDialog):
                         Path("input/cross_over_surface.stl"),
                         Path("input/cross_over_surface.msh"),
                         Path("input/region_manifest.json"),
+                        Path("input/cross_over_surface.geometry.json"),
                         Path("results/cross_over_volume.msh"),
                         Path("results/cross_over_volume.report.json"),
                         Path("results/cross-over-result.json"),
