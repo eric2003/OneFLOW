@@ -244,18 +244,28 @@ def _residual_summary(report: dict, validation_root: Path) -> dict | None:
         return None
     first = rows[0]
     last = rows[-1]
-    first_residuals = {variables[index]: first[index] for index in residual_indices}
-    last_residuals = {variables[index]: last[index] for index in residual_indices}
     finite = all(
         math.isfinite(row[index])
         for row in rows for index in residual_indices
     )
-    ratios = {
+    first_residuals = {
         variables[index]: (
-            last[index] / first[index] if first[index] != 0.0 else None
+            first[index] if math.isfinite(first[index]) else str(first[index])
         )
         for index in residual_indices
     }
+    last_residuals = {
+        variables[index]: (
+            last[index] if math.isfinite(last[index]) else str(last[index])
+        )
+        for index in residual_indices
+    }
+    ratios = {}
+    for index in residual_indices:
+        ratio = last[index] / first[index] if first[index] != 0.0 else None
+        ratios[variables[index]] = (
+            ratio if ratio is None or math.isfinite(ratio) else str(ratio)
+        )
     return {
         "file": residual_file.relative_to(validation_root).as_posix(),
         "row_count": len(rows),
