@@ -42,6 +42,12 @@ class SquarePipeTeeOccTest(unittest.TestCase):
             })
             self.assertGreater(summary["tetrahedron_elements"], 0)
             self.assertGreater(summary["triangle_elements"], 0)
+            validation = json.loads(
+                mesh.with_suffix(".geometry-validation.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(validation["geometry_source"], "occ_native")
+            self.assertEqual(validation["boundary_geometry"]["status"], "PASS")
+            self.assertAlmostEqual(validation["boundary_geometry"]["boundary_area"], 26.0, places=7)
 
     @unittest.skipUnless(shutil.which("gmsh"), "Gmsh is required for manual STL boundary validation")
     def test_manual_stl_route_preserves_analytic_square_tee_boundary(self):
