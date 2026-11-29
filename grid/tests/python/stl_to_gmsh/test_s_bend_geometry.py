@@ -65,6 +65,7 @@ class SBendGeometryTest(unittest.TestCase):
                         gmsh,
                         0.30,
                         0.30,
+                        gmsh_num_threads=1,
                     )
                     self.assertEqual(report["stages"]["geometry"]["status"], "PASS")
                     self.assertEqual(report["stages"]["gmsh"]["status"], "PASS")
@@ -238,6 +239,7 @@ class SBendGeometryTest(unittest.TestCase):
                         gmsh,
                         0.30,
                         0.30,
+                        gmsh_num_threads=1,
                     )
                     self.assertTrue(report["validated"], report)
                     self.assertEqual(report["stages"]["physical_groups"]["status"], "PASS")

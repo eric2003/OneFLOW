@@ -66,6 +66,7 @@ def generate(
     stl: Path, output: Path, gmsh: str | None, mesh_size_min: float, mesh_size_max: float,
     boundary_name: str = "wall", volume_name: str = "fluid_domain",
     surface_angle_degrees: float = 40.0, curve_angle_degrees: float = 180.0,
+    gmsh_num_threads: int | None = None,
 ) -> dict:
     from grid.stl_to_gmsh.run_report import build_run_report, format_run_summary, stage_result, write_run_report
 
@@ -87,6 +88,7 @@ def generate(
     }
     geometry_report = None
     mesh = None
+    gmsh_command: list[str] | None = None
     active_stage = "input"
 
     def make_report(exit_code: int, error: Exception | None = None) -> dict:
@@ -111,7 +113,8 @@ def generate(
         )
         report.update({
             "input_stl":str(stl), "geometry":str(geo), "mesh":str(output),
-            "gmsh_executable":gmsh, "mesh_size_min":mesh_size_min,
+            "gmsh_executable":gmsh, "gmsh_num_threads":gmsh_num_threads,
+            "gmsh_command":gmsh_command, "mesh_size_min":mesh_size_min,
             "mesh_size_max":mesh_size_max, "geometry_validation":geometry_report,
             "mesh_summary":mesh, "validated":exit_code == 0,
         })
@@ -129,6 +132,12 @@ def generate(
             raise ValueError("mesh sizes must be positive and finite")
         if mesh_size_min > mesh_size_max:
             raise ValueError("--mesh-size-min must not exceed --mesh-size-max")
+        if gmsh_num_threads is not None and (
+            isinstance(gmsh_num_threads, bool)
+            or not isinstance(gmsh_num_threads, int)
+            or gmsh_num_threads < 1
+        ):
+            raise ValueError("gmsh_num_threads must be a positive integer or None")
         if not gmsh:
             raise ValueError("Gmsh was not found; install it, add it to PATH, or set GMSH_EXECUTABLE")
         stages["input"] = stage_result("PASS", "Input file and mesh-size parameters are valid.")
@@ -164,8 +173,17 @@ def generate(
              if key in geometry_report})
 
         active_stage = "gmsh"
-        subprocess.run([gmsh,str(geo),"-3","-format","msh4","-o",str(output)],
-                       check=True,cwd=output.parent,capture_output=True,text=True)
+        gmsh_command = [gmsh, str(geo), "-3"]
+        if gmsh_num_threads is not None:
+            gmsh_command.extend(["-nt", str(gmsh_num_threads)])
+        gmsh_command.extend(["-format", "msh4", "-o", str(output)])
+        subprocess.run(
+            gmsh_command,
+            check=True,
+            cwd=output.parent,
+            capture_output=True,
+            text=True,
+        )
         stages["gmsh"] = stage_result("PASS", "Gmsh completed with exit code 0.")
 
         active_stage = "mesh_structure"
@@ -243,6 +261,11 @@ def main() -> int:
     parser.add_argument("--volume-name", default="fluid_domain")
     parser.add_argument("--surface-angle", type=float, default=40.0)
     parser.add_argument("--curve-angle", type=float, default=180.0)
+    parser.add_argument(
+        "--gmsh-threads",
+        type=int,
+        help="limit Gmsh to this many threads (omit to use Gmsh's default)",
+    )
     args = parser.parse_args()
 
     if args.mesh_size_min is not None or args.mesh_size_max is not None:
@@ -261,7 +284,7 @@ def main() -> int:
             args.stl, args.output, args.gmsh,
             mesh_size_min, mesh_size_max,
             args.boundary_name, args.volume_name,
-            args.surface_angle, args.curve_angle,
+            args.surface_angle, args.curve_angle, args.gmsh_threads,
         )
     except (
         OSError, ValueError, Stl2DError,
