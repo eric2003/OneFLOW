@@ -361,7 +361,7 @@ def validate_square_tee_msh_geometry(mesh_path: Path, tolerance: float = 1.0e-8)
     for _ in range(block_count):
         dimension, _entity, element_type, count = map(int, element_tokens[cursor:cursor + 4])
         cursor += 4
-        arity = {1: 2, 2: 3, 3: 4, 4: 4, 5: 8}.get(element_type)
+        arity = {1: 2, 2: 3, 3: 4, 4: 4, 5: 8, 6: 6, 7: 5,\n                 8: 3, 9: 6, 10: 9, 11: 10, 12: 27, 13: 18, 14: 14, 15: 1}.get(element_type)
         if arity is None:
             raise ValueError(f"Unsupported MSH element type {element_type}.")
         for _ in range(count):
