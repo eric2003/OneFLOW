@@ -11,7 +11,7 @@ class SBendGeometryTest(unittest.TestCase):
         stations=build_centerline(**{k:p[k] for k in ("centerline_radius","inlet_length","outlet_length","arc_angle_degrees","arc_divisions","inlet_divisions","outlet_divisions")})
         self.assertAlmostEqual(stations[0][1][0],stations[-1][1][0],places=12)
         self.assertAlmostEqual(stations[0][1][1],stations[-1][1][1],places=12)
-        expected=2*2.5*(1-math.cos(math.radians(30)))
+        expected=2*5.0*(1-math.cos(math.radians(30)))
         self.assertAlmostEqual(stations[-1][0][1],expected,places=12)
         self.assertAlmostEqual(expected/1.0,1.3397459621556136,places=12)
 
@@ -23,7 +23,7 @@ class SBendGeometryTest(unittest.TestCase):
         self.assertEqual(report["inconsistently_oriented_edge_count"],0)
         self.assertEqual(report["degenerate_triangle_count"],0)
         self.assertGreater(report["signed_volume"],0)
-        analytic=math.pi*.5**2*(6+2.5*math.pi/3)
+        analytic=math.pi*.5**2*(6+5.0*math.pi/3)
         self.assertLess(abs(report["signed_volume"]-analytic)/analytic,.03)
 
     def test_generation_emits_named_regions_and_provenance(self):

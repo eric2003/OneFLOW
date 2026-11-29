@@ -44,6 +44,33 @@ from tools.oneflow_gui.mesh_project import (
 
 
 class MeshGenerationDialogTest(unittest.TestCase):
+    def test_registered_s_bend_entry_and_incremental_stage_contract(self) -> None:
+        from tools.oneflow_gui.mesh_stage_registry import discover_mesh_stage_cases
+        from tools.oneflow_gui.mesh_generation_dialog import RegisteredMeshCaseDialog
+
+        cases = discover_mesh_stage_cases(self.repository_root)
+        definition = next(item for item in cases if item["id"] == "pipe_bend_s_bend_constant_diameter")
+        self.assertEqual(definition["naming"]["geometry"], "pipe_bend/s_bend")
+        self.assertEqual(
+            [stage["status"] for stage in definition["stages"]],
+            ["READY", "NOT_IMPLEMENTED", "NOT_IMPLEMENTED", "NOT_IMPLEMENTED", "NOT_IMPLEMENTED"],
+        )
+        dialog = MeshGenerationDialog(self.repository_root)
+        try:
+            button = next(
+                item for item in dialog.findChildren(QPushButton)
+                if item.text() == "S-bend Pipe (Constant Diameter)..."
+            )
+            self.assertIsNotNone(button)
+            stage_dialog = RegisteredMeshCaseDialog(self.repository_root, definition, dialog)
+            try:
+                self.assertTrue(stage_dialog.generate_button.isEnabled())
+                self.assertIn("Gmsh volume mesh: NOT_IMPLEMENTED", stage_dialog.stage_view.toPlainText())
+            finally:
+                stage_dialog.close()
+        finally:
+            dialog.close()
+
     def test_mesh_generation_exposes_pipe_tee_routes_and_three_port_modes(self) -> None:
         dialog = MeshGenerationDialog(self.repository_root)
         try:

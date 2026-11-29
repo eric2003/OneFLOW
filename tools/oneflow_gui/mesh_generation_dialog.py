@@ -57,6 +57,7 @@ from .cylinder_cut_dialog import CylinderCutWorkbenchDialog
 from .generic_surface_cut_dialog import GenericSurfaceCutDialog
 from .mesh_validation_dialog import MeshValidationDialog
 from .oblique_cylinder_cut_dialog import ObliqueCylinderCutDialog
+from .mesh_stage_registry import discover_mesh_stage_cases
 
 
 class MeshGenerationDialog(QDialog):
@@ -179,6 +180,17 @@ class MeshGenerationDialog(QDialog):
         )
         validation_button.clicked.connect(self._open_mesh_validation)
         root.addWidget(validation_button)
+
+        for stage_case in discover_mesh_stage_cases(self._repository_root):
+            case_button = QPushButton(f"{stage_case['title']}...")
+            case_button.setMinimumHeight(54)
+            case_button.setToolTip(stage_case.get("description", "Progressive mesh case workflow."))
+            case_button.clicked.connect(
+                lambda checked=False, definition=stage_case: RegisteredMeshCaseDialog(
+                    self._repository_root, definition, self
+                ).exec()
+            )
+            root.addWidget(case_button)
 
         knowledge_button = QPushButton("Mesh Knowledge")
         knowledge_button.setMinimumHeight(54)
@@ -319,6 +331,86 @@ class MeshGenerationDialog(QDialog):
     def _open_mesh_knowledge(self) -> None:
         ContractDomainDialog(self._repository_root, "mesh", self).exec()
 
+
+
+class RegisteredMeshCaseDialog(QDialog):
+    """Configuration-driven view and runner for an incrementally implemented mesh case."""
+
+    def __init__(self, repository_root: Path, definition: dict, parent=None) -> None:
+        super().__init__(parent)
+        self._repository_root = Path(repository_root).resolve()
+        self._definition = definition
+        self._process = QProcess(self)
+        self.setWindowTitle(definition["title"])
+        self.resize(680, 520)
+        layout = QVBoxLayout(self)
+        heading = QLabel(definition["title"])
+        heading.setStyleSheet("font-size: 20px; font-weight: 650;")
+        layout.addWidget(heading)
+        description = QLabel(definition.get("description", ""))
+        description.setWordWrap(True)
+        layout.addWidget(description)
+        self.stage_view = QPlainTextEdit()
+        self.stage_view.setReadOnly(True)
+        self.stage_view.setObjectName("meshCaseStageStatus")
+        for stage in definition.get("stages", []):
+            status = stage.get("status", "NOT_IMPLEMENTED")
+            self.stage_view.appendPlainText(
+                f"{stage.get('label', stage['id'])}: {status}"
+                + (f" — {stage['note']}" if stage.get("note") else "")
+            )
+        layout.addWidget(self.stage_view, 1)
+        self.output_view = QPlainTextEdit()
+        self.output_view.setReadOnly(True)
+        self.output_view.setMaximumBlockCount(1000)
+        self.output_view.setObjectName("meshCaseExecutionOutput")
+        layout.addWidget(self.output_view)
+        self.generate_button = QPushButton("Generate STL")
+        geometry_stage = next(
+            (stage for stage in definition.get("stages", [])
+             if stage.get("id") == "stl" and stage.get("status") == "READY"),
+            None,
+        )
+        self.generate_button.setEnabled(bool(geometry_stage and definition.get("generator")))
+        self.generate_button.clicked.connect(self._generate_stl)
+        layout.addWidget(self.generate_button)
+        self._process.readyReadStandardOutput.connect(self._append_stdout)
+        self._process.readyReadStandardError.connect(self._append_stderr)
+        self._process.finished.connect(self._process_finished)
+
+    def _generate_stl(self) -> None:
+        generator = self._definition["generator"]
+        script = (self._repository_root / generator["script"]).resolve()
+        output = (
+            Path.home() / ".oneflow" / "mesh-generation"
+            / self._definition["id"] / generator["output"]
+        )
+        output.parent.mkdir(parents=True, exist_ok=True)
+        arguments = [str(script), "--output", str(output)]
+        for name, value in generator.get("parameters", {}).items():
+            arguments.extend((f"--{name.replace('_', '-')}", str(value)))
+        arguments.extend(("--units", generator.get("units", "m")))
+        self.generate_button.setEnabled(False)
+        self.output_view.appendPlainText(
+            "Command: " + format_command_arguments([sys.executable, *arguments])
+        )
+        self._process.start(sys.executable, arguments)
+
+    def _append_stdout(self) -> None:
+        self.output_view.appendPlainText(
+            bytes(self._process.readAllStandardOutput()).decode("utf-8", errors="replace")
+        )
+
+    def _append_stderr(self) -> None:
+        self.output_view.appendPlainText(
+            bytes(self._process.readAllStandardError()).decode("utf-8", errors="replace")
+        )
+
+    def _process_finished(self, exit_code: int, _exit_status) -> None:
+        self.generate_button.setEnabled(exit_code != 0)
+        self.output_view.appendPlainText(
+            f"STL generation {'PASS' if exit_code == 0 else 'ERROR'} (exit code {exit_code})."
+        )
 
 class StlGeometryDialog(QDialog):
     """Generate deterministic STL assets from the built-in geometry library."""

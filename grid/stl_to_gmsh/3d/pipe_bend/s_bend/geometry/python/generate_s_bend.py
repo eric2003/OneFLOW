@@ -7,7 +7,7 @@ from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[7]
 DEFAULT_PARAMETERS = {
-    "radius": 0.5, "centerline_radius": 2.5, "inlet_length": 3.0,
+    "radius": 0.5, "centerline_radius": 5.0, "inlet_length": 3.0,
     "outlet_length": 3.0, "arc_angle_degrees": 30.0,
     "circumferential_divisions": 48, "arc_divisions": 24,
     "inlet_divisions": 12, "outlet_divisions": 12,

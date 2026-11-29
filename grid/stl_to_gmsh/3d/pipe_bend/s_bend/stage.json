@@ -1,0 +1,37 @@
+{
+  "schema": "oneflow.mesh-stage-case",
+  "version": 1,
+  "id": "pipe_bend_s_bend_constant_diameter",
+  "title": "S-bend Pipe (Constant Diameter)",
+  "dimension": 3,
+  "group": "Pipe Bend",
+  "description": "A planar S-bend with two equal-radius, opposite-curvature 30-degree arcs and parallel inlet/outlet directions. Stages are exposed incrementally; unfinished downstream stages are informational, not failures.",
+  "naming": {
+    "dimension": "3d",
+    "geometry": "pipe_bend/s_bend",
+    "representation": "constant_diameter"
+  },
+  "generator": {
+    "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/geometry/python/generate_s_bend.py",
+    "output": "s_bend.stl",
+    "units": "m",
+    "parameters": {
+      "radius": 0.5,
+      "centerline_radius": 5.0,
+      "inlet_length": 3.0,
+      "outlet_length": 3.0,
+      "arc_angle_degrees": 30.0,
+      "circumferential_divisions": 48,
+      "arc_divisions": 24,
+      "inlet_divisions": 12,
+      "outlet_divisions": 12
+    }
+  },
+  "stages": [
+    {"id": "stl", "label": "Geometry / STL", "status": "READY", "note": "Generate the closed fluid-domain STL, named boundary patches and provenance manifests."},
+    {"id": "gmsh", "label": "Gmsh volume mesh", "status": "NOT_IMPLEMENTED"},
+    {"id": "cgns", "label": "CGNS conversion", "status": "NOT_IMPLEMENTED"},
+    {"id": "oneflow", "label": "OneFLOW ingestion", "status": "NOT_IMPLEMENTED"},
+    {"id": "cfd_smoke", "label": "CFD smoke", "status": "NOT_IMPLEMENTED"}
+  ]
+}
