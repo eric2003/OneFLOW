@@ -28,9 +28,9 @@ from .user_data_paths import UserDataPaths
 
 
 GEOMETRIES = (
-    ("Both geometries (2 × 2)", "all"),
+    ("Both geometries (2 x 2)", "all"),
     ("Circular Duct", "circular_duct"),
-    ("OECD/NEA–Vattenfall", "oecd_nea_vattenfall"),
+    ("OECD/NEA-Vattenfall", "oecd_nea_vattenfall"),
 )
 METHODS = (
     ("Both complete methods", "all"),
@@ -89,8 +89,8 @@ def matrix_rows(matrix: object) -> list[tuple[str, str, str, str, str, str]]:
         volume = summary.get("total_tetrahedron_volume", "NOT_REPORTED")
         quality = summary.get("minimum_mean_ratio", "NOT_CHECKED")
         rows.append((
-            str(result.get("geometry_id", "—")),
-            str(result.get("generation_method", "—")),
+            str(result.get("geometry_id", "-")),
+            str(result.get("generation_method", "-")),
             str(result.get("status", "UNKNOWN")),
             str(tetrahedra),
             str(volume),
@@ -177,7 +177,7 @@ class PipeTeeCrossOverDialog(QDialog):
 
         layout = QVBoxLayout(self)
         intro = QLabel(
-            "Experimental-only 2 × 2 comparison. Each row keeps its target geometry "
+            "Experimental-only 2 x 2 comparison. Each row keeps its target geometry "
             "fixed while the complete Circular or OECD/NEA generation method is "
             "exchanged. Existing production Cases and benchmark settings are not changed."
         )
