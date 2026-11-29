@@ -17,12 +17,12 @@ The geometry is never scaled or replaced by the other geometry. Its own benchmar
 
 ## Isolation guarantees
 
-- All new source files live under this `experiments/cross_over/` directory.
+- The experiment runner and its method adapter live under this `experiments/cross_over/` directory; the optional Workbench dialog and its tests live under `tools/oneflow_gui/`.
 - No existing Case runner, benchmark JSON, Catalog, GUI registration, or production converter is modified.
 - `--output-root` is mandatory and must resolve outside the repository. The GUI uses the stable `%USERPROFILE%/.oneflow/mesh-validation/pipe_tee/cross_over` directory directly; it does not add timestamped `run_*` folders.
 - Each matrix cell writes to its own `geometry/method/input` and `geometry/method/results` directory.
 - The experiment writes checksums and an experiment-specific provenance sidecar.
-- Use a new output directory dedicated to this experiment; do not reuse an existing mesh-validation Case output directory.
+- Use the stable `mesh-validation/pipe_tee/cross_over/` root. Matrix cells have fixed geometry/method subdirectories; rerunning a selected cell replaces that cell's prior generated artifacts after the GUI asks for confirmation.
 
 ## Run
 
@@ -31,7 +31,7 @@ From the repository root:
 ```bash
 python grid/stl_to_gmsh/3d/pipe_tee/experiments/cross_over/run_cross_over.py \
   --gmsh gmsh \
-  --output-root "$HOME/.oneflow/mesh-validation/pipe_tee/cross_over_2026-11-29"
+  --output-root "$HOME/.oneflow/mesh-validation/pipe_tee/cross_over"
 ```
 
 Windows PowerShell:
