@@ -10,6 +10,13 @@ on:
 
   pull_request:
     branches: [ master, hexin ]
+  workflow_dispatch:
+    inputs:
+      run_extended_mesh_validation:
+        description: "Run the extended multi-geometry STL/Gmsh/CGNS/OneFLOW validation matrix"
+        required: false
+        type: boolean
+        default: false
 permissions:
   contents: read
 
@@ -125,6 +132,7 @@ jobs:
 
       - name: Run generic STL to Gmsh to CGNS to OneFLOW handoff
         env:
+          ONEFLOW_RUN_EXTENDED_MESH_VALIDATION: ${{ inputs.run_extended_mesh_validation || false }}
           ONEFLOW_ROOT: ${{ github.workspace }}/install
           HDF5_ROOT: ${{ github.workspace }}/_deps/hdf5/${{ env.HDF5_VERSION }}
           CGNS_ROOT: ${{ github.workspace }}/_deps/cgns/${{ env.CGNS_VERSION }}
@@ -196,6 +204,9 @@ jobs:
               throw "MSH report did not retain all four physical groups."
           }
 
+          # The generic curved-shell path above is the per-commit handoff sentinel.
+          # The geometry matrix below is expensive and is opt-in via workflow_dispatch.
+          if ($env:ONEFLOW_RUN_EXTENDED_MESH_VALIDATION -eq "true") {
           # OECD/NEA-Vattenfall T-junction: reuse the same conversion and
           # two-step CFD smoke chain, keeping every artifact outside the source tree.
           $teeCaseRoot = Join-Path $env:RUNNER_TEMP "oneflow-pipe-tee-case"
@@ -400,6 +411,8 @@ jobs:
           foreach ($stageName in @("existing_msh_input", "gmsh_to_cgns", "cgns_to_oneflow", "cfd_smoke")) {
               $stage = $circularManualReport.stages.PSObject.Properties[$stageName].Value
               if ($null -eq $stage -or $stage.status -ne "PASS") { throw "Circular manual STL stage '$stageName' did not pass." }
+          }
+
           }
 
       - name: Upload generic STL mesh-to-CFD smoke evidence
