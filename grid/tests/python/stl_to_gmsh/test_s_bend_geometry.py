@@ -1,5 +1,5 @@
 from __future__ import annotations
-import json, math, os, shutil, sys, tempfile, unittest
+import hashlib, json, math, os, platform, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[4]
 sys.path.insert(0,str(ROOT/"grid/stl_to_gmsh/3d/pipe_bend/s_bend/geometry/python"))
@@ -138,6 +138,37 @@ class SBendGeometryTest(unittest.TestCase):
                 for item in manifest["regions"].values()
             ))
 
+    def _preserve_gmsh_diagnostics(self, root: Path, gmsh: str) -> None:
+        """Keep reproducible inputs when CI compares platform-specific Gmsh behavior."""
+        configured = os.environ.get("ONEFLOW_GMSH_DIAGNOSTICS_DIR", "").strip()
+        if not configured:
+            return
+        destination = Path(configured) / "s_bend_generic_circular_cut"
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(root, destination, dirs_exist_ok=True)
+        version = subprocess.run(
+            [gmsh, "--version"], check=False, capture_output=True, text=True, timeout=15
+        )
+        stl_hashes = {}
+        for path in sorted(destination.rglob("*.stl")):
+            stl_hashes[str(path.relative_to(destination)).replace("\\\\", "/")] = hashlib.sha256(
+                path.read_bytes()
+            ).hexdigest()
+        metadata = {
+            "platform": platform.platform(),
+            "system": platform.system(),
+            "python": platform.python_version(),
+            "python_executable": sys.executable,
+            "gmsh_executable": gmsh,
+            "gmsh_version_exit_code": version.returncode,
+            "gmsh_version_stdout": version.stdout.strip(),
+            "gmsh_version_stderr": version.stderr.strip(),
+            "stl_sha256": stl_hashes,
+        }
+        (destination / "cross_platform_diagnostics.json").write_text(
+            json.dumps(metadata, indent=2, sort_keys=True) + "\\n", encoding="utf-8"
+        )
+
     @unittest.skipUnless(
         os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
         and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
@@ -148,36 +179,39 @@ class SBendGeometryTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            source = root / "source" / "s_bend.stl"
-            generate(source)
-            cut_directory = root / "generic_cut"
-            self._cut_s_bend_with_generic_planes(source, cut_directory)
             gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
-            report = generate_volume_mesh(
-                cut_directory / "closed_surface.stl",
-                root / "results" / "s_bend_generic_cut.msh",
-                gmsh,
-                0.30,
-                0.30,
-            )
-            self.assertTrue(report["validated"], report)
-            self.assertEqual(report["stages"]["physical_groups"]["status"], "PASS")
-            mesh = report["mesh_summary"]
-            self.assertGreater(mesh["tetrahedron_elements"], 0)
-            groups = {
-                (item["dimension"], item["name"]): item.get("element_count", 0)
-                for item in mesh["physical_groups"]
-            }
-            expected = {
-                (2, "wall"), (2, "inflow"), (2, "outflow"),
-                (3, "fluid_domain"),
-            }
-            self.assertEqual(set(groups), expected)
-            self.assertTrue(all(groups[group] > 0 for group in expected))
-            self.assertEqual(
-                sum(groups[(2, name)] for name in ("wall", "inflow", "outflow")),
-                mesh["triangle_elements"],
-            )
+            try:
+                source = root / "source" / "s_bend.stl"
+                generate(source)
+                cut_directory = root / "generic_cut"
+                self._cut_s_bend_with_generic_planes(source, cut_directory)
+                report = generate_volume_mesh(
+                    cut_directory / "closed_surface.stl",
+                    root / "results" / "s_bend_generic_cut.msh",
+                    gmsh,
+                    0.30,
+                    0.30,
+                )
+                self.assertTrue(report["validated"], report)
+                self.assertEqual(report["stages"]["physical_groups"]["status"], "PASS")
+                mesh = report["mesh_summary"]
+                self.assertGreater(mesh["tetrahedron_elements"], 0)
+                groups = {
+                    (item["dimension"], item["name"]): item.get("element_count", 0)
+                    for item in mesh["physical_groups"]
+                }
+                expected = {
+                    (2, "wall"), (2, "inflow"), (2, "outflow"),
+                    (3, "fluid_domain"),
+                }
+                self.assertEqual(set(groups), expected)
+                self.assertTrue(all(groups[group] > 0 for group in expected))
+                self.assertEqual(
+                    sum(groups[(2, name)] for name in ("wall", "inflow", "outflow")),
+                    mesh["triangle_elements"],
+                )
+            finally:
+                self._preserve_gmsh_diagnostics(root, gmsh)
 
     def test_invalid_parameters_are_rejected(self):
         with self.assertRaisesRegex(ValueError,"centerline_radius must exceed"): build_surface(centerline_radius=.4)
