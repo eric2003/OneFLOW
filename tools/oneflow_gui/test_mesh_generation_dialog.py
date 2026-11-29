@@ -515,6 +515,36 @@ class MeshGenerationDialogTest(unittest.TestCase):
         finally:
             dialog.close()
 
+    def test_stl_dialog_displays_reconstruction_method_and_mesh_report(self) -> None:
+        dialog = StlToGmshDialog(self.repository_root)
+        try:
+            self.assertIn("generic closed STL shell", dialog.reconstruction_info.text())
+            dialog.geometry_preset.setCurrentIndex(
+                dialog.geometry_preset.findData("pipe_tee_oecd_nea_vattenfall")
+            )
+            self.assertIn("wall, inflow and outflow STL patches", dialog.reconstruction_info.text())
+            self.assertIn("does not use pipe radii or axes", dialog.reconstruction_info.text())
+            with tempfile.TemporaryDirectory() as directory:
+                mesh = Path(directory) / "tee.msh"
+                report = mesh.with_suffix(".report.json")
+                report.write_text(json.dumps({
+                    "stages": {"geometry": {"status": "PASS", "message": "partition checked"}},
+                    "mesh_summary": {"physical_groups": [
+                        {"dimension": 2, "name": "wall", "element_count": 123},
+                        {"dimension": 2, "name": "inflow", "element_count": 20},
+                        {"dimension": 2, "name": "outflow", "element_count": 10},
+                    ]},
+                    "metrics": {"nodes": 50, "tetrahedra": 200, "surface_triangles": 153},
+                }), encoding="utf-8")
+                dialog.output_path.setText(str(mesh))
+                dialog._refresh_mesh_report_summary()
+                displayed = dialog.mesh_report_view.toPlainText()
+                self.assertIn("geometry: PASS", displayed)
+                self.assertIn("wall: 123 elements", displayed)
+                self.assertIn("tetrahedra=200", displayed)
+        finally:
+            dialog.close()
+
     def test_stl_dialog_starts_with_repository_unit_sphere_fixture(self) -> None:
         dialog = StlToGmshDialog(self.repository_root)
         try:

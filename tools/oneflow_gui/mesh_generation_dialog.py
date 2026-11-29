@@ -887,7 +887,63 @@ class PipeTeeMeshDialog(QDialog):
             args.extend(["--meshing-route", "direct_occ"])
         return args
 
+    def _update_reconstruction_info(self) -> None:
+        preset = str(self.geometry_preset.currentData() or "closed_shell")
+        if preset == "pipe_tee_oecd_nea_vattenfall":
+            message = (
+                "Reconstruction method: region-aware closed STL. The input is split into "
+                "wall, inflow and outflow STL patches; the converter checks their checksums "
+                "and verifies that the patches form an exact triangle partition. "
+                "This is a generic surface workflow: it does not use pipe radii or axes."
+            )
+        elif preset == "cylinder_internal_flow":
+            message = (
+                "Reconstruction method: classified closed STL shell with named wall, "
+                "inflow and outflow boundaries."
+            )
+        else:
+            message = (
+                "Reconstruction method: generic closed STL shell. Gmsh classifies the "
+                "triangulated surface and generates an automatic tetrahedral volume mesh."
+            )
+        self.reconstruction_info.setText(message)
+
+    def _refresh_mesh_report_summary(self) -> None:
+        report_path = Path(self.output_path.text()).expanduser().with_suffix(".report.json")
+        if not report_path.is_file():
+            self.mesh_report_view.setPlainText(
+                f"No mesh report is available yet: {report_path}"
+            )
+            return
+        try:
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as error:
+            self.mesh_report_view.setPlainText(f"Cannot read mesh report: {error}")
+            return
+        lines = []
+        for name, stage in (report.get("stages") or {}).items():
+            if isinstance(stage, dict):
+                lines.append(f"{name}: {stage.get('status', 'UNKNOWN')} — {stage.get('message', '')}")
+        mesh = report.get("mesh_summary") or {}
+        for group in mesh.get("physical_groups", []):
+            if isinstance(group, dict):
+                lines.append(
+                    f"Physical {group.get('dimension', '?')}D "
+                    f"{group.get('name', 'unnamed')}: {group.get('element_count', 0)} elements"
+                )
+        metrics = report.get("metrics") or {}
+        if metrics:
+            lines.append(
+                "Mesh totals: "
+                + ", ".join(f"{key}={value}" for key, value in metrics.items()
+                            if key in {"nodes", "tetrahedra", "surface_triangles"})
+            )
+        if not lines:
+            lines.append("The report contains no stage or mesh-summary details.")
+        self.mesh_report_view.setPlainText("\n".join(lines))
+
     def _refresh_command(self, *_args) -> None:
+        self._update_reconstruction_info()
         try:
             args = [sys.executable, *self._arguments()]
             command = subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)
@@ -1001,6 +1057,12 @@ class StlToGmshDialog(QDialog):
         )
         description.setWordWrap(True)
         root.addWidget(description)
+
+        self.reconstruction_info = QLabel()
+        self.reconstruction_info.setObjectName("stlReconstructionMethodInfo")
+        self.reconstruction_info.setWordWrap(True)
+        root.addWidget(self.reconstruction_info)
+
         if project:
             project_label = QLabel(
                 f"Project: {project['name']}  |  Directory: {project['directory']}"
@@ -1150,6 +1212,15 @@ class StlToGmshDialog(QDialog):
         self.output_view.setReadOnly(True)
         self.output_view.setMinimumHeight(140)
         root.addWidget(self.output_view, 1)
+        root.addWidget(QLabel("Mesh report and Physical Surface counts"))
+        self.mesh_report_view = QPlainTextEdit()
+        self.mesh_report_view.setObjectName("stlMeshReportSummary")
+        self.mesh_report_view.setReadOnly(True)
+        self.mesh_report_view.setMaximumHeight(130)
+        self.mesh_report_view.setPlaceholderText(
+            "After generation, stage results and per-region element counts will appear here."
+        )
+        root.addWidget(self.mesh_report_view)
 
         self.status_label = QLabel("Ready. Generated files are written outside the repository.")
         self.status_label.setWordWrap(True)
@@ -1756,6 +1827,7 @@ class StlToGmshDialog(QDialog):
     def _process_finished(self, exit_code: int, _exit_status) -> None:
         self._read_output()
         self.run_button.setEnabled(True)
+        self._refresh_mesh_report_summary()
         if exit_code == 0:
             mesh_path = Path(self.output_path.text()).expanduser()
             self.validate_button.setEnabled(mesh_path.is_file())
