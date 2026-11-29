@@ -1216,6 +1216,14 @@ class MeshGenerationDialogTest(unittest.TestCase):
                         dialog._mesh_case_id,
                         "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
                     )
+                    from tools.oneflow_gui.mesh_validation import (
+                        mesh_case_requires_oneflow_executable,
+                    )
+                    self.assertTrue(
+                        mesh_case_requires_oneflow_executable(
+                            self.repository_root, dialog._mesh_case_id
+                        )
+                    )
                     self.assertEqual(
                         dialog.output_path.text(),
                         str(workspace / "pipe_tee_oecd_nea_vattenfall" / "pipe_tee_oecd_nea_vattenfall.msh"),
