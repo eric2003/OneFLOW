@@ -120,7 +120,87 @@ def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def run_one(geometry_id: str, strategy: str, output_root: Path, gmsh: str) -> dict:
+def _write_project_manifest(
+    case_dir: Path, geometry_id: str, strategy: str, geometry: dict, stl: Path,
+) -> Path:
+    """Write the same checksum-aware project contract used by Mesh Generation."""
+    region_path = stl.parent / "region_manifest.json"
+    regions = json.loads(region_path.read_text(encoding="utf-8"))
+    if regions.get("schema") != "oneflow.stl-surface-regions":
+        raise ValueError(f"Unsupported cross-over region manifest: {region_path}")
+    if set(regions.get("regions", {})) != {"wall", "inflow", "outflow"}:
+        raise ValueError("Cross-over STL must retain wall, inflow and outflow regions.")
+    subregions = regions.get("subregions", {})
+    if not isinstance(subregions, dict) or not subregions:
+        raise ValueError("Cross-over STL must retain named port subregions.")
+    geometry_name = (
+        "circular_duct_comparison_pipe_tee"
+        if geometry_id == "circular_duct"
+        else "pipe_tee_oecd_nea_vattenfall"
+    )
+    mesh_case_id = (
+        "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl"
+        if geometry_id == "circular_duct"
+        else "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl"
+    )
+    manifest = {
+        "schema": "oneflow.mesh-generation-project",
+        "version": 1,
+        "name": f"{geometry_id}_{strategy}_cross_over",
+        "template_case_id": None,
+        "mesh_case_id": mesh_case_id,
+        "input_stl": "input/cross_over_surface.stl",
+        "output_mesh": "results/cross_over_volume.msh",
+        "mesh_size": geometry["mesh_size"],
+        "boundary_name": "wall",
+        "volume_name": "fluid_domain",
+        "source_stl": str(stl.resolve()),
+        "geometry": geometry_name,
+        "boundary_regions": sorted(regions["regions"]),
+        "boundary_subregions": sorted(subregions),
+        "benchmark_family": "pipe_tee",
+        "geometry_variant": geometry_id,
+        "geometry_source": "occ_to_stl",
+        "volume_mesh_method": "automatic_tetrahedra",
+        "port_identities": ["main_left", "main_right", "branch"],
+        "cross_over_generation_method": strategy,
+        "operating_mode": MODE,
+        "experimental_only": True,
+    }
+    path = case_dir / "project.json"
+    path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return path
+
+
+def build_cfd_validation_command(
+    repository_root: Path, geometry_id: str, mesh_file: Path,
+    project_directory: Path, stage_root: Path, oneflow_executable: Path,
+    gmsh: str, max_steps: int = 2,
+) -> list[str]:
+    """Reuse the shared Mesh-to-CFD workflow for one existing cross-over MSH."""
+    case_ids = {
+        "circular_duct": "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
+        "oecd_nea_vattenfall": "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
+    }
+    if geometry_id not in case_ids:
+        raise ValueError(f"Unsupported cross-over target geometry: {geometry_id}")
+    if max_steps < 1:
+        raise ValueError("CFD smoke-test steps must be at least one.")
+    return [
+        sys.executable, str(repository_root / "tools/oneflow_gui/mesh_validation.py"),
+        "--oneflow-executable", str(oneflow_executable),
+        "--gmsh", gmsh,
+        "--mesh-case-id", case_ids[geometry_id],
+        "--cfd-template-id", "laminar_flat_plate",
+        "--max-steps", str(max_steps),
+        "--operating-mode", MODE,
+        "--stage-root", str(stage_root),
+        "--mesh-file", str(mesh_file),
+        "--project-directory", str(project_directory),
+    ]
+
+
+def run_one(geometry_id: str, strategy: str, output_root: Path, gmsh: str, oneflow_executable: Path | None = None, max_steps: int = 2) -> dict:
     geometry = _geometry(geometry_id)
     case_dir = output_root / geometry_id / f"{strategy}_method"
     input_dir, result_dir = case_dir / "input", case_dir / "results"
@@ -191,6 +271,57 @@ def run_one(geometry_id: str, strategy: str, output_root: Path, gmsh: str) -> di
         "volume_mesh_summary": report.get("mesh_summary"),
         "geometry_validation": report.get("geometry_validation"),
     }
+    if oneflow_executable is not None:
+        try:
+            oneflow_path = Path(oneflow_executable).expanduser()
+            resolved_oneflow = shutil.which(str(oneflow_path)) or (
+                str(oneflow_path.resolve()) if oneflow_path.is_file() else None
+            )
+            if not resolved_oneflow:
+                raise FileNotFoundError(f"OneFLOW executable not found: {oneflow_executable}")
+            project_manifest = _write_project_manifest(
+                case_dir, geometry_id, strategy, geometry, stl
+            )
+            validation_root = case_dir / "cfd_validation"
+            command = build_cfd_validation_command(
+                ROOT, geometry_id, volume_msh, case_dir, validation_root,
+                Path(resolved_oneflow), executable, max_steps,
+            )
+            completed = subprocess.run(
+                command, cwd=ROOT, capture_output=True, text=True, check=False,
+            )
+            cfd_log = result_dir / "cfd-validation.log"
+            cfd_log.write_text(
+                "$ " + json.dumps(command, ensure_ascii=True) + "\n"
+                + completed.stdout + completed.stderr,
+                encoding="utf-8", newline="\n",
+            )
+            report_path = validation_root / "mesh-validation-report.json"
+            cfd_report = None
+            if report_path.is_file():
+                cfd_report = json.loads(report_path.read_text(encoding="utf-8"))
+            result["cfd_validation"] = {
+                "status": "PASS" if completed.returncode == 0 else "FAIL",
+                "exit_code": completed.returncode,
+                "report": str(report_path) if report_path.is_file() else None,
+                "console_log": str(cfd_log),
+                "project_manifest": str(project_manifest),
+                "stages": cfd_report.get("stages", {}) if isinstance(cfd_report, dict) else {},
+                "metrics": cfd_report.get("metrics", {}) if isinstance(cfd_report, dict) else {},
+                "note": "CFD smoke completion is not mesh-quality acceptance or physical validation.",
+            }
+        except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError) as error:
+            result["cfd_validation"] = {
+                "status": "FAIL",
+                "error_type": type(error).__name__,
+                "error": str(error),
+                "note": "CFD validation failed after mesh generation; matrix execution continues.",
+            }
+    else:
+        result["cfd_validation"] = {
+            "status": "NOT_RUN",
+            "note": "No OneFLOW executable was supplied.",
+        }
     (result_dir / "cross-over-result.json").write_text(
         json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
@@ -202,6 +333,10 @@ def main() -> int:
     parser.add_argument("--output-root", type=Path, required=True,
                         help="Dedicated experiment output directory outside the source tree.")
     parser.add_argument("--gmsh", default="gmsh")
+    parser.add_argument("--oneflow-executable", type=Path, required=True,
+                        help="OneFLOW executable used for CGNS ingestion and CFD smoke tests.")
+    parser.add_argument("--max-steps", type=int, default=2,
+                        help="Bounded CFD smoke-test iteration count (default: 2).")
     parser.add_argument("--geometry", choices=("circular_duct", "oecd_nea_vattenfall", "all"), default="all")
     parser.add_argument("--strategy", choices=("circular", "oecd", "all"), default="all")
     args = parser.parse_args()
@@ -215,7 +350,10 @@ def main() -> int:
         for strategy in strategies:
             print(f"=== Cross-over: geometry={geometry_id}, method={strategy} ===", flush=True)
             try:
-                results.append(run_one(geometry_id, strategy, output_root, args.gmsh))
+                results.append(run_one(
+                    geometry_id, strategy, output_root, args.gmsh,
+                    args.oneflow_executable, args.max_steps,
+                ))
             except Exception as error:
                 traceback.print_exc()
                 results.append({
@@ -232,7 +370,11 @@ def main() -> int:
     (output_root / "cross-over-matrix.json").write_text(
         json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
-    return 0 if all(item.get("status") == "PROCESS_PASS" for item in results) else 1
+    return 0 if all(
+        item.get("status") == "PROCESS_PASS"
+        and (item.get("cfd_validation") or {}).get("status") == "PASS"
+        for item in results
+    ) else 1
 
 
 if __name__ == "__main__":
