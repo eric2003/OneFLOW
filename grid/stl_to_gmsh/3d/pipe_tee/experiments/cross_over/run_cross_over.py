@@ -11,7 +11,6 @@ import argparse
 import hashlib
 import importlib.util
 import json
-import math
 import shutil
 import subprocess
 import sys
@@ -136,10 +135,10 @@ def run_one(geometry_id: str, strategy: str, output_root: Path, gmsh: str) -> di
 
     if strategy == "circular":
         method = _load_module("cross_over_circular_method", CIRCULAR_PY / "circular_tee_occ.py")
-        exported = method.export_surface(surface_msh, stl, MODE)
+        method.export_surface(surface_msh, stl, MODE)
     else:
         method = _load_module("cross_over_oecd_method", OECD_PY / "generate_pipe_tee.py")
-        exported = method.export_surface(
+        method.export_surface(
             surface_msh, stl, mesh_size=_surface_mesh_size(geometry, strategy),
             geometry_parameters={
                 "main_diameter": geometry["main_diameter"],
