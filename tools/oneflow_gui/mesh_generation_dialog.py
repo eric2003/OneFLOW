@@ -392,7 +392,7 @@ class RegisteredMeshCaseDialog(QDialog):
         arguments.extend(("--units", generator.get("units", "m")))
         self.generate_button.setEnabled(False)
         self.output_view.appendPlainText(
-            "Command: " + format_command_arguments([sys.executable, *arguments])
+            "Command: " + (subprocess.list2cmdline([sys.executable, *arguments]) if os.name == "nt" else shlex.join([sys.executable, *arguments]))
         )
         self._process.start(sys.executable, arguments)
 
