@@ -41,14 +41,14 @@ class PipeTeeCrossOverDialogContractTest(unittest.TestCase):
                     "generation_method": "oecd",
                     "status": "PROCESS_PASS",
                     "volume_mesh_summary": {
-                        "tetrahedra": 12,
+                        "tetrahedron_elements": 12,
                         "total_tetrahedron_volume": 1.25,
                     },
                 }
             ]
         })
         self.assertEqual(rows, [
-            ("circular_duct", "oecd", "PROCESS_PASS", "12", "1.25")
+            ("circular_duct", "oecd", "PROCESS_PASS", "12", "1.25", "NOT_CHECKED")
         ])
         self.assertEqual(matrix_rows(None), [])
 
