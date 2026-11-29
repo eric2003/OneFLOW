@@ -570,9 +570,15 @@ class MeshGenerationDialogTest(unittest.TestCase):
             # This is a UI/report unit test. Do not invoke the external Gmsh
             # generator when switching presets: CI may not have Gmsh installed,
             # and the production error path opens a modal QMessageBox.
-            with patch(
-                "tools.oneflow_gui.mesh_generation_dialog.generate_pipe_tee_stl"
-            ) as generate_stl:
+            with (
+                patch(
+                    "tools.oneflow_gui.mesh_generation_dialog.discover_gmsh",
+                    return_value="gmsh",
+                ),
+                patch(
+                    "tools.oneflow_gui.mesh_generation_dialog.generate_pipe_tee_stl"
+                ) as generate_stl,
+            ):
                 dialog.geometry_preset.setCurrentIndex(
                     dialog.geometry_preset.findData("pipe_tee_oecd_nea_vattenfall")
                 )
