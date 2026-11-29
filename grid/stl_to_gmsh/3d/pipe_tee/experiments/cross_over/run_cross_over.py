@@ -146,7 +146,7 @@ def run_one(geometry_id: str, strategy: str, output_root: Path, gmsh: str) -> di
                 "main_inlet_length": geometry["main_left"],
                 "main_outlet_length": geometry["main_right"],
                 "branch_inlet_length": geometry["branch_end"],
-                "mesh_size": geometry["surface_mesh_size"],
+                "mesh_size": _surface_mesh_size(geometry, strategy),
             },
             operating_mode=MODE,
         )
