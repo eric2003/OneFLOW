@@ -67,6 +67,7 @@ def generate(
     boundary_name: str = "wall", volume_name: str = "fluid_domain",
     surface_angle_degrees: float = 40.0, curve_angle_degrees: float = 180.0,
     gmsh_num_threads: int | None = None,
+    gmsh_algorithm_3d: int | None = None,
 ) -> dict:
     from grid.stl_to_gmsh.run_report import build_run_report, format_run_summary, stage_result, write_run_report
 
@@ -114,6 +115,7 @@ def generate(
         report.update({
             "input_stl":str(stl), "geometry":str(geo), "mesh":str(output),
             "gmsh_executable":gmsh, "gmsh_num_threads":gmsh_num_threads,
+            "gmsh_algorithm_3d":gmsh_algorithm_3d,
             "gmsh_command":gmsh_command, "mesh_size_min":mesh_size_min,
             "mesh_size_max":mesh_size_max, "geometry_validation":geometry_report,
             "mesh_summary":mesh, "validated":exit_code == 0,
@@ -138,6 +140,8 @@ def generate(
             or gmsh_num_threads < 1
         ):
             raise ValueError("gmsh_num_threads must be a positive integer or None")
+        if gmsh_algorithm_3d is not None and gmsh_algorithm_3d not in {1, 3, 4, 7, 9, 10}:
+            raise ValueError("gmsh_algorithm_3d must be one of 1, 3, 4, 7, 9, or 10")
         if not gmsh:
             raise ValueError("Gmsh was not found; install it, add it to PATH, or set GMSH_EXECUTABLE")
         stages["input"] = stage_result("PASS", "Input file and mesh-size parameters are valid.")
@@ -176,6 +180,8 @@ def generate(
         gmsh_command = [gmsh, str(geo), "-3"]
         if gmsh_num_threads is not None:
             gmsh_command.extend(["-nt", str(gmsh_num_threads)])
+        if gmsh_algorithm_3d is not None:
+            gmsh_command.extend(["-setnumber", "Mesh.Algorithm3D", str(gmsh_algorithm_3d)])
         gmsh_command.extend(["-format", "msh4", "-o", str(output)])
         subprocess.run(
             gmsh_command,
@@ -266,6 +272,12 @@ def main() -> int:
         type=int,
         help="limit Gmsh to this many threads (omit to use Gmsh's default)",
     )
+    parser.add_argument(
+        "--gmsh-algorithm-3d",
+        type=int,
+        choices=(1, 3, 4, 7, 9, 10),
+        help="select Gmsh's 3D meshing algorithm (omit to use Gmsh's default)",
+    )
     args = parser.parse_args()
 
     if args.mesh_size_min is not None or args.mesh_size_max is not None:
@@ -285,6 +297,7 @@ def main() -> int:
             mesh_size_min, mesh_size_max,
             args.boundary_name, args.volume_name,
             args.surface_angle, args.curve_angle, args.gmsh_threads,
+            args.gmsh_algorithm_3d,
         )
     except (
         OSError, ValueError, Stl2DError,

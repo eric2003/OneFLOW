@@ -220,6 +220,43 @@ class SBendGeometryTest(unittest.TestCase):
         and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
         "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for the generic-cut S-bend integration test",
     )
+    def test_gmsh_generates_s_bend_volume_with_frontal_3d_algorithm(self):
+        gmsh = self._gmsh()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            try:
+                stl = root / "input" / "s_bend.stl"
+                generate(stl)
+                repeat_count = self._gmsh_repeat_count()
+                for attempt in range(repeat_count):
+                    report = generate_volume_mesh(
+                        stl,
+                        root / "results" / f"frontal_run_{attempt + 1:02d}" / "s_bend.msh",
+                        gmsh,
+                        0.30,
+                        0.30,
+                        gmsh_num_threads=1,
+                        gmsh_algorithm_3d=4,
+                    )
+                    self.assertTrue(report["validated"], report)
+                    self.assertEqual(report["gmsh_algorithm_3d"], 4)
+                    self.assertEqual(report["stages"]["geometry"]["status"], "PASS")
+                    self.assertEqual(report["stages"]["mesh_structure"]["status"], "PASS")
+                    self.assertEqual(report["stages"]["physical_groups"]["status"], "PASS")
+                    self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+                    groups = {
+                        (item["dimension"], item["name"]): item.get("element_count", 0)
+                        for item in report["mesh_summary"]["physical_groups"]
+                    }
+                    expected = {
+                        (2, "wall"), (2, "inflow"), (2, "outflow"),
+                        (3, "fluid_domain"),
+                    }
+                    self.assertEqual(set(groups), expected)
+                    self.assertTrue(all(groups[group] > 0 for group in expected))
+            finally:
+                self._preserve_gmsh_diagnostics(root, gmsh, "native_stl_frontal")
+
     def test_gmsh_generates_s_bend_volume_after_generic_circular_cut(self):
         from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 
