@@ -334,8 +334,14 @@ class StlToGmshCaseTest(unittest.TestCase):
             self.assertTrue((ROOT / entry["directory"]).is_dir())
             self.assertFalse((ROOT / entry["directory"] / "results").exists())
 
-    def test_native_and_python_cases_are_registered_separately(self):
-        self.assertEqual(set(self.entries), EXPECTED_IDS)
+    def test_registered_cases_are_unique_and_have_complete_case_contracts(self):
+        catalog = load_catalog(ROOT / "grid/case_catalog.json")
+        entries = [entry for entry in catalog["cases"] if entry.get("group") == "STL to Gmsh"]
+        ids = [entry["id"] for entry in entries]
+        self.assertEqual(len(ids), len(set(ids)), "STL-to-Gmsh Case IDs must be unique")
+        for entry in entries:
+            with self.subTest(case_id=entry["id"], directory=entry["directory"]):
+                self.assertEqual(validate_case(ROOT, entry), [])
         for case_id in (
             "stl_to_gmsh_square",
             "stl_to_gmsh_square_two_triangles",
