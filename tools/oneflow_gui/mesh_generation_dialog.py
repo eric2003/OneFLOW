@@ -386,6 +386,7 @@ class RegisteredMeshCaseDialog(QDialog):
             self._definition, self._repository_root
         )
         output.parent.mkdir(parents=True, exist_ok=True)
+        self._generated_output = output
         arguments = list(command_arguments)
         self.generate_button.setEnabled(False)
         self.output_view.appendPlainText(
@@ -404,18 +405,21 @@ class RegisteredMeshCaseDialog(QDialog):
         )
 
     def _process_finished(self, exit_code: int, _exit_status) -> None:
+        output_exists = getattr(self, "_generated_output", None)
+        succeeded = exit_code == 0 and output_exists is not None and output_exists.is_file()
         self.generate_button.setEnabled(True)
-        if exit_code == 0:
+        if succeeded:
             for stage in self._definition.get("stages", []):
                 if stage.get("id") == "stl":
                     stage["status"] = "PASS"
-            self.stage_view.setPlainText("\\n".join(
+            self.stage_view.setPlainText("\n".join(
                 f"{stage.get('label', stage['id'])}: {stage.get('status', 'NOT_IMPLEMENTED')}"
                 + (f" — {stage['note']}" if stage.get("note") else "")
                 for stage in self._definition.get("stages", [])
             ))
+            self.output_view.appendPlainText(f"Generated STL: {output_exists}")
         self.output_view.appendPlainText(
-            f"STL generation {'PASS' if exit_code == 0 else 'ERROR'} (exit code {exit_code})."
+            f"STL generation {'PASS' if succeeded else 'ERROR'} (exit code {exit_code})."
         )
 
 class StlGeometryDialog(QDialog):
