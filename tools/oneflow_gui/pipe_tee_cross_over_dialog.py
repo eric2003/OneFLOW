@@ -72,7 +72,7 @@ def build_cross_over_command(
     ]
 
 
-def matrix_rows(matrix: object) -> list[tuple[str, str, str, str, str, str, str]]:
+def matrix_rows(matrix: object) -> list[tuple[str, str, str, str, str, str, str, str]]:
     """Convert a matrix report into display-only rows without upgrading status."""
     if not isinstance(matrix, dict):
         return []
@@ -88,14 +88,31 @@ def matrix_rows(matrix: object) -> list[tuple[str, str, str, str, str, str, str]
         # Keep these states explicit rather than implying an acceptance result.
         volume = summary.get("total_tetrahedron_volume", "NOT_REPORTED")
         quality = summary.get("minimum_mean_ratio", "NOT_CHECKED")
+        cfd = result.get("cfd_validation") or {}
+        residual = cfd.get("residual_summary")
+        last_residuals = (
+            residual.get("residuals_last")
+            if isinstance(residual, dict) else None
+        )
+        residual_text = (
+            ", ".join(
+                f"{name}={value:.3e}" if isinstance(value, (int, float))
+                else f"{name}={value}"
+                for name, value in last_residuals.items()
+            )
+            if isinstance(last_residuals, dict) and last_residuals else
+            "NON_FINITE" if isinstance(residual, dict) and residual.get("finite") is False
+            else "NOT_REPORTED"
+        )
         rows.append((
             str(result.get("geometry_id", "-")),
             str(result.get("generation_method", "-")),
             str(result.get("status", "UNKNOWN")),
-            str((result.get("cfd_validation") or {}).get("status", "NOT_RUN")),
+            str(cfd.get("status", "NOT_RUN")),
             str(tetrahedra),
             str(volume),
             str(quality),
+            residual_text,
         ))
     return rows
 
@@ -224,10 +241,10 @@ class PipeTeeCrossOverDialog(QDialog):
         self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
 
-        self.results = QTableWidget(0, 7)
+        self.results = QTableWidget(0, 8)
         self.results.setHorizontalHeaderLabels(
             ["Target geometry", "Method", "Mesh status", "CFD status",
-             "Tetrahedra", "Tet volume", "Min Mean Ratio"]
+             "Tetrahedra", "Tet volume", "Min Mean Ratio", "Last residuals"]
         )
         self.results.horizontalHeader().setStretchLastSection(True)
         self.results.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
