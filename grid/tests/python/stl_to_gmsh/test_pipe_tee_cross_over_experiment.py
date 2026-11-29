@@ -65,6 +65,66 @@ class PipeTeeCrossOverExperimentTest(unittest.TestCase):
         self.assertIn(f"{geometry['branch_end'] + expected_eps:.12g}", geo)
         self.assertGreater(expected_eps, 1.0e-7)
 
+
+    def test_cross_over_cfd_command_reuses_shared_mesh_validation_pipeline(self):
+        command = EXPERIMENT.build_cfd_validation_command(
+            ROOT, "oecd_nea_vattenfall",
+            Path("mesh.msh"), Path("project"), Path("validation"),
+            Path("OneFLOW.exe"), "gmsh.exe", 3,
+        )
+        self.assertIn(str(ROOT / "tools/oneflow_gui/mesh_validation.py"), command)
+        self.assertEqual(
+            command[command.index("--mesh-case-id") + 1],
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
+        )
+        self.assertEqual(command[command.index("--mesh-file") + 1], "mesh.msh")
+        self.assertEqual(command[command.index("--project-directory") + 1], "project")
+        self.assertEqual(command[command.index("--max-steps") + 1], "3")
+        self.assertEqual(command[command.index("--operating-mode") + 1],
+                         "main_left_branch_inlets")
+
+    def test_cross_over_project_manifest_preserves_region_and_geometry_identity(self):
+        import json
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as temporary:
+            case_dir = Path(temporary)
+            input_dir = case_dir / "input"
+            input_dir.mkdir()
+            stl = input_dir / "cross_over_surface.stl"
+            stl.write_text("solid placeholder\\nendsolid placeholder\\n", encoding="ascii")
+            (input_dir / "region_manifest.json").write_text(json.dumps({
+                "schema": "oneflow.stl-surface-regions",
+                "version": 1,
+                "regions": {"wall": {}, "inflow": {}, "outflow": {}},
+                "subregions": {
+                    "main_left_inflow": {"parent_region": "inflow"},
+                    "branch_inflow": {"parent_region": "inflow"},
+                    "main_right_outflow": {"parent_region": "outflow"},
+                },
+            }), encoding="utf-8")
+            path = EXPERIMENT._write_project_manifest(
+                case_dir, "oecd_nea_vattenfall", "circular",
+                EXPERIMENT._geometry("oecd_nea_vattenfall"), stl,
+            )
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(manifest["schema"], "oneflow.mesh-generation-project")
+            self.assertEqual(manifest["geometry_variant"], "oecd_nea_vattenfall")
+            self.assertEqual(manifest["geometry_source"], "occ_to_stl")
+            self.assertEqual(manifest["cross_over_generation_method"], "circular")
+            self.assertEqual(manifest["boundary_regions"], ["inflow", "outflow", "wall"])
+            self.assertEqual(
+                manifest["boundary_subregions"],
+                ["branch_inflow", "main_left_inflow", "main_right_outflow"],
+            )
+
+    def test_cross_over_cfd_command_rejects_zero_steps(self):
+        with self.assertRaisesRegex(ValueError, "at least one"):
+            EXPERIMENT.build_cfd_validation_command(
+                ROOT, "circular_duct", Path("mesh.msh"), Path("project"),
+                Path("validation"), Path("OneFLOW.exe"), "gmsh.exe", 0,
+            )
+
     def test_all_generated_geo_variants_preserve_target_cylinder_dimensions(self):
         for geometry_id in ("circular_duct", "oecd_nea_vattenfall"):
             geometry = EXPERIMENT._geometry(geometry_id)
