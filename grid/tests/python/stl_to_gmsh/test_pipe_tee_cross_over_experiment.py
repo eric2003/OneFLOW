@@ -230,6 +230,12 @@ class PipeTeeCrossOverExperimentTest(unittest.TestCase):
                 "geometry_id": "circular_duct",
                 "generation_method": "oecd",
                 "status": "PROCESS_PASS",
+                "operating_mode": EXPERIMENT.MODE,
+                "geometry_parameters_m": EXPERIMENT._geometry("circular_duct"),
+                "surface_mesh_size_m": EXPERIMENT._surface_mesh_size(
+                    EXPERIMENT._geometry("circular_duct"), "oecd"
+                ),
+                "volume_mesh_size_m": EXPERIMENT._geometry("circular_duct")["mesh_size"],
                 "stl_sha256": EXPERIMENT._sha(stl),
                 "surface_msh_sha256": EXPERIMENT._sha(surface_msh),
             }), encoding="utf-8")
