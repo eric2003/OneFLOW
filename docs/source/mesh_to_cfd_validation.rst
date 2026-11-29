@@ -42,6 +42,29 @@ selection tree. Its wall-only Physical Group makes this a conversion and
 runtime smoke test, not an external-flow accuracy benchmark.
 
 
+CI validation policy
+--------------------
+
+The Windows per-commit CI keeps one representative generic curved-shell
+STL-to-Gmsh-to-CGNS-to-OneFLOW-to-CFD chain as an end-to-end sentinel. This
+checks the shared artifact handoff without repeating the same conversion and
+solver work for every geometry variant.
+
+The extended geometry matrix (including the OECD/NEA T-junction, OCC-to-STL
+re-import, square-duct variants and alternate STL sources) is retained as an
+opt-in validation path. Start the Windows workflow manually and enable
+``run_extended_mesh_validation`` to execute it. The input defaults to false,
+so normal pushes and pull requests run only the representative handoff case.
+The extended matrix is intended for changes to mesh reconstruction, region
+preservation, geometry generation or T-junction workflows, and for targeted
+investigation; it is not repeated on every commit.
+
+This split is intentional: conversion unit tests cover parser and mapping
+contracts on every commit; one generic end-to-end sentinel covers the shared
+handoff; geometry-specific full chains run when the affected geometry or
+meshing route needs them. A passing two-step CFD smoke remains a software
+pipeline check, not a physical-accuracy claim.
+
 Generic imported 3-D STL projects
 ---------------------------------
 
@@ -139,9 +162,12 @@ grid and boundary-region map are passed into the solver stage in the
 project-local validation workspace. This is deliberately a short solver
 smoke test, not a claim that the flat-plate physical model represents a
 validated internal-flow experiment. Mesh quality and physical accuracy remain
-``NOT_CHECKED``. The Windows CI workflow also exercises the generic curved
-two-loop STL through the same CFD smoke stage and keeps all run data under
-the runner temporary directory.
+``NOT_CHECKED``. The per-commit Windows CI workflow exercises one generic curved two-loop
+STL through the complete CFD smoke stage and keeps all run data under the
+runner temporary directory. The larger T-junction and alternate-geometry
+matrix is available through the Windows workflow's manual
+``run_extended_mesh_validation`` input; it is not repeated on every push or
+pull request.
 
 Boundary type mapping
 ---------------------
