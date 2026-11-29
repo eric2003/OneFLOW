@@ -296,12 +296,22 @@ def run_one(geometry_id: str, strategy: str, output_root: Path, gmsh: str, onefl
                 + completed.stdout + completed.stderr,
                 encoding="utf-8", newline="\n",
             )
+            print(f"=== CFD smoke: geometry={geometry_id}, method={strategy} ===", flush=True)
+            if completed.stdout:
+                print(completed.stdout, end="", flush=True)
+            if completed.stderr:
+                print(completed.stderr, end="", file=sys.stderr, flush=True)
             report_path = validation_root / "mesh-validation-report.json"
             cfd_report = None
             if report_path.is_file():
                 cfd_report = json.loads(report_path.read_text(encoding="utf-8"))
+            cfd_passed = (
+                completed.returncode == 0
+                and isinstance(cfd_report, dict)
+                and cfd_report.get("schema") == "oneflow.run-report"
+            )
             result["cfd_validation"] = {
-                "status": "PASS" if completed.returncode == 0 else "FAIL",
+                "status": "PASS" if cfd_passed else "FAIL",
                 "exit_code": completed.returncode,
                 "report": str(report_path) if report_path.is_file() else None,
                 "console_log": str(cfd_log),
