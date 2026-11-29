@@ -159,6 +159,53 @@ class PipeTeeCrossOverExperimentTest(unittest.TestCase):
                     EXPERIMENT._geometry("circular_duct"), stl,
                 )
 
+    def test_residual_summary_reads_solver_residuals_and_iteration_range(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            residual = root / "oneflow_cfd_solve" / "results" / "res.dat"
+            residual.parent.mkdir(parents=True)
+            residual.write_text(
+                'Title="THE RESIDUAL OF ONEFLOW"\n'
+                'Variables=\n"iter"\n"sub-iter"\n"res1"\n"res2"\n'
+                '1 1 1.0e-3 2.0e-3\n'
+                '2 1 5.0e-4 1.0e-3\n',
+                encoding="utf-8",
+            )
+            report = {"artifacts": {"files": [{
+                "path": "oneflow_cfd_solve/results/res.dat",
+                "category": "CFD Results",
+            }]}}
+            summary = EXPERIMENT._residual_summary(report, root)
+            self.assertIsNotNone(summary)
+            self.assertTrue(summary["finite"])
+            self.assertEqual(summary["row_count"], 2)
+            self.assertEqual(summary["first_iteration"], 1.0)
+            self.assertEqual(summary["last_iteration"], 2.0)
+            self.assertEqual(summary["residuals_last"], {"res1": 5.0e-4, "res2": 1.0e-3})
+            self.assertEqual(summary["last_to_first_ratio"], {"res1": 0.5, "res2": 0.5})
+
+    def test_residual_summary_flags_non_finite_solver_values(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            residual = root / "oneflow_cfd_solve" / "results" / "res.dat"
+            residual.parent.mkdir(parents=True)
+            residual.write_text(
+                'Variables=\n"iter"\n"sub-iter"\n"res1"\n'
+                '1 1 1.0e-3\n'
+                '2 1 nan\n',
+                encoding="utf-8",
+            )
+            report = {"artifacts": {"files": [{
+                "path": "oneflow_cfd_solve/results/res.dat",
+            }]}}
+            summary = EXPERIMENT._residual_summary(report, root)
+            self.assertIsNotNone(summary)
+            self.assertFalse(summary["finite"])
+
     def test_cross_over_cfd_command_rejects_zero_steps(self):
         with self.assertRaisesRegex(ValueError, "at least one"):
             EXPERIMENT.build_cfd_validation_command(
