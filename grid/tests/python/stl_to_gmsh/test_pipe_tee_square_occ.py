@@ -27,6 +27,7 @@ class SquarePipeTeeOccTest(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("gmsh"), "Gmsh is required for OCC T-junction integration tests")
     def test_direct_occ_route_generates_tetrahedral_volume_mesh(self):
+        import json
         from grid.stl_to_gmsh.converter import inspect_msh4
 
         with tempfile.TemporaryDirectory() as temporary:
