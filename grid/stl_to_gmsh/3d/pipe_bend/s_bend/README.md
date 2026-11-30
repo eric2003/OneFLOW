@@ -318,16 +318,13 @@ described as a fix. The evidence points to a Windows-specific execution or
 build/runtime interaction that is not controlled by this option; the exact
 cause is still unknown.
 
-The same CI run also exposed a separate failure in the Frontal 3-D algorithm
-comparison: one of three Windows runs produced 38 nodes and zero tetrahedra.
-Gmsh returned process exit code 0, but the OneFLOW MSH structure check
-correctly rejected the result. This reinforces two rules:
-
-- A zero Gmsh process exit code is not sufficient; validate that the expected
-  non-empty volume elements exist.
-- Frontal is not a stable fallback for this S-bend on the current Windows
-  runner. Do not change the production algorithm based on its successful
-  repetitions alone.
+A separate Frontal experiment on the original named-region STL (without
+Generic Circular Cut) failed on Windows with 38 nodes and zero tetrahedra,
+although Gmsh returned process exit code 0; the MSH structure check correctly
+rejected it. This does not invalidate the three successful Windows and
+Ubuntu generic-cut Frontal runs: they use a different, freshly cut closed
+surface. Algorithm selection must therefore be scoped to the geometry route
+that was actually tested.
 
 For both reproducibility configurations, mesh-quality statistics remain
 diagnostic only (`mesh_quality=NOT_CHECKED`), and CFD validation was not run.
@@ -574,9 +571,23 @@ watertightness, connectedness, orientation and non-degenerate-triangle
 checks. This is an algorithm robustness failure, not a bitwise-reproducibility
 requirement.
 
-A controlled follow-up now runs the generic-cut S-bend integration with
-`Mesh.Algorithm3D=4` (Frontal), keeping the same input, mesh size, thread
-count and random controls. This is diagnostic evidence only: the production
-Generic Circular Cut route has not yet changed its algorithm. The next
-decision depends on repeated Windows and Ubuntu results; a single successful
-mesh is not sufficient to select a new default.
+A controlled follow-up runs the generic-cut S-bend integration with
+`Mesh.Algorithm3D=4` (Frontal), keeping the same cut surface, mesh size,
+thread count and random controls. In run 46384320224, this exact generic-cut
+experiment passed three times on Windows and three times on Ubuntu, with
+non-empty tetrahedra and all four required Physical Groups on every run.
+Windows produced 1,911 / 1,990 / 2,024 tetrahedra; Ubuntu produced 2,097 on
+each run. The differing counts are not a failure by themselves.
+
+The same workflow also ran a separate, broader experiment: Frontal 3D on the
+original named-region S-bend STL without the generic-cut preparation. That
+separate test failed on Windows: Gmsh returned zero but wrote only 72 surface
+triangles, 38 nodes and no tetrahedra; Ubuntu passed three runs. This failure
+does not contradict the generic-cut result because the two tests use different
+surface inputs and geometry construction paths. The redundant native-STL
+Frontal test has been removed from the gating suite. Based on the controlled
+generic-cut evidence, only the `generic_circular_cut` production route now
+selects Frontal 3D; the other routes retain their existing algorithm settings.
+The route integration test checks the recorded algorithm so this choice
+cannot silently regress. This is a route-specific decision, not a claim that
+Frontal is universally more robust.
