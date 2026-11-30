@@ -76,7 +76,7 @@ def build_occ_geo(mesh_size: float = 0.30) -> str:
         "pipe[] = Extrude { Surface{1000}; } Using Wire {1001};",
         "Delete { Surface{1000}; }",
         "fluid[] = Volume{:};",
-        "boundary[] = Boundary{ Volume{fluid[]}; };",
+        "boundary[] = Abs(Boundary{ Volume{fluid[]}; });",
     ])
     eps = max(1.0e-7, p["radius"] * 1.0e-6)
     r = p["radius"] + eps
