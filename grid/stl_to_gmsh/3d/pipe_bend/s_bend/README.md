@@ -492,6 +492,9 @@ ingestion -> two-step CFD smoke. The four route identities are isolated under
 `.oneflow/mesh-validation/pipe_bend/s_bend/<route>/automatic_tetrahedra/inlet_outlet/`.
 
 The route registrations and producers are in place, but their lifecycle
-statuses remain `IN_PROGRESS` until the full Windows and Ubuntu route tests
-and the downstream CGNS / OneFLOW / CFD smoke evidence have been reviewed.
-A successful Gmsh route test alone does not promote a route to `READY`.
+statuses remain `IN_PROGRESS` until the Windows and Ubuntu Gmsh route tests
+and the full downstream smoke evidence have been reviewed. The four-route
+CGNS / OneFLOW / two-step CFD smoke matrix is available as an opt-in
+`workflow_dispatch` validation on both the Windows and Linux OneFLOW
+workflows (enable `run_extended_mesh_validation`). A successful Gmsh route
+test alone does not promote a route to `READY`.
