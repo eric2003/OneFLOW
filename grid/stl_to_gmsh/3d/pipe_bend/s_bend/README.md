@@ -548,14 +548,17 @@ station, but its OCC bounding box extends farther in the transverse
 directions than the former radius-plus-1%-tolerance query. The empty
 `outflow` group was therefore a selector miss, not a missing geometric cap.
 
-The route generator now locates inlet and outlet candidates in narrow axial
-slabs and generous transverse windows, then intersects each candidate set
-with `Abs(Boundary{ Volume{fluid[]}; })`. This boundary intersection is
-essential: it excludes the original construction disk even though that disk
-occupies the same inlet plane. The remaining boundary is assigned to
+The route generator now deletes the original construction profile
+(`Disk(1000)`) after the OCC sweep has created its independent fluid-volume
+end caps, and only then queries the volume boundary. Inlet and outlet are
+selected from the remaining model surfaces using narrow axial slabs and
+generous transverse windows. This avoids assigning the construction disk as
+an inlet face and avoids relying on an unsupported `&=` list operator in
+Gmsh's GEO scripting language. The remaining volume boundary is assigned to
 `wall`. Strict surface-to-tetrahedron face matching and non-empty named
 Physical Group checks remain unchanged.
 
-This is a targeted correction based on the retained Windows/Linux Gmsh
-artifacts. It still requires the next real Gmsh integration run on both
-platforms before either OCC route can be considered validated.
+The previous selector failed at GEO parse time on both Gmsh 4.15.2 platforms;
+it did not reach mesh generation. The revised script still requires a real
+Windows and Ubuntu Gmsh integration run before either OCC route can be
+considered validated.
