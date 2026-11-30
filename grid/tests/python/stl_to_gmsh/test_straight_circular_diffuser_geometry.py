@@ -27,7 +27,14 @@ def load_diffuser_route_runner(route_name: str, route_dir: Path):
     return module.run_case
 
 from generate_diffuser import DEFAULT_PARAMETERS, analytic_volume, build_stations, cosine_radius, generate
-from cut_planes import build_diffuser_cut_planes
+_cut_plane_spec = importlib.util.spec_from_file_location(
+    "oneflow_diffuser_cut_planes_test", GENERATOR / "cut_planes.py"
+)
+if _cut_plane_spec is None or _cut_plane_spec.loader is None:
+    raise RuntimeError("Cannot load diffuser cut-plane adapter for tests")
+_cut_plane_module = importlib.util.module_from_spec(_cut_plane_spec)
+_cut_plane_spec.loader.exec_module(_cut_plane_module)
+build_diffuser_cut_planes = _cut_plane_module.build_diffuser_cut_planes
 from grid.stl_to_gmsh.swept_surface import inspect_swept_surface
 
 

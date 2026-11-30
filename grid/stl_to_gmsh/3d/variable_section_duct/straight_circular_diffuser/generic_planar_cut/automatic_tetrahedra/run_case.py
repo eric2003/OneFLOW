@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import importlib.util
 import io
 import json
 import shutil
@@ -21,7 +22,14 @@ from generate_diffuser import DEFAULT_PARAMETERS, generate as generate_manual_su
 from grid.stl_import.cut_surface_cli import main as cut_surface_main
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
-from cut_planes import build_diffuser_cut_planes
+_cut_plane_spec = importlib.util.spec_from_file_location(
+    "oneflow_diffuser_cut_planes", GEOMETRY / "cut_planes.py"
+)
+if _cut_plane_spec is None or _cut_plane_spec.loader is None:
+    raise RuntimeError("Cannot load diffuser cut-plane adapter")
+_cut_plane_module = importlib.util.module_from_spec(_cut_plane_spec)
+_cut_plane_spec.loader.exec_module(_cut_plane_module)
+build_diffuser_cut_planes = _cut_plane_module.build_diffuser_cut_planes
 
 EXPECTED_GROUPS = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")}
 
