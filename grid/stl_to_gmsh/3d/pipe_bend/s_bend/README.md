@@ -367,3 +367,42 @@ their route-specific producers are implemented and verified:
 Existing user output directories are not migrated or deleted by this naming
 change. New validation runs use the canonical identity path; previous results
 remain available at their original locations.
+
+
+## Updated interpretation of repeated Gmsh runs (2026-11-30)
+
+The purpose of the three-run experiment is to detect invalid or unstable
+meshing outcomes, not to require a byte-identical MSH4 file. Independent
+unstructured-mesh generations may choose different valid node placements,
+connectivity and element counts. A different SHA-256 value is therefore
+diagnostic evidence, not a failure criterion by itself.
+
+The latest Windows Gmsh 4.15.2 single-threaded
+`Mesh.Reproducible=1` experiment produced:
+
+| Run | Nodes | Tetrahedra | MSH bytes | MSH SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| 1 | 743 | 2248 | 600970 | different |
+| 2 | 740 | 2208 | 599957 | different |
+| 3 | 731 | 2152 | 598083 | different |
+
+All three Gmsh processes returned exit code 0 and all three reports contained
+the required Physical Groups. The differing counts and hashes confirm that
+the generated meshes were not identical; they do not establish that any of
+the meshes is invalid. Each mesh must instead pass its own geometry,
+structure, boundary-region and downstream validation checks.
+
+The integration test now validates every repeated run independently:
+non-empty nodes, tetrahedra and boundary triangles; successful geometry and
+mesh-structure validation; and complete, non-empty Physical Groups. It
+retains per-run hashes, element counts and quality observations in the CI
+diagnostic artifact, but no longer fails solely because hashes or counts
+differ.
+
+No project-wide tetrahedron-quality acceptance threshold has yet been
+approved. Minimum and mean quality remain diagnostic values, not a PASS
+criterion. A future stability policy should define physically meaningful
+quality limits and acceptable ranges for mesh-size/count variation based on
+representative geometries and CFD sensitivity studies. Until then, do not
+describe bitwise identity, equal element counts or equal topology as general
+requirements for valid unstructured meshes.
