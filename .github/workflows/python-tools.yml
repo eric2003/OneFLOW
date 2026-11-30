@@ -335,15 +335,21 @@ jobs:
         run: gmsh --version
       # Keep each expensive Gmsh route visible and independently bounded.
       # The job-level timeout is the final wall-clock ceiling for this matrix job.
-      - name: Test generic STL planar and curved surface-cut volume meshes
-        timeout-minutes: 8
+      - name: Test generic STL planar surface-cut volume mesh
+        timeout-minutes: 5
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
-        run: |
-          python -u -m unittest \
-            grid.tests.python.stl_import.test_generic_stl_surface_cut.GenericStlSurfaceCutTest.test_gmsh_generates_volume_mesh_with_disjoint_named_boundaries \
-            grid.tests.python.stl_import.test_generic_stl_surface_cut.GenericStlSurfaceCutTest.test_gmsh_meshes_blind_non_cylindrical_surface_with_two_cut_loops \
-            grid.tests.python.stl_import.test_generic_stl_surface_cut.GenericStlSurfaceCutTest.test_gmsh_meshes_oblique_cylinder_with_elliptical_inlet_group
+        run: python -u -m unittest grid.tests.python.stl_import.test_generic_stl_surface_cut.GenericStlSurfaceCutTest.test_gmsh_generates_volume_mesh_with_disjoint_named_boundaries
+      - name: Test generic STL curved blind-cut volume mesh
+        timeout-minutes: 5
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_import.test_generic_stl_surface_cut.GenericStlSurfaceCutTest.test_gmsh_meshes_blind_non_cylindrical_surface_with_two_cut_loops
+      - name: Test generic STL oblique-cut volume mesh
+        timeout-minutes: 5
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_import.test_generic_stl_surface_cut.GenericStlSurfaceCutTest.test_gmsh_meshes_oblique_cylinder_with_elliptical_inlet_group
       - name: Test 90-degree pipe-bend OCC Native volume mesh
         timeout-minutes: 8
         env:
