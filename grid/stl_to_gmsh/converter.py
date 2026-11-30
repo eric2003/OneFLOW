@@ -554,6 +554,10 @@ def _region_aware_closed_surface_volume_geo(
         "Mesh.MshFileVersion = 4.1;",
         "Mesh.Binary = 0;",
         "Mesh.ElementOrder = 1;",
+        # The STL patches already contain the authoritative triangulation. Re-meshing
+        # discrete surfaces can collapse a curved wall to a handful of triangles on
+        # some Gmsh runs, leaving no valid boundary for 3-D tetrahedralization.
+        "Mesh.MeshOnlyEmpty = 1;",
     ]
     region_patch_variables: dict[str, list[str]] = {name: [] for name in regions}
     for index, (region, patch_name, path) in enumerate(patch_inputs):
