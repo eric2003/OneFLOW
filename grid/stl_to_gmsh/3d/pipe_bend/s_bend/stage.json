@@ -44,7 +44,7 @@
       "id": "manual_stl",
       "label": "Manual STL",
       "status": "IN_PROGRESS",
-      "description": "Generate an independent parameterized triangle surface without OCC and use the shared region-aware STL volume mesher. Full downstream CFD smoke verification is pending."
+      "description": "Generate an independent parameterized triangle surface without OCC and preserve its annular discrete wall triangulation during shared STL volume meshing; reparameterization can invalidate surface facets. Full downstream CFD smoke verification is pending."
     },
     {
       "id": "generic_circular_cut",
