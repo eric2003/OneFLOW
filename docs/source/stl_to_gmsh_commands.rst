@@ -68,6 +68,15 @@ volume cells, TRI_3 boundary facets, and the requested Physical Groups.
 Default group names are ``wall`` (surface) and ``fluid_domain`` (volume);
 override them with ``--boundary-name`` and ``--volume-name``.
 
+Gmsh execution is bounded to 600 seconds by default. Use
+``--gmsh-timeout-seconds`` to choose a different positive limit. For
+example, select the 3-D Frontal algorithm and a five-minute process limit with:
+
+.. code-block:: console
+
+   python grid/stl_to_gmsh/generate_volume_mesh.py --stl path/to/surface.stl --output "$HOME/.oneflow/mesh-generation/surface/volume.msh" --mesh-size 0.30 --gmsh-algorithm-3d 4 --gmsh-timeout-seconds 300
+
+
 This command generates a volume inside the closed STL shell. It does not
 create an external-flow domain around the STL body. For a full OneFLOW Case
 and CFD smoke workflow, see :doc:`stl_to_gmsh_sphere`.
