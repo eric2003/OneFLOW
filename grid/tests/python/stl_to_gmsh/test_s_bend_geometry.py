@@ -536,13 +536,6 @@ class SBendGeometryTest(unittest.TestCase):
                         self.assertEqual(mesh_report["gmsh_algorithm_3d"], 4)
                     from grid.stl_to_gmsh.converter import inspect_msh4
                     summary = inspect_msh4(mesh_path)
-                    if route == "manual_stl":
-                        mesh_report = json.loads(
-                            mesh_path.with_suffix(".report.json").read_text(encoding="utf-8")
-                        )
-                        self.assertEqual(mesh_report["region_surface_topology"], "preserve")
-                        self.assertEqual(mesh_report["gmsh_algorithm_3d"], 4)
-                        self.assertEqual(mesh_report["gmsh_timeout_seconds"], 300)
                     self.assertGreater(summary["tetrahedron_elements"], 0)
                     groups = {
                         (item["dimension"], item["name"]): item.get("element_count", 0)
