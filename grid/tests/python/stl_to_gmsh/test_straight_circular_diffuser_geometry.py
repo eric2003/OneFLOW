@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.util
 import json
 import math
 import os
@@ -13,6 +14,17 @@ ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 GENERATOR = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/geometry/python"
 sys.path.insert(0, str(GENERATOR))
+
+
+def load_diffuser_route_runner(route_name: str, route_dir: Path):
+    """Load route runners under unique module names (they share run_case.py)."""
+    runner_path = route_dir / "run_case.py"
+    spec = importlib.util.spec_from_file_location(f"diffuser_{route_name}_run_case", runner_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Cannot load diffuser route runner: {runner_path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.run_case
 
 from generate_diffuser import DEFAULT_PARAMETERS, analytic_volume, build_stations, cosine_radius, generate
 from grid.stl_to_gmsh.swept_surface import inspect_swept_surface
@@ -99,7 +111,7 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
             "straight_circular_diffuser/occ_native/automatic_tetrahedra"
         )
         sys.path.insert(0, str(route_dir))
-        from run_case import run_case
+        run_case = load_diffuser_route_runner("occ_native", route_dir)
 
         with tempfile.TemporaryDirectory() as temp:
             mesh = run_case(Path(temp), shutil.which("gmsh"), mesh_size=0.25)
@@ -121,7 +133,7 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
             "straight_circular_diffuser/occ_to_stl/automatic_tetrahedra"
         )
         sys.path.insert(0, str(route_dir))
-        from run_case import run_case
+        run_case = load_diffuser_route_runner("occ_to_stl", route_dir)
 
         with tempfile.TemporaryDirectory() as temp:
             mesh = run_case(Path(temp), shutil.which("gmsh"), mesh_size=0.25)
