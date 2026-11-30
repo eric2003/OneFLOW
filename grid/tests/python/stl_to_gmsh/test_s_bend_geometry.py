@@ -379,14 +379,21 @@ class SBendGeometryTest(unittest.TestCase):
                     # perturbation for this controlled Frontal meshing check.
                     gmsh_random_factor_3d=0.0,
                     gmsh_random_seed=1,
+                    # Keep the cut-generated discrete wall and cap surfaces
+                    # intact. Reparameterizing this annular S-bend shell
+                    # introduces intersecting surface elements in Gmsh.
+                    region_surface_topology="preserve",
                 )
                 self.assertTrue(report["validated"], report)
                 self.assertEqual(report["gmsh_algorithm_3d"], 4)
+                self.assertEqual(report["region_surface_topology"], "preserve")
                 self.assertEqual(report["gmsh_timeout_seconds"], 300)
                 self.assertEqual(report["gmsh_random_factor_3d"], 0.0)
                 self.assertEqual(report["gmsh_random_seed"], 1)
                 generated_geo = Path(report["geometry"]).read_text(encoding="utf-8")
                 self.assertIn("Mesh.MeshOnlyEmpty = 1;", generated_geo)
+                self.assertIn("CreateTopology{0,1};", generated_geo)
+                self.assertNotIn("CreateGeometry;", generated_geo)
                 self.assertEqual(report["stages"]["physical_groups"]["status"], "PASS")
                 mesh = report["mesh_summary"]
                 self.assertGreater(mesh["tetrahedron_elements"], 0)
