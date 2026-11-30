@@ -1,0 +1,75 @@
+from __future__ import annotations
+
+import json
+import math
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[4]
+sys.path.insert(0, str(ROOT))
+GENERATOR = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/geometry/python"
+sys.path.insert(0, str(GENERATOR))
+
+from generate_diffuser import DEFAULT_PARAMETERS, analytic_volume, build_stations, cosine_radius, generate
+from grid.stl_to_gmsh.swept_surface import inspect_swept_surface
+
+
+class StraightCircularDiffuserGeometryTest(unittest.TestCase):
+    def test_cosine_profile_has_smooth_endpoint_slopes(self):
+        r0, r1, length = 0.5, 1.0, 4.0
+        self.assertAlmostEqual(cosine_radius(0.0,r0,r1,length),r0)
+        self.assertAlmostEqual(cosine_radius(length,r0,r1,length),r1)
+        epsilon = 1.0e-5
+        start_slope = (cosine_radius(epsilon,r0,r1,length)-r0)/epsilon
+        end_slope = (r1-cosine_radius(length-epsilon,r0,r1,length))/epsilon
+        self.assertLess(abs(start_slope),1.0e-4)
+        self.assertLess(abs(end_slope),1.0e-4)
+
+    def test_default_station_layout_and_section_radii(self):
+        stations = build_stations()
+        p = DEFAULT_PARAMETERS
+        self.assertEqual(len(stations),p["inlet_divisions"]+p["diffuser_divisions"]+p["outlet_divisions"]+1)
+        self.assertAlmostEqual(stations[0][0][0],-2.0)
+        self.assertAlmostEqual(stations[-1][0][0],6.0)
+        self.assertAlmostEqual(stations[0][3],0.5)
+        self.assertAlmostEqual(stations[p["inlet_divisions"]][3],0.5)
+        self.assertAlmostEqual(stations[p["inlet_divisions"]+p["diffuser_divisions"]][3],1.0)
+        self.assertAlmostEqual(stations[-1][3],1.0)
+
+    def test_generated_shell_is_watertight_and_matches_analytic_volume(self):
+        stations = build_stations()
+        from grid.stl_to_gmsh.swept_surface import build_swept_surface
+        vertices,faces,_ = build_swept_surface(stations)
+        surface = inspect_swept_surface(vertices,faces)
+        self.assertTrue(surface["watertight"],surface)
+        expected = analytic_volume(DEFAULT_PARAMETERS)
+        self.assertLess(abs(surface["signed_volume"]-expected)/expected,0.01)
+
+    def test_generate_writes_provenance_and_disjoint_named_boundary_patches(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)/"diffuser.stl"
+            result = generate(output)
+            self.assertTrue(output.is_file())
+            self.assertTrue(result["manifest"].is_file())
+            manifest = json.loads(result["manifest"].read_text(encoding="utf-8"))
+            self.assertEqual(manifest["asset_id"],"geometry.variable_section_duct.straight_circular_diffuser")
+            self.assertEqual(set(manifest["region_triangle_counts"]),{"wall","inflow","outflow"})
+            region = json.loads(result["region_manifest_path"].read_text(encoding="utf-8"))
+            self.assertEqual(set(region["regions"]),{"wall","inflow","outflow"})
+            self.assertEqual(
+                sum(item["triangle_count"] for item in region["regions"].values()),
+                manifest["surface"]["triangle_count"],
+            )
+            self.assertLess(manifest["surface"]["relative_volume_error"],0.01)
+
+    def test_invalid_dimensions_and_divisions_are_rejected(self):
+        with self.assertRaisesRegex(ValueError,"positive"):
+            build_stations(inlet_diameter=0.0)
+        with self.assertRaisesRegex(ValueError,"diffuser_divisions"):
+            build_stations(diffuser_divisions=1)
+
+
+if __name__ == "__main__":
+    unittest.main()
