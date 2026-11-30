@@ -284,6 +284,7 @@ jobs:
   generic-stl-gmsh-integration:
     name: Generic STL volume meshing (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -291,6 +292,7 @@ jobs:
     env:
       ONEFLOW_RUN_GMSH_TESTS: "1"
       ONEFLOW_GMSH_REPEAT_COUNT: "3"
+      PYTHONUNBUFFERED: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -331,10 +333,62 @@ jobs:
           arch: x64
       - name: Record Gmsh runtime version
         run: gmsh --version
-      - name: Run generic STL cutting, pipe-bend, S-bend and diffuser OCC Native Gmsh volume-mesh integration
+      # Keep each expensive Gmsh route visible and independently bounded.
+      # The job-level timeout is the final wall-clock ceiling for this matrix job.
+      - name: Test generic STL planar and curved surface-cut volume meshes
+        timeout-minutes: 8
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
-        run: python -m unittest grid.tests.python.stl_import.test_generic_stl_surface_cut grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_gmsh_generates_pipe_bend_volume_with_named_physical_groups grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_gmsh_generates_s_bend_volume_with_named_physical_groups grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_gmsh_repeated_runs_validate_without_bitwise_identity_requirement grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_gmsh_generates_s_bend_volume_after_generic_circular_cut grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_all_s_bend_routes_generate_valid_volume_meshes grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry.StraightCircularDiffuserGeometryTest.test_occ_native_route_generates_valid_gmsh_volume_mesh grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry.StraightCircularDiffuserGeometryTest.test_occ_to_stl_route_generates_valid_gmsh_volume_mesh grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry.StraightCircularDiffuserGeometryTest.test_manual_stl_route_generates_valid_gmsh_volume_mesh grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry.StraightCircularDiffuserGeometryTest.test_generic_planar_cut_route_generates_valid_gmsh_volume_mesh
+        run: |
+          python -u -m unittest \
+            grid.tests.python.stl_import.test_generic_stl_surface_cut.GenericStlSurfaceCutTest.test_gmsh_generates_volume_mesh_with_disjoint_named_boundaries \
+            grid.tests.python.stl_import.test_generic_stl_surface_cut.GenericStlSurfaceCutTest.test_gmsh_meshes_blind_non_cylindrical_surface_with_two_cut_loops \
+            grid.tests.python.stl_import.test_generic_stl_surface_cut.GenericStlSurfaceCutTest.test_gmsh_meshes_oblique_cylinder_with_elliptical_inlet_group
+      - name: Test 90-degree pipe-bend OCC Native volume mesh
+        timeout-minutes: 8
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_gmsh_generates_pipe_bend_volume_with_named_physical_groups
+      - name: Test S-bend OCC Native volume mesh
+        timeout-minutes: 8
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_gmsh_generates_s_bend_volume_with_named_physical_groups
+      - name: Test S-bend repeated volume-mesh validity
+        timeout-minutes: 12
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_gmsh_repeated_runs_validate_without_bitwise_identity_requirement
+      - name: Test S-bend Generic Circular Cut volume mesh
+        timeout-minutes: 8
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_gmsh_generates_s_bend_volume_after_generic_circular_cut
+      - name: Test all four S-bend geometry routes
+        timeout-minutes: 12
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_all_s_bend_routes_generate_valid_volume_meshes
+      - name: Test diffuser OCC Native volume mesh
+        timeout-minutes: 8
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry.StraightCircularDiffuserGeometryTest.test_occ_native_route_generates_valid_gmsh_volume_mesh
+      - name: Test diffuser OCC to STL volume mesh
+        timeout-minutes: 8
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry.StraightCircularDiffuserGeometryTest.test_occ_to_stl_route_generates_valid_gmsh_volume_mesh
+      - name: Test diffuser Manual STL volume mesh
+        timeout-minutes: 8
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry.StraightCircularDiffuserGeometryTest.test_manual_stl_route_generates_valid_gmsh_volume_mesh
+      - name: Test diffuser Generic Planar Cut volume mesh
+        timeout-minutes: 8
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry.StraightCircularDiffuserGeometryTest.test_generic_planar_cut_route_generates_valid_gmsh_volume_mesh
       - name: Upload S-bend cross-platform Gmsh diagnostics
         if: always()
         uses: actions/upload-artifact@v4
