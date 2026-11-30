@@ -445,3 +445,31 @@ general internal-flow cases and must remain reusable outside the T-junction
 series. All stages share the same boundary-region and mesh-validation
 contracts, while each geometry and meshing route retains its own lifecycle
 evidence.
+
+## Reusable variable-section surface sweep
+
+`grid/stl_to_gmsh/swept_surface.py` provides a geometry-independent surface
+sweep primitive. A caller supplies ordered centerline stations, each with a
+center point, unit tangent, section-plane normal and positive circular radius.
+The kernel constructs the local binormal, samples each circular section,
+connects adjacent rings, and closes the two ends with `inflow` and `outflow`
+caps. It returns indexed triangles and aligned `wall`/`inflow`/`outflow`
+labels; the binary STL writer is shared by downstream geometry producers.
+
+The kernel deliberately does not define a centerline, interpolate radii, or
+choose a frame-transport method. Those are geometry-specific responsibilities.
+For example, a straight circular diffuser can provide stations whose radii
+follow a cosine law, while a curved variable-section duct can provide its own
+parallel-transported frames. This keeps the sweep independent of S-bend and
+diffuser parameters and avoids embedding shape-specific branches in the
+generic STL cutter.
+
+The current contract checks finite station data, positive radii, non-degenerate
+frames, closed edge incidence, consistent orientation and positive enclosed
+volume. These checks do not prove that a highly curved or rapidly expanding
+sweep is free of self-intersection; geometry producers must additionally
+validate their centerline spacing and generated shell before volume meshing.
+The unit tests cover constant-radius and variable-radius straight ducts,
+curved frames, invalid inputs and binary STL serialization. This is a
+geometry-kernel milestone, not yet a complete straight-diffuser Case or a
+claim of Gmsh/CGNS/CFD validation.
