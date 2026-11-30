@@ -59,10 +59,13 @@ class MeshGenerationDialogTest(unittest.TestCase):
         self.assertTrue(script.is_file())
         self.assertEqual(output, Path("generated") / definition["id"] / "s_bend.stl")
         self.assertIn("--centerline-radius", arguments)
-        self.assertIn("5.0", arguments)
+        self.assertAlmostEqual(
+            float(arguments[arguments.index("--centerline-radius") + 1]),
+            5.0,
+        )
         self.assertEqual(
             [stage["status"] for stage in definition["stages"]],
-            ["READY", "IN_PROGRESS", "NOT_IMPLEMENTED", "NOT_IMPLEMENTED", "NOT_IMPLEMENTED"],
+            ["READY", "READY", "READY", "READY", "READY"],
         )
         dialog = MeshGenerationDialog(self.repository_root)
         try:
@@ -1395,7 +1398,10 @@ class MeshGenerationDialogTest(unittest.TestCase):
                     self.assertEqual(command.count(generator_script), 1)
                     self.assertEqual(command[1], generator_script)
                     self.assertIn("--centerline-radius", command)
-                    self.assertIn("5.0", command)
+                    self.assertAlmostEqual(
+                        float(command[command.index("--centerline-radius") + 1]),
+                        5.0,
+                    )
                     self.assertEqual(kwargs["cwd"], self.repository_root)
                     self.assertTrue(kwargs["check"])
                     self.assertEqual(
