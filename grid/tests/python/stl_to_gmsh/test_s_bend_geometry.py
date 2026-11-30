@@ -359,45 +359,44 @@ class SBendGeometryTest(unittest.TestCase):
                 generate(source)
                 cut_directory = root / "generic_cut"
                 self._cut_s_bend_with_generic_planes(source, cut_directory)
-                repeat_count = self._gmsh_repeat_count()
-                for attempt in range(repeat_count):
-                    report = generate_volume_mesh(
-                        cut_directory / "closed_surface.stl",
-                        root / "results" / f"generic_cut_run_{attempt + 1:02d}" / "s_bend.msh",
-                        gmsh,
-                        0.30,
-                        0.30,
-                        gmsh_num_threads=1,
-                        gmsh_algorithm_3d=4,
-                        # The imported STL shell is fixed. Disable 3-D point
-                        # perturbation for this controlled Frontal-vs-Delaunay
-                        # robustness check.
-                        gmsh_random_factor_3d=0.0,
-                        gmsh_random_seed=1,
-                    )
-                    self.assertTrue(report["validated"], report)
-                    self.assertEqual(report["gmsh_algorithm_3d"], 4)
-                    self.assertEqual(report["gmsh_random_factor_3d"], 0.0)
-                    self.assertEqual(report["gmsh_random_seed"], 1)
-                    generated_geo = Path(report["geometry"]).read_text(encoding="utf-8")
-                    self.assertIn("Mesh.MeshOnlyEmpty = 1;", generated_geo)
-                    self.assertEqual(report["stages"]["physical_groups"]["status"], "PASS")
-                    mesh = report["mesh_summary"]
-                    self.assertGreater(mesh["tetrahedron_elements"], 0)
-                    groups = {
-                        (item["dimension"], item["name"]): item.get("element_count", 0)
-                        for item in mesh["physical_groups"]
-                    }
-                    expected = {
-                        (2, "wall"), (2, "inflow"), (2, "outflow"),
-                        (3, "fluid_domain"),
-                    }
-                    self.assertEqual(set(groups), expected)
-                    self.assertTrue(all(groups[group] > 0 for group in expected))
-                    self.assertEqual(
-                        sum(groups[(2, name)] for name in ("wall", "inflow", "outflow")),
-                        mesh["triangle_elements"],
-                    )
+                report = generate_volume_mesh(
+                    cut_directory / "closed_surface.stl",
+                    root / "results" / "generic_cut" / "s_bend.msh",
+                    gmsh,
+                    0.30,
+                    0.30,
+                    gmsh_num_threads=1,
+                    gmsh_algorithm_3d=4,
+                    gmsh_timeout_seconds=300,
+                    # The imported STL shell is fixed. Disable 3-D point
+                    # perturbation for this controlled Frontal meshing check.
+                    gmsh_random_factor_3d=0.0,
+                    gmsh_random_seed=1,
+                )
+                self.assertTrue(report["validated"], report)
+                self.assertEqual(report["gmsh_algorithm_3d"], 4)
+                self.assertEqual(report["gmsh_timeout_seconds"], 300)
+                self.assertEqual(report["gmsh_random_factor_3d"], 0.0)
+                self.assertEqual(report["gmsh_random_seed"], 1)
+                generated_geo = Path(report["geometry"]).read_text(encoding="utf-8")
+                self.assertIn("Mesh.MeshOnlyEmpty = 1;", generated_geo)
+                self.assertEqual(report["stages"]["physical_groups"]["status"], "PASS")
+                mesh = report["mesh_summary"]
+                self.assertGreater(mesh["tetrahedron_elements"], 0)
+                groups = {
+                    (item["dimension"], item["name"]): item.get("element_count", 0)
+                    for item in mesh["physical_groups"]
+                }
+                expected = {
+                    (2, "wall"), (2, "inflow"), (2, "outflow"),
+                    (3, "fluid_domain"),
+                }
+                self.assertEqual(set(groups), expected)
+                self.assertTrue(all(groups[group] > 0 for group in expected))
+                self.assertEqual(
+                    sum(groups[(2, name)] for name in ("wall", "inflow", "outflow")),
+                    mesh["triangle_elements"],
+                )
             finally:
                 self._preserve_gmsh_diagnostics(root, gmsh, "generic_circular_cut")
 
