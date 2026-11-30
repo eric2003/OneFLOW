@@ -104,22 +104,28 @@ class SBendGeometryTest(unittest.TestCase):
         for scenario, reproducible in (("default", None), ("reproducible", True)):
             with tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
+                mesh_hashes = []
                 try:
                     stl = root / "input" / "s_bend.stl"
                     generate(stl)
                     for attempt in range(repeat_count):
+                        mesh_path = (
+                            root / "results" / f"run_{attempt + 1:02d}" / "s_bend.msh"
+                        )
                         report = generate_volume_mesh(
                             stl,
-                            root / "results" / f"run_{attempt + 1:02d}" / "s_bend.msh",
+                            mesh_path,
                             gmsh,
                             0.30,
                             0.30,
+                            gmsh_num_threads=1,
                             gmsh_reproducible=reproducible,
                         )
                         self.assertTrue(report["validated"], report)
                         self.assertEqual(report["gmsh_reproducible"], reproducible)
-                        self.assertIsNone(report["gmsh_num_threads"])
+                        self.assertEqual(report["gmsh_num_threads"], 1)
                         self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+                        mesh_hashes.append(hashlib.sha256(mesh_path.read_bytes()).hexdigest())
                         groups = {
                             (item["dimension"], item["name"]): item.get("element_count", 0)
                             for item in report["mesh_summary"]["physical_groups"]
@@ -130,6 +136,13 @@ class SBendGeometryTest(unittest.TestCase):
                         }
                         self.assertEqual(set(groups), expected)
                         self.assertTrue(all(groups[group] > 0 for group in expected))
+                    if reproducible:
+                        self.assertEqual(
+                            len(set(mesh_hashes)),
+                            1,
+                            "Mesh.Reproducible must produce identical MSH4 bytes "
+                            "across repeated single-threaded runs",
+                        )
                 finally:
                     self._preserve_gmsh_diagnostics(root, gmsh, f"native_reproducibility_{scenario}")
 
