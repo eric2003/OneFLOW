@@ -142,6 +142,35 @@ class GenerateVolumeMeshReportTest(unittest.TestCase):
             self.assertIn("Gmsh was not found",saved["error"]["message"])
             self.assertIn("STL -> Gmsh: FAILED",printed.call_args.args[0])
 
+    def test_gmsh_timeout_writes_failure_report_with_partial_output(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            stl = root / "input.stl"
+            stl.write_text("test", encoding="utf-8")
+            output = root / "results" / "mesh.msh"
+            timeout = subprocess.TimeoutExpired(
+                ["gmsh"], timeout=12, output=b"meshing started\n",
+                stderr=b"still working\n",
+            )
+            with (
+                mock.patch.object(generate_volume_mesh, "convert", return_value={"triangles": 4}),
+                mock.patch.object(generate_volume_mesh.subprocess, "run", side_effect=timeout) as run,
+                mock.patch("builtins.print"),
+            ):
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    generate_volume_mesh.generate(
+                        stl, output, "gmsh", 0.1, 0.2,
+                        gmsh_timeout_seconds=12,
+                    )
+            self.assertEqual(run.call_args.kwargs["timeout"], 12)
+            saved = json.loads(output.with_suffix(".report.json").read_text(encoding="utf-8"))
+            self.assertEqual(saved["status"], "failed")
+            self.assertEqual(saved["stages"]["gmsh"]["status"], "FAIL")
+            self.assertEqual(saved["gmsh_timeout_seconds"], 12)
+            self.assertIn("timed out", saved["error"]["message"])
+            self.assertIn("meshing started", saved["gmsh_stdout_tail"])
+            self.assertIn("still working", saved["gmsh_stderr_tail"])
+
     def test_gmsh_failure_writes_failure_report_and_marks_later_stages_not_run(self):
         with tempfile.TemporaryDirectory() as temporary:
             root=Path(temporary); stl=root/"input.stl"; stl.write_text("test",encoding="utf-8")
