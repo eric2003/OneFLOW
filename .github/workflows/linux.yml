@@ -197,16 +197,16 @@ jobs:
       - name: Run all S-bend routes through CGNS, OneFLOW and two-step CFD smoke
         if: github.event_name == 'workflow_dispatch' && inputs.run_extended_mesh_validation
         env:
-          ONEFLOW_HOME: \${{ runner.temp }}/oneflow-s-bend-route-home
-          ONEFLOW_EXE: \${{ github.workspace }}/Run/bin/OneFLOW
+          ONEFLOW_HOME: ${{ runner.temp }}/oneflow-s-bend-route-home
+          ONEFLOW_EXE: ${{ github.workspace }}/Run/bin/OneFLOW
         run: |
           set -euo pipefail
           test -x "$ONEFLOW_EXE"
           test -x "$GMSH_EXECUTABLE"
-          export LD_LIBRARY_PATH="\${{ github.workspace }}/Run/bin:/usr/lib/x86_64-linux-gnu:\${LD_LIBRARY_PATH:-}"
+          export LD_LIBRARY_PATH="${{ github.workspace }}/Run/bin:/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
           for route in occ_native occ_to_stl manual_stl generic_circular_cut; do
-            case_id="stl_to_gmsh_pipe_bend_s_bend_\${route}"
-            echo "===== S-bend route: \${route} ====="
+            case_id="stl_to_gmsh_pipe_bend_s_bend_${route}"
+            echo "===== S-bend route: ${route} ====="
             python -m tools.oneflow_gui.mesh_validation \
               --oneflow-executable "$ONEFLOW_EXE" \
               --gmsh "$GMSH_EXECUTABLE" \
@@ -214,7 +214,7 @@ jobs:
               --cfd-template-id laminar_flat_plate \
               --max-steps 2
 
-            route_root="$ONEFLOW_HOME/mesh-validation/pipe_bend/s_bend/\${route}/automatic_tetrahedra/inlet_outlet"
+            route_root="$ONEFLOW_HOME/mesh-validation/pipe_bend/s_bend/${route}/automatic_tetrahedra/inlet_outlet"
             report="$route_root/mesh-validation-report.json"
             test -s "$report"
             python - "$report" "$route" "$route_root" <<'PY'
@@ -250,5 +250,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: s-bend-route-mesh-cfd-smoke-linux
-          path: \${{ runner.temp }}/oneflow-s-bend-route-home
+          path: ${{ runner.temp }}/oneflow-s-bend-route-home
           if-no-files-found: ignore
