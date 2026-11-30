@@ -64,11 +64,16 @@ class SBendGeometryTest(unittest.TestCase):
                     0.30,
                     0.30,
                     gmsh_num_threads=1,
-                    gmsh_algorithm_3d=4,
+                    gmsh_algorithm_3d=1,
                     gmsh_timeout_seconds=300,
+                    region_surface_topology="preserve",
                 )
-                self.assertEqual(report["gmsh_algorithm_3d"], 4)
+                self.assertEqual(report["gmsh_algorithm_3d"], 1)
                 self.assertEqual(report["gmsh_timeout_seconds"], 300)
+                self.assertEqual(report["region_surface_topology"], "preserve")
+                generated_geo = Path(report["geometry"]).read_text(encoding="utf-8")
+                self.assertIn("CreateTopology{0,1};", generated_geo)
+                self.assertNotIn("CreateGeometry;", generated_geo)
                 self.assertEqual(report["stages"]["geometry"]["status"], "PASS")
                 self.assertEqual(report["stages"]["gmsh"]["status"], "PASS")
                 self.assertEqual(report["stages"]["mesh_structure"]["status"], "PASS")
@@ -120,8 +125,9 @@ class SBendGeometryTest(unittest.TestCase):
                         0.30,
                         0.30,
                         gmsh_num_threads=1,
-                        gmsh_algorithm_3d=4,
+                        gmsh_algorithm_3d=1,
                         gmsh_timeout_seconds=180,
+                        region_surface_topology="preserve",
                         # Hold Gmsh's 3-D point perturbation fixed while
                         # checking repeated validity. This is not a request
                         # for bitwise-identical mesh files.
@@ -129,8 +135,9 @@ class SBendGeometryTest(unittest.TestCase):
                         gmsh_random_seed=1,
                     )
                     self.assertTrue(report["validated"], report)
-                    self.assertEqual(report["gmsh_algorithm_3d"], 4)
+                    self.assertEqual(report["gmsh_algorithm_3d"], 1)
                     self.assertEqual(report["gmsh_timeout_seconds"], 180)
+                    self.assertEqual(report["region_surface_topology"], "preserve")
                     self.assertEqual(report["gmsh_random_factor_3d"], 0.0)
                     self.assertEqual(report["gmsh_random_seed"], 1)
                     self.assertIsNone(report["gmsh_reproducible"])
