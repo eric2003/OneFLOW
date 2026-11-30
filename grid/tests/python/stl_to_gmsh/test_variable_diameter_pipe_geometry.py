@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -78,6 +80,43 @@ class VariableDiameterPipeGeometryTest(unittest.TestCase):
         self.assertEqual(output, Path("generated") / definition["id"] / "variable_diameter_pipe.stl")
         self.assertIn("--profile", arguments)
         self.assertIn("0:0.5,2:0.5,5:0.35,8:0.25,10:0.25", arguments)
+
+
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
+        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for this integration test",
+    )
+    def test_gmsh_generates_variable_diameter_volume_with_named_physical_groups(self):
+        from grid.stl_to_gmsh.generate_volume_mesh import generate
+
+        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        with tempfile.TemporaryDirectory() as directory:
+            stl = Path(directory) / "variable_diameter_pipe.stl"
+            MODULE.generate(stl)
+            mesh = Path(directory) / "variable_diameter_pipe.msh"
+            report = generate(
+                stl,
+                mesh,
+                gmsh,
+                0.4,
+                0.4,
+                gmsh_timeout_seconds=210,
+            )
+            self.assertTrue(mesh.is_file())
+            self.assertEqual(report["stages"]["geometry"]["status"], "PASS")
+            self.assertEqual(report["stages"]["gmsh"]["status"], "PASS")
+            self.assertEqual(report["stages"]["mesh_structure"]["status"], "PASS")
+            self.assertEqual(report["stages"]["physical_groups"]["status"], "PASS")
+            groups = {
+                (item["dimension"], item["name"])
+                for item in report["mesh_summary"]["physical_groups"]
+            }
+            self.assertEqual(
+                groups,
+                {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")},
+            )
+            self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
 
 
 if __name__ == "__main__":
