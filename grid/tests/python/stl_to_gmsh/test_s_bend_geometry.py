@@ -118,8 +118,15 @@ class SBendGeometryTest(unittest.TestCase):
                         0.30,
                         0.30,
                         gmsh_num_threads=1,
+                        # Hold Gmsh's 3-D point perturbation fixed while
+                        # checking repeated validity. This is not a request
+                        # for bitwise-identical mesh files.
+                        gmsh_random_factor_3d=0.0,
+                        gmsh_random_seed=1,
                     )
                     self.assertTrue(report["validated"], report)
+                    self.assertEqual(report["gmsh_random_factor_3d"], 0.0)
+                    self.assertEqual(report["gmsh_random_seed"], 1)
                     self.assertIsNone(report["gmsh_reproducible"])
                     self.assertEqual(report["gmsh_num_threads"], 1)
                     mesh = report["mesh_summary"]
