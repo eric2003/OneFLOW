@@ -89,7 +89,7 @@ def run_case(case_directory: Path, gmsh: str, mesh_size: float = 0.15) -> Path:
         "validated": True,
     }
     route_report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    print(f"PASS: diffuser OCC → STL route validated: {mesh}", flush=True)
+    print(f"PASS: diffuser OCC-to-STL route validated: {mesh}", flush=True)
     return mesh
 
 
