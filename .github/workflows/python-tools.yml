@@ -97,6 +97,8 @@ jobs:
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry
       - name: Test S-bend pipe geometry and route contracts
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry
+      - name: Test variable-diameter pipe geometry and GUI registration
+        run: python -m unittest grid.tests.python.stl_to_gmsh.test_variable_diameter_pipe_geometry tools.oneflow_gui.test_mesh_generation_dialog
       - name: Test reusable variable-section surface sweep kernel
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_swept_surface
       - name: Test straight circular diffuser geometry generation
