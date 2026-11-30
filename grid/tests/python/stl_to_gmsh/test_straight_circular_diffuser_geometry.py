@@ -149,6 +149,29 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
             self.assertEqual(groups, {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")})
             self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
 
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1" and shutil.which("gmsh"),
+        "Gmsh integration is enabled in the dedicated geometry CI job",
+    )
+    def test_manual_stl_route_generates_valid_gmsh_volume_mesh(self):
+        route_dir = (
+            ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/"
+            "straight_circular_diffuser/manual_stl/automatic_tetrahedra"
+        )
+        sys.path.insert(0, str(route_dir))
+        run_case = load_diffuser_route_runner("manual_stl", route_dir)
+
+        with tempfile.TemporaryDirectory() as temp:
+            mesh = run_case(Path(temp), shutil.which("gmsh"), mesh_size=0.25)
+            self.assertTrue(mesh.is_file())
+            report = json.loads(mesh.with_suffix(".route-report.json").read_text(encoding="utf-8"))
+            self.assertTrue(report["validated"])
+            self.assertEqual(report["route"], "manual_stl")
+            self.assertGreater(report["geometry_metrics"]["triangle_count"], 0)
+            groups = {(item["dimension"], item["name"]) for item in report["mesh_summary"]["physical_groups"]}
+            self.assertEqual(groups, {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")})
+            self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

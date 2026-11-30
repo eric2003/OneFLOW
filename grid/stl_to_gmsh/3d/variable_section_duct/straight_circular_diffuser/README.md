@@ -17,8 +17,10 @@ It uses the shared variable-section sweep kernel.
 |---|---|---|
 | OCC Native | OpenCASCADE circular-section loft using Gmsh `ThruSections` | Direct MSH4 volume mesh and four Physical Group validation |
 | OCC → STL | Export the same OCC solid boundary to named-region STL, then use the shared region-aware STL mesher | Implemented and Gmsh integration-tested |
-| Manual STL | Independent swept triangulated shell, then shared STL mesher | Geometry generation implemented; volume route pending |
+| Manual STL | Independent cosine-profile swept triangulated shell, then shared region-aware STL mesher | Implemented and Gmsh integration-tested |
 | Generic Planar Cut | Blind-input plane cutter operating on a closed surface | Not implemented |
+
+Manual STL is generated directly from the analytic cosine radius profile by the reusable swept-surface kernel; it does not consume OCC geometry. Its route runner is `manual_stl/automatic_tetrahedra/run_case.py`.
 
 OCC Native and OCC → STL use the same OpenCASCADE `ThruSections` geometry definition. OCC Native meshes the volume directly; OCC → STL first meshes the OCC boundary, exports the three named boundary patches and a checksum-bound region manifest, then invokes the generic region-aware STL mesher. The two routes therefore differ at the surface-mesh/STL handoff, not in their analytic geometry.
 
@@ -31,4 +33,4 @@ boundary triangles and tetrahedra.
 
 A successful route mesh is not yet a complete Mesh-to-CFD handoff. CGNS
 conversion, OneFLOW ingestion and two-step CFD smoke remain separate
-milestones and must be reported independently. The Manual STL and Generic Planar Cut routes must not be inferred to work from either OCC route's success.
+milestones and must be reported independently. The Generic Planar Cut route must not be inferred to work from any of the three completed geometry routes.
