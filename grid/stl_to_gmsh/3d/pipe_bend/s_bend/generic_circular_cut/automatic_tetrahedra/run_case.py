@@ -5,6 +5,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[7]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from grid.stl_to_gmsh.3d.pipe_bend.s_bend.automatic_tetrahedra.run_s_bend_route import main
+sys.path.insert(0, str(ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra"))
+from run_s_bend_route import main
 if __name__ == "__main__":
     raise SystemExit(main("generic_circular_cut"))
