@@ -27,6 +27,7 @@ def load_diffuser_route_runner(route_name: str, route_dir: Path):
     return module.run_case
 
 from generate_diffuser import DEFAULT_PARAMETERS, analytic_volume, build_stations, cosine_radius, generate
+from cut_planes import build_diffuser_cut_planes
 from grid.stl_to_gmsh.swept_surface import inspect_swept_surface
 
 
@@ -168,6 +169,41 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
             self.assertTrue(report["validated"])
             self.assertEqual(report["route"], "manual_stl")
             self.assertGreater(report["geometry_metrics"]["triangle_count"], 0)
+            groups = {(item["dimension"], item["name"]) for item in report["mesh_summary"]["physical_groups"]}
+            self.assertEqual(groups, {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")})
+            self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+
+    def test_generic_planar_cut_adapter_defines_ordered_transverse_planes(self):
+        planes = build_diffuser_cut_planes(DEFAULT_PARAMETERS)
+        self.assertEqual(planes["inlet"]["normal"], [1.0, 0.0, 0.0])
+        self.assertEqual(planes["outlet"]["normal"], [1.0, 0.0, 0.0])
+        self.assertTrue(planes["inlet"]["keep_positive"])
+        self.assertFalse(planes["outlet"]["keep_positive"])
+        self.assertLess(planes["inlet"]["point"][0], planes["outlet"]["point"][0])
+
+    def test_generic_planar_cut_adapter_rejects_invalid_divisions(self):
+        with self.assertRaisesRegex(ValueError, "inlet_divisions"):
+            build_diffuser_cut_planes({**DEFAULT_PARAMETERS, "inlet_divisions": 0})
+
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1" and shutil.which("gmsh"),
+        "Gmsh integration is enabled in the dedicated geometry CI job",
+    )
+    def test_generic_planar_cut_route_generates_valid_gmsh_volume_mesh(self):
+        route_dir = (
+            ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/"
+            "straight_circular_diffuser/generic_planar_cut/automatic_tetrahedra"
+        )
+        sys.path.insert(0, str(route_dir))
+        run_case = load_diffuser_route_runner("generic_planar_cut", route_dir)
+
+        with tempfile.TemporaryDirectory() as temp:
+            mesh = run_case(Path(temp), shutil.which("gmsh"), mesh_size=0.25)
+            self.assertTrue(mesh.is_file())
+            report = json.loads(mesh.with_suffix(".route-report.json").read_text(encoding="utf-8"))
+            self.assertTrue(report["validated"])
+            self.assertEqual(report["route"], "generic_planar_cut")
+            self.assertGreater(report["cut_counts"]["side_triangle_count"], 0)
             groups = {(item["dimension"], item["name"]) for item in report["mesh_summary"]["physical_groups"]}
             self.assertEqual(groups, {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")})
             self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)

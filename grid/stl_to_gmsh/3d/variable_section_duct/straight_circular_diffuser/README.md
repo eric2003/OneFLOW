@@ -18,7 +18,7 @@ It uses the shared variable-section sweep kernel.
 | OCC Native | OpenCASCADE circular-section loft using Gmsh `ThruSections` | Direct MSH4 volume mesh and four Physical Group validation |
 | OCC → STL | Export the same OCC solid boundary to named-region STL, then use the shared region-aware STL mesher | Implemented and Gmsh integration-tested |
 | Manual STL | Independent cosine-profile swept triangulated shell, then shared region-aware STL mesher | Implemented and Gmsh integration-tested |
-| Generic Planar Cut | Blind-input plane cutter operating on a closed surface | Not implemented |
+| Generic Planar Cut | Blind-input two-plane cutter operating on the independently generated closed Manual STL | Implemented; Gmsh integration pending |
 
 Manual STL is generated directly from the analytic cosine radius profile by the reusable swept-surface kernel; it does not consume OCC geometry. Its route runner is `manual_stl/automatic_tetrahedra/run_case.py`.
 
@@ -33,4 +33,6 @@ boundary triangles and tetrahedra.
 
 A successful route mesh is not yet a complete Mesh-to-CFD handoff. CGNS
 conversion, OneFLOW ingestion and two-step CFD smoke remain separate
-milestones and must be reported independently. The Generic Planar Cut route must not be inferred to work from any of the three completed geometry routes.
+milestones and must be reported independently. Generic Planar Cut is implemented by `generic_planar_cut/automatic_tetrahedra/run_case.py`. Its diffuser-specific adapter supplies two transverse plane definitions to the shared blind-input cutter; the cutter itself does not read the geometry manifest or diffuser formula. The planes are placed one terminal-section division inside each end to avoid cutting exactly on the pre-existing STL end caps.
+
+The four route meshes remain separate evidence. CGNS conversion, OneFLOW ingestion and two-step CFD smoke are still pending for every route.
