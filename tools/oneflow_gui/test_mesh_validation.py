@@ -1034,7 +1034,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             self.assertEqual(steps[3]["directory"], "test/cfd/plateuns2dslau2")
 
 
-    def test_s_bend_progressive_case_is_listed_without_claiming_msh_validation_readiness(self):
+    def test_s_bend_progressive_case_reports_verified_baseline_handoff_stages(self):
         repository_root = Path(__file__).resolve().parents[2]
         from tools.oneflow_gui.mesh_validation import progressive_mesh_case_summaries
 
@@ -1049,10 +1049,10 @@ class MeshValidationCatalogTest(unittest.TestCase):
             cases[case_id]["stages"],
             (
                 ("Geometry / STL", "READY"),
-                ("Gmsh volume mesh", "IN_PROGRESS"),
-                ("CGNS conversion", "NOT_IMPLEMENTED"),
-                ("OneFLOW ingestion", "NOT_IMPLEMENTED"),
-                ("CFD smoke", "NOT_IMPLEMENTED"),
+                ("Gmsh volume mesh", "READY"),
+                ("CGNS conversion", "READY"),
+                ("OneFLOW ingestion", "READY"),
+                ("CFD smoke", "READY"),
             ),
         )
         self.assertNotIn(case_id, dict(mesh_case_choices(repository_root)))
