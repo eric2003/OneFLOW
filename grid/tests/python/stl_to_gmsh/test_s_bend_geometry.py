@@ -498,7 +498,7 @@ class SBendGeometryTest(unittest.TestCase):
         files = {}
         for path in sorted(destination.rglob("*")):
             if path.is_file():
-                relative = str(path.relative_to(destination)).replace("\\\\", "/")
+                relative = str(path.relative_to(destination)).replace("\\", "/")
                 files[relative] = {
                     "size_bytes": path.stat().st_size,
                     "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
@@ -518,7 +518,7 @@ class SBendGeometryTest(unittest.TestCase):
             "files": files,
         }
         (destination / "route_failure_diagnostics.json").write_text(
-            json.dumps(metadata, indent=2, sort_keys=True) + "\\n", encoding="utf-8"
+            json.dumps(metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
 
     @unittest.skipUnless(
