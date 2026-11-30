@@ -7,7 +7,7 @@
   "group": "Pipe Geometry",
   "description": "A straight internal-flow pipe with a piecewise-linear circular radius profile. The radius changes along the axis while inlet, outlet and wall remain separate semantic regions.",
   "naming": {
-    "geometry": "pipe_bend/variable_diameter",
+    "geometry": "pipe/straight_variable_diameter",
     "mesh": "automatic_tetrahedra"
   },
   "generator": {
