@@ -332,3 +332,38 @@ correctly rejected the result. This reinforces two rules:
 For both reproducibility configurations, mesh-quality statistics remain
 diagnostic only (`mesh_quality=NOT_CHECKED`), and CFD validation was not run.
 No claim of mesh-quality acceptance or CFD correctness is made.
+
+
+## Mesh-validation output identity
+
+Mesh-to-CFD validation output is stored outside the source tree using the
+shared geometry identity layout:
+
+```text
+.oneflow/mesh-validation/<geometry-family>/<geometry-variant>/
+    <geometry-route>/automatic_tetrahedra/<operating-mode>/
+```
+
+For this S-bend, the currently registered GUI baseline is accurately named
+`generated_stl`: the parametric Python surface generator creates the closed
+STL and named wall/inflow/outflow patches, then the shared Gmsh volume mesher
+creates the tetrahedral MSH. Its output directory is:
+
+```text
+.oneflow/mesh-validation/pipe_bend/s_bend/
+    generated_stl/automatic_tetrahedra/inlet_outlet/
+```
+
+This baseline is not counted as any of the four comparison routes. The
+comparison route directories will be registered independently only when
+their route-specific producers are implemented and verified:
+
+- `occ_native`: direct OCC fluid solid to volume mesh.
+- `occ_to_stl`: the same OCC fluid solid exported to STL before volume meshing.
+- `manual_stl`: an independently supplied STL input.
+- `generic_circular_cut`: a suitable closed STL processed by the generic
+  plane-cut algorithm before volume meshing.
+
+Existing user output directories are not migrated or deleted by this naming
+change. New validation runs use the canonical identity path; previous results
+remain available at their original locations.

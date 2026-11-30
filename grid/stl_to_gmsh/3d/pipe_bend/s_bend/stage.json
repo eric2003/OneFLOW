@@ -17,7 +17,7 @@
     "units": "m",
     "parameters": {
       "radius": 0.5,
-      "centerline_radius": 5.0,
+      "centerline_radius": 5,
       "inlet_length": 3,
       "outlet_length": 3,
       "arc_angle_degrees": 30,
@@ -37,7 +37,7 @@
     {
       "id": "occ_to_stl",
       "label": "OCC → STL",
-      "status": "READY",
+      "status": "PLANNED",
       "description": "Export the OCC-derived boundary as STL and use the shared region-aware STL volume mesher."
     },
     {
@@ -63,23 +63,26 @@
     {
       "id": "gmsh",
       "label": "Gmsh volume mesh",
-      "status": "IN_PROGRESS",
-      "note": "Direct named-region and generic circular-cut routes have Gmsh integration coverage; OCC Native is the next implementation milestone."
+      "status": "READY",
+      "note": "The registered generated-STL baseline produces a validated MSH4 volume mesh. The four comparison routes remain independently tracked."
     },
     {
       "id": "cgns",
       "label": "CGNS conversion",
-      "status": "NOT_IMPLEMENTED"
+      "status": "READY",
+      "note": "The baseline S-bend GUI workflow has completed MSH-to-CGNS conversion."
     },
     {
       "id": "oneflow",
       "label": "OneFLOW ingestion",
-      "status": "NOT_IMPLEMENTED"
+      "status": "READY",
+      "note": "The baseline S-bend GUI workflow has completed CGNS-to-OneFLOW ingestion."
     },
     {
       "id": "cfd_smoke",
       "label": "CFD smoke",
-      "status": "NOT_IMPLEMENTED"
+      "status": "READY",
+      "note": "The baseline S-bend GUI workflow has completed the configured short CFD smoke run; this is not physical validation."
     }
   ]
 }
