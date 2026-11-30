@@ -2076,6 +2076,31 @@ class MeshValidationCatalogTest(unittest.TestCase):
         ))
         self.assertIn("pipe_tee", generated.parts)
 
+    def test_s_bend_uses_geometry_route_algorithm_and_operating_mode_workspace(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        paths = type(
+            "Paths", (),
+            {"mesh_validation": self.root / ".oneflow" / "mesh-validation"},
+        )()
+        with mock.patch(
+            "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
+            return_value=paths,
+        ):
+            workspace = mesh_validation_workspace(
+                repository_root, "stl_to_gmsh_pipe_bend_s_bend"
+            )
+            explicit_mode = mesh_validation_workspace(
+                repository_root, "stl_to_gmsh_pipe_bend_s_bend", "inlet_outlet"
+            )
+        expected = (
+            self.root / ".oneflow" / "mesh-validation" / "pipe_bend"
+            / "s_bend" / "generated_stl" / "automatic_tetrahedra" / "inlet_outlet"
+        )
+        self.assertEqual(workspace, expected)
+        self.assertEqual(explicit_mode, expected)
+        self.assertNotIn("stl_to_gmsh", workspace.parts)
+        self.assertNotIn("automatic_tetrahedra", workspace.parts[:-2])
+
     def test_geometry_contract_accepts_new_variants_and_sources_without_allowlists(self):
         from tools.oneflow_gui.mesh_validation import _mesh_geometry_contract
 
