@@ -77,6 +77,13 @@ example, select the 3-D Frontal algorithm and a five-minute process limit with:
    python grid/stl_to_gmsh/generate_volume_mesh.py --stl path/to/surface.stl --output "$HOME/.oneflow/mesh-generation/surface/volume.msh" --mesh-size 0.30 --gmsh-algorithm-3d 4 --gmsh-timeout-seconds 300
 
 
+For region-aware STL inputs, ``--region-surface-topology`` selects how
+Gmsh reconstructs the discrete surfaces. The default ``reparametrize``
+uses ``CreateTopology`` followed by ``CreateGeometry``. The experimental
+``preserve`` mode uses ``CreateTopology{0,1}`` and does not reparameterize
+the imported patches. Use this only when the region-aware surface topology
+requires preservation; the generated report records the selected strategy.
+
 This command generates a volume inside the closed STL shell. It does not
 create an external-flow domain around the STL body. For a full OneFLOW Case
 and CFD smoke workflow, see :doc:`stl_to_gmsh_sphere`.
