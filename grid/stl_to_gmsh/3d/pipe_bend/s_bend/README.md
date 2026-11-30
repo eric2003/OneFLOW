@@ -463,3 +463,35 @@ default. No algorithm default has been changed. Mesh-quality statistics are
 still diagnostic only because project-wide acceptance thresholds have not
 been approved; CGNS conversion, OneFLOW ingestion and CFD smoke remain
 separate verification stages.
+
+
+## Independent route implementation (2026-11-30)
+
+The four comparison routes now have separate Mesh-to-CFD Case registrations
+and separate user-data identities:
+
+- `occ_native`: an OpenCASCADE swept fluid solid is created from the S-bend
+  centerline and a circular inlet profile. Gmsh meshes the OCC volume directly;
+  no STL is an input to this route.
+- `occ_to_stl`: the same OCC sweep definition is surface-meshed and exported
+  to an independent STL with checksum-bound `wall`, `inflow` and `outflow`
+  region patches. The shared STL volume mesher then creates the tetrahedral
+  volume mesh.
+- `manual_stl`: the independent parameterized triangle-surface generator
+  produces the closed STL and named patches without invoking OCC.
+- `generic_circular_cut`: the manual surface is supplied to the generic
+  plane-cut implementation. The cutter receives explicit plane definitions
+  and must not read the S-bend geometry sidecar to discover its ports.
+
+Each route writes `results/s_bend.msh` inside its own stage workspace and is
+registered with the same required groups:
+`wall`, `inflow`, `outflow` (dimension 2) and `fluid_domain` (dimension 3).
+Each Case uses the existing Mesh-to-CFD workflow graph, not a route-specific
+conversion shortcut: Gmsh MSH4 validation -> CGNS conversion -> OneFLOW
+ingestion -> two-step CFD smoke. The four route identities are isolated under
+`.oneflow/mesh-validation/pipe_bend/s_bend/<route>/automatic_tetrahedra/inlet_outlet/`.
+
+The route registrations and producers are in place, but their lifecycle
+statuses remain `IN_PROGRESS` until the full Windows and Ubuntu route tests
+and the downstream CGNS / OneFLOW / CFD smoke evidence have been reviewed.
+A successful Gmsh route test alone does not promote a route to `READY`.
