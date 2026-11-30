@@ -587,10 +587,23 @@ def _region_aware_closed_surface_volume_geo(
         for variable in variables[1:]:
             lines.append(f"{region}[] += {variable}[];")
 
+    lines.append("Coherence Mesh;")
+    topology_strategy = config.get("region_surface_topology", "reparametrize")
+    if topology_strategy == "preserve":
+        # Keep the imported region patches as discrete surfaces. The default
+        # CreateTopology behavior makes surfaces simply connected, which can
+        # split an annular S-bend wall and invalidate the original region tags.
+        # Avoid CreateGeometry here: a single parametrization of a curved
+        # annular wall can produce invalid/intersecting remeshed facets.
+        lines.append("CreateTopology{0,1};")
+    elif topology_strategy == "reparametrize":
+        lines.extend(("CreateTopology;", "CreateGeometry;"))
+    else:
+        raise Stl2DError(
+            "region_surface_topology must be 'reparametrize' or 'preserve'"
+        )
+
     lines.extend((
-        "Coherence Mesh;",
-        "CreateTopology;",
-        "CreateGeometry;",
         "Surface Loop(1) = {wall[], inflow[], outflow[]};",
         "Volume(1) = {1};",
         f"Mesh.MeshSizeMin = {mesh_size_min:.17g};",
