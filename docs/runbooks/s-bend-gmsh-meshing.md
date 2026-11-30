@@ -69,17 +69,6 @@ fixed random factor and seed. Mesh hashes are diagnostic only; the acceptance
 criteria are non-empty volume and boundary elements and complete, non-empty
 physical groups.
 
-The same discrete-surface rule also applies to the **Manual STL** route. Its
-wall patch is one annular curved discrete surface (6,912 triangles). The
-Windows four-route diagnostic showed that the default topology creation and
-geometry reparameterization path left 88 invalid elements on that surface;
-Gmsh then stalled in 3-D boundary recovery while tetrahedrizing only 504 nodes
-and timed out at 600 seconds. The manual route now opts into
-region_surface_topology="preserve" and uses a bounded, deterministic
-3-D meshing invocation (algorithm 4, one thread, random factor 0, seed 1,
-300-second timeout). This is route-specific: do not change the global STL
-default or the OCC-to-STL route based on this S-bend observation alone.
-
 
 ## Runtime limits and evidence
 
