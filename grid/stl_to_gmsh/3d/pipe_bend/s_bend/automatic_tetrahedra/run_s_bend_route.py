@@ -6,6 +6,7 @@ import argparse
 import contextlib
 import hashlib
 import io
+import importlib.util
 import json
 import math
 import shutil
@@ -24,7 +25,20 @@ if str(GEOMETRY_DIR) not in sys.path:
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from generate_s_bend import DEFAULT_PARAMETERS, build_centerline, generate as generate_manual_surface
-from cut_planes import build_s_bend_cut_planes
+
+# Load the geometry-specific module under a globally unique name. Importing a
+# bare "cut_planes" module is unsafe because other geometry directories may
+# already have populated sys.modules with their own module of that name.
+_cut_planes_spec = importlib.util.spec_from_file_location(
+    "oneflow_s_bend_cut_planes", GEOMETRY_DIR / "cut_planes.py"
+)
+if _cut_planes_spec is None or _cut_planes_spec.loader is None:
+    raise ImportError(f"Cannot load S-bend cut-plane module from {GEOMETRY_DIR}")
+_cut_planes_module = importlib.util.module_from_spec(_cut_planes_spec)
+sys.modules.setdefault(_cut_planes_spec.name, _cut_planes_module)
+_cut_planes_spec.loader.exec_module(_cut_planes_module)
+build_s_bend_cut_planes = _cut_planes_module.build_s_bend_cut_planes
+
 from grid.stl_import.cut_surface_cli import main as cut_surface_main
 
 ROUTES = {"occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut"}
