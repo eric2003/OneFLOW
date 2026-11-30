@@ -14,6 +14,7 @@ GENERATOR = (
     ROOT / "grid/stl_to_gmsh/3d/pipe/straight_variable_diameter/geometry/python/"
     "generate_variable_diameter_pipe.py"
 )
+STAGE = json.loads((GENERATOR.parents[1] / "stage.json").read_text(encoding="utf-8"))
 SPEC = importlib.util.spec_from_file_location("oneflow_variable_diameter_pipe_test", GENERATOR)
 MODULE = importlib.util.module_from_spec(SPEC)
 assert SPEC is not None and SPEC.loader is not None
@@ -75,6 +76,8 @@ class VariableDiameterPipeGeometryTest(unittest.TestCase):
             if case["id"] == "pipe_straight_variable_diameter"
         )
         self.assertEqual(definition["stages"][0]["status"], "READY")
+        self.assertEqual(definition["mesh_defaults"]["density_preset"], "coarse")
+        self.assertEqual(definition["mesh_defaults"]["target_size"], 0.4)
         script, arguments, output = build_stage_generator_command(
             definition, ROOT, Path("generated")
         )
