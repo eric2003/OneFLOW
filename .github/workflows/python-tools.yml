@@ -95,7 +95,7 @@ jobs:
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_stl_geometry_generation
       - name: Test 90-degree pipe-bend STL geometry
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry
-      - name: Test S-bend pipe geometry stage
+      - name: Test S-bend pipe geometry and route contracts
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry
       - name: Compile and smoke-test C++ pipe-bend geometry generator
         if: runner.os == 'Linux'
