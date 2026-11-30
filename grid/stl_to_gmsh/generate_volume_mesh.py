@@ -26,6 +26,12 @@ DEFAULT_SPHERE_STL = (
 DEFAULT_MESH_SIZE = 0.20
 
 
+def _captured_text(value: object) -> str | None:
+    """Return real subprocess text output, ignoring unset/mock placeholders."""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return value if isinstance(value, str) else None
+
 def default_output_path() -> Path:
     """Return the platform-independent OneFLOW user-data output location."""
     configured_home = os.environ.get("ONEFLOW_HOME", "").strip()
@@ -108,7 +114,7 @@ def generate(
                 metrics["minimum_surface_triangle_quality"] = quality["minimum_quality"]
         message = str(error) if error is not None else None
         if isinstance(error, subprocess.CalledProcessError):
-            detail = error.stderr or error.stdout or ""
+            detail = (_captured_text(error.stderr) or _captured_text(error.stdout) or "")
             detail_lines = detail.strip().splitlines()
             if detail_lines:
                 message += "\n" + "\n".join(detail_lines[-12:])
@@ -117,11 +123,11 @@ def generate(
             artifacts={"geometry":str(geo),"mesh":str(output),"report":str(report_path)},
             error=({"type":type(error).__name__,"message":message} if error is not None else None),
         )
-        stdout = gmsh_stdout
-        stderr = gmsh_stderr
+        stdout = _captured_text(gmsh_stdout)
+        stderr = _captured_text(gmsh_stderr)
         if isinstance(error, subprocess.CalledProcessError):
-            stdout = error.stdout or stdout
-            stderr = error.stderr or stderr
+            stdout = _captured_text(error.stdout) or stdout
+            stderr = _captured_text(error.stderr) or stderr
         report.update({
             "gmsh_stdout_tail": stdout[-20000:] if stdout else None,
             "gmsh_stderr_tail": stderr[-20000:] if stderr else None,
@@ -224,8 +230,8 @@ def generate(
             capture_output=True,
             text=True,
         )
-        gmsh_stdout = gmsh_result.stdout
-        gmsh_stderr = gmsh_result.stderr
+        gmsh_stdout = _captured_text(getattr(gmsh_result, "stdout", None))
+        gmsh_stderr = _captured_text(getattr(gmsh_result, "stderr", None))
         stages["gmsh"] = stage_result("PASS", "Gmsh completed with exit code 0.")
 
         active_stage = "mesh_structure"

@@ -160,6 +160,7 @@ class GenerateVolumeMeshReportTest(unittest.TestCase):
             self.assertEqual(saved["stages"]["gmsh"]["status"],"FAIL")
             self.assertEqual(saved["stages"]["mesh_structure"]["status"],"NOT_RUN")
             self.assertIn("meshing failed",saved["error"]["message"])
+            self.assertIn("meshing failed",saved["gmsh_stderr_tail"])
             rendered="\n".join(str(c.args[0]) for c in printed.call_args_list)
             self.assertIn("STL -> Gmsh: FAILED",rendered)
             self.assertIn("[FAIL] gmsh",rendered)
