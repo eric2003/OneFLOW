@@ -128,9 +128,12 @@ re-reads only the generated STL and verifies two boundary loops, 48 edges per
 loop, one connected surface component, and no non-manifold edges. The open
 surface is intentionally not volume-mesh-ready.
 
-This is a bounded analytic reference implementation, not yet a generic STL
-clipper. Generic plane/triangle clipping on an unknown curved pipe is deferred
-until this analytic case is proven.
+This analytic cylinder workflow remains a separate, geometry-aware
+reference path. The blind-input generic plane cutter is implemented in
+`surface_cut.py` and documented above; it accepts arbitrary closed STL
+shells subject to the one-simple-loop-per-plane limitation. The two workflows
+must not be conflated: the analytic path knows the cylinder equation, while
+the generic path knows only triangles and explicit cutting planes.
 
 
 ## Analytic cylinder cut-to-CFD workflow
