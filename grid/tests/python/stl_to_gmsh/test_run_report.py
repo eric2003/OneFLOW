@@ -110,7 +110,7 @@ class GenerateVolumeMeshReportTest(unittest.TestCase):
             self.assertLess(command.index("Mesh.Reproducible"), command.index("-3"))
             expected_options = [
                 ["-setnumber", "Mesh.Reproducible", "1"],
-                ["-setnumber", "Mesh.RandomFactor3D", "0"],
+                ["-setnumber", "Mesh.RandomFactor3D", "0.0"],
                 ["-setnumber", "Mesh.RandomSeed", "17"],
             ]
             for option in expected_options:
