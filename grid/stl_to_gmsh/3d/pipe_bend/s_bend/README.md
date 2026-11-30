@@ -137,6 +137,20 @@ Characteristics:
   source already has reliable named inlet/outlet patches, direct region-aware
   processing may be preferable.
 
+The S-bend-specific plane construction is isolated in
+`geometry/python/cut_planes.py`. It converts the S-bend centerline parameters
+into two explicit plane points, normals and retained-side choices. The route
+runner passes those values to the shared cutter; the cutter itself has no
+knowledge of S-bend radii, arc angles, offsets or straight lengths. Another
+geometry case must supply its own plane adapter or case configuration rather
+than adding a shape-specific branch to `surface_cut.py`.
+
+Although the route keeps the historical name `generic_circular_cut` for
+catalog and output-path compatibility, the underlying operation is a generic
+planar cut. The current implementation accepts simple non-circular planar
+loops and different inlet/outlet sizes; it does not assume equal circular
+ports.
+
 The current S-bend comparison places each cut plane one axial surface station
 inside the original end cap. This avoids coincident source-cap triangles and
 discovers fresh circular port loops from the surface alone. Consequently,
