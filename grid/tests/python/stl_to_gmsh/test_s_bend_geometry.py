@@ -348,8 +348,15 @@ class SBendGeometryTest(unittest.TestCase):
                         0.30,
                         0.30,
                         gmsh_num_threads=1,
+                        # The imported STL shell is fixed. Disable 3-D point
+                        # perturbation for this robustness check so the test
+                        # isolates PLC validity from stochastic perturbations.
+                        gmsh_random_factor_3d=0.0,
+                        gmsh_random_seed=1,
                     )
                     self.assertTrue(report["validated"], report)
+                    self.assertEqual(report["gmsh_random_factor_3d"], 0.0)
+                    self.assertEqual(report["gmsh_random_seed"], 1)
                     self.assertEqual(report["stages"]["physical_groups"]["status"], "PASS")
                     mesh = report["mesh_summary"]
                     self.assertGreater(mesh["tetrahedron_elements"], 0)
