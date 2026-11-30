@@ -562,3 +562,21 @@ The previous selector failed at GEO parse time on both Gmsh 4.15.2 platforms;
 it did not reach mesh generation. The revised script still requires a real
 Windows and Ubuntu Gmsh integration run before either OCC route can be
 considered validated.
+
+
+### Generic Circular Cut algorithm follow-up (2026-11-30)
+
+The Windows Gmsh 4.15.2 diagnostic run showed that the same generic-cut
+surface and GEO script can pass two Delaunay volume-mesh attempts and fail
+another with a PLC segment-facet intersection, even with one thread,
+`Mesh.RandomFactor3D=0` and `Mesh.RandomSeed=1`. The input shell passes
+watertightness, connectedness, orientation and non-degenerate-triangle
+checks. This is an algorithm robustness failure, not a bitwise-reproducibility
+requirement.
+
+A controlled follow-up now runs the generic-cut S-bend integration with
+`Mesh.Algorithm3D=4` (Frontal), keeping the same input, mesh size, thread
+count and random controls. This is diagnostic evidence only: the production
+Generic Circular Cut route has not yet changed its algorithm. The next
+decision depends on repeated Windows and Ubuntu results; a single successful
+mesh is not sufficient to select a new default.
