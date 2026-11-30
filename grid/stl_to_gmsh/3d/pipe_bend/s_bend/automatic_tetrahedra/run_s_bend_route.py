@@ -76,15 +76,17 @@ def build_occ_geo(mesh_size: float = 0.30, msh_version: float = 4.1) -> str:
     )
     lines.extend([
         "pipe[] = Extrude { Surface{1000}; } Using Wire {1001};",
-        "fluid[] = {pipe[1]};",
+        "fluid[] = Volume{:};",
         "boundary[] = Abs(Boundary{ Volume{fluid[]}; });",
     ])
-    # Extrude Using Wire returns [end cap, volume, lateral surfaces...].
-    # Keep the source disk as inlet and use the returned cap as outlet;
-    # topological identity is more reliable than near-zero-width bbox queries.
+    # Preserve the source disk as the inlet boundary. The outlet cap is
+    # selected with a finite geometric tolerance because OCC may report a
+    # slightly expanded bounding box for the swept end face.
+    eps = max(1.0e-4, p["radius"] * 1.0e-2)
+    r = p["radius"] + eps
     lines.extend([
         "inlet[] = {1000};",
-        "outlet[] = {pipe[0]};",
+        f"outlet[] = Surface In BoundingBox{{{end[0]-eps:.17g}, {end[1]-r:.17g}, {end[2]-r:.17g}, {end[0]+eps:.17g}, {end[1]+r:.17g}, {end[2]+r:.17g}}};",
         "wall[] = boundary[];",
         "wall[] -= inlet[];",
         "wall[] -= outlet[];",

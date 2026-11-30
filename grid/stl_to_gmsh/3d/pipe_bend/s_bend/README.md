@@ -502,10 +502,13 @@ test alone does not promote a route to `READY`.
 
 ### Route-integration fixes from CI run 46359291671 (2026-11-30)
 
-The first four-route Gmsh integration run exposed three independent issues:
+The first four-route Gmsh integration run exposed three independent issues. A follow-up run then showed that Gmsh does not populate the assumed `pipe[0]` / `pipe[1]` array for this `Extrude Using Wire` construction; that intermediate approach was removed before acceptance:
 
-- OCC Native had empty inlet/outlet Physical Groups because near-zero-width `Surface In BoundingBox` queries did not reliably select the sweep end caps. The route now uses the OCC extrusion topology: the source disk is the inlet cap, `pipe[0]` is the returned outlet cap, and `pipe[1]` is the volume. The wall is the remaining boundary of that volume. This avoids tolerance-sensitive coordinate selection.
+- OCC Native had empty inlet/outlet Physical Groups because near-zero-width `Surface In BoundingBox` queries did not reliably select the sweep end caps. The route now preserves the source disk as the inlet cap, discovers the outlet cap with a finite geometric tolerance, and obtains the swept volume from the OCC model. The wall is the remaining volume boundary. This avoids deleting the source cap and avoids an uninitialized extrusion-array reference.
 - OCC -> STL requested MSH2 on the command line while its GEO file explicitly selected MSH 4.1. The GEO contract now explicitly requests MSH 2.2 for the intermediate surface mesh consumed by the MSH2 parser; OCC Native continues to emit MSH 4.1.
 - Generic Circular Cut now uses the same controlled Gmsh settings as the existing generic-cut robustness test: one thread, zero 3-D random perturbation and random seed 1. These settings make the route comparison controlled; they do not relax PLC, topology, element or Physical Group validation.
 
 These changes address the observed failures but are not considered verified until the Windows and Ubuntu Gmsh integration jobs pass again. The full CGNS -> OneFLOW -> two-step CFD smoke matrix remains a separate acceptance step.
+
+
+The follow-up CI run confirmed that Generic Circular Cut passed on Ubuntu with the controlled settings. OCC Native and OCC -> STL still required a correction: the extrusion result array is not a supported source of entity tags for this GEO operation. The inlet is now kept as the original disk entity, the outlet is selected with a finite bounding-box tolerance, and the volume is queried from the OCC model. This revision remains pending Windows and Ubuntu verification.
