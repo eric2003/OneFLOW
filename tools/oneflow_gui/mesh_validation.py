@@ -60,7 +60,9 @@ def _mesh_geometry_contract(entry: dict) -> dict:
         "benchmark_family", "geometry_variant", "geometry_source",
         "volume_mesh_method",
     )
-    contract = {key: entry[key] for key in keys if key in entry}
+    optional_keys = ("operating_mode",)
+    contract = {key: entry[key] for key in (*keys, *optional_keys) if key in entry}
+    required_contract = {key: contract[key] for key in keys if key in contract}
     if not contract:
         return {}
     if set(contract) != set(keys):
@@ -631,17 +633,31 @@ def mesh_validation_workspace(
             / geometry["geometry_source"]
             / geometry["volume_mesh_method"]
         )
+        selected_mode = operating_mode or geometry.get("operating_mode")
         if geometry["benchmark_family"] == "pipe_tee":
-            # For T-junctions, the geometry identity plus operating mode is
-            # sufficient; the catalog Case ID stays in report metadata.
-            selected_mode = operating_mode or DEFAULT_PIPE_TEE_OPERATING_MODE
+            # T-junctions retain their established default operating mode.
+            selected_mode = selected_mode or DEFAULT_PIPE_TEE_OPERATING_MODE
             if selected_mode not in PIPE_TEE_OPERATING_MODES:
                 raise ValueError(f"Unsupported T-junction operating mode: {selected_mode!r}")
+        if selected_mode is not None:
+            if (
+                not isinstance(selected_mode, str)
+                or not selected_mode
+                or not selected_mode[0].isalnum()
+                or any(
+                    not (character.islower() or character.isdigit() or character == "_")
+                    for character in selected_mode
+                )
+            ):
+                raise ValueError(f"Invalid mesh operating mode: {selected_mode!r}")
+            # The operating mode is always the final directory component.
             return identity_workspace / selected_mode
         if operating_mode is not None:
-            raise ValueError("Operating mode selection is only supported by a T-junction Case.")
-        # Other geometry families retain Case-level isolation.
-        return identity_workspace / mesh_case_id
+            raise ValueError(
+                f"Operating mode {operating_mode!r} cannot be applied to "
+                f"mesh Case {mesh_case_id!r} without a geometry identity."
+            )
+        # Keep older geometry contracts isolated until they declare a mode.
 
     if operating_mode is not None:
         raise ValueError("Operating mode selection is only supported by a T-junction Case.")
