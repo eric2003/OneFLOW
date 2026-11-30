@@ -621,6 +621,11 @@
         {"name": "outflow", "dimension": 2},
         {"name": "fluid_domain", "dimension": 3}
       ],
+      "benchmark_family": "pipe_bend",
+      "geometry_variant": "s_bend",
+      "geometry_source": "generated_stl",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "operating_mode": "inlet_outlet",
       "geometry_provenance": {
         "kind": "generated",
         "generator": "oneflow_s_bend_geometry",
