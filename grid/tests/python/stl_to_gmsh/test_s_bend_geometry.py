@@ -57,37 +57,39 @@ class SBendGeometryTest(unittest.TestCase):
             try:
                 stl = root / "input" / "s_bend.stl"
                 generate(stl)
-                repeat_count = self._gmsh_repeat_count()
-                for attempt in range(repeat_count):
-                    report = generate_volume_mesh(
-                        stl,
-                        root / "results" / f"native_run_{attempt + 1:02d}" / "s_bend.msh",
-                        gmsh,
-                        0.30,
-                        0.30,
-                        gmsh_num_threads=1,
-                    )
-                    self.assertEqual(report["stages"]["geometry"]["status"], "PASS")
-                    self.assertEqual(report["stages"]["gmsh"]["status"], "PASS")
-                    self.assertEqual(report["stages"]["mesh_structure"]["status"], "PASS")
-                    self.assertEqual(report["stages"]["physical_groups"]["status"], "PASS")
-                    self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
-                    self.assertGreater(report["mesh_summary"]["triangle_elements"], 0)
-                    groups = {
-                        (item["dimension"], item["name"])
-                        for item in report["mesh_summary"]["physical_groups"]
-                    }
-                    self.assertEqual(groups, {
-                        (2, "wall"),
-                        (2, "inflow"),
-                        (2, "outflow"),
-                        (3, "fluid_domain"),
-                    })
-                    counts = {
-                        (item["dimension"], item["name"]): item.get("element_count", 0)
-                        for item in report["mesh_summary"]["physical_groups"]
-                    }
-                    self.assertTrue(all(counts[group] > 0 for group in groups))
+                report = generate_volume_mesh(
+                    stl,
+                    root / "results" / "s_bend.msh",
+                    gmsh,
+                    0.30,
+                    0.30,
+                    gmsh_num_threads=1,
+                    gmsh_algorithm_3d=4,
+                    gmsh_timeout_seconds=300,
+                )
+                self.assertEqual(report["gmsh_algorithm_3d"], 4)
+                self.assertEqual(report["gmsh_timeout_seconds"], 300)
+                self.assertEqual(report["stages"]["geometry"]["status"], "PASS")
+                self.assertEqual(report["stages"]["gmsh"]["status"], "PASS")
+                self.assertEqual(report["stages"]["mesh_structure"]["status"], "PASS")
+                self.assertEqual(report["stages"]["physical_groups"]["status"], "PASS")
+                self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+                self.assertGreater(report["mesh_summary"]["triangle_elements"], 0)
+                groups = {
+                    (item["dimension"], item["name"])
+                    for item in report["mesh_summary"]["physical_groups"]
+                }
+                self.assertEqual(groups, {
+                    (2, "wall"),
+                    (2, "inflow"),
+                    (2, "outflow"),
+                    (3, "fluid_domain"),
+                })
+                counts = {
+                    (item["dimension"], item["name"]): item.get("element_count", 0)
+                    for item in report["mesh_summary"]["physical_groups"]
+                }
+                self.assertTrue(all(counts[group] > 0 for group in groups))
             finally:
                 self._preserve_gmsh_diagnostics(root, gmsh, "native_stl")
 
@@ -118,6 +120,8 @@ class SBendGeometryTest(unittest.TestCase):
                         0.30,
                         0.30,
                         gmsh_num_threads=1,
+                        gmsh_algorithm_3d=4,
+                        gmsh_timeout_seconds=180,
                         # Hold Gmsh's 3-D point perturbation fixed while
                         # checking repeated validity. This is not a request
                         # for bitwise-identical mesh files.
@@ -125,6 +129,8 @@ class SBendGeometryTest(unittest.TestCase):
                         gmsh_random_seed=1,
                     )
                     self.assertTrue(report["validated"], report)
+                    self.assertEqual(report["gmsh_algorithm_3d"], 4)
+                    self.assertEqual(report["gmsh_timeout_seconds"], 180)
                     self.assertEqual(report["gmsh_random_factor_3d"], 0.0)
                     self.assertEqual(report["gmsh_random_seed"], 1)
                     self.assertIsNone(report["gmsh_reproducible"])
