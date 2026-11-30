@@ -77,6 +77,7 @@ def generate(
     gmsh_reproducible: bool | None = None,
     gmsh_random_factor_3d: float | None = None,
     gmsh_random_seed: int | None = None,
+    gmsh_timeout_seconds: float = 600.0,
 ) -> dict:
     from grid.stl_to_gmsh.run_report import build_run_report, format_run_summary, stage_result, write_run_report
 
@@ -113,7 +114,7 @@ def generate(
             if "minimum_quality" in quality:
                 metrics["minimum_surface_triangle_quality"] = quality["minimum_quality"]
         message = str(error) if error is not None else None
-        if isinstance(error, subprocess.CalledProcessError):
+        if isinstance(error, (subprocess.CalledProcessError, subprocess.TimeoutExpired)):
             detail = (_captured_text(error.stderr) or _captured_text(error.stdout) or "")
             detail_lines = detail.strip().splitlines()
             if detail_lines:
@@ -125,7 +126,7 @@ def generate(
         )
         stdout = _captured_text(gmsh_stdout)
         stderr = _captured_text(gmsh_stderr)
-        if isinstance(error, subprocess.CalledProcessError):
+        if isinstance(error, (subprocess.CalledProcessError, subprocess.TimeoutExpired)):
             stdout = _captured_text(error.stdout) or stdout
             stderr = _captured_text(error.stderr) or stderr
         report.update({
@@ -137,6 +138,7 @@ def generate(
             "gmsh_reproducible":gmsh_reproducible,
             "gmsh_random_factor_3d":gmsh_random_factor_3d,
             "gmsh_random_seed":gmsh_random_seed,
+            "gmsh_timeout_seconds":gmsh_timeout_seconds,
             "gmsh_command":gmsh_command, "mesh_size_min":mesh_size_min,
             "mesh_size_max":mesh_size_max, "geometry_validation":geometry_report,
             "mesh_summary":mesh, "validated":exit_code == 0,
@@ -175,6 +177,8 @@ def generate(
             or gmsh_random_seed < 0
         ):
             raise ValueError("gmsh_random_seed must be a non-negative integer or None")
+        if (not math.isfinite(gmsh_timeout_seconds) or gmsh_timeout_seconds <= 0):
+            raise ValueError("gmsh_timeout_seconds must be positive and finite")
         if not gmsh:
             raise ValueError("Gmsh was not found; install it, add it to PATH, or set GMSH_EXECUTABLE")
         stages["input"] = stage_result("PASS", "Input file and mesh-size parameters are valid.")
@@ -229,6 +233,7 @@ def generate(
             cwd=output.parent,
             capture_output=True,
             text=True,
+            timeout=gmsh_timeout_seconds,
         )
         gmsh_stdout = _captured_text(getattr(gmsh_result, "stdout", None))
         gmsh_stderr = _captured_text(getattr(gmsh_result, "stderr", None))
@@ -326,6 +331,8 @@ def main() -> int:
                         help="override Mesh.RandomFactor3D; omit to use the Gmsh default")
     parser.add_argument("--gmsh-random-seed", type=int,
                         help="override Mesh.RandomSeed; omit to use the Gmsh default")
+    parser.add_argument("--gmsh-timeout-seconds", type=float, default=600.0,
+                        help="maximum Gmsh process runtime in seconds (default: 600)")
     args = parser.parse_args()
 
     if args.mesh_size_min is not None or args.mesh_size_max is not None:
@@ -347,10 +354,11 @@ def main() -> int:
             args.surface_angle, args.curve_angle, args.gmsh_threads,
             args.gmsh_algorithm_3d, args.gmsh_reproducible,
             args.gmsh_random_factor_3d, args.gmsh_random_seed,
+            args.gmsh_timeout_seconds,
         )
     except (
         OSError, ValueError, Stl2DError,
-        subprocess.CalledProcessError, RuntimeError,
+        subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError,
     ) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
