@@ -30,6 +30,7 @@ from grid.stl_to_gmsh.generate_volume_mesh import (
 from tools.oneflow_gui import mesh_validation_dialog
 from tools.oneflow_gui.mesh_generation_dialog import (
     MeshGenerationDialog,
+    PipeTeeMeshDialog,
     StlGeometryDialog,
     StlToGmshDialog,
 )
@@ -43,6 +44,174 @@ from tools.oneflow_gui.mesh_project import (
 
 
 class MeshGenerationDialogTest(unittest.TestCase):
+    def test_registered_s_bend_entry_and_incremental_stage_contract(self) -> None:
+        from tools.oneflow_gui.mesh_stage_registry import (
+            build_stage_generator_command, discover_mesh_stage_cases
+        )
+        from tools.oneflow_gui.mesh_generation_dialog import RegisteredMeshCaseDialog
+
+        cases = discover_mesh_stage_cases(self.repository_root)
+        definition = next(item for item in cases if item["id"] == "pipe_bend_s_bend_constant_diameter")
+        self.assertEqual(definition["naming"]["geometry"], "pipe_bend/s_bend")
+        script, arguments, output = build_stage_generator_command(
+            definition, self.repository_root, Path("generated")
+        )
+        self.assertTrue(script.is_file())
+        self.assertEqual(output, Path("generated") / definition["id"] / "s_bend.stl")
+        self.assertIn("--centerline-radius", arguments)
+        self.assertAlmostEqual(
+            float(arguments[arguments.index("--centerline-radius") + 1]),
+            5.0,
+        )
+        self.assertEqual(
+            [stage["status"] for stage in definition["stages"]],
+            ["READY", "READY", "READY", "READY", "READY"],
+        )
+        dialog = MeshGenerationDialog(self.repository_root)
+        try:
+            button = next(
+                item for item in dialog.findChildren(QPushButton)
+                if item.objectName() == "meshStageCase_pipe_bend_s_bend_constant_diameter"
+            )
+            self.assertEqual(button.text(), "S-bend Pipe (Constant Diameter)...")
+            labels = [item.text() for item in dialog.findChildren(QPushButton)]
+            self.assertLess(
+                labels.index(button.text()), labels.index("Geometry Library...")
+            )
+            with patch(
+                "tools.oneflow_gui.mesh_generation_dialog.RegisteredMeshCaseDialog"
+            ) as case_dialog_type:
+                button.click()
+            case_dialog_type.assert_called_once_with(
+                self.repository_root, definition, dialog
+            )
+            case_dialog_type.return_value.exec.assert_called_once()
+            stage_dialog = RegisteredMeshCaseDialog(self.repository_root, definition, dialog)
+            try:
+                self.assertTrue(stage_dialog.generate_button.isEnabled())
+                stage_text = stage_dialog.stage_view.toPlainText()
+                self.assertIn("Gmsh volume mesh: READY", stage_text)
+                self.assertIn("four comparison routes remain independently tracked", stage_text)
+            finally:
+                stage_dialog.close()
+        finally:
+            dialog.close()
+
+    def test_mesh_generation_exposes_pipe_tee_routes_and_three_port_modes(self) -> None:
+        dialog = MeshGenerationDialog(self.repository_root)
+        try:
+            buttons = [item.text() for item in dialog.findChildren(QPushButton)]
+            self.assertIn("T-Junction (3-Port Internal Flow)...", buttons)
+            tee = PipeTeeMeshDialog(self.repository_root, dialog)
+            try:
+                tee.gmsh_path.setText("gmsh")
+                self.assertEqual(tee.operating_mode.currentData(), "main_left_branch_inlets")
+                self.assertIn("--operating-mode main_left_branch_inlets", tee.command_view.toPlainText())
+                self.assertEqual(tee.geometry_variant.text(), "Circular duct")
+                self.assertIn("occ_native", tee.mode_description.text())
+                self.assertIn("Main left port: INLET", tee.mode_description.text())
+                self.assertIn("Main right port: OUTLET", tee.mode_description.text())
+                self.assertIn("Vertical branch: INLET", tee.mode_description.text())
+                tee.operating_mode.setCurrentIndex(tee.operating_mode.findData("main_inlets"))
+                self.assertIn("Main left port: INLET", tee.mode_description.text())
+                self.assertIn("Main right port: INLET", tee.mode_description.text())
+                self.assertIn("Vertical branch: OUTLET", tee.mode_description.text())
+                tee.operating_mode.setCurrentIndex(tee.operating_mode.findData("branch_inlet"))
+                self.assertIn("--operating-mode branch_inlet", tee.command_view.toPlainText())
+                self.assertIn("Main left port: OUTLET", tee.mode_description.text())
+                self.assertIn("Main right port: OUTLET", tee.mode_description.text())
+                self.assertIn("Vertical branch: INLET", tee.mode_description.text())
+                self.assertEqual(Path(tee.case_directory.text()).name, "branch_inlet")
+                tee.geometry_source.setCurrentIndex(tee.geometry_source.findData("manual_stl"))
+                self.assertEqual(
+                    tee._case_id(), "stl_to_gmsh_pipe_tee_circular_duct_manual_stl"
+                )
+                self.assertIn("run_pipe_tee_manual_stl_case.py", tee.command_view.toPlainText())
+                self.assertIn("faceted approximation", tee.mode_description.text())
+                tee.geometry_source.setCurrentIndex(tee.geometry_source.findData("occ_to_stl"))
+                self.assertEqual(tee.geometry_variant.text(), "Circular duct")
+                self.assertIn("occ_to_stl", tee.mode_description.text())
+                tee.geometry_variant_selector.setCurrentIndex(
+                    tee.geometry_variant_selector.findData("square_duct")
+                )
+                tee.geometry_source.setCurrentIndex(
+                    tee.geometry_source.findData("occ_native")
+                )
+                self.assertEqual(tee.geometry_variant.text(), "Square duct")
+                self.assertIn("occ_native", tee.mode_description.text())
+                self.assertEqual(
+                    tee._case_id(), "stl_to_gmsh_pipe_tee_square_duct_occ_native"
+                )
+                self.assertIn("--meshing-route direct_occ", tee.command_view.toPlainText())
+                tee.geometry_source.setCurrentIndex(tee.geometry_source.findData("occ_to_stl"))
+                self.assertEqual(
+                    tee._case_id(), "stl_to_gmsh_pipe_tee_square_duct_occ_to_stl"
+                )
+                self.assertIn("run_square_tee_occ_to_stl_case.py", tee.command_view.toPlainText())
+                tee.geometry_source.setCurrentIndex(tee.geometry_source.findData("manual_stl"))
+                self.assertIn("manual_stl", tee.mode_description.text())
+                self.assertEqual(tee._case_id(), "stl_to_gmsh_pipe_tee_square_duct")
+                self.assertFalse(tee.validate_button.isEnabled())
+                self.assertEqual(tee.mesh_size.text(), "0.75")
+                with tempfile.TemporaryDirectory() as temp:
+                    tee.case_directory.setText(temp)
+                    mesh = tee._generated_mesh_path()
+                    mesh.parent.mkdir(parents=True, exist_ok=True)
+                    mesh.write_text("test mesh", encoding="ascii")
+                    tee._refresh_validation_button()
+                    self.assertTrue(tee.validate_button.isEnabled())
+                    with patch("tools.oneflow_gui.mesh_validation_dialog.MeshValidationDialog") as validation_type:
+                        tee._validate_generated_mesh()
+                    validation_type.assert_called_once()
+                    kwargs = validation_type.call_args.kwargs
+                    self.assertEqual(kwargs["mesh_case_id"], "stl_to_gmsh_pipe_tee_square_duct")
+                    self.assertEqual(kwargs["operating_mode"], "branch_inlet")
+                    self.assertEqual(
+                        kwargs["stage_root"].parts[-4:],
+                        ("square_duct", "manual_stl", "automatic_tetrahedra", "branch_inlet"),
+                    )
+                    validation_type.return_value.exec.assert_called_once()
+            finally:
+                tee.close()
+        finally:
+            dialog.close()
+
+    def test_pipe_tee_operating_mode_assigns_symmetric_physical_groups(self) -> None:
+        import runpy
+
+        runner = self.repository_root / "grid" / "stl_to_gmsh" / "3d" / "pipe_tee" / "oecd_nea_vattenfall" / "automatic_tetrahedra" / "run_pipe_tee_case.py"
+        configure = runpy.run_path(str(runner))["configure_operating_mode"]
+        with tempfile.TemporaryDirectory() as directory:
+            geo = Path(directory) / "pipe_tee.geo"
+            geo.write_text(
+                'Physical Surface("wall", 1) = {wall[]};\n'
+                'Physical Surface("main_inflow", 2) = {inlet[]};\n'
+                'Physical Surface("branch_inflow", 3) = {branch_inlet[]};\n'
+                'Physical Surface("outflow", 4) = {outlet[]};\n',
+                encoding="ascii",
+            )
+            configure(geo, "main_inlets")
+            main_mode = geo.read_text(encoding="ascii")
+            self.assertIn('Physical Surface("main_left_inflow", 2) = {inlet[]};', main_mode)
+            self.assertIn('Physical Surface("main_right_inflow", 4) = {outlet[]};', main_mode)
+            self.assertIn('Physical Surface("branch_outflow", 5) = {branch_inlet[]};', main_mode)
+            self.assertNotIn('Physical Surface("branch_inflow"', main_mode)
+
+            geo.write_text(
+                'Physical Surface("wall", 1) = {wall[]};\n'
+                'Physical Surface("main_inflow", 2) = {inlet[]};\n'
+                'Physical Surface("branch_inflow", 3) = {branch_inlet[]};\n'
+                'Physical Surface("outflow", 4) = {outlet[]};\n',
+                encoding="ascii",
+            )
+            configure(geo, "branch_inlet")
+            branch_mode = geo.read_text(encoding="ascii")
+            self.assertIn('Physical Surface("main_left_outflow", 2) = {inlet[]};', branch_mode)
+            self.assertIn('Physical Surface("main_right_outflow", 4) = {outlet[]};', branch_mode)
+            self.assertIn('Physical Surface("branch_inflow", 3) = {branch_inlet[]};', branch_mode)
+            self.assertNotIn('Physical Surface("main_inflow"', branch_mode)
+
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.application = _QT_APPLICATION
@@ -399,6 +568,49 @@ class MeshGenerationDialogTest(unittest.TestCase):
         finally:
             dialog.close()
 
+    def test_stl_dialog_displays_reconstruction_method_and_mesh_report(self) -> None:
+        dialog = StlToGmshDialog(self.repository_root)
+        try:
+            self.assertIn("generic closed STL shell", dialog.reconstruction_info.text())
+            # This is a UI/report unit test. Do not invoke the external Gmsh
+            # generator when switching presets: CI may not have Gmsh installed,
+            # and the production error path opens a modal QMessageBox.
+            with (
+                patch(
+                    "tools.oneflow_gui.mesh_generation_dialog.discover_gmsh",
+                    return_value="gmsh",
+                ),
+                patch(
+                    "tools.oneflow_gui.mesh_generation_dialog.generate_pipe_tee_stl"
+                ) as generate_stl,
+            ):
+                dialog.geometry_preset.setCurrentIndex(
+                    dialog.geometry_preset.findData("pipe_tee_oecd_nea_vattenfall")
+                )
+            generate_stl.assert_called_once()
+            self.assertIn("wall, inflow and outflow STL patches", dialog.reconstruction_info.text())
+            self.assertIn("does not use pipe radii or axes", dialog.reconstruction_info.text())
+            with tempfile.TemporaryDirectory() as directory:
+                mesh = Path(directory) / "tee.msh"
+                report = mesh.with_suffix(".report.json")
+                report.write_text(json.dumps({
+                    "stages": {"geometry": {"status": "PASS", "message": "partition checked"}},
+                    "mesh_summary": {"physical_groups": [
+                        {"dimension": 2, "name": "wall", "element_count": 123},
+                        {"dimension": 2, "name": "inflow", "element_count": 20},
+                        {"dimension": 2, "name": "outflow", "element_count": 10},
+                    ]},
+                    "metrics": {"nodes": 50, "tetrahedra": 200, "surface_triangles": 153},
+                }), encoding="utf-8")
+                dialog.output_path.setText(str(mesh))
+                dialog._refresh_mesh_report_summary()
+                displayed = dialog.mesh_report_view.toPlainText()
+                self.assertIn("geometry: PASS", displayed)
+                self.assertIn("wall: 123 elements", displayed)
+                self.assertIn("tetrahedra=200", displayed)
+        finally:
+            dialog.close()
+
     def test_stl_dialog_starts_with_repository_unit_sphere_fixture(self) -> None:
         dialog = StlToGmshDialog(self.repository_root)
         try:
@@ -555,7 +767,19 @@ class MeshGenerationDialogTest(unittest.TestCase):
                 dialog._case_items,
             )
 
-            case_item = next(iter(dialog._case_items.values()))
+            # Pick a category with multiple enabled, selectable cases.
+            # Informational progressive entries are deliberately disabled and
+            # must not count as selectable siblings for this parent-state test.
+            case_item = next(
+                item for item in dialog._case_items.values()
+                if item.parent() is not None
+                and sum(
+                    1
+                    for index in range(item.parent().childCount())
+                    if item.parent().child(index).flags() & Qt.ItemFlag.ItemIsEnabled
+                    and item.parent().child(index).flags() & Qt.ItemFlag.ItemIsUserCheckable
+                ) > 1
+            )
             category_item = case_item.parent()
             dimension_item = category_item.parent()
             case_item.setCheckState(0, Qt.CheckState.Unchecked)
@@ -750,6 +974,7 @@ class MeshGenerationDialogTest(unittest.TestCase):
                     mesh_file=mesh.resolve(),
                     project_directory=mesh.parent.resolve(),
                     mesh_case_id="stl_to_gmsh_sphere_automatic_tetrahedra",
+                    operating_mode=None,
                     parent=dialog,
                 )
                 dialog_type.return_value.exec.assert_called_once()
@@ -1029,6 +1254,175 @@ class MeshGenerationDialogTest(unittest.TestCase):
             self.assertEqual(dialog.geometry_preset.itemText(index), "90-Degree Pipe Bend STL")
         finally:
             dialog.close()
+
+    def test_stl_to_gmsh_pipe_tee_preset_generates_mode_aware_user_workspace_input(self) -> None:
+        from types import SimpleNamespace
+
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory) / "mesh-generation"
+            calls = []
+
+            def fake_generate(stl, gmsh, operating_mode="main_left_branch_inlets"):
+                stl = Path(stl)
+                stl.parent.mkdir(parents=True, exist_ok=True)
+                stl.write_bytes(b"generated tee surface")
+                calls.append((gmsh, operating_mode))
+                return {"stl": stl}
+
+            with (
+                patch(
+                    "tools.oneflow_gui.mesh_generation_dialog.UserDataPaths.discover",
+                    return_value=SimpleNamespace(mesh_generation=workspace),
+                ),
+                patch("tools.oneflow_gui.mesh_generation_dialog.discover_gmsh", return_value="gmsh"),
+                patch("tools.oneflow_gui.mesh_generation_dialog.generate_pipe_tee_stl", side_effect=fake_generate),
+            ):
+                dialog = StlToGmshDialog(self.repository_root)
+                try:
+                    index = dialog.geometry_preset.findData("pipe_tee_oecd_nea_vattenfall")
+                    self.assertGreaterEqual(index, 0)
+                    dialog.geometry_preset.setCurrentIndex(index)
+                    stl = Path(dialog.stl_path.text())
+                    self.assertTrue(stl.is_file())
+                    self.assertEqual(calls[-1], ("gmsh", "main_left_branch_inlets"))
+                    self.assertEqual(
+                        [dialog.pipe_tee_mode.itemData(i) for i in range(dialog.pipe_tee_mode.count())],
+                        ["main_left_branch_inlets", "main_inlets", "branch_inlet"],
+                    )
+                    self.assertFalse(dialog.pipe_tee_mode.isHidden())
+                    self.assertEqual(
+                        dialog._mesh_case_id,
+                        "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
+                    )
+                    from tools.oneflow_gui.mesh_validation import (
+                        mesh_case_requires_oneflow_executable,
+                    )
+                    self.assertTrue(
+                        mesh_case_requires_oneflow_executable(
+                            self.repository_root, dialog._mesh_case_id
+                        )
+                    )
+                    self.assertEqual(
+                        dialog.output_path.text(),
+                        str(workspace / "pipe_tee_oecd_nea_vattenfall" / "pipe_tee_oecd_nea_vattenfall.msh"),
+                    )
+                    dialog.pipe_tee_mode.setCurrentIndex(
+                        dialog.pipe_tee_mode.findData("branch_inlet")
+                    )
+                    self.assertEqual(calls[-1], ("gmsh", "branch_inlet"))
+                    self.assertIn(str(stl), dialog.command_view.toPlainText())
+                    self.assertIn("generate_volume_mesh.py", dialog.command_view.toPlainText())
+                    self.assertNotIn(str(self.repository_root), str(stl))
+                finally:
+                    dialog.close()
+
+    def test_progressive_mesh_cases_are_visible_in_a_group_before_geometry_library(self) -> None:
+        from PySide6.QtWidgets import QGroupBox
+
+        dialog = MeshGenerationDialog(self.repository_root)
+        try:
+            group = next(
+                item for item in dialog.findChildren(QGroupBox)
+                if item.objectName() == "progressiveMeshCasesGroup"
+            )
+            self.assertEqual(group.title(), "Progressive Mesh Cases")
+            self.assertFalse(group.isHidden())
+            case_button = group.findChild(
+                QPushButton,
+                "meshStageCase_pipe_bend_s_bend_constant_diameter",
+            )
+            self.assertIsNotNone(case_button)
+            buttons = [item.text() for item in dialog.findChildren(QPushButton)]
+            self.assertLess(
+                buttons.index(case_button.text()),
+                buttons.index("Geometry Library..."),
+            )
+        finally:
+            dialog.close()
+
+    def test_stl_to_gmsh_exposes_registered_s_bend_and_uses_stage_json_generator(self) -> None:
+        from types import SimpleNamespace
+        from tools.oneflow_gui.mesh_stage_registry import discover_mesh_stage_cases
+
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory) / "mesh-generation"
+            generated = []
+            definition = next(
+                item for item in discover_mesh_stage_cases(self.repository_root)
+                if item["id"] == "pipe_bend_s_bend_constant_diameter"
+            )
+
+            def fake_run(command, **kwargs):
+                generated.append((command, kwargs))
+                stl = Path(command[command.index("--output") + 1])
+                stl.parent.mkdir(parents=True, exist_ok=True)
+                stl.write_bytes(b"generated S-bend STL")
+                stl.with_suffix(".geometry.json").write_text(
+                    json.dumps({"geometry": "pipe_bend_s_bend_constant_diameter"}),
+                    encoding="utf-8",
+                )
+                (stl.parent / "region_manifest.json").write_text(
+                    json.dumps({"regions": {"wall": {}, "inflow": {}, "outflow": {}}}),
+                    encoding="utf-8",
+                )
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+            with (
+                patch(
+                    "tools.oneflow_gui.mesh_generation_dialog.UserDataPaths.discover",
+                    return_value=SimpleNamespace(mesh_generation=workspace),
+                ),
+                patch(
+                    "tools.oneflow_gui.mesh_generation_dialog.subprocess.run",
+                    side_effect=fake_run,
+                ),
+            ):
+                dialog = StlToGmshDialog(self.repository_root)
+                try:
+                    index = dialog.geometry_preset.findData(definition["id"])
+                    self.assertGreaterEqual(index, 0)
+                    self.assertEqual(
+                        dialog.geometry_preset.itemText(index),
+                        "S-bend Pipe (Constant Diameter) STL",
+                    )
+                    dialog.geometry_preset.setCurrentIndex(index)
+                    stl = Path(dialog.stl_path.text())
+                    self.assertTrue(stl.is_file())
+                    self.assertEqual(
+                        stl,
+                        workspace / "generated_stl" / definition["id"] / "s_bend.stl",
+                    )
+                    self.assertEqual(len(generated), 1)
+                    command, kwargs = generated[0]
+                    generator_script = str(
+                        self.repository_root / definition["generator"]["script"]
+                    )
+                    self.assertEqual(command.count(generator_script), 1)
+                    self.assertEqual(command[1], generator_script)
+                    self.assertIn("--centerline-radius", command)
+                    self.assertAlmostEqual(
+                        float(command[command.index("--centerline-radius") + 1]),
+                        5.0,
+                    )
+                    self.assertEqual(kwargs["cwd"], self.repository_root)
+                    self.assertTrue(kwargs["check"])
+                    self.assertEqual(
+                        dialog.output_path.text(),
+                        str(workspace / definition["id"] / f"{definition['id']}.msh"),
+                    )
+                    self.assertEqual(
+                        dialog._mesh_case_id,
+                        "stl_to_gmsh_generic_3d_mesh_handoff",
+                    )
+                    self.assertFalse(dialog.boundary_name.isEnabled())
+                    self.assertFalse(dialog.volume_name.isEnabled())
+                    self.assertIn("region-aware closed STL", dialog.reconstruction_info.text())
+                    self.assertIn("generate_volume_mesh.py", dialog.command_view.toPlainText())
+                    self.assertIn(str(stl), dialog.command_view.toPlainText())
+                    self.assertTrue(stl.with_suffix(".geometry.json").is_file())
+                    self.assertTrue((stl.parent / "region_manifest.json").is_file())
+                finally:
+                    dialog.close()
 
     def test_stl_to_gmsh_pipe_bend_preset_generates_user_workspace_input(self) -> None:
         from types import SimpleNamespace

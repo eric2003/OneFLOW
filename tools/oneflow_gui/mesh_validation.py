@@ -20,6 +20,7 @@ if str(REPOSITORY_ROOT) not in sys.path:
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.run_report import build_run_report, format_run_summary, stage_result, write_run_report
 from tools.oneflow_gui.user_data_paths import UserDataPaths
+from tools.oneflow_gui.mesh_stage_registry import discover_mesh_stage_cases
 from tools.oneflow_gui.workflow_graph_runner import run_case_graph
 from tools.oneflow_gui.workflow_plan import build_case_graph_plan
 from tools.oneflow_gui.workflow_process import run_process
@@ -29,6 +30,11 @@ from tools.case_lifecycle import validate_lifecycle_contract
 _CFD_TEMPLATES = (
     {"id": "laminar_flat_plate", "title": "Laminar Flat Plate",
      "directory": "test/cfd/plateuns2dslau2"},
+)
+
+DEFAULT_PIPE_TEE_OPERATING_MODE = "main_left_branch_inlets"
+PIPE_TEE_OPERATING_MODES = (
+    "main_left_branch_inlets", "main_inlets", "branch_inlet",
 )
 
 
@@ -46,6 +52,51 @@ def _mesh_validation_entries(catalog: dict) -> list[dict]:
     if not isinstance(cases, list) or not isinstance(inputs, list):
         raise ValueError("Case catalog mesh validation entries must be lists.")
     return [*cases, *inputs]
+
+
+def _mesh_geometry_contract(entry: dict) -> dict:
+    """Return validated, source-independent geometry identity from the Case catalog."""
+    keys = (
+        "benchmark_family", "geometry_variant", "geometry_source",
+        "volume_mesh_method",
+    )
+    optional_keys = ("operating_mode",)
+    contract = {key: entry[key] for key in (*keys, *optional_keys) if key in entry}
+    required_contract = {key: contract[key] for key in keys if key in contract}
+    if not required_contract:
+        return {}
+    if set(required_contract) != set(keys):
+        missing = sorted(set(keys) - set(required_contract))
+        raise ValueError(
+            f"Mesh Case {entry.get('id')!r} has incomplete geometry metadata: {missing}"
+        )
+    for key, value in contract.items():
+        if (
+            not isinstance(value, str)
+            or not value
+            or not value[0].isalnum()
+            or any(not (character.islower() or character.isdigit() or character == "_")
+                   for character in value)
+        ):
+            raise ValueError(
+                f"Mesh Case {entry.get('id')!r} has an invalid {key}: {value!r}"
+            )
+    ports = entry.get("port_identities")
+    if ports is not None:
+        if (
+            not isinstance(ports, list)
+            or not ports
+            or not all(
+                isinstance(port, str) and port.strip()
+                for port in ports
+            )
+            or len(ports) != len(set(ports))
+        ):
+            raise ValueError(
+                f"Invalid mesh Case port identity contract: {ports!r}"
+            )
+        contract["port_identities"] = list(ports)
+    return contract
 
 
 def mesh_case_groups(
@@ -104,6 +155,36 @@ def mesh_case_group_categories(
             categories.append(("Existing Gmsh Mesh", tuple(existing)))
         result.append((dimension, tuple(categories)))
     return tuple(result)
+
+def progressive_mesh_case_summaries(
+    repository_root: Path,
+) -> tuple[dict, ...]:
+    """Describe registered progressive cases not yet promoted to executable MSH Cases."""
+    root = Path(repository_root).resolve()
+    catalog_ids = {
+        str(item["id"])
+        for item in _mesh_validation_entries(_catalog(root))
+        if isinstance(item, dict) and "id" in item
+    }
+    summaries = []
+    for definition in discover_mesh_stage_cases(root):
+        if definition["id"] in catalog_ids:
+            continue
+        stages = definition.get("stages", [])
+        states = {stage.get("id"): stage.get("status", "NOT_IMPLEMENTED") for stage in stages}
+        if states.get("stl") != "READY":
+            continue
+        summaries.append({
+            "id": definition["id"],
+            "title": definition.get("title", definition["id"]),
+            "description": definition.get("description", ""),
+            "stages": tuple(
+                (stage.get("label", stage["id"]), stage.get("status", "NOT_IMPLEMENTED"))
+                for stage in stages
+            ),
+        })
+    return tuple(summaries)
+
 
 def mesh_case_choices(repository_root: Path) -> tuple[tuple[str, str], ...]:
     """List supported STL-to-Gmsh producers and existing-mesh inputs."""
@@ -406,11 +487,36 @@ def build_mesh_validation_cases(
     if template is None:
         raise ValueError(f"Unknown CFD template: {cfd_template_id!r}")
 
-    mesh_dir = root / mesh["directory"]
+    mesh_directory = str(mesh["directory"])
+    mesh_dir = root / mesh_directory
     if implementation == "oneflow":
         msh = _setting(mesh_dir / "script/grid.txt", "targetGridFileName")
     else:
         expected_path = mesh_dir / "expected.json"
+        if not expected_path.is_file():
+            # Older/local catalogs may point at a geometry-family directory
+            # while the executable Python Case lives in a nested workflow
+            # directory. Prefer the Case script's directory when it owns the
+            # expected artifact manifest; do not copy manifests upward.
+            script_value = execution.get("script")
+            if isinstance(script_value, str) and script_value:
+                script_relative = Path(script_value)
+                if (
+                    not script_relative.is_absolute()
+                    and ".." not in script_relative.parts
+                    and script_relative.suffix.lower() == ".py"
+                ):
+                    script_path = root / script_relative
+                    script_expected = script_path.parent / "expected.json"
+                    if script_path.is_file() and script_expected.is_file():
+                        mesh_dir = script_path.parent
+                        mesh_directory = mesh_dir.relative_to(root).as_posix()
+                        expected_path = script_expected
+        if not expected_path.is_file():
+            raise FileNotFoundError(
+                f"Mesh Case {mesh_case_id!r} has no expected.json manifest "
+                f"in its Case directory or Python script directory: {expected_path}"
+            )
         expected = json.loads(expected_path.read_text(encoding="utf-8"))
         mesh_name = expected.get("artifact", {}).get("mesh_file")
         if (
@@ -431,7 +537,7 @@ def build_mesh_validation_cases(
     mesh_id, cgns_id, native_id = "gmsh_mesh", "cgns_mesh", "oneflow_grid"
     cfd_config = root / template["directory"] / "script/cfd.txt"
     steps = [
-        {"id": "stl_to_gmsh", "directory": mesh["directory"],
+        {"id": "stl_to_gmsh", "directory": mesh_directory,
          "runtime_directory": "stl_to_gmsh",
          "outputs": (
              [{"id": mesh_id, "path": msh, "parameter_file": "script/grid.txt",
@@ -496,8 +602,10 @@ def _external(path: Path) -> Path:
     raise ValueError(f"Run data must stay outside the source repository: {resolved}")
 
 
-def mesh_validation_workspace(repository_root: Path, mesh_case_id: str) -> Path:
-    """Return the stable user-data directory for one mesh validation Case."""
+def mesh_validation_workspace(
+    repository_root: Path, mesh_case_id: str, operating_mode: str | None = None,
+) -> Path:
+    """Return a Case-owned workspace keyed by geometry family, source and method."""
     root = Path(repository_root).resolve()
     entry = next(
         (item for item in _mesh_validation_entries(_catalog(root)) if item.get("id") == mesh_case_id),
@@ -515,8 +623,72 @@ def mesh_validation_workspace(repository_root: Path, mesh_case_id: str) -> Path:
         raise ValueError(
             f"Mesh validation Case must be located below grid/: {case_directory}"
         )
+
+    geometry = _mesh_geometry_contract(entry)
+    base = UserDataPaths.discover().mesh_validation
+    if geometry:
+        identity_workspace = (
+            base / geometry["benchmark_family"]
+            / geometry["geometry_variant"]
+            / geometry["geometry_source"]
+            / geometry["volume_mesh_method"]
+        )
+        selected_mode = operating_mode or geometry.get("operating_mode")
+        if geometry["benchmark_family"] == "pipe_tee":
+            # T-junctions retain their established default operating mode.
+            selected_mode = selected_mode or DEFAULT_PIPE_TEE_OPERATING_MODE
+            if selected_mode not in PIPE_TEE_OPERATING_MODES:
+                raise ValueError(f"Unsupported T-junction operating mode: {selected_mode!r}")
+        if selected_mode is not None:
+            if (
+                not isinstance(selected_mode, str)
+                or not selected_mode
+                or not selected_mode[0].isalnum()
+                or any(
+                    not (character.islower() or character.isdigit() or character == "_")
+                    for character in selected_mode
+                )
+            ):
+                raise ValueError(f"Invalid mesh operating mode: {selected_mode!r}")
+            # The operating mode is always the final directory component.
+            return identity_workspace / selected_mode
+        if operating_mode is not None:
+            raise ValueError(
+                f"Operating mode {operating_mode!r} cannot be applied to "
+                f"mesh Case {mesh_case_id!r} without a geometry identity."
+            )
+        # Keep older geometry contracts isolated until they declare a mode.
+
+    if operating_mode is not None:
+        raise ValueError("Operating mode selection is only supported by a T-junction Case.")
+
+    # Preserve collision protection for older catalog entries that have not
+    # adopted the explicit geometry identity contract yet.
     relative_case = Path(*case_directory.parts[1:])
-    return UserDataPaths.discover().mesh_validation / relative_case
+    current_parts = relative_case.parts
+    overlapping = False
+    for other in _mesh_validation_entries(_catalog(root)):
+        if other.get("id") == mesh_case_id:
+            continue
+        other_directory = Path(str(other.get("directory", "")))
+        if (
+            other_directory.is_absolute()
+            or ".." in other_directory.parts
+            or len(other_directory.parts) < 2
+            or other_directory.parts[0] != "grid"
+        ):
+            continue
+        other_parts = Path(*other_directory.parts[1:]).parts
+        if (
+            current_parts[:len(other_parts)] == other_parts
+            or other_parts[:len(current_parts)] == current_parts
+        ):
+            overlapping = True
+            break
+    workspace = base / relative_case
+    if overlapping:
+        workspace = workspace / f"case-{mesh_case_id}"
+    return workspace
 
 
 def project_mesh_validation_workspace(project_directory: Path) -> Path:
@@ -1090,6 +1262,9 @@ def _geometry_lineage(
         "notes": "No verified geometry provenance is registered for this source Case.",
     }
     lineage = {"provenance": provenance}
+    geometry_contract = _mesh_geometry_contract(mesh_entry)
+    if geometry_contract:
+        lineage["benchmark_identity"] = geometry_contract
     manifest = None
     if source_stl is not None and source_stl.is_file():
         source_stl = source_stl.resolve()
@@ -1098,16 +1273,25 @@ def _geometry_lineage(
             source_label = source_stl.relative_to(repository_root.resolve()).as_posix()
         except ValueError:
             source_label = str(source_stl)
-        lineage["source_representation"] = {
+        stl_record = {
             "format": "STL", "path": source_label, "sha256": digest,
         }
+        if geometry_contract.get("geometry_source") == "occ_native":
+            lineage["auxiliary_surface_export"] = stl_record
+        else:
+            lineage["source_representation"] = stl_record
         manifest_path = source_stl.with_suffix(".geometry.json")
         if manifest_path.is_file():
             try:
                 candidate = json.loads(manifest_path.read_text(encoding="utf-8"))
-                if (isinstance(candidate, dict)
-                        and candidate.get("schema") == "oneflow.stl-geometry-manifest"
-                        and candidate.get("stl_sha256") == digest):
+                if (
+                    isinstance(candidate, dict)
+                    and candidate.get("schema") in {
+                        "oneflow.stl-geometry-manifest",
+                        "oneflow.generated-geometry",
+                    }
+                    and candidate.get("stl_sha256") == digest
+                ):
                     manifest = candidate
                 else:
                     lineage["manifest_status"] = "invalid_or_checksum_mismatch"
@@ -1115,6 +1299,7 @@ def _geometry_lineage(
                 lineage["manifest_status"] = "unreadable"
     if manifest is not None:
         lineage["asset_id"] = manifest.get("asset_id")
+        lineage["geometry"] = manifest.get("geometry")
         lineage["definition_sha256"] = manifest.get("definition_sha256")
         lineage["generator"] = manifest.get("generator", {})
         lineage["provenance"] = {
@@ -1130,7 +1315,11 @@ def _geometry_lineage(
         lineage["derived_mesh"] = {
             "format": "Gmsh MSH", "path": mesh_label,
             "sha256": _sha256_file(mesh_file),
-            "parent": "source_representation",
+            "parent": (
+                "occ_native_geometry"
+                if geometry_contract.get("geometry_source") == "occ_native"
+                else "source_representation"
+            ),
         }
     downstream = []
     for item in downstream_artifacts or []:
@@ -1238,12 +1427,33 @@ def _mesh_validation_stage_results(result, *, existing_mesh: bool = False) -> di
     return stages
 
 
+def _pipe_tee_required_physical_groups(operating_mode: str) -> list[dict]:
+    """Return the exact port and volume groups required for a T-junction mode."""
+    boundaries = {
+        "main_left_branch_inlets": (
+            "main_left_inflow", "branch_inflow", "main_right_outflow",
+        ),
+        "main_inlets": ("main_left_inflow", "main_right_inflow", "branch_outflow"),
+        "branch_inlet": ("main_left_outflow", "main_right_outflow", "branch_inflow"),
+    }
+    try:
+        names = boundaries[operating_mode]
+    except KeyError as error:
+        raise ValueError(f"Unsupported T-junction operating mode: {operating_mode!r}") from error
+    return [
+        {"name": "wall", "dimension": 2},
+        *({"name": name, "dimension": 2} for name in names),
+        {"name": "fluid_domain", "dimension": 3},
+    ]
+
+
 def _mesh_case_command(
     repository_root: Path,
     mesh_entry: dict,
     oneflow_executable: Path,
     gmsh_executable: Path,
     case_directory: Path,
+    operating_mode: str | None = None,
 ) -> list[str]:
     """Build the selected mesh producer command without coupling to its language."""
     execution = mesh_entry.get("execution") or {}
@@ -1265,12 +1475,63 @@ def _mesh_case_command(
         sys.executable, str(script_path), "--case-directory",
         str(case_directory), "--gmsh", str(gmsh_executable),
     ]
+    geometry = _mesh_geometry_contract(mesh_entry)
+    if geometry.get("benchmark_family") == "pipe_tee":
+        selected_mode = operating_mode or DEFAULT_PIPE_TEE_OPERATING_MODE
+        if selected_mode not in PIPE_TEE_OPERATING_MODES:
+            raise ValueError(f"Unsupported T-junction operating mode: {selected_mode!r}")
+        command.extend(["--operating-mode", selected_mode])
+    elif operating_mode is not None:
+        raise ValueError("Operating mode selection is only supported by a T-junction Case.")
     output_argument = execution.get("output_directory_argument")
     if output_argument:
         if not isinstance(output_argument, str) or not output_argument.startswith("--"):
             raise ValueError("Python mesh producer output_directory_argument must be a CLI option.")
         command.extend([output_argument, str(case_directory)])
     return command
+
+
+def _effective_required_physical_groups(mesh_entry: dict, project_data: dict) -> list[dict]:
+    """Resolve route-specific MSH groups without confusing port identity with STL regions."""
+    geometry = _mesh_geometry_contract(mesh_entry)
+    # All T-junction STL-reimport routes use aggregate wall/inflow/outflow Physical Groups.
+    # OCC-native meshes retain their explicit port Physical Groups; the project
+    # manifest may still describe the accompanying exported STL using generic
+    # regions, but that manifest must never rewrite the native MSH contract.
+    if (
+        geometry.get("benchmark_family") == "pipe_tee"
+        and geometry.get("geometry_source") in {"occ_to_stl", "manual_stl"}
+        and set(project_data.get("boundary_regions") or []) == {"wall", "inflow", "outflow"}
+    ):
+        subregions = set(project_data.get("boundary_subregions") or [])
+        valid_subregion_sets = (
+            # Legacy project manifests used aggregate port labels before the
+            # operating-mode names were normalized. Accept them for reading.
+            {"main_inflow", "branch_inflow", "main_outflow"},
+            # Main-left and branch inlets, with the main-right outlet.
+            {"main_left_inflow", "branch_inflow", "main_right_outflow"},
+            # Symmetric main-duct inlets and branch outlet.
+            {"main_left_inflow", "main_right_inflow", "branch_outflow"},
+            # Branch inlet and symmetric main-duct outlets.
+            {"branch_inflow", "main_left_outflow", "main_right_outflow"},
+        )
+        if subregions not in valid_subregion_sets:
+            raise ValueError(
+                "T-junction STL project must preserve all three named port subregions."
+            )
+        # STL-derived meshes expose the three aggregate surface Physical Groups.
+        # The checksum-bound region manifest preserves the individual port
+        # identities as subregions; they are not separate MSH Physical Groups.
+        return [
+            {"name": "wall", "dimension": 2},
+            {"name": "inflow", "dimension": 2},
+            {"name": "outflow", "dimension": 2},
+            {"name": "fluid_domain", "dimension": 3},
+        ]
+    declared = mesh_entry.get("required_physical_groups")
+    if declared:
+        return list(declared)
+    return _project_required_physical_groups(project_data)
 
 
 def _project_required_physical_groups(project_data: dict) -> list[dict]:
@@ -1357,6 +1618,7 @@ def run_mesh_validation(
     cfd_template_id: str = "laminar_flat_plate", max_steps: int = 2,
     stage_root: Path | None = None, mesh_file: Path | None = None,
     project_directory: Path | None = None,
+    operating_mode: str | None = None,
 ) -> int:
     """Run a mesh producer or validate an existing MSH, then convert and consume it."""
     executable = oneflow.expanduser().resolve()
@@ -1372,6 +1634,23 @@ def run_mesh_validation(
     if mesh_entry is None:
         raise ValueError(f"Unknown mesh-generation Case: {mesh_case_id!r}")
     mesh_execution = mesh_entry.get("execution") or {}
+    geometry_contract = _mesh_geometry_contract(mesh_entry)
+    if geometry_contract.get("benchmark_family") == "pipe_tee":
+        operating_mode = operating_mode or DEFAULT_PIPE_TEE_OPERATING_MODE
+        if operating_mode not in PIPE_TEE_OPERATING_MODES:
+            raise ValueError(f"Unsupported T-junction operating mode: {operating_mode!r}")
+        if geometry_contract["geometry_source"] == "occ_native":
+            required_groups = _pipe_tee_required_physical_groups(operating_mode)
+        else:
+            required_groups = [
+                {"name": "wall", "dimension": 2},
+                {"name": "inflow", "dimension": 2},
+                {"name": "outflow", "dimension": 2},
+                {"name": "fluid_domain", "dimension": 3},
+            ]
+        mesh_entry = {**mesh_entry, "required_physical_groups": required_groups}
+    elif operating_mode is not None:
+        raise ValueError("Operating mode selection is only supported by a T-junction Case.")
     if source_mesh is None and mesh_execution.get("kind") == "existing_mesh":
         existing_mesh_paths = existing_mesh_case_paths(REPOSITORY_ROOT, mesh_case_id)
         if existing_mesh_paths is None:
@@ -1386,7 +1665,26 @@ def run_mesh_validation(
         project_manifest = project_root / "project.json"
         if project_manifest.is_file():
             project_data = json.loads(project_manifest.read_text(encoding="utf-8"))
-            project_groups = _project_required_physical_groups(project_data)
+            project_geometry = _mesh_geometry_contract(project_data)
+            if project_geometry:
+                geometry_contract = project_geometry
+                mesh_entry = {**mesh_entry, **project_geometry}
+                if geometry_contract.get("benchmark_family") == "pipe_tee":
+                    project_required_groups = (
+                        _pipe_tee_required_physical_groups(operating_mode)
+                        if geometry_contract["geometry_source"] == "occ_native"
+                        else [
+                            {"name": "wall", "dimension": 2},
+                            {"name": "inflow", "dimension": 2},
+                            {"name": "outflow", "dimension": 2},
+                            {"name": "fluid_domain", "dimension": 3},
+                        ]
+                    )
+                    mesh_entry = {
+                        **mesh_entry,
+                        "required_physical_groups": project_required_groups,
+                    }
+            project_groups = _effective_required_physical_groups(mesh_entry, project_data)
             if project_groups:
                 mesh_entry = {**mesh_entry, "required_physical_groups": project_groups}
             relative_stl = Path(str(project_data.get("input_stl", "")))
@@ -1437,7 +1735,9 @@ def run_mesh_validation(
             project_directory or source_mesh.parent
         )
     else:
-        selected_stage_root = mesh_validation_workspace(REPOSITORY_ROOT, mesh_case_id)
+        selected_stage_root = mesh_validation_workspace(
+            REPOSITORY_ROOT, mesh_case_id, operating_mode
+        )
     run_id = uuid.uuid4().hex
     # The mesh-case directory is the run directory. Keep all stage outputs
     # directly beneath it instead of creating another timestamped subdirectory.
@@ -1449,10 +1749,18 @@ def run_mesh_validation(
         "run_id": run_id,
         "mesh_case_id": mesh_case_id,
         "mesh_implementation": mesh_implementation,
+        "benchmark_family": geometry_contract.get("benchmark_family"),
+        "geometry_variant": geometry_contract.get("geometry_variant"),
+        "geometry_source": geometry_contract.get("geometry_source"),
+        "volume_mesh_method": geometry_contract.get("volume_mesh_method"),
+        "port_identities": geometry_contract.get("port_identities"),
+        "geometry_stl_filename": mesh_entry.get("geometry_stl_filename"),
+        "meshing_route": geometry_contract.get("geometry_source"),
         "mesh_input_mode": "existing_mesh" if source_mesh is not None else "generated_mesh",
         "source_mesh_file": str(source_mesh) if source_mesh is not None else None,
         "source_stl_file": str(source_stl) if source_stl is not None else None,
         "cfd_template_id": cfd_template_id,
+        "operating_mode": operating_mode if geometry_contract.get("benchmark_family") == "pipe_tee" else None,
         "max_steps": max_steps,
         "lifecycle": lifecycle_metadata,
         "started_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -1470,6 +1778,7 @@ def run_mesh_validation(
     if gmsh_path.is_file():
         os.environ["PATH"] = str(gmsh_path.parent) + os.pathsep + os.environ.get("PATH", "")
     def execute(step):
+        nonlocal source_stl
         inherited_cgns_lineage = None
         if step.case_id == "oneflow_cfd_solve":
             # Dimension is part of the mesh Case contract. Do not infer it from
@@ -1493,7 +1802,8 @@ def run_mesh_validation(
                 status, message = "failed", str(error)
         elif step.case_id == "stl_to_gmsh":
             command = _mesh_case_command(
-                REPOSITORY_ROOT, mesh_entry, executable, gmsh_path, step.directory
+                REPOSITORY_ROOT, mesh_entry, executable, gmsh_path,
+                step.directory, operating_mode,
             )
             status, message = "", ""
         else:
@@ -1587,6 +1897,18 @@ def run_mesh_validation(
             except (OSError, ValueError, KeyError, RuntimeError) as error:
                 status, message = "failed", f"Gmsh MSH4 validation failed: {error}"
 
+        if (
+            status == "succeeded"
+            and step.case_id == "stl_to_gmsh"
+            and source_stl is None
+            and geometry_contract.get("geometry_source") in {"occ_to_stl", "manual_stl"}
+        ):
+            stl_name = mesh_entry.get("geometry_stl_filename")
+            if isinstance(stl_name, str) and Path(stl_name).name == stl_name:
+                generated_stl = step.directory / "input" / stl_name
+                if generated_stl.is_file():
+                    source_stl = generated_stl.resolve()
+
         results = step.directory / "results"
         results.mkdir(parents=True, exist_ok=True)
         (results / "mesh-validation.log").write_text(
@@ -1608,6 +1930,10 @@ def run_mesh_validation(
     stages = _mesh_validation_stage_results(
         result, existing_mesh=mesh_implementation == "existing_mesh"
     )
+    if source_stl is not None:
+        run_metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        run_metadata["source_stl_file"] = str(source_stl)
+        write_run_report(metadata_path, run_metadata)
     exit_code = 0 if result.status == "succeeded" else 130 if result.status == "cancelled" else 1
     failed_step = next((item for item in result.cases if item.status == "failed"), None)
     error = None
@@ -1671,9 +1997,18 @@ def run_mesh_validation(
         "legacy_schema": "oneflow.mesh-to-cfd-validation",
         "schema_version": 1, "run_id": run_id, "mesh_case_id": mesh_case_id,
         "mesh_implementation": mesh_implementation,
+        "benchmark_family": geometry_contract.get("benchmark_family"),
+        "geometry_variant": geometry_contract.get("geometry_variant"),
+        "geometry_source": geometry_contract.get("geometry_source"),
+        "volume_mesh_method": geometry_contract.get("volume_mesh_method"),
+        "port_identities": geometry_contract.get("port_identities"),
+        "geometry_stl_filename": mesh_entry.get("geometry_stl_filename"),
+        "meshing_route": geometry_contract.get("geometry_source"),
         "mesh_input_mode": "existing_mesh" if source_mesh is not None else "generated_mesh",
         "source_mesh_file": str(source_mesh) if source_mesh is not None else None,
-        "cfd_template_id": cfd_template_id, "max_steps": max_steps,
+        "cfd_template_id": cfd_template_id,
+        "operating_mode": operating_mode if geometry_contract.get("benchmark_family") == "pipe_tee" else None,
+        "max_steps": max_steps,
         "lifecycle": lifecycle_metadata,
         "run_directory": str(run_root), "steps": _graph_step_records(result),
         "mesh_summary": mesh_evidence or None,
@@ -1699,6 +2034,12 @@ def main() -> int:
     parser.add_argument("--cfd-template-id", default="laminar_flat_plate")
     parser.add_argument("--max-steps", type=int, default=2)
     parser.add_argument(
+        "--operating-mode",
+        choices=PIPE_TEE_OPERATING_MODES,
+        default=None,
+        help="T-junction inlet-port assignment.",
+    )
+    parser.add_argument(
         "--stage-root", type=Path,
         help="Dedicated output directory; cleared before this validation run. "
              "Without it, GUI-managed workspaces retain timestamped run history.",
@@ -1712,7 +2053,8 @@ def main() -> int:
         return run_mesh_validation(args.oneflow_executable, args.gmsh,
                                    args.mesh_case_id, args.cfd_template_id,
                                    args.max_steps, args.stage_root,
-                                   args.mesh_file, args.project_directory)
+                                   args.mesh_file, args.project_directory,
+                                   args.operating_mode)
     except (OSError, ValueError, KeyError, TypeError, RuntimeError, json.JSONDecodeError) as error:
         parser.exit(2, f"Mesh-to-CFD Validation failed: {error}\n")
 

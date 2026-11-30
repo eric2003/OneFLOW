@@ -1,46 +1,40 @@
-# MeshSnapshot contract
+# Mesh contracts
 
-This package defines and validates the first version of the format-neutral
-**interchange manifest** for mesh data. It is a tooling-side contract, not the
-production C++ mesh container and not a replacement for OneFLOW's runtime
-topology.
+This package defines tooling-side, format-neutral contracts for geometry and
+mesh interchange. These contracts do not replace production C++ Mesh Core
+types and do not claim that a file has been meshed or solved.
 
-The initial contract covers:
+## Pipe Geometry Family
 
-- positive, stable node and cell IDs (source IDs need not be contiguous);
-- coordinates with an explicit spatial dimension and finite numeric values;
-- ordered cell-to-node connectivity with a declared element type and matching topological dimension;
-- ordered face-to-node connectivity with explicit owner and optional neighbour cell IDs;
-- named region groups referencing cells, and boundary/interface groups referencing faces, with explicit dimensions;
-- source-format provenance.
+pipe_geometry.py defines version 1 of a reusable 3-D pipe geometry
+description. It separates centerline, circular cross-section profile,
+inlet/outlet frames, semantic boundary names, geometry/source routes,
+optional surface operations, and the common stage order.
 
-Connectivity order is preserved as supplied. The validator does not reorder
-nodes, infer orientation, calculate face adjacency, verify geometric quality,
-or prove physical boundary semantics. Face records preserve the supplied node order and owner/neighbour relationship.
-The validator does not yet prove that face orientation is consistent with the
-solver convention, that every cell face is present exactly once, or that a
-boundary face is geometrically closed. It also does not map Gmsh Physical Groups
-to OneFLOW boundary conditions; it only validates the neutral group membership
-contract.
+The S-bend and variable-diameter examples satisfy the same contract. The
+variable-diameter example is declarative, not yet a production geometry
+generator. It is the second-geometry architecture test: changing section
+radius along the station is data in the same contract, not a new pipeline.
 
-Run the contract tests from the repository root:
+Geometry/source routes are occ_native, occ_to_stl, and manual_stl. They
+describe how the surface geometry originates. generic_circular_cut is an
+optional surface operation, not a geometry source or a peer route. Keeping
+these concepts separate allows any compatible source route to use the same
+surface-preparation operation.
 
-```bash
-python -m unittest tools.mesh_contracts.test_snapshot -v
-```
+The validator checks schema/version, explicit units, supported centerline
+parameters, positive radii, monotonic and length-covering straight-pipe profile
+stations, valid port coordinates and non-zero port normals, unique inlet/outlet
+roles, boundary names, route/operation identifiers and common stage ordering.
+It does not construct geometry, infer port locations, normalize port normals,
+prove closure, validate sweep-frame continuity, run Gmsh, convert CGNS or
+execute OneFLOW. Those remain geometry/route adapters and independently
+verified pipeline stages.
 
-The next production step is to implement a C++ value snapshot from the runtime
-mesh and adapt Gmsh / Plot3D / SU2 readers to this contract without exposing
-format-specific types in Mesh Core.
+Run focused tests from the repository root:
 
+    python -m unittest tools.mesh_contracts.test_pipe_geometry -v
 
-## Inspect in the GUI
+## MeshSnapshot contract
 
-Open **Contract Workbench -> Mesh -> Open MeshSnapshot JSON...** and select
-`examples/square_snapshot.json`. The fixture contains four nodes, two
-triangles, five explicit faces, one region and one boundary group. It is a
-small contract/UI fixture, not a Gmsh conversion result and not a production
-Mesh Core export.
-
-The GUI reports MeshSnapshot validation separately from conversion execution.
-Loading this fixture must not mark any converter as executed.
+See snapshot.py and test_snapshot.py for the mesh interchange manifest.

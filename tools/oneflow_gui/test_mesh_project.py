@@ -152,6 +152,149 @@ class MeshProjectTest(unittest.TestCase):
         self.assertTrue(updated["stl_path"].with_suffix(".geometry.json").is_file())
 
 
+    def test_occ_native_t_junction_project_keeps_stl_as_auxiliary_export(self) -> None:
+        source = self.home / "occ_pipe_tee.stl"
+        source.write_bytes(b"occ-native auxiliary surface")
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        source.with_suffix(".geometry.json").write_text(
+            json.dumps({
+                "schema": "oneflow.stl-geometry-manifest",
+                "version": 1,
+                "geometry": "pipe_tee_oecd_nea_vattenfall",
+                "stl_sha256": digest,
+                "generator": {"name": "oneflow_pipe_tee_geometry"},
+            }),
+            encoding="utf-8",
+        )
+        project = create_mesh_project_from_stl(
+            self.repository_root, source, "occ_native_pipe_tee",
+            geometry_source="occ_native",
+        )
+        project["output_path"].write_bytes(b"occ-native-msh")
+        reopened = load_mesh_project(project["directory"])
+        self.assertEqual(reopened["geometry_source"], "occ_native")
+        self.assertIn("auxiliary_surface_export", reopened["geometry_lineage"])
+        self.assertNotIn("source_representation", reopened["geometry_lineage"])
+        self.assertEqual(
+            reopened["geometry_lineage"]["derived_mesh"]["parent"],
+            "occ_native_geometry",
+        )
+
+    def test_hand_authored_square_tee_stl_manifest_is_importable(self) -> None:
+        source = self.home / "square_tee.stl"
+        source.write_bytes(b"hand-authored square tee STL")
+        digest = hashlib.sha256(source.read_bytes()).hexdigest()
+        source.with_suffix(".geometry.json").write_text(
+            json.dumps({
+                "schema": "oneflow.generated-geometry",
+                "version": 1,
+                "geometry": "square_duct_pipe_tee",
+                "stl_sha256": digest,
+                "generator": {
+                    "kind": "python",
+                    "method": "explicit_planar_facets_no_boolean_intersection",
+                },
+            }),
+            encoding="utf-8",
+        )
+        project = create_mesh_project_from_stl(
+            self.repository_root, source, "hand_authored_square_tee"
+        )
+        self.assertEqual(project["geometry"], "square_duct_pipe_tee")
+        self.assertEqual(
+            project["mesh_case_id"], "stl_to_gmsh_pipe_tee_square_duct"
+        )
+        self.assertEqual(project["benchmark_family"], "pipe_tee")
+        self.assertEqual(project["geometry_variant"], "square_duct")
+        self.assertEqual(project["geometry_source"], "manual_stl")
+        self.assertEqual(
+            project["port_identities"], ["main_left", "main_right", "branch"]
+        )
+        self.assertEqual(
+            project["geometry_lineage"]["geometry"], "square_duct_pipe_tee"
+        )
+        self.assertEqual(
+            project["geometry_lineage"]["generator"]["method"],
+            "explicit_planar_facets_no_boolean_intersection",
+        )
+
+    def test_pipe_tee_region_manifest_preserves_distinct_inlet_subregions(self) -> None:
+        source_directory = self.home / "generated_pipe_tee"
+        source_directory.mkdir()
+        source_stl = source_directory / "pipe_tee_oecd_nea_vattenfall.stl"
+        source_stl.write_bytes(b"closed pipe tee test surface")
+        region_names = ("wall", "inflow", "outflow")
+        subregion_names = ("main_left_inflow", "main_right_inflow", "branch_outflow")
+        regions = {}
+        subregions = {}
+        for name in region_names + subregion_names:
+            patch = source_directory / f"{name}.stl"
+            patch.write_bytes(f"{name} patch".encode("ascii"))
+            record = {
+                "file": patch.name,
+                "sha256": hashlib.sha256(patch.read_bytes()).hexdigest(),
+                "triangle_count": 1,
+                **({"parent_region": "inflow" if name != "branch_outflow" else "outflow"}
+                   if name in subregion_names else {}),
+            }
+            (subregions if name in subregion_names else regions)[name] = record
+        (source_directory / "region_manifest.json").write_text(
+            json.dumps({
+                "schema": "oneflow.stl-surface-regions",
+                "version": 1,
+                "closed_surface_sha256": hashlib.sha256(source_stl.read_bytes()).hexdigest(),
+                "regions": regions,
+                "subregions": subregions,
+            }),
+            encoding="utf-8",
+        )
+        source_stl.with_suffix(".geometry.json").write_text(
+            json.dumps({
+                "schema": "oneflow.stl-geometry-manifest",
+                "version": 1,
+                "asset_id": "geometry.pipe_tee.oecd_nea_vattenfall",
+                "geometry": "pipe_tee_oecd_nea_vattenfall",
+                "stl_sha256": hashlib.sha256(source_stl.read_bytes()).hexdigest(),
+                "definition_sha256": "a" * 64,
+                "generator": {"name": "oneflow_pipe_tee_geometry", "version": "1.0"},
+                "region_manifest": "region_manifest.json",
+            }),
+            encoding="utf-8",
+        )
+
+        project = create_mesh_project_from_stl(
+            self.repository_root, source_stl, "pipe_tee_oecd_nea_vattenfall"
+        )
+        self.assertEqual(project["geometry"], "pipe_tee_oecd_nea_vattenfall")
+        self.assertEqual(project["mesh_case_id"], "stl_to_gmsh_pipe_tee_stl_regions")
+        self.assertEqual(project["benchmark_family"], "pipe_tee")
+        self.assertEqual(project["geometry_variant"], "circular_duct")
+        self.assertEqual(project["geometry_source"], "occ_to_stl")
+        manual_project = create_mesh_project_from_stl(
+            self.repository_root, source_stl, "manual_circular_pipe_tee",
+            geometry_source="manual_stl",
+        )
+        self.assertEqual(manual_project["geometry_source"], "manual_stl")
+        self.assertEqual(manual_project["geometry_variant"], "circular_duct")
+        self.assertEqual(project["boundary_regions"], ["inflow", "outflow", "wall"])
+        self.assertEqual(project["boundary_subregions"], ["branch_outflow", "main_left_inflow", "main_right_inflow"])
+        replaced = replace_project_stl(project, source_stl)
+        self.assertEqual(replaced["mesh_case_id"], "stl_to_gmsh_pipe_tee_stl_regions")
+        self.assertEqual(replaced["boundary_subregions"], ["branch_outflow", "main_left_inflow", "main_right_inflow"])
+        imported = import_mesh_project_directory(
+            self.repository_root, replaced["directory"]
+        )
+        self.assertEqual(imported["mesh_case_id"], "stl_to_gmsh_pipe_tee_stl_regions")
+        self.assertEqual(imported["boundary_subregions"], ["branch_outflow", "main_left_inflow", "main_right_inflow"])
+        copied_manifest = project["stl_path"].parent / "region_manifest.json"
+        copied = json.loads(copied_manifest.read_text(encoding="utf-8"))
+        self.assertEqual(set(copied["subregions"]), set(subregion_names))
+        for name in region_names + subregion_names:
+            record = (copied["regions"] if name in region_names else copied["subregions"])[name]
+            patch = project["stl_path"].parent / record["file"]
+            self.assertTrue(patch.is_file(), name)
+            self.assertEqual(hashlib.sha256(patch.read_bytes()).hexdigest(), record["sha256"])
+
     def test_pipe_bend_region_manifest_and_patch_files_are_preserved(self) -> None:
         source_directory = self.home / "generated_pipe_bend"
         source_directory.mkdir()

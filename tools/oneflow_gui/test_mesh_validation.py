@@ -20,7 +20,8 @@ from tools.oneflow_gui.mesh_validation import (
     prepare_mesh_validation_run_workspace,
     _copy_existing_mesh, _graph_step_records,
     _mesh_case_command, _mesh_validation_stage_results, run_report_stage_rows,
-    existing_mesh_case_paths, _validate_required_physical_groups,
+    _pipe_tee_required_physical_groups,
+    existing_mesh_case_paths, _validate_required_physical_groups, _effective_required_physical_groups,
     _geometry_lineage, geometry_lineage_rows, _project_required_physical_groups,
     _geometry_artifact_lineage_path, _write_geometry_artifact_lineage,
     _read_geometry_artifact_lineage, _downstream_lineage_artifacts,
@@ -32,6 +33,202 @@ from tools.oneflow_gui.case_repository import _case_dimension
 from tools.oneflow_gui.workflow_graph_runner import (
     CaseExecutionResult, WorkflowGraphRunResult,
 )
+
+
+class TjunctionPhysicalGroupContractTest(unittest.TestCase):
+    def test_oecd_vattenfall_case_requires_distinct_inlet_physical_groups(self):
+        from tools.oneflow_gui.mesh_validation import _catalog
+        root = Path(__file__).resolve().parents[2]
+        catalog = _catalog(root)
+        case = next(
+            item for item in catalog["cases"]
+            if item["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
+        )
+        required = {
+            (item["dimension"], item["name"])
+            for item in case["required_physical_groups"]
+        }
+        self.assertEqual(required, {
+            (2, "wall"), (2, "main_inflow"), (2, "branch_inflow"),
+            (2, "outflow"), (3, "fluid_domain"),
+        })
+        _validate_required_physical_groups(
+            {"physical_groups": [
+                {"dimension": dimension, "name": name}
+                for dimension, name in required
+            ]},
+            case,
+        )
+        with self.assertRaisesRegex(ValueError, "main_inflow"):
+            _validate_required_physical_groups(
+                {"physical_groups": [
+                    {"dimension": 2, "name": "wall"},
+                    {"dimension": 2, "name": "branch_inflow"},
+                    {"dimension": 2, "name": "outflow"},
+                    {"dimension": 3, "name": "fluid_domain"},
+                ]},
+                case,
+            )
+
+    def test_t_junction_stl_project_uses_generic_groups_and_requires_three_port_subregions(self):
+        root = Path(__file__).resolve().parents[2]
+        from tools.oneflow_gui.mesh_validation import _catalog
+        catalog = _catalog(root)
+        case_ids = (
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
+            "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
+            "stl_to_gmsh_pipe_tee_circular_duct_manual_stl",
+        )
+        valid_subregion_sets = (
+            ["main_inflow", "branch_inflow", "main_outflow"],
+            ["main_left_inflow", "main_right_inflow", "branch_outflow"],
+            ["main_left_outflow", "main_right_outflow", "branch_inflow"],
+        )
+        expected_groups = {
+            (2, "wall"), (2, "inflow"), (2, "outflow"),
+            (3, "fluid_domain"),
+        }
+        for case_id in case_ids:
+            tee = next(item for item in catalog["cases"] if item["id"] == case_id)
+            for subregions in valid_subregion_sets:
+                project = {
+                    "geometry": (
+                        "pipe_tee_oecd_nea_vattenfall"
+                        if tee["geometry_variant"] == "oecd_nea_vattenfall"
+                        else "circular_duct_comparison_pipe_tee"
+                    ),
+                    "boundary_regions": ["wall", "inflow", "outflow"],
+                    "boundary_subregions": subregions,
+                }
+                required = _effective_required_physical_groups(tee, project)
+                self.assertEqual(
+                    {(item["dimension"], item["name"]) for item in required},
+                    expected_groups,
+                    case_id,
+                )
+                _validate_required_physical_groups(
+                    {"physical_groups": [
+                        {"dimension": 2, "name": "wall"},
+                        {"dimension": 2, "name": "inflow"},
+                        {"dimension": 2, "name": "outflow"},
+                        {"dimension": 3, "name": "fluid_domain"},
+                    ]},
+                    {"required_physical_groups": required},
+                )
+
+            project = {
+                "geometry": "circular_duct_comparison_pipe_tee",
+                "boundary_regions": ["wall", "inflow", "outflow"],
+                "boundary_subregions": ["port_a", "port_b", "port_c"],
+            }
+            with self.assertRaisesRegex(ValueError, "all three named port subregions"):
+                _effective_required_physical_groups(tee, project)
+            project["boundary_subregions"] = ["main_left_inflow"]
+            with self.assertRaisesRegex(ValueError, "all three named port subregions"):
+                _effective_required_physical_groups(tee, project)
+
+    def test_occ_native_project_manifest_does_not_override_port_physical_groups(self):
+        root = Path(__file__).resolve().parents[2]
+        from tools.oneflow_gui.mesh_validation import _catalog, _pipe_tee_required_physical_groups
+        catalog = _catalog(root)
+        tee = next(
+            item for item in catalog["cases"]
+            if item["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
+        )
+        # The project is created from the companion STL, so its boundary
+        # manifest contains aggregate STL regions. The MSH itself, however,
+        # came directly from OCC and must retain mode-specific port groups.
+        project = {
+            "geometry": "pipe_tee_oecd_nea_vattenfall",
+            "boundary_regions": ["wall", "inflow", "outflow"],
+            "boundary_subregions": [
+                "main_left_inflow", "main_right_inflow", "branch_outflow"
+            ],
+        }
+        for mode in ("main_left_branch_inlets", "main_inlets", "branch_inlet"):
+            expected = _pipe_tee_required_physical_groups(mode)
+            native_entry = {**tee, "required_physical_groups": expected}
+            required = _effective_required_physical_groups(native_entry, project)
+            self.assertEqual(required, expected)
+            _validate_required_physical_groups(
+                {"physical_groups": [
+                    {"dimension": item["dimension"], "name": item["name"]}
+                    for item in expected
+                ]},
+                {"required_physical_groups": required},
+            )
+
+    def test_pipe_tee_catalog_separates_comparison_and_oecd_geometry_families(self):
+        root = Path(__file__).resolve().parents[2]
+        from tools.oneflow_gui.mesh_validation import _catalog
+        catalog = _catalog(root)
+        choices = dict(mesh_case_choices(root))
+        circular = {
+            "stl_to_gmsh_pipe_tee_circular_duct_occ_native",
+            "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
+            "stl_to_gmsh_pipe_tee_circular_duct_manual_stl",
+        }
+        oecd = {
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl",
+        }
+        square = {
+            "stl_to_gmsh_pipe_tee_square_duct",
+            "stl_to_gmsh_pipe_tee_square_duct_occ_native",
+            "stl_to_gmsh_pipe_tee_square_duct_occ_to_stl",
+        }
+        pipe_tee_ids = {
+            case_id for case_id in choices
+            if case_id.startswith("stl_to_gmsh_pipe_tee")
+        }
+        self.assertEqual(pipe_tee_ids, circular | oecd | square)
+        by_id = {item["id"]: item for item in catalog["cases"]}
+        self.assertEqual(
+            {by_id[item]["geometry_variant"] for item in circular},
+            {"circular_duct"},
+        )
+        self.assertEqual(
+            {by_id[item]["geometry_variant"] for item in oecd},
+            {"oecd_nea_vattenfall"},
+        )
+        self.assertEqual(
+            {by_id[item]["geometry_variant"] for item in square},
+            {"square_duct"},
+        )
+        self.assertTrue(all("/circular_duct/automatic_tetrahedra/" in by_id[item]["directory"] for item in circular))
+        self.assertTrue(all("/oecd_nea_vattenfall/automatic_tetrahedra/" in by_id[item]["directory"] for item in oecd))
+        self.assertFalse(any(
+            item.get("id") == "stl_to_gmsh_pipe_tee_stl_regions"
+            for item in catalog.get("mesh_validation_inputs", [])
+        ))
+        self.assertFalse(any(
+            "Exported STL" in choices[item] for item in circular | oecd
+        ))
+
+    def test_case_contract_takes_precedence_over_legacy_project_regions(self):
+        root = Path(__file__).resolve().parents[2]
+        from tools.oneflow_gui.mesh_validation import _catalog
+        catalog = _catalog(root)
+        tee = next(
+            item for item in catalog["cases"]
+            if item["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
+        )
+        legacy_project = {"boundary_regions": ["wall", "inflow", "outflow"]}
+        self.assertEqual(
+            _effective_required_physical_groups(tee, legacy_project),
+            tee["required_physical_groups"],
+        )
+        generic_case = {"id": "generic_stl_project"}
+        self.assertEqual(
+            _effective_required_physical_groups(generic_case, legacy_project),
+            [
+                {"name": "wall", "dimension": 2},
+                {"name": "inflow", "dimension": 2},
+                {"name": "outflow", "dimension": 2},
+                {"name": "fluid_domain", "dimension": 3},
+            ],
+        )
 
 
 class RunArtifactInventoryTest(unittest.TestCase):
@@ -433,6 +630,56 @@ class GeometryLineageTest(unittest.TestCase):
             self.assertEqual(lineage["provenance"]["kind"], "generated")
             self.assertEqual(lineage["generator"]["source_sha256"], "b" * 64)
 
+    def test_hand_authored_generated_geometry_manifest_is_verified(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            stl = root / "square_tee.stl"
+            msh = root / "square_tee.msh"
+            stl.write_bytes(b"hand-authored-square-tee")
+            msh.write_bytes(b"tetrahedral-mesh")
+            digest = hashlib.sha256(stl.read_bytes()).hexdigest()
+            stl.with_suffix(".geometry.json").write_text(json.dumps({
+                "schema": "oneflow.generated-geometry",
+                "version": 1,
+                "geometry": "square_duct_pipe_tee",
+                "stl_sha256": digest,
+                "generator": {
+                    "kind": "python",
+                    "method": "explicit_planar_facets_no_boolean_intersection",
+                },
+            }), encoding="utf-8")
+            lineage = _geometry_lineage(
+                {"geometry_provenance": {"kind": "generated"}},
+                stl, msh, root,
+            )
+            self.assertEqual(lineage["geometry"], "square_duct_pipe_tee")
+            self.assertEqual(lineage["provenance"]["kind"], "generated")
+            self.assertEqual(
+                lineage["generator"]["method"],
+                "explicit_planar_facets_no_boolean_intersection",
+            )
+            self.assertEqual(lineage["derived_mesh"]["parent"], "source_representation")
+
+    def test_occ_native_mesh_lineage_does_not_claim_an_stl_parent(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            msh = root / "pipe_tee.msh"
+            stl = root / "pipe_tee.sidecar.stl"
+            msh.write_bytes(b"occ-native-mesh")
+            stl.write_bytes(b"auxiliary-occ-surface-export")
+            entry = {
+                "benchmark_family": "pipe_tee",
+                "geometry_variant": "circular_duct",
+                "geometry_source": "occ_native",
+                "volume_mesh_method": "automatic_tetrahedra",
+                "port_identities": ["main_left", "main_right", "branch"],
+            }
+            lineage = _geometry_lineage(entry, stl, msh, root)
+            self.assertEqual(lineage["benchmark_identity"]["geometry_source"], "occ_native")
+            self.assertEqual(lineage["derived_mesh"]["parent"], "occ_native_geometry")
+            self.assertNotIn("source_representation", lineage)
+            self.assertIn("auxiliary_surface_export", lineage)
+
     def test_geometry_lineage_rows_accepts_string_generator_metadata(self):
         rows = geometry_lineage_rows({
             "geometry_lineage": {"generator": "oneflow_stl_geometry"}
@@ -787,6 +1034,29 @@ class MeshValidationCatalogTest(unittest.TestCase):
             self.assertEqual(steps[3]["directory"], "test/cfd/plateuns2dslau2")
 
 
+    def test_s_bend_progressive_case_reports_verified_baseline_handoff_stages(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        from tools.oneflow_gui.mesh_validation import progressive_mesh_case_summaries
+
+        cases = {
+            item["id"]: item
+            for item in progressive_mesh_case_summaries(repository_root)
+        }
+        case_id = "pipe_bend_s_bend_constant_diameter"
+        self.assertIn(case_id, cases)
+        self.assertEqual(cases[case_id]["title"], "S-bend Pipe (Constant Diameter)")
+        self.assertEqual(
+            cases[case_id]["stages"],
+            (
+                ("Geometry / STL", "READY"),
+                ("Gmsh volume mesh", "READY"),
+                ("CGNS conversion", "READY"),
+                ("OneFLOW ingestion", "READY"),
+                ("CFD smoke", "READY"),
+            ),
+        )
+        self.assertNotIn(case_id, dict(mesh_case_choices(repository_root)))
+
     def test_mesh_selector_groups_cases_by_spatial_dimension(self):
         groups = mesh_case_groups(self.root)
         self.assertEqual([dimension for dimension, _cases in groups], ["2D", "3D"])
@@ -946,6 +1216,34 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertEqual(native[1]["id"], "gmsh_to_cgns")
         self.assertEqual(python[1]["id"], "gmsh_to_cgns")
 
+    def test_python_mesh_case_resolves_nested_script_directory_when_catalog_is_legacy(self):
+        catalog_path = self.root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        entry = next(item for item in catalog["cases"] if item["id"] == "python_square")
+        entry["directory"] = "grid/stl_to_gmsh/2d/square"
+        entry["execution"]["script"] = (
+            "grid/stl_to_gmsh/2d/square/single_quad/python/run_square_case.py"
+        )
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        script_directory = self.root / "grid/stl_to_gmsh/2d/square/single_quad/python"
+        script_directory.mkdir(parents=True, exist_ok=True)
+        (script_directory / "run_square_case.py").write_text(
+            "raise SystemExit(0)\\n", encoding="utf-8"
+        )
+        (script_directory / "expected.json").write_text(
+            json.dumps({"artifact": {"mesh_file": "square.msh"}}),
+            encoding="utf-8",
+        )
+
+        cases = build_mesh_validation_cases(
+            self.root, "python_square", "laminar_flat_plate"
+        )
+        self.assertEqual(
+            cases[0]["directory"],
+            "grid/stl_to_gmsh/2d/square/single_quad/python",
+        )
+        self.assertEqual(cases[0]["outputs"][0]["path"], "results/square.msh")
+
     def test_python_mesh_case_uses_the_same_artifact_handoff_contract(self):
         cases = build_mesh_validation_cases(
             self.root, "python_square", "laminar_flat_plate"
@@ -1006,6 +1304,119 @@ class MeshValidationCatalogTest(unittest.TestCase):
         for stage_id in ("oneflow_ingestion", "cfd_smoke"):
             self.assertEqual(stage_states[stage_id]["implementation_status"], "implemented")
             self.assertTrue(stage_states[stage_id]["in_current_scope"])
+
+    def test_pipe_tee_validation_supports_all_three_operating_modes(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        catalog = json.loads(
+            (repository_root / "grid/case_catalog.json").read_text(encoding="utf-8")
+        )
+        entry = next(
+            item for item in catalog["cases"]
+            if item["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
+        )
+        for mode, expected_boundaries in (
+            ("main_left_branch_inlets", {"main_left_inflow", "branch_inflow", "main_right_outflow"}),
+            ("main_inlets", {"main_left_inflow", "main_right_inflow", "branch_outflow"}),
+            ("branch_inlet", {"main_left_outflow", "main_right_outflow", "branch_inflow"}),
+        ):
+            command = _mesh_case_command(
+                repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
+                Path("stage"), mode,
+            )
+            self.assertEqual(command[-2:], ["--operating-mode", mode])
+            groups = _pipe_tee_required_physical_groups(mode)
+            self.assertEqual(
+                {item["name"] for item in groups if item["dimension"] == 2},
+                {"wall", *expected_boundaries},
+            )
+            self.assertEqual(
+                [item for item in groups if item["dimension"] == 3],
+                [{"name": "fluid_domain", "dimension": 3}],
+            )
+        with self.assertRaisesRegex(ValueError, "Unsupported T-junction operating mode"):
+            _pipe_tee_required_physical_groups("benchmark")
+        occ_workspace = mesh_validation_workspace(
+            repository_root, "stl_to_gmsh_pipe_tee_circular_duct_occ_native"
+        )
+        stl_workspace = mesh_validation_workspace(
+            repository_root, "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl"
+        )
+        self.assertEqual(occ_workspace.parts[-4:], (
+            "circular_duct", "occ_native", "automatic_tetrahedra", "main_left_branch_inlets",
+        ))
+        self.assertEqual(stl_workspace.parts[-4:], (
+            "circular_duct", "occ_to_stl", "automatic_tetrahedra", "main_left_branch_inlets",
+        ))
+        self.assertNotEqual(occ_workspace, stl_workspace)
+        self.assertEqual(occ_workspace.parts[-5], "pipe_tee")
+        self.assertEqual(stl_workspace.parts[-5], "pipe_tee")
+        self.assertNotIn("stl_to_gmsh_pipe_tee_oecd_nea_vattenfall", occ_workspace.parts)
+        self.assertNotEqual(
+            mesh_validation_workspace(
+                repository_root, "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall", "main_inlets"
+            ),
+            mesh_validation_workspace(
+                repository_root, "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall", "branch_inlet"
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "only supported"):
+            mesh_validation_workspace(
+                repository_root, "stl_to_gmsh_pipe_bend_90_degree", "main_inlets"
+            )
+
+    def test_pipe_tee_runs_the_complete_three_dimensional_cfd_smoke_chain(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        case_id = "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
+        cases = build_mesh_validation_cases(repository_root, case_id, "laminar_flat_plate")
+        expected_steps = [
+            "stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow",
+            "oneflow_cfd_solve",
+        ]
+        self.assertEqual([item["id"] for item in cases], expected_steps)
+        from tools.oneflow_gui.mesh_validation import _catalog
+
+        catalog_entry = next(
+            item for item in _catalog(repository_root)["cases"]
+            if item["id"] == case_id
+        )
+        self.assertEqual(cases[0]["directory"], catalog_entry["directory"])
+        expected_mesh = json.loads(
+            (repository_root / catalog_entry["directory"] / "expected.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        mesh_stem = Path(expected_mesh["artifact"]["mesh_file"]).stem
+        self.assertEqual(
+            cases[0]["outputs"][0]["path"],
+            f"results/{expected_mesh['artifact']['mesh_file']}",
+        )
+        self.assertEqual(cases[2]["outputs"], [
+            {"id": "oneflow_grid", "path": f"results/{mesh_stem}.oneflow.grid",
+             "parameter_file": "script/grid.txt", "setting": "targetGridFileName"},
+            {"id": "bc_region_map", "path": f"results/{mesh_stem}_bcRegionMap.txt",
+             "parameter_file": "script/grid.txt", "setting": "bcRegionMapFile"},
+            {"id": "grid_info", "path": f"results/{mesh_stem}.info.json",
+             "parameter_file": "script/grid.txt", "setting": "gridInfoFileName"},
+        ])
+        self.assertEqual(cases[3]["runtime_directory"], "oneflow_cfd_solve")
+        self.assertEqual(cases[3]["directory"], "test/cfd/plateuns2dslau2")
+        self.assertEqual(cases[3]["inputs"][0]["artifact"], "oneflow_grid")
+        self.assertEqual(cases[3]["inputs"][1]["artifact"], "bc_region_map")
+        self.assertEqual(cases[3]["inputs"][0]["setting"], "gridFileName")
+        self.assertEqual(cases[3]["inputs"][1]["setting"], "bcRegionMapFile")
+
+        lifecycle = mesh_case_lifecycle_summary(repository_root, case_id)
+        self.assertEqual(
+            lifecycle["verification_stages"],
+            ["geometry", "surface_regions", "volume_mesh", "msh_to_cgns",
+             "oneflow_ingestion", "cfd_smoke"],
+        )
+        stage_states = {item["id"]: item for item in lifecycle["stages"]}
+        for stage_id in ("oneflow_ingestion", "cfd_smoke"):
+            self.assertEqual(stage_states[stage_id]["implementation_status"], "implemented")
+            self.assertTrue(stage_states[stage_id]["in_current_scope"])
+        self.assertEqual(stage_states["oneflow_ingestion"]["verification_status"], "not_run")
+        self.assertEqual(stage_states["cfd_smoke"]["verification_status"], "not_run")
 
     def test_native_cube_single_hex_runs_the_complete_cfd_smoke_chain(self):
         cases = build_mesh_validation_cases(self.root, "native_cube", "laminar_flat_plate")
@@ -1642,6 +2053,131 @@ class MeshValidationCatalogTest(unittest.TestCase):
             self.assertTrue(prepared_again.samefile(workspace))
             self.assertFalse((workspace / "mesh-validation-report.json").exists())
 
+    def test_square_duct_case_uses_one_registered_route_workspace(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        paths = type(
+            "Paths", (),
+            {"mesh_validation": self.root / ".oneflow" / "mesh-validation"},
+        )()
+        with mock.patch(
+            "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
+            return_value=paths,
+        ):
+            generated = mesh_validation_workspace(
+                repository_root, "stl_to_gmsh_pipe_tee_square_duct"
+            )
+            with self.assertRaisesRegex(ValueError, "Unknown mesh-generation Case"):
+                mesh_validation_workspace(
+                    repository_root, "stl_to_gmsh_pipe_tee_square_duct_smoke"
+                )
+        self.assertEqual(generated.parts[-4:], (
+            "square_duct", "manual_stl", "automatic_tetrahedra",
+            "main_left_branch_inlets",
+        ))
+        self.assertIn("pipe_tee", generated.parts)
+
+    def test_s_bend_uses_geometry_route_algorithm_and_operating_mode_workspace(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        paths = type(
+            "Paths", (),
+            {"mesh_validation": self.root / ".oneflow" / "mesh-validation"},
+        )()
+        with mock.patch(
+            "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
+            return_value=paths,
+        ):
+            workspace = mesh_validation_workspace(
+                repository_root, "stl_to_gmsh_pipe_bend_s_bend"
+            )
+            explicit_mode = mesh_validation_workspace(
+                repository_root, "stl_to_gmsh_pipe_bend_s_bend", "inlet_outlet"
+            )
+        expected = (
+            self.root / ".oneflow" / "mesh-validation" / "pipe_bend"
+            / "s_bend" / "generated_stl" / "automatic_tetrahedra" / "inlet_outlet"
+        )
+        self.assertEqual(workspace, expected)
+        self.assertEqual(explicit_mode, expected)
+        self.assertNotIn("stl_to_gmsh", workspace.parts)
+        self.assertNotIn("automatic_tetrahedra", workspace.parts[:-2])
+
+    def test_geometry_contract_accepts_new_variants_and_sources_without_allowlists(self):
+        from tools.oneflow_gui.mesh_validation import _mesh_geometry_contract
+
+        entry = {
+            "id": "stl_to_gmsh_curved_duct_cad_import",
+            "benchmark_family": "duct_network",
+            "geometry_variant": "curved_branch",
+            "geometry_source": "cad_import",
+            "volume_mesh_method": "hybrid_prism_tetrahedra",
+            "port_identities": ["inlet_a", "outlet_b"],
+        }
+        self.assertEqual(
+            _mesh_geometry_contract(entry),
+            {
+                "benchmark_family": "duct_network",
+                "geometry_variant": "curved_branch",
+                "geometry_source": "cad_import",
+                "volume_mesh_method": "hybrid_prism_tetrahedra",
+                "port_identities": ["inlet_a", "outlet_b"],
+            },
+        )
+
+        entry["port_identities"] = ["inlet_a", "inlet_a"]
+        with self.assertRaisesRegex(ValueError, "port identity"):
+            _mesh_geometry_contract(entry)
+
+    def test_pipe_tee_geometry_sources_are_explicit_and_workspace_scoped(self):
+        from tools.oneflow_gui.mesh_validation import _catalog, _mesh_geometry_contract
+
+        repository_root = Path(__file__).resolve().parents[2]
+        catalog = _catalog(repository_root)
+        entries = {
+            item["id"]: item
+            for item in [*catalog["cases"], *catalog.get("mesh_validation_inputs", [])]
+        }
+        geometry_entries = [
+            entry for entry in entries.values()
+            if _mesh_geometry_contract(entry).get("benchmark_family") == "pipe_tee"
+        ]
+        self.assertTrue(
+            geometry_entries,
+            "The catalog must register T-junction geometry routes.",
+        )
+        paths = type(
+            "Paths", (),
+            {"mesh_validation": self.root / ".oneflow" / "mesh-validation"},
+        )()
+        workspaces = []
+        with mock.patch(
+            "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
+            return_value=paths,
+        ):
+            for entry in geometry_entries:
+                contract = _mesh_geometry_contract(entry)
+                self.assertEqual(contract["geometry_variant"], entry["geometry_variant"])
+                self.assertEqual(contract["geometry_source"], entry["geometry_source"])
+                self.assertEqual(contract["volume_mesh_method"], entry["volume_mesh_method"])
+                self.assertEqual(contract["port_identities"], entry["port_identities"])
+                workspaces.append(mesh_validation_workspace(repository_root, entry["id"]))
+        self.assertEqual(len(workspaces), len(set(workspaces)))
+
+        # Every registered route must execute the runner declared by its catalog
+        # entry. New geometry sources therefore need no test-side script whitelist.
+        for entry in geometry_entries:
+            command = _mesh_case_command(
+                repository_root, entry, Path("OneFLOW"), Path("gmsh"),
+                Path("mesh-run"), "branch_inlet",
+            )
+            self.assertEqual(
+                Path(command[1]).resolve(),
+                (repository_root / entry["execution"]["script"]).resolve(),
+            )
+            self.assertEqual(
+                command[command.index("--operating-mode") + 1],
+                "branch_inlet",
+            )
+
     def test_workspace_uses_mesh_case_relative_directory(self):
         paths = type(
             "Paths", (),
@@ -1755,6 +2291,32 @@ class MeshValidationCatalogTest(unittest.TestCase):
             self.assertEqual(records[0]["status"], "RECOVERABLE")
             self.assertEqual(records[1]["status"], "RECOVERABLE")
             self.assertEqual(records[2]["status"], "SUCCESS")
+
+
+
+class SBendMeshValidationRegistrationTest(unittest.TestCase):
+    def test_s_bend_is_selectable_and_builds_the_full_mesh_to_cfd_chain(self):
+        root = Path(__file__).resolve().parents[2]
+        case_id = "stl_to_gmsh_pipe_bend_s_bend"
+        choices = dict(mesh_case_choices(root))
+        self.assertIn(case_id, choices)
+        self.assertEqual(
+            choices[case_id],
+            "STL to Gmsh: S-bend Pipe with Automatic TETRA_4 Volume Mesh",
+        )
+        grouped = {
+            selected_id
+            for dimension, cases in mesh_case_groups(root)
+            if dimension == "3D"
+            for selected_id, _title in cases
+        }
+        self.assertIn(case_id, grouped)
+        steps = build_mesh_validation_cases(root, case_id, "laminar_flat_plate")
+        self.assertEqual(
+            [step["id"] for step in steps],
+            ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
+        )
+        self.assertTrue(mesh_case_requires_oneflow_executable(root, case_id))
 
 
 if __name__ == "__main__":

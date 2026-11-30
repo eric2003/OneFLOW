@@ -1,0 +1,57 @@
+{
+  "schema": "oneflow.reference-benchmark",
+  "version": 1,
+  "id": "square_duct_pipe_tee",
+  "title": "Square-duct T-junction geometry and mesh handoff benchmark",
+  "status": {
+    "manual_stl": "implemented",
+    "occ_native": "implemented",
+    "occ_to_stl": "implemented",
+    "cfd_smoke": "smoke_test_only",
+    "physical_validation": "not_started"
+  },
+  "geometry": {
+    "units": "m",
+    "main_duct": {
+      "axis": "+X",
+      "length": 4,
+      "cross_section": [
+        1,
+        1
+      ]
+    },
+    "branch_duct": {
+      "axis": "+Z",
+      "length": 2,
+      "cross_section": [
+        1,
+        1
+      ]
+    },
+    "junction": "Sharp planar T intersection with exact shared coordinates."
+  },
+  "operating_modes": {
+    "main_inlets": {
+      "main_left": "inflow",
+      "main_right": "inflow",
+      "branch": "outflow"
+    },
+    "branch_inlet": {
+      "branch": "inflow",
+      "main_left": "outflow",
+      "main_right": "outflow"
+    },
+    "main_left_branch_inlets": {
+      "main_left": "inflow",
+      "branch": "inflow",
+      "main_right": "outflow"
+    }
+  },
+  "meshing": {
+    "default_route": "occ_native",
+    "element_type": "TETRA_4",
+    "initial_mesh_size": 0.75,
+    "scope": "Coarse smoke-test mesh; no boundary layers or local refinement."
+  },
+  "cfd_scope": "Two-step runtime smoke test only; no physical-accuracy claim."
+}

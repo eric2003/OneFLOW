@@ -27,37 +27,6 @@ def _manual_gmsh():
     return shutil.which("gmsh") or shutil.which("gmsh.exe")
 
 
-EXPECTED_IDS = {
-    "stl_to_gmsh_square",
-    "stl_to_gmsh_square_two_triangles",
-    "stl_to_gmsh_square_automatic_triangles",
-    "stl_to_gmsh_square_2x2",
-    "stl_to_gmsh_two_square_cells",
-    "stl_to_gmsh_circle_external_flow",
-    "stl_to_gmsh_python_square",
-    "stl_to_gmsh_python_square_two_triangles",
-    "stl_to_gmsh_python_square_automatic_triangles",
-    "stl_to_gmsh_python_two_square_cells",
-    "stl_to_gmsh_python_circle_external_flow",
-    "stl_to_gmsh_python_channel_internal_flow",
-    "stl_to_gmsh_cube_single_hex",
-    "stl_to_gmsh_python_cube_single_hex",
-    "stl_to_gmsh_cube_six_tetrahedra",
-    "stl_to_gmsh_python_cube_six_tetrahedra",
-    "stl_to_gmsh_cube_automatic_tetrahedra",
-    "stl_to_gmsh_python_cube_automatic_tetrahedra",
-    "stl_to_gmsh_sphere_automatic_tetrahedra",
-    "stl_to_gmsh_python_sphere_automatic_tetrahedra",
-    "stl_to_gmsh_prolate_spheroid_automatic_tetrahedra",
-    "stl_to_gmsh_python_prolate_spheroid_automatic_tetrahedra",
-    "stl_to_gmsh_python_cylinder_internal_flow_automatic_tetrahedra",
-    "stl_to_gmsh_cylinder_internal_flow_automatic_tetrahedra",
-    "stl_to_gmsh_cylinder_internal_flow_oblique_cut",
-    "stl_to_gmsh_python_cylinder_internal_flow_oblique_cut",
-    "stl_to_gmsh_pipe_bend_90_degree",
-}
-
-
 class StlToGmshCaseTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -328,8 +297,14 @@ class StlToGmshCaseTest(unittest.TestCase):
             self.assertTrue((ROOT / entry["directory"]).is_dir())
             self.assertFalse((ROOT / entry["directory"] / "results").exists())
 
-    def test_native_and_python_cases_are_registered_separately(self):
-        self.assertEqual(set(self.entries), EXPECTED_IDS)
+    def test_registered_cases_are_unique_and_have_complete_case_contracts(self):
+        catalog = load_catalog(ROOT / "grid/case_catalog.json")
+        entries = [entry for entry in catalog["cases"] if entry.get("group") == "STL to Gmsh"]
+        ids = [entry["id"] for entry in entries]
+        self.assertEqual(len(ids), len(set(ids)), "STL-to-Gmsh Case IDs must be unique")
+        for entry in entries:
+            with self.subTest(case_id=entry["id"], directory=entry["directory"]):
+                self.assertEqual(validate_case(ROOT, entry), [])
         for case_id in (
             "stl_to_gmsh_square",
             "stl_to_gmsh_square_two_triangles",

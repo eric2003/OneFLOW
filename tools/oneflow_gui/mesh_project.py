@@ -134,7 +134,10 @@ def _validate_region_metadata_compatibility(stl_file: Path) -> dict | None:
         raise ValueError(
             f"Cannot read STL geometry manifest: {manifest_path}: {error}"
         ) from error
-    if manifest.get("schema") != "oneflow.stl-geometry-manifest":
+    if manifest.get("schema") not in {
+        "oneflow.stl-geometry-manifest",
+        "oneflow.generated-geometry",
+    }:
         raise ValueError(f"Unsupported STL geometry manifest: {manifest_path}")
     return manifest
 
@@ -158,24 +161,83 @@ def _copy_region_manifest(source_stl: Path, destination_stl: Path) -> dict | Non
     import hashlib
     if hashlib.sha256(source_stl.read_bytes()).hexdigest() != manifest.get("closed_surface_sha256"):
         raise ValueError("Closed STL checksum does not match region_manifest.json")
-    for name in ("wall", "inflow", "outflow"):
-        record = manifest["regions"][name]
-        relative = Path(str(record.get("file", "")))
-        if relative.is_absolute() or len(relative.parts) != 1 or ".." in relative.parts:
-            raise ValueError(f"{name} region filename must be a simple relative filename")
-        region_source = source_stl.parent / relative
-        if not region_source.is_file():
-            raise FileNotFoundError(f"Missing {name} region STL: {region_source}")
-        if hashlib.sha256(region_source.read_bytes()).hexdigest() != record.get("sha256"):
-            raise ValueError(f"{name} region STL checksum does not match its manifest")
-        shutil.copy2(region_source, destination_stl.parent / relative.name)
+    subregions = manifest.get("subregions", {})
+    if not isinstance(subregions, dict):
+        raise ValueError(f"Unsupported STL subregion manifest: {manifest_path}")
+    # Port names describe geometry and operating mode, not a closed enum.
+    # Preserve any named subregion as long as it is attached to one of the
+    # declared boundary regions. This supports symmetric main-pipe ports,
+    # branch outlets, and future multi-port geometries without weakening the
+    # manifest's parent-region contract.
+    for name, record in subregions.items():
+        if not isinstance(name, str) or not name or not isinstance(record, dict):
+            raise ValueError(f"Invalid STL subregion record in manifest: {manifest_path}")
+        parent_region = record.get("parent_region")
+        if parent_region is not None and parent_region not in manifest["regions"]:
+            raise ValueError(
+                f"STL subregion {name!r} references unknown parent region "
+                f"{parent_region!r}: {manifest_path}"
+            )
+    for collection_name, records in (("regions", manifest["regions"]), ("subregions", subregions)):
+        for name, record in records.items():
+            relative = Path(str(record.get("file", "")))
+            if relative.is_absolute() or len(relative.parts) != 1 or ".." in relative.parts:
+                raise ValueError(f"{name} region filename must be a simple relative filename")
+            region_source = source_stl.parent / relative
+            if not region_source.is_file():
+                raise FileNotFoundError(f"Missing {name} region STL: {region_source}")
+            if hashlib.sha256(region_source.read_bytes()).hexdigest() != record.get("sha256"):
+                raise ValueError(f"{name} region STL checksum does not match its manifest")
+            shutil.copy2(region_source, destination_stl.parent / relative.name)
     destination_manifest = destination_stl.parent / "region_manifest.json"
     shutil.copy2(manifest_path, destination_manifest)
     return manifest
 
 
+def _mesh_case_id_for_geometry(geometry_manifest: dict | None) -> str:
+    """Resolve generated geometry to its registered mesh-validation case."""
+    geometry = geometry_manifest.get("geometry") if geometry_manifest else None
+    return {
+        "pipe_bend_90_degree": "stl_to_gmsh_pipe_bend_90_degree",
+        "pipe_tee_oecd_nea_vattenfall": "stl_to_gmsh_pipe_tee_stl_regions",
+        "square_duct_pipe_tee": "stl_to_gmsh_pipe_tee_square_duct",
+    }.get(geometry, _GENERIC_3D_VALIDATION_CASE)
+
+
+def _pipe_tee_geometry_identity(
+    geometry_manifest: dict | None, geometry_source: str | None = None,
+) -> dict:
+    """Resolve known T-junction STL geometry to the shared benchmark contract."""
+    geometry = geometry_manifest.get("geometry") if geometry_manifest else None
+    variants = {
+        "pipe_tee_oecd_nea_vattenfall": "circular_duct",
+        "square_duct_pipe_tee": "square_duct",
+    }
+    variant = variants.get(geometry)
+    if variant is None:
+        if geometry_source is not None:
+            raise ValueError(
+                "A T-junction geometry variant must be identified before assigning "
+                "a geometry source to an unrelated STL."
+            )
+        return {}
+    source = geometry_source or (
+        "manual_stl" if variant == "square_duct" else "occ_to_stl"
+    )
+    if source not in {"occ_native", "occ_to_stl", "manual_stl"}:
+        raise ValueError(f"Unsupported T-junction geometry source: {source!r}")
+    return {
+        "benchmark_family": "pipe_tee",
+        "geometry_variant": variant,
+        "geometry_source": source,
+        "volume_mesh_method": "automatic_tetrahedra",
+        "port_identities": ["main_left", "main_right", "branch"],
+    }
+
+
 def create_mesh_project_from_stl(
     repository_root: Path, stl_file: Path, project_name: str | None = None,
+    *, geometry_source: str | None = None,
 ) -> dict:
     """Import an STL from the repository database or user disk into a new project."""
     source = Path(stl_file).expanduser().resolve()
@@ -199,12 +261,7 @@ def create_mesh_project_from_stl(
         "version": 1,
         "name": directory.name,
         "template_case_id": None,
-        "mesh_case_id": (
-            "stl_to_gmsh_pipe_bend_90_degree"
-            if geometry_manifest
-            and geometry_manifest.get("geometry") == "pipe_bend_90_degree"
-            else _GENERIC_3D_VALIDATION_CASE
-        ),
+        "mesh_case_id": _mesh_case_id_for_geometry(geometry_manifest),
         "input_stl": "input/model.stl",
         "output_mesh": f"results/{directory.name}.msh",
         "mesh_size": 0.20,
@@ -213,6 +270,8 @@ def create_mesh_project_from_stl(
         "source_stl": str(source),
         "geometry": geometry_manifest.get("geometry") if geometry_manifest else None,
         "boundary_regions": sorted(region_manifest["regions"]) if region_manifest else None,
+        "boundary_subregions": sorted(region_manifest.get("subregions", {})) if region_manifest else None,
+        **_pipe_tee_geometry_identity(geometry_manifest, geometry_source),
     }
     return _write_manifest(directory, manifest)
 
@@ -240,11 +299,39 @@ def import_mesh_project_directory(repository_root: Path, source_directory: Path)
         ignore=shutil.ignore_patterns(".git", "build", "results", "__pycache__"),
     )
     selected_stl = normalize_path(selected_stl)
-    _validate_region_metadata_compatibility(selected_stl)
+    geometry_manifest = _validate_region_metadata_compatibility(selected_stl)
     if not is_path_within(selected_stl, source):
         raise ValueError("Prepared project STL must remain inside the selected directory.")
     relative_stl = relative_path_within(selected_stl, source)
     copied_stl = copied / relative_stl
+    region_manifest = _copy_region_manifest(selected_stl, copied_stl)
+    source_project_manifest = {}
+    source_manifest_path = source / "project.json"
+    if source_manifest_path.is_file():
+        try:
+            loaded_project_manifest = json.loads(
+                source_manifest_path.read_text(encoding="utf-8")
+            )
+            source_project_manifest = (
+                loaded_project_manifest
+                if isinstance(loaded_project_manifest, dict) else {}
+            )
+        except (OSError, json.JSONDecodeError):
+            source_project_manifest = {}
+    identity_keys = (
+        "benchmark_family", "geometry_variant", "geometry_source",
+        "volume_mesh_method", "port_identities",
+    )
+    source_identity = {
+        key: source_project_manifest[key]
+        for key in identity_keys if key in source_project_manifest
+    }
+    if source_identity and len(source_identity) != len(identity_keys):
+        raise ValueError("Imported project has an incomplete T-junction geometry identity.")
+    if not source_identity:
+        source_identity = _pipe_tee_geometry_identity(
+            geometry_manifest, source_project_manifest.get("geometry_source")
+        )
     layout_path = copied / "script/layout.json"
     layout = {}
     if layout_path.is_file():
@@ -254,13 +341,17 @@ def import_mesh_project_directory(repository_root: Path, source_directory: Path)
         "version": 1,
         "name": directory.name,
         "template_case_id": None,
-        "mesh_case_id": _GENERIC_3D_VALIDATION_CASE,
+        "mesh_case_id": _mesh_case_id_for_geometry(geometry_manifest),
         "input_stl": (Path("source_project") / relative_stl).as_posix(),
         "output_mesh": f"results/{directory.name}.msh",
         "mesh_size": float(layout.get("mesh_size", 0.20)),
         "boundary_name": str(layout.get("boundary_name", "wall")),
         "volume_name": str(layout.get("surface_name", "fluid_domain")),
         "source_directory": str(source),
+        "geometry": geometry_manifest.get("geometry") if geometry_manifest else None,
+        "boundary_regions": sorted(region_manifest["regions"]) if region_manifest else None,
+        "boundary_subregions": sorted(region_manifest.get("subregions", {})) if region_manifest else None,
+        **source_identity,
     }
     (directory / "results").mkdir()
     return _write_manifest(directory, manifest)
@@ -269,6 +360,7 @@ def import_mesh_project_directory(repository_root: Path, source_directory: Path)
 
 def _project_geometry_lineage(
     root: Path, stl_path: Path, output_path: Path,
+    geometry_source: str | None = None,
 ) -> dict:
     """Discover project geometry lineage using only checksum-verified records."""
     source_digest = hashlib.sha256(stl_path.read_bytes()).hexdigest()
@@ -276,26 +368,34 @@ def _project_geometry_lineage(
         source_label = stl_path.relative_to(root).as_posix()
     except ValueError:
         source_label = str(stl_path)
+    stl_record = {
+        "format": "STL", "path": source_label, "sha256": source_digest,
+    }
     lineage = {
         "provenance": {
             "kind": "unknown",
             "notes": "No checksum-verified geometry asset manifest is available.",
         },
-        "source_representation": {
-            "format": "STL", "path": source_label, "sha256": source_digest,
-        },
     }
+    if geometry_source == "occ_native":
+        lineage["auxiliary_surface_export"] = stl_record
+    else:
+        lineage["source_representation"] = stl_record
     manifest_path = stl_path.with_suffix(".geometry.json")
     if manifest_path.is_file():
         try:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
             if (
                 isinstance(manifest, dict)
-                and manifest.get("schema") == "oneflow.stl-geometry-manifest"
+                and manifest.get("schema") in {
+                    "oneflow.stl-geometry-manifest",
+                    "oneflow.generated-geometry",
+                }
                 and manifest.get("stl_sha256") == source_digest
             ):
                 lineage.update({
                     "asset_id": manifest.get("asset_id"),
+                    "geometry": manifest.get("geometry"),
                     "definition_sha256": manifest.get("definition_sha256"),
                     "generator": manifest.get("generator", {}),
                     "provenance": {
@@ -337,7 +437,11 @@ def _project_geometry_lineage(
             "path": output_path.relative_to(root).as_posix()
                 if is_path_within(output_path, root) else str(output_path),
             "sha256": hashlib.sha256(output_path.read_bytes()).hexdigest(),
-            "parent": "source_representation",
+            "parent": (
+                "occ_native_geometry"
+                if geometry_source == "occ_native"
+                else "source_representation"
+            ),
         }
 
     downstream = []
@@ -442,7 +546,9 @@ def load_mesh_project(directory: Path) -> dict:
         "directory": root,
         "stl_path": stl_path,
         "output_path": output_path.resolve(),
-        "geometry_lineage": _project_geometry_lineage(root, stl_path, output_path.resolve()),
+        "geometry_lineage": _project_geometry_lineage(
+            root, stl_path, output_path.resolve(), manifest.get("geometry_source")
+        ),
     }
 
 
@@ -471,18 +577,31 @@ def replace_project_stl(project: dict, stl_file: Path) -> dict:
     else:
         destination_sidecar.unlink(missing_ok=True)
     region_manifest_path = destination.parent / "region_manifest.json"
-    for region_name in ("wall", "inflow", "outflow"):
-        (destination.parent / f"{region_name}.stl").unlink(missing_ok=True)
+    if region_manifest_path.is_file():
+        try:
+            previous = json.loads(region_manifest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            previous = {}
+        for collection in ("regions", "subregions"):
+            for record in (previous.get(collection) or {}).values():
+                relative_patch = Path(str(record.get("file", "")))
+                if not relative_patch.is_absolute() and len(relative_patch.parts) == 1:
+                    (destination.parent / relative_patch.name).unlink(missing_ok=True)
     region_manifest = _copy_region_manifest(source, destination)
     if region_manifest is None:
         region_manifest_path.unlink(missing_ok=True)
     manifest["boundary_regions"] = sorted(region_manifest["regions"]) if region_manifest else None
-    manifest["geometry"] = (
-        geometry_manifest.get("geometry") if geometry_manifest else None
-    )
+    manifest["boundary_subregions"] = sorted(region_manifest.get("subregions", {})) if region_manifest else None
+    manifest["geometry"] = geometry_manifest.get("geometry") if geometry_manifest else None
     manifest["source_stl"] = str(source)
     manifest["template_case_id"] = None
-    manifest["mesh_case_id"] = _GENERIC_3D_VALIDATION_CASE
+    manifest["mesh_case_id"] = _mesh_case_id_for_geometry(geometry_manifest)
+    for key in (
+        "benchmark_family", "geometry_variant", "geometry_source",
+        "volume_mesh_method", "port_identities",
+    ):
+        manifest.pop(key, None)
+    manifest.update(_pipe_tee_geometry_identity(geometry_manifest))
     return _write_manifest(root, manifest)
 
 

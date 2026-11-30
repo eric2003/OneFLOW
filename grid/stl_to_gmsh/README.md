@@ -329,3 +329,119 @@ native Case adapter compiles that generator in the external workspace and
 hands its assets to the shared region-aware Gmsh volume mesher. See
 `../../docs/source/stl_pipe_bend.rst` and the geometry README for equations,
 defaults, commands and verification scope.
+
+
+## Related standard case: OECD/NEA–Vattenfall T-junction
+
+The T-junction benchmark is registered as
+`stl_to_gmsh_pipe_tee_oecd_nea_vattenfall`. It uses the published 140 mm
+main pipe, 100 mm branch, 1070 mm straight extensions beyond the junction
+block, and 470 mm branch extension above the block. The resulting centreline-to-
+end distances are 1220 mm on the main pipe and 693 mm on the branch. The reference operating point is 9 L/s at 19 °C in
+the main inlet and 6 L/s at 36 °C in the branch inlet.
+
+The Python reference and C++17 geometry driver both use Gmsh/OpenCASCADE to
+form the Boolean-union fluid domain. They export the same closed STL and
+checksum-bound `wall`, `inflow` and `outflow` regions, then use the shared
+region-aware volume mesher. The C++ driver uses the shared Python MSH2-to-STL
+serializer for identical patch manifests; it is not a second meshing pipeline.
+The native runner supports both the direct OpenCASCADE volume route and the
+generic STL-derived route. Select the latter with `--meshing-route stl`;
+select either symmetric flow assignment with
+`--operating-mode main_inlets` or `--operating-mode branch_inlet`.
+
+The unified **STL to Gmsh** Geometry preset now also exposes this benchmark as
+a genuine STL-derived volume-mesh path. It generates the fluid-domain STL and
+its checksum-bound region manifest in the user's `.oneflow` workspace, then
+passes that STL to the geometry-independent region-aware volume mesher. This
+is intentionally separate from the benchmark runner's direct OpenCASCADE
+volume-mesh route: both paths remain available and can be compared.
+
+The STL preset offers two symmetric flow assignments: **two main-pipe inlets
+and one branch outlet**, or **one branch inlet and two main-pipe outlets**.
+The two main-pipe end patches always share the same boundary type. The
+`region_manifest.json` retains each of the three port patches as a named
+subregion while the volume mesher assigns the broader `wall`, `inflow` and
+`outflow` Physical Groups. This preserves port identity without introducing
+T-junction-specific logic into the generic STL mesher. For sharp-edged planar
+geometries, the producer also partitions a broad region such as `wall` into
+connected coplanar subregions. Each patch is imported independently before
+`CreateGeometry`; otherwise a single discrete surface spanning perpendicular
+faces can be reparameterized across the crease and create a beveled boundary.
+The partition is derived from triangle planes and shared-edge connectivity,
+not from fixed face counts or hard-coded port coordinates. The closed STL is
+the internal fluid volume boundary, not an external solid-body shell.
+
+The Python and native C++ STL-derived routes can also be run independently:
+
+```powershell
+python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_stl_case.py --case-directory "$HOME/.oneflow/grid-development/pipe-tee-stl-python" --gmsh gmsh --operating-mode main_inlets
+python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_stl_case.py --case-directory "$HOME/.oneflow/grid-development/pipe-tee-stl-cpp" --gmsh gmsh --operating-mode branch_inlet
+```
+
+The Mesh-to-CFD selector exposes the STL-derived route separately as
+`stl_to_gmsh_pipe_tee_stl_regions`, with the generic Physical Group contract.
+The original `stl_to_gmsh_pipe_tee_oecd_nea_vattenfall` entry remains the
+direct OpenCASCADE route with its port-specific Physical Groups.
+
+See
+[`3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/README.md`](3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/README.md)
+and its `benchmark.json` for geometry, equations, operating conditions,
+measurement stations, literature and future comparison targets. Current
+Mesh-to-CFD use is a short runtime smoke test only; no benchmark physical
+validation is claimed.
+
+## 3D case organization: physics first, generation method second
+
+The 3-D case tree is organized by the physical flow problem, not by the
+benchmark name or by the implementation language. Internal-flow geometries
+such as straight pipes, pipes with side openings, bends and T-junctions belong
+to one internal-flow family. A T-junction is one benchmark series within that
+family; it must not become the parent directory for straight-pipe or generic
+side-opening cases.
+
+The target organization for new internal-flow cases is:
+
+```text
+3d/
+  internal_flow/
+    straight_pipe/
+    pipe_with_side_opening/
+    pipe_bend/
+    pipe_tee/
+    pipe_s_bend/                 # future extension
+  external_flow/
+    sphere/
+    prolate_spheroid/
+  cube/                          # topology and element-family prototypes
+  generic_surface_mesh/
+```
+
+Within a geometry family, keep geometry definition and meshing strategy
+separate. A case may provide independent `python/` and `cpp/` producers
+where both are meaningful; geometry-generation routes such as STL-derived
+fluid shells and analytic OpenCASCADE construction are named explicitly in
+the case contract rather than encoded as unrelated top-level geometries.
+For example, the future straight-pipe STL benchmark should distinguish
+`stl_surface_to_volume` from `analytic_occ_reference`. A side-opening case
+should identify the opening patch as an inlet or outlet independently of the
+wall patch.
+
+The checked-in tree is currently transitional: the established cylinder is
+at `3d/cylinder_internal_flow/`, while the bend and T-junction are at
+`3d/pipe_bend/` and `3d/pipe_tee/`. Do not add more internal-flow cases at
+the 3-D root. These existing paths are retained temporarily because they are
+referenced by the case catalog, GUI presets, tests, lifecycle contracts and
+documentation. Moving them is a separate path-migration change that must
+update all those references atomically and preserve stable case IDs and
+external staging names. Until that migration is complete, new internal-flow
+benchmark cases should use the target `3d/internal_flow/` family and the
+catalog must register their canonical paths explicitly.
+
+The T-junction progression is a benchmark sequence, not a directory taxonomy:
+T0 straight internal pipe, T1 straight pipe with a side opening, T2 pipe with
+a short branch, and T3 the full OECD/NEA-Vattenfall T-junction. T0 and T1 are
+general internal-flow cases and must remain reusable outside the T-junction
+series. All stages share the same boundary-region and mesh-validation
+contracts, while each geometry and meshing route retains its own lifecycle
+evidence.

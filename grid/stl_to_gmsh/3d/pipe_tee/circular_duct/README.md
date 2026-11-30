@@ -1,0 +1,55 @@
+# Circular-duct T-junction comparison geometry
+
+This is a same-scale numerical comparison counterpart to
+[`square_duct`](../square_duct/README.md). It is deliberately separate from
+[`oecd_nea_vattenfall`](../oecd_nea_vattenfall/automatic_tetrahedra/README.md),
+which retains the published experimental benchmark dimensions.
+
+## Geometry contract
+
+- Main duct: 4.0 m long, diameter 1.0 m, axis +X, x=-2.0 to +2.0 m.
+- Branch duct: diameter 1.0 m, axis +Z.
+- Branch starts at z=0.0 m inside the main duct, overlaps it by 0.5 m, and ends at z=+2.5 m.
+- Branch extension above the main duct's upper surface: 2.0 m.
+- Stable ports: `main_left`, `main_right`, and `branch`.
+- Initial TETRA_4 target volume mesh size: **0.75 m**, matching the square
+  reference.
+
+The main and branch bores are a Boolean union. The branch end plane at z=2.5 m
+matches the square reference's upper extent. The comparison changes cross-
+section shape while retaining the same outer envelope and port positions.
+
+## Independent geometry-source routes
+
+- `occ_native`: Gmsh/OpenCASCADE constructs and directly meshes the union of
+  the two circular cylinders.
+- `occ_to_stl`: the same OCC construction exports a closed, named-port STL
+  surface, which is then re-imported through the generic STL volume mesher.
+- `manual_stl`: an independent signed-distance/marching-tetrahedra surface
+  generator constructs the circular fluid domain without OCC.
+
+The Manual STL surface approximation target (0.08 m) is intentionally
+independent of the 0.75 m volume mesh target. It provides enough geometric
+resolution to represent the curved wall while keeping the volume mesh coarse.
+It must not silently change the requested volume mesh size.
+
+## Operating modes
+
+All routes use the shared modes:
+
+- `main_left_branch_inlets`
+- `main_inlets`
+- `branch_inlet`
+
+STL routes retain three named port subregions in the checksum-bound region
+manifest while the volume mesh uses aggregate `wall`, `inflow`, and
+`outflow` Physical Groups. OCC Native retains mode-specific port Physical
+Groups directly in MSH.
+
+## Current scope
+
+This is a debugging and method-comparison geometry, not a physical experiment.
+First compare topology, port groups, mesh counts, degenerate surface elements,
+TETRA_4 quality diagnostics, CGNS conversion, and OneFLOW ingestion at coarse
+resolution. Only after all three routes pass should medium/fine mesh refinement
+be introduced. A bounded CFD smoke test does not establish physical accuracy.

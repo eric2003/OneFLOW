@@ -87,6 +87,47 @@ class GenerateVolumeMeshReportTest(unittest.TestCase):
             self.assertIn("[NOT CHECKED] mesh_quality",rendered)
             self.assertNotIn('"schema"',rendered)
 
+    def test_gmsh_reproducibility_options_are_recorded_and_forwarded(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            stl = root / "input.stl"
+            stl.write_text("test", encoding="utf-8")
+            output = root / "results" / "mesh.msh"
+            with (
+                mock.patch.object(generate_volume_mesh, "convert", return_value={"triangles": 4}),
+                mock.patch.object(generate_volume_mesh.subprocess, "run") as run,
+                mock.patch.object(generate_volume_mesh, "inspect_msh4", return_value=self._mesh_summary()),
+                mock.patch("builtins.print"),
+            ):
+                report = generate_volume_mesh.generate(
+                    stl, output, "gmsh", 0.1, 0.2,
+                    gmsh_num_threads=1,
+                    gmsh_reproducible=True,
+                    gmsh_random_factor_3d=0.0,
+                    gmsh_random_seed=17,
+                )
+            command = run.call_args.args[0]
+            self.assertLess(command.index("Mesh.Reproducible"), command.index("-3"))
+            expected_options = [
+                ["-setnumber", "Mesh.Reproducible", "1"],
+                ["-setnumber", "Mesh.RandomFactor3D", "0.0"],
+                ["-setnumber", "Mesh.RandomSeed", "17"],
+            ]
+            for option in expected_options:
+                self.assertTrue(
+                    any(command[index:index + len(option)] == option
+                        for index in range(len(command) - len(option) + 1)),
+                    f"Missing Gmsh option: {option}",
+                )
+            saved = json.loads(output.with_suffix(".report.json").read_text(encoding="utf-8"))
+            self.assertTrue(report["validated"])
+            self.assertIs(saved["gmsh_reproducible"], True)
+            self.assertEqual(saved["gmsh_random_factor_3d"], 0.0)
+            self.assertEqual(saved["gmsh_random_seed"], 17)
+            self.assertIn("Mesh.Reproducible", saved["gmsh_command"])
+            self.assertIn("Mesh.RandomFactor3D", saved["gmsh_command"])
+            self.assertIn("Mesh.RandomSeed", saved["gmsh_command"])
+
     def test_missing_gmsh_writes_preflight_failure_report(self):
         with tempfile.TemporaryDirectory() as temporary:
             root=Path(temporary); stl=root/"input.stl"; stl.write_text("test",encoding="utf-8")

@@ -128,80 +128,33 @@ class MeshCaseCatalogTest(unittest.TestCase):
 
     def test_stl_to_gmsh_cases_register_native_cpp_and_python_variants(self) -> None:
         catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")
-        entries = {entry["id"]: entry for entry in catalog["cases"] if entry.get("group") == "STL to Gmsh"}
-        self.assertEqual(set(entries), {
-            "stl_to_gmsh_square",
-            "stl_to_gmsh_square_two_triangles",
-            "stl_to_gmsh_square_automatic_triangles",
-            "stl_to_gmsh_square_2x2",
-            "stl_to_gmsh_two_square_cells",
-            "stl_to_gmsh_circle_external_flow",
-            "stl_to_gmsh_python_square",
-            "stl_to_gmsh_python_square_two_triangles",
-            "stl_to_gmsh_python_square_automatic_triangles",
-            "stl_to_gmsh_python_two_square_cells",
-            "stl_to_gmsh_python_circle_external_flow",
-            "stl_to_gmsh_python_channel_internal_flow",
-            "stl_to_gmsh_cube_single_hex",
-            "stl_to_gmsh_python_cube_single_hex",
-            "stl_to_gmsh_cube_six_tetrahedra",
-            "stl_to_gmsh_python_cube_six_tetrahedra",
-            "stl_to_gmsh_cube_automatic_tetrahedra",
-            "stl_to_gmsh_python_cube_automatic_tetrahedra",
-            "stl_to_gmsh_sphere_automatic_tetrahedra",
-            "stl_to_gmsh_python_sphere_automatic_tetrahedra",
-            "stl_to_gmsh_prolate_spheroid_automatic_tetrahedra",
-            "stl_to_gmsh_python_prolate_spheroid_automatic_tetrahedra",
-            "stl_to_gmsh_python_cylinder_internal_flow_automatic_tetrahedra",
-            "stl_to_gmsh_cylinder_internal_flow_automatic_tetrahedra",
-            "stl_to_gmsh_cylinder_internal_flow_oblique_cut",
-            "stl_to_gmsh_python_cylinder_internal_flow_oblique_cut",
-            "stl_to_gmsh_pipe_bend_90_degree",
-        })
-        for case_id in (
-            "stl_to_gmsh_square",
-            "stl_to_gmsh_square_two_triangles",
-            "stl_to_gmsh_square_automatic_triangles",
-            "stl_to_gmsh_square_2x2",
-            "stl_to_gmsh_two_square_cells",
-            "stl_to_gmsh_circle_external_flow",
-            "stl_to_gmsh_cube_single_hex",
-            "stl_to_gmsh_cube_six_tetrahedra",
-            "stl_to_gmsh_cube_automatic_tetrahedra",
-            "stl_to_gmsh_prolate_spheroid_automatic_tetrahedra",
-            "stl_to_gmsh_cylinder_internal_flow_automatic_tetrahedra",
-        ):
-            entry = entries[case_id]
-            self.assertNotIn("execution", entry)
-            self.assertTrue(entry["directory"].endswith("/cpp"))
-            case_dir = REPOSITORY_ROOT / entry["directory"]
-            self.assertFalse((case_dir / "script" / "control.txt").exists())
-            self.assertEqual(validate_case(REPOSITORY_ROOT, entry), [])
-            grid = (case_dir / "script" / "grid.txt").read_text(encoding="utf-8")
-            self.assertIn('string sourceGridType = "stl";', grid)
-            self.assertIn('string targetGridType = "gmsh";', grid)
-            self.assertTrue((case_dir / "script" / "layout.json").is_file())
-            self.assertTrue((case_dir / "input" / "model.stl").is_file())
+        entries = [
+            entry for entry in catalog["cases"]
+            if entry.get("group") == "STL to Gmsh"
+        ]
+        self.assertTrue(entries, "STL-to-Gmsh cases must be catalogued")
+
+        # The catalog is the extensible source of truth. New geometry families,
+        # implementations, and meshing routes must not require editing this test.
+        for entry in entries:
+            with self.subTest(case_id=entry["id"]):
+                self.assertEqual(validate_case(REPOSITORY_ROOT, entry), [])
+                case_dir = REPOSITORY_ROOT / entry["directory"]
+                execution = entry.get("execution")
+                if isinstance(execution, dict) and execution.get("kind") == "python":
+                    self.assertTrue(execution.get("script"))
+                    self.assertTrue(case_dir.is_dir())
+                elif execution is None:
+                    self.assertTrue(case_dir.is_dir())
+                else:
+                    self.fail(
+                        f"Unsupported STL-to-Gmsh execution definition for {entry['id']}"
+                    )
+
         self.assertFalse((REPOSITORY_ROOT / "grid/stl_to_gmsh/python").exists())
         stl_case_root = REPOSITORY_ROOT / "grid/stl_to_gmsh"
         for legacy_directory in ("input", "results", "script", "config"):
             self.assertFalse((stl_case_root / legacy_directory).exists())
-        for case_id in (
-            "stl_to_gmsh_python_square",
-            "stl_to_gmsh_python_two_square_cells",
-            "stl_to_gmsh_python_circle_external_flow",
-            "stl_to_gmsh_python_channel_internal_flow",
-            "stl_to_gmsh_python_cube_single_hex",
-            "stl_to_gmsh_python_cube_six_tetrahedra",
-            "stl_to_gmsh_python_cube_automatic_tetrahedra",
-            "stl_to_gmsh_python_prolate_spheroid_automatic_tetrahedra",
-            "stl_to_gmsh_python_cylinder_internal_flow_automatic_tetrahedra",
-        ):
-            entry = entries[case_id]
-            self.assertEqual(entry["execution"]["kind"], "python")
-            self.assertTrue(entry["directory"].endswith("/python"))
-            self.assertEqual(entry["execution"]["script"], "grid/stl_to_gmsh/run_python_case.py")
-            self.assertEqual(validate_case(REPOSITORY_ROOT, entry), [])
 
     def test_native_cylinder_case_uses_shared_parametric_geometry_contract(self) -> None:
         catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")
@@ -590,6 +543,96 @@ class MeshCaseCatalogTest(unittest.TestCase):
                 "grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry."
                 "PipeBendGeometryTest.test_cpp_generator_matches_python_geometry",
             },
+        )
+
+
+    def test_pipe_tee_declares_benchmark_geometry_and_incremental_smoke_scope(self) -> None:
+        catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")
+        entry = next(
+            case for case in catalog["cases"]
+            if case["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
+        )
+        self.assertEqual(
+            entry["lifecycle_contract"],
+            "stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/case-lifecycle.json",
+        )
+        self.assertEqual(entry["mesh_validation"], "cfd_smoke")
+        contract = json.loads(
+            (REPOSITORY_ROOT / "grid" / entry["lifecycle_contract"]).read_text(encoding="utf-8")
+        )
+        self.assertEqual(
+            validate_lifecycle_contract(
+                contract, expected_case_id="stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
+            ),
+            [],
+        )
+        self.assertEqual(
+            contract["verification_stages"],
+            ["geometry", "surface_regions", "volume_mesh", "msh_to_cgns", "oneflow_ingestion", "cfd_smoke"],
+        )
+        stages = {stage["id"]: stage for stage in contract["stages"]}
+        for stage_id in contract["verification_stages"]:
+            self.assertEqual(stages[stage_id]["verification_status"], "not_run")
+        self.assertEqual(stages["cfd_validation"]["implementation_status"], "planned")
+        benchmark_path = (
+            REPOSITORY_ROOT / entry["directory"]
+        ).parent / "benchmark.json"
+        benchmark = json.loads(benchmark_path.read_text(encoding="utf-8"))
+        self.assertEqual(benchmark["geometry"]["main_pipe"]["inner_diameter"], 0.14)
+        self.assertEqual(benchmark["geometry"]["branch_pipe"]["inner_diameter"], 0.10)
+        self.assertEqual(
+            benchmark["geometry_sources"]["manual_stl"]["status"],
+            "implemented_approximate",
+        )
+        self.assertEqual(benchmark["operating_conditions"]["main_inlet"]["volumetric_flow_rate_m3_s"], 0.009)
+        self.assertEqual(benchmark["operating_conditions"]["branch_inlet"]["volumetric_flow_rate_m3_s"], 0.006)
+
+    def test_square_pipe_tee_has_explicit_geometry_source_matrix(self) -> None:
+        catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")
+        entries = [*catalog["cases"], *catalog.get("mesh_validation_inputs", [])]
+        square = [
+            item for item in entries
+            if item.get("benchmark_family") == "pipe_tee"
+            and item.get("geometry_variant") == "square_duct"
+        ]
+        self.assertEqual(len(square), 3)
+        self.assertEqual(
+            {item["geometry_source"] for item in square},
+            {"manual_stl", "occ_native", "occ_to_stl"},
+        )
+        for item in square:
+            with self.subTest(case_id=item["id"]):
+                self.assertEqual(item["volume_mesh_method"], "automatic_tetrahedra")
+                self.assertEqual(
+                    Path(item["directory"]).name,
+                    item["geometry_source"],
+                )
+                self.assertEqual(
+                    Path(item["directory"]).parent,
+                    Path("grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra"),
+                )
+                self.assertEqual(
+                    item["port_identities"], ["main_left", "main_right", "branch"]
+                )
+        benchmark_root = (
+            REPOSITORY_ROOT / square[0]["directory"]
+        ).parent
+        benchmark = json.loads(
+            (benchmark_root / "benchmark.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(
+            benchmark["status"],
+            {
+                "manual_stl": "implemented",
+                "occ_native": "implemented",
+                "occ_to_stl": "implemented",
+                "cfd_smoke": "smoke_test_only",
+                "physical_validation": "not_started",
+            },
+        )
+        self.assertNotIn(
+            "stl_to_gmsh_pipe_tee_square_duct_smoke",
+            {item["id"] for item in entries},
         )
 
     def test_lifecycle_contract_allows_incremental_stages_but_rejects_cycles(self) -> None:

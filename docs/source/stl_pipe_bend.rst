@@ -215,3 +215,18 @@ Related references
   and CFD handoff architecture.
 * ``grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/README.md`` —
   canonical parameters and run commands.
+
+S-bend pipe
+------------
+
+The constant-diameter S-bend is also registered as a generated Python-reference
+Case in the 3-D **Mesh-to-CFD Validation** tree. Selecting
+``STL to Gmsh: S-bend Pipe with Automatic TETRA_4 Volume Mesh`` generates the
+parameterized closed STL and checksum-bound ``wall``, ``inflow`` and
+``outflow`` regions, then invokes the shared region-aware Gmsh volume mesher.
+The resulting MSH4 is handed to the common CGNS conversion, OneFLOW ingestion
+and bounded CFD smoke stages. These downstream stages are workflow
+capabilities, not pre-claimed validation results; their outcomes are recorded
+per run. The current S-bend comparison routes and cross-platform Gmsh
+repeatability findings are documented in
+``grid/stl_to_gmsh/3d/pipe_bend/s_bend/README.md``.

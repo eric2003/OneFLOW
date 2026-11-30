@@ -229,3 +229,43 @@ The native operation requires a 3-D layout with
 ``volume_mesh = closed_surface_automatic_tetrahedra``. The current Gmsh volume
 converter additionally requires genus-zero input and rejects zero-area or
 near-degenerate triangles.
+
+
+Region-aware reconstruction experiment
+--------------------------------------
+
+A trial that classified and parameterized each named region independently was
+reverted after Gmsh 4.15.2 demonstrated that later classification operations
+invalidate entity tags captured for earlier regions. The resulting Surface Loop
+referenced deleted surfaces and Gmsh could not create the volume. Do not use
+per-region `ClassifySurfaces` calls in one shared Gmsh model.
+
+The currently supported path imports all region patches first, merges their
+coincident mesh nodes, then creates the shared discrete topology and geometry.
+This restores the previous cross-platform behavior while a separate,
+element-provenance-based region reconstruction is investigated. A successful
+Gmsh exit alone is not sufficient evidence: inspect each Physical Surface
+element count and the generated volume before using the mesh for CFD.
+
+GUI regression procedure
+------------------------
+
+1. Open **Mesh Generation & Conversion**.
+2. Select **STL to Gmsh**.
+3. Set **Geometry preset** to **OECD/NEA–Vattenfall T-Junction STL**.
+4. Keep the default **Two main-pipe inlets → branch outlet** operating mode for
+   the reference case, or choose another mode explicitly.
+5. Select a coarse density for the first diagnostic run and click
+   **Generate Mesh**. The command preview and execution output remain visible.
+6. Inspect the generated `.report.json` and `.msh` in the project output
+   directory. Confirm the named `wall`, `inflow`, `outflow` and
+   `fluid_domain` groups contain elements.
+7. Click **Mesh-to-CFD Validation** only after the mesh checks are satisfactory.
+   That downstream action converts to CGNS, ingests the mesh in OneFLOW and
+   runs the configured short CFD smoke test; it is not a physical-accuracy
+   validation.
+
+The GUI must show the actual reconstruction strategy and report its input
+region triangle counts alongside output Physical Surface element counts. Do
+not present this experimental route as passed until those diagnostics and
+the downstream smoke test have succeeded.

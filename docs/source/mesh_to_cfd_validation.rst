@@ -42,6 +42,29 @@ selection tree. Its wall-only Physical Group makes this a conversion and
 runtime smoke test, not an external-flow accuracy benchmark.
 
 
+CI validation policy
+--------------------
+
+The Windows per-commit CI keeps one representative generic curved-shell
+STL-to-Gmsh-to-CGNS-to-OneFLOW-to-CFD chain as an end-to-end sentinel. This
+checks the shared artifact handoff without repeating the same conversion and
+solver work for every geometry variant.
+
+The extended geometry matrix (including the OECD/NEA T-junction, OCC-to-STL
+re-import, square-duct variants and alternate STL sources) is retained as an
+opt-in validation path. Start the Windows workflow manually and enable
+``run_extended_mesh_validation`` to execute it. The input defaults to false,
+so normal pushes and pull requests run only the representative handoff case.
+The extended matrix is intended for changes to mesh reconstruction, region
+preservation, geometry generation or T-junction workflows, and for targeted
+investigation; it is not repeated on every commit.
+
+This split is intentional: conversion unit tests cover parser and mapping
+contracts on every commit; one generic end-to-end sentinel covers the shared
+handoff; geometry-specific full chains run when the affected geometry or
+meshing route needs them. A passing two-step CFD smoke remains a software
+pipeline check, not a physical-accuracy claim.
+
 Generic imported 3-D STL projects
 ---------------------------------
 
@@ -55,12 +78,12 @@ to ``3`` in the isolated runtime Case. When the project carries a
 checksum-verified ``region_manifest.json``, its named regions become required
 MSH Physical Groups for that run.
 
-The generated 90-degree pipe-bend Case shares the same geometry-neutral
-region-aware converter, but its own lifecycle contract currently selects a
-shorter milestone ending at CGNS conversion. The declared lifecycle scope
-determines which workflow stages are run and which stages are expected to
-remain ``NOT_RUN``; the generic four-stage route must not be inferred for
-every geometry Case.
+The generated 90-degree pipe-bend Case shares the geometry-neutral
+region-aware converter and declares the complete Mesh-to-CFD smoke lifecycle.
+The lifecycle contract, rather than a geometry-specific workflow branch,
+selects the stages to execute. Geometry and mesh-quality diagnostics are
+advisory; they do not gate CGNS conversion, OneFLOW ingestion, or CFD smoke.
+Physical CFD validation remains a separate future milestone.
 
 90-degree pipe bend
 -------------------
@@ -69,21 +92,54 @@ The parameterized 90-degree pipe bend is registered as a generated
 Python-reference Case in the 3-D **Mesh-to-CFD Validation** tree. The producer
 runs the parameterized geometry generator and the shared region-aware Gmsh
 volume mesher, then copies the resulting MSH into an isolated validation run.
-Its current lifecycle scope includes geometry, named surface regions, the
-tetrahedral volume mesh and Gmsh-to-CGNS conversion. The four required MSH
-Physical Groups are dimension-2 ``wall``, ``inflow`` and ``outflow``,
-plus dimension-3 ``fluid_domain``.
+Its lifecycle contract covers geometry, named surface regions, tetrahedral
+volume meshing, Gmsh-to-CGNS conversion, CGNS-to-OneFLOW ingestion, and a
+bounded native CFD smoke run. The four required MSH Physical Groups are
+dimension-2 ``wall``, ``inflow`` and ``outflow``, plus dimension-3
+``fluid_domain``.
 
-The declared milestone ends after CGNS conversion. CGNS-to-OneFLOW ingestion,
-the native solver smoke test and physical CFD validation remain separate
-future milestones; the current milestone is not considered failed because
-those later stages are ``planned``. Mesh-quality metrics are diagnostic and
-do not gate conversion. This milestone verifies software geometry/mesh/format
-handoff only, not pressure loss, secondary-flow accuracy or mesh independence.
+The workflow verifies software geometry/mesh/format handoff and solver
+execution only. The CFD stage is a short smoke test, not a physical validation
+of pressure loss, secondary-flow accuracy, or mesh independence. Mesh-quality
+and geometry-domain diagnostics are advisory: warnings are recorded for
+engineering review but do not prevent CGNS conversion, OneFLOW ingestion, or
+the CFD smoke stage. Actual tool failures and missing required artifacts still
+fail their dependent stages.
 
 When a generated mesh project is opened directly, the project-scoped
 **Mesh-to-CFD Validation...** action validates that exact project. Its workflow
 scope remains governed by the selected Case lifecycle contract.
+
+3-D T-junction internal flow
+-----------------------------
+
+The OECD/NEA-Vattenfall T-junction is available in Mesh-to-CFD Validation
+with three explicit port-assignment modes. **Main-left and branch inlets ->
+main-right outlet** assigns the left main-pipe end and vertical branch as inlets,
+with the right main-pipe end as outlet. **Two main-pipe inlets -> branch
+outlet** assigns both ends of the straight pipe as separate inlet Physical
+Groups. **Branch inlet -> two main-pipe outlets** reverses those roles.
+
+The selected mode is passed to the mesh producer, and the MSH validation
+requires the corresponding mode-specific Physical Groups before conversion.
+The left and right main-pipe ports are deliberately kept as separate groups;
+they are not merged just because they currently share the same boundary type.
+This preserves the ability to specify independent flow rates, temperatures or
+other boundary-state data in a future boundary-condition contract.
+
+Each operating mode has its own validation output directory under
+``~/.oneflow/mesh-validation/pipe_tee/``. The canonical hierarchy is
+``<geometry_variant>/<geometry_source>/<volume_mesh_method>/<operating_mode>/``;
+for example, ``circular_duct/occ_native/automatic_tetrahedra/main_left_branch_inlets/``.
+The Case ID remains report metadata and does not create another directory
+level. The three geometry-source routes (``occ_native``, ``occ_to_stl`` and
+``manual_stl``) therefore have parallel, independently isolated workspaces.
+Changing either the route or port assignment therefore cannot silently reuse
+or overwrite another run's generated mesh and CFD evidence.
+The current solver stage remains a short smoke test. Successful generation,
+CGNS conversion, OneFLOW ingestion or a few solver steps do not establish
+T-junction flow accuracy or reproduce the experimental benchmark.
+
 
 3-D internal-flow cylinder
 --------------------------
@@ -108,9 +164,12 @@ grid and boundary-region map are passed into the solver stage in the
 project-local validation workspace. This is deliberately a short solver
 smoke test, not a claim that the flat-plate physical model represents a
 validated internal-flow experiment. Mesh quality and physical accuracy remain
-``NOT_CHECKED``. The Windows CI workflow also exercises the generic curved
-two-loop STL through the same CFD smoke stage and keeps all run data under
-the runner temporary directory.
+``NOT_CHECKED``. The per-commit Windows CI workflow exercises one generic curved two-loop
+STL through the complete CFD smoke stage and keeps all run data under the
+runner temporary directory. The larger T-junction and alternate-geometry
+matrix is available through the Windows workflow's manual
+``run_extended_mesh_validation`` input; it is not repeated on every push or
+pull request.
 
 Boundary type mapping
 ---------------------
@@ -125,7 +184,8 @@ the original Physical Group name is retained as the boundary patch name.
    * - Gmsh Physical Group name
      - CGNS ``BCType_t``
      - OneFLOW boundary category
-   * - ``Inlet``, ``Inflow``, ``VelocityInlet``, ``MassFlowInlet``, ``PressureInlet``
+   * - ``Inlet``, ``Inflow``, ``VelocityInlet``, ``MassFlowInlet``, ``PressureInlet``,
+     ``MainInflow``, ``BranchInflow``, ``MainInlet``, ``BranchInlet``
      - ``BCInflow``
      - ``BC::INFLOW``
    * - ``Outlet``, ``Outflow``, ``PressureOutlet``

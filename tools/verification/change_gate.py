@@ -65,6 +65,8 @@ def select_test_commands(
                 "tools.oneflow_gui.test_test_inventory",
                 "tools.verification.test_preflight",
             ))
+        elif path.startswith("tools/mesh_contracts/"):
+            scopes.add("tools.mesh_contracts.")
         elif path.startswith("tools/verification/"):
             scopes.add("tools.verification.")
         elif path.startswith("tools/oneflow_gui/"):
