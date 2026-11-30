@@ -70,6 +70,23 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"diffuser_divisions"):
             build_stations(diffuser_divisions=1)
 
+    def test_occ_native_geo_is_direct_opencascade_loft_with_named_groups(self):
+        from occ_native import build_occ_geo
+        geo = build_occ_geo(mesh_size=0.2)
+        self.assertIn('SetFactory("OpenCASCADE")', geo)
+        self.assertIn("ThruSections(1)", geo)
+        self.assertIn('Physical Surface("wall", 1)', geo)
+        self.assertIn('Physical Surface("inflow", 2)', geo)
+        self.assertIn('Physical Surface("outflow", 3)', geo)
+        self.assertIn('Physical Volume("fluid_domain", 1)', geo)
+        self.assertNotIn(".stl", geo.lower())
+        self.assertGreater(geo.count("Curve Loop("), 10)
+
+    def test_occ_native_geo_rejects_invalid_mesh_size(self):
+        from occ_native import build_occ_geo
+        with self.assertRaisesRegex(ValueError, "mesh_size"):
+            build_occ_geo(mesh_size=0.0)
+
 
 if __name__ == "__main__":
     unittest.main()

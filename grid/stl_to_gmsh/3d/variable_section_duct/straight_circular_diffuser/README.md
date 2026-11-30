@@ -1,27 +1,33 @@
-# Straight circular diffuser geometry
+# Straight circular diffuser
 
-This case defines a straight, axis-aligned circular diffuser with a smooth
-cosine radius transition. The default geometry uses a 1.0 inlet diameter,
-2.0 outlet diameter, 2.0 inlet straight, 4.0 expansion and 2.0 outlet
-straight. The radius law over the expansion is
+The default geometry is a straight circular diffuser aligned with the X axis:
+inlet diameter 1.0, outlet diameter 2.0, inlet straight 2.0, expansion 4.0,
+and outlet straight 2.0 (geometry units: metres by default). The expansion
+uses a cosine radius law with zero slope at both ends.
 
-\[
-r(x)=r_0+(r_1-r_0)\frac{1-\cos(\pi x/L)}{2}, \qquad 0\le x\le L.
-\]
+## Geometry-generation milestone
 
-The endpoint slopes are zero, avoiding a slope discontinuity where the
-expansion joins either straight section. Dimensions are in the declared
-geometry units (default metres); no implicit unit conversion is performed.
+`geometry/python/generate_diffuser.py` produces an independently generated,
+closed Manual STL shell, named boundary patches and checksum-bound provenance.
+It uses the shared variable-section sweep kernel.
 
-The Python geometry producer builds centerline stations and section radii,
-then delegates ring construction, shell topology and binary STL serialization
-to the reusable \`grid/stl_to_gmsh/swept_surface.py\` kernel. It writes a
-closed STL, separate wall/inflow/outflow patch STLs, a region manifest and a
-checksum-bound geometry sidecar. The analytic volume is evaluated from the
-integral of the squared cosine radius profile and compared with the
-triangulated shell volume.
+## Independent meshing routes
 
-This is the geometry-generation milestone only. OCC Native, OCC-to-STL,
-independent Manual STL and Generic Planar Cut routes, Gmsh volume meshing,
-CGNS conversion, OneFLOW ingestion and CFD smoke are separate milestones and
-must not be inferred from a successful STL generation test.
+| Route | Geometry source | Current scope |
+|---|---|---|
+| OCC Native | OpenCASCADE circular-section loft using Gmsh `ThruSections` | Direct MSH4 volume mesh and four Physical Group validation |
+| OCC → STL | Export the same OCC solid boundary to STL, then use the shared STL mesher | Not implemented |
+| Manual STL | Independent swept triangulated shell, then shared STL mesher | Geometry generation implemented; volume route pending |
+| Generic Planar Cut | Blind-input plane cutter operating on a closed surface | Not implemented |
+
+OCC Native is implemented by
+`occ_native/automatic_tetrahedra/run_case.py`. Its inspectable GEO file is
+written to the case `input` directory; the MSH4 mesh and JSON validation
+report are written to `results`. The runner requires non-empty
+`wall`, `inflow`, `outflow` and `fluid_domain` Physical Groups, plus
+boundary triangles and tetrahedra.
+
+A successful route mesh is not yet a complete Mesh-to-CFD handoff. CGNS
+conversion, OneFLOW ingestion and two-step CFD smoke remain separate
+milestones and must be reported independently. The other three routes must
+not be inferred to work from OCC Native success.
