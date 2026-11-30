@@ -334,6 +334,7 @@ def run_case(case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.3
         report = generate_volume_mesh(
             stl, mesh_path, executable, mesh_size, mesh_size,
             gmsh_num_threads=1,
+            gmsh_algorithm_3d=4,
             gmsh_random_factor_3d=0.0,
             gmsh_random_seed=1,
         )
