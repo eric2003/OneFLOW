@@ -591,3 +591,17 @@ selects Frontal 3D; the other routes retain their existing algorithm settings.
 The route integration test checks the recorded algorithm so this choice
 cannot silently regress. This is a route-specific decision, not a claim that
 Frontal is universally more robust.
+
+## Repeated-run validity diagnostic
+
+The cross-platform repeated-run integration check evaluates whether the same
+closed, region-aware STL can produce a structurally valid tetrahedral mesh on
+each attempt. It does **not** compare mesh hashes, node numbering, or element
+counts for equality. The diagnostic fixes Gmsh to one thread and sets
+`Mesh.RandomFactor3D=0` with `Mesh.RandomSeed=1` so the test does not mix
+uncontrolled 3-D point perturbation into the repeated validity experiment.
+These settings make the experiment controlled; they are not a claim that all
+Gmsh meshing operations are globally deterministic, nor do they replace the
+independent geometry, tetrahedron, and Physical Group checks. A failed Gmsh
+attempt remains a failure and must be investigated rather than accepted as
+ordinary mesh-to-mesh variation.
