@@ -532,3 +532,44 @@ class SBendGeometryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"arc_angle_degrees"): build_centerline(arc_angle_degrees=90)
 
 if __name__=="__main__": unittest.main()
+
+
+class SBendCutPlaneTest(unittest.TestCase):
+    def test_cut_planes_are_built_by_geometry_adapter(self):
+        from cut_planes import build_s_bend_cut_planes
+
+        planes = build_s_bend_cut_planes(DEFAULT_PARAMETERS)
+        inlet = planes["inlet"]
+        outlet = planes["outlet"]
+        self.assertAlmostEqual(inlet["point"][0], -3.0 + 3.0 / 12.0)
+        self.assertAlmostEqual(outlet["point"][0], 2.0 * 5.0 * math.sin(math.radians(30.0)) + 3.0 - 3.0 / 12.0)
+        self.assertAlmostEqual(outlet["point"][1], 2.0 * 5.0 * (1.0 - math.cos(math.radians(30.0))))
+        self.assertEqual(inlet["normal"], [1.0, 0.0, 0.0])
+        self.assertEqual(outlet["normal"], [1.0, 0.0, 0.0])
+        self.assertTrue(inlet["keep_positive"])
+        self.assertFalse(outlet["keep_positive"])
+
+    def test_cut_planes_follow_case_parameters_not_global_constants(self):
+        from cut_planes import build_s_bend_cut_planes
+
+        parameters = dict(DEFAULT_PARAMETERS)
+        parameters.update({
+            "centerline_radius": 8.0,
+            "inlet_length": 4.0,
+            "outlet_length": 6.0,
+            "arc_angle_degrees": 20.0,
+            "inlet_divisions": 8,
+            "outlet_divisions": 10,
+        })
+        planes = build_s_bend_cut_planes(parameters)
+        self.assertAlmostEqual(planes["inlet"]["point"][0], -3.5)
+        self.assertAlmostEqual(planes["outlet"]["point"][0], 16.0 * math.sin(math.radians(20.0)) + 5.4)
+        self.assertAlmostEqual(planes["outlet"]["point"][1], 16.0 * (1.0 - math.cos(math.radians(20.0))))
+
+    def test_invalid_cut_plane_parameters_are_rejected(self):
+        from cut_planes import build_s_bend_cut_planes
+
+        parameters = dict(DEFAULT_PARAMETERS)
+        parameters["outlet_divisions"] = 0
+        with self.assertRaises(ValueError):
+            build_s_bend_cut_planes(parameters)

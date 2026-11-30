@@ -24,6 +24,7 @@ if str(GEOMETRY_DIR) not in sys.path:
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from generate_s_bend import DEFAULT_PARAMETERS, build_centerline, generate as generate_manual_surface
+from cut_planes import build_s_bend_cut_planes
 from grid.stl_import.cut_surface_cli import main as cut_surface_main
 
 ROUTES = {"occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut"}
@@ -241,21 +242,15 @@ def _validate_native_mesh(mesh_path: Path) -> dict:
 
 
 def _cut_planes(output: Path, source: Path) -> dict:
-    p = DEFAULT_PARAMETERS
-    angle = math.radians(p["arc_angle_degrees"])
-    offset = 2.0 * p["centerline_radius"] * (1.0 - math.cos(angle))
-    inlet_x = -p["inlet_length"] + p["inlet_length"] / p["inlet_divisions"]
-    outlet_x = (
-        2.0 * p["centerline_radius"] * math.sin(angle)
-        + p["outlet_length"] - p["outlet_length"] / p["outlet_divisions"]
-    )
+    planes = build_s_bend_cut_planes(DEFAULT_PARAMETERS)
     arguments = [
         "--input", str(source), "--output-directory", str(output),
-        "--inlet-point", str(inlet_x), "0", "0",
-        "--inlet-normal", "1", "0", "0",
-        "--outlet-point", str(outlet_x), str(offset), "0",
-        "--outlet-normal", "1", "0", "0",
-        "--inlet-keep", "positive", "--outlet-keep", "negative",
+        "--inlet-point", *(str(value) for value in planes["inlet"]["point"]),
+        "--inlet-normal", *(str(value) for value in planes["inlet"]["normal"]),
+        "--outlet-point", *(str(value) for value in planes["outlet"]["point"]),
+        "--outlet-normal", *(str(value) for value in planes["outlet"]["normal"]),
+        "--inlet-keep", "positive" if planes["inlet"]["keep_positive"] else "negative",
+        "--outlet-keep", "positive" if planes["outlet"]["keep_positive"] else "negative",
     ]
     with contextlib.redirect_stdout(io.StringIO()):
         result = cut_surface_main(arguments)
