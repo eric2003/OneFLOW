@@ -89,7 +89,9 @@ class MeshGenerationDialogTest(unittest.TestCase):
             stage_dialog = RegisteredMeshCaseDialog(self.repository_root, definition, dialog)
             try:
                 self.assertTrue(stage_dialog.generate_button.isEnabled())
-                self.assertIn("Gmsh volume mesh: IN_PROGRESS", stage_dialog.stage_view.toPlainText())
+                stage_text = stage_dialog.stage_view.toPlainText()
+                self.assertIn("Gmsh volume mesh: READY", stage_text)
+                self.assertIn("four comparison routes remain independently tracked", stage_text)
             finally:
                 stage_dialog.close()
         finally:
