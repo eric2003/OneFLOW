@@ -11,10 +11,16 @@ description. It separates centerline, circular cross-section profile,
 inlet/outlet frames, semantic boundary names, geometry/source routes,
 optional surface operations, and the common stage order.
 
-The S-bend and variable-diameter examples satisfy the same contract. The
-variable-diameter example is declarative, not yet a production geometry
-generator. It is the second-geometry architecture test: changing section
-radius along the station is data in the same contract, not a new pipeline.
+The S-bend and variable-diameter examples satisfy the same contract.
+The straight variable-diameter example now has a production STL surface
+generator registered by `grid/stl_to_gmsh/3d/pipe_bend/variable_diameter/stage.json`.
+The Mesh Generation Workbench discovers that registration automatically and
+offers **Straight Pipe (Variable Diameter) STL** in the STL-to-Gmsh geometry
+preset. The generator writes a closed shell with separate wall, inflow and
+outflow regions, checksum-bound manifests, and topology/volume checks. The
+Gmsh-to-CFD stages remain progressive: the GUI marks the STL producer ready
+and the downstream handoff/CGNS/OneFLOW/CFD stages must be validated before
+they are described as complete.
 
 Geometry/source routes are occ_native, occ_to_stl, and manual_stl. They
 describe how the surface geometry originates. generic_circular_cut is an
