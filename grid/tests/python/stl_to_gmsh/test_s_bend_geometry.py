@@ -373,6 +373,8 @@ class SBendGeometryTest(unittest.TestCase):
                     self.assertEqual(report["gmsh_algorithm_3d"], 4)
                     self.assertEqual(report["gmsh_random_factor_3d"], 0.0)
                     self.assertEqual(report["gmsh_random_seed"], 1)
+                    generated_geo = Path(report["geometry"]).read_text(encoding="utf-8")
+                    self.assertIn("Mesh.MeshOnlyEmpty = 1;", generated_geo)
                     self.assertEqual(report["stages"]["physical_groups"]["status"], "PASS")
                     mesh = report["mesh_summary"]
                     self.assertGreater(mesh["tetrahedron_elements"], 0)
@@ -498,8 +500,9 @@ class SBendGeometryTest(unittest.TestCase):
     def test_all_s_bend_routes_generate_valid_volume_meshes(self):
         route_directory = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra"
         sys.path.insert(0, str(route_directory))
-        from run_s_bend_route import run_case
+        from run_s_bend_route import run_case, build_s_bend_cut_planes
 
+        self.assertEqual(build_s_bend_cut_planes.__module__, "oneflow_s_bend_cut_planes")
         gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
         for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut"):
             with self.subTest(route=route), tempfile.TemporaryDirectory() as temporary:
