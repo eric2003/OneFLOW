@@ -10,7 +10,7 @@ import struct
 from collections import Counter
 from pathlib import Path
 
-REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
+REPOSITORY_ROOT = Path(__file__).resolve().parents[7]
 DEFAULT_PROFILE = ((0.0, 0.5), (2.0, 0.5), (5.0, 0.35), (8.0, 0.25), (10.0, 0.25))
 DEFAULT_CIRCUMFERENTIAL_DIVISIONS = 48
 
