@@ -28,9 +28,11 @@ class VariableDiameterPipeGeometryTest(unittest.TestCase):
         self.assertGreater(metrics["signed_volume"], 0.0)
         self.assertEqual(metrics["connected_component_count"], 1)
         self.assertEqual(set(labels), {"wall", "inflow", "outflow"})
-        self.assertEqual(labels.count("inflow"), 48)
-        self.assertEqual(labels.count("outflow"), 48)
-        self.assertEqual(labels.count("wall"), 2 * 4 * 48)
+        divisions = MODULE.DEFAULT_CIRCUMFERENTIAL_DIVISIONS
+        self.assertEqual(divisions, STAGE["generator"]["parameters"]["circumferential_divisions"])
+        self.assertEqual(labels.count("inflow"), divisions)
+        self.assertEqual(labels.count("outflow"), divisions)
+        self.assertEqual(labels.count("wall"), 2 * 4 * divisions)
 
     def test_generate_writes_checksum_bound_regions_and_volume_report(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -99,11 +101,12 @@ class VariableDiameterPipeGeometryTest(unittest.TestCase):
                 stl,
                 mesh,
                 gmsh,
-                0.4,
-                0.4,
+                STAGE["mesh_defaults"]["target_size"],
+                STAGE["mesh_defaults"]["target_size"],
                 gmsh_timeout_seconds=210,
             )
             self.assertTrue(mesh.is_file())
+            self.assertEqual(STAGE["mesh_defaults"]["density_preset"], "coarse")
             self.assertEqual(report["stages"]["geometry"]["status"], "PASS")
             self.assertEqual(report["stages"]["gmsh"]["status"], "PASS")
             self.assertEqual(report["stages"]["mesh_structure"]["status"], "PASS")

@@ -1451,6 +1451,9 @@ class MeshGenerationDialogTest(unittest.TestCase):
                     )
                     self.assertFalse(dialog.boundary_name.isEnabled())
                     self.assertFalse(dialog.volume_name.isEnabled())
+                    self.assertEqual(dialog.density.currentData(), "coarse")
+                    self.assertEqual(dialog.mesh_size.text(), "0.4")
+                    self.assertIn("--mesh-size 0.4", dialog.command_view.toPlainText())
                     self.assertIn(str(stl), dialog.command_view.toPlainText())
                     self.assertNotIn(str(self.repository_root), str(stl))
                 finally:

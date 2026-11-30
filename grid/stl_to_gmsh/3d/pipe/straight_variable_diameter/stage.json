@@ -5,7 +5,7 @@
   "title": "Straight Pipe (Variable Diameter)",
   "dimension": 3,
   "group": "Pipe Geometry",
-  "description": "A straight internal-flow pipe with a piecewise-linear circular radius profile. The radius changes along the axis while inlet, outlet and wall remain separate semantic regions.",
+  "description": "A straight internal-flow pipe with a piecewise-linear circular radius profile. The radius changes along the axis while inlet, outlet and wall remain separate semantic regions. Debug/smoke defaults intentionally use a coarse surface and volume mesh; increase resolution only for dedicated accuracy studies.",
   "naming": {
     "geometry": "pipe/straight_variable_diameter",
     "mesh": "automatic_tetrahedra"
@@ -15,7 +15,7 @@
     "output": "variable_diameter_pipe.stl",
     "parameters": {
       "profile": "0:0.5,2:0.5,5:0.35,8:0.25,10:0.25",
-      "circumferential_divisions": 48
+      "circumferential_divisions": 24
     },
     "units": "m"
   },
@@ -30,7 +30,7 @@
       "id": "gmsh",
       "label": "Gmsh tetrahedral volume mesh",
       "status": "IN_PROGRESS",
-      "note": "Uses the generic closed-STL handoff; verify nonzero tetrahedra and all Physical Groups."
+      "note": "Debug/smoke target size 0.40 m; verify nonzero tetrahedra and all Physical Groups. Use finer sizing only for dedicated accuracy studies."
     },
     {
       "id": "cgns",
@@ -47,5 +47,10 @@
       "label": "CFD smoke validation",
       "status": "NOT_IMPLEMENTED"
     }
-  ]
+  ],
+  "mesh_defaults": {
+    "density_preset": "coarse",
+    "target_size": 0.4,
+    "scope": "debug_smoke"
+  }
 }

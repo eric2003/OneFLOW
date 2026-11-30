@@ -1650,6 +1650,19 @@ class StlToGmshDialog(QDialog):
             else:
                 self.stl_path.setText(str(stl))
             self._mesh_case_id = "stl_to_gmsh_generic_3d_mesh_handoff"
+            mesh_defaults = definition.get("mesh_defaults", {})
+            density_preset = mesh_defaults.get("density_preset")
+            if density_preset is not None:
+                density_index = self.density.findData(str(density_preset))
+                if density_index < 0:
+                    raise ValueError(f"Unsupported registered mesh-density preset: {density_preset!r}")
+                self.density.setCurrentIndex(density_index)
+            target_size = mesh_defaults.get("target_size")
+            if target_size is not None:
+                target_size = float(target_size)
+                if not math.isfinite(target_size) or target_size <= 0:
+                    raise ValueError("Registered mesh target size must be positive and finite.")
+                self.mesh_size.setText(f"{target_size:.6g}")
             self.boundary_name.setEnabled(False)
             self.volume_name.setEnabled(False)
             if output_is_default:
