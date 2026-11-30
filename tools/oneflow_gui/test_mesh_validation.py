@@ -2268,5 +2268,31 @@ class MeshValidationCatalogTest(unittest.TestCase):
             self.assertEqual(records[2]["status"], "SUCCESS")
 
 
+
+class SBendMeshValidationRegistrationTest(unittest.TestCase):
+    def test_s_bend_is_selectable_and_builds_the_full_mesh_to_cfd_chain(self):
+        root = Path(__file__).resolve().parents[2]
+        case_id = "stl_to_gmsh_pipe_bend_s_bend"
+        choices = dict(mesh_case_choices(root))
+        self.assertIn(case_id, choices)
+        self.assertEqual(
+            choices[case_id],
+            "STL to Gmsh: S-bend Pipe with Automatic TETRA_4 Volume Mesh",
+        )
+        grouped = {
+            selected_id
+            for dimension, cases in mesh_case_groups(root)
+            if dimension == "3D"
+            for selected_id, _title in cases
+        }
+        self.assertIn(case_id, grouped)
+        steps = build_mesh_validation_cases(root, case_id, "laminar_flat_plate")
+        self.assertEqual(
+            [step["id"] for step in steps],
+            ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
+        )
+        self.assertTrue(mesh_case_requires_oneflow_executable(root, case_id))
+
+
 if __name__ == "__main__":
     unittest.main()
