@@ -22,39 +22,53 @@ does not execute the OCC sweep route. The UI step name must describe the
 actual STL route; the separate four-route test covers `occ_native`,
 `occ_to_stl`, `manual_stl`, and `generic_circular_cut`.
 
-## Meshing algorithm policy
+## Discrete topology and meshing strategy
 
-For the S-bend region-aware STL integration, explicitly select Gmsh's
-3-D Frontal algorithm:
+The follow-up run produced a valid Gmsh process exit code but no volume
+elements. Both platforms reported:
 
-```python
-generate_volume_mesh(
-    stl,
-    mesh_path,
-    gmsh,
-    0.30,
-    0.30,
-    gmsh_num_threads=1,
-    gmsh_algorithm_3d=4,
-    gmsh_timeout_seconds=300,
-)
+- 88 invalid elements remaining on surface 1;
+- 304 warnings, including intersecting surface elements;
+- `No elements in volume 1`;
+- 1,004 boundary triangles and zero tetrahedra.
+
+The source STL itself passed the closed-shell checks: 7,008 triangles,
+3,506 vertices, Euler characteristic 2, and positive signed volume
+(approximately 8.7992). The failure therefore occurs after import, during
+Gmsh's discrete-surface topology/reparametrization path; it is not evidence
+that a zero-tetrahedron mesh should be accepted.
+
+Gmsh's default `CreateTopology;` makes surfaces simply connected, and
+`CreateGeometry;` attempts to parameterize each discrete surface with a
+single map. The S-bend wall is an annular curved surface. Splitting it and
+reparametrizing it can invalidate the original region tags or create
+intersecting remeshed facets. See the official
+[Gmsh mesh API documentation](https://gmsh.info/doc/texinfo/) for
+`CreateTopology` and `CreateGeometry`.
+
+The next controlled experiment uses the explicit
+`region_surface_topology="preserve"` strategy:
+
+```geo
+Coherence Mesh;
+CreateTopology{0,1};
+Surface Loop(1) = {wall[], inflow[], outflow[]};
+Volume(1) = {1};
 ```
 
-This corresponds to the CLI override
-`-setnumber Mesh.Algorithm3D 4`. Do not rely on Gmsh's implicit default
-algorithm for this case. The generic circular-cut route also explicitly uses
-algorithm 4. The current `occ_native`, `occ_to_stl`, and `manual_stl`
-branches in the four-route runner do not all set the same override: the OCC
-route invokes Gmsh directly, while the STL routes use the shared mesher with
-its default. Treat their current timings and mesh differences as comparisons
-of both geometry route and meshing algorithm until those settings are made
-explicit and aligned.
+This disables the simply-connected splitting option and does not call
+`CreateGeometry`; the imported region patches and their original mesh are
+kept as discrete surfaces. The test uses Gmsh 3-D Delaunay algorithm 1 and a
+300-second process timeout. This is an experiment, not yet a confirmed fix:
+the CI result must still prove that tetrahedra are generated and all four
+Physical Groups are non-empty.
 
-The baseline route test should generate one mesh. Repetition belongs in the
-dedicated repeated-run test, which performs three independent Frontal runs
-with a fixed random factor and seed. Mesh hashes are diagnostic only; the
-acceptance criteria are non-empty volume and boundary elements and complete,
-non-empty physical groups.
+The baseline route test generates one mesh. Repetition belongs in the
+dedicated repeated-run test, which performs three independent runs with a
+fixed random factor and seed. Mesh hashes are diagnostic only; the acceptance
+criteria are non-empty volume and boundary elements and complete, non-empty
+physical groups.
+
 
 ## Runtime limits and evidence
 
@@ -76,8 +90,8 @@ partial output, and run report before changing mesh size or geometry.
 
 1. Verify the generated S-bend shell is closed, connected, consistently
    oriented, and has the expected wall/inflow/outflow regions.
-2. Verify the region-aware STL volume test uses Frontal algorithm 4 and a
-   bounded Gmsh process.
+2. Verify the region-aware STL volume test preserves the discrete region topology,
+   generates non-empty tetrahedra, and uses a bounded Gmsh process.
 3. Verify the dedicated repeat test performs three independent valid runs;
    do not require bitwise-identical MSH files.
 4. Verify Generic Circular Cut and all four geometry routes still produce
