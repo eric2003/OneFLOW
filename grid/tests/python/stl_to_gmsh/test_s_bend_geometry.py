@@ -428,6 +428,82 @@ class SBendGeometryTest(unittest.TestCase):
             finally:
                 self._preserve_gmsh_diagnostics(root, gmsh, "generic_circular_cut")
 
+    def test_occ_native_geo_is_an_inspectable_open_cascade_sweep(self):
+        route_directory = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra"
+        sys.path.insert(0, str(route_directory))
+        from run_s_bend_route import build_occ_geo
+
+        geo = build_occ_geo(0.30)
+        self.assertIn('SetFactory("OpenCASCADE")', geo)
+        self.assertIn("Spline(1001)", geo)
+        self.assertIn("Wire(1001)", geo)
+        self.assertIn("Extrude { Surface{1000}; } Using Wire {1001};", geo)
+        self.assertIn('Physical Surface("wall", 1)', geo)
+        self.assertIn('Physical Surface("inflow", 2)', geo)
+        self.assertIn('Physical Surface("outflow", 3)', geo)
+        self.assertIn('Physical Volume("fluid_domain", 1)', geo)
+        self.assertIn("Abs(Boundary{ Volume{fluid[]}; })", geo)
+        self.assertNotIn("STL", geo)
+
+    def test_four_s_bend_routes_are_independent_mesh_to_cfd_cases(self):
+        root = ROOT
+        catalog = json.loads((root / "grid/case_catalog.json").read_text(encoding="utf-8"))
+        routes = ("occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut")
+        entries = {
+            item["geometry_source"]: item
+            for item in catalog["cases"]
+            if item.get("benchmark_family") == "pipe_bend"
+            and item.get("geometry_variant") == "s_bend"
+            and item.get("geometry_source") in routes
+        }
+        self.assertEqual(set(entries), set(routes))
+        for route in routes:
+            entry = entries[route]
+            self.assertEqual(entry["mesh_validation"], "cfd_smoke")
+            self.assertEqual(entry["volume_mesh_method"], "automatic_tetrahedra")
+            self.assertEqual(entry["operating_mode"], "inlet_outlet")
+            self.assertEqual(
+                {(item["dimension"], item["name"]) for item in entry["required_physical_groups"]},
+                {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")},
+            )
+            case_directory = root / entry["directory"]
+            self.assertTrue((case_directory / "expected.json").is_file())
+            self.assertTrue((case_directory / "run_case.py").is_file())
+        from tools.oneflow_gui.mesh_validation import build_mesh_validation_cases
+        for entry in entries.values():
+            steps = build_mesh_validation_cases(root, entry["id"], "laminar_flat_plate")
+            self.assertEqual(
+                [step["id"] for step in steps],
+                ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
+            )
+
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
+        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh to run all S-bend geometry routes",
+    )
+    def test_all_s_bend_routes_generate_valid_volume_meshes(self):
+        route_directory = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra"
+        sys.path.insert(0, str(route_directory))
+        from run_s_bend_route import run_case
+
+        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut"):
+            with self.subTest(route=route), tempfile.TemporaryDirectory() as temporary:
+                mesh_path = run_case(Path(temporary) / route, gmsh, route, 0.30)
+                self.assertTrue(mesh_path.is_file())
+                from grid.stl_to_gmsh.converter import inspect_msh4
+                summary = inspect_msh4(mesh_path)
+                self.assertGreater(summary["tetrahedron_elements"], 0)
+                groups = {
+                    (item["dimension"], item["name"]): item.get("element_count", 0)
+                    for item in summary["physical_groups"]
+                }
+                self.assertEqual(set(groups), {
+                    (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")
+                })
+                self.assertTrue(all(value > 0 for value in groups.values()))
+
     def test_invalid_parameters_are_rejected(self):
         with self.assertRaisesRegex(ValueError,"centerline_radius must exceed"): build_surface(centerline_radius=.4)
         with self.assertRaisesRegex(ValueError,"arc_angle_degrees"): build_centerline(arc_angle_degrees=90)
