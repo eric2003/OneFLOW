@@ -616,10 +616,22 @@
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
       "required_physical_groups": [
-        {"name": "wall", "dimension": 2},
-        {"name": "inflow", "dimension": 2},
-        {"name": "outflow", "dimension": 2},
-        {"name": "fluid_domain", "dimension": 3}
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
       ],
       "benchmark_family": "pipe_bend",
       "geometry_variant": "s_bend",
@@ -1150,6 +1162,174 @@
         "branch"
       ],
       "geometry_shape": "circular_duct"
+    },
+    {
+      "id": "stl_to_gmsh_pipe_bend_s_bend_occ_native",
+      "title": "S-bend Pipe: OCC Native with Automatic TETRA_4 Volume Mesh",
+      "directory": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_native/automatic_tetrahedra",
+      "group": "STL to Gmsh",
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_native/automatic_tetrahedra/run_case.py",
+        "generates_input": true,
+        "requires_gmsh": true
+      },
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "benchmark_family": "pipe_bend",
+      "geometry_variant": "s_bend",
+      "geometry_source": "occ_native",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "operating_mode": "inlet_outlet",
+      "geometry_provenance": {
+        "kind": "occ",
+        "generator": "gmsh_opencascade_sweep",
+        "notes": "Construct the S-bend as an OpenCASCADE swept solid and mesh the volume directly; no STL intermediate."
+      }
+    },
+    {
+      "id": "stl_to_gmsh_pipe_bend_s_bend_occ_to_stl",
+      "title": "S-bend Pipe: OCC → STL with Automatic TETRA_4 Volume Mesh",
+      "directory": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_to_stl/automatic_tetrahedra",
+      "group": "STL to Gmsh",
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_to_stl/automatic_tetrahedra/run_case.py",
+        "generates_input": true,
+        "requires_gmsh": true
+      },
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "benchmark_family": "pipe_bend",
+      "geometry_variant": "s_bend",
+      "geometry_source": "occ_to_stl",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "operating_mode": "inlet_outlet",
+      "geometry_provenance": {
+        "kind": "occ",
+        "generator": "gmsh_opencascade_sweep",
+        "notes": "Sweep the same OpenCASCADE S-bend solid, export its triangulated boundary and use the shared STL volume mesher."
+      }
+    },
+    {
+      "id": "stl_to_gmsh_pipe_bend_s_bend_manual_stl",
+      "title": "S-bend Pipe: Manual STL with Automatic TETRA_4 Volume Mesh",
+      "directory": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/manual_stl/automatic_tetrahedra",
+      "group": "STL to Gmsh",
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/manual_stl/automatic_tetrahedra/run_case.py",
+        "generates_input": true,
+        "requires_gmsh": true
+      },
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "benchmark_family": "pipe_bend",
+      "geometry_variant": "s_bend",
+      "geometry_source": "manual_stl",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "operating_mode": "inlet_outlet",
+      "geometry_provenance": {
+        "kind": "generated",
+        "generator": "oneflow_s_bend_geometry",
+        "notes": "Generate an independent parameterized triangle surface without OCC and use the shared region-aware STL volume mesher."
+      }
+    },
+    {
+      "id": "stl_to_gmsh_pipe_bend_s_bend_generic_circular_cut",
+      "title": "S-bend Pipe: Generic Circular Cut with Automatic TETRA_4 Volume Mesh",
+      "directory": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/generic_circular_cut/automatic_tetrahedra",
+      "group": "STL to Gmsh",
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/generic_circular_cut/automatic_tetrahedra/run_case.py",
+        "generates_input": true,
+        "requires_gmsh": true
+      },
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "benchmark_family": "pipe_bend",
+      "geometry_variant": "s_bend",
+      "geometry_source": "generic_circular_cut",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "operating_mode": "inlet_outlet",
+      "geometry_provenance": {
+        "kind": "generated",
+        "generator": "oneflow_s_bend_geometry",
+        "notes": "Cut an independent closed S-bend STL with the generic plane-cut algorithm, then use the shared region-aware STL volume mesher."
+      }
     }
   ],
   "mesh_validation_inputs": [

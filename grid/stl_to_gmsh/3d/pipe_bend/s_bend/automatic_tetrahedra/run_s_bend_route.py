@@ -1,0 +1,343 @@
+#!/usr/bin/env python3
+"""Route-specific S-bend producers sharing one geometry and mesh contract."""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import hashlib
+import io
+import json
+import math
+import shutil
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[6]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+GEOMETRY_DIR = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/geometry/python"
+if str(GEOMETRY_DIR) not in sys.path:
+    sys.path.insert(0, str(GEOMETRY_DIR))
+
+from converter import inspect_msh4
+from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
+from generate_s_bend import DEFAULT_PARAMETERS, build_centerline, generate as generate_manual_surface
+from grid.stl_import.cut_surface_cli import main as cut_surface_main
+
+ROUTES = {"occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut"}
+EXPECTED_GROUPS = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")}
+
+
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def build_occ_geo(mesh_size: float = 0.30) -> str:
+    """Create an inspectable OCC pipe sweep with endpoint caps as named groups."""
+    if not math.isfinite(mesh_size) or mesh_size <= 0:
+        raise ValueError("mesh_size must be positive and finite")
+    p = DEFAULT_PARAMETERS
+    stations = build_centerline(**{
+        key: p[key] for key in (
+            "centerline_radius", "inlet_length", "outlet_length",
+            "arc_angle_degrees", "arc_divisions", "inlet_divisions",
+            "outlet_divisions",
+        )
+    })
+    start = stations[0][0]
+    end = stations[-1][0]
+    lines = [
+        'SetFactory("OpenCASCADE");',
+        f"Mesh.MeshSizeMin = {mesh_size:.17g};",
+        f"Mesh.MeshSizeMax = {mesh_size:.17g};",
+        "Mesh.MeshSizeFromCurvature = 20;",
+        "Mesh.MshFileVersion = 4.1;",
+    ]
+    point_tags = []
+    for index, (center, _tangent, _normal) in enumerate(stations):
+        tag = 1001 + index
+        point_tags.append(tag)
+        lines.append(
+            f"Point({tag}) = {{{center[0]:.17g}, {center[1]:.17g}, {center[2]:.17g}, {mesh_size:.17g}}};"
+        )
+    lines.append(f"Spline(1001) = {{{', '.join(map(str, point_tags))}}};")
+    lines.append("Wire(1001) = {1001};")
+    lines.append(
+        f"Disk(1000) = {{{start[0]:.17g}, {start[1]:.17g}, {start[2]:.17g}, "
+        f"{p['radius']:.17g}, {p['radius']:.17g}}};"
+    )
+    lines.append(
+        f"Rotate {{{{0, 1, 0}}, {{{start[0]:.17g}, {start[1]:.17g}, {start[2]:.17g}}}, Pi/2}} "
+        "{ Surface{1000}; }"
+    )
+    lines.extend([
+        "pipe[] = Extrude { Surface{1000}; } Using Wire {1001};",
+        "Delete { Surface{1000}; }",
+        "fluid[] = Volume{:};",
+        "boundary[] = Boundary{ Volume{fluid[]}; };",
+    ])
+    eps = max(1.0e-7, p["radius"] * 1.0e-6)
+    r = p["radius"] + eps
+    lines.extend([
+        f"inlet[] = Surface In BoundingBox{{{start[0]-eps:.17g}, {start[1]-r:.17g}, {start[2]-r:.17g}, {start[0]+eps:.17g}, {start[1]+r:.17g}, {start[2]+r:.17g}}};",
+        f"outlet[] = Surface In BoundingBox{{{end[0]-eps:.17g}, {end[1]-r:.17g}, {end[2]-r:.17g}, {end[0]+eps:.17g}, {end[1]+r:.17g}, {end[2]+r:.17g}}};",
+        "wall[] = boundary[];",
+        "wall[] -= inlet[];",
+        "wall[] -= outlet[];",
+        'Physical Surface("wall", 1) = {wall[]};',
+        'Physical Surface("inflow", 2) = {inlet[]};',
+        'Physical Surface("outflow", 3) = {outlet[]};',
+        'Physical Volume("fluid_domain", 1) = {fluid[]};',
+        "",
+    ])
+    return "\n".join(lines)
+
+
+def _run_gmsh(gmsh: str, geo: Path, output: Path, dimension: int, mesh_format: str) -> None:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    command = [gmsh, str(geo), f"-{dimension}", "-format", mesh_format, "-o", str(output)]
+    try:
+        result = subprocess.run(command, check=True, capture_output=True, text=True)
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or error.stdout or str(error)).strip()
+        raise RuntimeError(
+            f"Gmsh {dimension}D {mesh_format} generation failed: {detail[-5000:]}"
+        ) from error
+    if not output.is_file() or output.stat().st_size == 0:
+        raise RuntimeError(f"Gmsh returned success but did not create {output}")
+    print(result.stdout.strip())
+
+
+def _parse_msh2_surface(path: Path):
+    lines = path.read_text(encoding="utf-8", errors="strict").splitlines()
+    physical_names = {}
+    nodes = {}
+    elements = []
+    i = 0
+    while i < len(lines):
+        marker = lines[i].strip()
+        if marker == "$PhysicalNames":
+            count = int(lines[i + 1])
+            for line in lines[i + 2:i + 2 + count]:
+                dim, tag, name = line.split(maxsplit=2)
+                physical_names[(int(dim), int(tag))] = name.strip().strip('"')
+            i += count + 3
+        elif marker == "$Nodes":
+            count = int(lines[i + 1])
+            for line in lines[i + 2:i + 2 + count]:
+                fields = line.split()
+                nodes[int(fields[0])] = tuple(map(float, fields[1:4]))
+            i += count + 3
+        elif marker == "$Elements":
+            count = int(lines[i + 1])
+            for line in lines[i + 2:i + 2 + count]:
+                fields = list(map(int, line.split()))
+                if fields[1] != 2 or fields[2] < 1:
+                    continue
+                physical_tag = fields[3]
+                name = physical_names.get((2, physical_tag))
+                if name not in {"wall", "inflow", "outflow"}:
+                    continue
+                node_ids = fields[3 + fields[2]:]
+                if len(node_ids) != 3:
+                    raise ValueError("OCC surface export contains a non-TRI_3 boundary element")
+                elements.append((name, tuple(node_ids)))
+            i += count + 3
+        else:
+            i += 1
+    if not nodes or not elements:
+        raise ValueError("OCC surface MSH2 contains no named TRI_3 boundary elements")
+    return nodes, elements
+
+
+def _write_stl(path: Path, nodes: dict, faces: list[tuple[int, int, int]], label: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("wb") as stream:
+        header = f"OneFLOW S-bend OCC export: {label}".encode("ascii")[:80]
+        stream.write(header.ljust(80, b"\0"))
+        stream.write(struct.pack("<I", len(faces)))
+        for face in faces:
+            a, b, c = (nodes[index] for index in face)
+            ab = tuple(b[k] - a[k] for k in range(3))
+            ac = tuple(c[k] - a[k] for k in range(3))
+            normal = (
+                ab[1] * ac[2] - ab[2] * ac[1],
+                ab[2] * ac[0] - ab[0] * ac[2],
+                ab[0] * ac[1] - ab[1] * ac[0],
+            )
+            length = math.sqrt(sum(value * value for value in normal))
+            if length:
+                normal = tuple(value / length for value in normal)
+            stream.write(struct.pack("<12fH", *normal, *a, *b, *c, 0))
+
+
+def export_occ_surface(msh: Path, output_stl: Path) -> dict:
+    nodes, tagged_faces = _parse_msh2_surface(msh)
+    grouped = {
+        name: [face for group, face in tagged_faces if group == name]
+        for name in ("wall", "inflow", "outflow")
+    }
+    if any(not grouped[name] for name in grouped):
+        raise ValueError(f"OCC surface export is missing a named patch: { {k: len(v) for k, v in grouped.items()} }")
+    all_faces = [face for name in ("wall", "inflow", "outflow") for face in grouped[name]]
+    _write_stl(output_stl, nodes, all_faces, "closed-fluid-domain")
+    records = {}
+    for name, faces in grouped.items():
+        patch = output_stl.parent / f"{output_stl.stem}.{name}.stl"
+        _write_stl(patch, nodes, faces, name)
+        records[name] = {
+            "file": patch.name, "sha256": _sha(patch), "triangle_count": len(faces)
+        }
+    manifest = {
+        "schema": "oneflow.stl-surface-regions", "version": 1,
+        "closed_surface_sha256": _sha(output_stl), "regions": records,
+    }
+    manifest_path = output_stl.parent / "region_manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    geometry = {
+        "schema": "oneflow.generated-geometry", "version": 1,
+        "geometry": "pipe_bend_s_bend_constant_diameter",
+        "geometry_source": "occ_to_stl", "units": "m",
+        "parameters": DEFAULT_PARAMETERS,
+        "generator": {"kind": "gmsh_opencascade", "method": "ExtrudeUsingWire"},
+        "stl_file": output_stl.name, "stl_sha256": _sha(output_stl),
+        "region_manifest": manifest_path.name,
+        "surface_mesh": {"file": msh.name, "sha256": _sha(msh)},
+        "region_triangle_counts": {name: len(faces) for name, faces in grouped.items()},
+    }
+    output_stl.with_suffix(".geometry.json").write_text(
+        json.dumps(geometry, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    return geometry
+
+
+def _validate_native_mesh(mesh_path: Path) -> dict:
+    summary = inspect_msh4(mesh_path)
+    groups = {(item["dimension"], item["name"]) for item in summary["physical_groups"]}
+    if groups != EXPECTED_GROUPS:
+        raise RuntimeError(f"OCC Native Physical Groups {sorted(groups)} != {sorted(EXPECTED_GROUPS)}")
+    counts = {
+        (item["dimension"], item["name"]): item.get("element_count", 0)
+        for item in summary["physical_groups"]
+    }
+    empty = sorted(f"{dim}:{name}" for dim, name in EXPECTED_GROUPS if counts.get((dim, name), 0) <= 0)
+    if empty:
+        raise RuntimeError(f"OCC Native has empty Physical Groups: {empty}")
+    if summary["tetrahedron_elements"] <= 0 or summary["triangle_elements"] <= 0:
+        raise RuntimeError("OCC Native mesh has no tetrahedra or boundary triangles")
+    return summary
+
+
+def _cut_planes(output: Path, source: Path) -> dict:
+    p = DEFAULT_PARAMETERS
+    angle = math.radians(p["arc_angle_degrees"])
+    offset = 2.0 * p["centerline_radius"] * (1.0 - math.cos(angle))
+    inlet_x = -p["inlet_length"] + p["inlet_length"] / p["inlet_divisions"]
+    outlet_x = (
+        2.0 * p["centerline_radius"] * math.sin(angle)
+        + p["outlet_length"] - p["outlet_length"] / p["outlet_divisions"]
+    )
+    arguments = [
+        "--input", str(source), "--output-directory", str(output),
+        "--inlet-point", str(inlet_x), "0", "0",
+        "--inlet-normal", "1", "0", "0",
+        "--outlet-point", str(outlet_x), str(offset), "0",
+        "--outlet-normal", "1", "0", "0",
+        "--inlet-keep", "positive", "--outlet-keep", "negative",
+    ]
+    with contextlib.redirect_stdout(io.StringIO()):
+        result = cut_surface_main(arguments)
+    if result != 0:
+        raise RuntimeError(f"Generic circular cutting returned {result}")
+    report_path = output / "cut_report.json"
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    if report.get("analytic_geometry_metadata_read") is not False:
+        raise RuntimeError("Generic circular cut unexpectedly consumed analytic geometry metadata")
+    manifest_path = output / "region_manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if set(manifest.get("regions", {})) != {"wall", "inflow", "outflow"}:
+        raise RuntimeError("Generic circular cut did not produce wall/inflow/outflow regions")
+    return report
+
+
+def run_case(case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.30) -> Path:
+    if route not in ROUTES:
+        raise ValueError(f"Unsupported S-bend route: {route}")
+    executable = shutil.which(gmsh) or gmsh
+    case_root = Path(case_directory).expanduser().resolve()
+    input_dir = case_root / "input"
+    results_dir = case_root / "results"
+    input_dir.mkdir(parents=True, exist_ok=True)
+    results_dir.mkdir(parents=True, exist_ok=True)
+    mesh_path = results_dir / "s_bend.msh"
+
+    if route in {"occ_native", "occ_to_stl"}:
+        geo = input_dir / "s_bend_occ.geo"
+        geo.write_text(build_occ_geo(mesh_size), encoding="ascii")
+        if route == "occ_native":
+            _run_gmsh(executable, geo, mesh_path, 3, "msh4")
+            summary = _validate_native_mesh(mesh_path)
+            report = {
+                "schema": "oneflow.s_bend.route-validation", "version": 1,
+                "route": route, "geometry_source": "occ_native",
+                "geometry": str(geo), "mesh": str(mesh_path),
+                "mesh_summary": summary, "validated": True,
+            }
+            mesh_path.with_suffix(".report.json").write_text(
+                json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+            )
+        else:
+            surface_msh = input_dir / "s_bend_occ_surface.msh"
+            stl = input_dir / "s_bend_occ.stl"
+            _run_gmsh(executable, geo, surface_msh, 2, "msh2")
+            export_occ_surface(surface_msh, stl)
+            report = generate_volume_mesh(stl, mesh_path, executable, mesh_size, mesh_size)
+            if report.get("validated") is not True:
+                raise RuntimeError("OCC-to-STL volume meshing did not pass the shared mesh contract")
+    elif route == "manual_stl":
+        stl = input_dir / "s_bend_manual.stl"
+        generate_manual_surface(stl)
+        report = generate_volume_mesh(stl, mesh_path, executable, mesh_size, mesh_size)
+        if report.get("validated") is not True:
+            raise RuntimeError("Manual STL volume meshing did not pass the shared mesh contract")
+    else:
+        source = input_dir / "s_bend_manual_source.stl"
+        generate_manual_surface(source)
+        cut_dir = input_dir / "generic_circular_cut"
+        _cut_planes(cut_dir, source)
+        stl = cut_dir / "closed_surface.stl"
+        report = generate_volume_mesh(stl, mesh_path, executable, mesh_size, mesh_size)
+        if report.get("validated") is not True:
+            raise RuntimeError("Generic Circular Cut volume meshing did not pass the shared mesh contract")
+
+    summary = _validate_native_mesh(mesh_path)
+    route_report = {
+        "schema": "oneflow.s_bend.route-validation", "version": 1,
+        "route": route, "geometry_source": route,
+        "mesh": str(mesh_path), "mesh_summary": summary,
+        "validated": True,
+    }
+    mesh_path.with_suffix(".route-report.json").write_text(
+        json.dumps(route_report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    print(f"PASS: S-bend {route} generated and validated {mesh_path}", flush=True)
+    return mesh_path
+
+
+def main(route: str) -> int:
+    parser = argparse.ArgumentParser(description=f"Run the S-bend {route} geometry-to-MSH route")
+    parser.add_argument("--case-directory", type=Path, required=True)
+    parser.add_argument("--gmsh", required=True)
+    parser.add_argument("--mesh-size", type=float, default=0.30)
+    args = parser.parse_args()
+    try:
+        run_case(args.case_directory, args.gmsh, route, args.mesh_size)
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
+        parser.exit(2, f"S-bend {route} failed: {error}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main("manual_stl"))

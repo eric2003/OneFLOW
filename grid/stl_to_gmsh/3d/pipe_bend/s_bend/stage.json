@@ -31,26 +31,26 @@
     {
       "id": "occ_native",
       "label": "OCC Native",
-      "status": "PLANNED",
-      "description": "Construct and mesh the fluid solid directly with OpenCASCADE; no STL intermediate."
+      "status": "IN_PROGRESS",
+      "description": "Construct the S-bend as an OpenCASCADE swept solid and mesh the volume directly; no STL intermediate. Full downstream CFD smoke verification is pending."
     },
     {
       "id": "occ_to_stl",
       "label": "OCC → STL",
-      "status": "PLANNED",
-      "description": "Export the OCC-derived boundary as STL and use the shared region-aware STL volume mesher."
+      "status": "IN_PROGRESS",
+      "description": "Sweep the same OpenCASCADE S-bend solid, export its triangulated boundary and use the shared STL volume mesher. Full downstream CFD smoke verification is pending."
     },
     {
       "id": "manual_stl",
       "label": "Manual STL",
-      "status": "PLANNED",
-      "description": "Accept an externally supplied STL and validate/prepare it without requiring OCC provenance."
+      "status": "IN_PROGRESS",
+      "description": "Generate an independent parameterized triangle surface without OCC and use the shared region-aware STL volume mesher. Full downstream CFD smoke verification is pending."
     },
     {
       "id": "generic_circular_cut",
       "label": "Generic Circular Cut",
-      "status": "READY",
-      "description": "Apply parameterized plane cuts to a suitable closed STL to create inlet/outlet caps and named regions."
+      "status": "IN_PROGRESS",
+      "description": "Cut an independent closed S-bend STL with the generic plane-cut algorithm, then use the shared region-aware STL volume mesher. Full downstream CFD smoke verification is pending."
     }
   ],
   "stages": [
