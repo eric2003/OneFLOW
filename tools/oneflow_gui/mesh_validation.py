@@ -63,10 +63,10 @@ def _mesh_geometry_contract(entry: dict) -> dict:
     optional_keys = ("operating_mode",)
     contract = {key: entry[key] for key in (*keys, *optional_keys) if key in entry}
     required_contract = {key: contract[key] for key in keys if key in contract}
-    if not contract:
+    if not required_contract:
         return {}
-    if set(contract) != set(keys):
-        missing = sorted(set(keys) - set(contract))
+    if set(required_contract) != set(keys):
+        missing = sorted(set(keys) - set(required_contract))
         raise ValueError(
             f"Mesh Case {entry.get('id')!r} has incomplete geometry metadata: {missing}"
         )
