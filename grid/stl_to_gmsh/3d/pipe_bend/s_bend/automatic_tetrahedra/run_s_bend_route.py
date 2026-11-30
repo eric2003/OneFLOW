@@ -34,10 +34,12 @@ def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def build_occ_geo(mesh_size: float = 0.30) -> str:
+def build_occ_geo(mesh_size: float = 0.30, msh_version: float = 4.1) -> str:
     """Create an inspectable OCC pipe sweep with endpoint caps as named groups."""
     if not math.isfinite(mesh_size) or mesh_size <= 0:
         raise ValueError("mesh_size must be positive and finite")
+    if msh_version not in {2.2, 4.1}:
+        raise ValueError("msh_version must be 2.2 or 4.1")
     p = DEFAULT_PARAMETERS
     stations = build_centerline(**{
         key: p[key] for key in (
@@ -53,7 +55,7 @@ def build_occ_geo(mesh_size: float = 0.30) -> str:
         f"Mesh.MeshSizeMin = {mesh_size:.17g};",
         f"Mesh.MeshSizeMax = {mesh_size:.17g};",
         "Mesh.MeshSizeFromCurvature = 20;",
-        "Mesh.MshFileVersion = 4.1;",
+        f"Mesh.MshFileVersion = {msh_version:.1f};",
     ]
     point_tags = []
     for index, (center, _tangent, _normal) in enumerate(stations):
@@ -74,15 +76,15 @@ def build_occ_geo(mesh_size: float = 0.30) -> str:
     )
     lines.extend([
         "pipe[] = Extrude { Surface{1000}; } Using Wire {1001};",
-        "Delete { Surface{1000}; }",
-        "fluid[] = Volume{:};",
+        "fluid[] = {pipe[1]};",
         "boundary[] = Abs(Boundary{ Volume{fluid[]}; });",
     ])
-    eps = max(1.0e-7, p["radius"] * 1.0e-6)
-    r = p["radius"] + eps
+    # Extrude Using Wire returns [end cap, volume, lateral surfaces...].
+    # Keep the source disk as inlet and use the returned cap as outlet;
+    # topological identity is more reliable than near-zero-width bbox queries.
     lines.extend([
-        f"inlet[] = Surface In BoundingBox{{{start[0]-eps:.17g}, {start[1]-r:.17g}, {start[2]-r:.17g}, {start[0]+eps:.17g}, {start[1]+r:.17g}, {start[2]+r:.17g}}};",
-        f"outlet[] = Surface In BoundingBox{{{end[0]-eps:.17g}, {end[1]-r:.17g}, {end[2]-r:.17g}, {end[0]+eps:.17g}, {end[1]+r:.17g}, {end[2]+r:.17g}}};",
+        "inlet[] = {1000};",
+        "outlet[] = {pipe[0]};",
         "wall[] = boundary[];",
         "wall[] -= inlet[];",
         "wall[] -= outlet[];",
@@ -282,7 +284,10 @@ def run_case(case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.3
 
     if route in {"occ_native", "occ_to_stl"}:
         geo = input_dir / "s_bend_occ.geo"
-        geo.write_text(build_occ_geo(mesh_size), encoding="ascii")
+        geo.write_text(
+            build_occ_geo(mesh_size, msh_version=2.2 if route == "occ_to_stl" else 4.1),
+            encoding="ascii",
+        )
         if route == "occ_native":
             _run_gmsh(executable, geo, mesh_path, 3, "msh4")
             summary = _validate_native_mesh(mesh_path)
@@ -318,7 +323,12 @@ def run_case(case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.3
             shutil.rmtree(cut_dir)
         _cut_planes(cut_dir, source)
         stl = cut_dir / "closed_surface.stl"
-        report = generate_volume_mesh(stl, mesh_path, executable, mesh_size, mesh_size)
+        report = generate_volume_mesh(
+            stl, mesh_path, executable, mesh_size, mesh_size,
+            gmsh_num_threads=1,
+            gmsh_random_factor_3d=0.0,
+            gmsh_random_seed=1,
+        )
         if report.get("validated") is not True:
             raise RuntimeError("Generic Circular Cut volume meshing did not pass the shared mesh contract")
 
