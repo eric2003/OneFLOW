@@ -482,6 +482,45 @@ class SBendGeometryTest(unittest.TestCase):
                 ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
             )
 
+    def _preserve_s_bend_route_failure(
+        self, root: Path, route: str, gmsh: str, error: BaseException
+    ) -> None:
+        """Preserve the exact failing route workspace before TemporaryDirectory cleanup."""
+        configured = os.environ.get("ONEFLOW_GMSH_DIAGNOSTICS_DIR", "").strip()
+        if not configured:
+            return
+        destination = Path(configured) / f"s_bend_route_{route}"
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(root, destination, dirs_exist_ok=True)
+        version = subprocess.run(
+            [gmsh, "--version"], check=False, capture_output=True, text=True, timeout=15
+        )
+        files = {}
+        for path in sorted(destination.rglob("*")):
+            if path.is_file():
+                relative = str(path.relative_to(destination)).replace("\\\\", "/")
+                files[relative] = {
+                    "size_bytes": path.stat().st_size,
+                    "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                }
+        metadata = {
+            "schema": "oneflow.s_bend.route-failure-diagnostics",
+            "version": 1,
+            "route": route,
+            "error_type": type(error).__name__,
+            "error": str(error),
+            "platform": platform.platform(),
+            "python": platform.python_version(),
+            "gmsh_executable": gmsh,
+            "gmsh_version_exit_code": version.returncode,
+            "gmsh_version_stdout": version.stdout.strip(),
+            "gmsh_version_stderr": version.stderr.strip(),
+            "files": files,
+        }
+        (destination / "route_failure_diagnostics.json").write_text(
+            json.dumps(metadata, indent=2, sort_keys=True) + "\\n", encoding="utf-8"
+        )
+
     @unittest.skipUnless(
         os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
         and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
@@ -495,19 +534,24 @@ class SBendGeometryTest(unittest.TestCase):
         gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
         for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut"):
             with self.subTest(route=route), tempfile.TemporaryDirectory() as temporary:
-                mesh_path = run_case(Path(temporary) / route, gmsh, route, 0.30)
-                self.assertTrue(mesh_path.is_file())
-                from grid.stl_to_gmsh.converter import inspect_msh4
-                summary = inspect_msh4(mesh_path)
-                self.assertGreater(summary["tetrahedron_elements"], 0)
-                groups = {
-                    (item["dimension"], item["name"]): item.get("element_count", 0)
-                    for item in summary["physical_groups"]
-                }
-                self.assertEqual(set(groups), {
-                    (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")
-                })
-                self.assertTrue(all(value > 0 for value in groups.values()))
+                root = Path(temporary)
+                try:
+                    mesh_path = run_case(root / route, gmsh, route, 0.30)
+                    self.assertTrue(mesh_path.is_file())
+                    from grid.stl_to_gmsh.converter import inspect_msh4
+                    summary = inspect_msh4(mesh_path)
+                    self.assertGreater(summary["tetrahedron_elements"], 0)
+                    groups = {
+                        (item["dimension"], item["name"]): item.get("element_count", 0)
+                        for item in summary["physical_groups"]
+                    }
+                    self.assertEqual(set(groups), {
+                        (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")
+                    })
+                    self.assertTrue(all(value > 0 for value in groups.values()))
+                except Exception as error:
+                    self._preserve_s_bend_route_failure(root, route, gmsh, error)
+                    raise
 
     def test_invalid_parameters_are_rejected(self):
         with self.assertRaisesRegex(ValueError,"centerline_radius must exceed"): build_surface(centerline_radius=.4)

@@ -512,3 +512,23 @@ These changes address the observed failures but are not considered verified unti
 
 
 The follow-up CI run confirmed that Generic Circular Cut passed on Ubuntu with the controlled settings. OCC Native and OCC -> STL still required a correction: the extrusion result array is not a supported source of entity tags for this GEO operation. The inlet is now kept as the original disk entity, the outlet is selected with a finite bounding-box tolerance, and the volume is queried from the OCC model. This revision remains pending Windows and Ubuntu verification.
+
+
+### Preserving failed four-route Gmsh workspaces (2026-11-30)
+
+The four-route integration test runs each producer in an isolated temporary
+workspace. On failure, before that workspace is cleaned up, the test copies
+the complete route directory into
+`ONEFLOW_GMSH_DIAGNOSTICS_DIR/s_bend_route_<route>/`. The diagnostic bundle
+therefore retains the exact GEO input, intermediate OCC surface MSH, exported
+STL and region manifest, final volume MSH (when produced), and any reports
+that existed at the point of failure. A
+`route_failure_diagnostics.json` records the exception, platform, Python
+version, Gmsh executable/version, and SHA-256/size of each preserved file.
+
+This is failure-only evidence capture; it does not change route generation,
+Physical Group requirements, mesh validation, or pass/fail semantics. In
+particular, an unmatched surface triangle or an empty inlet/outlet patch
+remains a hard failure. The preserved files are intended to distinguish a
+GEO entity-selection error from an MSH parser/topology interpretation error
+without weakening the exterior-face contract.
