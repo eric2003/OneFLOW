@@ -1,8 +1,8 @@
 # STL import and surface diagnostics
 
-This package owns STL file-format handling and non-destructive surface
-inspection. It does not own CAD reconstruction, clipping, cap generation,
-CFD boundary assignment, or volume meshing.
+This package owns STL file-format handling, non-destructive surface inspection,
+and blind-input planar cutting of closed triangle shells. It does not own CAD
+reconstruction, analytic geometry generation, or volume meshing.
 
 ## Import and inspection layers
 
@@ -12,7 +12,9 @@ CFD boundary assignment, or volume meshing.
   vertex welding. It reports degenerate/duplicate facets, boundary and
   non-manifold edges, orientation conflicts, connected components, closedness,
   Euler characteristic/genus where applicable, and signed volume.
-- `surface.py`: topology operations used by planar conversion.
+- `surface.py`: shared topology operations and vertex welding.
+- `surface_cut.py`: blind-input triangle/plane clipping and simple cap triangulation.
+- `surface_regions.py`: STL artifact writing and named-region manifest serialization.
 - `inspect.py`: standalone JSON report command. It never repairs the source,
   assigns inlet/outlet/wall semantics, or generates a mesh.
 - `run_case.py`: Python reference runner for focused STL reader Cases.
@@ -63,7 +65,7 @@ python grid/stl_import/inspect.py --input grid/stl_to_gmsh/3d/cylinder_internal_
 The regression test runs this same CLI against the checked-in STL and checks
 that the surface is one closed, consistently oriented, genus-zero component
 with no boundary or non-manifold edges. The report is independent of CFD patch
-classification; Stage B will introduce user-specified cutting planes later.
+classification; Stage B uses explicit user-specified cutting planes, as described below.
 
 
 ## Generic plane cutting and artifact serialization
