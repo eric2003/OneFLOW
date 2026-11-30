@@ -9,6 +9,13 @@ on:
     branches: [ master, hexin ]
   pull_request:
     branches: [ master, hexin ]
+  workflow_dispatch:
+    inputs:
+      run_extended_mesh_validation:
+        description: Run the four independent S-bend routes through CGNS, OneFLOW and two-step CFD smoke
+        required: false
+        type: boolean
+        default: false
   
 permissions:
   contents: read
@@ -170,3 +177,78 @@ jobs:
           #python test.py " " " " linux
           python test.py "mpirun -np 1" "OneFLOW" "suites/ci-serial.txt" "baselines/residual-baseline.json" "1e-8"
         
+
+
+      - name: Install Gmsh 4.15.2 for S-bend route validation
+        if: github.event_name == 'workflow_dispatch' && inputs.run_extended_mesh_validation
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/gmsh-linux.tgz"
+          destination="$RUNNER_TEMP/gmsh-linux"
+          mkdir -p "$destination"
+          curl -fsSL "https://gmsh.info/bin/Linux/gmsh-4.15.2-Linux64.tgz" -o "$archive"
+          tar -xzf "$archive" -C "$destination"
+          gmsh="$(find "$destination" -type f -name gmsh -perm -u+x | head -n 1)"
+          test -n "$gmsh"
+          echo "GMSH_EXECUTABLE=$gmsh" >> "$GITHUB_ENV"
+          echo "$(dirname "$gmsh")" >> "$GITHUB_PATH"
+          python -m pip install numpy
+
+      - name: Run all S-bend routes through CGNS, OneFLOW and two-step CFD smoke
+        if: github.event_name == 'workflow_dispatch' && inputs.run_extended_mesh_validation
+        env:
+          ONEFLOW_HOME: \${{ runner.temp }}/oneflow-s-bend-route-home
+          ONEFLOW_EXE: \${{ github.workspace }}/Run/bin/OneFLOW
+        run: |
+          set -euo pipefail
+          test -x "$ONEFLOW_EXE"
+          test -x "$GMSH_EXECUTABLE"
+          export LD_LIBRARY_PATH="\${{ github.workspace }}/Run/bin:/usr/lib/x86_64-linux-gnu:\${LD_LIBRARY_PATH:-}"
+          for route in occ_native occ_to_stl manual_stl generic_circular_cut; do
+            case_id="stl_to_gmsh_pipe_bend_s_bend_\${route}"
+            echo "===== S-bend route: \${route} ====="
+            python -m tools.oneflow_gui.mesh_validation \
+              --oneflow-executable "$ONEFLOW_EXE" \
+              --gmsh "$GMSH_EXECUTABLE" \
+              --mesh-case-id "$case_id" \
+              --cfd-template-id laminar_flat_plate \
+              --max-steps 2
+
+            route_root="$ONEFLOW_HOME/mesh-validation/pipe_bend/s_bend/\${route}/automatic_tetrahedra/inlet_outlet"
+            report="$route_root/mesh-validation-report.json"
+            test -s "$report"
+            python - "$report" "$route" "$route_root" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          report_path, route, root = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
+          report = json.loads(report_path.read_text(encoding="utf-8"))
+          assert report["exit_code"] == 0, report
+          assert report["geometry_source"] == route, report
+          assert report["geometry_variant"] == "s_bend", report
+          for stage in ("mesh_generation", "gmsh_to_cgns", "cgns_to_oneflow", "cfd_smoke"):
+              assert report["stages"][stage]["status"] == "PASS", (route, stage, report["stages"][stage])
+          assert report["metrics"]["physical_group_count"] >= 4, report["metrics"]
+          for relative in (
+              "stl_to_gmsh/results/s_bend.msh",
+              "gmsh_to_cgns/results/s_bend.cgns",
+              "cgns_to_oneflow/results/s_bend.oneflow.grid",
+              "cgns_to_oneflow/results/s_bend_bcRegionMap.txt",
+          ):
+              artifact = root / relative
+              assert artifact.is_file() and artifact.stat().st_size > 0, artifact
+          region_map = (root / "cgns_to_oneflow/results/s_bend_bcRegionMap.txt").read_text(encoding="utf-8")
+          for name in ("wall", "inflow", "outflow"):
+              assert name in region_map, (route, name, region_map)
+          print(f"PASS: {route} completed all four stages and produced all handoff artifacts")
+          PY
+          done
+
+      - name: Upload S-bend route Mesh-to-CFD evidence
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.run_extended_mesh_validation
+        uses: actions/upload-artifact@v4
+        with:
+          name: s-bend-route-mesh-cfd-smoke-linux
+          path: \${{ runner.temp }}/oneflow-s-bend-route-home
+          if-no-files-found: ignore
