@@ -12,7 +12,7 @@ if str(ROOT) not in sys.path:
 from generate_diffuser import DEFAULT_PARAMETERS, build_stations
 
 
-def build_occ_geo(mesh_size: float = 0.15, **overrides) -> str:
+def build_occ_geo(mesh_size: float = 0.15, msh_version: float = 4.1, **overrides) -> str:
     """Return a Gmsh GEO script that lofts circular sections into one fluid solid.
 
     The loft is built directly by OpenCASCADE. No STL is generated or read by
@@ -21,6 +21,8 @@ def build_occ_geo(mesh_size: float = 0.15, **overrides) -> str:
     """
     if not math.isfinite(mesh_size) or mesh_size <= 0:
         raise ValueError("mesh_size must be finite and positive")
+    if msh_version not in {2.2, 4.1}:
+        raise ValueError("msh_version must be 2.2 or 4.1")
     parameters = {**DEFAULT_PARAMETERS, **overrides}
     stations = build_stations(**parameters)
     x0 = stations[0][0][0]
@@ -37,7 +39,7 @@ def build_occ_geo(mesh_size: float = 0.15, **overrides) -> str:
         'SetFactory("OpenCASCADE");',
         f"Mesh.MeshSizeMin = {mesh_size:.17g};",
         f"Mesh.MeshSizeMax = {mesh_size:.17g};",
-        "Mesh.MshFileVersion = 4.1;",
+        f"Mesh.MshFileVersion = {msh_version:.1f};",
         "Mesh.Algorithm3D = 1;",
         "",
     ]
@@ -71,8 +73,8 @@ def build_occ_geo(mesh_size: float = 0.15, **overrides) -> str:
     return "\n".join(lines)
 
 
-def write_occ_geo(path: str | Path, mesh_size: float = 0.15, **parameters) -> Path:
+def write_occ_geo(path: str | Path, mesh_size: float = 0.15, msh_version: float = 4.1, **parameters) -> Path:
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(build_occ_geo(mesh_size, **parameters), encoding="utf-8")
+    target.write_text(build_occ_geo(mesh_size, msh_version=msh_version, **parameters), encoding="utf-8")
     return target
