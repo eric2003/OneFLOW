@@ -329,7 +329,20 @@ def run_case(case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.3
     elif route == "manual_stl":
         stl = input_dir / "s_bend_manual.stl"
         generate_manual_surface(stl)
-        report = generate_volume_mesh(stl, mesh_path, executable, mesh_size, mesh_size)
+        # The manually generated S-bend wall is one annular discrete surface.
+        # Reparameterizing it makes Gmsh remesh the surface and can leave
+        # invalid facets during 3-D boundary recovery. Preserve its original
+        # triangulation, using the same bounded deterministic meshing controls
+        # as the validated generic-cut route.
+        report = generate_volume_mesh(
+            stl, mesh_path, executable, mesh_size, mesh_size,
+            gmsh_num_threads=1,
+            gmsh_algorithm_3d=4,
+            gmsh_random_factor_3d=0.0,
+            gmsh_random_seed=1,
+            gmsh_timeout_seconds=300,
+            region_surface_topology="preserve",
+        )
         if report.get("validated") is not True:
             raise RuntimeError("Manual STL volume meshing did not pass the shared mesh contract")
     else:
