@@ -413,6 +413,59 @@ jobs:
               if ($null -eq $stage -or $stage.status -ne "PASS") { throw "Circular manual STL stage '$stageName' did not pass." }
           }
 
+
+          # S-bend route matrix: each independent geometry route must pass the
+          # same complete Gmsh -> CGNS -> OneFLOW -> two-step CFD smoke graph.
+          $sbendHome = Join-Path $env:RUNNER_TEMP "oneflow-s-bend-route-home"
+          $env:ONEFLOW_HOME = $sbendHome
+          $sbendRoutes = @("occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut")
+          foreach ($route in $sbendRoutes) {
+              $caseId = "stl_to_gmsh_pipe_bend_s_bend_$route"
+              Write-Host "===== S-bend route: $route ====="
+              python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id $caseId --cfd-template-id laminar_flat_plate --max-steps 2
+              if ($LASTEXITCODE -ne 0) {
+                  throw "S-bend route '$route' did not complete Mesh-to-CFD validation."
+              }
+
+              $routeRoot = Join-Path $sbendHome "mesh-validation/pipe_bend/s_bend/$route/automatic_tetrahedra/inlet_outlet"
+              $reportPath = Join-Path $routeRoot "mesh-validation-report.json"
+              if (-not (Test-Path $reportPath)) {
+                  throw "S-bend route '$route' validation report is missing: $reportPath"
+              }
+              $routeReport = Get-Content -Raw $reportPath | ConvertFrom-Json
+              if ($routeReport.exit_code -ne 0) {
+                  throw "S-bend route '$route' report has non-zero exit code."
+              }
+              if ($routeReport.geometry_source -ne $route -or $routeReport.geometry_variant -ne "s_bend") {
+                  throw "S-bend route '$route' report lost its geometry identity."
+              }
+              foreach ($stageName in @("mesh_generation", "gmsh_to_cgns", "cgns_to_oneflow", "cfd_smoke")) {
+                  $stage = $routeReport.stages.PSObject.Properties[$stageName].Value
+                  if ($null -eq $stage -or $stage.status -ne "PASS") {
+                      throw "S-bend route '$route' stage '$stageName' did not pass."
+                  }
+              }
+              $routeMsh = Join-Path $routeRoot "stl_to_gmsh/results/s_bend.msh"
+              $routeCgns = Join-Path $routeRoot "gmsh_to_cgns/results/s_bend.cgns"
+              $routeNative = Join-Path $routeRoot "cgns_to_oneflow/results/s_bend.oneflow.grid"
+              $routeMap = Join-Path $routeRoot "cgns_to_oneflow/results/s_bend_bcRegionMap.txt"
+              foreach ($artifact in @($routeMsh, $routeCgns, $routeNative, $routeMap)) {
+                  if (-not (Test-Path $artifact)) {
+                      throw "S-bend route '$route' required handoff artifact is missing: $artifact"
+                  }
+              }
+              $mapText = Get-Content -Raw $routeMap
+              foreach ($regionName in @("wall", "inflow", "outflow")) {
+                  if (-not $mapText.Contains($regionName)) {
+                      throw "S-bend route '$route' boundary-region map lacks '$regionName'."
+                  }
+              }
+              if ($routeReport.metrics.physical_group_count -lt 4) {
+                  throw "S-bend route '$route' MSH did not retain all four Physical Groups."
+              }
+              Write-Host "PASS: S-bend route '$route' completed all four Mesh-to-CFD stages."
+          }
+
           }
 
       - name: Upload generic STL mesh-to-CFD smoke evidence
@@ -441,6 +494,7 @@ jobs:
             ${{ runner.temp }}/oneflow-circular-pipe-tee-manual-stl-case
             ${{ runner.temp }}/oneflow-circular-pipe-tee-manual-stl-home
             ${{ runner.temp }}/oneflow-circular-pipe-tee-manual-stl-validation
+            ${{ runner.temp }}/oneflow-s-bend-route-home
           if-no-files-found: ignore
 
       - name: Run OneFLOW Regression Tests
