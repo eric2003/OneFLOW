@@ -222,6 +222,7 @@ _PYTHON_UNIT_TESTS = (
     ("STL geometry generator tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_stl_geometry_generation")),
     ("Pipe-bend STL geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry")),
     ("S-bend STL geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_s_bend_geometry")),
+    ("Variable-diameter pipe geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_variable_diameter_pipe_geometry")),
     ("Reusable swept-surface geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_swept_surface")),
     ("Straight circular diffuser geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry")),
     ("Pipe-tee benchmark geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_tee_geometry")),
