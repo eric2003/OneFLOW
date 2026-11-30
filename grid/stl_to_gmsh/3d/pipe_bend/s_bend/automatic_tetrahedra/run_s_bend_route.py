@@ -272,6 +272,13 @@ def run_case(case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.3
     input_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
     mesh_path = results_dir / "s_bend.msh"
+    # Never allow artifacts from an earlier attempt to masquerade as this run.
+    for stale in (
+        mesh_path,
+        mesh_path.with_suffix(".report.json"),
+        mesh_path.with_suffix(".route-report.json"),
+    ):
+        stale.unlink(missing_ok=True)
 
     if route in {"occ_native", "occ_to_stl"}:
         geo = input_dir / "s_bend_occ.geo"
@@ -291,6 +298,7 @@ def run_case(case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.3
         else:
             surface_msh = input_dir / "s_bend_occ_surface.msh"
             stl = input_dir / "s_bend_occ.stl"
+            surface_msh.unlink(missing_ok=True)
             _run_gmsh(executable, geo, surface_msh, 2, "msh2")
             export_occ_surface(surface_msh, stl)
             report = generate_volume_mesh(stl, mesh_path, executable, mesh_size, mesh_size)
@@ -306,6 +314,8 @@ def run_case(case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.3
         source = input_dir / "s_bend_manual_source.stl"
         generate_manual_surface(source)
         cut_dir = input_dir / "generic_circular_cut"
+        if cut_dir.exists():
+            shutil.rmtree(cut_dir)
         _cut_planes(cut_dir, source)
         stl = cut_dir / "closed_surface.stl"
         report = generate_volume_mesh(stl, mesh_path, executable, mesh_size, mesh_size)
