@@ -358,6 +358,11 @@ jobs:
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_gmsh_generates_pipe_bend_volume_with_named_physical_groups
+      - name: Test variable-diameter pipe STL volume mesh
+        timeout-minutes: 5
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_variable_diameter_pipe_geometry.VariableDiameterPipeGeometryTest.test_gmsh_generates_variable_diameter_volume_with_named_physical_groups
       - name: Test S-bend region-aware STL volume mesh (preserved discrete topology)
         timeout-minutes: 8
         env:
