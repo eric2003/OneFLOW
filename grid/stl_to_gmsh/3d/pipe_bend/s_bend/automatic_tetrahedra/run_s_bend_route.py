@@ -21,7 +21,7 @@ GEOMETRY_DIR = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/geometry/python"
 if str(GEOMETRY_DIR) not in sys.path:
     sys.path.insert(0, str(GEOMETRY_DIR))
 
-from converter import inspect_msh4
+from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from generate_s_bend import DEFAULT_PARAMETERS, build_centerline, generate as generate_manual_surface
 from grid.stl_import.cut_surface_cli import main as cut_surface_main
