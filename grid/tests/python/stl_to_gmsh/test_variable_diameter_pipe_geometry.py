@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
 GENERATOR = (
-    ROOT / "grid/stl_to_gmsh/3d/pipe_bend/variable_diameter/geometry/python/"
+    ROOT / "grid/stl_to_gmsh/3d/pipe/straight_variable_diameter/geometry/python/"
     "generate_variable_diameter_pipe.py"
 )
 SPEC = importlib.util.spec_from_file_location("oneflow_variable_diameter_pipe_test", GENERATOR)
