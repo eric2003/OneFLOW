@@ -42,9 +42,13 @@ generate_volume_mesh(
 
 This corresponds to the CLI override
 `-setnumber Mesh.Algorithm3D 4`. Do not rely on Gmsh's implicit default
-algorithm for this case. The generic circular-cut S-bend and the four-route
-S-bend runner already use algorithm 4; keeping the direct region-aware STL
-test consistent avoids comparing different 3-D algorithms unintentionally.
+algorithm for this case. The generic circular-cut route also explicitly uses
+algorithm 4. The current `occ_native`, `occ_to_stl`, and `manual_stl`
+branches in the four-route runner do not all set the same override: the OCC
+route invokes Gmsh directly, while the STL routes use the shared mesher with
+its default. Treat their current timings and mesh differences as comparisons
+of both geometry route and meshing algorithm until those settings are made
+explicit and aligned.
 
 The baseline route test should generate one mesh. Repetition belongs in the
 dedicated repeated-run test, which performs three independent Frontal runs
