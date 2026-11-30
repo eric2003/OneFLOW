@@ -14,7 +14,7 @@ GENERATOR = (
     ROOT / "grid/stl_to_gmsh/3d/pipe/straight_variable_diameter/geometry/python/"
     "generate_variable_diameter_pipe.py"
 )
-STAGE = json.loads((GENERATOR.parents[1] / "stage.json").read_text(encoding="utf-8"))
+STAGE = json.loads((GENERATOR.parents[2] / "stage.json").read_text(encoding="utf-8"))
 SPEC = importlib.util.spec_from_file_location("oneflow_variable_diameter_pipe_test", GENERATOR)
 MODULE = importlib.util.module_from_spec(SPEC)
 assert SPEC is not None and SPEC.loader is not None
