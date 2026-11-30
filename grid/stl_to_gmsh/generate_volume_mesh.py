@@ -93,6 +93,8 @@ def generate(
     geometry_report = None
     mesh = None
     gmsh_command: list[str] | None = None
+    gmsh_stdout: str | None = None
+    gmsh_stderr: str | None = None
     active_stage = "input"
 
     def make_report(exit_code: int, error: Exception | None = None) -> dict:
@@ -115,7 +117,14 @@ def generate(
             artifacts={"geometry":str(geo),"mesh":str(output),"report":str(report_path)},
             error=({"type":type(error).__name__,"message":message} if error is not None else None),
         )
+        stdout = gmsh_stdout
+        stderr = gmsh_stderr
+        if isinstance(error, subprocess.CalledProcessError):
+            stdout = error.stdout or stdout
+            stderr = error.stderr or stderr
         report.update({
+            "gmsh_stdout_tail": stdout[-20000:] if stdout else None,
+            "gmsh_stderr_tail": stderr[-20000:] if stderr else None,
             "input_stl":str(stl), "geometry":str(geo), "mesh":str(output),
             "gmsh_executable":gmsh, "gmsh_num_threads":gmsh_num_threads,
             "gmsh_algorithm_3d":gmsh_algorithm_3d,
@@ -208,13 +217,15 @@ def generate(
             gmsh_command.extend(["-setnumber", "Mesh.RandomSeed", str(gmsh_random_seed)])
         # Apply all option overrides before requesting mesh generation.
         gmsh_command.extend(["-3", "-format", "msh4", "-o", str(output)])
-        subprocess.run(
+        gmsh_result = subprocess.run(
             gmsh_command,
             check=True,
             cwd=output.parent,
             capture_output=True,
             text=True,
         )
+        gmsh_stdout = gmsh_result.stdout
+        gmsh_stderr = gmsh_result.stderr
         stages["gmsh"] = stage_result("PASS", "Gmsh completed with exit code 0.")
 
         active_stage = "mesh_structure"
