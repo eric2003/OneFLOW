@@ -65,6 +65,26 @@ that the surface is one closed, consistently oriented, genus-zero component
 with no boundary or non-manifold edges. The report is independent of CFD patch
 classification; Stage B will introduce user-specified cutting planes later.
 
+
+## Generic plane cutting and artifact serialization
+
+The blind-input workflow separates three responsibilities:
+
+- `surface_cut.py` performs geometric clipping, boundary-loop extraction and
+  cap triangulation. It accepts triangles and explicit planes; it does not
+  read files, write reports, or assign CFD region names.
+- `surface_regions.py` writes the wall, inlet, outlet and closed-surface STL
+  artifacts and the hash-bearing `region_manifest.json`. It maps inlet/outlet
+  to the downstream `inflow`/`outflow` vocabulary.
+- `cut_surface_cli.py` handles command-line arguments, STL input and the
+  operation report. Case runners can reuse the geometry and serialization
+  layers without duplicating file-writing or manifest rules.
+
+The current cap triangulator supports exactly one simple closed boundary loop
+per cutting plane. Non-circular loops (including oblique elliptical sections)
+and different inlet/outlet sizes are supported. Holes, multiple loops on one
+plane and self-intersecting loops are not supported and are rejected.
+
 ## Python reference tests
 
 ```sh
