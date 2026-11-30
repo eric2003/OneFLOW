@@ -500,6 +500,11 @@ class SBendGeometryTest(unittest.TestCase):
                 try:
                     mesh_path = run_case(root / route, gmsh, route, 0.30)
                     self.assertTrue(mesh_path.is_file())
+                    if route == "generic_circular_cut":
+                        mesh_report = json.loads(
+                            mesh_path.with_suffix(".report.json").read_text(encoding="utf-8")
+                        )
+                        self.assertEqual(mesh_report["gmsh_algorithm_3d"], 4)
                     from grid.stl_to_gmsh.converter import inspect_msh4
                     summary = inspect_msh4(mesh_path)
                     self.assertGreater(summary["tetrahedron_elements"], 0)
