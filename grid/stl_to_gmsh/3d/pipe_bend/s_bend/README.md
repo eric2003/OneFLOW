@@ -296,3 +296,39 @@ are `Mesh.Reproducible=0`, `Mesh.RandomFactor3D=1e-12` and
 `Mesh.RandomSeed=1`. See the
 [Gmsh 4.15.2 reference manual](https://gmsh.info/doc/texinfo/gmsh.html),
 chapter 7.
+
+### Reproducibility-option results (2026-11-30)
+
+The dedicated Windows and Ubuntu CI jobs completed the three-run comparison
+for both configurations. The results do **not** support enabling
+`Mesh.Reproducible=1` as a cross-platform fix:
+
+| Platform | Configuration | Nodes | Tetrahedra | Minimum quality | MSH hashes |
+| --- | --- | --- | --- | --- | --- |
+| Windows | Default | 725 / 748 / 743 | 2169 / 2250 / 2238 | 0.2456 / 0.2416 / 0.1826 | all different |
+| Windows | `Mesh.Reproducible=1` | 741 / 734 / 728 | 2201 / 2201 / 2183 | 0.2107 / 0.2190 / 0.0545 | all different |
+| Ubuntu | Default | 736 / 736 / 736 | 2213 / 2213 / 2213 | 0.1835 / 0.1835 / 0.1835 | identical |
+| Ubuntu | `Mesh.Reproducible=1` | 736 / 736 / 736 | 2213 / 2213 / 2213 | 0.1835 / 0.1835 / 0.1835 | identical |
+
+The input STL hashes and Gmsh version (4.15.2) match across platforms.
+Ubuntu is bitwise repeatable in both configurations. Windows remains
+non-repeatable with the option enabled. The option is therefore retained as
+an explicit diagnostic control, not selected as a production default or
+described as a fix. The evidence points to a Windows-specific execution or
+build/runtime interaction that is not controlled by this option; the exact
+cause is still unknown.
+
+The same CI run also exposed a separate failure in the Frontal 3-D algorithm
+comparison: one of three Windows runs produced 38 nodes and zero tetrahedra.
+Gmsh returned process exit code 0, but the OneFLOW MSH structure check
+correctly rejected the result. This reinforces two rules:
+
+- A zero Gmsh process exit code is not sufficient; validate that the expected
+  non-empty volume elements exist.
+- Frontal is not a stable fallback for this S-bend on the current Windows
+  runner. Do not change the production algorithm based on its successful
+  repetitions alone.
+
+For both reproducibility configurations, mesh-quality statistics remain
+diagnostic only (`mesh_quality=NOT_CHECKED`), and CFD validation was not run.
+No claim of mesh-quality acceptance or CFD correctness is made.
