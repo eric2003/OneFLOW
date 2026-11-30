@@ -79,14 +79,19 @@ def build_occ_geo(mesh_size: float = 0.30, msh_version: float = 4.1) -> str:
         "fluid[] = Volume{:};",
         "boundary[] = Abs(Boundary{ Volume{fluid[]}; });",
     ])
-    # Preserve the source disk as the inlet boundary. The outlet cap is
-    # selected with a finite geometric tolerance because OCC may report a
-    # slightly expanded bounding box for the swept end face.
+    # The original Disk(1000) is the sweep's source profile, not the
+    # resulting fluid-volume boundary. Select both end caps geometrically,
+    # then intersect with the actual volume boundary to exclude that source
+    # profile and any other construction entities. OCC's swept end-cap
+    # bounding boxes can extend beyond the nominal radius, so use a generous
+    # transverse search window while keeping a narrow axial slab.
     eps = max(1.0e-4, p["radius"] * 1.0e-2)
-    r = p["radius"] + eps
+    search_radius = 2.5 * p["radius"]
     lines.extend([
-        "inlet[] = {1000};",
-        f"outlet[] = Surface In BoundingBox{{{end[0]-eps:.17g}, {end[1]-r:.17g}, {end[2]-r:.17g}, {end[0]+eps:.17g}, {end[1]+r:.17g}, {end[2]+r:.17g}}};",
+        f"inlet[] = Surface In BoundingBox{{{start[0]-eps:.17g}, {start[1]-search_radius:.17g}, {start[2]-search_radius:.17g}, {start[0]+eps:.17g}, {start[1]+search_radius:.17g}, {start[2]+search_radius:.17g}}};",
+        "inlet[] &= boundary[];",
+        f"outlet[] = Surface In BoundingBox{{{end[0]-eps:.17g}, {end[1]-search_radius:.17g}, {end[2]-search_radius:.17g}, {end[0]+eps:.17g}, {end[1]+search_radius:.17g}, {end[2]+search_radius:.17g}}};",
+        "outlet[] &= boundary[];",
         "wall[] = boundary[];",
         "wall[] -= inlet[];",
         "wall[] -= outlet[];",

@@ -532,3 +532,30 @@ particular, an unmatched surface triangle or an empty inlet/outlet patch
 remains a hard failure. The preserved files are intended to distinguish a
 GEO entity-selection error from an MSH parser/topology interpretation error
 without weakening the exterior-face contract.
+
+
+### OCC sweep endpoint classification correction (2026-11-30)
+
+The preserved Gmsh 4.15.2 MSH diagnostics for the OCC routes exposed a
+construction-entity mistake. `Disk(1000)` is the source profile used by
+`Extrude ... Using Wire`; it is not the inlet face of the resulting fluid
+volume. The generated MSH4 assigned that source disk to the `inflow`
+Physical Group, and its triangle `(12, 13, 77)` did not belong to any
+tetrahedron face. The actual inlet cap is a separate OCC boundary surface.
+
+The same diagnostic MSH2 showed that the outlet cap exists at the end
+station, but its OCC bounding box extends farther in the transverse
+directions than the former radius-plus-1%-tolerance query. The empty
+`outflow` group was therefore a selector miss, not a missing geometric cap.
+
+The route generator now locates inlet and outlet candidates in narrow axial
+slabs and generous transverse windows, then intersects each candidate set
+with `Abs(Boundary{ Volume{fluid[]}; })`. This boundary intersection is
+essential: it excludes the original construction disk even though that disk
+occupies the same inlet plane. The remaining boundary is assigned to
+`wall`. Strict surface-to-tetrahedron face matching and non-empty named
+Physical Group checks remain unchanged.
+
+This is a targeted correction based on the retained Windows/Linux Gmsh
+artifacts. It still requires the next real Gmsh integration run on both
+platforms before either OCC route can be considered validated.
