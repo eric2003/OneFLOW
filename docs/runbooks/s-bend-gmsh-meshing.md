@@ -227,11 +227,26 @@ diagnostics; a passing core CI run is not a substitute.
 
 ### Experiments that are not established as general fixes
 
-- The `region_surface_topology="preserve"` option was introduced as a
-  targeted experiment for discrete STL surfaces. It must not be made the
-  global default merely because its GEO differs from the default
-  reparametrization path. A route-specific pass must be demonstrated on the
-  exact failing input and on both operating systems before calling it a fix.
+- The `region_surface_topology="preserve"` option is not a global fix and
+  must not become the shared default. However, a route-specific S-bend finding
+  is now established: the successful direct Generic Circular Cut test and
+  failing route-runner test used the same cut STL (SHA-256
+  `a7db3ee5d4fc504cbb1fed59231dcb81c6b3204e7a49a67f57d55d439404f29a`),
+  Gmsh 4.15.2, mesh size 0.30, algorithm 4, one thread, random factor 0.0,
+  and seed 1. The successful GEO used `CreateTopology{0,1};` and reported
+  `preserve`; the failing GEO used `CreateTopology;` plus
+  `CreateGeometry;` and reported `reparametrize`. The latter produced
+  hundreds of intersecting-element warnings and zero tetrahedra. Therefore
+  the S-bend Generic Circular Cut route runner now explicitly requests
+  `preserve`, and its integration test asserts that route setting. This is a
+  route-scoped correction, not a change to other geometries or the shared
+  default.
+
+  Preserve mode is not a guarantee against every Gmsh failure: the Windows
+  diagnostics from run `46436810173` showed two successful preserve-mode
+  runs followed by one failed preserve-mode run with 22 invalid surface
+  elements and zero tetrahedra. Keep that intermittent Windows behavior as a
+  separate investigation item; do not mask it with a retry or claim it solved.
 - Gmsh 3-D algorithm choices (including Frontal algorithm 4 and Delaunay
   algorithm 1) have been explored for different S-bend paths. Do not transfer
   an algorithm setting from one route to another without a controlled
