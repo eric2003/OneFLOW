@@ -92,7 +92,7 @@ $Elements
 3
 1 1 2 9 1 11 22
 2 2 2 7 1 11 22 33
-3 3 2 7 1 11 22 44
+3 3 2 7 1 11 22 44 33
 $EndElements
 """
         with tempfile.TemporaryDirectory() as tmp:

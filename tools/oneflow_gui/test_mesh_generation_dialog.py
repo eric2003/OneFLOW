@@ -151,7 +151,7 @@ class MeshGenerationDialogTest(unittest.TestCase):
                     arguments = route_dialog._arguments()
                     self.assertIn(
                         f"straight_rectangular_duct/{route}/automatic_tetrahedra/run_case.py",
-                        arguments[0],
+                        Path(arguments[0]).as_posix(),
                     )
                     self.assertEqual(route_dialog._case_id(),
                                      f"stl_to_gmsh_rectangular_duct_{route}")
