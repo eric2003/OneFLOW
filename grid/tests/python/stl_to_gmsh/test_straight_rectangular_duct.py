@@ -137,6 +137,27 @@ $EndElements
         self.assertNotIn("surface_operation", generic)
 
     @unittest.skipUnless(shutil.which("gmsh"), "Gmsh integration requires the Gmsh executable")
+    def test_manual_stl_delaunay_algorithm_diagnostic(self):
+        shared = ROOT / "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/run_case.py"
+        route_spec = importlib.util.spec_from_file_location("rectangular_duct_route_runner_diagnostic", shared)
+        route_module = importlib.util.module_from_spec(route_spec)
+        route_spec.loader.exec_module(route_module)
+        diagnostics_root = os.environ.get("ONEFLOW_GMSH_DIAGNOSTICS_DIR")
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                mesh = route_module.run_case(
+                    Path(tmp), shutil.which("gmsh"), 0.25, "manual_stl",
+                    gmsh_algorithm_3d=1,
+                )
+                report = json.loads((mesh.parent / "rectangular_duct.route-report.json").read_text())
+                self.assertEqual(report["gmsh_algorithm_3d"], 1)
+                self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+            finally:
+                if diagnostics_root:
+                    destination = Path(diagnostics_root) / "straight_rectangular_duct" / "manual_stl_algorithm_1"
+                    shutil.copytree(tmp, destination, dirs_exist_ok=True)
+
+    @unittest.skipUnless(shutil.which("gmsh"), "Gmsh integration requires the Gmsh executable")
     def test_all_four_routes_generate_valid_volume_meshes(self):
         shared = ROOT / "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/run_case.py"
         route_spec = importlib.util.spec_from_file_location("rectangular_duct_route_runner", shared)
