@@ -676,8 +676,8 @@ class SBendParametrizationComparisonTest(unittest.TestCase):
             )
             report = wall_patches["report"]
             self.assertGreater(report["patch_entity_counts"]["wall"], 1)
-            self.assertGreater(report["patch_entity_counts"]["inflow"], 0)
-            self.assertGreater(report["patch_entity_counts"]["outflow"], 0)
+            self.assertEqual(report["patch_entity_counts"]["inflow"], 1)
+            self.assertEqual(report["patch_entity_counts"]["outflow"], 1)
             self.assertEqual(report["mesh"]["tetrahedron_elements"] > 0, True)
             self.assertIsNotNone(report["mesh"]["tetrahedral_topology"])
             self.assertEqual(
