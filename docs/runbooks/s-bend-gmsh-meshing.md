@@ -276,8 +276,9 @@ diagnostics; a passing core CI run is not a substitute.
   Preserve mode is not a guarantee against every Gmsh failure: the Windows
   diagnostics from run `46436810173` showed two successful preserve-mode
   runs followed by one failed preserve-mode run with 22 invalid surface
-  elements and zero tetrahedra. Keep that intermittent Windows behavior as a
-  separate investigation item; do not mask it with a retry or claim it solved.
+  elements and zero tetrahedra. The bounded retry policy may recover an
+  individual invocation, but it does not prove that preserve mode solved the
+  underlying intermittent Gmsh behavior.
 - Gmsh 3-D algorithm choices (including Frontal algorithm 4 and Delaunay
   algorithm 1) have been explored for different S-bend paths. Do not transfer
   an algorithm setting from one route to another without a controlled
