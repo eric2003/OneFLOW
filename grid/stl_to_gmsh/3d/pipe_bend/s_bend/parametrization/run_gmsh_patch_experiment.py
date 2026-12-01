@@ -16,6 +16,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from grid.stl_import.reader import read_stl
+from grid.stl_to_gmsh.converter import inspect_msh4
 
 
 REGIONS = ("wall", "inflow", "outflow")
@@ -154,6 +155,8 @@ def run_experiment(stl: Path, region_manifest_path: Path, output: Path, mesh_siz
     geo_path = output.with_suffix(".geo_unrolled")
     report_path = output.with_suffix(".report.json")
     report_path.unlink(missing_ok=True)
+    output.unlink(missing_ok=True)
+    geo_path.unlink(missing_ok=True)
     started = time.monotonic()
     initialized = False
     try:
@@ -191,6 +194,24 @@ def run_experiment(stl: Path, region_manifest_path: Path, output: Path, mesh_siz
         gmsh.model.mesh.generate(3)
         gmsh.write(str(output))
         gmsh.write(str(geo_path))
+        mesh_check = inspect_msh4(output)
+        expected_groups = {
+            (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")
+        }
+        actual_groups = {
+            (group["dimension"], group["name"])
+            for group in mesh_check["physical_groups"]
+        }
+        if actual_groups != expected_groups:
+            raise ValueError(
+                f"MSH physical groups differ from the required contract: {sorted(actual_groups)}"
+            )
+        empty_groups = [
+            group["name"] for group in mesh_check["physical_groups"]
+            if group["element_count"] <= 0
+        ]
+        if empty_groups:
+            raise ValueError(f"MSH contains empty physical groups: {empty_groups}")
         report = {
             "status": "PASS",
             "route": "gmsh_classified_parametrizable_patches",
@@ -208,18 +229,14 @@ def run_experiment(stl: Path, region_manifest_path: Path, output: Path, mesh_siz
                 **{name: len(entity_regions[name]) for name in REGIONS},
                 "fluid_domain": 1,
             },
-            "mesh": {
-                "nodes": len(gmsh.model.mesh.getNodes()[0]),
-                "element_counts_by_dimension": {
-                    str(dim): sum(len(tags) for tags in gmsh.model.mesh.getElements(dim)[1])
-                    for dim in (2, 3)
-                },
-            },
+            "mesh": mesh_check,
             "artifacts": {"mesh": str(output), "geometry": str(geo_path)},
             "elapsed_seconds": time.monotonic() - started,
         }
-        if not any(gmsh.model.mesh.getElements(3)[1]):
-            raise ValueError("Gmsh produced no volume elements")
+        if mesh_check["tetrahedron_elements"] <= 0:
+            raise ValueError("Gmsh produced no TETRA_4 volume elements")
+        if mesh_check["tetrahedral_topology"] is None:
+            raise ValueError("MSH tetrahedral boundary topology was not validated")
         report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
         return report
     except Exception as error:
