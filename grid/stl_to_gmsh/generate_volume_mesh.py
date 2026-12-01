@@ -155,6 +155,7 @@ def generate(
     gmsh_command: list[str] | None = None
     gmsh_stdout: str | None = None
     gmsh_stderr: str | None = None
+    gmsh_attempts: list[dict] = []
     active_stage = "input"
 
     def make_report(exit_code: int, error: Exception | None = None) -> dict:
@@ -194,7 +195,7 @@ def generate(
             "gmsh_timeout_seconds":gmsh_timeout_seconds,
             "region_surface_topology":region_surface_topology,
             "gmsh_command":gmsh_command,
-            "gmsh_attempts":gmsh_attempts if "gmsh_attempts" in locals() else [],
+            "gmsh_attempts":gmsh_attempts,
             "gmsh_max_attempts":MAX_GMSH_ATTEMPTS,
             "mesh_size_min":mesh_size_min,
             "mesh_size_max":mesh_size_max, "geometry_validation":geometry_report,
