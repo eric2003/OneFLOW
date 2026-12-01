@@ -51,12 +51,66 @@ mistaken for a passing Gmsh integration run.
 
 | Run | Commit | Workflow/job result | What it establishes |
 |---|---|---|---|
+| [46205843681](https://github.com/eric2003/OneFLOW/actions/runs/46205843681) | `9a855390b0` | Generic STL volume meshing passed on Windows and Linux | Earlier green Gmsh integration baseline; Python services failed separately |
+| [46221565891](https://github.com/eric2003/OneFLOW/actions/runs/46221565891) | `978cb46168` | Generic STL volume meshing passed on Windows and Linux | Earlier green Gmsh integration baseline; Python services failed separately |
+| [46260190656](https://github.com/eric2003/OneFLOW/actions/runs/46260190656) | `a972b57f44` | Generic STL volume meshing passed on Windows and Linux | Earlier green Gmsh integration baseline; Python services failed separately |
+| [46270117000](https://github.com/eric2003/OneFLOW/actions/runs/46270117000) | `ccb6257ab3` | Generic STL volume meshing: Linux passed, Windows failed | Cross-platform divergence was already observable |
+| [46271612134](https://github.com/eric2003/OneFLOW/actions/runs/46271612134) | `87063797be` | Generic STL volume meshing: Linux passed, Windows failed | Same asymmetric result in a nearby run |
+| [46343663757](https://github.com/eric2003/OneFLOW/actions/runs/46343663757) | `a930b1521e` | Generic STL volume meshing: Linux passed, Windows failed | Same asymmetric result |
+| [46384320224](https://github.com/eric2003/OneFLOW/actions/runs/46384320224) | `a3d8e94e0e` | Generic STL volume meshing: Linux passed, Windows failed | Same asymmetric result |
+| [46422516734](https://github.com/eric2003/OneFLOW/actions/runs/46422516734) | `4620625272` | Generic STL volume meshing passed on Windows and Linux | **Last inspected two-platform pass of all four S-bend routes**; details below |
+| [46436810173](https://github.com/eric2003/OneFLOW/actions/runs/46436810173) | `f7eec2bdd8` | Generic STL volume meshing failed on Windows and Linux | First inspected run after the full-route pass with new S-bend test failures; details below |
 | [46530194654](https://github.com/eric2003/OneFLOW/actions/runs/46530194654) | `c36bc27196` | OneFLOW Windows CI passed | Core OneFLOW build/test baseline passed; not the Generic STL Gmsh matrix |
 | [46530194617](https://github.com/eric2003/OneFLOW/actions/runs/46530194617) | `c36bc27196` | OneFLOW Linux CI passed | Same distinction on Linux |
 | [46535831813](https://github.com/eric2003/OneFLOW/actions/runs/46535831813) | `2f2ceab287` | OneFLOW Windows CI passed | Core CI passed while the separate Python Tooling Gmsh matrix failed |
 | [46535831999](https://github.com/eric2003/OneFLOW/actions/runs/46535831999) | `2f2ceab287` | OneFLOW Linux CI passed | Same distinction on Linux |
-| [46535831848](https://github.com/eric2003/OneFLOW/actions/runs/46535831848) | `2f2ceab287` | Python Tooling: Python services passed; Generic STL volume meshing failed on both OSes | The two S-bend failure modes below were already present |
-| [46539741658](https://github.com/eric2003/OneFLOW/actions/runs/46539741658) | `307dada979` | Python services passed; Generic STL volume meshing failed on both OSes | The same two failure modes remained in a later run |
+| [46535831848](https://github.com/eric2003/OneFLOW/actions/runs/46535831848) | `2f2ceab287` | Python services passed; Generic STL volume meshing failed on both OSes | Later S-bend failures described below |
+| [46539741658](https://github.com/eric2003/OneFLOW/actions/runs/46539741658) | `307dada979` | Python services passed; Generic STL volume meshing failed on both OSes | The later failure pattern persisted |
+
+### Last inspected full-route passing baseline: run 46422516734
+
+This is the most important comparison point currently found. The run was created
+at 2026-11-30 12:50 UTC on commit `462062527228228fe6125285a26ed7c184a1ab76`.
+Both Generic STL volume-meshing jobs passed:
+
+- Windows job `141861022290`: all four S-bend routes printed PASS. The route
+  mesh counts were 1,821 tetrahedra for OCC Native, 2,123 for OCC → STL,
+  2,138 for Manual STL, and 2,076 for Generic Circular Cut.
+- Linux job `141861022745`: all four S-bend routes printed PASS. The route
+  mesh counts were 1,841, 2,205, 2,260, and 1,954 tetrahedra respectively.
+- Both logs ran the direct region-aware S-bend test, the repeated-run test,
+  the generic-cut test, and `test_all_s_bend_routes_generate_valid_volume_meshes`.
+  The combined test command completed successfully on both platforms.
+
+The different tetrahedron counts are expected observations, not a failure:
+the acceptance contract is valid mesh structure and required groups, not
+identical element counts or byte-identical meshes.
+
+### First inspected failure after that full-route pass: run 46436810173
+
+The next inspected run was created at 2026-11-30 14:14 UTC on commit
+`f7eec2bdd8eeaf02fbbf8bbb657231f6f1017c65`. The comparison from
+`4620625272` to `f7eec2bdd8` spans 10 commits. It does **not** show a
+single isolated S-bend algorithm change; it includes diffuser integration
+work, a combined test-command expansion, and shared mesh/report changes.
+The first failures were distinct:
+
+- Windows direct Generic Circular Cut S-bend test: Gmsh exited with code 0,
+  but the output had 38 nodes, 72 elements, 72 surface triangles, and zero
+  tetrahedra. The mesh-structure validator correctly rejected it.
+- Windows and Linux all-four-routes test: import failed before the route loop
+  because `run_s_bend_route.py` used the generic module name
+  `cut_planes`, which resolved to the diffuser's
+  `straight_circular_diffuser/geometry/python/cut_planes.py`. That module
+  does not export `build_s_bend_cut_planes`. This is a Python module-isolation
+  defect, not a Gmsh meshing failure.
+- The inspected Linux direct Generic Circular Cut test did not show the same
+  zero-tetrahedron failure in this run.
+
+This establishes two independent regression classes after the known-good
+baseline: a platform-specific zero-tetrahedron result and a module-name
+collision in the combined test process. It does not establish that the
+manual-STL route was already timing out at this point.
 
 ### Observed route behavior in the two Python Tooling runs
 
