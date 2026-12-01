@@ -102,11 +102,13 @@ boundary coverage, or missing/empty Physical Groups. The Gmsh worker runs in a
 separate process so the configured timeout also bounds Python API calls.
 
 
-## Adaptive preserve-first policy
+## Adaptive whole-region-first comparison policy
 
-The standard selection policy is **whole-region first, classified patches only
-as a parametrization fallback**. Run the same command with
-`--mode adaptive` to apply that policy:
+The comparison utility also retains an **adaptive whole-region-first**
+mode for studying the two approaches independently. This is a comparison
+mode only; the production S-bend Generic Circular Cut route does not use it.
+Production Generic Circular Cut always runs Gmsh's classified-patch
+parametrization so Wall, Inflow and Outflow are independently represented.
 
 ```bash
 python grid/stl_to_gmsh/3d/pipe_bend/s_bend/parametrization/compare_parametrization.py \
