@@ -59,6 +59,16 @@ separate. Their success does not prove that the Python Tooling Gmsh integration
 job passed. Always identify the workflow and job name before interpreting a
 green Actions run as evidence for a particular geometry route.
 
+The Generic STL volume-meshing matrix explicitly invokes
+`SBendGeometryTest.test_gmsh_generates_remeshed_s_bend_volume_from_unified_shell`
+on both Windows and Linux. The test is separate from the four established
+routes, has its own eight-minute step timeout, and uses the same Gmsh 4.15.2
+installation and diagnostic artifact directory. A green four-route step does
+not imply that this experimental unified-shell route ran; inspect its dedicated
+step result. The Python-services job intentionally runs the same test module
+without enabling Gmsh integration tests, so it covers the fast geometry and
+manifest contracts without duplicating the expensive Gmsh run.
+
 The current Python Tooling Gmsh matrix uses Python 3.11, Gmsh 4.15.2,
 `ONEFLOW_RUN_GMSH_TESTS=1`. The S-bend runner measures the OCC Native 3-D
 Gmsh invocation, then gives each later route max(120 seconds, 10 × that
