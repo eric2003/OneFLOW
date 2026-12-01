@@ -131,7 +131,7 @@ def map_gmsh_surface_regions(gmsh, surface_tags, source_index, tolerance=1.0e-7)
 
 
 def run_experiment(stl: Path, region_manifest_path: Path, output: Path, mesh_size: float,
-                   angle_degrees: float, curve_angle_degrees: float, timeout_seconds: float):
+                   angle_degrees: float, curve_angle_degrees: float):
     import gmsh
 
     stl = stl.expanduser().resolve()
