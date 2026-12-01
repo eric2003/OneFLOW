@@ -113,6 +113,9 @@ jobs:
 
           cd "${{ github.workspace }}"
           python -m tools.verification.ctest_evidence --build-dir build --configuration Release
+          if ($LASTEXITCODE -ne 0) { throw "Configured CTest evidence query failed with exit code $LASTEXITCODE." }
+          python -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_adaptive_parametrization
+          if ($LASTEXITCODE -ne 0) { throw "Adaptive S-bend parametrization unit tests failed." }
           if ($LASTEXITCODE -ne 0) {
               throw "Configured CTest evidence query failed with exit code $LASTEXITCODE."
           }
