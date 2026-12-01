@@ -1,101 +1,200 @@
-# S-bend Gmsh meshing and CI runbook
+# S-bend Gmsh meshing: evidence and regression runbook
 
-## Scope
+## Purpose
 
-This runbook records the S-bend STL-to-volume-mesh failure found in the
-cross-platform Gmsh integration job. It distinguishes the region-aware STL
-smoke test from the separate OpenCASCADE (OCC) route tests.
+This document is a cumulative record of verified S-bend meshing behavior. It is
+intended to prevent repeated experiments and regressions. Treat historical
+successful commits, test definitions, generated inputs, Gmsh commands, and CI
+logs as evidence. Do not promote a plausible explanation into a production
+rule until a controlled experiment demonstrates it.
 
-## Failure evidence
+The S-bend routes are independent geometry-to-volume-mesh paths:
 
-The Windows and Ubuntu jobs both timed out in the S-bend test after eight
-minutes. The preserved Windows diagnostics contained:
+- `occ_native`: construct the fluid volume with OpenCASCADE and mesh it.
+- `occ_to_stl`: construct with OpenCASCADE, export the named boundary patches
+  to STL, then create the volume mesh from those patches.
+- `manual_stl`: generate the closed S-bend STL directly, then mesh that STL.
+- `generic_circular_cut`: generate a source surface, discover new inlet and
+  outlet loops with the generic surface cutter, then mesh the resulting
+  region-aware STL.
 
-- 6,912 wall triangles and 48 triangles for each port cap;
-- the generated GEO file imported the three STL regions, created a surface
-  loop and volume, then requested a 3-D mesh;
-- no MSH file or run report existed when the process was terminated.
+All routes must be judged against the same structural contract: non-empty
+volume tetrahedra, non-empty boundary triangles, and non-empty Physical Groups
+`wall`, `inflow`, `outflow`, and `fluid_domain`. A successful Gmsh exit
+code alone is not sufficient.
 
-The test was previously labelled "OCC Native" in the Actions UI, but the
-failing test calls `generate_volume_mesh` on the region-aware STL input. It
-does not execute the OCC sweep route. The UI step name must describe the
-actual STL route; the separate four-route test covers `occ_native`,
-`occ_to_stl`, `manual_stl`, and `generic_circular_cut`.
+## CI topology and what a green check means
 
-## Discrete topology and meshing strategy
+The Python Tooling workflow has two distinct classes of jobs:
 
-The follow-up run produced a valid Gmsh process exit code but no volume
-elements. Both platforms reported:
+1. `Python services` (Windows and Linux), which run the broad Python and GUI
+   test suite.
+2. `Generic STL volume meshing` (Windows and Linux), which installs Gmsh
+   4.15.2 and runs real Gmsh integration tests, including the S-bend routes.
 
-- 88 invalid elements remaining on surface 1;
-- 304 warnings, including intersecting surface elements;
-- `No elements in volume 1`;
-- 1,004 boundary triangles and zero tetrahedra.
+The regular `OneFLOW_Windows_CI` and `OneFLOW_Linux_CI` workflows are also
+separate. Their success does not prove that the Python Tooling Gmsh integration
+job passed. Always identify the workflow and job name before interpreting a
+green Actions run as evidence for a particular geometry route.
 
-The source STL itself passed the closed-shell checks: 7,008 triangles,
-3,506 vertices, Euler characteristic 2, and positive signed volume
-(approximately 8.7992). The failure therefore occurs after import, during
-Gmsh's discrete-surface topology/reparametrization path; it is not evidence
-that a zero-tetrahedron mesh should be accepted.
+The current Python Tooling Gmsh matrix uses Python 3.11, Gmsh 4.15.2,
+`ONEFLOW_RUN_GMSH_TESTS=1`, and `ONEFLOW_GMSH_REPEAT_COUNT=3`. It has
+per-test time limits and uploads diagnostics from
+`ONEFLOW_GMSH_DIAGNOSTICS_DIR`. Preserve these boundaries; do not run the
+entire expensive matrix merely to repeat one diagnosis.
 
-Gmsh's default `CreateTopology;` makes surfaces simply connected, and
-`CreateGeometry;` attempts to parameterize each discrete surface with a
-single map. The S-bend wall is an annular curved surface. Splitting it and
-reparametrizing it can invalidate the original region tags or create
-intersecting remeshed facets. See the official
-[Gmsh mesh API documentation](https://gmsh.info/doc/texinfo/) for
-`CreateTopology` and `CreateGeometry`.
+## Historical CI evidence
 
-The next controlled experiment uses the explicit
-`region_surface_topology="preserve"` strategy:
+The following records were inspected from GitHub Actions logs. They are
+deliberately separated by workflow so that a passing core CI run is not
+mistaken for a passing Gmsh integration run.
 
-```geo
-Coherence Mesh;
-CreateTopology{0,1};
-Surface Loop(1) = {wall[], inflow[], outflow[]};
-Volume(1) = {1};
-```
+| Run | Commit | Workflow/job result | What it establishes |
+|---|---|---|---|
+| [46530194654](https://github.com/eric2003/OneFLOW/actions/runs/46530194654) | `c36bc27196` | OneFLOW Windows CI passed | Core OneFLOW build/test baseline passed; not the Generic STL Gmsh matrix |
+| [46530194617](https://github.com/eric2003/OneFLOW/actions/runs/46530194617) | `c36bc27196` | OneFLOW Linux CI passed | Same distinction on Linux |
+| [46535831813](https://github.com/eric2003/OneFLOW/actions/runs/46535831813) | `2f2ceab287` | OneFLOW Windows CI passed | Core CI passed while the separate Python Tooling Gmsh matrix failed |
+| [46535831999](https://github.com/eric2003/OneFLOW/actions/runs/46535831999) | `2f2ceab287` | OneFLOW Linux CI passed | Same distinction on Linux |
+| [46535831848](https://github.com/eric2003/OneFLOW/actions/runs/46535831848) | `2f2ceab287` | Python Tooling: Python services passed; Generic STL volume meshing failed on both OSes | The two S-bend failure modes below were already present |
+| [46539741658](https://github.com/eric2003/OneFLOW/actions/runs/46539741658) | `307dada979` | Python services passed; Generic STL volume meshing failed on both OSes | The same two failure modes remained in a later run |
 
-This disables the simply-connected splitting option and does not call
-`CreateGeometry`; the imported region patches and their original mesh are
-kept as discrete surfaces. The test uses Gmsh 3-D Delaunay algorithm 1 and a
-300-second process timeout. This is an experiment, not yet a confirmed fix:
-the CI result must still prove that tetrahedra are generated and all four
-Physical Groups are non-empty.
+### Observed route behavior in the two Python Tooling runs
 
-The baseline route test generates one mesh. Repetition belongs in the
-dedicated repeated-run test, which performs three independent runs with a
-fixed random factor and seed. Mesh hashes are diagnostic only; the acceptance
-criteria are non-empty volume and boundary elements and complete, non-empty
-physical groups.
+The run `46535831848` (commit `2f2ceab287`) and the later run
+`46539741658` (commit `307dada979`) show a consistent pattern:
 
+- `occ_native` and `occ_to_stl` completed successfully in the inspected
+  four-route run logs.
+- `manual_stl` reached the configured Gmsh process timeout (600 seconds) on
+  both Windows and Linux. The log included
+  `Warning : 88 elements remain invalid in surface 1`.
+- `generic_circular_cut` succeeded on Windows in both inspected runs. On
+  Linux, Gmsh returned exit code 0 but the resulting MSH contained 1,004
+  surface triangles and zero tetrahedra. This is a validation failure, not a
+  successful volume mesh.
+- Other STL/Gmsh integration cases in those jobs generated valid meshes. The
+  failures are route-specific; they do not establish that the entire STL
+  conversion pipeline is broken.
+- Python services passed on both operating systems in these runs. The failure
+  was isolated to the real-Gmsh integration jobs.
 
-## Runtime limits and evidence
+In run `46535831848`, the inspected Linux job was
+`142261408454` and the Windows job was `142261408782`. In run
+`46539741658`, the Linux job was `142274991754` and the Windows job was
+`142274991322`. Consult the complete job logs and uploaded diagnostic
+artifacts before changing a route.
 
-- `generate_volume_mesh` defaults to a 600-second Gmsh process timeout and
-  accepts an explicit `gmsh_timeout_seconds` override.
-- The S-bend baseline and generic-cut tests use a 300-second process timeout.
-- The repeated-run test uses a 180-second timeout per Gmsh invocation.
-- The GitHub Actions step timeout remains the outer guard. Its timeout must
-  exceed the process timeout enough to let Python write the failure report and
-  preserve diagnostic artifacts.
-- Timeout reports retain partial Gmsh stdout/stderr where available and record
-  the configured process timeout.
+These records show that the two failure modes were not introduced solely by
+the final rollback commits: they were already present in the earlier
+`2f2ceab287` run and persisted in the later `307dada979` run. They also do
+not prove that every earlier S-bend version failed. Earlier passing versions
+must be identified by the exact workflow, job, commit, test name, and
+diagnostics; a passing core CI run is not a substitute.
 
-A timeout is a failed validation, not a reason to silently retry with a longer
-limit. Inspect the preserved `.geo`, STL region manifest, Gmsh command,
-partial output, and run report before changing mesh size or geometry.
+## Historical implementation decisions and their evidence level
+
+### Confirmed practices
+
+- Keep the four routes independent and name them according to the actual
+  geometry construction path. Do not label an STL-based test as OCC Native.
+- Validate the MSH contents and all required Physical Groups. Do not accept
+  Gmsh exit code 0 when the volume has no tetrahedra.
+- Keep one-run smoke tests separate from the dedicated repeated-run test.
+- Do not require bitwise-identical unstructured meshes across independent
+  Gmsh processes. Compare structural validity and useful quality metrics;
+  hashes are diagnostic evidence only.
+- Preserve the generated STL, region manifest, GEO, Gmsh version/command,
+  partial stdout/stderr, MSH, and report for failed integration runs whenever
+  available.
+- Keep Gmsh process timeouts and GitHub Actions step/job timeouts bounded.
+  A timeout is a failed validation; it is not permission to silently extend
+  the timeout or retry with changed settings.
+
+### Experiments that are not established as general fixes
+
+- The `region_surface_topology="preserve"` option was introduced as a
+  targeted experiment for discrete STL surfaces. It must not be made the
+  global default merely because its GEO differs from the default
+  reparametrization path. A route-specific pass must be demonstrated on the
+  exact failing input and on both operating systems before calling it a fix.
+- Gmsh 3-D algorithm choices (including Frontal algorithm 4 and Delaunay
+  algorithm 1) have been explored for different S-bend paths. Do not transfer
+  an algorithm setting from one route to another without a controlled
+  comparison using the same input, mesh sizes, Gmsh version, and acceptance
+  checks.
+- Fixed random factor/seed settings are useful for controlled experiments,
+  but do not by themselves establish the cause of a failure or guarantee
+  bitwise-identical output across platforms.
+- The warning about 88 invalid surface elements is a useful symptom. It is
+  not, by itself, proof of a particular STL winding, annular-topology, or
+  reparametrization defect.
+
+The earlier runbook text that attributed the failure to a specific discrete
+surface topology mechanism and prescribed topology preservation as the fix
+was too conclusive for the evidence then available. Treat that explanation as
+an unconfirmed hypothesis, not as a repository-wide rule.
+
+## Controlled investigation protocol
+
+When a route fails:
+
+1. **Freeze the baseline.** Record the exact `hexin` commit, OS, Python and
+   Gmsh versions, test method, command line, mesh-size inputs, timeout, and
+   source STL/region-manifest hashes.
+2. **Compare with known passing evidence.** Find the closest earlier commit
+   where the same route and same test passed. Compare the test, GEO generator,
+   STL producer, Gmsh options, and CI environment—not merely the final mesh.
+3. **Change one variable at a time.** Keep geometry, input STL, mesh size,
+   Physical Groups, and all unrelated options fixed. Do not simultaneously
+   change meshing algorithm, topology mode, random seed, and timeout.
+4. **Repeat only the failing route.** Start with one controlled rerun using
+   the same inputs and options. A second run is justified only when it
+   distinguishes a deterministic failure from a variable outcome. Avoid
+   repeatedly running the full matrix.
+5. **Inspect the evidence before editing.** Compare generated GEO files,
+   Gmsh commands and logs, mesh element counts, Physical Groups, and quality
+   summaries. Distinguish process timeout, invalid surface mesh, and
+   zero-volume-element output; they are different failure classes.
+6. **Make the smallest route-scoped change.** Add a regression test for the
+   demonstrated cause. Preserve successful routes and existing defaults.
+7. **Verify both platforms.** Run the focused integration test on Windows and
+   Linux, then run the relevant Python tests. Only then update this runbook
+   from hypothesis to confirmed practice.
+
+Do not alter the input geometry, STL triangle density, requested mesh size,
+or CFD smoke configuration merely to make a test pass. Do not add a global
+retry framework unless repeated evidence demonstrates a recoverable
+transient failure and defines safe retry conditions.
 
 ## Regression checklist
 
-1. Verify the generated S-bend shell is closed, connected, consistently
-   oriented, and has the expected wall/inflow/outflow regions.
-2. Verify the region-aware STL volume test preserves the discrete region topology,
-   generates non-empty tetrahedra, and uses a bounded Gmsh process.
-3. Verify the dedicated repeat test performs three independent valid runs;
-   do not require bitwise-identical MSH files.
-4. Verify Generic Circular Cut and all four geometry routes still produce
-   non-empty tetrahedra and non-empty `wall`, `inflow`, `outflow`, and
-   `fluid_domain` groups.
-5. Keep OCC Native distinct from STL-based routes in test names, GUI labels,
-   reports, and documentation.
+- [ ] Confirm the generated S-bend shell is closed, connected, consistently
+      oriented, and has the expected named regions.
+- [ ] Confirm the region-aware STL baseline creates non-empty tetrahedra,
+      boundary triangles, and all required non-empty Physical Groups.
+- [ ] Confirm the dedicated repeated-run test validates each run independently
+      without requiring bitwise identity.
+- [ ] Confirm `generic_circular_cut` creates fresh inlet/outlet loops and
+      that its volume mesh contains tetrahedra on both operating systems.
+- [ ] Confirm all four independent routes produce valid volume meshes and
+      the expected Physical Groups.
+- [ ] Keep OCC Native distinct from STL-based routes in tests, GUI labels,
+      reports, and documentation.
+- [ ] Preserve the diagnostic artifacts and record the exact CI run and commit.
+
+## Reference commits
+
+These commits are useful historical waypoints, not automatic endorsements of
+their resulting behavior:
+
+- `6192a35ea1`: selected Frontal algorithm 4 for the S-bend generic-cut
+  experiment.
+- `6313f0f57f`: introduced the S-bend meshing runbook and CI findings.
+- `0c42430d82`: documented region-aware STL topology modes.
+- `2f2ceab287`: introduced a discrete-topology preservation change for the
+  S-bend generic-cut path; the associated Python Tooling run
+  `46535831848` still showed the route-specific failures listed above.
+- `164c54134e`: current `hexin` head at the time this record was assembled;
+  it contains the rollback of the later unverified manual-STL topology
+  changes. The Python Tooling Gmsh matrix for this exact head has not been
+  established by the runs listed above.
