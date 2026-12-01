@@ -30,6 +30,21 @@ class StraightRectangularDuctTest(unittest.TestCase):
                 sum(item["triangle_count"] for item in regions["regions"].values()),
                 result["surface"]["triangle_count"],
             )
+            expected_wall_patches = {
+                "wall_y_min": ("y", -0.5), "wall_y_max": ("y", 0.5),
+                "wall_z_min": ("z", -0.4), "wall_z_max": ("z", 0.4),
+            }
+            self.assertEqual(set(regions["subregions"]), set(expected_wall_patches))
+            self.assertEqual(
+                sum(item["triangle_count"] for item in regions["subregions"].values()),
+                regions["regions"]["wall"]["triangle_count"],
+            )
+            for name, (axis, coordinate) in expected_wall_patches.items():
+                record = regions["subregions"][name]
+                self.assertEqual(record["parent_region"], "wall")
+                self.assertEqual(record["plane_axis"], axis)
+                self.assertAlmostEqual(record["plane_coordinate"], coordinate, places=9)
+                self.assertTrue((output.parent / record["file"]).is_file())
 
     def test_msh41_reader_extracts_named_triangles_and_sparse_node_tags(self):
         from grid.stl_to_gmsh.gmsh_msh import read_surface_triangles
@@ -178,6 +193,27 @@ $EndElements
                         self.assertEqual(mesh_report["region_surface_topology"], "preserve")
                     report = json.loads((mesh.parent / "rectangular_duct.route-report.json").read_text())
                     self.assertEqual(report["gmsh_timeout_seconds"], 120.0)
+                    if route != "occ_native":
+                        manifest_directory = Path(tmp) / "input"
+                        if route == "generic_planar_cut":
+                            manifest_directory = manifest_directory / "generic_planar_cut"
+                        regions = json.loads((manifest_directory / "region_manifest.json").read_text())
+                        expected_patches = {
+                            "wall_y_min": ("y", -0.5), "wall_y_max": ("y", 0.5),
+                            "wall_z_min": ("z", -0.4), "wall_z_max": ("z", 0.4),
+                        }
+                        self.assertEqual(set(regions["subregions"]), set(expected_patches))
+                        self.assertEqual(
+                            sum(item["triangle_count"] for item in regions["subregions"].values()),
+                            regions["regions"]["wall"]["triangle_count"],
+                        )
+                        for name, (axis, coordinate) in expected_patches.items():
+                            patch = regions["subregions"][name]
+                            self.assertEqual(patch["parent_region"], "wall")
+                            self.assertEqual(patch["plane_axis"], axis)
+                            self.assertAlmostEqual(patch["plane_coordinate"], coordinate, places=9)
+                            self.assertTrue((manifest_directory / patch["file"]).is_file())
+                        self.assertEqual(report["wall_surface_patches"]["patch_count"], 4)
                     if route != "occ_native":
                         source_volume = mesh_report["geometry_validation"]["signed_volume"]
                         mesh_volume = report["mesh_summary"]["tetrahedron_quality"]["total_volume"]
