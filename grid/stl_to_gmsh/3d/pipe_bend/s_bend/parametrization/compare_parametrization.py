@@ -276,7 +276,7 @@ def main():
     parser.add_argument("--mesh-size", type=float, default=0.20)
     parser.add_argument("--timeout-seconds", type=float, default=600.0)
     parser.add_argument(
-        "--mode", choices=("compare", "adaptive"), default="compare",
+        "--mode", choices=("compare", "adaptive"), default="adaptive",
         help="compare both routes, or try whole-region first with parametrization-only fallback",
     )
     args = parser.parse_args()
