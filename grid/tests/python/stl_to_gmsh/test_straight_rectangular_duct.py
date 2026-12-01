@@ -23,6 +23,9 @@ class StraightRectangularDuctTest(unittest.TestCase):
   self.assertEqual({x["geometry_source"] for x in entries},routes)
   for entry in entries:
    self.assertEqual(entry["mesh_validation"],"cfd_smoke")
+  generic=next(x for x in entries if x["id"].endswith("generic_circular_cut"))
+  self.assertEqual(generic["geometry_source"],"manual_stl")
+  self.assertEqual(generic["surface_operation"],"generic_circular_cut")
    self.assertEqual(entry["required_physical_groups"],[
     {"name":"wall","dimension":2},{"name":"inflow","dimension":2},
     {"name":"outflow","dimension":2},{"name":"fluid_domain","dimension":3}])
