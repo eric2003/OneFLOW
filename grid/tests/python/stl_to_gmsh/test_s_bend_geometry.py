@@ -247,46 +247,31 @@ class SBendGeometryTest(unittest.TestCase):
         "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for the generic-cut S-bend integration test",
     )
     def test_gmsh_generates_s_bend_volume_after_generic_circular_cut(self):
-        from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
+        route_directory = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra"
+        sys.path.insert(0, str(route_directory))
+        from run_s_bend_route import run_case
 
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
             try:
-                source = root / "source" / "s_bend.stl"
-                generate(source)
-                cut_directory = root / "generic_cut"
-                self._cut_s_bend_with_generic_planes(source, cut_directory)
-                report = generate_volume_mesh(
-                    cut_directory / "closed_surface.stl",
-                    root / "results" / "generic_cut" / "s_bend.msh",
-                    gmsh,
-                    0.30,
-                    0.30,
-                    gmsh_num_threads=1,
-                    gmsh_algorithm_3d=4,
-                    gmsh_timeout_seconds=120,
-                    # The imported STL shell is fixed. Disable 3-D point
-                    # perturbation for this controlled Frontal meshing check.
-                    gmsh_random_factor_3d=0.0,
-                    gmsh_random_seed=1,
-                    # Keep the cut-generated discrete wall and cap surfaces
-                    # intact. Reparameterizing this annular S-bend shell
-                    # introduces intersecting surface elements in Gmsh.
-                    region_surface_topology="preserve",
+                mesh_path = run_case(
+                    root / "generic_circular_cut", gmsh,
+                    "generic_circular_cut", mesh_size=0.30,
                 )
+                report_path = mesh_path.with_suffix(".report.json")
+                report = json.loads(report_path.read_text(encoding="utf-8"))
+                route_report = json.loads(
+                    mesh_path.with_suffix(".route-report.json").read_text(encoding="utf-8")
+                )
+                patch_report = route_report["parametrization_report"]
                 self.assertTrue(report["validated"], report)
-                self.assertEqual(report["gmsh_algorithm_3d"], 4)
-                self.assertEqual(report["region_surface_topology"], "preserve")
-                self.assertFalse(report["gmsh_mesh_only_empty"])
-                self.assertEqual(report["gmsh_timeout_seconds"], 120)
-                self.assertEqual(report["gmsh_random_factor_3d"], 0.0)
-                self.assertEqual(report["gmsh_random_seed"], 1)
-                generated_geo = Path(report["geometry"]).read_text(encoding="utf-8")
-                self.assertNotIn("Mesh.MeshOnlyEmpty = 1;", generated_geo)
-                self.assertIn("CreateTopology{0,1};", generated_geo)
-                self.assertNotIn("CreateGeometry;", generated_geo)
-                self.assertEqual(report["stages"]["physical_groups"]["status"], "PASS")
+                self.assertEqual(patch_report["status"], "PASS", patch_report)
+                self.assertEqual(
+                    patch_report["patch_entity_counts"],
+                    {"wall": 2, "inflow": 1, "outflow": 1},
+                )
+                self.assertEqual(patch_report["for_reparametrization"], True)
                 mesh = report["mesh_summary"]
                 self.assertGreater(mesh["tetrahedron_elements"], 0)
                 groups = {
@@ -299,10 +284,23 @@ class SBendGeometryTest(unittest.TestCase):
                 }
                 self.assertEqual(set(groups), expected)
                 self.assertTrue(all(groups[group] > 0 for group in expected))
-                self.assertEqual(
-                    sum(groups[(2, name)] for name in ("wall", "inflow", "outflow")),
-                    mesh["triangle_elements"],
+
+                cut_report = json.loads(
+                    (mesh_path.parent.parent / "input/generic_circular_cut/cut_report.json")
+                    .read_text(encoding="utf-8")
                 )
+                self.assertNotEqual(
+                    groups[(2, "inflow")],
+                    cut_report["counts"]["inlet_cap_triangle_count"],
+                    "inflow must be regenerated at the target mesh size, not copied from STL",
+                )
+                self.assertNotEqual(
+                    groups[(2, "outflow")],
+                    cut_report["counts"]["outlet_cap_triangle_count"],
+                    "outflow must be regenerated at the target mesh size, not copied from STL",
+                )
+                route_source = (route_directory / "run_s_bend_route.py").read_text(encoding="utf-8")
+                self.assertNotIn('region_surface_topology="preserve"', route_source)
             finally:
                 self._preserve_gmsh_diagnostics(root, gmsh, "generic_circular_cut")
 
