@@ -132,16 +132,24 @@ def run_case(
     if route == "occ_native":
         geo.write_text(geo_text(mesh_size), encoding="utf-8")
         subprocess.run(
-            [executable, str(geo), "-3", "-format", "msh4", "-o", str(mesh)],
+            [
+                executable, str(geo), "-nt", "1",
+                "-setnumber", "Mesh.Algorithm3D", str(gmsh_algorithm_3d),
+                "-setnumber", "Mesh.RandomFactor3D", "0.0",
+                "-setnumber", "Mesh.RandomSeed", "1",
+                "-3", "-format", "msh4", "-o", str(mesh),
+            ],
             cwd=ROOT, check=True, capture_output=True, text=True,
+            timeout=120.0,
         )
     else:
         if route == "occ_to_stl":
             geo.write_text(geo_text(mesh_size), encoding="utf-8")
             surface_mesh = input_dir / "occ_surface.msh"
             subprocess.run(
-                [executable, str(geo), "-2", "-format", "msh4", "-o", str(surface_mesh)],
+                [executable, str(geo), "-nt", "1", "-2", "-format", "msh4", "-o", str(surface_mesh)],
                 cwd=ROOT, check=True, capture_output=True, text=True,
+                timeout=120.0,
             )
             export_msh_surface(surface_mesh, stl)
         else:
@@ -191,6 +199,7 @@ def run_case(
         "route": route,
         "geometry_source": "occ" if route in {"occ_native", "occ_to_stl"} else "manual_stl",
         "gmsh_algorithm_3d": gmsh_algorithm_3d,
+        "gmsh_timeout_seconds": 120.0,
         "region_surface_topology": region_surface_topology,
         "surface_operation": "generic_planar_cut" if route == "generic_planar_cut" else None,
         "mesh_file": str(mesh),
