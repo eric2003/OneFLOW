@@ -97,6 +97,31 @@ class MeshGenerationDialogTest(unittest.TestCase):
         finally:
             dialog.close()
 
+    def test_straight_rectangular_duct_is_available_as_mesh_generation_preset(self) -> None:
+        from tools.oneflow_gui.mesh_stage_registry import discover_mesh_stage_cases
+
+        cases = discover_mesh_stage_cases(self.repository_root)
+        definition = next(
+            item for item in cases if item["id"] == "pipe_straight_rectangular_duct"
+        )
+        self.assertEqual(definition["generator"]["output"], "straight_rectangular_duct.stl")
+        dialog = MeshGenerationDialog(self.repository_root)
+        try:
+            stage_button = next(
+                item for item in dialog.findChildren(QPushButton)
+                if item.objectName() == "meshStageCase_pipe_straight_rectangular_duct"
+            )
+            self.assertIn("Straight Rectangular Duct", stage_button.text())
+            stl_dialog = StlToGmshDialog(self.repository_root, dialog)
+            try:
+                self.assertGreaterEqual(
+                    stl_dialog.geometry_preset.findData("pipe_straight_rectangular_duct"), 0
+                )
+            finally:
+                stl_dialog.close()
+        finally:
+            dialog.close()
+
     def test_mesh_generation_exposes_pipe_tee_routes_and_three_port_modes(self) -> None:
         dialog = MeshGenerationDialog(self.repository_root)
         try:
