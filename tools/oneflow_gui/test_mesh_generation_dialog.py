@@ -135,6 +135,8 @@ class MeshGenerationDialogTest(unittest.TestCase):
             try:
                 route_dialog.gmsh_path.setText("gmsh")
                 route_dialog.case_directory.setText(temp)
+                route_dialog.mesh_size.setText("0.3")
+                self.assertIn("--mesh-size 0.3", route_dialog.command_view.toPlainText())
                 expected = {
                     "occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut"
                 }
