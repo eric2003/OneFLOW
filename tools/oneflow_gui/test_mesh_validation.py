@@ -2319,5 +2319,46 @@ class SBendMeshValidationRegistrationTest(unittest.TestCase):
         self.assertTrue(mesh_case_requires_oneflow_executable(root, case_id))
 
 
+class VariableSectionDiffuserMeshValidationRegistrationTest(unittest.TestCase):
+    def test_all_diffuser_routes_are_selectable_and_build_the_full_mesh_to_cfd_chain(self):
+        root = Path(__file__).resolve().parents[2]
+        route_titles = {
+            "occ_native": "OCC Native",
+            "occ_to_stl": "OCC → STL",
+            "manual_stl": "Manual STL",
+            "generic_planar_cut": "Generic Planar Cut",
+        }
+        choices = dict(mesh_case_choices(root))
+        grouped = {
+            selected_id
+            for dimension, cases in mesh_case_groups(root)
+            if dimension == "3D"
+            for selected_id, _title in cases
+        }
+        expected_groups = [
+            {"name": "wall", "dimension": 2},
+            {"name": "inflow", "dimension": 2},
+            {"name": "outflow", "dimension": 2},
+            {"name": "fluid_domain", "dimension": 3},
+        ]
+        for route, title in route_titles.items():
+            with self.subTest(route=route):
+                case_id = f"stl_to_gmsh_variable_section_diffuser_{route}"
+                self.assertIn(case_id, choices)
+                self.assertIn(case_id, grouped)
+                self.assertIn(title, choices[case_id])
+                steps = build_mesh_validation_cases(root, case_id, "laminar_flat_plate")
+                self.assertEqual(
+                    [step["id"] for step in steps],
+                    ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
+                )
+                self.assertTrue(mesh_case_requires_oneflow_executable(root, case_id))
+                from tools.oneflow_gui.mesh_validation import _catalog
+                catalog = _catalog(root)
+                entry = next(item for item in catalog["cases"] if item["id"] == case_id)
+                self.assertEqual(entry["required_physical_groups"], expected_groups)
+                self.assertEqual(entry["mesh_validation"], "cfd_smoke")
+
+
 if __name__ == "__main__":
     unittest.main()
