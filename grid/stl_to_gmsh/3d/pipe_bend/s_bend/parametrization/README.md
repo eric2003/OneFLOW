@@ -62,3 +62,41 @@ Do not require bitwise-identical meshes or equal element counts. Both runs use t
 
 - Gmsh 4.15.2 manual, ClassifySurfaces, CreateGeometry, and tutorial t13: https://gmsh.info/doc/texinfo/gmsh.html
 - Gmsh Python tutorial t13.py: demonstrates gmsh.model.mesh.classifySurfaces(angle, boundary, forceParametrizablePatches, curveAngle), followed by createGeometry() and volume meshing.
+
+
+## Experiment implementation
+
+The isolated runner is `compare_parametrization.py`. It invokes both routes with
+the same STL, unified region manifest, fixed mesh size and Gmsh executable:
+
+- `whole_wall`: existing region-aware `CreateTopology;` / `CreateGeometry;`
+  path with `region_surface_topology="reparametrize"`;
+- `gmsh_wall_patches`: `run_gmsh_patch_experiment.py`, which calls the Gmsh
+  Python API classifier and creates the volume from the classified surfaces.
+
+Example (keep generated files outside the source tree):
+
+```bash
+python grid/stl_to_gmsh/3d/pipe_bend/s_bend/geometry/python/generate_s_bend.py \
+  --output "$HOME/.oneflow/mesh-validation/pipe_bend/s_bend/parametrization/input/s_bend.stl"
+
+python grid/stl_to_gmsh/3d/pipe_bend/s_bend/parametrization/compare_parametrization.py \
+  --stl "$HOME/.oneflow/mesh-validation/pipe_bend/s_bend/parametrization/input/s_bend.stl" \
+  --region-manifest "$HOME/.oneflow/mesh-validation/pipe_bend/s_bend/parametrization/input/region_manifest_unified.json" \
+  --output-directory "$HOME/.oneflow/mesh-validation/pipe_bend/s_bend/parametrization/comparison" \
+  --gmsh gmsh --mesh-size 0.30 --timeout-seconds 120
+```
+
+The comparison writes independent GEO/MSH/report artifacts for both routes and
+a `comparison.report.json`. A failed whole-wall route is retained as evidence
+and does not prevent the classified-patch route from running. The command exits
+successfully only when the classified-patch route passes.
+
+The Python API experiment uses the unified manifest's triangle indices. It
+matches every Gmsh classified TRI_3 element to one source STL triangle using
+orientation-independent vertex-coordinate keys, then assigns each classified
+surface entity to one semantic region. It fails closed on duplicate source
+triangles, missing or repeated provenance, mixed-region entities, empty
+regions, non-TRI_3 surface elements, missing tetrahedra, invalid tetrahedral
+boundary coverage, or missing/empty Physical Groups. The Gmsh worker runs in a
+separate process so the configured timeout also bounds Python API calls.
