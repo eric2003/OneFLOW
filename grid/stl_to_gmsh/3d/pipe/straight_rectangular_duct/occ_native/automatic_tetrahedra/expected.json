@@ -1,0 +1,7 @@
+{
+  "schema": "oneflow.mesh-case-expected",
+  "version": 1,
+  "artifact": {
+    "mesh_file": "rectangular_duct.msh"
+  }
+}

@@ -1498,6 +1498,174 @@
         "generator": "oneflow_straight_circular_diffuser",
         "notes": "Blind-input two-plane cut of the independent closed Manual STL, followed by shared region-aware volume meshing."
       }
+    },
+    {
+      "id": "stl_to_gmsh_rectangular_duct_occ_native",
+      "title": "Straight Rectangular Duct: occ native with Automatic TETRA_4 Volume Mesh",
+      "directory": "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/occ_native/automatic_tetrahedra",
+      "group": "STL to Gmsh",
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/occ_native/automatic_tetrahedra/run_case.py",
+        "generates_input": true,
+        "requires_gmsh": true
+      },
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "benchmark_family": "straight_duct",
+      "geometry_variant": "rectangular_duct",
+      "geometry_source": "occ_native",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "operating_mode": "inlet_outlet",
+      "geometry_provenance": {
+        "kind": "occ",
+        "generator": "gmsh_opencascade_box",
+        "notes": "Independent occ_native route for the shared straight rectangular duct geometry."
+      }
+    },
+    {
+      "id": "stl_to_gmsh_rectangular_duct_occ_to_stl",
+      "title": "Straight Rectangular Duct: occ to stl with Automatic TETRA_4 Volume Mesh",
+      "directory": "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/occ_to_stl/automatic_tetrahedra",
+      "group": "STL to Gmsh",
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/occ_to_stl/automatic_tetrahedra/run_case.py",
+        "generates_input": true,
+        "requires_gmsh": true
+      },
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "benchmark_family": "straight_duct",
+      "geometry_variant": "rectangular_duct",
+      "geometry_source": "occ_to_stl",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "operating_mode": "inlet_outlet",
+      "geometry_provenance": {
+        "kind": "occ",
+        "generator": "gmsh_opencascade_box",
+        "notes": "Independent occ_to_stl route for the shared straight rectangular duct geometry."
+      }
+    },
+    {
+      "id": "stl_to_gmsh_rectangular_duct_manual_stl",
+      "title": "Straight Rectangular Duct: manual stl with Automatic TETRA_4 Volume Mesh",
+      "directory": "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/manual_stl/automatic_tetrahedra",
+      "group": "STL to Gmsh",
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/manual_stl/automatic_tetrahedra/run_case.py",
+        "generates_input": true,
+        "requires_gmsh": true
+      },
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "benchmark_family": "straight_duct",
+      "geometry_variant": "rectangular_duct",
+      "geometry_source": "manual_stl",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "operating_mode": "inlet_outlet",
+      "geometry_provenance": {
+        "kind": "generated",
+        "generator": "oneflow_polygonal_swept_surface",
+        "notes": "Independent manual_stl route for the shared straight rectangular duct geometry."
+      }
+    },
+    {
+      "id": "stl_to_gmsh_rectangular_duct_generic_circular_cut",
+      "title": "Straight Rectangular Duct: generic circular cut with Automatic TETRA_4 Volume Mesh",
+      "directory": "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/generic_circular_cut/automatic_tetrahedra",
+      "group": "STL to Gmsh",
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/generic_circular_cut/automatic_tetrahedra/run_case.py",
+        "generates_input": true,
+        "requires_gmsh": true
+      },
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "benchmark_family": "straight_duct",
+      "geometry_variant": "rectangular_duct",
+      "geometry_source": "generic_circular_cut",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "operating_mode": "inlet_outlet",
+      "geometry_provenance": {
+        "kind": "generated",
+        "generator": "oneflow_polygonal_swept_surface",
+        "notes": "Blind-input two-plane surface operation on the independent Manual STL."
+      }
     }
   ],
   "mesh_validation_inputs": [
