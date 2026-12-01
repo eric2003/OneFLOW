@@ -144,14 +144,34 @@ class SweptSurfaceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Station 1 section perimeter"):
             build_swept_section_surface(stations)
 
-    def test_polygon_sweep_rejects_concave_section(self):
-        stations = self._curved_rectangular_stations()
-        concave = ((-0.5, -0.25), (0.5, -0.25), (0.0, 0.0), (0.5, 0.25), (-0.5, 0.25))
+    def test_polygon_sweep_supports_concave_section_without_an_interior_vertex_mean(self):
+        # The arithmetic mean of these six vertices is (4/3, 4/3), which lies
+        # in the missing upper-right quadrant, outside this L-shaped section.
+        section = ((0.0, 0.0), (3.0, 0.0), (3.0, 1.0),
+                   (1.0, 1.0), (1.0, 3.0), (0.0, 3.0))
         stations = [
-            (center, tangent, normal, concave)
-            for center, tangent, normal, _section in stations
+            ((float(x), 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0), section)
+            for x in (0.0, 1.0, 2.0)
         ]
-        with self.assertRaisesRegex(ValueError, "must be convex"):
+        vertices, faces, labels = build_swept_section_surface(stations)
+        report = inspect_swept_surface(vertices, faces)
+        self.assertTrue(report["watertight"], report)
+        self.assertEqual(report["connected_component_count"], 1)
+        self.assertEqual(report["boundary_or_nonmanifold_edge_count"], 0)
+        self.assertEqual(report["degenerate_triangle_count"], 0)
+        self.assertGreater(report["signed_volume"], 0.0)
+        self.assertEqual(labels.count("inflow"), len(section) - 2)
+        self.assertEqual(labels.count("outflow"), len(section) - 2)
+        self.assertEqual(labels.count("wall"), 2 * len(section) * 2)
+
+    def test_polygon_sweep_rejects_self_intersecting_section(self):
+        section = ((0.0, 0.0), (2.0, 2.0), (0.0, 2.0),
+                   (2.0, 0.0), (3.0, 1.0))
+        stations = [
+            ((float(x), 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0), section)
+            for x in (0.0, 1.0)
+        ]
+        with self.assertRaisesRegex(ValueError, "simple non-self-intersecting"):
             build_swept_section_surface(stations)
 
     def test_polygon_sweep_rejects_section_winding_flip(self):
