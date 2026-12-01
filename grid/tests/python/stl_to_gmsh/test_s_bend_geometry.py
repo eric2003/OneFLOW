@@ -534,6 +534,7 @@ class SBendGeometryTest(unittest.TestCase):
                             mesh_path.with_suffix(".report.json").read_text(encoding="utf-8")
                         )
                         self.assertEqual(mesh_report["gmsh_algorithm_3d"], 4)
+                        self.assertEqual(mesh_report["region_surface_topology"], "preserve")
                     from grid.stl_to_gmsh.converter import inspect_msh4
                     summary = inspect_msh4(mesh_path)
                     self.assertGreater(summary["tetrahedron_elements"], 0)
