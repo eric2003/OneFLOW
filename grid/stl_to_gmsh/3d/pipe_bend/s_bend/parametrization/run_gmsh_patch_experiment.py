@@ -237,7 +237,7 @@ def run_experiment(stl: Path, region_manifest_path: Path, output: Path, mesh_siz
             raise ValueError("Gmsh produced no TETRA_4 volume elements")
         if mesh_check["tetrahedral_topology"] is None:
             raise ValueError("MSH tetrahedral boundary topology was not validated")
-        report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+        report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         return report
     except Exception as error:
         report = {
@@ -248,7 +248,7 @@ def run_experiment(stl: Path, region_manifest_path: Path, output: Path, mesh_siz
             "error_type": type(error).__name__, "error": str(error),
             "elapsed_seconds": time.monotonic() - started,
         }
-        report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+        report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         raise
     finally:
         if initialized:
@@ -281,7 +281,7 @@ def main():
                 args.angle_degrees, args.curve_angle_degrees,
             )
         except Exception as error:
-            parser.exit(1, f"S-bend Gmsh patch experiment failed: {error}\\n")
+            parser.exit(1, f"S-bend Gmsh patch experiment failed: {error}\n")
         print(json.dumps(report, indent=2))
         return
     if not math.isfinite(args.timeout_seconds) or args.timeout_seconds <= 0:
@@ -298,12 +298,12 @@ def main():
             "status": "FAIL", "failure_stage": "timeout",
             "timeout_seconds": args.timeout_seconds,
             "error": "Gmsh patch experiment exceeded its time limit",
-        }, indent=2) + "\\n", encoding="utf-8")
-        parser.exit(124, f"S-bend Gmsh patch experiment timed out after {args.timeout_seconds}s\\n")
+        }, indent=2) + "\n", encoding="utf-8")
+        parser.exit(124, f"S-bend Gmsh patch experiment timed out after {args.timeout_seconds}s\n")
     except subprocess.CalledProcessError as error:
         sys.stderr.write(error.stdout or "")
         sys.stderr.write(error.stderr or "")
-        parser.exit(error.returncode, "S-bend Gmsh patch experiment failed\\n")
+        parser.exit(error.returncode, "S-bend Gmsh patch experiment failed\n")
     print(result.stdout, end="")
 
 if __name__ == "__main__":
