@@ -304,7 +304,7 @@ class GenericStlRemeshingTest(unittest.TestCase):
                 },
             }
             (root / "region_manifest_unified.json").write_text(
-                json.dumps(region_manifest, indent=2, sort_keys=True) + "\\n",
+                json.dumps(region_manifest, indent=2, sort_keys=True) + "\n",
                 encoding="utf-8",
             )
 
