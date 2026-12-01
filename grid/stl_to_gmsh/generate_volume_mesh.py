@@ -53,7 +53,7 @@ def _run_gmsh_until_valid_mesh(
                 raise RuntimeError(
                     "Gmsh completed but produced no TETRA_4 volume elements"
                 )
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError) as error:
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError, Stl2DError, FileNotFoundError) as error:
             stdout = _captured_text(getattr(error, "stdout", None))
             stderr = _captured_text(getattr(error, "stderr", None))
             attempts.append({
