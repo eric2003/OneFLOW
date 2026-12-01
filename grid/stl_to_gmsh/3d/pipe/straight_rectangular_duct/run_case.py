@@ -111,7 +111,7 @@ def export_msh_surface(source: Path, stl: Path) -> dict:
 def run_case(
     case_dir: Path, gmsh: str, mesh_size: float = 0.25,
     route: str = "manual_stl", gmsh_algorithm_3d: int = 4,
-    region_surface_topology: str = "reparametrize",
+    region_surface_topology: str = "preserve",
 ) -> Path:
     if not math.isfinite(mesh_size) or mesh_size <= 0:
         raise ValueError("mesh_size must be positive")
