@@ -341,6 +341,9 @@ jobs:
         run: gmsh --version
       # Keep each expensive Gmsh route visible and independently bounded.
       # The job-level timeout is the final wall-clock ceiling for this matrix job.
+      - name: Test sparse STL boundary remeshing baseline
+        timeout-minutes: 5
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_generic_stl_remeshing
       - name: Test generic STL planar surface-cut volume mesh
         timeout-minutes: 5
         env:
