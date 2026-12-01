@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import shutil
 import tempfile
 import unittest
@@ -141,15 +142,24 @@ $EndElements
         route_spec = importlib.util.spec_from_file_location("rectangular_duct_route_runner", shared)
         route_module = importlib.util.module_from_spec(route_spec)
         route_spec.loader.exec_module(route_module)
+        diagnostics_root = os.environ.get("ONEFLOW_GMSH_DIAGNOSTICS_DIR")
         for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"):
             with self.subTest(route=route), tempfile.TemporaryDirectory() as tmp:
-                mesh = route_module.run_case(Path(tmp), shutil.which("gmsh"), 0.25, route)
-                self.assertTrue(mesh.is_file())
-                mesh_report = json.loads((mesh.parent / "rectangular_duct.report.json").read_text())
-                self.assertFalse(mesh_report["gmsh_mesh_only_empty"])
-                self.assertEqual(mesh_report["mesh_size_min"], 0.25)
-                self.assertEqual(mesh_report["mesh_size_max"], 0.25)
-                report = json.loads((mesh.parent / "rectangular_duct.route-report.json").read_text())
+                try:
+                    mesh = route_module.run_case(Path(tmp), shutil.which("gmsh"), 0.25, route)
+                    self.assertTrue(mesh.is_file())
+                    mesh_report = json.loads((mesh.parent / "rectangular_duct.report.json").read_text())
+                    self.assertFalse(mesh_report["gmsh_mesh_only_empty"])
+                    self.assertEqual(mesh_report["mesh_size_min"], 0.25)
+                    self.assertEqual(mesh_report["mesh_size_max"], 0.25)
+                    report = json.loads((mesh.parent / "rectangular_duct.route-report.json").read_text())
+                finally:
+                    # Keep the exact source STL, region manifest, generated .geo,
+                    # and Gmsh attempt report for the two STL-based routes. This
+                    # makes platform-specific no-volume failures reproducible.
+                    if diagnostics_root and route in {"manual_stl", "generic_planar_cut"}:
+                        destination = Path(diagnostics_root) / "straight_rectangular_duct" / route
+                        shutil.copytree(tmp, destination, dirs_exist_ok=True)
                 self.assertTrue(report["validated"])
                 self.assertEqual(report["route"], route)
                 groups = {(item["dimension"], item["name"]) for item in report["mesh_summary"]["physical_groups"]}
