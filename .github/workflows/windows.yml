@@ -488,7 +488,7 @@ jobs:
           python grid/stl_to_gmsh/3d/pipe_bend/s_bend/geometry/python/generate_s_bend.py --output $inputStl
           if ($LASTEXITCODE -ne 0) { throw "S-bend parametrization input generation failed." }
           $comparisonRoot = Join-Path $parameterizationRoot "comparison"
-          python grid/stl_to_gmsh/3d/pipe_bend/s_bend/parametrization/compare_parametrization.py --stl $inputStl --region-manifest $regionManifest --output-directory $comparisonRoot --gmsh $gmsh.Source --mesh-size 0.30 --timeout-seconds 120
+          python grid/stl_to_gmsh/3d/pipe_bend/s_bend/parametrization/compare_parametrization.py --stl $inputStl --region-manifest $regionManifest --output-directory $comparisonRoot --gmsh $gmsh.Source --mesh-size 0.30 --timeout-seconds 120 --mode compare
           if ($LASTEXITCODE -ne 0) { throw "Gmsh S-bend parametrizable-patch route failed." }
 
           $patchMesh = Join-Path $comparisonRoot "gmsh_wall_patches/s_bend.msh"
