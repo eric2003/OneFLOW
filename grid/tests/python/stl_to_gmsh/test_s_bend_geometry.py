@@ -2,6 +2,7 @@ from __future__ import annotations
 import hashlib, json, math, os, platform, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 import importlib.util
+from unittest import mock
 ROOT=Path(__file__).resolve().parents[4]
 sys.path.insert(0,str(ROOT/"grid/stl_to_gmsh/3d/pipe_bend/s_bend/geometry/python"))
 from generate_s_bend import DEFAULT_PARAMETERS,build_centerline,build_surface,generate,inspect_surface
@@ -686,6 +687,139 @@ class SBendParametrizationComparisonTest(unittest.TestCase):
                  for item in report["mesh"]["physical_groups"]},
                 {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")},
             )
+
+
+
+ADAPTIVE_SCRIPT_PATH = (
+    ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/parametrization/"
+    "compare_parametrization.py"
+)
+ADAPTIVE_SCRIPT_SPEC = importlib.util.spec_from_file_location(
+    "s_bend_adaptive_parametrization", ADAPTIVE_SCRIPT_PATH
+)
+ADAPTIVE_PARAMETRIZATION = importlib.util.module_from_spec(ADAPTIVE_SCRIPT_SPEC)
+assert ADAPTIVE_SCRIPT_SPEC and ADAPTIVE_SCRIPT_SPEC.loader
+ADAPTIVE_SCRIPT_SPEC.loader.exec_module(ADAPTIVE_PARAMETRIZATION)
+
+
+class SBendAdaptiveParametrizationTest(unittest.TestCase):
+    def test_only_explicit_gmsh_parametrization_errors_trigger_fallback(self):
+        report = {
+            "stages": {"gmsh": {"status": "FAIL"}},
+            "gmsh_stderr_tail": "Error: Could not create geometry for surface 12",
+        }
+        self.assertTrue(
+            ADAPTIVE_PARAMETRIZATION._is_parametrization_failure(report)
+        )
+
+    def test_generic_mesh_or_preprocessing_failures_do_not_trigger_fallback(self):
+        generic_mesh_error = {
+            "stages": {"gmsh": {"status": "FAIL"}},
+            "gmsh_stderr_tail": "Error: 3D mesh generation failed",
+        }
+        preprocessing_error = {
+            "stages": {"geometry": {"status": "FAIL"}},
+            "gmsh_stderr_tail": "Could not create geometry",
+        }
+        self.assertFalse(
+            ADAPTIVE_PARAMETRIZATION._is_parametrization_failure(generic_mesh_error)
+        )
+        self.assertFalse(
+            ADAPTIVE_PARAMETRIZATION._is_parametrization_failure(preprocessing_error)
+        )
+
+    def _inputs(self, root):
+        stl = root / "s_bend.stl"
+        manifest = root / "region_manifest_unified.json"
+        stl.write_bytes(b"test-stl")
+        manifest.write_text("{}", encoding="utf-8")
+        return stl, manifest
+
+    def test_successful_whole_region_route_skips_classification(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            stl, manifest = self._inputs(root)
+            with (
+                mock.patch.object(
+                    ADAPTIVE_PARAMETRIZATION, "generate_volume_mesh",
+                    return_value={"validated": True, "status": "PASS"},
+                ),
+                mock.patch.object(
+                    ADAPTIVE_PARAMETRIZATION, "_run_classified_patches"
+                ) as fallback,
+            ):
+                report = ADAPTIVE_PARAMETRIZATION.run_adaptive(
+                    stl, manifest, root / "out", "gmsh", 0.3, 30
+                )
+            fallback.assert_not_called()
+            self.assertEqual(report["status"], "PASS")
+            self.assertEqual(
+                report["selected_route"], "whole_wall_reparametrization"
+            )
+            self.assertEqual(len(report["attempts"]), 1)
+
+    def test_parametrization_failure_uses_classified_patch_fallback(self):
+        whole_report = {
+            "status": "FAIL",
+            "stages": {"gmsh": {"status": "FAIL"}},
+            "gmsh_stderr_tail": "Could not create geometry for surface 4",
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            stl, manifest = self._inputs(root)
+            with (
+                mock.patch.object(
+                    ADAPTIVE_PARAMETRIZATION, "generate_volume_mesh",
+                    side_effect=RuntimeError("Gmsh parametrization failed"),
+                ),
+                mock.patch.object(
+                    ADAPTIVE_PARAMETRIZATION, "_read_report",
+                    return_value=whole_report,
+                ),
+                mock.patch.object(
+                    ADAPTIVE_PARAMETRIZATION, "_run_classified_patches",
+                    return_value={"status": "PASS", "validated": True},
+                ) as fallback,
+            ):
+                report = ADAPTIVE_PARAMETRIZATION.run_adaptive(
+                    stl, manifest, root / "out", "gmsh", 0.3, 30
+                )
+            fallback.assert_called_once()
+            self.assertEqual(report["status"], "PASS")
+            self.assertEqual(
+                report["selected_route"], "gmsh_classified_wall_patches"
+            )
+            self.assertEqual(len(report["attempts"]), 2)
+
+    def test_unrelated_whole_region_failure_is_not_hidden_by_fallback(self):
+        unrelated_report = {
+            "status": "FAIL",
+            "stages": {"gmsh": {"status": "FAIL"}},
+            "gmsh_stderr_tail": "Error: 3D mesh generation failed",
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            stl, manifest = self._inputs(root)
+            with (
+                mock.patch.object(
+                    ADAPTIVE_PARAMETRIZATION, "generate_volume_mesh",
+                    side_effect=RuntimeError("Gmsh mesh generation failed"),
+                ),
+                mock.patch.object(
+                    ADAPTIVE_PARAMETRIZATION, "_read_report",
+                    return_value=unrelated_report,
+                ),
+                mock.patch.object(
+                    ADAPTIVE_PARAMETRIZATION, "_run_classified_patches"
+                ) as fallback,
+            ):
+                report = ADAPTIVE_PARAMETRIZATION.run_adaptive(
+                    stl, manifest, root / "out", "gmsh", 0.3, 30
+                )
+            fallback.assert_not_called()
+            self.assertEqual(report["status"], "FAIL")
+            self.assertIsNone(report["selected_route"])
+            self.assertEqual(len(report["attempts"]), 1)
 
 
 if __name__ == "__main__":
