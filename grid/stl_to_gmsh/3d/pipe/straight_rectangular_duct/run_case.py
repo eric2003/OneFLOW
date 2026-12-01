@@ -12,7 +12,7 @@ from grid.stl_to_gmsh.generate_volume_mesh import generate as mesh_stl
 from grid.stl_to_gmsh.swept_surface import write_binary_stl
 GROUPS={(2,"wall"),(2,"inflow"),(2,"outflow"),(3,"fluid_domain")}
 def geo_text(h):
- L,W,H=4.,1.,.8;e=1e-6
+ L,W,H=4.,1.,.8;e=1e-4
  return "\n".join(['SetFactory("OpenCASCADE");',f"Mesh.MeshSizeMin={h};",f"Mesh.MeshSizeMax={h};","Mesh.MshFileVersion=4.1;",f"Box(1)={{0,{-W/2},{-H/2},{L},{W},{H}}};","fluid[]={1};","boundary[]=Abs(Boundary{Volume{fluid[]};});",f"inlet[]=Surface In BoundingBox{{{-e},{-W},{-H},{e},{W},{H}}};",f"outlet[]=Surface In BoundingBox{{{L-e},{-W},{-H},{L+e},{W},{H}}};","wall[]=boundary[]; wall[]-=inlet[]; wall[]-=outlet[];",'Physical Surface("wall",1)={wall[]};','Physical Surface("inflow",2)={inlet[]};','Physical Surface("outflow",3)={outlet[]};','Physical Volume("fluid_domain",1)={fluid[]};',""])
 def export_msh2(src,stl):
  lines=src.read_text(encoding="utf-8").splitlines();names={};nodes={};groups={"wall":[],"inflow":[],"outflow":[]};i=0
