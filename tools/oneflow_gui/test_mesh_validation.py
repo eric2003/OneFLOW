@@ -2101,6 +2101,66 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertNotIn("stl_to_gmsh", workspace.parts)
         self.assertNotIn("automatic_tetrahedra", workspace.parts[:-2])
 
+    def test_planar_cut_routes_share_a_consistent_workspace_taxonomy(self):
+        from tools.oneflow_gui.mesh_validation import _catalog, _mesh_geometry_contract
+
+        repository_root = Path(__file__).resolve().parents[2]
+        paths = type(
+            "Paths", (),
+            {"mesh_validation": self.root / ".oneflow" / "mesh-validation"},
+        )()
+        with mock.patch(
+            "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
+            return_value=paths,
+        ):
+            rectangular_cut = mesh_validation_workspace(
+                repository_root, "stl_to_gmsh_rectangular_duct_generic_planar_cut"
+            )
+            rectangular_manual = mesh_validation_workspace(
+                repository_root, "stl_to_gmsh_rectangular_duct_manual_stl"
+            )
+            diffuser_cut = mesh_validation_workspace(
+                repository_root, "stl_to_gmsh_variable_section_diffuser_generic_planar_cut"
+            )
+
+        expected_root = self.root / ".oneflow" / "mesh-validation"
+        self.assertEqual(
+            rectangular_cut,
+            expected_root / "straight_duct" / "rectangular_duct"
+            / "generic_planar_cut" / "automatic_tetrahedra" / "inlet_outlet",
+        )
+        self.assertEqual(
+            diffuser_cut,
+            expected_root / "variable_section_duct" / "straight_circular_diffuser"
+            / "generic_planar_cut" / "automatic_tetrahedra" / "inlet_outlet",
+        )
+        self.assertEqual(
+            rectangular_manual,
+            expected_root / "straight_duct" / "rectangular_duct"
+            / "manual_stl" / "automatic_tetrahedra" / "inlet_outlet",
+        )
+        self.assertNotEqual(rectangular_cut, rectangular_manual)
+
+        catalog = _catalog(repository_root)
+        rectangular_entry = next(
+            item for item in catalog["cases"]
+            if item["id"] == "stl_to_gmsh_rectangular_duct_generic_planar_cut"
+        )
+        diffuser_entry = next(
+            item for item in catalog["cases"]
+            if item["id"] == "stl_to_gmsh_variable_section_diffuser_generic_planar_cut"
+        )
+        self.assertEqual(
+            _mesh_geometry_contract(rectangular_entry)["geometry_source"],
+            "generic_planar_cut",
+        )
+        self.assertEqual(
+            _mesh_geometry_contract(diffuser_entry)["geometry_source"],
+            "generic_planar_cut",
+        )
+        self.assertNotIn("surface_operation", _mesh_geometry_contract(rectangular_entry))
+        self.assertIn("independent Manual STL", rectangular_entry["geometry_provenance"]["notes"])
+
     def test_geometry_contract_accepts_new_variants_and_sources_without_allowlists(self):
         from tools.oneflow_gui.mesh_validation import _mesh_geometry_contract
 
