@@ -32,6 +32,58 @@ def _captured_text(value: object) -> str | None:
         return value.decode("utf-8", errors="replace")
     return value if isinstance(value, str) else None
 
+MAX_GMSH_ATTEMPTS = 3
+
+
+def _run_gmsh_until_valid_mesh(
+    command: list[str], output: Path, timeout_seconds: float,
+) -> tuple[subprocess.CompletedProcess, dict, list[dict]]:
+    """Run Gmsh once normally; retry only failed/empty-volume attempts, at most twice."""
+    attempts: list[dict] = []
+    for attempt_number in range(1, MAX_GMSH_ATTEMPTS + 1):
+        # Never let a stale mesh from a previous invocation count as this attempt.
+        output.unlink(missing_ok=True)
+        try:
+            result = subprocess.run(
+                command, check=True, cwd=output.parent, capture_output=True,
+                text=True, timeout=timeout_seconds,
+            )
+            mesh = inspect_msh4(output)
+            if mesh["tetrahedron_elements"] <= 0:
+                raise RuntimeError(
+                    "Gmsh completed but produced no TETRA_4 volume elements"
+                )
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError) as error:
+            stdout = _captured_text(getattr(error, "stdout", None))
+            stderr = _captured_text(getattr(error, "stderr", None))
+            attempts.append({
+                "attempt": attempt_number, "status": "FAIL",
+                "error_type": type(error).__name__, "error": str(error),
+                "stdout_tail": stdout[-20000:] if stdout else None,
+                "stderr_tail": stderr[-20000:] if stderr else None,
+            })
+            if attempt_number == MAX_GMSH_ATTEMPTS:
+                raise
+            print(
+                f"Gmsh attempt {attempt_number}/{MAX_GMSH_ATTEMPTS} failed; "
+                f"retrying with the same command and inputs: {error}",
+                file=sys.stderr,
+            )
+            continue
+
+        stdout = _captured_text(getattr(result, "stdout", None))
+        stderr = _captured_text(getattr(result, "stderr", None))
+        attempts.append({
+            "attempt": attempt_number, "status": "PASS",
+            "tetrahedra": mesh["tetrahedron_elements"],
+            "nodes": mesh["nodes"],
+            "stdout_tail": stdout[-20000:] if stdout else None,
+            "stderr_tail": stderr[-20000:] if stderr else None,
+        })
+        return result, mesh, attempts
+
+    raise RuntimeError("Gmsh exhausted its configured attempts without a valid mesh")
+
 def default_output_path() -> Path:
     """Return the platform-independent OneFLOW user-data output location."""
     configured_home = os.environ.get("ONEFLOW_HOME", "").strip()
@@ -141,7 +193,10 @@ def generate(
             "gmsh_random_seed":gmsh_random_seed,
             "gmsh_timeout_seconds":gmsh_timeout_seconds,
             "region_surface_topology":region_surface_topology,
-            "gmsh_command":gmsh_command, "mesh_size_min":mesh_size_min,
+            "gmsh_command":gmsh_command,
+            "gmsh_attempts":gmsh_attempts if "gmsh_attempts" in locals() else [],
+            "gmsh_max_attempts":MAX_GMSH_ATTEMPTS,
+            "mesh_size_min":mesh_size_min,
             "mesh_size_max":mesh_size_max, "geometry_validation":geometry_report,
             "mesh_summary":mesh, "validated":exit_code == 0,
         })
@@ -234,22 +289,17 @@ def generate(
             gmsh_command.extend(["-setnumber", "Mesh.RandomSeed", str(gmsh_random_seed)])
         # Apply all option overrides before requesting mesh generation.
         gmsh_command.extend(["-3", "-format", "msh4", "-o", str(output)])
-        gmsh_result = subprocess.run(
-            gmsh_command,
-            check=True,
-            cwd=output.parent,
-            capture_output=True,
-            text=True,
-            timeout=gmsh_timeout_seconds,
+        gmsh_result, mesh, gmsh_attempts = _run_gmsh_until_valid_mesh(
+            gmsh_command, output, gmsh_timeout_seconds,
         )
         gmsh_stdout = _captured_text(getattr(gmsh_result, "stdout", None))
         gmsh_stderr = _captured_text(getattr(gmsh_result, "stderr", None))
-        stages["gmsh"] = stage_result("PASS", "Gmsh completed with exit code 0.")
+        stages["gmsh"] = stage_result(
+            "PASS", f"Gmsh produced a valid volume mesh on attempt {len(gmsh_attempts)}.",
+            {"attempts": len(gmsh_attempts), "max_attempts": MAX_GMSH_ATTEMPTS},
+        )
 
         active_stage = "mesh_structure"
-        mesh = inspect_msh4(output)
-        if mesh["tetrahedron_elements"] <= 0:
-            raise RuntimeError("Gmsh output contains no TETRA_4 volume elements")
         if mesh["triangle_elements"] <= 0:
             raise RuntimeError("Gmsh output contains no TRI_3 boundary elements")
         stages["mesh_structure"] = stage_result("PASS",
