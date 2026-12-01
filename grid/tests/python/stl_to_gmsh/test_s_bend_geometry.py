@@ -649,17 +649,31 @@ class SBendParametrizationComparisonTest(unittest.TestCase):
             result = subprocess.run(
                 command, check=False, capture_output=True, text=True, timeout=270
             )
-            self.assertEqual(
-                result.returncode, 0,
-                f"comparison runner failed\\nstdout:\\n{result.stdout}\\nstderr:\\n{result.stderr}",
+            comparison_path = output / "comparison.report.json"
+            self.assertTrue(
+                comparison_path.is_file(),
+                f"comparison report missing; returncode={result.returncode}; "
+                f"stdout={result.stdout}; stderr={result.stderr}",
             )
-            comparison = json.loads(
-                (output / "comparison.report.json").read_text(encoding="utf-8")
-            )
+            comparison = json.loads(comparison_path.read_text(encoding="utf-8"))
+            diagnostics = os.environ.get("ONEFLOW_GMSH_DIAGNOSTICS_DIR", "").strip()
+            if diagnostics:
+                destination = Path(diagnostics) / "s_bend_parametrization_comparison"
+                shutil.copytree(output, destination, dirs_exist_ok=True)
+                shutil.copy2(source, destination / "s_bend_source.stl")
+                shutil.copy2(
+                    generated["unified_region_manifest_path"],
+                    destination / "region_manifest_unified.json",
+                )
             whole_wall = comparison["routes"]["whole_wall_reparametrization"]
             wall_patches = comparison["routes"]["gmsh_classified_wall_patches"]
             self.assertIn(whole_wall["status"], {"PASS", "FAIL"})
             self.assertEqual(wall_patches["status"], "PASS", wall_patches["report"])
+            self.assertEqual(
+                result.returncode, 0,
+                f"comparison runner returned {result.returncode}; "
+                f"stdout={result.stdout}; stderr={result.stderr}",
+            )
             report = wall_patches["report"]
             self.assertGreater(report["patch_entity_counts"]["wall"], 1)
             self.assertGreater(report["patch_entity_counts"]["inflow"], 0)
