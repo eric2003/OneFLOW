@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 import shutil
 import tempfile
@@ -259,6 +261,92 @@ class GenericStlRemeshingTest(unittest.TestCase):
                 element_types, element_tags, element_nodes = gmsh.model.mesh.getElements(3)
                 tetrahedra = []
                 for element_type, tags, nodes in zip(element_types, element_tags, element_nodes):
+                    self.assertEqual(element_type, 4)
+                    tetrahedra.extend(
+                        tuple(nodes[offset:offset + 4])
+                        for offset in range(0, len(nodes), 4)
+                    )
+                node_tags, coordinates, _ = gmsh.model.mesh.getNodes()
+                points = {
+                    int(node_tags[index]): tuple(coordinates[3 * index:3 * index + 3])
+                    for index in range(len(node_tags))
+                }
+                total_volume = sum(
+                    _tetrahedron_volume(*(points[int(tag)] for tag in tetrahedron))
+                    for tetrahedron in tetrahedra
+                )
+                self.assertAlmostEqual(total_volume, 3.2, delta=3.2e-6)
+            finally:
+                if initialized:
+                    gmsh.finalize()
+
+    def test_region_aware_production_path_remeshes_box_without_face_specific_patches(self):
+        gmsh_executable = shutil.which("gmsh")
+        if not gmsh_executable:
+            self.skipTest("Gmsh executable is not installed")
+
+        from grid.stl_to_gmsh.generate_volume_mesh import generate
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "rectangular_box.stl"
+            output = root / "rectangular_box_regions.msh"
+            _write_sparse_box_stl(source)
+            region_manifest = {
+                "schema": "oneflow.stl-surface-regions",
+                "version": 1,
+                "organization": "unified",
+                "closed_surface_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+                "regions": {
+                    "wall": {"triangle_indices": [2, 3, 4, 5, 8, 9, 10, 11]},
+                    "inflow": {"triangle_indices": [0, 6]},
+                    "outflow": {"triangle_indices": [1, 7]},
+                },
+            }
+            (root / "region_manifest_unified.json").write_text(
+                json.dumps(region_manifest, indent=2, sort_keys=True) + "\\n",
+                encoding="utf-8",
+            )
+
+            report = generate(
+                source,
+                output,
+                gmsh_executable,
+                0.25,
+                0.25,
+                gmsh_num_threads=1,
+                gmsh_algorithm_3d=4,
+                gmsh_random_factor_3d=0.0,
+                gmsh_random_seed=1,
+                gmsh_timeout_seconds=60.0,
+                surface_organization="unified",
+                region_surface_topology="reparametrize",
+            )
+            self.assertTrue(report["validated"])
+            mesh = report["mesh_summary"]
+            self.assertGreater(mesh["triangle_elements"], 12)
+            self.assertGreater(mesh["tetrahedron_elements"], 0)
+            self.assertEqual(
+                {(item["dimension"], item["name"]) for item in mesh["physical_groups"]},
+                {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")},
+            )
+            bounds = mesh["coordinate_bounds"]
+            for actual, expected in zip(
+                (*bounds["minimum"], *bounds["maximum"]),
+                (0.0, 0.0, 0.0, 4.0, 1.0, 0.8),
+            ):
+                self.assertAlmostEqual(actual, expected, delta=1.0e-8)
+
+            initialized = False
+            try:
+                import gmsh
+                gmsh.initialize()
+                initialized = True
+                gmsh.option.setNumber("General.Terminal", 0)
+                gmsh.open(str(output))
+                element_types, _, element_nodes = gmsh.model.mesh.getElements(3)
+                tetrahedra = []
+                for element_type, nodes in zip(element_types, element_nodes):
                     self.assertEqual(element_type, 4)
                     tetrahedra.extend(
                         tuple(nodes[offset:offset + 4])
