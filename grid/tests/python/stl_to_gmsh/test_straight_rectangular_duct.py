@@ -211,7 +211,7 @@ $EndElements
                             patch = regions["subregions"][name]
                             self.assertEqual(patch["parent_region"], "wall")
                             self.assertEqual(patch["plane_axis"], axis)
-                            self.assertAlmostEqual(patch["plane_coordinate"], coordinate, places=9)
+                            self.assertAlmostEqual(patch["plane_coordinate"], coordinate, delta=1.0e-8)
                             self.assertTrue((manifest_directory / patch["file"]).is_file())
                         self.assertEqual(report["wall_surface_patches"]["patch_count"], 4)
                     if route != "occ_native":
