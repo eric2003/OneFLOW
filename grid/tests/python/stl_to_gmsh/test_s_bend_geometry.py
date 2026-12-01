@@ -143,6 +143,37 @@ class SBendGeometryTest(unittest.TestCase):
                 for item in manifest["regions"].values()
             ))
 
+    def test_generic_cut_unified_manifest_partitions_the_closed_shell(self):
+        from grid.stl_import.reader import read_stl
+
+        route_directory = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra"
+        sys.path.insert(0, str(route_directory))
+        from run_s_bend_route import _write_unified_cut_manifest
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source" / "s_bend.stl"
+            generate(source)
+            cut_directory = root / "generic_cut"
+            self._cut_s_bend_with_generic_planes(source, cut_directory)
+            manifest_path = _write_unified_cut_manifest(cut_directory)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            triangles = read_stl(cut_directory / "closed_surface.stl")
+            indices = [
+                index
+                for region in ("wall", "inflow", "outflow")
+                for index in manifest["regions"][region]["triangle_indices"]
+            ]
+            self.assertEqual(manifest["closed_surface_sha256"], hashlib.sha256(
+                (cut_directory / "closed_surface.stl").read_bytes()
+            ).hexdigest())
+            self.assertEqual(sorted(indices), list(range(len(triangles))))
+            self.assertEqual(len(indices), len(set(indices)))
+            self.assertTrue(all(
+                manifest["regions"][region]["triangle_indices"]
+                for region in ("wall", "inflow", "outflow")
+            ))
+
     def _preserve_gmsh_diagnostics(self, root: Path, gmsh: str, scenario: str) -> None:
         """Keep each S-bend route independently reproducible across CI platforms."""
         configured = os.environ.get("ONEFLOW_GMSH_DIAGNOSTICS_DIR", "").strip()
