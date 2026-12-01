@@ -1,0 +1,39 @@
+{
+  "schema": "oneflow.pipe-geometry",
+  "version": 1,
+  "id": "pipe_bend_c_bend_rectangular_diffuser",
+  "title": "90-degree C-bend rectangular diffuser",
+  "dimension": 3,
+  "units": "m",
+  "geometry": {
+    "centerline": {
+      "kind": "planar_circular_arcs",
+      "parameters": {
+        "centerline_radius": 3.0,
+        "arc_angles_degrees": [90.0],
+        "inlet_length": 2.0,
+        "outlet_length": 2.0
+      }
+    },
+    "cross_section": {
+      "kind": "rectangular",
+      "parameters": {
+        "profile": "piecewise_linear",
+        "station_width_height_pairs": [
+          [0.0, 1.0, 0.5],
+          [2.0, 1.0, 0.5],
+          [6.71238898038469, 2.0, 0.5],
+          [8.71238898038469, 2.0, 0.5]
+        ]
+      }
+    }
+  },
+  "ports": [
+    {"role": "inlet", "point": [-2.0, 0.0, 0.0], "normal": [-1.0, 0.0, 0.0]},
+    {"role": "outlet", "point": [3.0, 5.0, 0.0], "normal": [0.0, 1.0, 0.0]}
+  ],
+  "boundaries": {"wall": "wall", "inflow": "inflow", "outflow": "outflow"},
+  "routes": ["occ_native", "occ_to_stl", "manual_stl"],
+  "surface_operations": ["generic_circular_cut"],
+  "stages": ["geometry", "surface", "gmsh", "cgns", "oneflow", "cfd_smoke"]
+}
