@@ -70,11 +70,14 @@ class GmshRetryPolicyTest(unittest.TestCase):
                 ) as run,
                 mock.patch("builtins.print"),
             ):
-                with self.assertRaises(subprocess.CalledProcessError):
+                with self.assertRaises(subprocess.CalledProcessError) as raised:
                     generate_volume_mesh._run_gmsh_until_valid_mesh(command, output, 30)
 
         self.assertEqual(run.call_count, generate_volume_mesh.MAX_GMSH_ATTEMPTS)
         self.assertEqual(generate_volume_mesh.MAX_GMSH_ATTEMPTS, 3)
+        self.assertEqual(len(raised.exception.gmsh_attempts), 3)
+        self.assertTrue(all(item["status"] == "FAIL" for item in raised.exception.gmsh_attempts))
+        self.assertIn("invalid surface", raised.exception.gmsh_attempts[-1]["stderr_tail"])
 
 
 if __name__ == "__main__":
