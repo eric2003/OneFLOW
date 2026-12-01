@@ -27,6 +27,7 @@ env:
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:
   build:
+    timeout-minutes: 60
     name: "Linux OneFLOW Actions"
     runs-on: ubuntu-latest
     steps:
@@ -195,6 +196,7 @@ jobs:
           python -m pip install numpy gmsh==4.15.2
 
       - name: Run all S-bend routes through CGNS, OneFLOW and two-step CFD smoke
+        timeout-minutes: 30
         if: github.event_name == 'workflow_dispatch' && inputs.run_extended_mesh_validation
         env:
           ONEFLOW_HOME: ${{ runner.temp }}/oneflow-s-bend-route-home
