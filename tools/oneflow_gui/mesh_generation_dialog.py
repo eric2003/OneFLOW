@@ -2299,4 +2299,4 @@ class StlToGmshDialog(QDialog):
         event.accept()
 
 
-__all__ = ["MeshGenerationDialog", "PipeTeeMeshDialog", "StlToGmshDialog"]
+__all__ = ["MeshGenerationDialog", "PipeTeeMeshDialog", "RectangularDuctMeshDialog", "StlToGmshDialog"]
