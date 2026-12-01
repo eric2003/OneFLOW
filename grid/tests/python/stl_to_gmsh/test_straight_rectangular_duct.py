@@ -201,6 +201,7 @@ $EndElements
                     self.assertFalse(mesh_report["gmsh_mesh_only_empty"])
                     self.assertEqual(mesh_report["mesh_size_min"], 0.25)
                     self.assertEqual(mesh_report["mesh_size_max"], 0.25)
+                    self.assertEqual(mesh_report["gmsh_timeout_seconds"], 120.0)
                     report = json.loads((mesh.parent / "rectangular_duct.route-report.json").read_text())
                 finally:
                     # Keep the exact source STL, region manifest, generated .geo,
