@@ -1,8 +1,8 @@
 # STL import and surface diagnostics
 
-This package owns STL file-format handling and non-destructive surface
-inspection. It does not own CAD reconstruction, clipping, cap generation,
-CFD boundary assignment, or volume meshing.
+This package owns STL file-format handling, non-destructive surface inspection,
+and blind-input planar cutting of closed triangle shells. It does not own CAD
+reconstruction, analytic geometry generation, or volume meshing.
 
 ## Import and inspection layers
 
@@ -12,7 +12,9 @@ CFD boundary assignment, or volume meshing.
   vertex welding. It reports degenerate/duplicate facets, boundary and
   non-manifold edges, orientation conflicts, connected components, closedness,
   Euler characteristic/genus where applicable, and signed volume.
-- `surface.py`: topology operations used by planar conversion.
+- `surface.py`: shared topology operations and vertex welding.
+- `surface_cut.py`: blind-input triangle/plane clipping and simple cap triangulation.
+- `surface_regions.py`: STL artifact writing and named-region manifest serialization.
 - `inspect.py`: standalone JSON report command. It never repairs the source,
   assigns inlet/outlet/wall semantics, or generates a mesh.
 - `run_case.py`: Python reference runner for focused STL reader Cases.
@@ -63,7 +65,27 @@ python grid/stl_import/inspect.py --input grid/stl_to_gmsh/3d/cylinder_internal_
 The regression test runs this same CLI against the checked-in STL and checks
 that the surface is one closed, consistently oriented, genus-zero component
 with no boundary or non-manifold edges. The report is independent of CFD patch
-classification; Stage B will introduce user-specified cutting planes later.
+classification; Stage B uses explicit user-specified cutting planes, as described below.
+
+
+## Generic plane cutting and artifact serialization
+
+The blind-input workflow separates three responsibilities:
+
+- `surface_cut.py` performs geometric clipping, boundary-loop extraction and
+  cap triangulation. It accepts triangles and explicit planes; it does not
+  read files, write reports, or assign CFD region names.
+- `surface_regions.py` writes the wall, inlet, outlet and closed-surface STL
+  artifacts and the hash-bearing `region_manifest.json`. It maps inlet/outlet
+  to the downstream `inflow`/`outflow` vocabulary.
+- `cut_surface_cli.py` handles command-line arguments, STL input and the
+  operation report. Case runners can reuse the geometry and serialization
+  layers without duplicating file-writing or manifest rules.
+
+The current cap triangulator supports exactly one simple closed boundary loop
+per cutting plane. Non-circular loops (including oblique elliptical sections)
+and different inlet/outlet sizes are supported. Holes, multiple loops on one
+plane and self-intersecting loops are not supported and are rejected.
 
 ## Python reference tests
 
@@ -108,9 +130,12 @@ re-reads only the generated STL and verifies two boundary loops, 48 edges per
 loop, one connected surface component, and no non-manifold edges. The open
 surface is intentionally not volume-mesh-ready.
 
-This is a bounded analytic reference implementation, not yet a generic STL
-clipper. Generic plane/triangle clipping on an unknown curved pipe is deferred
-until this analytic case is proven.
+This analytic cylinder workflow remains a separate, geometry-aware
+reference path. The blind-input generic plane cutter is implemented in
+`surface_cut.py` and documented above; it accepts arbitrary closed STL
+shells subject to the one-simple-loop-per-plane limitation. The two workflows
+must not be conflated: the analytic path knows the cylinder equation, while
+the generic path knows only triangles and explicit cutting planes.
 
 
 ## Analytic cylinder cut-to-CFD workflow

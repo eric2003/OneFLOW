@@ -12,9 +12,13 @@ inlet/outlet frames, semantic boundary names, geometry/source routes,
 optional surface operations, and the common stage order.
 
 The S-bend and variable-diameter examples satisfy the same contract. The
-variable-diameter example is declarative, not yet a production geometry
-generator. It is the second-geometry architecture test: changing section
-radius along the station is data in the same contract, not a new pipeline.
+variable-diameter pipe has a registered STL generator and GUI preset. Its
+Debug/Smoke defaults use 24 circumferential divisions and a coarse 0.40 m
+Gmsh target size to keep topology, Physical Group, CGNS handoff and CFD smoke
+checks fast. These are workflow-validation settings, not accuracy settings;
+use a separately configured finer mesh for quantitative CFD studies. The
+variable-diameter profile remains data in the shared pipe contract rather than
+a separate pipeline implementation.
 
 Geometry/source routes are occ_native, occ_to_stl, and manual_stl. They
 describe how the surface geometry originates. generic_circular_cut is an

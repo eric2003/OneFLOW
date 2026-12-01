@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from tools.verification.change_gate import select_test_commands
+from tools.verification.change_gate import _changed_files_from_base, select_test_commands
 
 
 class ChangeGateSelectionTest(unittest.TestCase):
@@ -19,6 +20,57 @@ class ChangeGateSelectionTest(unittest.TestCase):
             ("workflow discover", ("-m", "unittest", "discover", "-s", "tools", "-p", "test_workflow.py")),
             ("mesh catalog", ("tools/test_mesh_cases.py",)),
         )
+
+    def _git(self, root: Path, *arguments: str) -> str:
+        result = subprocess.run(
+            ("git", *arguments), cwd=root, text=True, capture_output=True, check=True
+        )
+        return result.stdout.strip()
+
+    def _initialize_repository(self, root: Path) -> None:
+        subprocess.run(("git", "init", "-q", str(root)), check=True)
+        self._git(root, "config", "user.name", "OneFLOW Tests")
+        self._git(root, "config", "user.email", "oneflow-tests@example.invalid")
+
+    def test_missing_or_unrelated_base_falls_back_to_full_suite(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self._initialize_repository(root)
+            (root / "base.txt").write_text("base\n", encoding="utf-8")
+            self._git(root, "add", "base.txt")
+            self._git(root, "commit", "-q", "-m", "base")
+            base = self._git(root, "rev-parse", "HEAD")
+
+            # The old push SHA exists, but HEAD is now on an orphan history.
+            subprocess.run(("git", "checkout", "--orphan", "unrelated"), cwd=root,
+                           check=True, capture_output=True)
+            for child in root.iterdir():
+                if child.name != ".git" and child.is_file():
+                    child.unlink()
+            (root / "other.txt").write_text("other\n", encoding="utf-8")
+            self._git(root, "add", "other.txt")
+            self._git(root, "commit", "-q", "-m", "unrelated")
+
+            changed = _changed_files_from_base(root, base)
+            self.assertEqual(changed, ("__change_gate_base_unavailable__",))
+            selected = select_test_commands(changed, self.registry)
+            self.assertEqual(tuple(label for label, _ in selected),
+                             tuple(label for label, _ in self.registry))
+
+            missing = _changed_files_from_base(root, "deadbeef" * 5)
+            self.assertEqual(missing, ("__change_gate_base_unavailable__",))
+
+    def test_valid_base_returns_only_changed_paths(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self._initialize_repository(root)
+            (root / "tracked.txt").write_text("before\n", encoding="utf-8")
+            self._git(root, "add", "tracked.txt")
+            self._git(root, "commit", "-q", "-m", "base")
+            base = self._git(root, "rev-parse", "HEAD")
+            (root / "tracked.txt").write_text("after\n", encoding="utf-8")
+            self._git(root, "commit", "-qam", "change")
+            self.assertEqual(_changed_files_from_base(root, base), ("tracked.txt",))
 
     def test_stl_to_gmsh_selects_mesh_and_surface_dependents(self):
         selected = select_test_commands(("grid/stl_to_gmsh/converter.py",), self.registry)

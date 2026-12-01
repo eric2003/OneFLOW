@@ -137,6 +137,20 @@ Characteristics:
   source already has reliable named inlet/outlet patches, direct region-aware
   processing may be preferable.
 
+The S-bend-specific plane construction is isolated in
+`geometry/python/cut_planes.py`. It converts the S-bend centerline parameters
+into two explicit plane points, normals and retained-side choices. The route
+runner passes those values to the shared cutter; the cutter itself has no
+knowledge of S-bend radii, arc angles, offsets or straight lengths. Another
+geometry case must supply its own plane adapter or case configuration rather
+than adding a shape-specific branch to `surface_cut.py`.
+
+Although the route keeps the historical name `generic_circular_cut` for
+catalog and output-path compatibility, the underlying operation is a generic
+planar cut. The current implementation accepts simple non-circular planar
+loops and different inlet/outlet sizes; it does not assume equal circular
+ports.
+
 The current S-bend comparison places each cut plane one axial surface station
 inside the original end cap. This avoids coincident source-cap triangles and
 discovers fresh circular port loops from the surface alone. Consequently,
@@ -605,3 +619,44 @@ Gmsh meshing operations are globally deterministic, nor do they replace the
 independent geometry, tetrahedron, and Physical Group checks. A failed Gmsh
 attempt remains a failure and must be investigated rather than accepted as
 ordinary mesh-to-mesh variation.
+
+
+### Generic Circular Cut: classified patch parametrization (2026-12-01)
+
+The production \`generic_circular_cut\` route no longer uses the discrete-surface
+\`preserve\` topology mode. It now uses the Gmsh-native parametrizable-patch
+workflow that was previously exercised only as a separate comparison:
+
+1. The generic cutter creates a fresh closed shell and separate \`wall\`,
+   \`inlet\`, and \`outlet\` STL artifacts.
+2. The route maps the three patch files back to the triangles of
+   \`closed_surface.stl\` and writes a unified, checksum-bound triangle-index
+   manifest. The mapping must cover every source triangle exactly once, with
+   no duplicate or ambiguous assignment.
+3. Gmsh classifies the complete shell with
+   \`classifySurfaces(..., forReparametrization=True)\` and creates geometry
+   from the resulting discrete patches.
+4. The classified surface entities are mapped back to the original semantic
+   regions by triangle provenance. Mixed-region entities, missing triangles,
+   repeated triangles and empty regions are hard failures.
+5. Gmsh creates the volume mesh from the parameterized patches. The expected
+   S-bend classification is two Wall patches, one Inflow patch and one
+   Outflow patch.
+
+This is deliberately Gmsh's parametrizable-patch algorithm, not a new
+OneFLOW curvature segmentation or surface-parameterization implementation.
+The inlet and outlet are parameterized independently from the wall patches;
+all three regions are then assembled into one closed volume boundary.
+
+The integration test now checks more than non-empty Physical Groups: it
+compares the final Inflow and Outflow triangle counts with the original cut-cap
+triangle counts. They must differ, proving that the final end faces were
+regenerated at the requested mesh size rather than copied unchanged from the
+STL caps. It also checks the classified patch counts and the tetrahedral
+boundary topology.
+
+The Gmsh Python API is required for this route. CI installs the matching
+\`gmsh==4.15.2\` Python package alongside the Gmsh executable on Windows and
+Linux. The API worker runs in a separate process with an explicit timeout;
+Gmsh remains an external optional meshing dependency and is not linked into
+OneFLOW.

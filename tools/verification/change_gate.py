@@ -148,6 +148,32 @@ def run_change_gate(
     return 1 if failures else 0
 
 
+def _changed_files_from_base(root: Path, base: str, head: str = "HEAD") -> tuple[str, ...]:
+    """Return changed paths, falling back to the full suite if history is incomparable.
+
+    Push events can reference the previous branch tip after a force-push or
+    history rewrite. The old commit may exist but have no merge base with HEAD,
+    making the three-dot diff undefined. A missing base has the same safe
+    fallback: never silently skip verification.
+    """
+    result = subprocess.run(
+        ("git", "diff", "--name-only", f"{base}...{head}"),
+        cwd=root, text=True, capture_output=True, check=False,
+    )
+    if result.returncode:
+        detail = result.stderr.strip() or "git diff could not determine changed paths"
+        print(
+            f"Change Gate: WARNING: cannot compare base {base!r} with {head!r} "
+            f"({detail}); falling back to the complete registered Python suite.",
+            flush=True,
+        )
+        # Unknown non-documentation path activates select_test_commands' full
+        # suite fallback. Do not compare unrelated trees or treat this as empty.
+        return ("__change_gate_base_unavailable__",)
+    return tuple(line.strip().replace("\\", "/")
+                 for line in result.stdout.splitlines() if line.strip())
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Run repository consistency checks and affected registered Python tests."
@@ -170,15 +196,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         changed = set(_changed_files(root)) if args.changed or args.base else {"tools/change_gate_full_suite"}
         if args.base:
-            result = subprocess.run(
-                ("git", "diff", "--name-only", f"{args.base}...HEAD"),
-                cwd=root, text=True, capture_output=True, check=False,
-            )
-            if result.returncode:
-                detail = result.stderr.strip() or "git diff failed"
-                raise RuntimeError(f"cannot compare changes with base {args.base!r}: {detail}")
-            changed.update(line.strip().replace("\\\\", "/")
-                           for line in result.stdout.splitlines() if line.strip())
+            changed.update(_changed_files_from_base(root, args.base))
         return run_change_gate(root, changed, dry_run=args.dry_run)
     except (OSError, RuntimeError) as exc:
         print(f"Change Gate: FAIL: {exc}")

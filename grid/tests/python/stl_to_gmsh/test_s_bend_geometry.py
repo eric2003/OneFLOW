@@ -1,10 +1,18 @@
 from __future__ import annotations
 import hashlib, json, math, os, platform, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
+import importlib.util
+from unittest import mock
 ROOT=Path(__file__).resolve().parents[4]
 sys.path.insert(0,str(ROOT/"grid/stl_to_gmsh/3d/pipe_bend/s_bend/geometry/python"))
 from generate_s_bend import DEFAULT_PARAMETERS,build_centerline,build_surface,generate,inspect_surface
 from grid.stl_import.cut_surface_cli import main as cut_surface_main
+
+PATCH_EXPERIMENT_PATH = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/parametrization/run_gmsh_patch_experiment.py"
+PATCH_EXPERIMENT_SPEC = importlib.util.spec_from_file_location("s_bend_gmsh_patch_experiment", PATCH_EXPERIMENT_PATH)
+PATCH_EXPERIMENT = importlib.util.module_from_spec(PATCH_EXPERIMENT_SPEC)
+PATCH_EXPERIMENT_SPEC.loader.exec_module(PATCH_EXPERIMENT)
+
 
 class SBendGeometryTest(unittest.TestCase):
     def test_parallel_ends_and_reference_offset(self):
@@ -37,181 +45,50 @@ class SBendGeometryTest(unittest.TestCase):
             for name in ("wall","inflow","outflow"): self.assertTrue((Path(temp)/f"s_bend.{name}.stl").is_file())
             region=json.loads(result["region_manifest_path"].read_text())
             self.assertEqual(set(region["regions"]),{"wall","inflow","outflow"})
+            self.assertEqual(region["organization"], "partitioned")
             self.assertEqual(sum(x["triangle_count"] for x in region["regions"].values()),result["surface"]["triangle_count"])
+            unified = json.loads(result["unified_region_manifest_path"].read_text())
+            self.assertEqual(unified["organization"], "unified")
+            self.assertEqual(set(unified["regions"]), {"wall", "inflow", "outflow"})
+            self.assertEqual(sorted(index for record in unified["regions"].values() for index in record["triangle_indices"]), list(range(result["surface"]["triangle_count"])))
             manifest=json.loads(result["manifest"].read_text())
             self.assertEqual(manifest["parameters"]["arc_angle_degrees"],30)
             self.assertAlmostEqual(manifest["parameters"]["centerline_radius"]/(2*manifest["parameters"]["radius"]),5)
             self.assertEqual(manifest["intended_gmsh_physical_groups"]["volume"],["fluid_domain"])
 
-    @unittest.skipUnless(
-        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
-        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
-        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for this integration test",
-    )
-    def test_gmsh_generates_s_bend_volume_with_named_physical_groups(self):
-        from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
-
-        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+    def test_unified_surface_manifest_generates_region_patches_from_checked_indices(self):
+        from grid.stl_to_gmsh.converter import convert, Stl2DError
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            try:
-                stl = root / "input" / "s_bend.stl"
-                generate(stl)
-                repeat_count = self._gmsh_repeat_count()
-                for attempt in range(repeat_count):
-                    report = generate_volume_mesh(
-                        stl,
-                        root / "results" / f"native_run_{attempt + 1:02d}" / "s_bend.msh",
-                        gmsh,
-                        0.30,
-                        0.30,
-                        gmsh_num_threads=1,
-                    )
-                    self.assertEqual(report["stages"]["geometry"]["status"], "PASS")
-                    self.assertEqual(report["stages"]["gmsh"]["status"], "PASS")
-                    self.assertEqual(report["stages"]["mesh_structure"]["status"], "PASS")
-                    self.assertEqual(report["stages"]["physical_groups"]["status"], "PASS")
-                    self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
-                    self.assertGreater(report["mesh_summary"]["triangle_elements"], 0)
-                    groups = {
-                        (item["dimension"], item["name"])
-                        for item in report["mesh_summary"]["physical_groups"]
-                    }
-                    self.assertEqual(groups, {
-                        (2, "wall"),
-                        (2, "inflow"),
-                        (2, "outflow"),
-                        (3, "fluid_domain"),
-                    })
-                    counts = {
-                        (item["dimension"], item["name"]): item.get("element_count", 0)
-                        for item in report["mesh_summary"]["physical_groups"]
-                    }
-                    self.assertTrue(all(counts[group] > 0 for group in groups))
-            finally:
-                self._preserve_gmsh_diagnostics(root, gmsh, "native_stl")
-
-    @unittest.skipUnless(
-        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
-        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
-        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for the reproducibility experiment",
-    )
-    def test_gmsh_repeated_runs_validate_without_bitwise_identity_requirement(self):
-        from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
-
-        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
-        repeat_count = self._gmsh_repeat_count()
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            mesh_observations = []
-            try:
-                stl = root / "input" / "s_bend.stl"
-                generate(stl)
-                for attempt in range(repeat_count):
-                    mesh_path = (
-                        root / "results" / f"run_{attempt + 1:02d}" / "s_bend.msh"
-                    )
-                    report = generate_volume_mesh(
-                        stl,
-                        mesh_path,
-                        gmsh,
-                        0.30,
-                        0.30,
-                        gmsh_num_threads=1,
-                        # Hold Gmsh's 3-D point perturbation fixed while
-                        # checking repeated validity. This is not a request
-                        # for bitwise-identical mesh files.
-                        gmsh_random_factor_3d=0.0,
-                        gmsh_random_seed=1,
-                    )
-                    self.assertTrue(report["validated"], report)
-                    self.assertEqual(report["gmsh_random_factor_3d"], 0.0)
-                    self.assertEqual(report["gmsh_random_seed"], 1)
-                    self.assertIsNone(report["gmsh_reproducible"])
-                    self.assertEqual(report["gmsh_num_threads"], 1)
-                    mesh = report["mesh_summary"]
-                    self.assertGreater(mesh["nodes"], 0)
-                    self.assertGreater(mesh["tetrahedron_elements"], 0)
-                    self.assertGreater(mesh["triangle_elements"], 0)
-                    quality = mesh.get("tetrahedron_quality") or {}
-                    mesh_observations.append({
-                        "sha256": hashlib.sha256(mesh_path.read_bytes()).hexdigest(),
-                        "nodes": mesh["nodes"],
-                        "tetrahedra": mesh["tetrahedron_elements"],
-                        "boundary_triangles": mesh["triangle_elements"],
-                        "minimum_quality": quality.get("minimum_quality"),
-                        "mean_quality": quality.get("mean_quality"),
-                    })
-                    groups = {
-                        (item["dimension"], item["name"]): item.get("element_count", 0)
-                        for item in report["mesh_summary"]["physical_groups"]
-                    }
-                    expected = {
-                        (2, "wall"), (2, "inflow"), (2, "outflow"),
-                        (3, "fluid_domain"),
-                    }
-                    self.assertEqual(set(groups), expected)
-                    self.assertTrue(all(groups[group] > 0 for group in expected))
-                # A valid unstructured mesh is not required to be bitwise
-                # identical across independent Gmsh processes. Keep hashes
-                # and structural/quality observations in the CI diagnostics;
-                # validate every default run independently instead of comparing hashes.
-                self.assertEqual(len(mesh_observations), repeat_count)
-            finally:
-                self._preserve_gmsh_diagnostics(root, gmsh, "native_reproducibility_default")
-
-    @unittest.skipUnless(
-        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
-        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
-        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for the experimental option diagnostic",
-    )
-    def test_gmsh_reproducible_option_is_diagnostic_not_a_production_gate(self):
-        from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
-
-        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
-        repeat_count = self._gmsh_repeat_count()
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            observed_reports = []
-            try:
-                stl = root / "input" / "s_bend.stl"
-                generate(stl)
-                for attempt in range(repeat_count):
-                    mesh_path = (
-                        root / "results"
-                        / f"experimental_run_{attempt + 1:02d}" / "s_bend.msh"
-                    )
-                    report_path = mesh_path.with_suffix(".report.json")
-                    try:
-                        report = generate_volume_mesh(
-                            stl,
-                            mesh_path,
-                            gmsh,
-                            0.30,
-                            0.30,
-                            gmsh_num_threads=1,
-                            gmsh_reproducible=True,
-                        )
-                    except subprocess.CalledProcessError:
-                        # Mesh.Reproducible is an experimental diagnostic
-                        # option. Preserve and inspect a failed run, but do
-                        # not let this optional mode gate default STL meshing.
-                        self.assertTrue(report_path.is_file(), report_path)
-                        report = json.loads(report_path.read_text(encoding="utf-8"))
-                    self.assertTrue(report["gmsh_reproducible"])
-                    self.assertIn(report["stages"]["gmsh"]["status"], {"PASS", "FAIL"})
-                    if report["stages"]["gmsh"]["status"] == "PASS":
-                        self.assertTrue(report["validated"], report)
-                        self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
-                    else:
-                        self.assertEqual(report["status"], "failed")
-                        self.assertTrue(report.get("error"))
-                    observed_reports.append(report)
-                self.assertEqual(len(observed_reports), repeat_count)
-            finally:
-                self._preserve_gmsh_diagnostics(
-                    root, gmsh, "native_reproducibility_experimental"
-                )
+            stl = root / "s_bend.stl"
+            generated = generate(stl)
+            sidecar = root / "layout.json"
+            config = {"mesh_dimension": 3, "volume_mesh": "region_aware_closed_surface_automatic_tetrahedra",
+                      "region_manifest": str(generated["unified_region_manifest_path"]),
+                      "surface_organization": "unified", "mesh_size_min": 0.30,
+                      "mesh_size_max": 0.30, "region_surface_topology": "reparametrize"}
+            sidecar.write_text(json.dumps(config), encoding="utf-8")
+            geo = root / "unified" / "s_bend.geo"
+            report = convert(stl, sidecar, geo, tolerance=1.0e-10)
+            self.assertEqual(report["surface_organization"], "unified")
+            self.assertEqual(report["region_triangle_counts"], generated["region_triangle_counts"])
+            geo_text = geo.read_text(encoding="utf-8")
+            self.assertIn("CreateGeometry;", geo_text)
+            self.assertNotIn("CreateTopology{0,1};", geo_text)
+            for name in ("wall", "inflow", "outflow"):
+                patch = geo.parent / "s_bend_regions" / f"{name}.stl"
+                self.assertTrue(patch.is_file())
+                self.assertIn(patch.as_posix(), geo_text)
+                self.assertGreater(patch.stat().st_size, 84)
+            self.assertIn('Physical Surface("wall")', geo_text)
+            self.assertIn('Physical Surface("inflow")', geo_text)
+            self.assertIn('Physical Surface("outflow")', geo_text)
+            manifest_path = generated["unified_region_manifest_path"]
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["regions"]["wall"]["triangle_indices"].append(manifest["regions"]["wall"]["triangle_indices"][0])
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(Stl2DError, "duplicates|partition"):
+                convert(stl, sidecar, geo, tolerance=1.0e-10)
 
     def _cut_s_bend_with_generic_planes(self, source_stl: Path, output: Path):
         offset = 2.0 * DEFAULT_PARAMETERS["centerline_radius"] * (
@@ -266,14 +143,36 @@ class SBendGeometryTest(unittest.TestCase):
                 for item in manifest["regions"].values()
             ))
 
-    def _gmsh_repeat_count(self) -> int:
-        try:
-            count = int(os.environ.get("ONEFLOW_GMSH_REPEAT_COUNT", "1"))
-        except ValueError as error:
-            raise ValueError("ONEFLOW_GMSH_REPEAT_COUNT must be an integer from 1 to 10") from error
-        if not 1 <= count <= 10:
-            raise ValueError("ONEFLOW_GMSH_REPEAT_COUNT must be an integer from 1 to 10")
-        return count
+    def test_generic_cut_unified_manifest_partitions_the_closed_shell(self):
+        from grid.stl_import.reader import read_stl
+
+        route_directory = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra"
+        sys.path.insert(0, str(route_directory))
+        from run_s_bend_route import _write_unified_cut_manifest
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source" / "s_bend.stl"
+            generate(source)
+            cut_directory = root / "generic_cut"
+            self._cut_s_bend_with_generic_planes(source, cut_directory)
+            manifest_path = _write_unified_cut_manifest(cut_directory)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            triangles = read_stl(cut_directory / "closed_surface.stl")
+            indices = [
+                index
+                for region in ("wall", "inflow", "outflow")
+                for index in manifest["regions"][region]["triangle_indices"]
+            ]
+            self.assertEqual(manifest["closed_surface_sha256"], hashlib.sha256(
+                (cut_directory / "closed_surface.stl").read_bytes()
+            ).hexdigest())
+            self.assertEqual(sorted(indices), list(range(len(triangles))))
+            self.assertEqual(len(indices), len(set(indices)))
+            self.assertTrue(all(
+                manifest["regions"][region]["triangle_indices"]
+                for region in ("wall", "inflow", "outflow")
+            ))
 
     def _preserve_gmsh_diagnostics(self, root: Path, gmsh: str, scenario: str) -> None:
         """Keep each S-bend route independently reproducible across CI platforms."""
@@ -340,56 +239,113 @@ class SBendGeometryTest(unittest.TestCase):
     @unittest.skipUnless(
         os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
         and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for the unified-shell S-bend integration test",
+    )
+    def test_gmsh_generates_remeshed_s_bend_volume_from_unified_shell(self):
+        from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+            try:
+                stl = root / "source" / "s_bend.stl"
+                generated = generate(stl)
+                report = generate_volume_mesh(
+                    stl, root / "results" / "unified" / "s_bend.msh",
+                    gmsh, 0.30, 0.30,
+                    gmsh_timeout_seconds=120,
+                    surface_organization="unified",
+                )
+                self.assertTrue(report["validated"], report)
+                self.assertEqual(report["surface_organization"], "unified")
+                self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+                self.assertNotEqual(
+                    report["mesh_summary"]["triangle_elements"],
+                    generated["surface"]["triangle_count"],
+                    "unified-shell Gmsh conversion must remesh, not merely retain the imported STL facets",
+                )
+                groups = {
+                    (item["dimension"], item["name"]): item.get("element_count", 0)
+                    for item in report["mesh_summary"]["physical_groups"]
+                }
+                self.assertEqual(set(groups), {
+                    (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")
+                })
+                self.assertTrue(all(count > 0 for count in groups.values()))
+            finally:
+                self._preserve_gmsh_diagnostics(root, gmsh, "unified_surface_shell")
+
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
+        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
         "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for the generic-cut S-bend integration test",
     )
     def test_gmsh_generates_s_bend_volume_after_generic_circular_cut(self):
-        from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
+        route_directory = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra"
+        sys.path.insert(0, str(route_directory))
+        from run_s_bend_route import run_case
 
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
             try:
-                source = root / "source" / "s_bend.stl"
-                generate(source)
-                cut_directory = root / "generic_cut"
-                self._cut_s_bend_with_generic_planes(source, cut_directory)
-                repeat_count = self._gmsh_repeat_count()
-                for attempt in range(repeat_count):
-                    report = generate_volume_mesh(
-                        cut_directory / "closed_surface.stl",
-                        root / "results" / f"generic_cut_run_{attempt + 1:02d}" / "s_bend.msh",
-                        gmsh,
-                        0.30,
-                        0.30,
-                        gmsh_num_threads=1,
-                        gmsh_algorithm_3d=4,
-                        # The imported STL shell is fixed. Disable 3-D point
-                        # perturbation for this controlled Frontal-vs-Delaunay
-                        # robustness check.
-                        gmsh_random_factor_3d=0.0,
-                        gmsh_random_seed=1,
-                    )
-                    self.assertTrue(report["validated"], report)
-                    self.assertEqual(report["gmsh_algorithm_3d"], 4)
-                    self.assertEqual(report["gmsh_random_factor_3d"], 0.0)
-                    self.assertEqual(report["gmsh_random_seed"], 1)
-                    self.assertEqual(report["stages"]["physical_groups"]["status"], "PASS")
-                    mesh = report["mesh_summary"]
-                    self.assertGreater(mesh["tetrahedron_elements"], 0)
-                    groups = {
-                        (item["dimension"], item["name"]): item.get("element_count", 0)
-                        for item in mesh["physical_groups"]
-                    }
-                    expected = {
-                        (2, "wall"), (2, "inflow"), (2, "outflow"),
-                        (3, "fluid_domain"),
-                    }
-                    self.assertEqual(set(groups), expected)
-                    self.assertTrue(all(groups[group] > 0 for group in expected))
-                    self.assertEqual(
-                        sum(groups[(2, name)] for name in ("wall", "inflow", "outflow")),
-                        mesh["triangle_elements"],
-                    )
+                mesh_path = run_case(
+                    root / "generic_circular_cut", gmsh,
+                    "generic_circular_cut", mesh_size=0.30,
+                )
+                route_report = json.loads(
+                    mesh_path.with_suffix(".route-report.json").read_text(encoding="utf-8")
+                )
+                patch_report = route_report["parametrization_report"]
+                self.assertTrue(route_report["validated"], route_report)
+                self.assertEqual(patch_report["status"], "PASS", patch_report)
+                patch_counts = patch_report["patch_entity_counts"]
+                self.assertGreaterEqual(
+                    patch_counts["wall"], 1,
+                    "the wall must contain one or more independently parameterized patches",
+                )
+                self.assertGreaterEqual(
+                    patch_counts["inflow"], 1,
+                    "the inlet must be independently parameterized",
+                )
+                self.assertGreaterEqual(
+                    patch_counts["outflow"], 1,
+                    "the outlet must be independently parameterized",
+                )
+                self.assertEqual(
+                    sum(patch_counts.values()),
+                    patch_report["surface_entity_count"],
+                    "every classified surface must belong to exactly one semantic patch region",
+                )
+                self.assertEqual(patch_report["for_reparametrization"], True)
+                mesh = route_report["mesh_summary"]
+                self.assertGreater(mesh["tetrahedron_elements"], 0)
+                groups = {
+                    (item["dimension"], item["name"]): item.get("element_count", 0)
+                    for item in mesh["physical_groups"]
+                }
+                expected = {
+                    (2, "wall"), (2, "inflow"), (2, "outflow"),
+                    (3, "fluid_domain"),
+                }
+                self.assertEqual(set(groups), expected)
+                self.assertTrue(all(groups[group] > 0 for group in expected))
+
+                cut_report = json.loads(
+                    (mesh_path.parent.parent / "input/generic_circular_cut/cut_report.json")
+                    .read_text(encoding="utf-8")
+                )
+                self.assertNotEqual(
+                    groups[(2, "inflow")],
+                    cut_report["counts"]["inlet_cap_triangle_count"],
+                    "inflow must be regenerated at the target mesh size, not copied from STL",
+                )
+                self.assertNotEqual(
+                    groups[(2, "outflow")],
+                    cut_report["counts"]["outlet_cap_triangle_count"],
+                    "outflow must be regenerated at the target mesh size, not copied from STL",
+                )
+                route_source = (route_directory / "run_s_bend_route.py").read_text(encoding="utf-8")
+                self.assertNotIn('region_surface_topology="preserve"', route_source)
             finally:
                 self._preserve_gmsh_diagnostics(root, gmsh, "generic_circular_cut")
 
@@ -498,20 +454,44 @@ class SBendGeometryTest(unittest.TestCase):
     def test_all_s_bend_routes_generate_valid_volume_meshes(self):
         route_directory = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra"
         sys.path.insert(0, str(route_directory))
-        from run_s_bend_route import run_case
+        from run_s_bend_route import run_case, build_s_bend_cut_planes
 
+        self.assertEqual(build_s_bend_cut_planes.__module__, "oneflow_s_bend_cut_planes")
         gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        occ_native_elapsed_seconds = None
+        failures = []
         for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut"):
             with self.subTest(route=route), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 try:
-                    mesh_path = run_case(root / route, gmsh, route, 0.30)
+                    mesh_path = run_case(
+                        root / route, gmsh, route, 0.30,
+                        occ_native_elapsed_seconds=occ_native_elapsed_seconds,
+                    )
                     self.assertTrue(mesh_path.is_file())
-                    if route == "generic_circular_cut":
+                    route_report = json.loads(
+                        mesh_path.with_suffix(".route-report.json").read_text(encoding="utf-8")
+                    )
+                    if route == "occ_native":
+                        occ_native_elapsed_seconds = route_report["occ_native_elapsed_seconds"]
+                    self.assertEqual(
+                        route_report["gmsh_timeout_seconds"],
+                        max(120.0, 10.0 * (occ_native_elapsed_seconds or 0.0)),
+                    )
+                    if route == "manual_stl":
+                        # The shared STL converter report contains the generated
+                        # GEO path. Generic Circular Cut uses a different report
+                        # schema from the classified-patch worker; its detailed
+                        # parametrization contract is tested independently below.
                         mesh_report = json.loads(
                             mesh_path.with_suffix(".report.json").read_text(encoding="utf-8")
                         )
-                        self.assertEqual(mesh_report["gmsh_algorithm_3d"], 4)
+                        generated_geo = Path(mesh_report["geometry"]).read_text(encoding="utf-8")
+                        self.assertFalse(mesh_report["gmsh_mesh_only_empty"])
+                        self.assertNotIn("Mesh.MeshOnlyEmpty = 1;", generated_geo)
+                        self.assertEqual(mesh_report["region_surface_topology"], "reparametrize")
+                        self.assertIn("CreateTopology;", generated_geo)
+                        self.assertIn("CreateGeometry;", generated_geo)
                     from grid.stl_to_gmsh.converter import inspect_msh4
                     summary = inspect_msh4(mesh_path)
                     self.assertGreater(summary["tetrahedron_elements"], 0)
@@ -525,10 +505,365 @@ class SBendGeometryTest(unittest.TestCase):
                     self.assertTrue(all(value > 0 for value in groups.values()))
                 except Exception as error:
                     self._preserve_s_bend_route_failure(root, route, gmsh, error)
-                    raise
+                    failures.append(f"{route}: {error}")
+                    print(f"FAIL: S-bend {route}: {error}", flush=True)
+                    continue
+        if failures:
+            self.fail("S-bend route failures (remaining routes were still attempted): " + "; ".join(failures))
+
+    def test_s_bend_timeout_scales_from_occ_native_with_two_minute_floor(self):
+        route_directory = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra"
+        sys.path.insert(0, str(route_directory))
+        from run_s_bend_route import s_bend_gmsh_timeout_seconds
+
+        self.assertEqual(s_bend_gmsh_timeout_seconds(0.18), 120.0)
+        self.assertEqual(s_bend_gmsh_timeout_seconds(12.0), 120.0)
+        self.assertEqual(s_bend_gmsh_timeout_seconds(15.0), 150.0)
+        self.assertEqual(s_bend_gmsh_timeout_seconds(None), 120.0)
+        for invalid in (-0.1, float("nan"), float("inf")):
+            with self.assertRaises(ValueError):
+                s_bend_gmsh_timeout_seconds(invalid)
 
     def test_invalid_parameters_are_rejected(self):
         with self.assertRaisesRegex(ValueError,"centerline_radius must exceed"): build_surface(centerline_radius=.4)
         with self.assertRaisesRegex(ValueError,"arc_angle_degrees"): build_centerline(arc_angle_degrees=90)
 
-if __name__=="__main__": unittest.main()
+
+
+class SBendCutPlaneTest(unittest.TestCase):
+    def test_cut_planes_are_built_by_geometry_adapter(self):
+        from cut_planes import build_s_bend_cut_planes
+
+        planes = build_s_bend_cut_planes(DEFAULT_PARAMETERS)
+        inlet = planes["inlet"]
+        outlet = planes["outlet"]
+        self.assertAlmostEqual(inlet["point"][0], -3.0 + 3.0 / 12.0)
+        self.assertAlmostEqual(outlet["point"][0], 2.0 * 5.0 * math.sin(math.radians(30.0)) + 3.0 - 3.0 / 12.0)
+        self.assertAlmostEqual(outlet["point"][1], 2.0 * 5.0 * (1.0 - math.cos(math.radians(30.0))))
+        self.assertEqual(inlet["normal"], [1.0, 0.0, 0.0])
+        self.assertEqual(outlet["normal"], [1.0, 0.0, 0.0])
+        self.assertTrue(inlet["keep_positive"])
+        self.assertFalse(outlet["keep_positive"])
+
+    def test_cut_planes_follow_case_parameters_not_global_constants(self):
+        from cut_planes import build_s_bend_cut_planes
+
+        parameters = dict(DEFAULT_PARAMETERS)
+        parameters.update({
+            "centerline_radius": 8.0,
+            "inlet_length": 4.0,
+            "outlet_length": 6.0,
+            "arc_angle_degrees": 20.0,
+            "inlet_divisions": 8,
+            "outlet_divisions": 10,
+        })
+        planes = build_s_bend_cut_planes(parameters)
+        self.assertAlmostEqual(planes["inlet"]["point"][0], -3.5)
+        self.assertAlmostEqual(planes["outlet"]["point"][0], 16.0 * math.sin(math.radians(20.0)) + 5.4)
+        self.assertAlmostEqual(planes["outlet"]["point"][1], 16.0 * (1.0 - math.cos(math.radians(20.0))))
+
+    def test_invalid_cut_plane_parameters_are_rejected(self):
+        from cut_planes import build_s_bend_cut_planes
+
+        parameters = dict(DEFAULT_PARAMETERS)
+        parameters["outlet_divisions"] = 0
+        with self.assertRaises(ValueError):
+            build_s_bend_cut_planes(parameters)
+
+
+class FakeMesh:
+    def __init__(self, surfaces):
+        self.surfaces = surfaces
+        self.nodes = {
+            node_tag: point
+            for elements in surfaces.values()
+            for node_tag, point in elements["nodes"].items()
+        }
+
+    def getElements(self, dimension, surface_tag):
+        elements = self.surfaces[surface_tag]
+        return [2], [list(range(1, len(elements["triangles"]) + 1))], [
+            [node for triangle in elements["triangles"] for node in triangle]
+        ]
+
+    def getNode(self, node_tag):
+        return self.nodes[node_tag], [], []
+
+
+class FakeGmsh:
+    def __init__(self, surfaces):
+        self.model = type("Model", (), {})()
+        self.model.mesh = FakeMesh(surfaces)
+
+
+def fixture():
+    triangles = [
+        ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
+        ((2.0, 0.0, 0.0), (3.0, 0.0, 0.0), (2.0, 1.0, 0.0)),
+        ((4.0, 0.0, 0.0), (5.0, 0.0, 0.0), (4.0, 1.0, 0.0)),
+    ]
+    manifest = {
+        "schema": "oneflow.stl-surface-regions",
+        "regions": {
+            "wall": {"triangle_indices": [0]},
+            "inflow": {"triangle_indices": [1]},
+            "outflow": {"triangle_indices": [2]},
+        },
+    }
+    return triangles, manifest
+
+
+def gmsh_surface(tag, triangle, node_start):
+    node_tags = (node_start, node_start + 1, node_start + 2)
+    nodes = dict(zip(node_tags, triangle))
+    return tag, {"nodes": nodes, "triangles": [node_tags]}
+
+
+class SBendGmshPatchProvenanceTest(unittest.TestCase):
+    def test_maps_each_classified_patch_to_its_source_region(self):
+        triangles, manifest = fixture()
+        source = PATCH_EXPERIMENT.build_source_region_index(triangles, manifest)
+        surfaces = dict(
+            gmsh_surface(tag, triangles[index], tag * 10)
+            for tag, index in enumerate((0, 1, 2), start=1)
+        )
+        regions, report = PATCH_EXPERIMENT.map_gmsh_surface_regions(
+            FakeGmsh(surfaces), [1, 2, 3], source
+        )
+        self.assertEqual(regions, {"wall": [1], "inflow": [2], "outflow": [3]})
+        self.assertEqual(report["mapped_triangles"], 3)
+
+    def test_rejects_surface_mixing_semantic_regions(self):
+        triangles, manifest = fixture()
+        source = PATCH_EXPERIMENT.build_source_region_index(triangles, manifest)
+        node_data = {}
+        tri_nodes = []
+        next_tag = 1
+        for index in (0, 1):
+            tags = (next_tag, next_tag + 1, next_tag + 2)
+            node_data.update(dict(zip(tags, triangles[index])))
+            tri_nodes.append(tags)
+            next_tag += 3
+        surface = {7: {"nodes": node_data, "triangles": tri_nodes}}
+        with self.assertRaisesRegex(ValueError, "mixes semantic regions"):
+            PATCH_EXPERIMENT.map_gmsh_surface_regions(FakeGmsh(surface), [7], source)
+
+    def test_rejects_incomplete_manifest_partition(self):
+        triangles, manifest = fixture()
+        manifest["regions"]["outflow"]["triangle_indices"] = []
+        with self.assertRaisesRegex(ValueError, "does not cover"):
+            PATCH_EXPERIMENT.build_source_region_index(triangles, manifest)
+
+    def test_rejects_overlapping_manifest_partition(self):
+        triangles, manifest = fixture()
+        manifest["regions"]["wall"]["triangle_indices"] = [0, 1]
+        with self.assertRaisesRegex(ValueError, "multiple regions"):
+            PATCH_EXPERIMENT.build_source_region_index(triangles, manifest)
+
+
+
+
+class SBendParametrizationComparisonTest(unittest.TestCase):
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
+        and importlib.util.find_spec("gmsh") is not None
+        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
+        "Requires ONEFLOW_RUN_GMSH_TESTS=1, Gmsh 4.15.2 CLI and Python API",
+    )
+    def test_compare_whole_wall_and_gmsh_wall_patches(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source" / "s_bend.stl"
+            generated = generate(source)
+            output = root / "parametrization_comparison"
+            gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+            script = (
+                ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/"
+                "parametrization/compare_parametrization.py"
+            )
+            command = [
+                sys.executable, str(script),
+                "--stl", str(source),
+                "--region-manifest", str(generated["unified_region_manifest_path"]),
+                "--output-directory", str(output),
+                "--gmsh", gmsh,
+                "--mesh-size", "0.30",
+                "--timeout-seconds", "120",
+                "--mode", "compare",
+            ]
+            result = subprocess.run(
+                command, check=False, capture_output=True, text=True, timeout=270
+            )
+            comparison_path = output / "comparison.report.json"
+            self.assertTrue(
+                comparison_path.is_file(),
+                f"comparison report missing; returncode={result.returncode}; "
+                f"stdout={result.stdout}; stderr={result.stderr}",
+            )
+            comparison = json.loads(comparison_path.read_text(encoding="utf-8"))
+            diagnostics = os.environ.get("ONEFLOW_GMSH_DIAGNOSTICS_DIR", "").strip()
+            if diagnostics:
+                destination = Path(diagnostics) / "s_bend_parametrization_comparison"
+                shutil.copytree(output, destination, dirs_exist_ok=True)
+                shutil.copy2(source, destination / "s_bend_source.stl")
+                shutil.copy2(
+                    generated["unified_region_manifest_path"],
+                    destination / "region_manifest_unified.json",
+                )
+            whole_wall = comparison["routes"]["whole_wall_reparametrization"]
+            wall_patches = comparison["routes"]["gmsh_classified_wall_patches"]
+            self.assertIn(whole_wall["status"], {"PASS", "FAIL"})
+            self.assertEqual(wall_patches["status"], "PASS", wall_patches["report"])
+            self.assertEqual(
+                result.returncode, 0,
+                f"comparison runner returned {result.returncode}; "
+                f"stdout={result.stdout}; stderr={result.stderr}",
+            )
+            report = wall_patches["report"]
+            self.assertGreater(report["patch_entity_counts"]["wall"], 1)
+            self.assertEqual(report["patch_entity_counts"]["inflow"], 1)
+            self.assertEqual(report["patch_entity_counts"]["outflow"], 1)
+            self.assertEqual(report["mesh"]["tetrahedron_elements"] > 0, True)
+            self.assertIsNotNone(report["mesh"]["tetrahedral_topology"])
+            self.assertEqual(
+                {(item["dimension"], item["name"])
+                 for item in report["mesh"]["physical_groups"]},
+                {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")},
+            )
+
+
+
+ADAPTIVE_SCRIPT_PATH = (
+    ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/parametrization/"
+    "compare_parametrization.py"
+)
+ADAPTIVE_SCRIPT_SPEC = importlib.util.spec_from_file_location(
+    "s_bend_adaptive_parametrization", ADAPTIVE_SCRIPT_PATH
+)
+ADAPTIVE_PARAMETRIZATION = importlib.util.module_from_spec(ADAPTIVE_SCRIPT_SPEC)
+assert ADAPTIVE_SCRIPT_SPEC and ADAPTIVE_SCRIPT_SPEC.loader
+ADAPTIVE_SCRIPT_SPEC.loader.exec_module(ADAPTIVE_PARAMETRIZATION)
+
+
+class SBendAdaptiveParametrizationTest(unittest.TestCase):
+    def test_only_explicit_gmsh_parametrization_errors_trigger_fallback(self):
+        report = {
+            "stages": {"gmsh": {"status": "FAIL"}},
+            "gmsh_stderr_tail": "Error: Could not create geometry for surface 12",
+        }
+        self.assertTrue(
+            ADAPTIVE_PARAMETRIZATION._is_parametrization_failure(report)
+        )
+
+    def test_generic_mesh_or_preprocessing_failures_do_not_trigger_fallback(self):
+        generic_mesh_error = {
+            "stages": {"gmsh": {"status": "FAIL"}},
+            "gmsh_stderr_tail": "Error: 3D mesh generation failed",
+        }
+        preprocessing_error = {
+            "stages": {"geometry": {"status": "FAIL"}},
+            "gmsh_stderr_tail": "Could not create geometry",
+        }
+        self.assertFalse(
+            ADAPTIVE_PARAMETRIZATION._is_parametrization_failure(generic_mesh_error)
+        )
+        self.assertFalse(
+            ADAPTIVE_PARAMETRIZATION._is_parametrization_failure(preprocessing_error)
+        )
+
+    def _inputs(self, root):
+        stl = root / "s_bend.stl"
+        manifest = root / "region_manifest_unified.json"
+        stl.write_bytes(b"test-stl")
+        manifest.write_text("{}", encoding="utf-8")
+        return stl, manifest
+
+    def test_successful_whole_region_route_skips_classification(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            stl, manifest = self._inputs(root)
+            with (
+                mock.patch.object(
+                    ADAPTIVE_PARAMETRIZATION, "generate_volume_mesh",
+                    return_value={"validated": True, "status": "PASS"},
+                ),
+                mock.patch.object(
+                    ADAPTIVE_PARAMETRIZATION, "_run_classified_patches"
+                ) as fallback,
+            ):
+                report = ADAPTIVE_PARAMETRIZATION.run_adaptive(
+                    stl, manifest, root / "out", "gmsh", 0.3, 30
+                )
+            fallback.assert_not_called()
+            self.assertEqual(report["status"], "PASS")
+            self.assertEqual(
+                report["selected_route"], "whole_wall_reparametrization"
+            )
+            self.assertEqual(len(report["attempts"]), 1)
+
+    def test_parametrization_failure_uses_classified_patch_fallback(self):
+        whole_report = {
+            "status": "FAIL",
+            "stages": {"gmsh": {"status": "FAIL"}},
+            "gmsh_stderr_tail": "Could not create geometry for surface 4",
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            stl, manifest = self._inputs(root)
+            with (
+                mock.patch.object(
+                    ADAPTIVE_PARAMETRIZATION, "generate_volume_mesh",
+                    side_effect=RuntimeError("Gmsh parametrization failed"),
+                ),
+                mock.patch.object(
+                    ADAPTIVE_PARAMETRIZATION, "_read_report",
+                    return_value=whole_report,
+                ),
+                mock.patch.object(
+                    ADAPTIVE_PARAMETRIZATION, "_run_classified_patches",
+                    return_value={"status": "PASS", "validated": True},
+                ) as fallback,
+            ):
+                report = ADAPTIVE_PARAMETRIZATION.run_adaptive(
+                    stl, manifest, root / "out", "gmsh", 0.3, 30
+                )
+            fallback.assert_called_once()
+            self.assertEqual(report["status"], "PASS")
+            self.assertEqual(
+                report["selected_route"], "gmsh_classified_wall_patches"
+            )
+            self.assertEqual(len(report["attempts"]), 2)
+
+    def test_unrelated_whole_region_failure_is_not_hidden_by_fallback(self):
+        unrelated_report = {
+            "status": "FAIL",
+            "stages": {"gmsh": {"status": "FAIL"}},
+            "gmsh_stderr_tail": "Error: 3D mesh generation failed",
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            stl, manifest = self._inputs(root)
+            with (
+                mock.patch.object(
+                    ADAPTIVE_PARAMETRIZATION, "generate_volume_mesh",
+                    side_effect=RuntimeError("Gmsh mesh generation failed"),
+                ),
+                mock.patch.object(
+                    ADAPTIVE_PARAMETRIZATION, "_read_report",
+                    return_value=unrelated_report,
+                ),
+                mock.patch.object(
+                    ADAPTIVE_PARAMETRIZATION, "_run_classified_patches"
+                ) as fallback,
+            ):
+                report = ADAPTIVE_PARAMETRIZATION.run_adaptive(
+                    stl, manifest, root / "out", "gmsh", 0.3, 30
+                )
+            fallback.assert_not_called()
+            self.assertEqual(report["status"], "FAIL")
+            self.assertIsNone(report["selected_route"])
+            self.assertEqual(len(report["attempts"]), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

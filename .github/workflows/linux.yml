@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       run_extended_mesh_validation:
-        description: Run the four independent S-bend routes through CGNS, OneFLOW and two-step CFD smoke
+        description: Run four S-bend geometry routes plus Gmsh wall-patch parametrization through CGNS, OneFLOW and two-step CFD smoke
         required: false
         type: boolean
         default: false
@@ -27,6 +27,7 @@ env:
 # A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:
   build:
+    timeout-minutes: 60
     name: "Linux OneFLOW Actions"
     runs-on: ubuntu-latest
     steps:
@@ -192,9 +193,10 @@ jobs:
           test -n "$gmsh"
           echo "GMSH_EXECUTABLE=$gmsh" >> "$GITHUB_ENV"
           echo "$(dirname "$gmsh")" >> "$GITHUB_PATH"
-          python -m pip install numpy
+          python -m pip install numpy gmsh==4.15.2
 
       - name: Run all S-bend routes through CGNS, OneFLOW and two-step CFD smoke
+        timeout-minutes: 30
         if: github.event_name == 'workflow_dispatch' && inputs.run_extended_mesh_validation
         env:
           ONEFLOW_HOME: ${{ runner.temp }}/oneflow-s-bend-route-home
@@ -244,6 +246,57 @@ jobs:
           print(f"PASS: {route} completed all four stages and produced all handoff artifacts")
           PY
           done
+
+          # Apply Gmsh's parametrizable-patch classification to the same S-bend
+          # shell, then pass that MSH through the common CGNS/OneFLOW/CFD graph.
+          parameterization_root="$ONEFLOW_HOME/mesh-validation/pipe_bend/s_bend/parametrization"
+          input_root="$parameterization_root/input"
+          mkdir -p "$input_root"
+          python grid/stl_to_gmsh/3d/pipe_bend/s_bend/geometry/python/generate_s_bend.py \
+            --output "$input_root/s_bend.stl"
+          python grid/stl_to_gmsh/3d/pipe_bend/s_bend/parametrization/compare_parametrization.py \
+            --stl "$input_root/s_bend.stl" \
+            --region-manifest "$input_root/region_manifest_unified.json" \
+            --output-directory "$parameterization_root/comparison" \
+            --gmsh "$GMSH_EXECUTABLE" --mesh-size 0.30 --timeout-seconds 120 \
+            --mode compare
+          patch_mesh="$parameterization_root/comparison/gmsh_wall_patches/s_bend.msh"
+          test -s "$patch_mesh"
+
+          patch_stage_root="$ONEFLOW_HOME/mesh-validation/pipe_bend/s_bend/gmsh_wall_patches/automatic_tetrahedra/inlet_outlet"
+          python -m tools.oneflow_gui.mesh_validation \
+            --oneflow-executable "$ONEFLOW_EXE" --gmsh "$GMSH_EXECUTABLE" \
+            --mesh-case-id stl_to_gmsh_pipe_bend_s_bend \
+            --cfd-template-id laminar_flat_plate --max-steps 2 \
+            --mesh-file "$patch_mesh" --stage-root "$patch_stage_root"
+          patch_report="$patch_stage_root/mesh-validation-report.json"
+          test -s "$patch_report"
+          python - "$patch_report" "$patch_stage_root" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          report_path, root = Path(sys.argv[1]), Path(sys.argv[2])
+          report = json.loads(report_path.read_text(encoding="utf-8"))
+          assert report["exit_code"] == 0, report
+          assert report["mesh_input_mode"] == "existing_mesh", report
+          assert report["mesh_implementation"] == "existing_mesh", report
+          for stage in ("existing_msh_input", "gmsh_to_cgns", "cgns_to_oneflow", "cfd_smoke"):
+              assert report["stages"][stage]["status"] == "PASS", (stage, report["stages"][stage])
+          assert report["metrics"]["physical_group_count"] >= 4, report["metrics"]
+          for relative in (
+              "stl_to_gmsh/results/s_bend.msh",
+              "gmsh_to_cgns/results/s_bend.cgns",
+              "cgns_to_oneflow/results/s_bend.oneflow.grid",
+              "cgns_to_oneflow/results/s_bend_bcRegionMap.txt",
+          ):
+              artifact = root / relative
+              assert artifact.is_file() and artifact.stat().st_size > 0, artifact
+          region_map = (root / "cgns_to_oneflow/results/s_bend_bcRegionMap.txt").read_text(encoding="utf-8")
+          for name in ("wall", "inflow", "outflow"):
+              assert name in region_map, (name, region_map)
+          print("PASS: Gmsh-classified S-bend wall patches completed CGNS, OneFLOW and two-step CFD smoke")
+          PY
 
       - name: Upload S-bend route Mesh-to-CFD evidence
         if: always() && github.event_name == 'workflow_dispatch' && inputs.run_extended_mesh_validation

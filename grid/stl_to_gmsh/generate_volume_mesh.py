@@ -26,6 +26,68 @@ DEFAULT_SPHERE_STL = (
 DEFAULT_MESH_SIZE = 0.20
 
 
+def _captured_text(value: object) -> str | None:
+    """Return real subprocess text output, ignoring unset/mock placeholders."""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return value if isinstance(value, str) else None
+
+MAX_GMSH_ATTEMPTS = 3
+
+
+def _run_gmsh_until_valid_mesh(
+    command: list[str], output: Path, timeout_seconds: float,
+) -> tuple[subprocess.CompletedProcess, dict, list[dict]]:
+    """Run Gmsh once normally; retry only failed/empty-volume attempts, at most twice."""
+    attempts: list[dict] = []
+    for attempt_number in range(1, MAX_GMSH_ATTEMPTS + 1):
+        # Never let a stale mesh from a previous invocation count as this attempt.
+        output.unlink(missing_ok=True)
+        try:
+            result = subprocess.run(
+                command, check=True, cwd=output.parent, capture_output=True,
+                text=True, timeout=timeout_seconds,
+            )
+            mesh = inspect_msh4(output)
+            if mesh["tetrahedron_elements"] <= 0:
+                raise RuntimeError(
+                    "Gmsh completed but produced no TETRA_4 volume elements"
+                )
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError, Stl2DError, FileNotFoundError) as error:
+            stdout = _captured_text(getattr(error, "stdout", None))
+            stderr = _captured_text(getattr(error, "stderr", None))
+            attempts.append({
+                "attempt": attempt_number, "status": "FAIL",
+                "error_type": type(error).__name__, "error": str(error),
+                "stdout_tail": stdout[-20000:] if stdout else None,
+                "stderr_tail": stderr[-20000:] if stderr else None,
+            })
+            # Re-running an identical command after it has consumed its
+            # full time budget is not useful recovery: fail fast and preserve
+            # the timeout evidence instead of multiplying the wait by 3.
+            if isinstance(error, subprocess.TimeoutExpired) or attempt_number == MAX_GMSH_ATTEMPTS:
+                error.gmsh_attempts = attempts
+                raise
+            print(
+                f"Gmsh attempt {attempt_number}/{MAX_GMSH_ATTEMPTS} failed; "
+                f"retrying with the same command and inputs: {error}",
+                file=sys.stderr,
+            )
+            continue
+
+        stdout = _captured_text(getattr(result, "stdout", None))
+        stderr = _captured_text(getattr(result, "stderr", None))
+        attempts.append({
+            "attempt": attempt_number, "status": "PASS",
+            "tetrahedra": mesh["tetrahedron_elements"],
+            "nodes": mesh["nodes"],
+            "stdout_tail": stdout[-20000:] if stdout else None,
+            "stderr_tail": stderr[-20000:] if stderr else None,
+        })
+        return result, mesh, attempts
+
+    raise RuntimeError("Gmsh exhausted its configured attempts without a valid mesh")
+
 def default_output_path() -> Path:
     """Return the platform-independent OneFLOW user-data output location."""
     configured_home = os.environ.get("ONEFLOW_HOME", "").strip()
@@ -71,6 +133,10 @@ def generate(
     gmsh_reproducible: bool | None = None,
     gmsh_random_factor_3d: float | None = None,
     gmsh_random_seed: int | None = None,
+    gmsh_timeout_seconds: float = 600.0,
+    region_surface_topology: str = "reparametrize",
+    gmsh_mesh_only_empty: bool = False,
+    surface_organization: str = "partitioned",
 ) -> dict:
     from grid.stl_to_gmsh.run_report import build_run_report, format_run_summary, stage_result, write_run_report
 
@@ -93,6 +159,9 @@ def generate(
     geometry_report = None
     mesh = None
     gmsh_command: list[str] | None = None
+    gmsh_stdout: str | None = None
+    gmsh_stderr: str | None = None
+    gmsh_attempts: list[dict] = []
     active_stage = "input"
 
     def make_report(exit_code: int, error: Exception | None = None) -> dict:
@@ -105,8 +174,8 @@ def generate(
             if "minimum_quality" in quality:
                 metrics["minimum_surface_triangle_quality"] = quality["minimum_quality"]
         message = str(error) if error is not None else None
-        if isinstance(error, subprocess.CalledProcessError):
-            detail = error.stderr or error.stdout or ""
+        if isinstance(error, (subprocess.CalledProcessError, subprocess.TimeoutExpired)):
+            detail = (_captured_text(error.stderr) or _captured_text(error.stdout) or "")
             detail_lines = detail.strip().splitlines()
             if detail_lines:
                 message += "\n" + "\n".join(detail_lines[-12:])
@@ -115,14 +184,28 @@ def generate(
             artifacts={"geometry":str(geo),"mesh":str(output),"report":str(report_path)},
             error=({"type":type(error).__name__,"message":message} if error is not None else None),
         )
+        stdout = _captured_text(gmsh_stdout)
+        stderr = _captured_text(gmsh_stderr)
+        if isinstance(error, (subprocess.CalledProcessError, subprocess.TimeoutExpired)):
+            stdout = _captured_text(error.stdout) or stdout
+            stderr = _captured_text(error.stderr) or stderr
         report.update({
+            "gmsh_stdout_tail": stdout[-20000:] if stdout else None,
+            "gmsh_stderr_tail": stderr[-20000:] if stderr else None,
             "input_stl":str(stl), "geometry":str(geo), "mesh":str(output),
             "gmsh_executable":gmsh, "gmsh_num_threads":gmsh_num_threads,
             "gmsh_algorithm_3d":gmsh_algorithm_3d,
             "gmsh_reproducible":gmsh_reproducible,
             "gmsh_random_factor_3d":gmsh_random_factor_3d,
             "gmsh_random_seed":gmsh_random_seed,
-            "gmsh_command":gmsh_command, "mesh_size_min":mesh_size_min,
+            "gmsh_timeout_seconds":gmsh_timeout_seconds,
+            "region_surface_topology":region_surface_topology,
+            "gmsh_mesh_only_empty":gmsh_mesh_only_empty,
+            "surface_organization":surface_organization,
+            "gmsh_command":gmsh_command,
+            "gmsh_attempts":gmsh_attempts,
+            "gmsh_max_attempts":MAX_GMSH_ATTEMPTS,
+            "mesh_size_min":mesh_size_min,
             "mesh_size_max":mesh_size_max, "geometry_validation":geometry_report,
             "mesh_summary":mesh, "validated":exit_code == 0,
         })
@@ -160,6 +243,16 @@ def generate(
             or gmsh_random_seed < 0
         ):
             raise ValueError("gmsh_random_seed must be a non-negative integer or None")
+        if (not math.isfinite(gmsh_timeout_seconds) or gmsh_timeout_seconds <= 0):
+            raise ValueError("gmsh_timeout_seconds must be positive and finite")
+        if region_surface_topology not in {"reparametrize", "preserve"}:
+            raise ValueError(
+                "region_surface_topology must be 'reparametrize' or 'preserve'"
+            )
+        if not isinstance(gmsh_mesh_only_empty, bool):
+            raise ValueError("gmsh_mesh_only_empty must be a boolean")
+        if surface_organization not in {"partitioned", "unified"}:
+            raise ValueError("surface_organization must be 'partitioned' or 'unified'")
         if not gmsh:
             raise ValueError("Gmsh was not found; install it, add it to PATH, or set GMSH_EXECUTABLE")
         stages["input"] = stage_result("PASS", "Input file and mesh-size parameters are valid.")
@@ -172,7 +265,9 @@ def generate(
                 geometry_kind = json.loads(manifest_path.read_text(encoding="utf-8")).get("geometry")
             except (OSError, json.JSONDecodeError) as error:
                 raise ValueError(f"Cannot read STL geometry manifest: {manifest_path}: {error}") from error
-        region_manifest = stl.parent / "region_manifest.json"
+        region_manifest = stl.parent / ("region_manifest_unified.json" if surface_organization == "unified" else "region_manifest.json")
+        if surface_organization == "unified" and not region_manifest.is_file():
+            raise FileNotFoundError(f"Unified surface organization requires {region_manifest}")
         if region_manifest.is_file():
             volume_mesh_kind = "region_aware_closed_surface_automatic_tetrahedra"
         else:
@@ -181,10 +276,13 @@ def generate(
         config = {
             "volume_mesh":volume_mesh_kind, "mesh_dimension":3,
             "region_manifest":str(region_manifest) if region_manifest.is_file() else None,
+            "surface_organization":surface_organization,
             "mesh_size_min":mesh_size_min, "mesh_size_max":mesh_size_max,
             "surface_name":volume_name, "boundary_name":boundary_name,
             "surface_angle_degrees":surface_angle_degrees,
             "curve_angle_degrees":curve_angle_degrees,
+            "region_surface_topology":region_surface_topology,
+            "gmsh_mesh_only_empty":gmsh_mesh_only_empty,
         }
         with tempfile.TemporaryDirectory(prefix="oneflow-stl-to-gmsh-") as temporary:
             sidecar = Path(temporary) / "layout.json"
@@ -208,19 +306,17 @@ def generate(
             gmsh_command.extend(["-setnumber", "Mesh.RandomSeed", str(gmsh_random_seed)])
         # Apply all option overrides before requesting mesh generation.
         gmsh_command.extend(["-3", "-format", "msh4", "-o", str(output)])
-        subprocess.run(
-            gmsh_command,
-            check=True,
-            cwd=output.parent,
-            capture_output=True,
-            text=True,
+        gmsh_result, mesh, gmsh_attempts = _run_gmsh_until_valid_mesh(
+            gmsh_command, output, gmsh_timeout_seconds,
         )
-        stages["gmsh"] = stage_result("PASS", "Gmsh completed with exit code 0.")
+        gmsh_stdout = _captured_text(getattr(gmsh_result, "stdout", None))
+        gmsh_stderr = _captured_text(getattr(gmsh_result, "stderr", None))
+        stages["gmsh"] = stage_result(
+            "PASS", f"Gmsh produced a valid volume mesh on attempt {len(gmsh_attempts)}.",
+            {"attempts": len(gmsh_attempts), "max_attempts": MAX_GMSH_ATTEMPTS},
+        )
 
         active_stage = "mesh_structure"
-        mesh = inspect_msh4(output)
-        if mesh["tetrahedron_elements"] <= 0:
-            raise RuntimeError("Gmsh output contains no TETRA_4 volume elements")
         if mesh["triangle_elements"] <= 0:
             raise RuntimeError("Gmsh output contains no TRI_3 boundary elements")
         stages["mesh_structure"] = stage_result("PASS",
@@ -258,6 +354,7 @@ def generate(
         print(format_run_summary(report))
         return report
     except Exception as error:
+        gmsh_attempts = getattr(error, "gmsh_attempts", gmsh_attempts)
         stages[active_stage] = stage_result("FAIL", str(error))
         report = make_report(2, error)
         write_run_report(report_path, report)
@@ -309,6 +406,24 @@ def main() -> int:
                         help="override Mesh.RandomFactor3D; omit to use the Gmsh default")
     parser.add_argument("--gmsh-random-seed", type=int,
                         help="override Mesh.RandomSeed; omit to use the Gmsh default")
+    parser.add_argument("--gmsh-timeout-seconds", type=float, default=600.0,
+                        help="maximum Gmsh process runtime in seconds (default: 600)")
+    parser.add_argument(
+        "--surface-organization", choices=("partitioned", "unified"), default="partitioned",
+        help="organization of named STL boundary regions (default: partitioned)",
+    )
+    parser.add_argument(
+        "--region-surface-topology",
+        choices=("reparametrize", "preserve"),
+        default="reparametrize",
+        help="region-aware STL topology handling (default: reparametrize)",
+    )
+    parser.add_argument(
+        "--gmsh-mesh-only-empty",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="special case: mesh only entities without existing elements; independent of region-surface topology (default: disabled)",
+    )
     args = parser.parse_args()
 
     if args.mesh_size_min is not None or args.mesh_size_max is not None:
@@ -330,10 +445,12 @@ def main() -> int:
             args.surface_angle, args.curve_angle, args.gmsh_threads,
             args.gmsh_algorithm_3d, args.gmsh_reproducible,
             args.gmsh_random_factor_3d, args.gmsh_random_seed,
+            args.gmsh_timeout_seconds, args.region_surface_topology,
+            args.gmsh_mesh_only_empty, args.surface_organization,
         )
     except (
         OSError, ValueError, Stl2DError,
-        subprocess.CalledProcessError, RuntimeError,
+        subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError,
     ) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2

@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       run_extended_mesh_validation:
-        description: "Run the extended multi-geometry STL/Gmsh/CGNS/OneFLOW validation matrix"
+        description: "Run the extended geometry matrix and S-bend Gmsh wall-patch parametrization through CGNS/OneFLOW/CFD smoke"
         required: false
         type: boolean
         default: false
@@ -34,6 +34,7 @@ env:
   
 jobs:
   build:
+    timeout-minutes: 60
     name: "Windows OneFLOW Actions"
     runs-on: windows-latest
 
@@ -76,9 +77,9 @@ jobs:
           if ($null -eq $gmsh) { throw "Gmsh executable was not found in the downloaded archive." }
           $gmsh.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
-      - name: Install STL geometry dependency
+      - name: Install STL geometry and Gmsh Python API dependencies
         shell: pwsh
-        run: python -m pip install numpy
+        run: python -m pip install numpy gmsh==4.15.2
 
       - name: Unit Test
         env:
@@ -131,6 +132,7 @@ jobs:
 
 
       - name: Run generic STL to Gmsh to CGNS to OneFLOW handoff
+        timeout-minutes: 45
         env:
           ONEFLOW_RUN_EXTENDED_MESH_VALIDATION: ${{ inputs.run_extended_mesh_validation || false }}
           ONEFLOW_ROOT: ${{ github.workspace }}/install
@@ -465,6 +467,64 @@ jobs:
               }
               Write-Host "PASS: S-bend route '$route' completed all four Mesh-to-CFD stages."
           }
+
+          # The Python Gmsh API is needed only for this optional comparison;
+          # keep it out of the default Windows CI dependency install.
+          python -m pip install gmsh==4.15.2
+          if ($LASTEXITCODE -ne 0) { throw "Installing the Gmsh Python API failed." }
+
+          # Compare whole-wall reparametrization with Gmsh's native
+          # parametrizable-patch classification, then smoke the patch MSH
+          # through the same existing-mesh -> CGNS -> OneFLOW -> CFD graph.
+          $parameterizationRoot = Join-Path $sbendHome "mesh-validation/pipe_bend/s_bend/parametrization"
+          $inputRoot = Join-Path $parameterizationRoot "input"
+          New-Item -ItemType Directory -Force -Path $inputRoot | Out-Null
+          $inputStl = Join-Path $inputRoot "s_bend.stl"
+          $regionManifest = Join-Path $inputRoot "region_manifest_unified.json"
+          python grid/stl_to_gmsh/3d/pipe_bend/s_bend/geometry/python/generate_s_bend.py --output $inputStl
+          if ($LASTEXITCODE -ne 0) { throw "S-bend parametrization input generation failed." }
+          $comparisonRoot = Join-Path $parameterizationRoot "comparison"
+          python grid/stl_to_gmsh/3d/pipe_bend/s_bend/parametrization/compare_parametrization.py --stl $inputStl --region-manifest $regionManifest --output-directory $comparisonRoot --gmsh $gmsh.Source --mesh-size 0.30 --timeout-seconds 120 --mode compare
+          if ($LASTEXITCODE -ne 0) { throw "Gmsh S-bend parametrizable-patch route failed." }
+
+          $patchMesh = Join-Path $comparisonRoot "gmsh_wall_patches/s_bend.msh"
+          if (-not (Test-Path $patchMesh)) { throw "Gmsh S-bend patch MSH is missing: $patchMesh" }
+          $patchStageRoot = Join-Path $sbendHome "mesh-validation/pipe_bend/s_bend/gmsh_wall_patches/automatic_tetrahedra/inlet_outlet"
+          python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_bend_s_bend --cfd-template-id laminar_flat_plate --max-steps 2 --mesh-file $patchMesh --stage-root $patchStageRoot
+          if ($LASTEXITCODE -ne 0) { throw "Gmsh-classified S-bend wall patches failed the downstream CFD smoke graph." }
+          $patchReportPath = Join-Path $patchStageRoot "mesh-validation-report.json"
+          if (-not (Test-Path $patchReportPath)) { throw "S-bend patch-route validation report is missing." }
+          $patchReport = Get-Content -Raw $patchReportPath | ConvertFrom-Json
+          if ($patchReport.exit_code -ne 0 -or $patchReport.mesh_input_mode -ne "existing_mesh") {
+              throw "S-bend patch-route report does not describe a successful existing-MSH handoff."
+          }
+          foreach ($stageName in @("existing_msh_input", "gmsh_to_cgns", "cgns_to_oneflow", "cfd_smoke")) {
+              $stage = $patchReport.stages.PSObject.Properties[$stageName].Value
+              if ($null -eq $stage -or $stage.status -ne "PASS") {
+                  throw "Gmsh-classified S-bend patch route stage '$stageName' did not pass."
+              }
+          }
+          if ($patchReport.metrics.physical_group_count -lt 4) {
+              throw "Gmsh-classified S-bend patch MSH lost required Physical Groups."
+          }
+          foreach ($relative in @(
+              "stl_to_gmsh/results/s_bend.msh",
+              "gmsh_to_cgns/results/s_bend.cgns",
+              "cgns_to_oneflow/results/s_bend.oneflow.grid",
+              "cgns_to_oneflow/results/s_bend_bcRegionMap.txt"
+          )) {
+              $artifact = Join-Path $patchStageRoot $relative
+              if (-not (Test-Path $artifact)) {
+                  throw "Gmsh-classified S-bend patch route artifact is missing: $artifact"
+              }
+          }
+          $patchRegionMap = Get-Content -Raw (Join-Path $patchStageRoot "cgns_to_oneflow/results/s_bend_bcRegionMap.txt")
+          foreach ($regionName in @("wall", "inflow", "outflow")) {
+              if (-not $patchRegionMap.Contains($regionName)) {
+                  throw "Gmsh-classified S-bend patch route boundary map lacks '$regionName'."
+              }
+          }
+          Write-Host "PASS: Gmsh-classified S-bend wall patches completed CGNS, OneFLOW and two-step CFD smoke."
 
           }
 

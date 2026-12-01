@@ -43,6 +43,7 @@ renaming a document requires updating this index and all affected references.
 | Living handoff: environment, fixed paths, startup order, and pitfalls | [Current handoff](handoff/oneflow-current-handoff.md) |
 | Fixed Kunshan workspace paths, job rules, and cleanup | [Kunshan workspace runbook](runbooks/oneflow-kunshan-workspace-runbook.md) |
 | DCU porting method: contract → oracle → gate → benchmark | [DCU porting playbook](runbooks/oneflow-dcu-porting-playbook-20260903.md) |
+| S-bend STL/OCC route distinction, Frontal meshing, process timeouts, and CI diagnostics | [S-bend Gmsh runbook](runbooks/s-bend-gmsh-meshing.md) |
 | Main solver accelerator architecture and integration boundaries | [DCU architecture audit](architecture/oneflow-1d-euler-dcu-architecture-audit-20260904.md) |
 | Published reports | [Reports index](reports/README.md) |
 

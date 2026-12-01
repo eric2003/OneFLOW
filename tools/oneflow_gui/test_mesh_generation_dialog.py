@@ -1570,5 +1570,67 @@ class MeshGenerationDialogTest(unittest.TestCase):
                 finally:
                     dialog.close()
 
+    def test_variable_diameter_pipe_is_registered_in_stl_to_gmsh_gui(self) -> None:
+        from types import SimpleNamespace
+        from tools.oneflow_gui.mesh_stage_registry import discover_mesh_stage_cases
+
+        definition = next(
+            item for item in discover_mesh_stage_cases(self.repository_root)
+            if item["id"] == "pipe_straight_variable_diameter"
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory) / "mesh-generation"
+
+            def fake_run(command, **kwargs):
+                output = Path(command[command.index("--output") + 1])
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_bytes(b"test variable-diameter STL")
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+            with (
+                patch(
+                    "tools.oneflow_gui.mesh_generation_dialog.UserDataPaths.discover",
+                    return_value=SimpleNamespace(mesh_generation=workspace),
+                ),
+                patch(
+                    "tools.oneflow_gui.mesh_generation_dialog.subprocess.run",
+                    side_effect=fake_run,
+                ) as run,
+            ):
+                dialog = StlToGmshDialog(self.repository_root)
+                try:
+                    index = dialog.geometry_preset.findData(definition["id"])
+                    self.assertGreaterEqual(index, 0)
+                    self.assertEqual(
+                        dialog.geometry_preset.itemText(index),
+                        "Straight Pipe (Variable Diameter) STL",
+                    )
+                    dialog.geometry_preset.setCurrentIndex(index)
+                    stl = Path(dialog.stl_path.text())
+                    self.assertEqual(
+                        stl,
+                        workspace / "generated_stl" / definition["id"]
+                        / "variable_diameter_pipe.stl",
+                    )
+                    self.assertTrue(stl.is_file())
+                    self.assertEqual(run.call_count, 1)
+                    self.assertIn("--profile", run.call_args.args[0])
+                    self.assertEqual(
+                        dialog._mesh_case_id,
+                        "stl_to_gmsh_generic_3d_mesh_handoff",
+                    )
+                    self.assertEqual(
+                        dialog.output_path.text(),
+                        str(workspace / definition["id"] / f"{definition['id']}.msh"),
+                    )
+                    self.assertFalse(dialog.boundary_name.isEnabled())
+                    self.assertFalse(dialog.volume_name.isEnabled())
+                    self.assertEqual(dialog.density.currentData(), "coarse")
+                    self.assertEqual(dialog.mesh_size.text(), "0.4")
+                    self.assertIn("--mesh-size 0.4", dialog.command_view.toPlainText())
+                    self.assertIn(str(stl), dialog.command_view.toPlainText())
+                finally:
+                    dialog.close()
+
 if __name__ == "__main__":
     unittest.main()

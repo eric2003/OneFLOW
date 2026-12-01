@@ -1,6 +1,6 @@
 """Convert STL triangle surfaces into Gmsh geometry and inspect MSH output."""
 from __future__ import annotations
-import argparse, json, math, re, subprocess
+import argparse, json, math, re, struct, subprocess
 from collections import Counter, defaultdict
 from pathlib import Path
 import sys
@@ -450,10 +450,26 @@ def _triangle_geometry_key(triangle: Triangle, tolerance: float) -> tuple:
     ))
 
 
+def _write_binary_stl(path: Path, triangles: list[Triangle]) -> None:
+    """Write a binary STL patch without changing triangle coordinates or order."""
+    with path.open("wb") as stream:
+        stream.write(b"OneFLOW unified-shell region patch".ljust(80, b"\0")[:80])
+        stream.write(struct.pack("<I", len(triangles)))
+        for a, b, c in triangles:
+            ab = tuple(b[i] - a[i] for i in range(3))
+            ac = tuple(c[i] - a[i] for i in range(3))
+            normal = (ab[1]*ac[2]-ab[2]*ac[1], ab[2]*ac[0]-ab[0]*ac[2], ab[0]*ac[1]-ab[1]*ac[0])
+            length = math.sqrt(sum(value*value for value in normal))
+            if length:
+                normal = tuple(value/length for value in normal)
+            stream.write(struct.pack("<12fH", *normal, *a, *b, *c, 0))
+
+
 def _region_aware_closed_surface_volume_geo(
-    stl: Path, triangles: list[Triangle], config: dict, tolerance: float
+    stl: Path, triangles: list[Triangle], config: dict, tolerance: float,
+    artifact_directory: Path | None = None,
 ) -> tuple[str, dict]:
-    """Build a volume mesh while preserving named STL regions and subregions."""
+    """Build a volume mesh from partitioned patches or indexed unified-shell labels."""
     topology = validate_closed_genus_zero_surface(triangles, tolerance)
     manifest_path = Path(str(config.get("region_manifest", ""))).expanduser().resolve()
     if not manifest_path.is_file():
@@ -487,15 +503,53 @@ def _region_aware_closed_surface_volume_geo(
         keys = Counter(_triangle_geometry_key(triangle, tolerance) for triangle in patch_triangles)
         return path, keys, len(patch_triangles)
 
+    organization = manifest.get("organization", "partitioned")
+    requested_organization = config.get("surface_organization", organization)
+    if organization not in {"partitioned", "unified"} or requested_organization != organization:
+        raise Stl2DError(f"surface organization mismatch: requested {requested_organization!r}, manifest declares {organization!r}")
     region_paths: dict[str, Path] = {}
     region_keys: dict[str, Counter[tuple]] = {}
     region_counts: dict[str, int] = {}
-    for name in ("wall", "inflow", "outflow"):
-        region_paths[name], region_keys[name], region_counts[name] = read_patch(name, regions[name])
+    if organization == "unified":
+        if hashlib.sha256(stl.read_bytes()).hexdigest() != manifest.get("closed_surface_sha256"):
+            raise Stl2DError("unified STL checksum does not match its region manifest")
+        if manifest.get("subregions"):
+            raise Stl2DError("unified surface manifests do not support subregions yet")
+        if artifact_directory is None:
+            raise Stl2DError("unified surface conversion requires an artifact directory")
+        artifact_directory.mkdir(parents=True, exist_ok=True)
+        assigned: list[int] = []
+        for name in ("wall", "inflow", "outflow"):
+            record = regions[name]
+            if not isinstance(record, dict):
+                raise Stl2DError(f"invalid {name} unified-region record")
+            indices = record.get("triangle_indices")
+            if not isinstance(indices, list) or not indices:
+                raise Stl2DError(f"{name} triangle_indices must be a non-empty list")
+            if any(isinstance(index, bool) or not isinstance(index, int) for index in indices):
+                raise Stl2DError(f"{name} triangle_indices must contain integers")
+            if len(set(indices)) != len(indices):
+                raise Stl2DError(f"{name} triangle_indices contains duplicates")
+            if any(index < 0 or index >= len(triangles) for index in indices):
+                raise Stl2DError(f"{name} triangle_indices contains an out-of-range index")
+            assigned.extend(indices)
+            patch_triangles = [triangles[index] for index in indices]
+            region_counts[name] = len(patch_triangles)
+            region_keys[name] = Counter(_triangle_geometry_key(triangle, tolerance) for triangle in patch_triangles)
+            path = artifact_directory / f"{name}.stl"
+            _write_binary_stl(path, patch_triangles)
+            region_paths[name] = path
+        if len(assigned) != len(triangles) or sorted(assigned) != list(range(len(triangles))):
+            raise Stl2DError("unified region triangle indices must partition the closed STL exactly once")
+    else:
+        for name in ("wall", "inflow", "outflow"):
+            region_paths[name], region_keys[name], region_counts[name] = read_patch(name, regions[name])
 
     subregions = manifest.get("subregions", {})
     if not isinstance(subregions, dict):
         raise Stl2DError("region manifest subregions must be an object")
+    if organization == "unified" and subregions:
+        raise Stl2DError("unified surface manifests do not support subregions yet")
     subregion_paths: dict[str, list[tuple[str, Path]]] = {name: [] for name in regions}
     subregion_keys: dict[str, Counter[tuple]] = {name: Counter() for name in regions}
     for name, record in subregions.items():
@@ -527,7 +581,7 @@ def _region_aware_closed_surface_volume_geo(
         raise Stl2DError(
             "wall, inflow and outflow patch STLs must form an exact triangle partition of the closed STL"
         )
-    if hashlib.sha256(stl.read_bytes()).hexdigest() != manifest.get("closed_surface_sha256"):
+    if organization == "partitioned" and hashlib.sha256(stl.read_bytes()).hexdigest() != manifest.get("closed_surface_sha256"):
         raise Stl2DError("closed STL checksum does not match its region manifest")
 
     mesh_size_min = float(config.get("mesh_size_min", config.get("mesh_size", 0.2)))
@@ -555,6 +609,12 @@ def _region_aware_closed_surface_volume_geo(
         "Mesh.Binary = 0;",
         "Mesh.ElementOrder = 1;",
     ]
+    gmsh_mesh_only_empty = config.get("gmsh_mesh_only_empty", False)
+    if not isinstance(gmsh_mesh_only_empty, bool):
+        raise Stl2DError("gmsh_mesh_only_empty must be a boolean")
+    if gmsh_mesh_only_empty:
+        # Explicit opt-in only: skip entities that already contain mesh elements.
+        lines.append("Mesh.MeshOnlyEmpty = 1;")
     region_patch_variables: dict[str, list[str]] = {name: [] for name in regions}
     for index, (region, patch_name, path) in enumerate(patch_inputs):
         path_text = path.as_posix()
@@ -583,10 +643,23 @@ def _region_aware_closed_surface_volume_geo(
         for variable in variables[1:]:
             lines.append(f"{region}[] += {variable}[];")
 
+    lines.append("Coherence Mesh;")
+    topology_strategy = config.get("region_surface_topology", "reparametrize")
+    if topology_strategy == "preserve":
+        # Keep the imported region patches as discrete surfaces. The default
+        # CreateTopology behavior makes surfaces simply connected, which can
+        # split an annular S-bend wall and invalidate the original region tags.
+        # Avoid CreateGeometry here: a single parametrization of a curved
+        # annular wall can produce invalid/intersecting remeshed facets.
+        lines.append("CreateTopology{0,1};")
+    elif topology_strategy == "reparametrize":
+        lines.extend(("CreateTopology;", "CreateGeometry;"))
+    else:
+        raise Stl2DError(
+            "region_surface_topology must be 'reparametrize' or 'preserve'"
+        )
+
     lines.extend((
-        "Coherence Mesh;",
-        "CreateTopology;",
-        "CreateGeometry;",
         "Surface Loop(1) = {wall[], inflow[], outflow[]};",
         "Volume(1) = {1};",
         f"Mesh.MeshSizeMin = {mesh_size_min:.17g};",
@@ -602,6 +675,7 @@ def _region_aware_closed_surface_volume_geo(
     return "\n".join(lines), {
         **topology,
         "geometry": "region_aware_generic_stl",
+        "surface_organization": organization,
         "region_triangle_counts": region_counts,
         "physical_groups": ["wall", "inflow", "outflow", "fluid_domain"],
         "mesh_size_min": mesh_size_min,
@@ -858,7 +932,8 @@ def convert(stl: Path, sidecar: Path, geo: Path, tolerance: float = 1e-9) -> dic
     triangles = read_stl(stl)
     if sidecar_data.get("mesh_dimension") == 3 and volume_mesh == "region_aware_closed_surface_automatic_tetrahedra":
         geometry, report = _region_aware_closed_surface_volume_geo(
-            stl, triangles, sidecar_data, tolerance
+            stl, triangles, sidecar_data, tolerance,
+            artifact_directory=geo.parent / f"{geo.stem}_regions",
         )
         geo.parent.mkdir(parents=True, exist_ok=True)
         geo.write_text(geometry, encoding="utf-8", newline="\n")

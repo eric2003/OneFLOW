@@ -6,12 +6,14 @@ import argparse
 import contextlib
 import hashlib
 import io
+import importlib.util
 import json
 import math
 import shutil
 import struct
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[6]
@@ -24,10 +26,40 @@ if str(GEOMETRY_DIR) not in sys.path:
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from generate_s_bend import DEFAULT_PARAMETERS, build_centerline, generate as generate_manual_surface
+
+# Load the geometry-specific module under a globally unique name. Importing a
+# bare "cut_planes" module is unsafe because other geometry directories may
+# already have populated sys.modules with their own module of that name.
+_cut_planes_spec = importlib.util.spec_from_file_location(
+    "oneflow_s_bend_cut_planes", GEOMETRY_DIR / "cut_planes.py"
+)
+if _cut_planes_spec is None or _cut_planes_spec.loader is None:
+    raise ImportError(f"Cannot load S-bend cut-plane module from {GEOMETRY_DIR}")
+_cut_planes_module = importlib.util.module_from_spec(_cut_planes_spec)
+sys.modules.setdefault(_cut_planes_spec.name, _cut_planes_module)
+_cut_planes_spec.loader.exec_module(_cut_planes_module)
+build_s_bend_cut_planes = _cut_planes_module.build_s_bend_cut_planes
+
 from grid.stl_import.cut_surface_cli import main as cut_surface_main
 
 ROUTES = {"occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut"}
 EXPECTED_GROUPS = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")}
+# Keep the minimum useful diagnosis window while scaling with the measured
+# OCC Native baseline for this exact geometry and mesh size.
+S_BEND_GMSH_TIMEOUT_MIN_SECONDS = 120.0
+S_BEND_GMSH_TIMEOUT_MULTIPLIER = 10.0
+
+
+def s_bend_gmsh_timeout_seconds(occ_native_elapsed_seconds: float | None) -> float:
+    """Scale STL-route Gmsh budget from OCC Native, with a 2-minute floor."""
+    if occ_native_elapsed_seconds is None:
+        return S_BEND_GMSH_TIMEOUT_MIN_SECONDS
+    if not math.isfinite(occ_native_elapsed_seconds) or occ_native_elapsed_seconds < 0:
+        raise ValueError("OCC Native elapsed time must be finite and non-negative")
+    return max(
+        S_BEND_GMSH_TIMEOUT_MIN_SECONDS,
+        S_BEND_GMSH_TIMEOUT_MULTIPLIER * occ_native_elapsed_seconds,
+    )
 
 
 def _sha(path: Path) -> str:
@@ -105,11 +137,23 @@ def build_occ_geo(mesh_size: float = 0.30, msh_version: float = 4.1) -> str:
     return "\n".join(lines)
 
 
-def _run_gmsh(gmsh: str, geo: Path, output: Path, dimension: int, mesh_format: str) -> None:
+def _run_gmsh(
+    gmsh: str, geo: Path, output: Path, dimension: int, mesh_format: str,
+    timeout_seconds: float = S_BEND_GMSH_TIMEOUT_MIN_SECONDS,
+) -> float:
     output.parent.mkdir(parents=True, exist_ok=True)
     command = [gmsh, str(geo), f"-{dimension}", "-format", mesh_format, "-o", str(output)]
+    started = time.perf_counter()
     try:
-        result = subprocess.run(command, check=True, capture_output=True, text=True)
+        result = subprocess.run(
+            command, check=True, capture_output=True, text=True,
+            timeout=timeout_seconds,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError(
+            f"Gmsh {dimension}D {mesh_format} generation timed out after "
+            f"{timeout_seconds:g} seconds"
+        ) from error
     except subprocess.CalledProcessError as error:
         detail = (error.stderr or error.stdout or str(error)).strip()
         raise RuntimeError(
@@ -118,6 +162,7 @@ def _run_gmsh(gmsh: str, geo: Path, output: Path, dimension: int, mesh_format: s
     if not output.is_file() or output.stat().st_size == 0:
         raise RuntimeError(f"Gmsh returned success but did not create {output}")
     print(result.stdout.strip())
+    return time.perf_counter() - started
 
 
 def _parse_msh2_surface(path: Path):
@@ -241,21 +286,15 @@ def _validate_native_mesh(mesh_path: Path) -> dict:
 
 
 def _cut_planes(output: Path, source: Path) -> dict:
-    p = DEFAULT_PARAMETERS
-    angle = math.radians(p["arc_angle_degrees"])
-    offset = 2.0 * p["centerline_radius"] * (1.0 - math.cos(angle))
-    inlet_x = -p["inlet_length"] + p["inlet_length"] / p["inlet_divisions"]
-    outlet_x = (
-        2.0 * p["centerline_radius"] * math.sin(angle)
-        + p["outlet_length"] - p["outlet_length"] / p["outlet_divisions"]
-    )
+    planes = build_s_bend_cut_planes(DEFAULT_PARAMETERS)
     arguments = [
         "--input", str(source), "--output-directory", str(output),
-        "--inlet-point", str(inlet_x), "0", "0",
-        "--inlet-normal", "1", "0", "0",
-        "--outlet-point", str(outlet_x), str(offset), "0",
-        "--outlet-normal", "1", "0", "0",
-        "--inlet-keep", "positive", "--outlet-keep", "negative",
+        "--inlet-point", *(str(value) for value in planes["inlet"]["point"]),
+        "--inlet-normal", *(str(value) for value in planes["inlet"]["normal"]),
+        "--outlet-point", *(str(value) for value in planes["outlet"]["point"]),
+        "--outlet-normal", *(str(value) for value in planes["outlet"]["normal"]),
+        "--inlet-keep", "positive" if planes["inlet"]["keep_positive"] else "negative",
+        "--outlet-keep", "positive" if planes["outlet"]["keep_positive"] else "negative",
     ]
     with contextlib.redirect_stdout(io.StringIO()):
         result = cut_surface_main(arguments)
@@ -272,7 +311,137 @@ def _cut_planes(output: Path, source: Path) -> dict:
     return report
 
 
-def run_case(case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.30) -> Path:
+def _triangle_key(triangle, tolerance: float = 1.0e-7) -> tuple:
+    """Build an orientation-independent key shared by the cut shell and its patches."""
+    if not math.isfinite(tolerance) or tolerance <= 0:
+        raise ValueError("triangle-key tolerance must be positive and finite")
+    return tuple(sorted(
+        tuple(round(float(value) / tolerance) for value in point)
+        for point in triangle
+    ))
+
+
+def _write_unified_cut_manifest(cut_directory: Path) -> Path:
+    """Convert the cutter's file-based region manifest into checked triangle indices."""
+    from grid.stl_import.reader import read_stl
+
+    closed_path = cut_directory / "closed_surface.stl"
+    closed_triangles = read_stl(closed_path)
+    source_indices = {}
+    for index, triangle in enumerate(closed_triangles):
+        key = _triangle_key(triangle)
+        if key in source_indices:
+            raise RuntimeError("generic-cut shell contains duplicate triangle geometry")
+        source_indices[key] = index
+
+    region_files = {
+        "wall": cut_directory / "wall.stl",
+        "inflow": cut_directory / "inlet.stl",
+        "outflow": cut_directory / "outlet.stl",
+    }
+    region_indices = {}
+    assigned = set()
+    for region, patch_path in region_files.items():
+        indices = []
+        for triangle in read_stl(patch_path):
+            key = _triangle_key(triangle)
+            if key not in source_indices:
+                raise RuntimeError(
+                    f"generic-cut {region} patch contains a triangle absent from closed_surface.stl"
+                )
+            index = source_indices[key]
+            if index in assigned:
+                raise RuntimeError(
+                    f"generic-cut triangle {index} is assigned to more than one physical region"
+                )
+            assigned.add(index)
+            indices.append(index)
+        if not indices:
+            raise RuntimeError(f"generic-cut {region} patch is empty")
+        region_indices[region] = indices
+
+    expected = set(range(len(closed_triangles)))
+    if assigned != expected:
+        raise RuntimeError(
+            "generic-cut regions do not partition the closed shell exactly once "
+            f"(missing={len(expected - assigned)}, extra={len(assigned - expected)})"
+        )
+
+    manifest = {
+        "schema": "oneflow.stl-surface-regions",
+        "version": 1,
+        "closed_surface_sha256": _sha(closed_path),
+        "regions": {
+            name: {"triangle_indices": indices}
+            for name, indices in region_indices.items()
+        },
+    }
+    manifest_path = cut_directory / "region_manifest_unified.json"
+    manifest_path.write_text(
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    return manifest_path
+
+
+def _generate_classified_patch_mesh(
+    stl: Path, region_manifest: Path, mesh_path: Path,
+    mesh_size: float, timeout_seconds: float,
+) -> dict:
+    """Run Gmsh's parametrizable-patch classifier and mesh the resulting volume."""
+    script = (
+        ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/"
+        "parametrization/run_gmsh_patch_experiment.py"
+    )
+    command = [
+        sys.executable, str(script),
+        "--stl", str(stl),
+        "--region-manifest", str(region_manifest),
+        "--output", str(mesh_path),
+        "--mesh-size", str(mesh_size),
+        "--timeout-seconds", str(timeout_seconds),
+    ]
+    try:
+        result = subprocess.run(
+            command, check=True, capture_output=True, text=True,
+            timeout=timeout_seconds + 15.0,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError(
+            f"Gmsh classified-patch parametrization exceeded "
+            f"{timeout_seconds + 15.0:g} seconds"
+        ) from error
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or error.stdout or str(error)).strip()
+        raise RuntimeError(
+            f"Gmsh classified-patch parametrization failed: {detail[-5000:]}"
+        ) from error
+
+    report_path = mesh_path.with_suffix(".report.json")
+    if not report_path.is_file():
+        raise RuntimeError(
+            "Gmsh classified-patch runner returned without a report; "
+            f"stdout={result.stdout[-2000:]}; stderr={result.stderr[-2000:]}"
+        )
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    if report.get("status") != "PASS":
+        raise RuntimeError(
+            "Gmsh classified-patch parametrization did not pass: "
+            f"{report.get('error', report.get('status'))}"
+        )
+    report["validated"] = True
+    report["mesh_summary"] = report.get("mesh")
+    report_path.write_text(
+        json.dumps(report, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    return report
+
+
+def run_case(
+    case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.30,
+    occ_native_elapsed_seconds: float | None = None,
+) -> Path:
     if route not in ROUTES:
         raise ValueError(f"Unsupported S-bend route: {route}")
     executable = shutil.which(gmsh) or gmsh
@@ -282,6 +451,8 @@ def run_case(case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.3
     input_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
     mesh_path = results_dir / "s_bend.msh"
+    route_timeout_seconds = s_bend_gmsh_timeout_seconds(occ_native_elapsed_seconds)
+    measured_occ_native_seconds = occ_native_elapsed_seconds
     # Never allow artifacts from an earlier attempt to masquerade as this run.
     for stale in (
         mesh_path,
@@ -297,13 +468,18 @@ def run_case(case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.3
             encoding="ascii",
         )
         if route == "occ_native":
-            _run_gmsh(executable, geo, mesh_path, 3, "msh4")
+            measured_occ_native_seconds = _run_gmsh(
+                executable, geo, mesh_path, 3, "msh4",
+                timeout_seconds=route_timeout_seconds,
+            )
             summary = _validate_native_mesh(mesh_path)
             report = {
                 "schema": "oneflow.s_bend.route-validation", "version": 1,
                 "route": route, "geometry_source": "occ_native",
                 "geometry": str(geo), "mesh": str(mesh_path),
                 "mesh_summary": summary, "validated": True,
+                "gmsh_timeout_seconds": route_timeout_seconds,
+                "occ_native_elapsed_seconds": measured_occ_native_seconds,
             }
             mesh_path.with_suffix(".report.json").write_text(
                 json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
@@ -312,15 +488,24 @@ def run_case(case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.3
             surface_msh = input_dir / "s_bend_occ_surface.msh"
             stl = input_dir / "s_bend_occ.stl"
             surface_msh.unlink(missing_ok=True)
-            _run_gmsh(executable, geo, surface_msh, 2, "msh2")
+            _run_gmsh(
+                executable, geo, surface_msh, 2, "msh2",
+                timeout_seconds=route_timeout_seconds,
+            )
             export_occ_surface(surface_msh, stl)
-            report = generate_volume_mesh(stl, mesh_path, executable, mesh_size, mesh_size)
+            report = generate_volume_mesh(
+                stl, mesh_path, executable, mesh_size, mesh_size,
+                gmsh_timeout_seconds=route_timeout_seconds,
+            )
             if report.get("validated") is not True:
                 raise RuntimeError("OCC-to-STL volume meshing did not pass the shared mesh contract")
     elif route == "manual_stl":
         stl = input_dir / "s_bend_manual.stl"
         generate_manual_surface(stl)
-        report = generate_volume_mesh(stl, mesh_path, executable, mesh_size, mesh_size)
+        report = generate_volume_mesh(
+            stl, mesh_path, executable, mesh_size, mesh_size,
+            gmsh_timeout_seconds=route_timeout_seconds,
+        )
         if report.get("validated") is not True:
             raise RuntimeError("Manual STL volume meshing did not pass the shared mesh contract")
     else:
@@ -331,21 +516,28 @@ def run_case(case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.3
             shutil.rmtree(cut_dir)
         _cut_planes(cut_dir, source)
         stl = cut_dir / "closed_surface.stl"
-        report = generate_volume_mesh(
-            stl, mesh_path, executable, mesh_size, mesh_size,
-            gmsh_num_threads=1,
-            gmsh_algorithm_3d=4,
-            gmsh_random_factor_3d=0.0,
-            gmsh_random_seed=1,
+        unified_manifest = _write_unified_cut_manifest(cut_dir)
+        report = _generate_classified_patch_mesh(
+            stl, unified_manifest, mesh_path, mesh_size,
+            route_timeout_seconds,
         )
-        if report.get("validated") is not True:
-            raise RuntimeError("Generic Circular Cut volume meshing did not pass the shared mesh contract")
+        patch_counts = report.get("patch_entity_counts", {})
+        if patch_counts.get("wall", 0) < 1:
+            raise RuntimeError("Gmsh classified-patch route produced no wall patches")
+        if patch_counts.get("inflow") != 1 or patch_counts.get("outflow") != 1:
+            raise RuntimeError(
+                "Gmsh classified-patch route must produce one inflow and one outflow patch; "
+                f"got {patch_counts}"
+            )
 
     summary = _validate_native_mesh(mesh_path)
     route_report = {
         "schema": "oneflow.s_bend.route-validation", "version": 1,
         "route": route, "geometry_source": route,
         "mesh": str(mesh_path), "mesh_summary": summary,
+        "gmsh_timeout_seconds": route_timeout_seconds,
+        "occ_native_elapsed_seconds": measured_occ_native_seconds,
+        "parametrization_report": report if route == "generic_circular_cut" else None,
         "validated": True,
     }
     mesh_path.with_suffix(".route-report.json").write_text(
