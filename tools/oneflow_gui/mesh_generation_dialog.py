@@ -1174,6 +1174,9 @@ class RectangularDuctMeshDialog(QDialog):
         actions.addWidget(close)
         root.addLayout(actions)
         self.route.currentIndexChanged.connect(self._route_changed)
+        self.mesh_size.textChanged.connect(self._refresh_command)
+        self.gmsh_path.textChanged.connect(self._refresh_command)
+        self.case_directory.textChanged.connect(self._refresh_command)
         self._route_changed()
 
     def _route_changed(self, *_args) -> None:
