@@ -372,8 +372,6 @@ def validate_closed_genus_zero_surface(
     """Validate one outward-oriented, closed, genus-zero STL surface."""
     if not math.isfinite(tolerance) or tolerance <= 0:
         raise Stl2DError("tolerance must be positive and finite")
-    if len(triangles) < 20:
-        raise Stl2DError("closed STL volume requires at least 20 triangles")
     raw = [point for triangle in triangles for point in triangle]
     points, triangle_ids = _weld_vertices(raw, tolerance)
     edge_uses: dict[tuple[int, int], list[int]] = defaultdict(list)
