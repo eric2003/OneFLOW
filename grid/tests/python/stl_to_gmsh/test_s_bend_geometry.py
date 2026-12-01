@@ -351,12 +351,22 @@ class SBendGeometryTest(unittest.TestCase):
                         route_report["gmsh_timeout_seconds"],
                         max(120.0, 10.0 * (occ_native_elapsed_seconds or 0.0)),
                     )
-                    if route == "generic_circular_cut":
+                    if route in {"manual_stl", "generic_circular_cut"}:
                         mesh_report = json.loads(
                             mesh_path.with_suffix(".report.json").read_text(encoding="utf-8")
                         )
-                        self.assertEqual(mesh_report["gmsh_algorithm_3d"], 4)
-                        self.assertEqual(mesh_report["region_surface_topology"], "preserve")
+                        generated_geo = Path(mesh_report["geometry"]).read_text(encoding="utf-8")
+                        if route == "manual_stl":
+                            self.assertFalse(mesh_report["gmsh_mesh_only_empty"])
+                            self.assertNotIn("Mesh.MeshOnlyEmpty = 1;", generated_geo)
+                            self.assertEqual(mesh_report["region_surface_topology"], "reparametrize")
+                            self.assertIn("CreateTopology;", generated_geo)
+                            self.assertIn("CreateGeometry;", generated_geo)
+                        else:
+                            self.assertTrue(mesh_report["gmsh_mesh_only_empty"])
+                            self.assertIn("Mesh.MeshOnlyEmpty = 1;", generated_geo)
+                            self.assertEqual(mesh_report["gmsh_algorithm_3d"], 4)
+                            self.assertEqual(mesh_report["region_surface_topology"], "preserve")
                     from grid.stl_to_gmsh.converter import inspect_msh4
                     summary = inspect_msh4(mesh_path)
                     self.assertGreater(summary["tetrahedron_elements"], 0)

@@ -135,6 +135,7 @@ def generate(
     gmsh_random_seed: int | None = None,
     gmsh_timeout_seconds: float = 600.0,
     region_surface_topology: str = "reparametrize",
+    gmsh_mesh_only_empty: bool = True,
 ) -> dict:
     from grid.stl_to_gmsh.run_report import build_run_report, format_run_summary, stage_result, write_run_report
 
@@ -198,6 +199,7 @@ def generate(
             "gmsh_random_seed":gmsh_random_seed,
             "gmsh_timeout_seconds":gmsh_timeout_seconds,
             "region_surface_topology":region_surface_topology,
+            "gmsh_mesh_only_empty":gmsh_mesh_only_empty,
             "gmsh_command":gmsh_command,
             "gmsh_attempts":gmsh_attempts,
             "gmsh_max_attempts":MAX_GMSH_ATTEMPTS,
@@ -245,6 +247,8 @@ def generate(
             raise ValueError(
                 "region_surface_topology must be 'reparametrize' or 'preserve'"
             )
+        if not isinstance(gmsh_mesh_only_empty, bool):
+            raise ValueError("gmsh_mesh_only_empty must be a boolean")
         if not gmsh:
             raise ValueError("Gmsh was not found; install it, add it to PATH, or set GMSH_EXECUTABLE")
         stages["input"] = stage_result("PASS", "Input file and mesh-size parameters are valid.")
@@ -271,6 +275,7 @@ def generate(
             "surface_angle_degrees":surface_angle_degrees,
             "curve_angle_degrees":curve_angle_degrees,
             "region_surface_topology":region_surface_topology,
+            "gmsh_mesh_only_empty":gmsh_mesh_only_empty,
         }
         with tempfile.TemporaryDirectory(prefix="oneflow-stl-to-gmsh-") as temporary:
             sidecar = Path(temporary) / "layout.json"
@@ -402,6 +407,12 @@ def main() -> int:
         default="reparametrize",
         help="region-aware STL topology handling (default: reparametrize)",
     )
+    parser.add_argument(
+        "--gmsh-mesh-only-empty",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="preserve imported STL facets (use --no-gmsh-mesh-only-empty to leave Gmsh's default behavior)",
+    )
     args = parser.parse_args()
 
     if args.mesh_size_min is not None or args.mesh_size_max is not None:
@@ -424,6 +435,7 @@ def main() -> int:
             args.gmsh_algorithm_3d, args.gmsh_reproducible,
             args.gmsh_random_factor_3d, args.gmsh_random_seed,
             args.gmsh_timeout_seconds, args.region_surface_topology,
+            args.gmsh_mesh_only_empty,
         )
     except (
         OSError, ValueError, Stl2DError,

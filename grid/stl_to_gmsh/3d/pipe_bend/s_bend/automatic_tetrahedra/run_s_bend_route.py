@@ -378,6 +378,10 @@ def run_case(
         report = generate_volume_mesh(
             stl, mesh_path, executable, mesh_size, mesh_size,
             gmsh_timeout_seconds=route_timeout_seconds,
+            # The two-platform green baseline did not force Mesh.MeshOnlyEmpty.
+            # Keep this one setting at Gmsh's default while isolating the later
+            # global override as a candidate cause of Manual STL boundary recovery.
+            gmsh_mesh_only_empty=False,
         )
         if report.get("validated") is not True:
             raise RuntimeError("Manual STL volume meshing did not pass the shared mesh contract")

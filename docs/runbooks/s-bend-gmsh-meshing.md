@@ -124,6 +124,95 @@ The different tetrahedron counts are expected observations, not a failure:
 the acceptance contract is valid mesh structure and required groups, not
 identical element counts or byte-identical meshes.
 
+### Manual STL: historical success and the first isolated regression candidate
+
+The question "has Manual STL ever generated a real S-bend volume mesh?" has a
+confirmed answer: **yes**. In run
+[46422516734](https://github.com/eric2003/OneFLOW/actions/runs/46422516734),
+the all-four-route test passed on both platforms:
+
+- Windows Manual STL: 2,138 tetrahedra.
+- Linux Manual STL: 2,260 tetrahedra.
+- Both jobs also validated non-empty boundary triangles and all four required
+  Physical Groups. This was not inferred from Gmsh's exit code alone.
+
+The passing baseline is commit
+`462062527228228fe6125285a26ed7c184a1ab76`. Its Manual STL route called
+`generate_volume_mesh` with mesh size 0.30 and no explicit 3-D algorithm,
+thread, reproducibility, random-factor, or random-seed overrides. Its
+generated region-aware GEO used:
+
+```geo
+Coherence Mesh;
+CreateTopology;
+CreateGeometry;
+Surface Loop(1) = {wall[], inflow[], outflow[]};
+Volume(1) = {1};
+```
+
+It did **not** contain `Mesh.MeshOnlyEmpty = 1;`. The historical full S-bend
+STL SHA-256 was
+`d65a5a9a46bfbb5fc6eb156af1711f9bc0f4d794baa5b629bd3293804bd4331b`, which
+matches the full STL captured in the later failing Manual STL diagnostics.
+The geometry generator and Manual route producer are unchanged between the
+green baseline and the current route. This makes the source surface a
+controlled, byte-identical comparison rather than a different geometry.
+
+The first concrete code-level difference found is commit
+`6821d2ba016f` (`Preserve imported STL surface mesh for volume meshing`,
+2026-11-30 14:24 UTC). It added `Mesh.MeshOnlyEmpty = 1;` unconditionally to
+the shared region-aware GEO builder. That change was made after the green
+run. The current Manual STL route inherited this global setting even though
+the historical successful Manual STL route did not use it. The current
+failure's 88 invalid surface elements and stall during Gmsh boundary recovery
+are consistent with a bad interaction, but are not proof by themselves.
+
+The subsequent commit `52bfaf057030` added the separate
+`region_surface_topology` choice. Current Manual STL remains on
+`reparametrize` (`CreateTopology;` + `CreateGeometry;`), as in the green
+baseline. Current Generic Circular Cut explicitly uses `preserve`
+(`CreateTopology{0,1};`) and also has a different cut-generated input
+surface. Therefore Generic Circular Cut's success cannot be attributed to one
+parameter without a same-input experiment.
+
+#### Parameter matrix
+
+| Setting | Green Manual STL baseline | Current Manual STL before this experiment | Current Generic Circular Cut |
+|---|---|---|---|
+| Input geometry | Full generated S-bend STL | Same full STL | Cutter-produced closed surface |
+| Mesh size | 0.30 | 0.30 | 0.30 |
+| `Mesh.MeshOnlyEmpty` | Unset (Gmsh default) | Forced to 1 globally | 1 |
+| Region topology | `reparametrize` | `reparametrize` | `preserve` |
+| 3-D algorithm | Gmsh default | Gmsh default | 4 (Frontal) |
+| Threads | Gmsh default | Gmsh default | 1 |
+| Random factor | Gmsh default | Gmsh default | 0.0 |
+| Random seed | Gmsh default | Gmsh default | 1 |
+| Process timeout | Not bounded in that historical runner | Measured OCC baseline, minimum 120 s | Same measured budget |
+
+The first controlled regression test changes **only**
+`Mesh.MeshOnlyEmpty` for Manual STL: it leaves the option unset (Gmsh
+default), matching the historical GEO. It deliberately does not also switch
+Manual STL to Frontal, single-threaded execution, fixed random settings, or
+preserved topology. The Generic Circular Cut settings remain unchanged.
+
+Interpretation of the next CI result:
+
+1. If Manual STL passes on Windows and Linux, the global
+   `Mesh.MeshOnlyEmpty = 1;` override is sufficient to explain the observed
+   regression for this route. Keep the option route-scoped: Manual STL leaves
+   it unset; Generic Circular Cut retains it with its preserved discrete
+   topology.
+2. If Manual STL still fails, do not stack several options together. Next
+   compare one setting at a time on the exact same Manual STL input, beginning
+   with topology mode, then the 3-D algorithm, thread count, and random
+   controls. Keep the original input hash and mesh size fixed.
+3. Do not call any parameter a fix until both platforms produce a valid MSH
+   with non-zero tetrahedra, boundary triangles, and non-empty required
+   Physical Groups.
+
+This is a hypothesis-driven regression check, not a claim that
+`Mesh.MeshOnlyEmpty` is already proven to be the sole cause.
+
 ### First inspected failure after that full-route pass: run 46436810173
 
 The next inspected run was created at 2026-11-30 14:14 UTC on commit
