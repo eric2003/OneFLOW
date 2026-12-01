@@ -1,5 +1,5 @@
 from __future__ import annotations
-import importlib.util,json,tempfile,unittest
+import importlib.util,json,shutil,tempfile,unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[4]
 GEN=ROOT/"grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/geometry/python/generate_rectangular_duct.py"
@@ -29,6 +29,22 @@ class StraightRectangularDuctTest(unittest.TestCase):
    script=ROOT/entry["execution"]["script"]
    self.assertTrue(script.is_file(),script)
    self.assertTrue((script.parent/"expected.json").is_file())
+
+ @unittest.skipUnless(shutil.which("gmsh"),"Gmsh integration requires the Gmsh executable")
+ def test_all_four_routes_generate_valid_volume_meshes(self):
+  shared=ROOT/"grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/run_case.py"
+  route_spec=importlib.util.spec_from_file_location("rectangular_duct_route_runner",shared)
+  route_module=importlib.util.module_from_spec(route_spec);route_spec.loader.exec_module(route_module)
+  for route in ("occ_native","occ_to_stl","manual_stl","generic_circular_cut"):
+   with self.subTest(route=route),tempfile.TemporaryDirectory() as tmp:
+    mesh=route_module.run_case(Path(tmp),shutil.which("gmsh"),.4,route)
+    self.assertTrue(mesh.is_file())
+    report=json.loads((mesh.parent/"rectangular_duct.route-report.json").read_text())
+    self.assertTrue(report["validated"])
+    self.assertEqual(report["route"],route)
+    groups={(x["dimension"],x["name"]) for x in report["mesh_summary"]["physical_groups"]}
+    self.assertEqual(groups,{(2,"wall"),(2,"inflow"),(2,"outflow"),(3,"fluid_domain")})
+    self.assertGreater(report["mesh_summary"]["tetrahedron_elements"],0)
  def test_geometry_stage_is_registered_for_mesh_generation(self):
   from tools.oneflow_gui.mesh_stage_registry import discover_mesh_stage_cases
   cases=discover_mesh_stage_cases(ROOT)
