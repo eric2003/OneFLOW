@@ -63,7 +63,7 @@ def run_case(case_dir,gmsh,mesh_size=.25,route="manual_stl"):
    subprocess.run([exe,str(geo),"-2","-format","msh2","-o",str(surf)],cwd=ROOT,check=True,capture_output=True,text=True);export_msh2(surf,stl)
   else:generate(stl)
   if route=="generic_circular_cut":
-   cut=inp/"generic_circular_cut";args=["--input",str(stl),"--output-directory",str(cut),"--inlet-point","0.05","0","0","--inlet-normal","1","0","0","--outlet-point","3.95","0","0","--outlet-normal","1","0","0","--inlet-keep","positive","--outlet-keep","negative"]
+   cut=inp/"generic_circular_cut";shutil.rmtree(cut,ignore_errors=True);args=["--input",str(stl),"--output-directory",str(cut),"--inlet-point","0.05","0","0","--inlet-normal","1","0","0","--outlet-point","3.95","0","0","--outlet-normal","1","0","0","--inlet-keep","positive","--outlet-keep","negative"]
    with contextlib.redirect_stdout(io.StringIO()):code=cut_main(args)
    if code:raise RuntimeError(f"Generic Circular Cut failed: {code}")
    stl=cut/"closed_surface.stl"
