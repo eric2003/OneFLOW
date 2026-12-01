@@ -408,6 +408,8 @@ jobs:
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry.StraightCircularDiffuserGeometryTest.test_generic_planar_cut_route_generates_valid_gmsh_volume_mesh
       - name: Test all four straight rectangular duct Gmsh routes
         timeout-minutes: 10
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_rectangular_duct.StraightRectangularDuctTest.test_all_four_routes_generate_valid_volume_meshes
       - name: Upload S-bend cross-platform Gmsh diagnostics
         if: always()
