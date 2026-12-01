@@ -38,10 +38,41 @@ job passed. Always identify the workflow and job name before interpreting a
 green Actions run as evidence for a particular geometry route.
 
 The current Python Tooling Gmsh matrix uses Python 3.11, Gmsh 4.15.2,
-`ONEFLOW_RUN_GMSH_TESTS=1`, and `ONEFLOW_GMSH_REPEAT_COUNT=3`. It has
-per-test time limits and uploads diagnostics from
+`ONEFLOW_RUN_GMSH_TESTS=1`. Each route test invokes Gmsh once; the shared
+volume-mesh generator retries only a failed or empty-volume attempt, with a
+maximum of three total Gmsh processes. The job has per-test time limits and
+uploads diagnostics from
 `ONEFLOW_GMSH_DIAGNOSTICS_DIR`. Preserve these boundaries; do not run the
 entire expensive matrix merely to repeat one diagnosis.
+
+## Gmsh process retry policy
+
+Run `46436810173` provides a concrete operational reason for bounded retry:
+on Windows, three invocations used the same STL, GEO, Gmsh 4.15.2, Frontal
+algorithm, one thread, and random seed. The first two produced valid meshes
+(2,064 and 2,110 tetrahedra); the third produced no tetrahedra and reported
+invalid surface elements. This is sufficient evidence that a Gmsh process
+can fail intermittently without a corresponding change to OneFLOW inputs.
+
+OneFLOW therefore treats Gmsh as an external tool and does not try to
+characterize or fix its internal meshing algorithm:
+
+- First valid mesh wins. A successful first invocation ends the stage.
+- Retry only after a non-zero process exit, timeout, or an output containing
+  zero tetrahedra.
+- Every retry reuses the exact same command, geometry, STL, mesh sizes,
+  topology mode, thread count, algorithm, and random settings.
+- Three total invocations is a hard ceiling, not a target.
+- The report records the attempt number, status, tetrahedron/node counts when
+  available, and stdout/stderr tails. If all attempts fail, the stage fails
+  and the diagnostics remain available.
+- No dedicated repeated-generation test is part of the normal CI matrix.
+  Unit tests mock the process to verify stop-on-first-success and the
+  two-retry ceiling without spending CI time repeatedly invoking Gmsh.
+
+This policy is recovery from an occasional external-process failure. It does
+not claim that all invalid meshes are transient, and it does not change
+geometry or meshing settings to force a pass.
 
 ## Historical CI evidence
 
@@ -214,7 +245,7 @@ diagnostics; a passing core CI run is not a substitute.
   geometry construction path. Do not label an STL-based test as OCC Native.
 - Validate the MSH contents and all required Physical Groups. Do not accept
   Gmsh exit code 0 when the volume has no tetrahedra.
-- Keep one-run smoke tests separate from the dedicated repeated-run test.
+- Keep normal Gmsh integration tests to one successful process invocation. The shared generator retries only after a failed process or an output with zero tetrahedra; it stops immediately on the first valid mesh.
 - Do not require bitwise-identical unstructured meshes across independent
   Gmsh processes. Compare structural validity and useful quality metrics;
   hashes are diagnostic evidence only.
@@ -277,10 +308,13 @@ When a route fails:
 3. **Change one variable at a time.** Keep geometry, input STL, mesh size,
    Physical Groups, and all unrelated options fixed. Do not simultaneously
    change meshing algorithm, topology mode, random seed, and timeout.
-4. **Repeat only the failing route.** Start with one controlled rerun using
-   the same inputs and options. A second run is justified only when it
-   distinguishes a deterministic failure from a variable outcome. Avoid
-   repeatedly running the full matrix.
+4. **Use bounded recovery, not repeated validation.** A normal route test
+   starts one Gmsh process. If that process exits unsuccessfully, times out,
+   or produces no tetrahedra, the shared generator may retry with the exact
+   same command and inputs. It stops at the first valid mesh and never starts
+   more than three processes total. Do not run extra copies of a successful
+   route just to measure Gmsh variability. If all three attempts fail, inspect
+   the preserved per-attempt logs and artifacts before changing OneFLOW.
 5. **Inspect the evidence before editing.** Compare generated GEO files,
    Gmsh commands and logs, mesh element counts, Physical Groups, and quality
    summaries. Distinguish process timeout, invalid surface mesh, and
@@ -292,9 +326,10 @@ When a route fails:
    from hypothesis to confirmed practice.
 
 Do not alter the input geometry, STL triangle density, requested mesh size,
-or CFD smoke configuration merely to make a test pass. Do not add a global
-retry framework unless repeated evidence demonstrates a recoverable
-transient failure and defines safe retry conditions.
+or CFD smoke configuration merely to make a test pass. The bounded retry
+policy is a shared process-reliability measure, not a meshing-algorithm fix:
+it uses identical inputs and options, stops immediately on success, and
+reports all attempts if the three-attempt limit is exhausted.
 
 ## Regression checklist
 
@@ -302,8 +337,9 @@ transient failure and defines safe retry conditions.
       oriented, and has the expected named regions.
 - [ ] Confirm the region-aware STL baseline creates non-empty tetrahedra,
       boundary triangles, and all required non-empty Physical Groups.
-- [ ] Confirm the dedicated repeated-run test validates each run independently
-      without requiring bitwise identity.
+- [ ] Confirm a successful first Gmsh invocation is accepted without launching
+      another process, and a failed/empty-volume invocation retries at most
+      twice with unchanged inputs and options.
 - [ ] Confirm `generic_circular_cut` creates fresh inlet/outlet loops and
       that its volume mesh contains tetrahedra on both operating systems.
 - [ ] Confirm all four independent routes produce valid volume meshes and
