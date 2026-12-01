@@ -10,6 +10,7 @@ import time
 from collections import Counter
 from pathlib import Path
 import sys
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[6]
 if str(ROOT) not in sys.path:
@@ -141,8 +142,7 @@ def run_experiment(stl: Path, region_manifest_path: Path, output: Path, mesh_siz
     if not stl.is_file() or not region_manifest_path.is_file():
         raise FileNotFoundError("STL and unified region manifest must both exist")
     for value, name in ((mesh_size, "mesh_size"), (angle_degrees, "angle_degrees"),
-                        (curve_angle_degrees, "curve_angle_degrees"),
-                        (timeout_seconds, "timeout_seconds")):
+                        (curve_angle_degrees, "curve_angle_degrees")):
         if not math.isfinite(value) or value <= 0:
             raise ValueError(f"{name} must be positive and finite")
     triangles = read_stl(stl)
@@ -265,16 +265,46 @@ def main():
     parser.add_argument("--angle-degrees", type=float, default=40.0)
     parser.add_argument("--curve-angle-degrees", type=float, default=180.0)
     parser.add_argument("--timeout-seconds", type=float, default=600.0)
+    parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    command = [
+        sys.executable, str(Path(__file__).resolve()), "--worker",
+        "--stl", str(args.stl), "--region-manifest", str(args.region_manifest),
+        "--output", str(args.output), "--mesh-size", str(args.mesh_size),
+        "--angle-degrees", str(args.angle_degrees),
+        "--curve-angle-degrees", str(args.curve_angle_degrees),
+    ]
+    if args.worker:
+        try:
+            report = run_experiment(
+                args.stl, args.region_manifest, args.output, args.mesh_size,
+                args.angle_degrees, args.curve_angle_degrees,
+            )
+        except Exception as error:
+            parser.exit(1, f"S-bend Gmsh patch experiment failed: {error}\\n")
+        print(json.dumps(report, indent=2))
+        return
+    if not math.isfinite(args.timeout_seconds) or args.timeout_seconds <= 0:
+        parser.error("--timeout-seconds must be positive and finite")
     try:
-        report = run_experiment(
-            args.stl, args.region_manifest, args.output, args.mesh_size,
-            args.angle_degrees, args.curve_angle_degrees, args.timeout_seconds,
+        result = subprocess.run(
+            command, check=True, capture_output=True, text=True,
+            timeout=args.timeout_seconds,
         )
-    except Exception as error:
-        parser.exit(1, f"S-bend Gmsh patch experiment failed: {error}\n")
-    print(json.dumps(report, indent=2))
-
+    except subprocess.TimeoutExpired:
+        report_path = args.output.with_suffix(".report.json")
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        report_path.write_text(json.dumps({
+            "status": "FAIL", "failure_stage": "timeout",
+            "timeout_seconds": args.timeout_seconds,
+            "error": "Gmsh patch experiment exceeded its time limit",
+        }, indent=2) + "\\n", encoding="utf-8")
+        parser.exit(124, f"S-bend Gmsh patch experiment timed out after {args.timeout_seconds}s\\n")
+    except subprocess.CalledProcessError as error:
+        sys.stderr.write(error.stdout or "")
+        sys.stderr.write(error.stderr or "")
+        parser.exit(error.returncode, "S-bend Gmsh patch experiment failed\\n")
+    print(result.stdout, end="")
 
 if __name__ == "__main__":
     main()
