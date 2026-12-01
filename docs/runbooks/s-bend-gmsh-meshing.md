@@ -279,6 +279,18 @@ valid-MSH acceptance contract, and required Physical Groups. Any future
 parameter changes must keep the same one-variable-at-a-time protocol and
 must not regress the confirmed Manual STL baseline.
 
+
+### Manual STL surface organization: partitioned and unified
+
+Manual STL supports two input-organization contracts. They describe how named boundary regions are supplied, not two different CFD boundary-condition models:
+
+- **Partitioned Surface Set** (`surface_organization="partitioned"`, the default): the closed shell is accompanied by separate `wall`, `inflow`, and `outflow` STL patches. The converter verifies each patch checksum and checks that the orientation-independent triangle multisets form an exact partition of the closed shell.
+- **Unified Surface Shell** (`surface_organization="unified"`): one closed STL is accompanied by `region_manifest_unified.json`. The manifest binds labels to triangle indices and the SHA-256 of the exact STL byte stream. The converter rejects duplicate, missing, out-of-range, or non-integer indices, then writes three derived region-patch STL artifacts for Gmsh import. This keeps the source asset unified while preserving distinct Gmsh surface entities and the `wall`, `inflow`, and `outflow` Physical Groups.
+
+The unified manifest is index-based deliberately: STL triangle ordering is part of the provenance contract. Re-exporting, reordering, or editing the STL invalidates its checksum and requires regenerating the region manifest. The current unified format does not support subregions. Derived patch STLs are written beside the generated GEO file under the directory named `<geo-stem>_regions/` so they are inspectable; they are generated artifacts, not authoritative geometry assets.
+
+The default remains `partitioned`. Unified mode is an opt-in experimental input path until its real-Gmsh volume-mesh and CFD-smoke results pass on both Windows and Linux. Passing the index/manifest and GEO-generation tests proves the data contract only; it does not establish remeshing quality, geometric fidelity after Gmsh classification, or CFD validity. Do not change the currently passing Manual STL route or its default based on this unit-level verification alone.
+
 ### First inspected failure after that full-route pass: run 46436810173
 
 The next inspected run was created at 2026-11-30 14:14 UTC on commit

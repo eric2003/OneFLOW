@@ -122,22 +122,30 @@ def generate(output,*,units="m",**parameters):
     for name in ("wall","inflow","outflow"):
         patch=output.parent/f"{output.stem}.{name}.stl"; write_stl(patch,vertices,[faces[i] for i in indices[name]])
         records[name]={"file":patch.name,"sha256":hashlib.sha256(patch.read_bytes()).hexdigest(),"triangle_count":len(indices[name])}
+    closed_sha256=hashlib.sha256(output.read_bytes()).hexdigest()
     region_path=output.parent/"region_manifest.json"
-    region={"schema":"oneflow.stl-surface-regions","version":1,
-            "closed_surface_sha256":hashlib.sha256(output.read_bytes()).hexdigest(),"regions":records}
+    region={"schema":"oneflow.stl-surface-regions","version":1,"organization":"partitioned",
+            "closed_surface_sha256":closed_sha256,"regions":records}
     region_path.write_text(json.dumps(region,indent=2,sort_keys=True)+"\n",encoding="utf-8")
+    unified_region_path=output.parent/"region_manifest_unified.json"
+    unified_region={"schema":"oneflow.stl-surface-regions","version":1,"organization":"unified",
+                    "closed_surface_sha256":closed_sha256,
+                    "regions":{name:{"triangle_indices":indices[name]} for name in ("wall","inflow","outflow")}}
+    unified_region_path.write_text(json.dumps(unified_region,indent=2,sort_keys=True)+"\n",encoding="utf-8")
     definition={"kind":"pipe_bend_s_bend_constant_diameter","units":units,"parameters":parameters}
     manifest={"schema":"oneflow.stl-geometry-manifest","version":1,
       "asset_id":"geometry.pipe_bend.s_bend.constant_diameter","geometry":"pipe_bend_s_bend_constant_diameter",
       "units":units,"parameters":parameters,"definition":definition,
       "definition_sha256":hashlib.sha256(json.dumps(definition,sort_keys=True,separators=(",",":")).encode()).hexdigest(),
       "surface":metrics,"patch_triangle_indices":indices,"region_manifest":region_path.name,
+      "region_manifest_unified":unified_region_path.name,
       "region_triangle_counts":{k:v["triangle_count"] for k,v in records.items()},
       "stl_file":output.name,"stl_sha256":hashlib.sha256(output.read_bytes()).hexdigest(),
       "intended_gmsh_physical_groups":{"surface":["wall","inflow","outflow"],"volume":["fluid_domain"]}}
     sidecar=output.with_suffix(".geometry.json")
     sidecar.write_text(json.dumps(manifest,indent=2,sort_keys=True)+"\n",encoding="utf-8")
-    return {"stl":output,"manifest":sidecar,"region_manifest_path":region_path,**manifest}
+    return {"stl":output,"manifest":sidecar,"region_manifest_path":region_path,
+            "unified_region_manifest_path":unified_region_path,**manifest}
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__); parser.add_argument("--output",type=Path,required=True)

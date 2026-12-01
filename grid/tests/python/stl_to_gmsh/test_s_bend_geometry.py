@@ -37,11 +37,48 @@ class SBendGeometryTest(unittest.TestCase):
             for name in ("wall","inflow","outflow"): self.assertTrue((Path(temp)/f"s_bend.{name}.stl").is_file())
             region=json.loads(result["region_manifest_path"].read_text())
             self.assertEqual(set(region["regions"]),{"wall","inflow","outflow"})
+            self.assertEqual(region["organization"], "partitioned")
             self.assertEqual(sum(x["triangle_count"] for x in region["regions"].values()),result["surface"]["triangle_count"])
+            unified = json.loads(result["unified_region_manifest_path"].read_text())
+            self.assertEqual(unified["organization"], "unified")
+            self.assertEqual(set(unified["regions"]), {"wall", "inflow", "outflow"})
+            self.assertEqual(sorted(index for record in unified["regions"].values() for index in record["triangle_indices"]), list(range(result["surface"]["triangle_count"])))
             manifest=json.loads(result["manifest"].read_text())
             self.assertEqual(manifest["parameters"]["arc_angle_degrees"],30)
             self.assertAlmostEqual(manifest["parameters"]["centerline_radius"]/(2*manifest["parameters"]["radius"]),5)
             self.assertEqual(manifest["intended_gmsh_physical_groups"]["volume"],["fluid_domain"])
+
+    def test_unified_surface_manifest_generates_region_patches_from_checked_indices(self):
+        from grid.stl_to_gmsh.converter import convert, Stl2DError
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            stl = root / "s_bend.stl"
+            generated = generate(stl)
+            sidecar = root / "layout.json"
+            config = {"mesh_dimension": 3, "volume_mesh": "region_aware_closed_surface_automatic_tetrahedra",
+                      "region_manifest": str(generated["unified_region_manifest_path"]),
+                      "surface_organization": "unified", "mesh_size_min": 0.30,
+                      "mesh_size_max": 0.30, "region_surface_topology": "preserve"}
+            sidecar.write_text(json.dumps(config), encoding="utf-8")
+            geo = root / "unified" / "s_bend.geo"
+            report = convert(stl, sidecar, geo, tolerance=1.0e-10)
+            self.assertEqual(report["surface_organization"], "unified")
+            self.assertEqual(report["region_triangle_counts"], generated["region_triangle_counts"])
+            geo_text = geo.read_text(encoding="utf-8")
+            for name in ("wall", "inflow", "outflow"):
+                patch = geo.parent / "s_bend_regions" / f"{name}.stl"
+                self.assertTrue(patch.is_file())
+                self.assertIn(patch.as_posix(), geo_text)
+                self.assertGreater(patch.stat().st_size, 84)
+            self.assertIn('Physical Surface("wall")', geo_text)
+            self.assertIn('Physical Surface("inflow")', geo_text)
+            self.assertIn('Physical Surface("outflow")', geo_text)
+            manifest_path = generated["unified_region_manifest_path"]
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["regions"]["wall"]["triangle_indices"].append(manifest["regions"]["wall"]["triangle_indices"][0])
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(Stl2DError, "duplicates|partition"):
+                convert(stl, sidecar, geo, tolerance=1.0e-10)
 
     def _cut_s_bend_with_generic_planes(self, source_stl: Path, output: Path):
         offset = 2.0 * DEFAULT_PARAMETERS["centerline_radius"] * (
@@ -157,6 +194,44 @@ class SBendGeometryTest(unittest.TestCase):
         (destination / "cross_platform_diagnostics.json").write_text(
             json.dumps(metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8"
         )
+
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
+        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for the unified-shell S-bend integration test",
+    )
+    def test_gmsh_generates_remeshed_s_bend_volume_from_unified_shell(self):
+        from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+            try:
+                stl = root / "source" / "s_bend.stl"
+                generated = generate(stl)
+                report = generate_volume_mesh(
+                    stl, root / "results" / "unified" / "s_bend.msh",
+                    gmsh, 0.30, 0.30,
+                    gmsh_timeout_seconds=120,
+                    surface_organization="unified",
+                )
+                self.assertTrue(report["validated"], report)
+                self.assertEqual(report["surface_organization"], "unified")
+                self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+                self.assertNotEqual(
+                    report["mesh_summary"]["triangle_elements"],
+                    generated["surface"]["triangle_count"],
+                    "unified-shell Gmsh conversion must remesh, not merely retain the imported STL facets",
+                )
+                groups = {
+                    (item["dimension"], item["name"]): item.get("element_count", 0)
+                    for item in report["mesh_summary"]["physical_groups"]
+                }
+                self.assertEqual(set(groups), {
+                    (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")
+                })
+                self.assertTrue(all(count > 0 for count in groups.values()))
+            finally:
+                self._preserve_gmsh_diagnostics(root, gmsh, "unified_surface_shell")
 
     @unittest.skipUnless(
         os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"

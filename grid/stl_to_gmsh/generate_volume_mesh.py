@@ -136,6 +136,7 @@ def generate(
     gmsh_timeout_seconds: float = 600.0,
     region_surface_topology: str = "reparametrize",
     gmsh_mesh_only_empty: bool = False,
+    surface_organization: str = "partitioned",
 ) -> dict:
     from grid.stl_to_gmsh.run_report import build_run_report, format_run_summary, stage_result, write_run_report
 
@@ -200,6 +201,7 @@ def generate(
             "gmsh_timeout_seconds":gmsh_timeout_seconds,
             "region_surface_topology":region_surface_topology,
             "gmsh_mesh_only_empty":gmsh_mesh_only_empty,
+            "surface_organization":surface_organization,
             "gmsh_command":gmsh_command,
             "gmsh_attempts":gmsh_attempts,
             "gmsh_max_attempts":MAX_GMSH_ATTEMPTS,
@@ -249,6 +251,8 @@ def generate(
             )
         if not isinstance(gmsh_mesh_only_empty, bool):
             raise ValueError("gmsh_mesh_only_empty must be a boolean")
+        if surface_organization not in {"partitioned", "unified"}:
+            raise ValueError("surface_organization must be 'partitioned' or 'unified'")
         if not gmsh:
             raise ValueError("Gmsh was not found; install it, add it to PATH, or set GMSH_EXECUTABLE")
         stages["input"] = stage_result("PASS", "Input file and mesh-size parameters are valid.")
@@ -261,7 +265,9 @@ def generate(
                 geometry_kind = json.loads(manifest_path.read_text(encoding="utf-8")).get("geometry")
             except (OSError, json.JSONDecodeError) as error:
                 raise ValueError(f"Cannot read STL geometry manifest: {manifest_path}: {error}") from error
-        region_manifest = stl.parent / "region_manifest.json"
+        region_manifest = stl.parent / ("region_manifest_unified.json" if surface_organization == "unified" else "region_manifest.json")
+        if surface_organization == "unified" and not region_manifest.is_file():
+            raise FileNotFoundError(f"Unified surface organization requires {region_manifest}")
         if region_manifest.is_file():
             volume_mesh_kind = "region_aware_closed_surface_automatic_tetrahedra"
         else:
@@ -270,6 +276,7 @@ def generate(
         config = {
             "volume_mesh":volume_mesh_kind, "mesh_dimension":3,
             "region_manifest":str(region_manifest) if region_manifest.is_file() else None,
+            "surface_organization":surface_organization,
             "mesh_size_min":mesh_size_min, "mesh_size_max":mesh_size_max,
             "surface_name":volume_name, "boundary_name":boundary_name,
             "surface_angle_degrees":surface_angle_degrees,
@@ -402,6 +409,10 @@ def main() -> int:
     parser.add_argument("--gmsh-timeout-seconds", type=float, default=600.0,
                         help="maximum Gmsh process runtime in seconds (default: 600)")
     parser.add_argument(
+        "--surface-organization", choices=("partitioned", "unified"), default="partitioned",
+        help="organization of named STL boundary regions (default: partitioned)",
+    )
+    parser.add_argument(
         "--region-surface-topology",
         choices=("reparametrize", "preserve"),
         default="reparametrize",
@@ -435,7 +446,7 @@ def main() -> int:
             args.gmsh_algorithm_3d, args.gmsh_reproducible,
             args.gmsh_random_factor_3d, args.gmsh_random_seed,
             args.gmsh_timeout_seconds, args.region_surface_topology,
-            args.gmsh_mesh_only_empty,
+            args.gmsh_mesh_only_empty, args.surface_organization,
         )
     except (
         OSError, ValueError, Stl2DError,
