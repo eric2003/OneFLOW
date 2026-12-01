@@ -73,7 +73,7 @@ def run_case(case_dir,gmsh,mesh_size=.25,route="manual_stl"):
  if groups!=GROUPS:raise RuntimeError(f"Physical Groups mismatch: {groups}")
  counts={(x["dimension"],x["name"]):x.get("element_count",0) for x in summary["physical_groups"]}
  if any(counts.get(k,0)<=0 for k in GROUPS) or not summary["tetrahedron_elements"]:raise RuntimeError("Missing boundary/volume elements")
- result={"schema":"oneflow.straight-rectangular-duct.route-validation","version":1,"route":route,"mesh_file":str(msh),"mesh_summary":summary,"validated":True}
+ result={"schema":"oneflow.straight-rectangular-duct.route-validation","version":1,"route":route,"geometry_source":"occ" if route in {"occ_native","occ_to_stl"} else "manual_stl","surface_operation":"generic_circular_cut" if route=="generic_circular_cut" else None,"mesh_file":str(msh),"mesh_summary":summary,"validated":True}
  (out/"rectangular_duct.route-report.json").write_text(json.dumps(result,indent=2,sort_keys=True)+"\n",encoding="utf-8")
  print(f"PASS: {route} rectangular duct mesh: {msh}",flush=True);return msh
 def main():
