@@ -20,18 +20,18 @@ class StraightRectangularDuctTest(unittest.TestCase):
   catalog=json.loads((ROOT/"grid/case_catalog.json").read_text())
   routes={"occ_native","occ_to_stl","manual_stl","generic_circular_cut"}
   entries=[x for x in catalog["cases"] if x.get("geometry_variant")=="rectangular_duct"]
-  self.assertEqual({x["geometry_source"] for x in entries},routes)
+  self.assertEqual({x["id"].replace("stl_to_gmsh_rectangular_duct_","") for x in entries},routes)
   for entry in entries:
    self.assertEqual(entry["mesh_validation"],"cfd_smoke")
-  generic=next(x for x in entries if x["id"].endswith("generic_circular_cut"))
-  self.assertEqual(generic["geometry_source"],"manual_stl")
-  self.assertEqual(generic["surface_operation"],"generic_circular_cut")
    self.assertEqual(entry["required_physical_groups"],[
     {"name":"wall","dimension":2},{"name":"inflow","dimension":2},
     {"name":"outflow","dimension":2},{"name":"fluid_domain","dimension":3}])
    script=ROOT/entry["execution"]["script"]
    self.assertTrue(script.is_file(),script)
    self.assertTrue((script.parent/"expected.json").is_file())
+  generic=next(x for x in entries if x["id"].endswith("generic_circular_cut"))
+  self.assertEqual(generic["geometry_source"],"manual_stl")
+  self.assertEqual(generic["surface_operation"],"generic_circular_cut")
 
  @unittest.skipUnless(shutil.which("gmsh"),"Gmsh integration requires the Gmsh executable")
  def test_all_four_routes_generate_valid_volume_meshes(self):
