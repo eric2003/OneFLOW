@@ -84,7 +84,7 @@ python grid/stl_to_gmsh/3d/pipe_bend/s_bend/parametrization/compare_parametrizat
   --stl "$HOME/.oneflow/mesh-validation/pipe_bend/s_bend/parametrization/input/s_bend.stl" \
   --region-manifest "$HOME/.oneflow/mesh-validation/pipe_bend/s_bend/parametrization/input/region_manifest_unified.json" \
   --output-directory "$HOME/.oneflow/mesh-validation/pipe_bend/s_bend/parametrization/comparison" \
-  --gmsh gmsh --mesh-size 0.30 --timeout-seconds 120
+  --gmsh gmsh --mesh-size 0.30 --timeout-seconds 120 --mode compare
 ```
 
 The comparison writes independent GEO/MSH/report artifacts for both routes and
