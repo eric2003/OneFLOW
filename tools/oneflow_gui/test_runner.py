@@ -219,6 +219,7 @@ _PYTHON_UNIT_TESTS = (
     ("Gmsh to OneFLOW case tests", ("tools/test_gmsh_to_oneflow_case.py",)),
     ("STL-to-Gmsh geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_stl_to_gmsh_geometry")),
     ("STL-to-Gmsh run report tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_run_report")),
+    ("Gmsh retry policy tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_gmsh_retry")),
     ("STL geometry generator tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_stl_geometry_generation")),
     ("Pipe-bend STL geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry")),
     ("S-bend STL geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_s_bend_geometry")),
