@@ -15,6 +15,7 @@ def build_stations(**kw):
  return [((p["length"]*i/n,0.,0.),(1.,0.,0.),(0.,1.,0.),section) for i in range(n+1)]
 def generate(output,**kw):
  p={**DEFAULT,**kw};out=Path(output).expanduser().resolve()
+ if p["units"] not in {"m","mm","cm","in"}:raise ValueError("Unsupported units")
  if out.suffix.lower()!=".stl":raise ValueError("Output must be STL")
  if out==ROOT or ROOT in out.parents:raise ValueError("Generated assets must stay outside source tree")
  v,f,l=build_swept_section_surface(build_stations(**p));m=inspect_swept_surface(v,f)
@@ -29,7 +30,8 @@ def generate(output,**kw):
  rm={"schema":"oneflow.stl-surface-regions","version":1,"closed_surface_file":out.name,"closed_surface_sha256":hashlib.sha256(out.read_bytes()).hexdigest(),"regions":regions}
  (out.parent/"region_manifest.json").write_text(json.dumps(rm,indent=2,sort_keys=True)+"\n",encoding="utf-8")
  d={"kind":"straight_rectangular_duct","units":p["units"],"parameters":p}
- manifest={"schema":"oneflow.stl-geometry-manifest","version":1,"asset_id":"geometry.pipe.straight_rectangular_duct","geometry":"straight_rectangular_duct","units":p["units"],"parameters":p,"definition":d,"definition_sha256":hashlib.sha256(json.dumps(d,sort_keys=True,separators=(",",":")).encode()).hexdigest(),"surface":m,"region_manifest":"region_manifest.json","stl_file":out.name,"stl_sha256":hashlib.sha256(out.read_bytes()).hexdigest(),"intended_gmsh_physical_groups":{"surface":["wall","inflow","outflow"],"volume":["fluid_domain"]}}
+ source=Path(__file__).resolve()
+ manifest={"schema":"oneflow.stl-geometry-manifest","version":1,"asset_id":"geometry.pipe.straight_rectangular_duct","geometry":"straight_rectangular_duct","units":p["units"],"parameters":p,"definition":d,"definition_sha256":hashlib.sha256(json.dumps(d,sort_keys=True,separators=(",",":")).encode()).hexdigest(),"generator":{"source":source.relative_to(ROOT).as_posix(),"source_sha256":hashlib.sha256(source.read_bytes()).hexdigest()},"surface":m,"region_manifest":"region_manifest.json","region_triangle_counts":{k:v["triangle_count"] for k,v in regions.items()},"stl_file":out.name,"stl_sha256":hashlib.sha256(out.read_bytes()).hexdigest(),"intended_gmsh_physical_groups":{"surface":["wall","inflow","outflow"],"volume":["fluid_domain"]},"notes":"A constant rectangular polygon swept along a straight X-axis path; inlet/outlet caps are not wall regions."}
  side=out.with_suffix(".geometry.json");side.write_text(json.dumps(manifest,indent=2,sort_keys=True)+"\n",encoding="utf-8")
  return {"stl":out,"surface":m,"manifest":side}
 def main():
