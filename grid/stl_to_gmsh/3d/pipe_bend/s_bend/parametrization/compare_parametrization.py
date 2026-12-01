@@ -80,7 +80,7 @@ def compare(stl: Path, region_manifest: Path, output_directory: Path, gmsh: str,
     except subprocess.CalledProcessError as error:
         patch_report = _read_report(patch_report_path)
         patch_report.update({
-            "status": "FAIL", "error_type": "CalledProcessError",
+            "status": "FAIL", "subprocess_error_type": "CalledProcessError",
             "returncode": error.returncode,
             "stdout_tail": (error.stdout or "")[-12000:],
             "stderr_tail": (error.stderr or "")[-12000:],
