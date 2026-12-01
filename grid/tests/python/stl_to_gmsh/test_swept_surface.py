@@ -49,8 +49,8 @@ class SweptSurfaceTest(unittest.TestCase):
         self.assertEqual(report["inconsistently_oriented_edge_count"],0)
         self.assertEqual(report["degenerate_triangle_count"],0)
         self.assertGreater(report["signed_volume"],0.0)
-        self.assertEqual(labels.count("inflow"),48)
-        self.assertEqual(labels.count("outflow"),48)
+        self.assertEqual(labels.count("inflow"),46)  # 48 perimeter vertices triangulate to 46 cap faces
+        self.assertEqual(labels.count("outflow"),46)
         self.assertEqual(labels.count("wall"),2*2*48)
 
     def test_variable_radius_straight_diffuser_has_expected_end_sections(self):
@@ -88,8 +88,8 @@ class SweptSurfaceTest(unittest.TestCase):
         self.assertEqual(report["degenerate_triangle_count"], 0)
         self.assertGreater(report["signed_volume"], 0.0)
         self.assertEqual(labels.count("wall"), (len(stations) - 1) * 4 * 2)
-        self.assertEqual(labels.count("inflow"), 4)
-        self.assertEqual(labels.count("outflow"), 4)
+        self.assertEqual(labels.count("inflow"), 2)  # A four-vertex cap has two triangles
+        self.assertEqual(labels.count("outflow"), 2)
 
         # The local height stays fixed while the width expands from 1 to 2.
         for station_index, expected_width in ((0, 1.0), (2, 2.0)):
