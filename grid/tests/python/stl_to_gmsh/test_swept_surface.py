@@ -112,6 +112,25 @@ class SweptSurfaceTest(unittest.TestCase):
             self.assertTrue(all(math.isclose(value, expected_width / 2.0, abs_tol=1.0e-12)
                                 for value in local_width))
 
+    def test_hexagonal_section_uses_the_same_polygon_sweep_kernel(self):
+        section = tuple(
+            (math.cos(2.0 * math.pi * index / 6),
+             math.sin(2.0 * math.pi * index / 6))
+            for index in range(6)
+        )
+        stations = [
+            ((float(x), 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0), section)
+            for x in (0.0, 1.0)
+        ]
+        vertices, faces, labels = build_swept_section_surface(stations)
+        report = inspect_swept_surface(vertices, faces)
+        self.assertTrue(report["watertight"], report)
+        self.assertEqual(report["boundary_or_nonmanifold_edge_count"], 0)
+        self.assertGreater(report["signed_volume"], 0.0)
+        self.assertEqual(labels.count("wall"), 12)
+        self.assertEqual(labels.count("inflow"), 4)
+        self.assertEqual(labels.count("outflow"), 4)
+
     def test_polygon_sweep_rejects_inconsistent_section_topology(self):
         stations = self._curved_rectangular_stations()
         stations[1] = (*stations[1][:3], stations[1][3][:-1])
