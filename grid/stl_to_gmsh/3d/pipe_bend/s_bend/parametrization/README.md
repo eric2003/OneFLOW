@@ -102,6 +102,50 @@ boundary coverage, or missing/empty Physical Groups. The Gmsh worker runs in a
 separate process so the configured timeout also bounds Python API calls.
 
 
+## Adaptive preserve-first policy
+
+The standard selection policy is **whole-region first, classified patches only
+as a parametrization fallback**. Run the same command with
+`--mode adaptive` to apply that policy:
+
+```bash
+python grid/stl_to_gmsh/3d/pipe_bend/s_bend/parametrization/compare_parametrization.py \
+  --stl "$HOME/.oneflow/mesh-validation/pipe_bend/s_bend/parametrization/input/s_bend.stl" \
+  --region-manifest "$HOME/.oneflow/mesh-validation/pipe_bend/s_bend/parametrization/input/region_manifest_unified.json" \
+  --output-directory "$HOME/.oneflow/mesh-validation/pipe_bend/s_bend/parametrization/adaptive" \
+  --gmsh gmsh --mesh-size 0.30 --timeout-seconds 120 --mode adaptive
+```
+
+The adaptive runner first invokes the existing region-aware
+`CreateTopology;` / `CreateGeometry;` route. If it passes the existing mesh
+and Physical Group checks, that MSH is selected and the explicit
+`ClassifySurfaces(..., forReparametrization=True)` route is not run. This
+preserves the simpler successful route and avoids gratuitous classifier-driven
+patching.
+
+Fallback is deliberately narrow: it is attempted only when the Gmsh stage
+fails and its captured diagnostics contain a recognized parametrization /
+geometry-creation failure. Input validation, region-manifest errors, generic
+3-D meshing failures, missing tetrahedra, and Physical Group failures do not
+trigger fallback. This prevents a second route from hiding unrelated defects.
+The recognized diagnostic phrases are centralized in
+`_is_parametrization_failure()`; extend that list only when a real Gmsh log
+demonstrates another parametrization-specific failure signature.
+
+The adaptive result is written to `adaptive.report.json`. It records every
+attempt, its report and mesh path, the selected route, and why fallback was or
+was not attempted. The explicit default `--mode compare` remains available
+for research: it runs both methods regardless of the first result and writes
+`comparison.report.json`. Thus comparison evidence and production selection
+remain separate concepts.
+
+For the current S-bend, the whole-region route passed on both tested platforms.
+Accordingly, the expected adaptive decision for this geometry is to select
+`whole_wall_reparametrization` and not invoke the classifier. The classified
+patch route remains an independently tested comparison/fallback capability;
+its downstream CFD smoke result must be reported separately and must not be
+assumed from the adaptive selection alone.
+
 ## Initial Gmsh 4.15.2 comparison result
 
 The bounded integration comparison passed on both Ubuntu and Windows with the
