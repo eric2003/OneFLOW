@@ -311,6 +311,130 @@ def _cut_planes(output: Path, source: Path) -> dict:
     return report
 
 
+def _triangle_key(triangle, tolerance: float = 1.0e-7) -> tuple:
+    """Build an orientation-independent key shared by the cut shell and its patches."""
+    if not math.isfinite(tolerance) or tolerance <= 0:
+        raise ValueError("triangle-key tolerance must be positive and finite")
+    return tuple(sorted(
+        tuple(round(float(value) / tolerance) for value in point)
+        for point in triangle
+    ))
+
+
+def _write_unified_cut_manifest(cut_directory: Path) -> Path:
+    """Convert the cutter's file-based region manifest into checked triangle indices."""
+    from grid.stl_import.reader import read_stl
+
+    closed_path = cut_directory / "closed_surface.stl"
+    closed_triangles = read_stl(closed_path)
+    source_indices = {}
+    for index, triangle in enumerate(closed_triangles):
+        key = _triangle_key(triangle)
+        if key in source_indices:
+            raise RuntimeError("generic-cut shell contains duplicate triangle geometry")
+        source_indices[key] = index
+
+    region_files = {
+        "wall": cut_directory / "wall.stl",
+        "inflow": cut_directory / "inlet.stl",
+        "outflow": cut_directory / "outlet.stl",
+    }
+    region_indices = {}
+    assigned = set()
+    for region, patch_path in region_files.items():
+        indices = []
+        for triangle in read_stl(patch_path):
+            key = _triangle_key(triangle)
+            if key not in source_indices:
+                raise RuntimeError(
+                    f"generic-cut {region} patch contains a triangle absent from closed_surface.stl"
+                )
+            index = source_indices[key]
+            if index in assigned:
+                raise RuntimeError(
+                    f"generic-cut triangle {index} is assigned to more than one physical region"
+                )
+            assigned.add(index)
+            indices.append(index)
+        if not indices:
+            raise RuntimeError(f"generic-cut {region} patch is empty")
+        region_indices[region] = indices
+
+    expected = set(range(len(closed_triangles)))
+    if assigned != expected:
+        raise RuntimeError(
+            "generic-cut regions do not partition the closed shell exactly once "
+            f"(missing={len(expected - assigned)}, extra={len(assigned - expected)})"
+        )
+
+    manifest = {
+        "schema": "oneflow.stl-surface-regions",
+        "version": 1,
+        "closed_surface_sha256": _sha(closed_path),
+        "regions": {
+            name: {"triangle_indices": indices}
+            for name, indices in region_indices.items()
+        },
+    }
+    manifest_path = cut_directory / "region_manifest_unified.json"
+    manifest_path.write_text(
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    return manifest_path
+
+
+def _generate_classified_patch_mesh(
+    stl: Path, region_manifest: Path, mesh_path: Path, gmsh: str,
+    mesh_size: float, timeout_seconds: float,
+) -> dict:
+    """Run Gmsh's parametrizable-patch classifier and mesh the resulting volume."""
+    script = (
+        ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/"
+        "parametrization/run_gmsh_patch_experiment.py"
+    )
+    command = [
+        sys.executable, str(script),
+        "--stl", str(stl),
+        "--region-manifest", str(region_manifest),
+        "--output", str(mesh_path),
+        "--gmsh", gmsh,
+        "--mesh-size", str(mesh_size),
+        "--timeout-seconds", str(timeout_seconds),
+    ]
+    try:
+        result = subprocess.run(
+            command, check=True, capture_output=True, text=True,
+            timeout=timeout_seconds + 15.0,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError(
+            f"Gmsh classified-patch parametrization exceeded "
+            f"{timeout_seconds + 15.0:g} seconds"
+        ) from error
+    except subprocess.CalledProcessError as error:
+        detail = (error.stderr or error.stdout or str(error)).strip()
+        raise RuntimeError(
+            f"Gmsh classified-patch parametrization failed: {detail[-5000:]}"
+        ) from error
+
+    report_path = mesh_path.with_suffix(".report.json")
+    if not report_path.is_file():
+        raise RuntimeError(
+            "Gmsh classified-patch runner returned without a report; "
+            f"stdout={result.stdout[-2000:]}; stderr={result.stderr[-2000:]}"
+        )
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    if report.get("status") != "PASS":
+        raise RuntimeError(
+            "Gmsh classified-patch parametrization did not pass: "
+            f"{report.get('error', report.get('status'))}"
+        )
+    report["validated"] = True
+    report["mesh_summary"] = report.get("mesh")
+    return report
+
+
 def run_case(
     case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.30,
     occ_native_elapsed_seconds: float | None = None,
@@ -389,20 +513,19 @@ def run_case(
             shutil.rmtree(cut_dir)
         _cut_planes(cut_dir, source)
         stl = cut_dir / "closed_surface.stl"
-        report = generate_volume_mesh(
-            stl, mesh_path, executable, mesh_size, mesh_size,
-            gmsh_num_threads=1,
-            gmsh_algorithm_3d=4,
-            gmsh_random_factor_3d=0.0,
-            gmsh_random_seed=1,
-            gmsh_timeout_seconds=route_timeout_seconds,
-            # Preserve the discrete surface topology to avoid the observed
-            # annular-wall reparametrization failure. This does not preserve
-            # imported mesh elements: boundary remeshing remains enabled.
-            region_surface_topology="preserve",
+        unified_manifest = _write_unified_cut_manifest(cut_dir)
+        report = _generate_classified_patch_mesh(
+            stl, unified_manifest, mesh_path, executable, mesh_size,
+            route_timeout_seconds,
         )
-        if report.get("validated") is not True:
-            raise RuntimeError("Generic Circular Cut volume meshing did not pass the shared mesh contract")
+        patch_counts = report.get("patch_entity_counts", {})
+        if patch_counts.get("wall", 0) < 1:
+            raise RuntimeError("Gmsh classified-patch route produced no wall patches")
+        if patch_counts.get("inflow") != 1 or patch_counts.get("outflow") != 1:
+            raise RuntimeError(
+                "Gmsh classified-patch route must produce one inflow and one outflow patch; "
+                f"got {patch_counts}"
+            )
 
     summary = _validate_native_mesh(mesh_path)
     route_report = {
