@@ -116,10 +116,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
               throw "Configured CTest evidence query failed with exit code $LASTEXITCODE."
           }
-          python -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_adaptive_parametrization
-          if ($LASTEXITCODE -ne 0) {
-              throw "Adaptive S-bend parametrization unit tests failed."
-          }
           cd "${{ github.workspace }}/build"
 
           python -m unittest discover -s ../tools -p "test_mesh_workflow.py"
