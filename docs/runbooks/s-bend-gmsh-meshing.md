@@ -38,10 +38,12 @@ job passed. Always identify the workflow and job name before interpreting a
 green Actions run as evidence for a particular geometry route.
 
 The current Python Tooling Gmsh matrix uses Python 3.11, Gmsh 4.15.2,
-`ONEFLOW_RUN_GMSH_TESTS=1`. Each route test invokes Gmsh once; the shared
-volume-mesh generator retries only a failed or empty-volume attempt, with a
-maximum of three total Gmsh processes. The job has per-test time limits and
-uploads diagnostics from
+`ONEFLOW_RUN_GMSH_TESTS=1`. S-bend Gmsh subprocesses have a 90-second hard
+timeout. The four-route test has a 7-minute GitHub Actions step ceiling and
+continues to the remaining routes after an individual route fails, so one
+pathological geometry does not hide evidence from the other routes. The shared
+volume-mesh generator retries eligible process/output failures, but a process
+timeout is terminal and is never retried with identical inputs. The job uploads diagnostics from
 `ONEFLOW_GMSH_DIAGNOSTICS_DIR`. Preserve these boundaries; do not run the
 entire expensive matrix merely to repeat one diagnosis.
 
@@ -58,11 +60,13 @@ OneFLOW therefore treats Gmsh as an external tool and does not try to
 characterize or fix its internal meshing algorithm:
 
 - First valid mesh wins. A successful first invocation ends the stage.
-- Retry only after a non-zero process exit, timeout, or an output containing
-  zero tetrahedra.
+- Retry after a non-zero process exit or an output containing zero
+  tetrahedra. A process timeout is terminal: do not spend another full
+  timeout on the identical command and inputs.
 - Every retry reuses the exact same command, geometry, STL, mesh sizes,
   topology mode, thread count, algorithm, and random settings.
-- Three total invocations is a hard ceiling, not a target.
+- Three total invocations is a hard ceiling for retry-eligible failures, not
+  a target. A timeout ends the operation after its first bounded attempt.
 - The report records the attempt number, status, tetrahedron/node counts when
   available, and stdout/stderr tails. If all attempts fail, the stage fails
   and the diagnostics remain available.
@@ -253,8 +257,9 @@ diagnostics; a passing core CI run is not a substitute.
   partial stdout/stderr, MSH, and report for failed integration runs whenever
   available.
 - Keep Gmsh process timeouts and GitHub Actions step/job timeouts bounded.
-  A timeout is a failed validation; it is not permission to silently extend
-  the timeout or retry with changed settings.
+  S-bend route integration uses a 90-second Gmsh process limit and a 7-minute
+  four-route step limit. A timeout is a failed validation; it is not
+  permission to silently extend the timeout or retry the same command.
 
 ### Experiments that are not established as general fixes
 
@@ -310,12 +315,12 @@ When a route fails:
    Physical Groups, and all unrelated options fixed. Do not simultaneously
    change meshing algorithm, topology mode, random seed, and timeout.
 4. **Use bounded recovery, not repeated validation.** A normal route test
-   starts one Gmsh process. If that process exits unsuccessfully, times out,
-   or produces no tetrahedra, the shared generator may retry with the exact
-   same command and inputs. It stops at the first valid mesh and never starts
-   more than three processes total. Do not run extra copies of a successful
-   route just to measure Gmsh variability. If all three attempts fail, inspect
-   the preserved per-attempt logs and artifacts before changing OneFLOW.
+   starts one Gmsh process. A process timeout is terminal; do not repeat an
+   identical command after it has consumed its full time budget. Other
+   retry-eligible failures may retry with the exact same command and inputs,
+   up to three total invocations. The first valid mesh wins. Do not run extra
+   copies of a successful route just to measure Gmsh variability. Inspect the
+   preserved per-attempt logs and artifacts before changing OneFLOW.
 5. **Inspect the evidence before editing.** Compare generated GEO files,
    Gmsh commands and logs, mesh element counts, Physical Groups, and quality
    summaries. Distinguish process timeout, invalid surface mesh, and
@@ -339,8 +344,10 @@ reports all attempts if the three-attempt limit is exhausted.
 - [ ] Confirm the region-aware STL baseline creates non-empty tetrahedra,
       boundary triangles, and all required non-empty Physical Groups.
 - [ ] Confirm a successful first Gmsh invocation is accepted without launching
-      another process, and a failed/empty-volume invocation retries at most
-      twice with unchanged inputs and options.
+      another process; timeout is terminal; retry-eligible failures retry at
+      most twice with unchanged inputs and options.
+- [ ] Confirm each S-bend Gmsh process is bounded to 90 seconds and the
+      four-route CI step is bounded to 7 minutes.
 - [ ] Confirm `generic_circular_cut` creates fresh inlet/outlet loops and
       that its volume mesh contains tetrahedra on both operating systems.
 - [ ] Confirm all four independent routes produce valid volume meshes and

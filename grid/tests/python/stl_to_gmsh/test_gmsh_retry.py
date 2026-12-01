@@ -58,6 +58,22 @@ class GmshRetryPolicyTest(unittest.TestCase):
         self.assertEqual(run.call_count, 2)
         self.assertEqual(run.call_args_list[0].args[0], run.call_args_list[1].args[0])
 
+    def test_timeout_is_terminal_and_is_not_retried(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "mesh.msh"
+            command = ["gmsh", "input.geo", "-3"]
+            timeout = subprocess.TimeoutExpired(command, 90, output="meshing", stderr="still running")
+            with mock.patch.object(
+                generate_volume_mesh.subprocess, "run", side_effect=timeout,
+            ) as run:
+                with self.assertRaises(subprocess.TimeoutExpired) as raised:
+                    generate_volume_mesh._run_gmsh_until_valid_mesh(command, output, 90)
+
+        run.assert_called_once()
+        self.assertEqual(len(raised.exception.gmsh_attempts), 1)
+        self.assertEqual(raised.exception.gmsh_attempts[0]["error_type"], "TimeoutExpired")
+        self.assertIn("still running", raised.exception.gmsh_attempts[0]["stderr_tail"])
+
     def test_process_failure_retries_but_never_exceeds_three_attempts(self):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "mesh.msh"

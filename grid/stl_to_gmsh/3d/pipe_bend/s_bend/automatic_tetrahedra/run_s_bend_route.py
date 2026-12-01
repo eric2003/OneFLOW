@@ -43,6 +43,9 @@ from grid.stl_import.cut_surface_cli import main as cut_surface_main
 
 ROUTES = {"occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut"}
 EXPECTED_GROUPS = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")}
+# The S-bend integration mesh is deliberately modest (mesh size 0.30).
+# Bound every external Gmsh process so a pathological route cannot stall CI.
+S_BEND_GMSH_TIMEOUT_SECONDS = 90.0
 
 
 def _sha(path: Path) -> str:
@@ -120,11 +123,22 @@ def build_occ_geo(mesh_size: float = 0.30, msh_version: float = 4.1) -> str:
     return "\n".join(lines)
 
 
-def _run_gmsh(gmsh: str, geo: Path, output: Path, dimension: int, mesh_format: str) -> None:
+def _run_gmsh(
+    gmsh: str, geo: Path, output: Path, dimension: int, mesh_format: str,
+    timeout_seconds: float = S_BEND_GMSH_TIMEOUT_SECONDS,
+) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     command = [gmsh, str(geo), f"-{dimension}", "-format", mesh_format, "-o", str(output)]
     try:
-        result = subprocess.run(command, check=True, capture_output=True, text=True)
+        result = subprocess.run(
+            command, check=True, capture_output=True, text=True,
+            timeout=timeout_seconds,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError(
+            f"Gmsh {dimension}D {mesh_format} generation timed out after "
+            f"{timeout_seconds:g} seconds"
+        ) from error
     except subprocess.CalledProcessError as error:
         detail = (error.stderr or error.stdout or str(error)).strip()
         raise RuntimeError(
@@ -323,13 +337,19 @@ def run_case(case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.3
             surface_msh.unlink(missing_ok=True)
             _run_gmsh(executable, geo, surface_msh, 2, "msh2")
             export_occ_surface(surface_msh, stl)
-            report = generate_volume_mesh(stl, mesh_path, executable, mesh_size, mesh_size)
+            report = generate_volume_mesh(
+                stl, mesh_path, executable, mesh_size, mesh_size,
+                gmsh_timeout_seconds=S_BEND_GMSH_TIMEOUT_SECONDS,
+            )
             if report.get("validated") is not True:
                 raise RuntimeError("OCC-to-STL volume meshing did not pass the shared mesh contract")
     elif route == "manual_stl":
         stl = input_dir / "s_bend_manual.stl"
         generate_manual_surface(stl)
-        report = generate_volume_mesh(stl, mesh_path, executable, mesh_size, mesh_size)
+        report = generate_volume_mesh(
+            stl, mesh_path, executable, mesh_size, mesh_size,
+            gmsh_timeout_seconds=S_BEND_GMSH_TIMEOUT_SECONDS,
+        )
         if report.get("validated") is not True:
             raise RuntimeError("Manual STL volume meshing did not pass the shared mesh contract")
     else:
@@ -346,6 +366,7 @@ def run_case(case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.3
             gmsh_algorithm_3d=4,
             gmsh_random_factor_3d=0.0,
             gmsh_random_seed=1,
+            gmsh_timeout_seconds=S_BEND_GMSH_TIMEOUT_SECONDS,
             # The S-bend cut produces a discrete annular wall. Preserve its
             # existing triangulation: reparametrization has been observed to
             # create intersecting surface elements and an empty volume mesh.

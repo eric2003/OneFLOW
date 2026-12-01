@@ -62,7 +62,10 @@ def _run_gmsh_until_valid_mesh(
                 "stdout_tail": stdout[-20000:] if stdout else None,
                 "stderr_tail": stderr[-20000:] if stderr else None,
             })
-            if attempt_number == MAX_GMSH_ATTEMPTS:
+            # Re-running an identical command after it has consumed its
+            # full time budget is not useful recovery: fail fast and preserve
+            # the timeout evidence instead of multiplying the wait by 3.
+            if isinstance(error, subprocess.TimeoutExpired) or attempt_number == MAX_GMSH_ATTEMPTS:
                 error.gmsh_attempts = attempts
                 raise
             print(
