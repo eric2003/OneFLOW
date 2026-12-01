@@ -1,0 +1,177 @@
+from __future__ import annotations
+
+import math
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+
+def _box_facets():
+    """Return a closed 4 x 1 x 0.8 box as twelve outward-oriented STL triangles."""
+    faces = (
+        # x-min, x-max, y-min, y-max, z-min, z-max
+        ((0, 0, 0), (0, 0, 0.8), (0, 1, 0.8), (0, 1, 0)),
+        ((4, 0, 0), (4, 1, 0), (4, 1, 0.8), (4, 0, 0.8)),
+        ((0, 0, 0), (4, 0, 0), (4, 0, 0.8), (0, 0, 0.8)),
+        ((0, 1, 0), (0, 1, 0.8), (4, 1, 0.8), (4, 1, 0)),
+        ((0, 0, 0), (0, 1, 0), (4, 1, 0), (4, 0, 0)),
+        ((0, 0, 0.8), (4, 0, 0.8), (4, 1, 0.8), (0, 1, 0.8)),
+    )
+    return [(face[0], face[1], face[2]) for face in faces] + [
+        (face[0], face[2], face[3]) for face in faces
+    ]
+
+
+def _write_sparse_box_stl(path: Path) -> None:
+    facets = _box_facets()
+    with path.open("w", encoding="ascii", newline="\n") as stream:
+        stream.write("solid sparse_box\n")
+        for triangle in facets:
+            a, b, c = triangle
+            ab = tuple(b[i] - a[i] for i in range(3))
+            ac = tuple(c[i] - a[i] for i in range(3))
+            normal = (
+                ab[1] * ac[2] - ab[2] * ac[1],
+                ab[2] * ac[0] - ab[0] * ac[2],
+                ab[0] * ac[1] - ab[1] * ac[0],
+            )
+            length = math.sqrt(sum(value * value for value in normal))
+            normal = tuple(value / length for value in normal)
+            stream.write("  facet normal {:.17g} {:.17g} {:.17g}\n".format(*normal))
+            stream.write("    outer loop\n")
+            for point in triangle:
+                stream.write("      vertex {:.17g} {:.17g} {:.17g}\n".format(*point))
+            stream.write("    endloop\n  endfacet\n")
+        stream.write("endsolid sparse_box\n")
+
+
+def _tetrahedron_volume(a, b, c, d):
+    ab = tuple(b[i] - a[i] for i in range(3))
+    ac = tuple(c[i] - a[i] for i in range(3))
+    ad = tuple(d[i] - a[i] for i in range(3))
+    cross = (
+        ac[1] * ad[2] - ac[2] * ad[1],
+        ac[2] * ad[0] - ac[0] * ad[2],
+        ac[0] * ad[1] - ac[1] * ad[0],
+    )
+    determinant = sum(ab[i] * cross[i] for i in range(3))
+    return abs(determinant) / 6.0
+
+
+@unittest.skipUnless(shutil.which("gmsh"), "Gmsh integration requires the Gmsh executable")
+class GenericStlRemeshingTest(unittest.TestCase):
+    def test_sparse_twelve_triangle_stl_is_classified_and_remeshed(self):
+        try:
+            import gmsh
+        except ImportError as error:
+            self.skipTest(f"Gmsh Python module is unavailable: {error}")
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "sparse_box.stl"
+            output = root / "sparse_box_remeshed.msh"
+            _write_sparse_box_stl(source)
+            self.assertEqual(len(_box_facets()), 12)
+
+            initialized = False
+            try:
+                gmsh.initialize()
+                initialized = True
+                gmsh.option.setNumber("General.Terminal", 0)
+                gmsh.option.setNumber("Mesh.MshFileVersion", 4.1)
+                gmsh.option.setNumber("Mesh.Binary", 0)
+                gmsh.option.setNumber("Mesh.ElementOrder", 1)
+                gmsh.option.setNumber("Mesh.MeshSizeMin", 0.25)
+                gmsh.option.setNumber("Mesh.MeshSizeMax", 0.25)
+                gmsh.option.setNumber("Mesh.MeshSizeFromPoints", 1)
+                gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 0)
+                gmsh.option.setNumber("Mesh.MeshSizeExtendFromBoundary", 1)
+
+                gmsh.model.add("generic_sparse_stl_remesh")
+                gmsh.merge(str(source))
+                input_types, input_tags, _ = gmsh.model.mesh.getElements(2)
+                input_triangle_count = sum(
+                    len(tags) for element_type, tags in zip(input_types, input_tags)
+                    if element_type == 2
+                )
+                self.assertEqual(input_triangle_count, 12)
+
+                gmsh.model.mesh.classifySurfaces(
+                    math.radians(40.0),
+                    boundary=True,
+                    forReparametrization=True,
+                    curveAngle=math.pi,
+                )
+                gmsh.model.mesh.createGeometry()
+                surfaces = [tag for dim, tag in gmsh.model.getEntities(2)]
+                self.assertGreaterEqual(len(surfaces), 6)
+
+                surface_loop = gmsh.model.geo.addSurfaceLoop(surfaces)
+                volume = gmsh.model.geo.addVolume([surface_loop])
+                gmsh.model.geo.synchronize()
+                gmsh.model.mesh.generate(3)
+
+                final_surface_triangles = 0
+                for surface in surfaces:
+                    types, element_tags, _ = gmsh.model.mesh.getElements(2, surface)
+                    final_surface_triangles += sum(
+                        len(tags) for element_type, tags in zip(types, element_tags)
+                        if element_type == 2
+                    )
+                self.assertGreater(
+                    final_surface_triangles,
+                    input_triangle_count,
+                    "Gmsh must regenerate the boundary mesh, not preserve the 12 input facets",
+                )
+
+                element_types, element_tags, element_nodes = gmsh.model.mesh.getElements(3, volume)
+                tetrahedra = []
+                for element_type, tags, node_blocks in zip(element_types, element_tags, element_nodes):
+                    self.assertEqual(element_type, 4, "linear tetrahedra (TETRA_4) are expected")
+                    tetrahedra.extend(
+                        tuple(node_blocks[offset:offset + 4])
+                        for offset in range(0, len(node_blocks), 4)
+                    )
+                self.assertTrue(tetrahedra, "Gmsh produced no volume tetrahedra")
+
+                node_tags, coordinates, _ = gmsh.model.mesh.getNodes()
+                points = {
+                    int(tag): tuple(coordinates[index:index + 3])
+                    for index, tag in enumerate(node_tags)
+                    if False
+                }
+                points = {
+                    int(node_tags[index]): tuple(coordinates[3 * index:3 * index + 3])
+                    for index in range(len(node_tags))
+                }
+                xs = [point[0] for point in points.values()]
+                ys = [point[1] for point in points.values()]
+                zs = [point[2] for point in points.values()]
+                bounds = (min(xs), max(xs), min(ys), max(ys), min(zs), max(zs))
+                expected_bounds = (0.0, 4.0, 0.0, 1.0, 0.0, 0.8)
+                for actual, expected in zip(bounds, expected_bounds):
+                    self.assertAlmostEqual(actual, expected, delta=1.0e-8)
+
+                total_volume = 0.0
+                for tetrahedron in tetrahedra:
+                    vertices = [points[int(tag)] for tag in tetrahedron]
+                    for point in vertices:
+                        self.assertGreaterEqual(point[0], -1.0e-8)
+                        self.assertLessEqual(point[0], 4.0 + 1.0e-8)
+                        self.assertGreaterEqual(point[1], -1.0e-8)
+                        self.assertLessEqual(point[1], 1.0 + 1.0e-8)
+                        self.assertGreaterEqual(point[2], -1.0e-8)
+                        self.assertLessEqual(point[2], 0.8 + 1.0e-8)
+                    total_volume += _tetrahedron_volume(*vertices)
+                self.assertAlmostEqual(total_volume, 3.2, delta=3.2e-6)
+
+                gmsh.write(str(output))
+                self.assertTrue(output.is_file())
+            finally:
+                if initialized:
+                    gmsh.finalize()
+
+
+if __name__ == "__main__":
+    unittest.main()
