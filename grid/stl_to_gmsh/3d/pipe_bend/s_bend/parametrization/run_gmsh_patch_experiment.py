@@ -11,6 +11,7 @@ from collections import Counter
 from pathlib import Path
 import sys
 import subprocess
+import traceback
 
 ROOT = Path(__file__).resolve().parents[6]
 if str(ROOT) not in sys.path:
@@ -24,9 +25,16 @@ REGIONS = ("wall", "inflow", "outflow")
 
 
 def _vertex_key(point: tuple[float, float, float], tolerance: float) -> tuple[int, int, int]:
-    if not all(math.isfinite(value) for value in point):
-        raise ValueError("triangle contains a non-finite coordinate")
-    return tuple(round(value / tolerance) for value in point)
+    try:
+        coordinates = tuple(
+            float(value.item() if hasattr(value, "item") else value)
+            for value in point
+        )
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"triangle vertex is not a scalar 3-D coordinate: {point!r}") from error
+    if len(coordinates) != 3 or not all(math.isfinite(value) for value in coordinates):
+        raise ValueError("triangle vertex must contain three finite coordinates")
+    return tuple(round(value / tolerance) for value in coordinates)
 
 
 def triangle_key(points, tolerance: float) -> tuple[tuple[int, int, int], ...]:
@@ -90,7 +98,7 @@ def map_gmsh_surface_regions(gmsh, surface_tags, source_index, tolerance=1.0e-7)
                 )
             for offset in range(0, len(node_tags), 3):
                 triangle_nodes = node_tags[offset:offset + 3]
-                points = [gmsh.model.mesh.getNode(tag)[0] for tag in triangle_nodes]
+                points = [gmsh.model.mesh.getNode(int(tag))[0] for tag in triangle_nodes]
                 key = triangle_key(
                     [tuple(points[i:i + 3]) for i in range(0, len(points), 3)],
                     tolerance,
@@ -246,6 +254,7 @@ def run_experiment(stl: Path, region_manifest_path: Path, output: Path, mesh_siz
             "classification_angle_degrees": angle_degrees,
             "curve_angle_degrees": curve_angle_degrees,
             "error_type": type(error).__name__, "error": str(error),
+            "traceback": traceback.format_exc(),
             "elapsed_seconds": time.monotonic() - started,
         }
         report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
