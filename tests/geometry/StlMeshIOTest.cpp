@@ -277,6 +277,32 @@ ONEFLOW::StlMesh MakeCubeStl()
     }
     return mesh;
 }
+    return mesh;
+}
+
+ONEFLOW::StlMesh MakeRectangularBoxStl()
+{
+    ONEFLOW::StlMesh mesh;
+    const std::array<std::array<std::array<double, 3>, 4>, 6> faces{{
+        {{{0,0,0},{0,0,0.8},{0,1,0.8},{0,1,0}}},
+        {{{4,0,0},{4,1,0},{4,1,0.8},{4,0,0.8}}},
+        {{{0,0,0},{4,0,0},{4,0,0.8},{0,0,0.8}}},
+        {{{0,1,0},{0,1,0.8},{4,1,0.8},{4,1,0}}},
+        {{{0,0,0},{0,1,0},{4,1,0},{4,0,0}}},
+        {{{0,0,0.8},{4,0,0.8},{4,1,0.8},{0,1,0.8}}}
+    }};
+    for (const auto& face : faces)
+    {
+        ONEFLOW::StlTriangle first;
+        first.vertices = {{face[0], face[1], face[2]}};
+        ONEFLOW::StlTriangle second;
+        second.vertices = {{face[0], face[2], face[3]}};
+        mesh.triangles.push_back(first);
+        mesh.triangles.push_back(second);
+    }
+    return mesh;
+}
+
 #endif
 
 ONEFLOW::StlMesh MakeRectangleStl(double width)
@@ -637,6 +663,109 @@ TEST(StlMeshIOTest, NativeStlToGmshAutomaticallyGeneratesCubeTetrahedra)
     EXPECT_GT(counts[4], 0u);
     EXPECT_EQ(counts[3], 0u);
     EXPECT_EQ(counts[5], 0u);
+}
+
+TEST(StlMeshIOTest, NativeGenericStlRemesherRegeneratesSparseRectangularBox)
+{
+    TemporaryDirectory temporary;
+    const auto inputDirectory = temporary.File("input");
+    const auto scriptDirectory = temporary.File("script");
+    std::filesystem::create_directories(inputDirectory);
+    std::filesystem::create_directories(scriptDirectory);
+    const auto sourcePath = inputDirectory / "rectangular_box.stl";
+    ONEFLOW::StlMeshWriter::WriteASCII(sourcePath.string(), MakeRectangularBoxStl());
+
+    WriteText(scriptDirectory / "layout.json",
+        R"({"volume_mesh":"closed_surface_automatic_tetrahedra","mesh_dimension":3,"mesh_size":0.25})");
+    ONEFLOW::GridConfig config;
+    config.sourceType = ONEFLOW::GridFileType::STL;
+    config.targetType = ONEFLOW::GridFileType::Gmsh;
+    config.sourceCaseDir = temporary.File("").string();
+    config.sourceFile = "input/rectangular_box.stl";
+    config.layoutFile = "script/layout.json";
+    config.targetFile = "results/rectangular_box.msh";
+    config.gmshExecutable = "gmsh";
+    config.stlWeldTolerance = 1.0e-10;
+
+    try
+    {
+        ONEFLOW::ConvertGrid(config, temporary.File("").string());
+    }
+    catch (const std::exception& error)
+    {
+        temporary.Preserve();
+        std::cerr << "Native generic sparse rectangular STL remeshing failed: "
+                  << error.what() << std::endl;
+        throw;
+    }
+
+    const auto meshPath = temporary.File("results/rectangular_box.msh");
+    const auto geoPath = temporary.File("results/rectangular_box.geo");
+    ASSERT_TRUE(std::filesystem::is_regular_file(meshPath));
+    ASSERT_TRUE(std::filesystem::is_regular_file(geoPath));
+    std::ifstream geometryInput(geoPath, std::ios::binary);
+    const std::string geometry{
+        std::istreambuf_iterator<char>(geometryInput),
+        std::istreambuf_iterator<char>()};
+    EXPECT_NE(geometry.find("ClassifySurfaces{"), std::string::npos);
+    EXPECT_NE(geometry.find("CreateGeometry;"), std::string::npos);
+    EXPECT_EQ(geometry.find("Box("), std::string::npos);
+    EXPECT_EQ(geometry.find("Point("), std::string::npos);
+
+    std::ifstream meshInput(meshPath, std::ios::binary);
+    ASSERT_TRUE(meshInput.good());
+    const std::string meshText{
+        std::istreambuf_iterator<char>(meshInput),
+        std::istreambuf_iterator<char>()};
+    const ONEFLOW::GmshMesh generated = ONEFLOW::ReadGmsh41AsciiMesh(meshText);
+    std::map<int, std::size_t> counts;
+    for (const auto& element : generated.elements) ++counts[element.type];
+    EXPECT_GT(generated.nodes.size(), 8u);
+    EXPECT_GT(counts[2], 12u);
+    EXPECT_GT(counts[4], 0u);
+    EXPECT_EQ(counts[3], 0u);
+    EXPECT_EQ(counts[5], 0u);
+
+    const auto meshReport = ONEFLOW::BuildGmshMeshReadReport(generated);
+    EXPECT_NEAR(meshReport.minimumCoordinates[0], 0.0, 1.0e-8);
+    EXPECT_NEAR(meshReport.maximumCoordinates[0], 4.0, 1.0e-8);
+    EXPECT_NEAR(meshReport.minimumCoordinates[1], 0.0, 1.0e-8);
+    EXPECT_NEAR(meshReport.maximumCoordinates[1], 1.0, 1.0e-8);
+    EXPECT_NEAR(meshReport.minimumCoordinates[2], 0.0, 1.0e-8);
+    EXPECT_NEAR(meshReport.maximumCoordinates[2], 0.8, 1.0e-8);
+
+    std::map<long long, std::array<double, 3>> points;
+    for (const auto& node : generated.nodes)
+        points.emplace(node.tag, node.coordinates);
+    double totalVolume = 0.0;
+    for (const auto& element : generated.elements)
+    {
+        if (element.type != 4) continue;
+        ASSERT_EQ(element.nodeTags.size(), 4u);
+        const auto& a = points.at(element.nodeTags[0]);
+        const auto& b = points.at(element.nodeTags[1]);
+        const auto& c = points.at(element.nodeTags[2]);
+        const auto& d = points.at(element.nodeTags[3]);
+        const std::array<double, 3> ab{{b[0]-a[0], b[1]-a[1], b[2]-a[2]}};
+        const std::array<double, 3> ac{{c[0]-a[0], c[1]-a[1], c[2]-a[2]}};
+        const std::array<double, 3> ad{{d[0]-a[0], d[1]-a[1], d[2]-a[2]}};
+        const std::array<double, 3> cross{{
+            ac[1]*ad[2]-ac[2]*ad[1],
+            ac[2]*ad[0]-ac[0]*ad[2],
+            ac[0]*ad[1]-ac[1]*ad[0]}};
+        const double determinant =
+            ab[0]*cross[0] + ab[1]*cross[1] + ab[2]*cross[2];
+        totalVolume += std::abs(determinant) / 6.0;
+    }
+    EXPECT_NEAR(totalVolume, 3.2, 3.2e-6);
+
+    std::set<std::pair<int, std::string>> physicalGroups;
+    for (const auto& item : generated.physicalNames)
+        physicalGroups.emplace(item.first.first, item.second);
+    EXPECT_EQ(physicalGroups, (std::set<std::pair<int, std::string>>{
+        {2, "wall"}, {3, "fluid_domain"}}));
+    const auto topology = ONEFLOW::ValidateGmshTetrahedralTopology(generated);
+    EXPECT_GT(topology.surfaceTriangleCount, 12u);
 }
 
 TEST(StlMeshIOTest, NativeStlToGmshGeneratesOneSquareCell)
