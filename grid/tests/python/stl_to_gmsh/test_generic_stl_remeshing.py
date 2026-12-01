@@ -193,6 +193,83 @@ class GenericStlRemeshingTest(unittest.TestCase):
                 if initialized:
                     gmsh.finalize()
 
+    def test_production_python_converter_remeshes_sparse_stl(self):
+        gmsh_executable = shutil.which("gmsh")
+        if not gmsh_executable:
+            self.skipTest("Gmsh executable is not installed")
+
+        from grid.stl_to_gmsh.generate_volume_mesh import generate
+        from grid.stl_to_gmsh.converter import inspect_msh4
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "rectangular_box.stl"
+            output = root / "rectangular_box.msh"
+            _write_sparse_box_stl(source)
+
+            report = generate(
+                source,
+                output,
+                gmsh_executable,
+                0.25,
+                0.25,
+                gmsh_num_threads=1,
+                gmsh_algorithm_3d=4,
+                gmsh_random_factor_3d=0.0,
+                gmsh_random_seed=1,
+                gmsh_timeout_seconds=60.0,
+            )
+            self.assertTrue(report["validated"])
+            self.assertGreater(report["mesh_summary"]["triangle_elements"], 12)
+            self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+            self.assertEqual(
+                {(item["dimension"], item["name"]) for item in report["mesh_summary"]["physical_groups"]},
+                {(2, "wall"), (3, "fluid_domain")},
+            )
+            geometry = output.with_suffix(".geo").read_text(encoding="utf-8")
+            self.assertIn("ClassifySurfaces{", geometry)
+            self.assertIn("CreateGeometry;", geometry)
+            self.assertNotIn("Box(", geometry)
+            self.assertNotIn("Point(", geometry)
+
+            summary = inspect_msh4(output)
+            bounds = summary["coordinate_bounds"]
+            expected_bounds = ((0.0, 0.0, 0.0), (4.0, 1.0, 0.8))
+            for actual, expected in zip(
+                (*bounds["minimum"], *bounds["maximum"]),
+                (*expected_bounds[0], *expected_bounds[1]),
+            ):
+                self.assertAlmostEqual(actual, expected, delta=1.0e-8)
+
+            initialized = False
+            try:
+                import gmsh
+                gmsh.initialize()
+                initialized = True
+                gmsh.option.setNumber("General.Terminal", 0)
+                gmsh.open(str(output))
+                element_types, element_tags, element_nodes = gmsh.model.mesh.getElements(3)
+                tetrahedra = []
+                for element_type, tags, nodes in zip(element_types, element_tags, element_nodes):
+                    self.assertEqual(element_type, 4)
+                    tetrahedra.extend(
+                        tuple(nodes[offset:offset + 4])
+                        for offset in range(0, len(nodes), 4)
+                    )
+                node_tags, coordinates, _ = gmsh.model.mesh.getNodes()
+                points = {
+                    int(node_tags[index]): tuple(coordinates[3 * index:3 * index + 3])
+                    for index in range(len(node_tags))
+                }
+                total_volume = sum(
+                    _tetrahedron_volume(*(points[int(tag)] for tag in tetrahedron))
+                    for tetrahedron in tetrahedra
+                )
+                self.assertAlmostEqual(total_volume, 3.2, delta=3.2e-6)
+            finally:
+                if initialized:
+                    gmsh.finalize()
+
 
 if __name__ == "__main__":
     unittest.main()
