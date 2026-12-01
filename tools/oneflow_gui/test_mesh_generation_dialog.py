@@ -31,6 +31,7 @@ from tools.oneflow_gui import mesh_validation_dialog
 from tools.oneflow_gui.mesh_generation_dialog import (
     MeshGenerationDialog,
     PipeTeeMeshDialog,
+    RectangularDuctMeshDialog,
     StlGeometryDialog,
     StlToGmshDialog,
 )
@@ -121,6 +122,39 @@ class MeshGenerationDialogTest(unittest.TestCase):
                 stl_dialog.close()
         finally:
             dialog.close()
+
+    def test_rectangular_duct_workbench_exposes_four_route_commands(self) -> None:
+        dialog = MeshGenerationDialog(self.repository_root)
+        try:
+            labels = [item.text() for item in dialog.findChildren(QPushButton)]
+            self.assertIn("Straight Rectangular Duct (Four Routes)...", labels)
+        finally:
+            dialog.close()
+        with tempfile.TemporaryDirectory() as temp:
+            route_dialog = RectangularDuctMeshDialog(self.repository_root)
+            try:
+                route_dialog.gmsh_path.setText("gmsh")
+                route_dialog.case_directory.setText(temp)
+                expected = {
+                    "occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut"
+                }
+                self.assertEqual(
+                    {route_dialog.route.itemData(i) for i in range(route_dialog.route.count())},
+                    expected,
+                )
+                for route in expected:
+                    route_dialog.route.setCurrentIndex(
+                        route_dialog.route.findData(route)
+                    )
+                    arguments = route_dialog._arguments()
+                    self.assertIn(
+                        f"straight_rectangular_duct/{route}/automatic_tetrahedra/run_case.py",
+                        arguments[0],
+                    )
+                    self.assertEqual(route_dialog._case_id(),
+                                     f"stl_to_gmsh_rectangular_duct_{route}")
+            finally:
+                route_dialog.close()
 
     def test_mesh_generation_exposes_pipe_tee_routes_and_three_port_modes(self) -> None:
         dialog = MeshGenerationDialog(self.repository_root)
