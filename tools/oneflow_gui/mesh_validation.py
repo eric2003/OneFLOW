@@ -60,7 +60,7 @@ def _mesh_geometry_contract(entry: dict) -> dict:
         "benchmark_family", "geometry_variant", "geometry_source",
         "volume_mesh_method",
     )
-    optional_keys = ("operating_mode", "surface_operation")
+    optional_keys = ("operating_mode",)
     contract = {key: entry[key] for key in (*keys, *optional_keys) if key in entry}
     required_contract = {key: contract[key] for key in keys if key in contract}
     if not required_contract:
@@ -633,9 +633,6 @@ def mesh_validation_workspace(
             / geometry["geometry_source"]
             / geometry["volume_mesh_method"]
         )
-        surface_operation = geometry.get("surface_operation")
-        if surface_operation is not None:
-            identity_workspace = identity_workspace / surface_operation
         selected_mode = operating_mode or geometry.get("operating_mode")
         if geometry["benchmark_family"] == "pipe_tee":
             # T-junctions retain their established default operating mode.
