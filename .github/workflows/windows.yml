@@ -34,6 +34,7 @@ env:
   
 jobs:
   build:
+    timeout-minutes: 60
     name: "Windows OneFLOW Actions"
     runs-on: windows-latest
 
@@ -131,6 +132,7 @@ jobs:
 
 
       - name: Run generic STL to Gmsh to CGNS to OneFLOW handoff
+        timeout-minutes: 45
         env:
           ONEFLOW_RUN_EXTENDED_MESH_VALIDATION: ${{ inputs.run_extended_mesh_validation || false }}
           ONEFLOW_ROOT: ${{ github.workspace }}/install
