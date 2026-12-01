@@ -66,6 +66,97 @@ def _validated_frames(stations, minimum: int = 2):
     return frames
 
 
+
+def _orient2d(a, b, c):
+    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+
+
+def _polygon_twice_area(points):
+    return sum(
+        points[i][0] * points[(i + 1) % len(points)][1]
+        - points[(i + 1) % len(points)][0] * points[i][1]
+        for i in range(len(points))
+    )
+
+
+def _on_segment(a, b, p, tolerance=1.0e-14):
+    return (
+        min(a[0], b[0]) - tolerance <= p[0] <= max(a[0], b[0]) + tolerance
+        and min(a[1], b[1]) - tolerance <= p[1] <= max(a[1], b[1]) + tolerance
+        and abs(_orient2d(a, b, p)) <= tolerance
+    )
+
+
+def _segments_intersect(a, b, c, d):
+    o1, o2 = _orient2d(a, b, c), _orient2d(a, b, d)
+    o3, o4 = _orient2d(c, d, a), _orient2d(c, d, b)
+    tol = 1.0e-14
+    if ((o1 > tol and o2 < -tol) or (o1 < -tol and o2 > tol)) and (
+        (o3 > tol and o4 < -tol) or (o3 < -tol and o4 > tol)
+    ):
+        return True
+    return (
+        (abs(o1) <= tol and _on_segment(a, b, c))
+        or (abs(o2) <= tol and _on_segment(a, b, d))
+        or (abs(o3) <= tol and _on_segment(c, d, a))
+        or (abs(o4) <= tol and _on_segment(c, d, b))
+    )
+
+
+def _validate_simple_polygon(points, station_index=None):
+    count = len(points)
+    label = f"Station {station_index} " if station_index is not None else ""
+    for i in range(count):
+        a, b = points[i], points[(i + 1) % count]
+        if math.hypot(b[0] - a[0], b[1] - a[1]) <= 1.0e-14:
+            raise ValueError(f"{label}section perimeter contains a zero-length edge")
+    for i in range(count):
+        a, b = points[i], points[(i + 1) % count]
+        for j in range(i + 1, count):
+            if j == i or j == (i + 1) % count or i == (j + 1) % count:
+                continue
+            c, d = points[j], points[(j + 1) % count]
+            if _segments_intersect(a, b, c, d):
+                raise ValueError(f"{label}section perimeter must be a simple non-self-intersecting polygon")
+
+
+def _point_in_triangle(point, a, b, c, orientation):
+    values = (
+        _orient2d(a, b, point) * orientation,
+        _orient2d(b, c, point) * orientation,
+        _orient2d(c, a, point) * orientation,
+    )
+    return min(values) >= -1.0e-14
+
+
+def _triangulate_simple_polygon(points):
+    """Ear-clip a simple polygon; output triangles preserve perimeter winding."""
+    orientation = 1 if _polygon_twice_area(points) > 0 else -1
+    remaining = list(range(len(points)))
+    triangles = []
+    while len(remaining) > 3:
+        ear_found = False
+        for position, current in enumerate(remaining):
+            previous = remaining[position - 1]
+            following = remaining[(position + 1) % len(remaining)]
+            a, b, c = points[previous], points[current], points[following]
+            if _orient2d(a, b, c) * orientation <= 1.0e-14:
+                continue
+            if any(
+                _point_in_triangle(points[index], a, b, c, orientation)
+                for index in remaining
+                if index not in (previous, current, following)
+            ):
+                continue
+            triangles.append((previous, current, following))
+            del remaining[position]
+            ear_found = True
+            break
+        if not ear_found:
+            raise ValueError("Section polygon could not be triangulated; check for degeneracy")
+    triangles.append(tuple(remaining))
+    return triangles
+
 def _build_indexed_shell(frames, local_sections):
     """Stitch equal-vertex-count local sections into a closed triangular shell."""
     section_size = len(local_sections[0])
@@ -86,17 +177,12 @@ def _build_indexed_shell(frames, local_sections):
                 center[k] + u * normal[k] + v * binormal[k] for k in range(3)
             ))
 
-    # Every profile must remain a simple, strictly convex perimeter with
-    # consistent winding. This is required by the shared fan-cap triangulator
-    # and prevents a collapsed or inverted intermediate station being hidden
-    # by an otherwise watertight outer shell.
+    # Validate each section as a simple polygon. Concavity is supported;
+    # the sweep reference point is the station frame origin and is deliberately
+    # independent of polygon centroid or any point inside the section.
     winding = None
     for station_index, section in enumerate(local_sections):
-        twice_area = sum(
-            section[i][0] * section[(i + 1) % section_size][1]
-            - section[(i + 1) % section_size][0] * section[i][1]
-            for i in range(section_size)
-        )
+        twice_area = _polygon_twice_area(section)
         if abs(twice_area) <= 1.0e-14:
             raise ValueError(
                 f"Station {station_index} section perimeter must enclose a non-zero area"
@@ -106,22 +192,7 @@ def _build_indexed_shell(frames, local_sections):
             winding = current_winding
         elif current_winding != winding:
             raise ValueError("All sweep sections must use consistent perimeter winding")
-
-        turns = []
-        for i in range(section_size):
-            p0 = section[i]
-            p1 = section[(i + 1) % section_size]
-            p2 = section[(i + 2) % section_size]
-            e0 = (p1[0] - p0[0], p1[1] - p0[1])
-            e1 = (p2[0] - p1[0], p2[1] - p1[1])
-            turn = e0[0] * e1[1] - e0[1] * e1[0]
-            if abs(turn) <= 1.0e-14:
-                raise ValueError(
-                    f"Station {station_index} section must be strictly convex"
-                )
-            turns.append(1 if turn > 0 else -1)
-        if any(turn != turns[0] for turn in turns):
-            raise ValueError(f"Station {station_index} section must be convex")
+        _validate_simple_polygon(section, station_index)
 
     faces, labels = [], []
     for station_index in range(len(frames) - 1):
@@ -133,37 +204,17 @@ def _build_indexed_shell(frames, local_sections):
             faces.extend(((a, b, c), (a, c, d)))
             labels.extend(("wall", "wall"))
 
-    # A fan cap is valid for the convex section profiles used by this kernel
-    # (circle samples and rectangles).  Concave profiles need a dedicated
-    # triangulator rather than silently accepting a potentially invalid fan.
-    inlet_center = len(vertices)
-    first_section = local_sections[0]
-    inlet_local = tuple(
-        sum(point[axis] for point in first_section) / section_size
-        for axis in range(2)
-    )
-    vertices.append(tuple(
-        frames[0][0][k] + inlet_local[0] * frames[0][2][k]
-        + inlet_local[1] * frames[0][3][k] for k in range(3)
-    ))
-    outlet_center = len(vertices)
-    last_section = local_sections[-1]
-    outlet_local = tuple(
-        sum(point[axis] for point in last_section) / section_size for axis in range(2)
-    )
-    vertices.append(tuple(
-        frames[-1][0][k] + outlet_local[0] * frames[-1][2][k]
-        + outlet_local[1] * frames[-1][3][k] for k in range(3)
-    ))
-
+    # Triangulate caps from their actual boundary vertices. No centroid,
+    # polygon kernel point, or assumed interior "center" is required.
     last = (len(frames) - 1) * section_size
-    for point_index in range(section_size):
-        nxt = (point_index + 1) % section_size
-        faces.extend((
-            (inlet_center, nxt, point_index),
-            (outlet_center, last + point_index, last + nxt),
-        ))
-        labels.extend(("inflow", "outflow"))
+    inlet_triangles = _triangulate_simple_polygon(local_sections[0])
+    outlet_triangles = _triangulate_simple_polygon(local_sections[-1])
+    for a, b, c in inlet_triangles:
+        faces.append((b, a, c))
+        labels.append("inflow")
+    for a, b, c in outlet_triangles:
+        faces.append((last + a, last + b, last + c))
+        labels.append("outflow")
 
     volume = sum(
         _dot(vertices[a], _cross(vertices[b], vertices[c])) / 6.0
@@ -179,8 +230,8 @@ def _build_indexed_shell(frames, local_sections):
 def build_swept_section_surface(stations: Sequence[SectionStation]):
     """Build a closed shell from local polygon sections along framed stations.
 
-    Each section is an ordered, convex perimeter in local (normal, binormal)
-    coordinates.  All stations must have the same number of perimeter points.
+    Each section is an ordered, simple perimeter in local (normal, binormal)
+    coordinates. Concave polygons are supported; holes and multiple rings are not yet represented.  All stations must have the same number of perimeter points.
     The function intentionally does not generate or transport centerline
     frames; those remain the geometry adapter's responsibility.
     """
