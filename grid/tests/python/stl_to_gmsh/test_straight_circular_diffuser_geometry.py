@@ -13,20 +13,37 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT))
 GENERATOR = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/geometry/python"
-sys.path.insert(0, str(GENERATOR))
 
 
 def load_diffuser_route_runner(route_name: str, route_dir: Path):
-    """Load route runners under unique module names (they share run_case.py)."""
+    """Load a diffuser runner without leaking its import paths into the test process."""
     runner_path = route_dir / "run_case.py"
-    spec = importlib.util.spec_from_file_location(f"diffuser_{route_name}_run_case", runner_path)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"Cannot load diffuser route runner: {runner_path}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module.run_case
+    original_path = sys.path[:]
+    try:
+        # Route runners share generic module names (for example,
+        # generate_diffuser). Make their geometry directory available only
+        # while the runner's top-level imports are executed.
+        sys.path.insert(0, str(GENERATOR))
+        if str(route_dir) not in sys.path:
+            sys.path.insert(0, str(route_dir))
+        spec = importlib.util.spec_from_file_location(f"diffuser_{route_name}_run_case", runner_path)
+        if spec is None or spec.loader is None:
+            raise RuntimeError(f"Cannot load diffuser route runner: {runner_path}")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.run_case
+    finally:
+        sys.path[:] = original_path
 
-from generate_diffuser import DEFAULT_PARAMETERS, analytic_volume, build_stations, cosine_radius, generate
+
+# Import the diffuser generator with a temporary search path. Leaving its
+# directory at sys.path[0] shadows the S-bend's own cut_planes.py in combined
+# unittest processes.
+sys.path.insert(0, str(GENERATOR))
+try:
+    from generate_diffuser import DEFAULT_PARAMETERS, analytic_volume, build_stations, cosine_radius, generate
+finally:
+    sys.path.remove(str(GENERATOR))
 _cut_plane_spec = importlib.util.spec_from_file_location(
     "oneflow_diffuser_cut_planes_test", GENERATOR / "cut_planes.py"
 )
@@ -39,6 +56,16 @@ from grid.stl_to_gmsh.swept_surface import inspect_swept_surface
 
 
 class StraightCircularDiffuserGeometryTest(unittest.TestCase):
+    def test_loading_route_runner_does_not_leak_geometry_import_path(self):
+        route_dir = (
+            ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/"
+            "straight_circular_diffuser/generic_planar_cut/automatic_tetrahedra"
+        )
+        original_path = sys.path[:]
+        load_diffuser_route_runner("generic_planar_cut_isolation", route_dir)
+        self.assertEqual(sys.path, original_path)
+        self.assertNotIn(str(GENERATOR), sys.path)
+
     def test_cosine_profile_has_smooth_endpoint_slopes(self):
         r0, r1, length = 0.5, 1.0, 4.0
         self.assertAlmostEqual(cosine_radius(0.0,r0,r1,length),r0)
