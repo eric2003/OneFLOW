@@ -111,7 +111,7 @@ def export_msh_surface(source: Path, stl: Path) -> dict:
 def run_case(case_dir: Path, gmsh: str, mesh_size: float = 0.25, route: str = "manual_stl") -> Path:
     if not math.isfinite(mesh_size) or mesh_size <= 0:
         raise ValueError("mesh_size must be positive")
-    if route not in {"occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut"}:
+    if route not in {"occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"}:
         raise ValueError(route)
 
     case = Path(case_dir).expanduser().resolve()
@@ -143,8 +143,8 @@ def run_case(case_dir: Path, gmsh: str, mesh_size: float = 0.25, route: str = "m
         else:
             generate(stl)
 
-        if route == "generic_circular_cut":
-            cut_dir = input_dir / "generic_circular_cut"
+        if route == "generic_planar_cut":
+            cut_dir = input_dir / "generic_planar_cut"
             shutil.rmtree(cut_dir, ignore_errors=True)
             arguments = [
                 "--input", str(stl), "--output-directory", str(cut_dir),
@@ -184,7 +184,7 @@ def run_case(case_dir: Path, gmsh: str, mesh_size: float = 0.25, route: str = "m
         "version": 1,
         "route": route,
         "geometry_source": "occ" if route in {"occ_native", "occ_to_stl"} else "manual_stl",
-        "surface_operation": "generic_circular_cut" if route == "generic_circular_cut" else None,
+        "surface_operation": "generic_planar_cut" if route == "generic_planar_cut" else None,
         "mesh_file": str(mesh),
         "mesh_summary": summary,
         "validated": True,

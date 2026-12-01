@@ -105,7 +105,7 @@ $EndElements
 
     def test_all_four_routes_are_registered_for_mesh_to_cfd(self):
         catalog = json.loads((ROOT / "grid/case_catalog.json").read_text())
-        routes = {"occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut"}
+        routes = {"occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"}
         entries = [item for item in catalog["cases"] if item.get("geometry_variant") == "rectangular_duct"]
         self.assertEqual(
             {item["id"].replace("stl_to_gmsh_rectangular_duct_", "") for item in entries},
@@ -131,9 +131,9 @@ $EndElements
             self.assertEqual(steps[-1]["id"], "oneflow_cfd_solve")
             workspaces.add(str(mesh_validation_workspace(ROOT, entry["id"])))
         self.assertEqual(len(workspaces), 4)
-        generic = next(item for item in entries if item["id"].endswith("generic_circular_cut"))
+        generic = next(item for item in entries if item["id"].endswith("generic_planar_cut"))
         self.assertEqual(generic["geometry_source"], "manual_stl")
-        self.assertEqual(generic["surface_operation"], "generic_circular_cut")
+        self.assertEqual(generic["surface_operation"], "generic_planar_cut")
 
     @unittest.skipUnless(shutil.which("gmsh"), "Gmsh integration requires the Gmsh executable")
     def test_all_four_routes_generate_valid_volume_meshes(self):
@@ -141,7 +141,7 @@ $EndElements
         route_spec = importlib.util.spec_from_file_location("rectangular_duct_route_runner", shared)
         route_module = importlib.util.module_from_spec(route_spec)
         route_spec.loader.exec_module(route_module)
-        for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut"):
+        for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"):
             with self.subTest(route=route), tempfile.TemporaryDirectory() as tmp:
                 mesh = route_module.run_case(Path(tmp), shutil.which("gmsh"), 0.4, route)
                 self.assertTrue(mesh.is_file())

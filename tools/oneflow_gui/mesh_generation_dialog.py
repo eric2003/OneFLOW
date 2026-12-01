@@ -198,7 +198,7 @@ class MeshGenerationDialog(QDialog):
         rectangular_duct_button.setMinimumHeight(64)
         rectangular_duct_button.setToolTip(
             "Generate a straight rectangular internal-flow duct using OCC Native, "
-            "OCC to STL, independent Manual STL, or Generic Circular Cut, then hand "
+            "OCC to STL, independent Manual STL, or Generic Planar Cut, then hand "
             "the selected route to Mesh-to-CFD Validation."
         )
         rectangular_duct_button.clicked.connect(self._open_rectangular_duct_mesh)
@@ -1107,7 +1107,7 @@ class RectangularDuctMeshDialog(QDialog):
         ("OCC Native", "occ_native"),
         ("OCC → STL", "occ_to_stl"),
         ("Manual STL", "manual_stl"),
-        ("Generic Circular Cut", "generic_circular_cut"),
+        ("Generic Planar Cut", "generic_planar_cut"),
     )
 
     def __init__(self, repository_root: Path, parent=None) -> None:
@@ -1127,7 +1127,7 @@ class RectangularDuctMeshDialog(QDialog):
         description = QLabel(
             "All four routes use the same 4.0 m × 1.0 m × 0.8 m internal-flow "
             "duct and the same wall/inflow/outflow/fluid_domain contract. "
-            "Generic Circular Cut is a blind-input surface operation on the "
+            "Generic Planar Cut is a blind-input surface operation on the "
             "independent Manual STL, not a separate geometry source."
         )
         description.setWordWrap(True)
@@ -1185,7 +1185,7 @@ class RectangularDuctMeshDialog(QDialog):
             "occ_native": "Build an OpenCASCADE box solid and mesh its volume directly; no STL intermediary.",
             "occ_to_stl": "Mesh the OCC boundary, export named-region STL patches, then remesh the enclosed volume.",
             "manual_stl": "Generate an independent closed polygonal sweep with the shared swept-surface kernel, then mesh the volume.",
-            "generic_circular_cut": "Generate the independent Manual STL, cut it as blind input with two transverse planes, then mesh the cut shell.",
+            "generic_planar_cut": "Generate the independent Manual STL, cut it as blind input with two transverse planes, then mesh the cut shell.",
         }
         self.route_description.setText(descriptions[route])
         default = UserDataPaths.discover().mesh_generation / "rectangular_duct" / route

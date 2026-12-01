@@ -1626,13 +1626,13 @@
       }
     },
     {
-      "id": "stl_to_gmsh_rectangular_duct_generic_circular_cut",
-      "title": "Straight Rectangular Duct: generic circular cut with Automatic TETRA_4 Volume Mesh",
-      "directory": "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/generic_circular_cut/automatic_tetrahedra",
+      "id": "stl_to_gmsh_rectangular_duct_generic_planar_cut",
+      "title": "Straight Rectangular Duct: Generic Planar Cut with Automatic TETRA_4 Volume Mesh",
+      "directory": "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/generic_planar_cut/automatic_tetrahedra",
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/generic_circular_cut/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/generic_planar_cut/automatic_tetrahedra/run_case.py",
         "generates_input": true,
         "requires_gmsh": true
       },
@@ -1666,7 +1666,7 @@
         "generator": "oneflow_polygonal_swept_surface",
         "notes": "Blind-input two-plane surface operation on the independent Manual STL."
       },
-      "surface_operation": "generic_circular_cut"
+      "surface_operation": "generic_planar_cut"
     }
   ],
   "mesh_validation_inputs": [

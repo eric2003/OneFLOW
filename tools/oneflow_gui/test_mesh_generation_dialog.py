@@ -138,7 +138,7 @@ class MeshGenerationDialogTest(unittest.TestCase):
                 route_dialog.mesh_size.setText("0.3")
                 self.assertIn("--mesh-size 0.3", route_dialog.command_view.toPlainText())
                 expected = {
-                    "occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut"
+                    "occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"
                 }
                 self.assertEqual(
                     {route_dialog.route.itemData(i) for i in range(route_dialog.route.count())},
