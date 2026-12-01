@@ -431,6 +431,10 @@ def _generate_classified_patch_mesh(
         )
     report["validated"] = True
     report["mesh_summary"] = report.get("mesh")
+    report_path.write_text(
+        json.dumps(report, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
     return report
 
 
