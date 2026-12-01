@@ -135,6 +135,31 @@ class SweptSurfaceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"orthogonal"):
             build_swept_surface(bad)
 
+    def test_polygon_sweep_rejects_collapsed_intermediate_section(self):
+        stations = self._curved_rectangular_stations()
+        stations[1] = (
+            stations[1][0], stations[1][1], stations[1][2],
+            ((0.0, 0.0), (0.0, 0.0), (0.0, 0.0), (0.0, 0.0)),
+        )
+        with self.assertRaisesRegex(ValueError, "Station 1 section perimeter"):
+            build_swept_section_surface(stations)
+
+    def test_polygon_sweep_rejects_concave_section(self):
+        stations = self._curved_rectangular_stations()
+        concave = ((-0.5, -0.25), (0.5, -0.25), (0.0, 0.0), (0.5, 0.25), (-0.5, 0.25))
+        stations = [
+            (center, tangent, normal, concave)
+            for center, tangent, normal, _section in stations
+        ]
+        with self.assertRaisesRegex(ValueError, "must be convex"):
+            build_swept_section_surface(stations)
+
+    def test_polygon_sweep_rejects_section_winding_flip(self):
+        stations = self._curved_rectangular_stations()
+        stations[1] = (*stations[1][:3], tuple(reversed(stations[1][3])))
+        with self.assertRaisesRegex(ValueError, "consistent perimeter winding"):
+            build_swept_section_surface(stations)
+
     def test_binary_stl_writer_emits_expected_triangle_count(self):
         vertices,faces,_ = build_swept_surface(self._straight_stations([0.5,0.5]))
         with tempfile.TemporaryDirectory() as temp:
