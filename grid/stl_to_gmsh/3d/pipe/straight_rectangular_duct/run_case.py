@@ -111,6 +111,7 @@ def export_msh_surface(source: Path, stl: Path) -> dict:
 def run_case(
     case_dir: Path, gmsh: str, mesh_size: float = 0.25,
     route: str = "manual_stl", gmsh_algorithm_3d: int = 4,
+    region_surface_topology: str = "reparametrize",
 ) -> Path:
     if not math.isfinite(mesh_size) or mesh_size <= 0:
         raise ValueError("mesh_size must be positive")
@@ -165,6 +166,7 @@ def run_case(
             stl, mesh, executable, mesh_size, mesh_size,
             gmsh_num_threads=1, gmsh_algorithm_3d=gmsh_algorithm_3d,
             gmsh_random_factor_3d=0.0, gmsh_random_seed=1,
+            region_surface_topology=region_surface_topology,
         )
         if report.get("validated") is not True:
             raise RuntimeError("Region-aware STL mesher did not validate")
@@ -188,6 +190,7 @@ def run_case(
         "route": route,
         "geometry_source": "occ" if route in {"occ_native", "occ_to_stl"} else "manual_stl",
         "gmsh_algorithm_3d": gmsh_algorithm_3d,
+        "region_surface_topology": region_surface_topology,
         "surface_operation": "generic_planar_cut" if route == "generic_planar_cut" else None,
         "mesh_file": str(mesh),
         "mesh_summary": summary,
