@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       run_extended_mesh_validation:
-        description: Run the four independent S-bend routes through CGNS, OneFLOW and two-step CFD smoke
+        description: Run four S-bend geometry routes plus Gmsh wall-patch parametrization through CGNS, OneFLOW and two-step CFD smoke
         required: false
         type: boolean
         default: false
