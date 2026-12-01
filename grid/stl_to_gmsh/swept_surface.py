@@ -86,15 +86,42 @@ def _build_indexed_shell(frames, local_sections):
                 center[k] + u * normal[k] + v * binormal[k] for k in range(3)
             ))
 
-    # Reject collapsed perimeter definitions before creating caps or walls.
-    first = local_sections[0]
-    twice_area = sum(
-        first[i][0] * first[(i + 1) % section_size][1]
-        - first[(i + 1) % section_size][0] * first[i][1]
-        for i in range(section_size)
-    )
-    if abs(twice_area) <= 1.0e-14:
-        raise ValueError("Sweep section perimeter must enclose a non-zero area")
+    # Every profile must remain a simple, strictly convex perimeter with
+    # consistent winding. This is required by the shared fan-cap triangulator
+    # and prevents a collapsed or inverted intermediate station being hidden
+    # by an otherwise watertight outer shell.
+    winding = None
+    for station_index, section in enumerate(local_sections):
+        twice_area = sum(
+            section[i][0] * section[(i + 1) % section_size][1]
+            - section[(i + 1) % section_size][0] * section[i][1]
+            for i in range(section_size)
+        )
+        if abs(twice_area) <= 1.0e-14:
+            raise ValueError(
+                f"Station {station_index} section perimeter must enclose a non-zero area"
+            )
+        current_winding = 1 if twice_area > 0 else -1
+        if winding is None:
+            winding = current_winding
+        elif current_winding != winding:
+            raise ValueError("All sweep sections must use consistent perimeter winding")
+
+        turns = []
+        for i in range(section_size):
+            p0 = section[i]
+            p1 = section[(i + 1) % section_size]
+            p2 = section[(i + 2) % section_size]
+            e0 = (p1[0] - p0[0], p1[1] - p0[1])
+            e1 = (p2[0] - p1[0], p2[1] - p1[1])
+            turn = e0[0] * e1[1] - e0[1] * e1[0]
+            if abs(turn) <= 1.0e-14:
+                raise ValueError(
+                    f"Station {station_index} section must be strictly convex"
+                )
+            turns.append(1 if turn > 0 else -1)
+        if any(turn != turns[0] for turn in turns):
+            raise ValueError(f"Station {station_index} section must be convex")
 
     faces, labels = [], []
     for station_index in range(len(frames) - 1):
