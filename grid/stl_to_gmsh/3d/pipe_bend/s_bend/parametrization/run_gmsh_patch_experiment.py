@@ -176,10 +176,6 @@ def run_experiment(stl: Path, region_manifest_path: Path, output: Path, mesh_siz
         gmsh.option.setNumber("Mesh.MeshSizeFromPoints", 1)
         gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 0)
         gmsh.option.setNumber("Mesh.MeshSizeExtendFromBoundary", 1)
-        gmsh.option.setNumber("Mesh.Algorithm3D", 4)
-        gmsh.option.setNumber("Mesh.RandomFactor3D", 0.0)
-        gmsh.option.setNumber("Mesh.RandomSeed", 1)
-        gmsh.option.setNumber("General.NumThreads", 1)
         gmsh.open(str(stl))
         gmsh.model.mesh.classifySurfaces(
             math.radians(angle_degrees), boundary=True,
