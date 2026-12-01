@@ -346,6 +346,10 @@ def run_case(case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.3
             gmsh_algorithm_3d=4,
             gmsh_random_factor_3d=0.0,
             gmsh_random_seed=1,
+            # The S-bend cut produces a discrete annular wall. Preserve its
+            # existing triangulation: reparametrization has been observed to
+            # create intersecting surface elements and an empty volume mesh.
+            region_surface_topology="preserve",
         )
         if report.get("validated") is not True:
             raise RuntimeError("Generic Circular Cut volume meshing did not pass the shared mesh contract")
