@@ -4,12 +4,9 @@ import json
 import unittest
 from pathlib import Path
 
-# unittest discovery with -s tools/mesh_contracts imports this as a top-level
-# module; direct module execution imports it through the tools namespace.
 try:
     from tools.mesh_contracts.pipe_geometry import (
-        PipeGeometryContractError,
-        validate_pipe_geometry_definition,
+        PipeGeometryContractError, validate_pipe_geometry_definition,
     )
 except ModuleNotFoundError as exc:
     if exc.name != "tools":
@@ -35,6 +32,30 @@ class PipeGeometryContractTest(unittest.TestCase):
         self.assertEqual(a["routes"], b["routes"])
         self.assertEqual(a["surface_operations"], b["surface_operations"])
         self.assertEqual(a["stages"], b["stages"])
+
+    def test_rectangular_c_bend_uses_centerline_arc_length_stationing(self):
+        d = self.load("pipe_c_bend_rectangular_diffuser.json")
+        self.validate(d)
+        params = d["geometry"]["cross_section"]["parameters"]
+        self.assertEqual(params["station_width_height_pairs"][0], [0, 1.0, 0.5])
+        self.assertEqual(params["station_width_height_pairs"][-1][1:], [2.0, 0.5])
+
+    def test_planar_arc_length_is_used_for_profile_coverage(self):
+        d = self.load("pipe_c_bend_rectangular_diffuser.json")
+        pairs = d["geometry"]["cross_section"]["parameters"]["station_width_height_pairs"]
+        pairs[-1][0] += 0.1
+        with self.assertRaisesRegex(PipeGeometryContractError, "full centerline arc length"):
+            self.validate(d)
+
+    def test_polyline_arc_length_is_used_for_profile_coverage(self):
+        d = self.load("pipe_variable_diameter.json")
+        d["geometry"]["centerline"] = {
+            "kind": "polyline", "parameters": {"points": [[0, 0, 0], [3, 0, 0], [3, 4, 0]]}
+        }
+        d["geometry"]["cross_section"]["parameters"]["station_radius_pairs"] = [
+            [0, 0.5], [7, 0.25]
+        ]
+        self.validate(d)
 
     def test_origin_is_a_valid_port_coordinate(self):
         d = self.load("pipe_variable_diameter.json")
@@ -76,12 +97,18 @@ class PipeGeometryContractTest(unittest.TestCase):
     def test_rejects_profile_not_covering_centerline(self):
         d = self.load("pipe_variable_diameter.json")
         d["geometry"]["cross_section"]["parameters"]["station_radius_pairs"][-1][0] = 9
-        with self.assertRaisesRegex(PipeGeometryContractError, "must span the straight centerline"):
+        with self.assertRaisesRegex(PipeGeometryContractError, "full centerline arc length"):
             self.validate(d)
 
     def test_rejects_non_positive_radius(self):
         d = self.load("pipe_variable_diameter.json")
         d["geometry"]["cross_section"]["parameters"]["station_radius_pairs"][1][1] = 0
+        with self.assertRaisesRegex(PipeGeometryContractError, "must be positive"):
+            self.validate(d)
+
+    def test_rejects_non_positive_rectangular_dimension(self):
+        d = self.load("pipe_c_bend_rectangular_diffuser.json")
+        d["geometry"]["cross_section"]["parameters"]["station_width_height_pairs"][1][1] = 0
         with self.assertRaisesRegex(PipeGeometryContractError, "must be positive"):
             self.validate(d)
 
@@ -103,10 +130,10 @@ class PipeGeometryContractTest(unittest.TestCase):
         with self.assertRaisesRegex(PipeGeometryContractError, "unknown surface operation"):
             self.validate(d)
 
-    def test_rejects_non_circular_cross_section_until_adapter_exists(self):
+    def test_rejects_unknown_cross_section_kind(self):
         d = self.load("pipe_s_bend.json")
-        d["geometry"]["cross_section"]["kind"] = "rectangular"
-        with self.assertRaisesRegex(PipeGeometryContractError, "requires a circular"):
+        d["geometry"]["cross_section"]["kind"] = "elliptical"
+        with self.assertRaisesRegex(PipeGeometryContractError, "unsupported cross-section kind"):
             self.validate(d)
 
     def test_rejects_stage_reordering(self):
