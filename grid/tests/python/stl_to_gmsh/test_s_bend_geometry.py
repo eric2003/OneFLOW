@@ -66,13 +66,15 @@ class SBendGeometryTest(unittest.TestCase):
             config = {"mesh_dimension": 3, "volume_mesh": "region_aware_closed_surface_automatic_tetrahedra",
                       "region_manifest": str(generated["unified_region_manifest_path"]),
                       "surface_organization": "unified", "mesh_size_min": 0.30,
-                      "mesh_size_max": 0.30, "region_surface_topology": "preserve"}
+                      "mesh_size_max": 0.30, "region_surface_topology": "reparametrize"}
             sidecar.write_text(json.dumps(config), encoding="utf-8")
             geo = root / "unified" / "s_bend.geo"
             report = convert(stl, sidecar, geo, tolerance=1.0e-10)
             self.assertEqual(report["surface_organization"], "unified")
             self.assertEqual(report["region_triangle_counts"], generated["region_triangle_counts"])
             geo_text = geo.read_text(encoding="utf-8")
+            self.assertIn("CreateGeometry;", geo_text)
+            self.assertNotIn("CreateTopology{0,1};", geo_text)
             for name in ("wall", "inflow", "outflow"):
                 patch = geo.parent / "s_bend_regions" / f"{name}.stl"
                 self.assertTrue(patch.is_file())
