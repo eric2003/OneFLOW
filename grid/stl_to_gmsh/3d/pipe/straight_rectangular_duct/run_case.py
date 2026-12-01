@@ -166,6 +166,7 @@ def run_case(
             stl, mesh, executable, mesh_size, mesh_size,
             gmsh_num_threads=1, gmsh_algorithm_3d=gmsh_algorithm_3d,
             gmsh_random_factor_3d=0.0, gmsh_random_seed=1,
+            gmsh_timeout_seconds=120.0,
             region_surface_topology=region_surface_topology,
         )
         if report.get("validated") is not True:
