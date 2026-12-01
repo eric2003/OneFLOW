@@ -61,6 +61,14 @@ def _tetrahedron_volume(a, b, c, d):
 
 @unittest.skipUnless(shutil.which("gmsh"), "Gmsh integration requires the Gmsh executable")
 class GenericStlRemeshingTest(unittest.TestCase):
+    def test_closed_surface_validator_accepts_minimal_twelve_triangle_box(self):
+        from grid.stl_to_gmsh.converter import validate_closed_genus_zero_surface
+
+        report = validate_closed_genus_zero_surface(_box_facets(), tolerance=1.0e-10)
+        self.assertEqual(report["triangles"], 12)
+        self.assertEqual(report["euler_characteristic"], 2)
+        self.assertAlmostEqual(report["signed_volume"], 3.2, delta=1.0e-12)
+
     def test_sparse_twelve_triangle_stl_is_classified_and_remeshed(self):
         try:
             import gmsh
