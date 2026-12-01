@@ -145,6 +145,10 @@ $EndElements
             with self.subTest(route=route), tempfile.TemporaryDirectory() as tmp:
                 mesh = route_module.run_case(Path(tmp), shutil.which("gmsh"), 0.25, route)
                 self.assertTrue(mesh.is_file())
+                mesh_report = json.loads((mesh.parent / "rectangular_duct.report.json").read_text())
+                self.assertFalse(mesh_report["gmsh_mesh_only_empty"])
+                self.assertEqual(mesh_report["mesh_size_min"], 0.25)
+                self.assertEqual(mesh_report["mesh_size_max"], 0.25)
                 report = json.loads((mesh.parent / "rectangular_duct.route-report.json").read_text())
                 self.assertTrue(report["validated"])
                 self.assertEqual(report["route"], route)
