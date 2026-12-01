@@ -1,10 +1,18 @@
 from __future__ import annotations
 import hashlib, json, math, os, platform, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
+import importlib.util
+from unittest import mock
 ROOT=Path(__file__).resolve().parents[4]
 sys.path.insert(0,str(ROOT/"grid/stl_to_gmsh/3d/pipe_bend/s_bend/geometry/python"))
 from generate_s_bend import DEFAULT_PARAMETERS,build_centerline,build_surface,generate,inspect_surface
 from grid.stl_import.cut_surface_cli import main as cut_surface_main
+
+PATCH_EXPERIMENT_PATH = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/parametrization/run_gmsh_patch_experiment.py"
+PATCH_EXPERIMENT_SPEC = importlib.util.spec_from_file_location("s_bend_gmsh_patch_experiment", PATCH_EXPERIMENT_PATH)
+PATCH_EXPERIMENT = importlib.util.module_from_spec(PATCH_EXPERIMENT_SPEC)
+PATCH_EXPERIMENT_SPEC.loader.exec_module(PATCH_EXPERIMENT)
+
 
 class SBendGeometryTest(unittest.TestCase):
     def test_parallel_ends_and_reference_offset(self):
@@ -477,7 +485,6 @@ class SBendGeometryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"centerline_radius must exceed"): build_surface(centerline_radius=.4)
         with self.assertRaisesRegex(ValueError,"arc_angle_degrees"): build_centerline(arc_angle_degrees=90)
 
-if __name__=="__main__": unittest.main()
 
 
 class SBendCutPlaneTest(unittest.TestCase):
@@ -519,3 +526,301 @@ class SBendCutPlaneTest(unittest.TestCase):
         parameters["outlet_divisions"] = 0
         with self.assertRaises(ValueError):
             build_s_bend_cut_planes(parameters)
+
+
+class FakeMesh:
+    def __init__(self, surfaces):
+        self.surfaces = surfaces
+        self.nodes = {
+            node_tag: point
+            for elements in surfaces.values()
+            for node_tag, point in elements["nodes"].items()
+        }
+
+    def getElements(self, dimension, surface_tag):
+        elements = self.surfaces[surface_tag]
+        return [2], [list(range(1, len(elements["triangles"]) + 1))], [
+            [node for triangle in elements["triangles"] for node in triangle]
+        ]
+
+    def getNode(self, node_tag):
+        return self.nodes[node_tag], [], []
+
+
+class FakeGmsh:
+    def __init__(self, surfaces):
+        self.model = type("Model", (), {})()
+        self.model.mesh = FakeMesh(surfaces)
+
+
+def fixture():
+    triangles = [
+        ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
+        ((2.0, 0.0, 0.0), (3.0, 0.0, 0.0), (2.0, 1.0, 0.0)),
+        ((4.0, 0.0, 0.0), (5.0, 0.0, 0.0), (4.0, 1.0, 0.0)),
+    ]
+    manifest = {
+        "schema": "oneflow.stl-surface-regions",
+        "regions": {
+            "wall": {"triangle_indices": [0]},
+            "inflow": {"triangle_indices": [1]},
+            "outflow": {"triangle_indices": [2]},
+        },
+    }
+    return triangles, manifest
+
+
+def gmsh_surface(tag, triangle, node_start):
+    node_tags = (node_start, node_start + 1, node_start + 2)
+    nodes = dict(zip(node_tags, triangle))
+    return tag, {"nodes": nodes, "triangles": [node_tags]}
+
+
+class SBendGmshPatchProvenanceTest(unittest.TestCase):
+    def test_maps_each_classified_patch_to_its_source_region(self):
+        triangles, manifest = fixture()
+        source = PATCH_EXPERIMENT.build_source_region_index(triangles, manifest)
+        surfaces = dict(
+            gmsh_surface(tag, triangles[index], tag * 10)
+            for tag, index in enumerate((0, 1, 2), start=1)
+        )
+        regions, report = PATCH_EXPERIMENT.map_gmsh_surface_regions(
+            FakeGmsh(surfaces), [1, 2, 3], source
+        )
+        self.assertEqual(regions, {"wall": [1], "inflow": [2], "outflow": [3]})
+        self.assertEqual(report["mapped_triangles"], 3)
+
+    def test_rejects_surface_mixing_semantic_regions(self):
+        triangles, manifest = fixture()
+        source = PATCH_EXPERIMENT.build_source_region_index(triangles, manifest)
+        node_data = {}
+        tri_nodes = []
+        next_tag = 1
+        for index in (0, 1):
+            tags = (next_tag, next_tag + 1, next_tag + 2)
+            node_data.update(dict(zip(tags, triangles[index])))
+            tri_nodes.append(tags)
+            next_tag += 3
+        surface = {7: {"nodes": node_data, "triangles": tri_nodes}}
+        with self.assertRaisesRegex(ValueError, "mixes semantic regions"):
+            PATCH_EXPERIMENT.map_gmsh_surface_regions(FakeGmsh(surface), [7], source)
+
+    def test_rejects_incomplete_manifest_partition(self):
+        triangles, manifest = fixture()
+        manifest["regions"]["outflow"]["triangle_indices"] = []
+        with self.assertRaisesRegex(ValueError, "does not cover"):
+            PATCH_EXPERIMENT.build_source_region_index(triangles, manifest)
+
+    def test_rejects_overlapping_manifest_partition(self):
+        triangles, manifest = fixture()
+        manifest["regions"]["wall"]["triangle_indices"] = [0, 1]
+        with self.assertRaisesRegex(ValueError, "multiple regions"):
+            PATCH_EXPERIMENT.build_source_region_index(triangles, manifest)
+
+
+
+
+class SBendParametrizationComparisonTest(unittest.TestCase):
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
+        and importlib.util.find_spec("gmsh") is not None
+        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
+        "Requires ONEFLOW_RUN_GMSH_TESTS=1, Gmsh 4.15.2 CLI and Python API",
+    )
+    def test_compare_whole_wall_and_gmsh_wall_patches(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source" / "s_bend.stl"
+            generated = generate(source)
+            output = root / "parametrization_comparison"
+            gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+            script = (
+                ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/"
+                "parametrization/compare_parametrization.py"
+            )
+            command = [
+                sys.executable, str(script),
+                "--stl", str(source),
+                "--region-manifest", str(generated["unified_region_manifest_path"]),
+                "--output-directory", str(output),
+                "--gmsh", gmsh,
+                "--mesh-size", "0.30",
+                "--timeout-seconds", "120",
+                "--mode", "compare",
+            ]
+            result = subprocess.run(
+                command, check=False, capture_output=True, text=True, timeout=270
+            )
+            comparison_path = output / "comparison.report.json"
+            self.assertTrue(
+                comparison_path.is_file(),
+                f"comparison report missing; returncode={result.returncode}; "
+                f"stdout={result.stdout}; stderr={result.stderr}",
+            )
+            comparison = json.loads(comparison_path.read_text(encoding="utf-8"))
+            diagnostics = os.environ.get("ONEFLOW_GMSH_DIAGNOSTICS_DIR", "").strip()
+            if diagnostics:
+                destination = Path(diagnostics) / "s_bend_parametrization_comparison"
+                shutil.copytree(output, destination, dirs_exist_ok=True)
+                shutil.copy2(source, destination / "s_bend_source.stl")
+                shutil.copy2(
+                    generated["unified_region_manifest_path"],
+                    destination / "region_manifest_unified.json",
+                )
+            whole_wall = comparison["routes"]["whole_wall_reparametrization"]
+            wall_patches = comparison["routes"]["gmsh_classified_wall_patches"]
+            self.assertIn(whole_wall["status"], {"PASS", "FAIL"})
+            self.assertEqual(wall_patches["status"], "PASS", wall_patches["report"])
+            self.assertEqual(
+                result.returncode, 0,
+                f"comparison runner returned {result.returncode}; "
+                f"stdout={result.stdout}; stderr={result.stderr}",
+            )
+            report = wall_patches["report"]
+            self.assertGreater(report["patch_entity_counts"]["wall"], 1)
+            self.assertEqual(report["patch_entity_counts"]["inflow"], 1)
+            self.assertEqual(report["patch_entity_counts"]["outflow"], 1)
+            self.assertEqual(report["mesh"]["tetrahedron_elements"] > 0, True)
+            self.assertIsNotNone(report["mesh"]["tetrahedral_topology"])
+            self.assertEqual(
+                {(item["dimension"], item["name"])
+                 for item in report["mesh"]["physical_groups"]},
+                {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")},
+            )
+
+
+
+ADAPTIVE_SCRIPT_PATH = (
+    ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/parametrization/"
+    "compare_parametrization.py"
+)
+ADAPTIVE_SCRIPT_SPEC = importlib.util.spec_from_file_location(
+    "s_bend_adaptive_parametrization", ADAPTIVE_SCRIPT_PATH
+)
+ADAPTIVE_PARAMETRIZATION = importlib.util.module_from_spec(ADAPTIVE_SCRIPT_SPEC)
+assert ADAPTIVE_SCRIPT_SPEC and ADAPTIVE_SCRIPT_SPEC.loader
+ADAPTIVE_SCRIPT_SPEC.loader.exec_module(ADAPTIVE_PARAMETRIZATION)
+
+
+class SBendAdaptiveParametrizationTest(unittest.TestCase):
+    def test_only_explicit_gmsh_parametrization_errors_trigger_fallback(self):
+        report = {
+            "stages": {"gmsh": {"status": "FAIL"}},
+            "gmsh_stderr_tail": "Error: Could not create geometry for surface 12",
+        }
+        self.assertTrue(
+            ADAPTIVE_PARAMETRIZATION._is_parametrization_failure(report)
+        )
+
+    def test_generic_mesh_or_preprocessing_failures_do_not_trigger_fallback(self):
+        generic_mesh_error = {
+            "stages": {"gmsh": {"status": "FAIL"}},
+            "gmsh_stderr_tail": "Error: 3D mesh generation failed",
+        }
+        preprocessing_error = {
+            "stages": {"geometry": {"status": "FAIL"}},
+            "gmsh_stderr_tail": "Could not create geometry",
+        }
+        self.assertFalse(
+            ADAPTIVE_PARAMETRIZATION._is_parametrization_failure(generic_mesh_error)
+        )
+        self.assertFalse(
+            ADAPTIVE_PARAMETRIZATION._is_parametrization_failure(preprocessing_error)
+        )
+
+    def _inputs(self, root):
+        stl = root / "s_bend.stl"
+        manifest = root / "region_manifest_unified.json"
+        stl.write_bytes(b"test-stl")
+        manifest.write_text("{}", encoding="utf-8")
+        return stl, manifest
+
+    def test_successful_whole_region_route_skips_classification(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            stl, manifest = self._inputs(root)
+            with (
+                mock.patch.object(
+                    ADAPTIVE_PARAMETRIZATION, "generate_volume_mesh",
+                    return_value={"validated": True, "status": "PASS"},
+                ),
+                mock.patch.object(
+                    ADAPTIVE_PARAMETRIZATION, "_run_classified_patches"
+                ) as fallback,
+            ):
+                report = ADAPTIVE_PARAMETRIZATION.run_adaptive(
+                    stl, manifest, root / "out", "gmsh", 0.3, 30
+                )
+            fallback.assert_not_called()
+            self.assertEqual(report["status"], "PASS")
+            self.assertEqual(
+                report["selected_route"], "whole_wall_reparametrization"
+            )
+            self.assertEqual(len(report["attempts"]), 1)
+
+    def test_parametrization_failure_uses_classified_patch_fallback(self):
+        whole_report = {
+            "status": "FAIL",
+            "stages": {"gmsh": {"status": "FAIL"}},
+            "gmsh_stderr_tail": "Could not create geometry for surface 4",
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            stl, manifest = self._inputs(root)
+            with (
+                mock.patch.object(
+                    ADAPTIVE_PARAMETRIZATION, "generate_volume_mesh",
+                    side_effect=RuntimeError("Gmsh parametrization failed"),
+                ),
+                mock.patch.object(
+                    ADAPTIVE_PARAMETRIZATION, "_read_report",
+                    return_value=whole_report,
+                ),
+                mock.patch.object(
+                    ADAPTIVE_PARAMETRIZATION, "_run_classified_patches",
+                    return_value={"status": "PASS", "validated": True},
+                ) as fallback,
+            ):
+                report = ADAPTIVE_PARAMETRIZATION.run_adaptive(
+                    stl, manifest, root / "out", "gmsh", 0.3, 30
+                )
+            fallback.assert_called_once()
+            self.assertEqual(report["status"], "PASS")
+            self.assertEqual(
+                report["selected_route"], "gmsh_classified_wall_patches"
+            )
+            self.assertEqual(len(report["attempts"]), 2)
+
+    def test_unrelated_whole_region_failure_is_not_hidden_by_fallback(self):
+        unrelated_report = {
+            "status": "FAIL",
+            "stages": {"gmsh": {"status": "FAIL"}},
+            "gmsh_stderr_tail": "Error: 3D mesh generation failed",
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            stl, manifest = self._inputs(root)
+            with (
+                mock.patch.object(
+                    ADAPTIVE_PARAMETRIZATION, "generate_volume_mesh",
+                    side_effect=RuntimeError("Gmsh mesh generation failed"),
+                ),
+                mock.patch.object(
+                    ADAPTIVE_PARAMETRIZATION, "_read_report",
+                    return_value=unrelated_report,
+                ),
+                mock.patch.object(
+                    ADAPTIVE_PARAMETRIZATION, "_run_classified_patches"
+                ) as fallback,
+            ):
+                report = ADAPTIVE_PARAMETRIZATION.run_adaptive(
+                    stl, manifest, root / "out", "gmsh", 0.3, 30
+                )
+            fallback.assert_not_called()
+            self.assertEqual(report["status"], "FAIL")
+            self.assertIsNone(report["selected_route"])
+            self.assertEqual(len(report["attempts"]), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
