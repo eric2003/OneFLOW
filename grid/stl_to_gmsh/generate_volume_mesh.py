@@ -63,6 +63,7 @@ def _run_gmsh_until_valid_mesh(
                 "stderr_tail": stderr[-20000:] if stderr else None,
             })
             if attempt_number == MAX_GMSH_ATTEMPTS:
+                error.gmsh_attempts = attempts
                 raise
             print(
                 f"Gmsh attempt {attempt_number}/{MAX_GMSH_ATTEMPTS} failed; "
@@ -338,6 +339,7 @@ def generate(
         print(format_run_summary(report))
         return report
     except Exception as error:
+        gmsh_attempts = getattr(error, "gmsh_attempts", gmsh_attempts)
         stages[active_stage] = stage_result("FAIL", str(error))
         report = make_report(2, error)
         write_run_report(report_path, report)
