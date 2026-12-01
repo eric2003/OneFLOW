@@ -168,7 +168,8 @@ def ensure_rectangular_wall_subregions(manifest_path: Path) -> dict:
         name = matches[0]
         if name in subregions:
             raise RuntimeError(f"rectangular wall plane is represented by multiple patches: {name}")
-        patch_path = manifest_path.parent / f"{wall_path.stem}.{name}.stl"
+        surface_stem = Path(manifest.get("closed_surface_file", wall_path.name)).stem
+        patch_path = manifest_path.parent / f"{surface_stem}.{name}.stl"
         write_ascii_stl(patch_path, patch, name)
         subregions[name] = {
             "file": patch_path.name,
