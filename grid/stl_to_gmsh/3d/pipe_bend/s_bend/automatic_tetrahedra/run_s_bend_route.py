@@ -378,10 +378,6 @@ def run_case(
         report = generate_volume_mesh(
             stl, mesh_path, executable, mesh_size, mesh_size,
             gmsh_timeout_seconds=route_timeout_seconds,
-            # The two-platform green baseline did not force Mesh.MeshOnlyEmpty.
-            # Keep this one setting at Gmsh's default while isolating the later
-            # global override as a candidate cause of Manual STL boundary recovery.
-            gmsh_mesh_only_empty=False,
         )
         if report.get("validated") is not True:
             raise RuntimeError("Manual STL volume meshing did not pass the shared mesh contract")
@@ -400,9 +396,9 @@ def run_case(
             gmsh_random_factor_3d=0.0,
             gmsh_random_seed=1,
             gmsh_timeout_seconds=route_timeout_seconds,
-            # The S-bend cut produces a discrete annular wall. Preserve its
-            # existing triangulation: reparametrization has been observed to
-            # create intersecting surface elements and an empty volume mesh.
+            # Preserve the discrete surface topology to avoid the observed
+            # annular-wall reparametrization failure. This does not preserve
+            # imported mesh elements: boundary remeshing remains enabled.
             region_surface_topology="preserve",
         )
         if report.get("validated") is not True:

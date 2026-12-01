@@ -555,11 +555,11 @@ def _region_aware_closed_surface_volume_geo(
         "Mesh.Binary = 0;",
         "Mesh.ElementOrder = 1;",
     ]
-    gmsh_mesh_only_empty = config.get("gmsh_mesh_only_empty", True)
+    gmsh_mesh_only_empty = config.get("gmsh_mesh_only_empty", False)
     if not isinstance(gmsh_mesh_only_empty, bool):
         raise Stl2DError("gmsh_mesh_only_empty must be a boolean")
     if gmsh_mesh_only_empty:
-        # Preserve imported STL facets instead of remeshing occupied surfaces.
+        # Explicit opt-in only: skip entities that already contain mesh elements.
         lines.append("Mesh.MeshOnlyEmpty = 1;")
     region_patch_variables: dict[str, list[str]] = {name: [] for name in regions}
     for index, (region, patch_name, path) in enumerate(patch_inputs):

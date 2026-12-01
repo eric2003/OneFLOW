@@ -23,6 +23,28 @@ volume tetrahedra, non-empty boundary triangles, and non-empty Physical Groups
 `wall`, `inflow`, `outflow`, and `fluid_domain`. A successful Gmsh exit
 code alone is not sufficient.
 
+## Boundary remeshing policy
+
+An imported STL is a faceted geometric description, not an instruction to
+freeze its input triangles as the final CFD boundary mesh. The normal workflow
+must allow Gmsh to remesh imported boundary entities according to the requested
+mesh-size bounds, curvature controls, and meshing algorithm. Therefore
+`Mesh.MeshOnlyEmpty` is **disabled by default** (`0`, or left unset in the GEO
+file).
+
+`Mesh.MeshOnlyEmpty = 1` is a special opt-in only when a workflow explicitly
+requires existing mesh elements on already-meshed entities to remain untouched.
+It restricts meshing to entities that do not already have mesh elements; it is
+not a generic STL preservation switch and must not be coupled to
+`region_surface_topology="preserve"`. The latter controls discrete-surface
+topology construction, not whether the existing triangle elements are frozen.
+
+Every run report records `gmsh_mesh_only_empty`. Tests must verify both the
+selected policy and the generated GEO, and should compare input/output surface
+triangle counts, size distributions, and geometric deviation when validating
+actual remeshing behavior. Physical Groups and geometric boundary fidelity must
+remain valid after remeshing.
+
 ## CI topology and what a green check means
 
 The Python Tooling workflow has two distinct classes of jobs:
@@ -182,7 +204,7 @@ parameter without a same-input experiment.
 |---|---|---|---|---|
 | Input geometry | Full generated S-bend STL | Same full STL | Same full STL | Cutter-produced closed surface |
 | Mesh size | 0.30 | 0.30 | 0.30 | 0.30 |
-| `Mesh.MeshOnlyEmpty` | Unset (Gmsh default) | Forced to 1 globally | Unset (Gmsh default) | 1 |
+| `Mesh.MeshOnlyEmpty` | Unset (Gmsh default) | Forced to 1 globally | Unset (Gmsh default) | Unset (Gmsh default) |
 | Region topology | `reparametrize` | `reparametrize` | `reparametrize` | `preserve` |
 | 3-D algorithm | Gmsh default | Gmsh default | Gmsh default | 4 (Frontal) |
 | Threads | Gmsh default | Gmsh default | Gmsh default | 1 |
@@ -212,19 +234,21 @@ on commit `2e0681e5e94987afe0d609cfc8177431981807e5` confirms the result:
 - Both Manual STL runs produced a valid mesh on the first Gmsh attempt.
 
 This is a strong controlled confirmation that the global
-`Mesh.MeshOnlyEmpty = 1;` override was the route-specific regression trigger:
-the same Manual STL geometry and mesh size now pass when that one setting is
-left at Gmsh's default. Manual STL does not need Frontal algorithm 4, a forced
-single thread, fixed random settings, or preserved topology to pass this
-matrix.
+`Mesh.MeshOnlyEmpty = 1;` override was a regression trigger for the historical
+Manual STL setup: the same geometry and mesh size passed when that setting was
+left at Gmsh's default. This is route-specific experimental evidence, not a
+reason to keep the option enabled on another STL route. The architecture policy
+is that imported STL boundary elements are remeshable by default; topology
+preservation and element preservation are independent choices.
 
-Keep the settings route-scoped. Manual STL remains on
-`reparametrize` with Gmsh's default algorithm/thread/random controls and
-leaves `Mesh.MeshOnlyEmpty` unset. Generic Circular Cut keeps its
-cut-generated geometry, preserved discrete topology, Frontal algorithm 4,
-single thread, fixed random factor/seed, and `Mesh.MeshOnlyEmpty = 1`.
-These two workflows are not interchangeable and should not be forced into an
-identical parameter profile merely for superficial consistency.
+Keep topology handling route-scoped, but keep the boundary-remeshing policy
+consistent: both Manual STL and Generic Circular Cut leave
+`Mesh.MeshOnlyEmpty` unset so Gmsh can remesh the imported boundary entities.
+Generic Circular Cut still uses its cut-generated geometry, preserved discrete
+topology, Frontal algorithm 4, single thread, and fixed random factor/seed.
+Its `region_surface_topology="preserve"` setting does not imply preserving
+existing mesh elements. A future workflow that genuinely needs frozen boundary
+elements must opt in explicitly and document why.
 
 The demonstrated shared invariants are the mesh size, bounded route timeout,
 valid-MSH acceptance contract, and required Physical Groups. Any future

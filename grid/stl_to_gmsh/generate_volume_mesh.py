@@ -135,7 +135,7 @@ def generate(
     gmsh_random_seed: int | None = None,
     gmsh_timeout_seconds: float = 600.0,
     region_surface_topology: str = "reparametrize",
-    gmsh_mesh_only_empty: bool = True,
+    gmsh_mesh_only_empty: bool = False,
 ) -> dict:
     from grid.stl_to_gmsh.run_report import build_run_report, format_run_summary, stage_result, write_run_report
 
@@ -410,8 +410,8 @@ def main() -> int:
     parser.add_argument(
         "--gmsh-mesh-only-empty",
         action=argparse.BooleanOptionalAction,
-        default=True,
-        help="preserve imported STL facets (use --no-gmsh-mesh-only-empty to leave Gmsh's default behavior)",
+        default=False,
+        help="special case: mesh only entities without existing elements; independent of region-surface topology (default: disabled)",
     )
     args = parser.parse_args()
 
