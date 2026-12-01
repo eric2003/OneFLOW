@@ -620,3 +620,57 @@ class SBendGmshPatchProvenanceTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SBendParametrizationComparisonTest(unittest.TestCase):
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
+        and importlib.util.find_spec("gmsh") is not None
+        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
+        "Requires ONEFLOW_RUN_GMSH_TESTS=1, Gmsh 4.15.2 CLI and Python API",
+    )
+    def test_compare_whole_wall_and_gmsh_wall_patches(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source" / "s_bend.stl"
+            generated = generate(source)
+            output = root / "parametrization_comparison"
+            gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+            script = (
+                ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/"
+                "parametrization/compare_parametrization.py"
+            )
+            command = [
+                sys.executable, str(script),
+                "--stl", str(source),
+                "--region-manifest", str(generated["unified_region_manifest_path"]),
+                "--output-directory", str(output),
+                "--gmsh", gmsh,
+                "--mesh-size", "0.30",
+                "--timeout-seconds", "120",
+            ]
+            result = subprocess.run(
+                command, check=False, capture_output=True, text=True, timeout=270
+            )
+            self.assertEqual(
+                result.returncode, 0,
+                f"comparison runner failed\\nstdout:\\n{result.stdout}\\nstderr:\\n{result.stderr}",
+            )
+            comparison = json.loads(
+                (output / "comparison.report.json").read_text(encoding="utf-8")
+            )
+            whole_wall = comparison["routes"]["whole_wall_reparametrization"]
+            wall_patches = comparison["routes"]["gmsh_classified_wall_patches"]
+            self.assertIn(whole_wall["status"], {"PASS", "FAIL"})
+            self.assertEqual(wall_patches["status"], "PASS", wall_patches["report"])
+            report = wall_patches["report"]
+            self.assertGreater(report["patch_entity_counts"]["wall"], 1)
+            self.assertGreater(report["patch_entity_counts"]["inflow"], 0)
+            self.assertGreater(report["patch_entity_counts"]["outflow"], 0)
+            self.assertEqual(report["mesh"]["tetrahedron_elements"] > 0, True)
+            self.assertIsNotNone(report["mesh"]["tetrahedral_topology"])
+            self.assertEqual(
+                {(item["dimension"], item["name"])
+                 for item in report["mesh"]["physical_groups"]},
+                {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")},
+            )
