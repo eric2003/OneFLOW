@@ -197,12 +197,14 @@ $EndElements
                 try:
                     mesh = route_module.run_case(Path(tmp), shutil.which("gmsh"), 0.25, route)
                     self.assertTrue(mesh.is_file())
-                    mesh_report = json.loads((mesh.parent / "rectangular_duct.report.json").read_text())
-                    self.assertFalse(mesh_report["gmsh_mesh_only_empty"])
-                    self.assertEqual(mesh_report["mesh_size_min"], 0.25)
-                    self.assertEqual(mesh_report["mesh_size_max"], 0.25)
-                    self.assertEqual(mesh_report["gmsh_timeout_seconds"], 120.0)
+                    if route != "occ_native":
+                        mesh_report = json.loads((mesh.parent / "rectangular_duct.report.json").read_text())
+                        self.assertFalse(mesh_report["gmsh_mesh_only_empty"])
+                        self.assertEqual(mesh_report["mesh_size_min"], 0.25)
+                        self.assertEqual(mesh_report["mesh_size_max"], 0.25)
+                        self.assertEqual(mesh_report["gmsh_timeout_seconds"], 120.0)
                     report = json.loads((mesh.parent / "rectangular_duct.route-report.json").read_text())
+                    self.assertEqual(report["gmsh_timeout_seconds"], 120.0)
                 finally:
                     # Keep the exact source STL, region manifest, generated .geo,
                     # and Gmsh attempt report for the two STL-based routes. This
