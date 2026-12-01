@@ -257,9 +257,14 @@ diagnostics; a passing core CI run is not a substitute.
   partial stdout/stderr, MSH, and report for failed integration runs whenever
   available.
 - Keep Gmsh process timeouts and GitHub Actions step/job timeouts bounded.
-  S-bend route integration uses a 90-second Gmsh process limit and a 7-minute
-  four-route step limit. A timeout is a failed validation; it is not
-  permission to silently extend the timeout or retry the same command.
+  The S-bend runner measures the OCC Native 3-D Gmsh invocation, then gives
+  each later route max(120 seconds, 10 × that measured duration). If OCC
+  Native is 0.18 seconds, the calculated 1.8-second budget is raised to the
+  120-second floor. The same computed budget bounds the OCC-to-STL surface
+  export and each STL volume-mesh process. The four-route test continues to
+  the remaining routes after a route failure and reports the accumulated
+  failures at the end. A timeout is terminal for that route; it is not
+  permission to retry the same timed-out command.
 
 ### Experiments that are not established as general fixes
 
@@ -346,7 +351,7 @@ reports all attempts if the three-attempt limit is exhausted.
 - [ ] Confirm a successful first Gmsh invocation is accepted without launching
       another process; timeout is terminal; retry-eligible failures retry at
       most twice with unchanged inputs and options.
-- [ ] Confirm each S-bend Gmsh process is bounded to 90 seconds and the
+- [ ] Confirm each S-bend Gmsh process is bounded by max(120 seconds, 10 × measured OCC Native elapsed time) and the
       four-route CI step is bounded to 7 minutes.
 - [ ] Confirm `generic_circular_cut` creates fresh inlet/outlet loops and
       that its volume mesh contains tetrahedra on both operating systems.

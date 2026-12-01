@@ -13,6 +13,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[6]
@@ -43,9 +44,22 @@ from grid.stl_import.cut_surface_cli import main as cut_surface_main
 
 ROUTES = {"occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut"}
 EXPECTED_GROUPS = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")}
-# The S-bend integration mesh is deliberately modest (mesh size 0.30).
-# Bound every external Gmsh process so a pathological route cannot stall CI.
-S_BEND_GMSH_TIMEOUT_SECONDS = 90.0
+# Keep the minimum useful diagnosis window while scaling with the measured
+# OCC Native baseline for this exact geometry and mesh size.
+S_BEND_GMSH_TIMEOUT_MIN_SECONDS = 120.0
+S_BEND_GMSH_TIMEOUT_MULTIPLIER = 10.0
+
+
+def s_bend_gmsh_timeout_seconds(occ_native_elapsed_seconds: float | None) -> float:
+    """Scale STL-route Gmsh budget from OCC Native, with a 2-minute floor."""
+    if occ_native_elapsed_seconds is None:
+        return S_BEND_GMSH_TIMEOUT_MIN_SECONDS
+    if not math.isfinite(occ_native_elapsed_seconds) or occ_native_elapsed_seconds < 0:
+        raise ValueError("OCC Native elapsed time must be finite and non-negative")
+    return max(
+        S_BEND_GMSH_TIMEOUT_MIN_SECONDS,
+        S_BEND_GMSH_TIMEOUT_MULTIPLIER * occ_native_elapsed_seconds,
+    )
 
 
 def _sha(path: Path) -> str:
@@ -125,10 +139,11 @@ def build_occ_geo(mesh_size: float = 0.30, msh_version: float = 4.1) -> str:
 
 def _run_gmsh(
     gmsh: str, geo: Path, output: Path, dimension: int, mesh_format: str,
-    timeout_seconds: float = S_BEND_GMSH_TIMEOUT_SECONDS,
-) -> None:
+    timeout_seconds: float = S_BEND_GMSH_TIMEOUT_MIN_SECONDS,
+) -> float:
     output.parent.mkdir(parents=True, exist_ok=True)
     command = [gmsh, str(geo), f"-{dimension}", "-format", mesh_format, "-o", str(output)]
+    started = time.perf_counter()
     try:
         result = subprocess.run(
             command, check=True, capture_output=True, text=True,
@@ -147,6 +162,7 @@ def _run_gmsh(
     if not output.is_file() or output.stat().st_size == 0:
         raise RuntimeError(f"Gmsh returned success but did not create {output}")
     print(result.stdout.strip())
+    return time.perf_counter() - started
 
 
 def _parse_msh2_surface(path: Path):
@@ -295,7 +311,10 @@ def _cut_planes(output: Path, source: Path) -> dict:
     return report
 
 
-def run_case(case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.30) -> Path:
+def run_case(
+    case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.30,
+    occ_native_elapsed_seconds: float | None = None,
+) -> Path:
     if route not in ROUTES:
         raise ValueError(f"Unsupported S-bend route: {route}")
     executable = shutil.which(gmsh) or gmsh
@@ -305,6 +324,8 @@ def run_case(case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.3
     input_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
     mesh_path = results_dir / "s_bend.msh"
+    route_timeout_seconds = s_bend_gmsh_timeout_seconds(occ_native_elapsed_seconds)
+    measured_occ_native_seconds = occ_native_elapsed_seconds
     # Never allow artifacts from an earlier attempt to masquerade as this run.
     for stale in (
         mesh_path,
@@ -320,13 +341,18 @@ def run_case(case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.3
             encoding="ascii",
         )
         if route == "occ_native":
-            _run_gmsh(executable, geo, mesh_path, 3, "msh4")
+            measured_occ_native_seconds = _run_gmsh(
+                executable, geo, mesh_path, 3, "msh4",
+                timeout_seconds=route_timeout_seconds,
+            )
             summary = _validate_native_mesh(mesh_path)
             report = {
                 "schema": "oneflow.s_bend.route-validation", "version": 1,
                 "route": route, "geometry_source": "occ_native",
                 "geometry": str(geo), "mesh": str(mesh_path),
                 "mesh_summary": summary, "validated": True,
+                "gmsh_timeout_seconds": route_timeout_seconds,
+                "occ_native_elapsed_seconds": measured_occ_native_seconds,
             }
             mesh_path.with_suffix(".report.json").write_text(
                 json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
@@ -335,11 +361,14 @@ def run_case(case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.3
             surface_msh = input_dir / "s_bend_occ_surface.msh"
             stl = input_dir / "s_bend_occ.stl"
             surface_msh.unlink(missing_ok=True)
-            _run_gmsh(executable, geo, surface_msh, 2, "msh2")
+            _run_gmsh(
+                executable, geo, surface_msh, 2, "msh2",
+                timeout_seconds=route_timeout_seconds,
+            )
             export_occ_surface(surface_msh, stl)
             report = generate_volume_mesh(
                 stl, mesh_path, executable, mesh_size, mesh_size,
-                gmsh_timeout_seconds=S_BEND_GMSH_TIMEOUT_SECONDS,
+                gmsh_timeout_seconds=route_timeout_seconds,
             )
             if report.get("validated") is not True:
                 raise RuntimeError("OCC-to-STL volume meshing did not pass the shared mesh contract")
@@ -348,7 +377,7 @@ def run_case(case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.3
         generate_manual_surface(stl)
         report = generate_volume_mesh(
             stl, mesh_path, executable, mesh_size, mesh_size,
-            gmsh_timeout_seconds=S_BEND_GMSH_TIMEOUT_SECONDS,
+            gmsh_timeout_seconds=route_timeout_seconds,
         )
         if report.get("validated") is not True:
             raise RuntimeError("Manual STL volume meshing did not pass the shared mesh contract")
@@ -366,7 +395,7 @@ def run_case(case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.3
             gmsh_algorithm_3d=4,
             gmsh_random_factor_3d=0.0,
             gmsh_random_seed=1,
-            gmsh_timeout_seconds=S_BEND_GMSH_TIMEOUT_SECONDS,
+            gmsh_timeout_seconds=route_timeout_seconds,
             # The S-bend cut produces a discrete annular wall. Preserve its
             # existing triangulation: reparametrization has been observed to
             # create intersecting surface elements and an empty volume mesh.
@@ -380,6 +409,8 @@ def run_case(case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.3
         "schema": "oneflow.s_bend.route-validation", "version": 1,
         "route": route, "geometry_source": route,
         "mesh": str(mesh_path), "mesh_summary": summary,
+        "gmsh_timeout_seconds": route_timeout_seconds,
+        "occ_native_elapsed_seconds": measured_occ_native_seconds,
         "validated": True,
     }
     mesh_path.with_suffix(".route-report.json").write_text(

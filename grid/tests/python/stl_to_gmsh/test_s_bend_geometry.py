@@ -331,12 +331,26 @@ class SBendGeometryTest(unittest.TestCase):
 
         self.assertEqual(build_s_bend_cut_planes.__module__, "oneflow_s_bend_cut_planes")
         gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        occ_native_elapsed_seconds = None
+        failures = []
         for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut"):
             with self.subTest(route=route), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 try:
-                    mesh_path = run_case(root / route, gmsh, route, 0.30)
+                    mesh_path = run_case(
+                        root / route, gmsh, route, 0.30,
+                        occ_native_elapsed_seconds=occ_native_elapsed_seconds,
+                    )
                     self.assertTrue(mesh_path.is_file())
+                    route_report = json.loads(
+                        mesh_path.with_suffix(".route-report.json").read_text(encoding="utf-8")
+                    )
+                    if route == "occ_native":
+                        occ_native_elapsed_seconds = route_report["occ_native_elapsed_seconds"]
+                    self.assertEqual(
+                        route_report["gmsh_timeout_seconds"],
+                        max(120.0, 10.0 * (occ_native_elapsed_seconds or 0.0)),
+                    )
                     if route == "generic_circular_cut":
                         mesh_report = json.loads(
                             mesh_path.with_suffix(".report.json").read_text(encoding="utf-8")
@@ -356,7 +370,24 @@ class SBendGeometryTest(unittest.TestCase):
                     self.assertTrue(all(value > 0 for value in groups.values()))
                 except Exception as error:
                     self._preserve_s_bend_route_failure(root, route, gmsh, error)
-                    raise
+                    failures.append(f"{route}: {error}")
+                    print(f"FAIL: S-bend {route}: {error}", flush=True)
+                    continue
+        if failures:
+            self.fail("S-bend route failures (remaining routes were still attempted): " + "; ".join(failures))
+
+    def test_s_bend_timeout_scales_from_occ_native_with_two_minute_floor(self):
+        route_directory = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra"
+        sys.path.insert(0, str(route_directory))
+        from run_s_bend_route import s_bend_gmsh_timeout_seconds
+
+        self.assertEqual(s_bend_gmsh_timeout_seconds(0.18), 120.0)
+        self.assertEqual(s_bend_gmsh_timeout_seconds(12.0), 120.0)
+        self.assertEqual(s_bend_gmsh_timeout_seconds(15.0), 150.0)
+        self.assertEqual(s_bend_gmsh_timeout_seconds(None), 120.0)
+        for invalid in (-0.1, float("nan"), float("inf")):
+            with self.assertRaises(ValueError):
+                s_bend_gmsh_timeout_seconds(invalid)
 
     def test_invalid_parameters_are_rejected(self):
         with self.assertRaisesRegex(ValueError,"centerline_radius must exceed"): build_surface(centerline_radius=.4)
