@@ -534,6 +534,7 @@ def run_case(
         "mesh": str(mesh_path), "mesh_summary": summary,
         "gmsh_timeout_seconds": route_timeout_seconds,
         "occ_native_elapsed_seconds": measured_occ_native_seconds,
+        "parametrization_report": report if route == "generic_circular_cut" else None,
         "validated": True,
     }
     mesh_path.with_suffix(".route-report.json").write_text(
