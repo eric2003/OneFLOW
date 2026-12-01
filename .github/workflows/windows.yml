@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       run_extended_mesh_validation:
-        description: "Run the extended multi-geometry STL/Gmsh/CGNS/OneFLOW validation matrix"
+        description: "Run the extended geometry matrix and S-bend Gmsh wall-patch parametrization through CGNS/OneFLOW/CFD smoke"
         required: false
         type: boolean
         default: false
