@@ -112,6 +112,67 @@ baseline: a platform-specific zero-tetrahedron result and a module-name
 collision in the combined test process. It does not establish that the
 manual-STL route was already timing out at this point.
 
+### Source-level comparison: known-good commit to first failing run
+
+A GitHub compare of the known-good full-route commit
+`462062527228228fe6125285a26ed7c184a1ab76` and the first inspected failing
+commit `f7eec2bdd8eeaf02fbbf8bbb657231f6f1017c65` contains 10 commits:
+
+| Commit | Change | Relevance to S-bend |
+|---|---|---|
+| `267c0b600d` | Normalize optional subprocess output before writing failure reports | Shared report robustness only; no Gmsh command, geometry, or meshing-option change |
+| `c9ba583e31` | Add diffuser OCC Native route and geometry test module | Adds a test module that inserts the diffuser geometry directory at the front of global `sys.path` |
+| `dd29087d4c` | Add diffuser OCC Native integration test to the same Gmsh unittest command as S-bend | Exposes the shared-process import-path interaction |
+| `954d7623c1` | Widen diffuser OCC end-cap bounding-box selection | Diffuser geometry only |
+| `fbae6713ce` | Add diffuser OCC-to-STL route and test | Adds another diffuser route; does not modify S-bend geometry |
+| `96baf76eff` | Load diffuser route runners under unique module names | Avoids collisions between repeated generic runner filename `run_case.py`; does not isolate all imported modules |
+| `86064cad81` | Make route status output ASCII | Console output only |
+| `39014d06e6` | Add diffuser Manual STL route and test | Adds another diffuser route |
+| `78d8aa8b71` | Add diffuser Generic Planar Cut route and test | Adds a generic module import in the diffuser code and extends the shared integration command |
+| `f7eec2bdd8` | Load diffuser `cut_planes.py` by an explicit file spec | Avoids importing the diffuser adapter under the generic module name, but leaves its directory at the front of global `sys.path` |
+
+The key test-isolation defect is now demonstrated by the code and CI traceback:
+
+- The diffuser test module executes
+  `sys.path.insert(0, str(GENERATOR))` at module import time.
+- The S-bend route runner later executes
+  `from cut_planes import build_s_bend_cut_planes`.
+- Python resolves that generic name to the diffuser directory's
+  `cut_planes.py`, which exports `build_diffuser_cut_planes`, not the
+  S-bend function.
+- The traceback in Windows job `141910884143` of run
+  `46436810173` confirms the exact resolved path and missing symbol.
+- Commit `f7eec2bdd8` switched the diffuser adapter to an explicit import
+  spec, but did not remove the diffuser directory from global `sys.path`.
+  Therefore it did not fully solve the path-shadowing mechanism.
+
+This is a test-process isolation regression introduced when the diffuser test
+module was added to the same Gmsh integration process (the test module was
+added in `c9ba583e31`; the shared Gmsh command was expanded in
+`dd29087d4c`). It is not a change to S-bend geometry or the Gmsh meshing
+algorithm. A future correction should load diffuser geometry modules by
+explicit package/file identity or scope and restore `sys.path`; it must not
+change the S-bend mesh algorithm to compensate for this import error.
+
+### Separate mesh-generation observation in the first failing run
+
+The same Windows job `141910884143` also recorded a direct
+`generic_circular_cut` S-bend run where Gmsh exited with code 0 but
+`generate_volume_mesh.py` rejected the result because it contained no
+`TETRA_4` elements. The test process then reported two errors: this
+zero-tetrahedron validation failure and the independent import error above.
+
+The shared change in `267c0b600d` only normalized captured subprocess output
+for reporting. The inspected diff does not change the Gmsh command, input
+geometry, mesh size, algorithm, random settings, or volume-mesh validation.
+The later diffuser route additions also do not alter the S-bend route runner.
+Thus the zero-tetrahedron result is not currently attributable to a source
+change in the S-bend mesher. It is a separate observed Gmsh outcome that needs
+a focused same-input rerun and artifact comparison before any algorithm
+change. The earlier two-platform pass in run `46422516734` proves that this
+route can succeed; it does not establish why the later Windows run produced
+no tetrahedra.
+
 ### Observed route behavior in the two Python Tooling runs
 
 The run `46535831848` (commit `2f2ceab287`) and the later run
