@@ -79,7 +79,7 @@ jobs:
 
       - name: Install STL geometry dependency
         shell: pwsh
-        run: python -m pip install numpy gmsh==4.15.2
+        run: python -m pip install numpy
 
       - name: Unit Test
         env:
@@ -467,6 +467,11 @@ jobs:
               }
               Write-Host "PASS: S-bend route '$route' completed all four Mesh-to-CFD stages."
           }
+
+          # The Python Gmsh API is needed only for this optional comparison;
+          # keep it out of the default Windows CI dependency install.
+          python -m pip install gmsh==4.15.2
+          if ($LASTEXITCODE -ne 0) { throw "Installing the Gmsh Python API failed." }
 
           # Compare whole-wall reparametrization with Gmsh's native
           # parametrizable-patch classification, then smoke the patch MSH
