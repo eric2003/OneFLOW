@@ -77,9 +77,9 @@ jobs:
           if ($null -eq $gmsh) { throw "Gmsh executable was not found in the downloaded archive." }
           $gmsh.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
-      - name: Install STL geometry dependency
+      - name: Install STL geometry and Gmsh Python API dependencies
         shell: pwsh
-        run: python -m pip install numpy
+        run: python -m pip install numpy gmsh==4.15.2
 
       - name: Unit Test
         env:
