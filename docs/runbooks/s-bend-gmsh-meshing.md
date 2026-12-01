@@ -241,14 +241,38 @@ reason to keep the option enabled on another STL route. The architecture policy
 is that imported STL boundary elements are remeshable by default; topology
 preservation and element preservation are independent choices.
 
-Keep topology handling route-scoped, but keep the boundary-remeshing policy
-consistent: both Manual STL and Generic Circular Cut leave
-`Mesh.MeshOnlyEmpty` unset so Gmsh can remesh the imported boundary entities.
-Generic Circular Cut still uses its cut-generated geometry, preserved discrete
-topology, Frontal algorithm 4, single thread, and fixed random factor/seed.
-Its `region_surface_topology="preserve"` setting does not imply preserving
-existing mesh elements. A future workflow that genuinely needs frozen boundary
-elements must opt in explicitly and document why.
+Keep topology handling route-scoped, but distinguish permission from
+actual remeshing. Both Manual STL and Generic Circular Cut leave
+`Mesh.MeshOnlyEmpty` unset. Manual STL uses `CreateTopology;` +
+`CreateGeometry;` and demonstrably regenerates its boundary mesh. Generic
+Circular Cut currently uses `CreateTopology{0,1};` without `CreateGeometry;`.
+Its discrete surface entities therefore retain the imported facets even though
+`Mesh.MeshOnlyEmpty` is disabled.
+
+This is confirmed by the Linux diagnostics artifact from run
+[46557500049](https://github.com/eric2003/OneFLOW/actions/runs/46557500049):
+the cut STL and output MSH both contain 6,812 surface triangles, and a
+coordinate-based comparison of the complete triangle multisets found them
+identical. Thus Generic Circular Cut currently creates a valid volume mesh but
+does **not** remesh its boundary. This is a known limitation, not the intended
+long-term default and not evidence that `Mesh.MeshOnlyEmpty=0` is ineffective.
+
+Gmsh's documented STL-remeshing workflow is tutorial
+[t13](https://gmsh.info/doc/texinfo/gmsh.html#t13): classify the input facets
+with `ClassifySurfaces`, then create parametrizations with `CreateGeometry`.
+Gmsh notes that each discrete entity must be representable by a single map;
+complex annular or highly connected patches may need to be split into
+parameterizable patches. The next controlled experiment is therefore to retain
+the named wall/inflow/outflow regions and annular topology while introducing
+parameterizable patches, then verify that the resulting boundary triangle
+multiset changes without losing geometric fidelity or Physical Groups. Do not
+replace the currently passing route until that experiment passes on both
+platforms.
+
+Generic Circular Cut continues to use its cut-generated geometry, preserved
+discrete topology, Frontal algorithm 4, single thread, and fixed random
+factor/seed. A future workflow that genuinely needs frozen boundary elements
+must opt in explicitly and document why.
 
 The demonstrated shared invariants are the mesh size, bounded route timeout,
 valid-MSH acceptance contract, and required Physical Groups. Any future
