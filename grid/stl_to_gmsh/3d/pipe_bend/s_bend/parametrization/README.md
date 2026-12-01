@@ -121,9 +121,8 @@ python grid/stl_to_gmsh/3d/pipe_bend/s_bend/parametrization/compare_parametrizat
 The adaptive runner first invokes the existing region-aware
 `CreateTopology;` / `CreateGeometry;` route. If it passes the existing mesh
 and Physical Group checks, that MSH is selected and the explicit
-`ClassifySurfaces(..., forReparametrization=True)` route is not run. This
-preserves the simpler successful route and avoids gratuitous classifier-driven
-patching.
+`ClassifySurfaces(..., forReparametrization=True)` route is not run. This keeps the comparison utility's adaptive decision independent from the
+production Generic Circular Cut route, which always uses classified patches.
 
 Fallback is deliberately narrow: it is attempted only when the Gmsh stage
 fails and its captured diagnostics contain a recognized parametrization /
@@ -141,12 +140,10 @@ for research: it runs both methods regardless of the first result and writes
 `comparison.report.json`. Thus comparison evidence and production selection
 remain separate concepts.
 
-For the current S-bend, the whole-region route passed on both tested platforms.
-Accordingly, the expected adaptive decision for this geometry is to select
-`whole_wall_reparametrization` and not invoke the classifier. The classified
-patch route remains an independently tested comparison/fallback capability;
-its downstream CFD smoke result must be reported separately and must not be
-assumed from the adaptive selection alone.
+The adaptive comparison result must not be used to select the production
+Generic Circular Cut implementation. Production uses the classified-patch
+route unconditionally and has its own route integration test and downstream
+CFD smoke acceptance.
 
 ## Initial Gmsh 4.15.2 comparison result
 
