@@ -74,6 +74,53 @@ class GmshRetryPolicyTest(unittest.TestCase):
         self.assertEqual(raised.exception.gmsh_attempts[0]["error_type"], "TimeoutExpired")
         self.assertIn("still running", raised.exception.gmsh_attempts[0]["stderr_tail"])
 
+    def test_windows_heap_corruption_is_terminal(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "mesh.msh"
+            command = ["gmsh", "input.geo", "-3"]
+            failure = subprocess.CalledProcessError(
+                3221226356, command, output="heap corruption", stderr="STATUS_HEAP_CORRUPTION",
+            )
+            with (
+                mock.patch.object(
+                    generate_volume_mesh.subprocess, "run", side_effect=failure,
+                ) as run,
+                mock.patch("builtins.print"),
+            ):
+                with self.assertRaises(subprocess.CalledProcessError) as raised:
+                    generate_volume_mesh._run_gmsh_until_valid_mesh(command, output, 30)
+
+        run.assert_called_once()
+        self.assertEqual(len(raised.exception.gmsh_attempts), 1)
+        self.assertIn("STATUS_HEAP_CORRUPTION", raised.exception.gmsh_attempts[0]["stderr_tail"])
+
+    def test_empty_volume_failure_retains_gmsh_stdout_and_stderr(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "mesh.msh"
+            command = ["gmsh", "input.geo", "-3"]
+            completed = subprocess.CompletedProcess(
+                command, 0, "surface mesh completed", "Warning: invalid surface",
+            )
+            with (
+                mock.patch.object(
+                    generate_volume_mesh.subprocess, "run",
+                    side_effect=[completed, completed, completed],
+                ) as run,
+                mock.patch.object(
+                    generate_volume_mesh, "inspect_msh4",
+                    return_value=self._mesh(0),
+                ),
+                mock.patch("builtins.print"),
+            ):
+                with self.assertRaises(RuntimeError) as raised:
+                    generate_volume_mesh._run_gmsh_until_valid_mesh(command, output, 30)
+
+        self.assertEqual(run.call_count, generate_volume_mesh.MAX_GMSH_ATTEMPTS)
+        attempts = raised.exception.gmsh_attempts
+        self.assertEqual(len(attempts), 3)
+        self.assertIn("surface mesh completed", attempts[0]["stdout_tail"])
+        self.assertIn("invalid surface", attempts[0]["stderr_tail"])
+
     def test_process_failure_retries_but_never_exceeds_three_attempts(self):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "mesh.msh"
