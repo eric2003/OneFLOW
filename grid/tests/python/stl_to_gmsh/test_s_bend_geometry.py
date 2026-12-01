@@ -182,7 +182,7 @@ class SBendGeometryTest(unittest.TestCase):
                     0.30,
                     gmsh_num_threads=1,
                     gmsh_algorithm_3d=4,
-                    gmsh_timeout_seconds=90,
+                    gmsh_timeout_seconds=120,
                     # The imported STL shell is fixed. Disable 3-D point
                     # perturbation for this controlled Frontal meshing check.
                     gmsh_random_factor_3d=0.0,
@@ -195,7 +195,7 @@ class SBendGeometryTest(unittest.TestCase):
                 self.assertTrue(report["validated"], report)
                 self.assertEqual(report["gmsh_algorithm_3d"], 4)
                 self.assertEqual(report["region_surface_topology"], "preserve")
-                self.assertEqual(report["gmsh_timeout_seconds"], 90)
+                self.assertEqual(report["gmsh_timeout_seconds"], 120)
                 self.assertEqual(report["gmsh_random_factor_3d"], 0.0)
                 self.assertEqual(report["gmsh_random_seed"], 1)
                 generated_geo = Path(report["geometry"]).read_text(encoding="utf-8")

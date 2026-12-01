@@ -38,8 +38,11 @@ job passed. Always identify the workflow and job name before interpreting a
 green Actions run as evidence for a particular geometry route.
 
 The current Python Tooling Gmsh matrix uses Python 3.11, Gmsh 4.15.2,
-`ONEFLOW_RUN_GMSH_TESTS=1`. S-bend Gmsh subprocesses have a 90-second hard
-timeout. The four-route test has a 7-minute GitHub Actions step ceiling and
+`ONEFLOW_RUN_GMSH_TESTS=1`. The S-bend runner measures the OCC Native 3-D
+Gmsh invocation, then gives each later route max(120 seconds, 10 × that
+measured duration). The OCC Native baseline itself has a 120-second floor.
+The same route budget bounds the OCC-to-STL surface export and STL volume
+meshing. The four-route test has a 10-minute GitHub Actions step ceiling and
 continues to the remaining routes after an individual route fails, so one
 pathological geometry does not hide evidence from the other routes. The shared
 volume-mesh generator retries eligible process/output failures, but a process
@@ -352,7 +355,7 @@ reports all attempts if the three-attempt limit is exhausted.
       another process; timeout is terminal; retry-eligible failures retry at
       most twice with unchanged inputs and options.
 - [ ] Confirm each S-bend Gmsh process is bounded by max(120 seconds, 10 × measured OCC Native elapsed time) and the
-      four-route CI step is bounded to 7 minutes.
+      four-route CI step is bounded to 10 minutes.
 - [ ] Confirm `generic_circular_cut` creates fresh inlet/outlet loops and
       that its volume mesh contains tetrahedra on both operating systems.
 - [ ] Confirm all four independent routes produce valid volume meshes and
