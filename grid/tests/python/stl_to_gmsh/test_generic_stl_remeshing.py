@@ -148,6 +148,25 @@ class GenericStlRemeshingTest(unittest.TestCase):
                 for actual, expected in zip(bounds, expected_bounds):
                     self.assertAlmostEqual(actual, expected, delta=1.0e-8)
 
+                boundary_node_tags = set()
+                for surface in surfaces:
+                    surface_types, _, surface_node_blocks = gmsh.model.mesh.getElements(2, surface)
+                    for element_type, node_block in zip(surface_types, surface_node_blocks):
+                        if element_type == 2:
+                            boundary_node_tags.update(int(tag) for tag in node_block)
+                self.assertTrue(boundary_node_tags)
+                for tag in boundary_node_tags:
+                    x, y, z = points[tag]
+                    distance_to_box_planes = min(
+                        abs(x), abs(x - 4.0), abs(y), abs(y - 1.0),
+                        abs(z), abs(z - 0.8),
+                    )
+                    self.assertLessEqual(
+                        distance_to_box_planes,
+                        1.0e-8,
+                        f"boundary node {tag} drifted away from all six source planes: {(x, y, z)}",
+                    )
+
                 total_volume = 0.0
                 for tetrahedron in tetrahedra:
                     vertices = [points[int(tag)] for tag in tetrahedron]
@@ -160,6 +179,13 @@ class GenericStlRemeshingTest(unittest.TestCase):
                         self.assertLessEqual(point[2], 0.8 + 1.0e-8)
                     total_volume += _tetrahedron_volume(*vertices)
                 self.assertAlmostEqual(total_volume, 3.2, delta=3.2e-6)
+                print(
+                    "GENERIC_STL_REMESH_PASS "
+                    f"source_triangles={input_triangle_count} "
+                    f"surface_triangles={final_surface_triangles} "
+                    f"tetrahedra={len(tetrahedra)} "
+                    f"volume={total_volume:.12g}"
+                )
 
                 gmsh.write(str(output))
                 self.assertTrue(output.is_file())
