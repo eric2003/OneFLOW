@@ -1,5 +1,7 @@
 # Mesh contracts
 
+See [GEOMETRY_ARCHITECTURE.md](GEOMETRY_ARCHITECTURE.md) for the current implementation boundary and deferred extension points, including multi-segment composition and topology-changing transitions.
+
 This package defines tooling-side, format-neutral contracts for geometry and
 mesh interchange. These contracts do not replace production C++ Mesh Core
 types and do not claim that a file has been meshed or solved.
