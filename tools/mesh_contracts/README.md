@@ -9,7 +9,12 @@ types and do not claim that a file has been meshed or solved.
 `pipe_geometry.py` defines the shared version 1 pipe-geometry contract.
 Centerlines and cross-sections are independent: supported centerlines include
 straight segments, planar circular arcs and polylines; supported sections
-include circular and rectangular profiles. A piecewise profile is stationed
+include circular and rectangular profiles. The lower-level swept-surface
+kernel also accepts ordered simple polygon boundaries, including concave
+profiles. A section's frame origin is a placement reference only: it is not
+assumed to be the area centroid, vertex average, or even a point inside the
+section. Geometry adapters must preserve that distinction when converting
+legacy centered-radius/width-height inputs. A piecewise profile is stationed
 by cumulative centerline arc length, not by a global coordinate or an
 assumption that the pipe is straight.
 
@@ -24,7 +29,11 @@ their geometry adapter.
 
 The S-bend and variable-diameter examples remain valid under the same
 contract. `pipe_c_bend_rectangular_diffuser.json` adds a 90-degree C-bend
-with a 2:1 linear width expansion and fixed height. The contract describes
+with a 2:1 linear width expansion and fixed height. For general polygon sections, cap triangulation is boundary-based rather than
+center-fan-based. Self-intersecting boundaries are rejected. Multiple boundary
+rings and holes require an explicit ring-aware profile representation and are
+not yet supported by the current single-perimeter sweep API; they must not be
+flattened into a fake single loop. The contract describes
 geometry and workflow intent; it does not itself construct geometry, infer
 port locations, prove surface closure, validate transported frame continuity,
 run Gmsh, convert CGNS or execute OneFLOW.
