@@ -484,7 +484,6 @@ class SBendGeometryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"centerline_radius must exceed"): build_surface(centerline_radius=.4)
         with self.assertRaisesRegex(ValueError,"arc_angle_degrees"): build_centerline(arc_angle_degrees=90)
 
-if __name__=="__main__": unittest.main()
 
 
 class SBendCutPlaneTest(unittest.TestCase):
@@ -592,7 +591,7 @@ class SBendGmshPatchProvenanceTest(unittest.TestCase):
 
     def test_rejects_surface_mixing_semantic_regions(self):
         triangles, manifest = fixture()
-        source = MODULE.build_source_region_index(triangles, manifest)
+        source = PATCH_EXPERIMENT.build_source_region_index(triangles, manifest)
         node_data = {}
         tri_nodes = []
         next_tag = 1
@@ -603,23 +602,21 @@ class SBendGmshPatchProvenanceTest(unittest.TestCase):
             next_tag += 3
         surface = {7: {"nodes": node_data, "triangles": tri_nodes}}
         with self.assertRaisesRegex(ValueError, "mixes semantic regions"):
-            MODULE.map_gmsh_surface_regions(FakeGmsh(surface), [7], source)
+            PATCH_EXPERIMENT.map_gmsh_surface_regions(FakeGmsh(surface), [7], source)
 
     def test_rejects_incomplete_manifest_partition(self):
         triangles, manifest = fixture()
         manifest["regions"]["outflow"]["triangle_indices"] = []
         with self.assertRaisesRegex(ValueError, "does not cover"):
-            MODULE.build_source_region_index(triangles, manifest)
+            PATCH_EXPERIMENT.build_source_region_index(triangles, manifest)
 
     def test_rejects_overlapping_manifest_partition(self):
         triangles, manifest = fixture()
         manifest["regions"]["wall"]["triangle_indices"] = [0, 1]
         with self.assertRaisesRegex(ValueError, "multiple regions"):
-            MODULE.build_source_region_index(triangles, manifest)
+            PATCH_EXPERIMENT.build_source_region_index(triangles, manifest)
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class SBendParametrizationComparisonTest(unittest.TestCase):
@@ -674,3 +671,7 @@ class SBendParametrizationComparisonTest(unittest.TestCase):
                  for item in report["mesh"]["physical_groups"]},
                 {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")},
             )
+
+
+if __name__ == "__main__":
+    unittest.main()
