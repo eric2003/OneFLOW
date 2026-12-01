@@ -100,3 +100,45 @@ triangles, missing or repeated provenance, mixed-region entities, empty
 regions, non-TRI_3 surface elements, missing tetrahedra, invalid tetrahedral
 boundary coverage, or missing/empty Physical Groups. The Gmsh worker runs in a
 separate process so the configured timeout also bounds Python API calls.
+
+
+## Initial Gmsh 4.15.2 comparison result
+
+The bounded integration comparison passed on both Ubuntu and Windows with the
+same generated S-bend shell and fixed target size (h=0.30). Gmsh's
+`forReparametrization=True` route produced exactly four classified surfaces:
+
+| Semantic region | Classified patch entities |
+| --- | ---: |
+| Wall | 2 |
+| Inflow | 1 |
+| Outflow | 1 |
+
+This confirms the intended topology for this S-bend: the inlet and outlet each
+remain one parameterizable patch, while Gmsh splits the continuous Wall into
+two parameterizable patches. All 7,008 source triangles were mapped exactly
+once to the classified entities. Both routes passed MSH4 tetrahedral topology
+and non-empty Physical Group validation on both operating systems.
+
+| Platform / route | Nodes | Surface triangles | Tetrahedra | Minimum mean-ratio quality | Mean quality |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ubuntu — whole-wall | 729 | 1,268 | 2,211 | 0.1776 | 0.7359 |
+| Ubuntu — Gmsh wall patches | 772 | 1,346 | 2,360 | 0.2802 | 0.7307 |
+| Windows — whole-wall | 746 | 1,306 | 2,254 | 0.0631 | 0.7292 |
+| Windows — Gmsh wall patches | 776 | 1,344 | 2,380 | 0.1514 | 0.7271 |
+
+No degenerate tetrahedra were reported in these four meshes. Mesh counts and
+quality statistics vary across platforms and are observations, not equality
+requirements or newly imposed quality thresholds.
+
+The source STL signed volume for this generated geometry was approximately
+8.7992. The tetrahedral mesh volumes in this comparison were approximately
+8.4844–8.5250 (about 3.1–3.6% lower). This difference is recorded for
+follow-up geometry/CFD observation; it is not hidden by the successful
+topology checks and no new pass/fail volume tolerance is introduced here.
+
+The comparison itself is now a cross-platform Gmsh integration test. The
+optional extended Linux and Windows workflow-dispatch validation also runs
+the classified-patch MSH through the existing-mesh handoff, CGNS conversion,
+OneFLOW ingestion and two-step CFD smoke. That downstream CFD run has not yet
+been executed as part of this initial comparison result.
