@@ -29,6 +29,14 @@ class StraightRectangularDuctTest(unittest.TestCase):
    script=ROOT/entry["execution"]["script"]
    self.assertTrue(script.is_file(),script)
    self.assertTrue((script.parent/"expected.json").is_file())
+  from tools.oneflow_gui.mesh_validation import build_mesh_validation_cases, mesh_validation_workspace
+  workspaces=set()
+  for entry in entries:
+   steps=build_mesh_validation_cases(ROOT,entry["id"],"laminar_flat_plate")
+   self.assertEqual(steps[0]["outputs"][0]["path"],"results/rectangular_duct.msh")
+   self.assertEqual(steps[-1]["id"],"oneflow_cfd_solve")
+   workspaces.add(str(mesh_validation_workspace(ROOT,entry["id"])))
+  self.assertEqual(len(workspaces),4)
   generic=next(x for x in entries if x["id"].endswith("generic_circular_cut"))
   self.assertEqual(generic["geometry_source"],"manual_stl")
   self.assertEqual(generic["surface_operation"],"generic_circular_cut")
