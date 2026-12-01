@@ -96,7 +96,7 @@ mistaken for a passing Gmsh integration run.
 | [46271612134](https://github.com/eric2003/OneFLOW/actions/runs/46271612134) | `87063797be` | Generic STL volume meshing: Linux passed, Windows failed | Same asymmetric result in a nearby run |
 | [46343663757](https://github.com/eric2003/OneFLOW/actions/runs/46343663757) | `a930b1521e` | Generic STL volume meshing: Linux passed, Windows failed | Same asymmetric result |
 | [46384320224](https://github.com/eric2003/OneFLOW/actions/runs/46384320224) | `a3d8e94e0e` | Generic STL volume meshing: Linux passed, Windows failed | Same asymmetric result |
-| [46422516734](https://github.com/eric2003/OneFLOW/actions/runs/46422516734) | `4620625272` | Generic STL volume meshing passed on Windows and Linux | **Last inspected two-platform pass of all four S-bend routes**; details below |
+| [46422516734](https://github.com/eric2003/OneFLOW/actions/runs/46422516734) | `4620625272` | Generic STL volume meshing passed on Windows and Linux | Historical two-platform pass of all four S-bend routes; details below |
 | [46436810173](https://github.com/eric2003/OneFLOW/actions/runs/46436810173) | `f7eec2bdd8` | Generic STL volume meshing failed on Windows and Linux | First inspected run after the full-route pass with new S-bend test failures; details below |
 | [46530194654](https://github.com/eric2003/OneFLOW/actions/runs/46530194654) | `c36bc27196` | OneFLOW Windows CI passed | Core OneFLOW build/test baseline passed; not the Generic STL Gmsh matrix |
 | [46530194617](https://github.com/eric2003/OneFLOW/actions/runs/46530194617) | `c36bc27196` | OneFLOW Linux CI passed | Same distinction on Linux |
@@ -104,6 +104,7 @@ mistaken for a passing Gmsh integration run.
 | [46535831999](https://github.com/eric2003/OneFLOW/actions/runs/46535831999) | `2f2ceab287` | OneFLOW Linux CI passed | Same distinction on Linux |
 | [46535831848](https://github.com/eric2003/OneFLOW/actions/runs/46535831848) | `2f2ceab287` | Python services passed; Generic STL volume meshing failed on both OSes | Later S-bend failures described below |
 | [46539741658](https://github.com/eric2003/OneFLOW/actions/runs/46539741658) | `307dada979` | Python services passed; Generic STL volume meshing failed on both OSes | The later failure pattern persisted |
+| [46556070417](https://github.com/eric2003/OneFLOW/actions/runs/46556070417) | `2e0681e5e9` | Python services passed; Generic STL volume meshing passed on Windows and Linux | Manual STL recovered after leaving `Mesh.MeshOnlyEmpty` unset; all four S-bend routes passed |
 
 ### Last inspected full-route passing baseline: run 46422516734
 
@@ -177,41 +178,58 @@ parameter without a same-input experiment.
 
 #### Parameter matrix
 
-| Setting | Green Manual STL baseline | Current Manual STL before this experiment | Current Generic Circular Cut |
-|---|---|---|---|
-| Input geometry | Full generated S-bend STL | Same full STL | Cutter-produced closed surface |
-| Mesh size | 0.30 | 0.30 | 0.30 |
-| `Mesh.MeshOnlyEmpty` | Unset (Gmsh default) | Forced to 1 globally | 1 |
-| Region topology | `reparametrize` | `reparametrize` | `preserve` |
-| 3-D algorithm | Gmsh default | Gmsh default | 4 (Frontal) |
-| Threads | Gmsh default | Gmsh default | 1 |
-| Random factor | Gmsh default | Gmsh default | 0.0 |
-| Random seed | Gmsh default | Gmsh default | 1 |
-| Process timeout | Not bounded in that historical runner | Measured OCC baseline, minimum 120 s | Same measured budget |
+| Setting | Green Manual STL baseline | Failing Manual STL before correction | Manual STL after correction | Current Generic Circular Cut |
+|---|---|---|---|---|
+| Input geometry | Full generated S-bend STL | Same full STL | Same full STL | Cutter-produced closed surface |
+| Mesh size | 0.30 | 0.30 | 0.30 | 0.30 |
+| `Mesh.MeshOnlyEmpty` | Unset (Gmsh default) | Forced to 1 globally | Unset (Gmsh default) | 1 |
+| Region topology | `reparametrize` | `reparametrize` | `reparametrize` | `preserve` |
+| 3-D algorithm | Gmsh default | Gmsh default | Gmsh default | 4 (Frontal) |
+| Threads | Gmsh default | Gmsh default | Gmsh default | 1 |
+| Random factor | Gmsh default | Gmsh default | Gmsh default | 0.0 |
+| Random seed | Gmsh default | Gmsh default | Gmsh default | 1 |
+| Process timeout | Not bounded in that historical runner | Measured OCC baseline, minimum 120 s | Measured OCC baseline, minimum 120 s | Same measured budget |
 
-The first controlled regression test changes **only**
+#### Controlled result: Manual STL recovered on both platforms
+
+The first controlled regression test changed **only**
 `Mesh.MeshOnlyEmpty` for Manual STL: it leaves the option unset (Gmsh
-default), matching the historical GEO. It deliberately does not also switch
-Manual STL to Frontal, single-threaded execution, fixed random settings, or
-preserved topology. The Generic Circular Cut settings remain unchanged.
+default), matching the historical GEO. It did not switch Manual STL to
+Frontal, single-threaded execution, fixed random settings, or preserved
+topology. Generic Circular Cut's settings were left unchanged.
 
-Interpretation of the next CI result:
+Run [46556070417](https://github.com/eric2003/OneFLOW/actions/runs/46556070417)
+on commit `2e0681e5e94987afe0d609cfc8177431981807e5` confirms the result:
 
-1. If Manual STL passes on Windows and Linux, the global
-   `Mesh.MeshOnlyEmpty = 1;` override is sufficient to explain the observed
-   regression for this route. Keep the option route-scoped: Manual STL leaves
-   it unset; Generic Circular Cut retains it with its preserved discrete
-   topology.
-2. If Manual STL still fails, do not stack several options together. Next
-   compare one setting at a time on the exact same Manual STL input, beginning
-   with topology mode, then the 3-D algorithm, thread count, and random
-   controls. Keep the original input hash and mesh size fixed.
-3. Do not call any parameter a fix until both platforms produce a valid MSH
-   with non-zero tetrahedra, boundary triangles, and non-empty required
-   Physical Groups.
+- Windows job `142331315630`: Manual STL generated **2,149 tetrahedra**,
+  1,266 boundary triangles, and passed the mesh-structure and Physical Group
+  checks. Minimum surface-triangle quality was 0.38995.
+- Linux job `142331315253`: Manual STL generated **2,260 tetrahedra**,
+  1,312 boundary triangles, and passed the same checks. Minimum
+  surface-triangle quality was 0.41128.
+- The all-four-route integration step passed on both platforms. The direct
+  Generic Circular Cut integration step also passed on both platforms.
+- Both Manual STL runs produced a valid mesh on the first Gmsh attempt.
 
-This is a hypothesis-driven regression check, not a claim that
-`Mesh.MeshOnlyEmpty` is already proven to be the sole cause.
+This is a strong controlled confirmation that the global
+`Mesh.MeshOnlyEmpty = 1;` override was the route-specific regression trigger:
+the same Manual STL geometry and mesh size now pass when that one setting is
+left at Gmsh's default. Manual STL does not need Frontal algorithm 4, a forced
+single thread, fixed random settings, or preserved topology to pass this
+matrix.
+
+Keep the settings route-scoped. Manual STL remains on
+`reparametrize` with Gmsh's default algorithm/thread/random controls and
+leaves `Mesh.MeshOnlyEmpty` unset. Generic Circular Cut keeps its
+cut-generated geometry, preserved discrete topology, Frontal algorithm 4,
+single thread, fixed random factor/seed, and `Mesh.MeshOnlyEmpty = 1`.
+These two workflows are not interchangeable and should not be forced into an
+identical parameter profile merely for superficial consistency.
+
+The demonstrated shared invariants are the mesh size, bounded route timeout,
+valid-MSH acceptance contract, and required Physical Groups. Any future
+parameter changes must keep the same one-variable-at-a-time protocol and
+must not regress the confirmed Manual STL baseline.
 
 ### First inspected failure after that full-route pass: run 46436810173
 
