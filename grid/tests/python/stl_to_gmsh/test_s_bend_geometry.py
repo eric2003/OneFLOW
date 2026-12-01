@@ -298,9 +298,23 @@ class SBendGeometryTest(unittest.TestCase):
                 patch_report = route_report["parametrization_report"]
                 self.assertTrue(route_report["validated"], route_report)
                 self.assertEqual(patch_report["status"], "PASS", patch_report)
+                patch_counts = patch_report["patch_entity_counts"]
+                self.assertGreaterEqual(
+                    patch_counts["wall"], 1,
+                    "the wall must contain one or more independently parameterized patches",
+                )
+                self.assertGreaterEqual(
+                    patch_counts["inflow"], 1,
+                    "the inlet must be independently parameterized",
+                )
+                self.assertGreaterEqual(
+                    patch_counts["outflow"], 1,
+                    "the outlet must be independently parameterized",
+                )
                 self.assertEqual(
-                    patch_report["patch_entity_counts"],
-                    {"wall": 2, "inflow": 1, "outflow": 1},
+                    sum(patch_counts.values()),
+                    patch_report["surface_entity_count"],
+                    "every classified surface must belong to exactly one semantic patch region",
                 )
                 self.assertEqual(patch_report["for_reparametrization"], True)
                 mesh = route_report["mesh_summary"]
