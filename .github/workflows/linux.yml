@@ -259,7 +259,8 @@ jobs:
             --stl "$input_root/s_bend.stl" \
             --region-manifest "$input_root/region_manifest_unified.json" \
             --output-directory "$parameterization_root/comparison" \
-            --gmsh "$GMSH_EXECUTABLE" --mesh-size 0.30 --timeout-seconds 120
+            --gmsh "$GMSH_EXECUTABLE" --mesh-size 0.30 --timeout-seconds 120 \
+            --mode compare
           patch_mesh="$parameterization_root/comparison/gmsh_wall_patches/s_bend.msh"
           test -s "$patch_mesh"
 
