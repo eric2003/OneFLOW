@@ -406,6 +406,11 @@ jobs:
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry.StraightCircularDiffuserGeometryTest.test_generic_planar_cut_route_generates_valid_gmsh_volume_mesh
+      - name: Test rectangular STL preserved-topology volume fidelity
+        timeout-minutes: 8
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_rectangular_duct.StraightRectangularDuctTest.test_rectangular_stl_preserved_topology_volume
       - name: Compare rectangular Manual STL using Delaunay
         timeout-minutes: 5
         env:
