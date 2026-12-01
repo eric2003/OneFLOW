@@ -1,8 +1,9 @@
 """"Reusable frame-aware surface sweep for variable-section duct geometry.
 
 The public circular API remains backward compatible.  The polygon-section
-entry point lets rectangular and other convex polygonal ducts reuse the same
-frame validation, shell stitching, cap construction and topology inspection.
+entry point supports simple concave as well as convex profiles. Cap triangles
+are derived from the boundary, so the section reference point need not be its
+centroid and need not lie inside the section.
 
 Stations for the circular API are (center, tangent, normal, radius) tuples.
 Stations for the polygon API are (center, tangent, normal, section_points)
@@ -231,7 +232,8 @@ def build_swept_section_surface(stations: Sequence[SectionStation]):
     """Build a closed shell from local polygon sections along framed stations.
 
     Each section is an ordered, simple perimeter in local (normal, binormal)
-    coordinates. Concave polygons are supported; holes and multiple rings are not yet represented.  All stations must have the same number of perimeter points.
+    coordinates. The station frame origin is a reference point, not an inferred
+    centroid or required interior point. Concave polygons are supported; holes and multiple rings are not yet represented.  All stations must have the same number of perimeter points.
     The function intentionally does not generate or transport centerline
     frames; those remain the geometry adapter's responsibility.
     """
