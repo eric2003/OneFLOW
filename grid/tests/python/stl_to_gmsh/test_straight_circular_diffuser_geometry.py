@@ -15,6 +15,21 @@ sys.path.insert(0, str(ROOT))
 GENERATOR = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/geometry/python"
 
 
+def load_diffuser_geometry_module(module_name: str, module_path: Path):
+    """Load a geometry helper with its directory scoped to the import operation."""
+    original_path = sys.path[:]
+    try:
+        sys.path.insert(0, str(module_path.parent))
+        spec = importlib.util.spec_from_file_location(module_name, module_path)
+        if spec is None or spec.loader is None:
+            raise RuntimeError(f"Cannot load diffuser geometry module: {module_path}")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+    finally:
+        sys.path[:] = original_path
+
+
 def load_diffuser_route_runner(route_name: str, route_dir: Path):
     """Load a diffuser runner without leaking its import paths into the test process."""
     runner_path = route_dir / "run_case.py"
@@ -120,7 +135,9 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
             build_stations(diffuser_divisions=1)
 
     def test_occ_native_geo_is_direct_opencascade_loft_with_named_groups(self):
-        from occ_native import build_occ_geo
+        build_occ_geo = load_diffuser_geometry_module(
+            "oneflow_diffuser_occ_native_test", GENERATOR / "occ_native.py"
+        ).build_occ_geo
         geo = build_occ_geo(mesh_size=0.2)
         self.assertIn('SetFactory("OpenCASCADE")', geo)
         self.assertIn("ThruSections(1)", geo)
@@ -132,7 +149,9 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
         self.assertGreater(geo.count("Curve Loop("), 10)
 
     def test_occ_native_geo_rejects_invalid_mesh_size(self):
-        from occ_native import build_occ_geo
+        build_occ_geo = load_diffuser_geometry_module(
+            "oneflow_diffuser_occ_native_test", GENERATOR / "occ_native.py"
+        ).build_occ_geo
         with self.assertRaisesRegex(ValueError, "mesh_size"):
             build_occ_geo(mesh_size=0.0)
 
