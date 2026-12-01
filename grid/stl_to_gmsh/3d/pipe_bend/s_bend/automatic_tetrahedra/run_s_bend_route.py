@@ -385,7 +385,7 @@ def _write_unified_cut_manifest(cut_directory: Path) -> Path:
 
 
 def _generate_classified_patch_mesh(
-    stl: Path, region_manifest: Path, mesh_path: Path, gmsh: str,
+    stl: Path, region_manifest: Path, mesh_path: Path,
     mesh_size: float, timeout_seconds: float,
 ) -> dict:
     """Run Gmsh's parametrizable-patch classifier and mesh the resulting volume."""
@@ -398,7 +398,6 @@ def _generate_classified_patch_mesh(
         "--stl", str(stl),
         "--region-manifest", str(region_manifest),
         "--output", str(mesh_path),
-        "--gmsh", gmsh,
         "--mesh-size", str(mesh_size),
         "--timeout-seconds", str(timeout_seconds),
     ]
@@ -515,7 +514,7 @@ def run_case(
         stl = cut_dir / "closed_surface.stl"
         unified_manifest = _write_unified_cut_manifest(cut_dir)
         report = _generate_classified_patch_mesh(
-            stl, unified_manifest, mesh_path, executable, mesh_size,
+            stl, unified_manifest, mesh_path, mesh_size,
             route_timeout_seconds,
         )
         patch_counts = report.get("patch_entity_counts", {})
