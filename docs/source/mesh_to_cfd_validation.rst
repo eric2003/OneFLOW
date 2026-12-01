@@ -110,6 +110,43 @@ When a generated mesh project is opened directly, the project-scoped
 **Mesh-to-CFD Validation...** action validates that exact project. Its workflow
 scope remains governed by the selected Case lifecycle contract.
 
+3-D variable-section circular pipe
+----------------------------------
+
+The **Straight Circular Diffuser** is registered as four independent 3-D
+Mesh-to-CFD Validation Cases. Its analytic profile is aligned with the X axis:
+the inlet diameter is 1.0 m, the outlet diameter is 2.0 m, the inlet and
+outlet straight sections are each 2.0 m long, and the 4.0 m expansion uses a
+cosine radius law with zero slope at both ends.
+
+The four selectable geometry/meshing routes are:
+
+* **OCC Native**: construct the fluid solid with OpenCASCADE
+  ``ThruSections`` and mesh its volume directly.
+* **OCC → STL**: construct the same OCC solid, export its named boundary
+  patches to STL, then generate the volume mesh from that surface.
+* **Manual STL**: independently sweep the analytic cosine profile into a
+  closed triangulated shell without using OCC, then use the shared STL volume
+  mesher.
+* **Generic Planar Cut**: cut the independent closed Manual STL with two
+  transverse planes using the geometry-neutral planar cutter, then generate
+  the volume mesh from the resulting closed shell and named regions.
+
+Each route is a separate selectable Case and writes to its own validation
+workspace. All four require dimension-2 ``wall``, ``inflow`` and
+``outflow`` Physical Groups and dimension-3 ``fluid_domain``. Each
+Case declares the ``cfd_smoke`` lifecycle and therefore uses the same
+Gmsh-to-CGNS, CGNS-to-OneFLOW and native solver smoke stages as the S-bend.
+The default solver run is bounded to two steps; this confirms software
+handoff and execution, not diffuser flow accuracy or mesh independence.
+
+The geometry's debug/smoke mesh is intentionally coarse. It is used to check
+closed-domain topology, non-empty and correctly named boundary groups,
+tetrahedral volume meshing, format conversion and solver startup. It is not a
+production mesh-density recommendation. The four routes remain separate
+evidence so a successful route cannot mask a failure in another.
+
+
 3-D T-junction internal flow
 -----------------------------
 
