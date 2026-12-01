@@ -137,8 +137,10 @@ def _build_indexed_shell(frames, local_sections):
     # (circle samples and rectangles).  Concave profiles need a dedicated
     # triangulator rather than silently accepting a potentially invalid fan.
     inlet_center = len(vertices)
+    first_section = local_sections[0]
     inlet_local = tuple(
-        sum(point[axis] for point in first) / section_size for axis in range(2)
+        sum(point[axis] for point in first_section) / section_size
+        for axis in range(2)
     )
     vertices.append(tuple(
         frames[0][0][k] + inlet_local[0] * frames[0][2][k]
