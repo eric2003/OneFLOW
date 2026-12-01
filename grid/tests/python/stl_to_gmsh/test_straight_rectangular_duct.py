@@ -132,8 +132,8 @@ $EndElements
             workspaces.add(str(mesh_validation_workspace(ROOT, entry["id"])))
         self.assertEqual(len(workspaces), 4)
         generic = next(item for item in entries if item["id"].endswith("generic_planar_cut"))
-        self.assertEqual(generic["geometry_source"], "manual_stl")
-        self.assertEqual(generic["surface_operation"], "generic_planar_cut")
+        self.assertEqual(generic["geometry_source"], "generic_planar_cut")
+        self.assertNotIn("surface_operation", generic)
 
     @unittest.skipUnless(shutil.which("gmsh"), "Gmsh integration requires the Gmsh executable")
     def test_all_four_routes_generate_valid_volume_meshes(self):
