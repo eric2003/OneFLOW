@@ -99,10 +99,7 @@ def map_gmsh_surface_regions(gmsh, surface_tags, source_index, tolerance=1.0e-7)
             for offset in range(0, len(node_tags), 3):
                 triangle_nodes = node_tags[offset:offset + 3]
                 points = [gmsh.model.mesh.getNode(int(tag))[0] for tag in triangle_nodes]
-                key = triangle_key(
-                    [tuple(points[i:i + 3]) for i in range(0, len(points), 3)],
-                    tolerance,
-                )
+                key = triangle_key(points, tolerance)
                 if key not in source_index:
                     raise ValueError(
                         f"classified surface {surface_tag} contains a triangle with no source provenance"
