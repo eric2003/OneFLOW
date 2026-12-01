@@ -645,6 +645,7 @@ class SBendParametrizationComparisonTest(unittest.TestCase):
                 "--gmsh", gmsh,
                 "--mesh-size", "0.30",
                 "--timeout-seconds", "120",
+                "--mode", "compare",
             ]
             result = subprocess.run(
                 command, check=False, capture_output=True, text=True, timeout=270
