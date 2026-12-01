@@ -137,11 +137,6 @@ class GenericStlRemeshingTest(unittest.TestCase):
 
                 node_tags, coordinates, _ = gmsh.model.mesh.getNodes()
                 points = {
-                    int(tag): tuple(coordinates[index:index + 3])
-                    for index, tag in enumerate(node_tags)
-                    if False
-                }
-                points = {
                     int(node_tags[index]): tuple(coordinates[3 * index:3 * index + 3])
                     for index in range(len(node_tags))
                 }
