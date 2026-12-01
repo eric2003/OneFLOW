@@ -205,6 +205,14 @@ $EndElements
                         self.assertEqual(mesh_report["gmsh_timeout_seconds"], 120.0)
                     report = json.loads((mesh.parent / "rectangular_duct.route-report.json").read_text())
                     self.assertEqual(report["gmsh_timeout_seconds"], 120.0)
+                    if route != "occ_native":
+                        source_volume = mesh_report["geometry_validation"]["signed_volume"]
+                        mesh_volume = report["mesh_summary"]["tetrahedron_quality"]["total_volume"]
+                        relative_error = abs(mesh_volume - source_volume) / source_volume
+                        self.assertLess(relative_error, 0.02, {
+                            "route": route, "source_volume": source_volume,
+                            "mesh_volume": mesh_volume, "relative_error": relative_error,
+                        })
                 finally:
                     # Keep the exact source STL, region manifest, generated .geo,
                     # and Gmsh attempt report for the two STL-based routes. This
