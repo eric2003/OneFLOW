@@ -292,20 +292,18 @@ class SBendGeometryTest(unittest.TestCase):
                     root / "generic_circular_cut", gmsh,
                     "generic_circular_cut", mesh_size=0.30,
                 )
-                report_path = mesh_path.with_suffix(".report.json")
-                report = json.loads(report_path.read_text(encoding="utf-8"))
                 route_report = json.loads(
                     mesh_path.with_suffix(".route-report.json").read_text(encoding="utf-8")
                 )
                 patch_report = route_report["parametrization_report"]
-                self.assertTrue(report["validated"], report)
+                self.assertTrue(route_report["validated"], route_report)
                 self.assertEqual(patch_report["status"], "PASS", patch_report)
                 self.assertEqual(
                     patch_report["patch_entity_counts"],
                     {"wall": 2, "inflow": 1, "outflow": 1},
                 )
                 self.assertEqual(patch_report["for_reparametrization"], True)
-                mesh = report["mesh_summary"]
+                mesh = route_report["mesh_summary"]
                 self.assertGreater(mesh["tetrahedron_elements"], 0)
                 groups = {
                     (item["dimension"], item["name"]): item.get("element_count", 0)
