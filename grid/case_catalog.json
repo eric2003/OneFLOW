@@ -1658,14 +1658,15 @@
       ],
       "benchmark_family": "straight_duct",
       "geometry_variant": "rectangular_duct",
-      "geometry_source": "generic_circular_cut",
+      "geometry_source": "manual_stl",
       "volume_mesh_method": "automatic_tetrahedra",
       "operating_mode": "inlet_outlet",
       "geometry_provenance": {
         "kind": "generated",
         "generator": "oneflow_polygonal_swept_surface",
         "notes": "Blind-input two-plane surface operation on the independent Manual STL."
-      }
+      },
+      "surface_operation": "generic_circular_cut"
     }
   ],
   "mesh_validation_inputs": [
