@@ -277,8 +277,6 @@ ONEFLOW::StlMesh MakeCubeStl()
     }
     return mesh;
 }
-    return mesh;
-}
 
 ONEFLOW::StlMesh MakeRectangularBoxStl()
 {
