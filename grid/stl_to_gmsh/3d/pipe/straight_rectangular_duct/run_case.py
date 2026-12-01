@@ -217,6 +217,7 @@ def run_case(
     executable = shutil.which(gmsh) or gmsh
     mesh.unlink(missing_ok=True)
     mesh.with_suffix(".report.json").unlink(missing_ok=True)
+    wall_patch_report = None
 
     if route == "occ_native":
         geo.write_text(geo_text(mesh_size), encoding="utf-8")
