@@ -120,10 +120,12 @@ def write_geo(input_stl: Path, output_msh: Path, geo_path: Path, mesh_size: floa
 Merge "{quote(input_stl)}";
 Mesh.MeshSizeMin = {lo:.17g};
 Mesh.MeshSizeMax = {hi:.17g};
-Mesh.MeshSizeFromPoints = 1;
+Mesh.MeshSizeFromPoints = 0;
 Mesh.MeshSizeFromCurvature = 0;
-Mesh.MeshSizeExtendFromBoundary = 1;
+Mesh.MeshSizeExtendFromBoundary = 0;
 Mesh.Algorithm = 6;
+Mesh.MshFileVersion = 2.2;
+Mesh.Binary = 0;
 ClassifySurfaces{{Pi/4, 1, 1, Pi}};
 CreateGeometry;
 Mesh 2;
@@ -132,6 +134,93 @@ Save "{quote(output_msh)}";
     geo_path.parent.mkdir(parents=True, exist_ok=True)
     geo_path.write_text(geo, encoding="utf-8")
 
+
+
+def _percentile(values: list[float], fraction: float) -> float:
+    ordered = sorted(values)
+    if not ordered:
+        raise ValueError("Cannot calculate statistics for an empty value set.")
+    position = (len(ordered) - 1) * fraction
+    lower = int(math.floor(position))
+    upper = int(math.ceil(position))
+    weight = position - lower
+    return ordered[lower] * (1.0 - weight) + ordered[upper] * weight
+
+
+def read_msh2_surface_statistics(path: Path) -> dict:
+    """Read first-order triangles from an ASCII MSH 2.x file and summarize quality."""
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    try:
+        node_start = lines.index("$Nodes")
+        node_count = int(lines[node_start + 1])
+        nodes = {}
+        for line in lines[node_start + 2:node_start + 2 + node_count]:
+            tag, x, y, z = line.split()[:4]
+            nodes[int(tag)] = (float(x), float(y), float(z))
+
+        element_start = lines.index("$Elements")
+        element_count = int(lines[element_start + 1])
+    except (ValueError, IndexError) as error:
+        raise ValueError(f"Expected an ASCII MSH 2.x mesh in {path}") from error
+
+    edge_lengths: list[float] = []
+    qualities: list[float] = []
+    total_area = 0.0
+    triangle_count = 0
+    for line in lines[element_start + 2:element_start + 2 + element_count]:
+        fields = [int(value) for value in line.split()]
+        if len(fields) < 4:
+            continue
+        element_type, tag_count = fields[1], fields[2]
+        if element_type != 2:
+            continue
+        vertex_tags = fields[3 + tag_count:6 + tag_count]
+        if len(vertex_tags) != 3 or any(tag not in nodes for tag in vertex_tags):
+            continue
+        a, b, c = (nodes[tag] for tag in vertex_tags)
+        lengths = [
+            math.dist(a, b), math.dist(b, c), math.dist(c, a)
+        ]
+        cross = (
+            (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]),
+            (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]),
+            (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]),
+        )
+        area = 0.5 * math.sqrt(sum(component * component for component in cross))
+        denominator = sum(length * length for length in lengths)
+        if area <= 0 or denominator <= 0:
+            qualities.append(0.0)
+        else:
+            qualities.append(4.0 * math.sqrt(3.0) * area / denominator)
+        edge_lengths.extend(lengths)
+        total_area += area
+        triangle_count += 1
+
+    if triangle_count == 0 or not edge_lengths:
+        raise ValueError(f"No first-order triangular surface elements found in {path}")
+    mean_length = sum(edge_lengths) / len(edge_lengths)
+    variance = sum((value - mean_length) ** 2 for value in edge_lengths) / len(edge_lengths)
+    return {
+        "node_count": len(nodes),
+        "triangle_count": triangle_count,
+        "surface_area": total_area,
+        "edge_length": {
+            "min": min(edge_lengths),
+            "p05": _percentile(edge_lengths, 0.05),
+            "median": _percentile(edge_lengths, 0.50),
+            "mean": mean_length,
+            "p95": _percentile(edge_lengths, 0.95),
+            "max": max(edge_lengths),
+            "coefficient_of_variation": math.sqrt(variance) / mean_length if mean_length else 0.0,
+        },
+        "triangle_quality": {
+            "min": min(qualities),
+            "p05": _percentile(qualities, 0.05),
+            "mean": sum(qualities) / len(qualities),
+            "max": max(qualities),
+            "below_0_2_count": sum(value < 0.2 for value in qualities),
+        },
+    }
 
 def run(input_stl: Path, output_dir: Path, gmsh: str, mesh_size: float,
         min_size: float | None = None, max_size: float | None = None) -> dict:
@@ -155,6 +244,7 @@ def run(input_stl: Path, output_dir: Path, gmsh: str, mesh_size: float,
         raise RuntimeError(
             f"Gmsh remeshing failed (exit {completed.returncode}). See {log_path}.\n{log[-4000:]}"
         )
+    statistics = read_msh2_surface_statistics(msh_path)
     report = {
         "status": "PASS", "input_stl": str(input_stl.resolve()),
         "output_stl": str(stl_path.resolve()), "output_msh": str(msh_path.resolve()),
@@ -163,6 +253,7 @@ def run(input_stl: Path, output_dir: Path, gmsh: str, mesh_size: float,
         "max_size": max_size or mesh_size, "command": command,
         "method": "Gmsh ClassifySurfaces + CreateGeometry + Mesh 2",
         "application_side_triangle_subdivision": False,
+        "mesh_statistics": statistics,
     }
     (output_dir / f"{stem}.report.json").write_text(
         json.dumps(report, indent=2), encoding="utf-8"
