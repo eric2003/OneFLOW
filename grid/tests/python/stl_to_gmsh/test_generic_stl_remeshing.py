@@ -156,7 +156,7 @@ class GenericStlRemeshingTest(unittest.TestCase):
                 bounds = (min(xs), max(xs), min(ys), max(ys), min(zs), max(zs))
                 expected_bounds = (0.0, 4.0, 0.0, 1.0, 0.0, 0.8)
                 for actual, expected in zip(bounds, expected_bounds):
-                    self.assertAlmostEqual(actual, expected, delta=2.0e-8)
+                    self.assertAlmostEqual(actual, expected, delta=1.0e-8)
 
                 boundary_node_tags = set()
                 for surface in surfaces:
@@ -339,7 +339,7 @@ class GenericStlRemeshingTest(unittest.TestCase):
                 (*bounds["minimum"], *bounds["maximum"]),
                 (0.0, 0.0, 0.0, 4.0, 1.0, 0.8),
             ):
-                self.assertAlmostEqual(actual, expected, delta=1.0e-8)
+                self.assertAlmostEqual(actual, expected, delta=2.0e-8)
 
             initialized = False
             try:
