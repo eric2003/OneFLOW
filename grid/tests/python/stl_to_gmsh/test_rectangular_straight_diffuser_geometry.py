@@ -1,5 +1,5 @@
 from __future__ import annotations
-import importlib.util, json, math, tempfile, unittest
+import importlib.util, json, math, os, shutil, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -74,6 +74,111 @@ class RectangularStraightDiffuserGeometryTest(unittest.TestCase):
         self.assertIn("inspect_msh4", source)
         self.assertIn('"route": "occ_native"', source)
         self.assertNotIn("generate_manual_surface", source)
+
+    def test_configuration_generator_preserves_six_wall_and_terminal_patches(self):
+        geometry_path = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/python/rectangular_diffuser.py"
+        config_path = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/configs/generic.json"
+        original_path = sys.path[:]
+        try:
+            sys.path.insert(0, str(geometry_path.parent))
+            spec = importlib.util.spec_from_file_location("rectangular_diffuser_patch_test", geometry_path)
+            geometry = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(geometry)
+        finally:
+            sys.path[:] = original_path
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "config_manual.stl"
+            geometry.generate_stl(config_path, output)
+            patch_manifest = json.loads((output.parent / "surface_patch_manifest.json").read_text())
+            self.assertEqual(
+                set(patch_manifest["patches"]),
+                {"wall_bottom", "wall_right", "wall_top", "wall_left", "inflow", "outflow"},
+            )
+            self.assertEqual(
+                set(patch_manifest["physical_groups"]["wall"]),
+                {"wall_bottom", "wall_right", "wall_top", "wall_left"},
+            )
+            self.assertTrue(all((output.parent / record["file"]).is_file()
+                                for record in patch_manifest["patches"].values()))
+
+    def test_generic_planar_cut_planes_come_from_configured_terminal_intervals(self):
+        geometry_dir = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/python"
+        config_path = geometry_dir.parent / "configs" / "generic.json"
+        spec = importlib.util.spec_from_file_location("rectangular_diffuser_cut_plane_test", geometry_dir / "rectangular_diffuser.py")
+        original_path = sys.path[:]
+        try:
+            sys.path.insert(0, str(geometry_dir))
+            geometry = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(geometry)
+            config = geometry.load_config(config_path)
+            cut_spec = importlib.util.spec_from_file_location("rectangular_diffuser_cut_planes_test", geometry_dir / "cut_planes.py")
+            cut_module = importlib.util.module_from_spec(cut_spec)
+            cut_spec.loader.exec_module(cut_module)
+        finally:
+            sys.path[:] = original_path
+        planes = cut_module.build_cut_planes(config)
+        self.assertTrue(planes["inlet"]["keep_positive"])
+        self.assertFalse(planes["outlet"]["keep_positive"])
+        self.assertEqual(planes["inlet"]["normal"], [1.0, 0.0, 0.0])
+        self.assertEqual(planes["outlet"]["normal"], [1.0, 0.0, 0.0])
+        self.assertLess(planes["inlet"]["point"][0], planes["outlet"]["point"][0])
+
+    def test_all_four_route_adapters_are_independent_and_share_the_group_contract(self):
+        case_root = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
+        route_sources = {
+            "occ_native": ("build_occ_geo", "inspect_msh4"),
+            "occ_to_stl": ("export_msh2_surface", "generate_volume_mesh"),
+            "manual_stl": ("generate_stl", "generate_volume_mesh"),
+            "generic_planar_cut": ("cut_surface_main", "generate_stl"),
+        }
+        for route, required_symbols in route_sources.items():
+            source = (case_root / route / "automatic_tetrahedra" / "run_case.py").read_text()
+            for symbol in required_symbols:
+                self.assertIn(symbol, source, (route, symbol))
+            self.assertIn(f'"route": "{route}"', source)
+            self.assertIn('"wall"', source)
+            self.assertIn('"inflow"', source)
+            self.assertIn('"outflow"', source)
+            self.assertIn('"fluid_domain"', source)
+        generic = (case_root / "generic_planar_cut/automatic_tetrahedra/run_case.py").read_text()
+        self.assertIn("generic_planar_cut_source", generic)
+        self.assertIn("Never read the Manual STL route", generic)
+        self.assertNotIn("manual_stl/automatic_tetrahedra", generic)
+
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1" and shutil.which("gmsh"),
+        "Gmsh integration is enabled in the dedicated geometry CI job",
+    )
+    def test_all_four_routes_generate_valid_gmsh_volume_meshes(self):
+        case_root = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
+        geometry_dir = case_root / "geometry/python"
+        config = geometry_dir.parent / "configs/generic.json"
+        original_path = sys.path[:]
+        try:
+            sys.path.insert(0, str(geometry_dir))
+            for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"):
+                route_dir = case_root / route / "automatic_tetrahedra"
+                sys.path.insert(0, str(route_dir))
+                try:
+                    spec = importlib.util.spec_from_file_location(
+                        f"rectangular_straight_diffuser_{route}_runner", route_dir / "run_case.py"
+                    )
+                    module = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(module)
+                finally:
+                    sys.path.remove(str(route_dir))
+                with tempfile.TemporaryDirectory() as temp:
+                    mesh = module.run_case(Path(temp), shutil.which("gmsh"), config, mesh_size=0.01)
+                    self.assertTrue(mesh.is_file(), route)
+                    report = json.loads(mesh.with_suffix(".route-report.json").read_text())
+                    self.assertTrue(report["validated"], route)
+                    self.assertEqual(report["route"], route)
+                    groups = {
+                        (item["dimension"], item["name"])
+                        for item in report["mesh_summary"]["physical_groups"]
+                    }
+                    self.assertEqual(groups, {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")})
+                    self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
 
     def test_invalid_values_are_rejected(self):
         for values, message in (({"inlet_width": 0}, "inlet_width"),
