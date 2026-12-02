@@ -1,0 +1,58 @@
+{
+  "schema": "oneflow.mesh-stage-case",
+  "version": 1,
+  "id": "pipe_straight_rectangular_duct",
+  "title": "Straight Rectangular Duct",
+  "dimension": 3,
+  "group": "Pipe Geometry",
+  "description": "A straight internal-flow duct with a constant rectangular cross-section. The geometry uses the shared polygonal swept-surface kernel and named boundary regions.",
+  "naming": {
+    "geometry": "pipe/straight_rectangular_duct",
+    "mesh": "automatic_tetrahedra"
+  },
+  "generator": {
+    "script": "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/geometry/python/generate_rectangular_duct.py",
+    "output": "straight_rectangular_duct.stl",
+    "parameters": {
+      "length": 4,
+      "width": 1,
+      "height": 0.8,
+      "axial_divisions": 16
+    },
+    "units": "m"
+  },
+  "stages": [
+    {
+      "id": "stl",
+      "label": "Generate rectangular STL with named regions",
+      "status": "READY",
+      "note": "Closed polygonal sweep, wall/inflow/outflow patches, topology and analytic-volume checks."
+    },
+    {
+      "id": "gmsh",
+      "label": "Gmsh tetrahedral volume mesh",
+      "status": "IN_PROGRESS",
+      "note": "Four independent route cases are registered in Mesh-to-CFD Validation."
+    },
+    {
+      "id": "cgns",
+      "label": "CGNS conversion",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "oneflow",
+      "label": "OneFLOW ingestion",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "cfd_smoke",
+      "label": "CFD smoke validation",
+      "status": "NOT_IMPLEMENTED"
+    }
+  ],
+  "mesh_defaults": {
+    "density_preset": "coarse",
+    "target_size": 0.25,
+    "scope": "debug_smoke"
+  }
+}

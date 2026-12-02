@@ -257,10 +257,32 @@ def cut_closed_surface_between_planes(
     if not clipped:
         raise StlGeometryError("cutting planes removed the complete STL surface")
 
+    # Weld once, then rewrite every clipped facet to the canonical
+    # representatives. Using welded IDs only for edge counting leaves the
+    # original near-coincident coordinates in the STL. Gmsh can then see tiny
+    # cracks or degenerate facets when it reconstructs the discrete surface.
     raw = [point for triangle in clipped for point in triangle]
     points, triangle_ids = _weld_vertices(raw, tolerance)
-    edge_counts = Counter()
+    canonical_triangles = []
+    canonical_ids = []
+    removed_degenerate = 0
     for ids in triangle_ids:
+        if len(set(ids)) != 3:
+            removed_degenerate += 1
+            continue
+        triangle = tuple(points[index] for index in ids)
+        if _norm(_cross(_sub(triangle[1], triangle[0]),
+                        _sub(triangle[2], triangle[0]))) <= tolerance*tolerance:
+            removed_degenerate += 1
+            continue
+        canonical_triangles.append(triangle)
+        canonical_ids.append(ids)
+    if not canonical_triangles:
+        raise StlGeometryError("cutting produced no non-degenerate surface triangles")
+    clipped = canonical_triangles
+
+    edge_counts = Counter()
+    for ids in canonical_ids:
         for index in range(3):
             edge_counts[tuple(sorted((ids[index],ids[(index+1)%3])))] += 1
     inlet_edges, outlet_edges = [], []
@@ -301,6 +323,8 @@ def cut_closed_surface_between_planes(
         "closed_triangles": closed,
         "source_triangle_count": len(source),
         "side_triangle_count": len(clipped),
+        "removed_degenerate_triangle_count": removed_degenerate,
+        "welded_vertex_count": len(points),
         "inlet_loop_vertex_count": len(inlet_loop),
         "outlet_loop_vertex_count": len(outlet_loop),
         "inlet_cap_triangle_count": len(inlet_cap),

@@ -21,7 +21,14 @@ def run_case(case_directory: Path, gmsh: str, mesh_size: float = 0.05,
     surface = generate_surface(case_directory, mesh_size, operating_mode)
     output = Path(case_directory).expanduser().resolve() / "results" / "pipe_tee_oecd_nea_vattenfall.msh"
     output.parent.mkdir(parents=True, exist_ok=True)
-    result = generate_volume_mesh(surface["stl"], output, executable, mesh_size, mesh_size)
+    # This route starts from an explicitly faceted marching-tetrahedra
+    # surface. Keep that validated boundary triangulation intact and let Gmsh
+    # build the volume mesh from it; CAD-style CreateGeometry reparameterization
+    # can introduce overlapping facets on this sharp, non-analytic junction.
+    result = generate_volume_mesh(
+        surface["stl"], output, executable, mesh_size, mesh_size,
+        region_surface_topology="preserve",
+    )
     if result.get("validated") is not True:
         raise RuntimeError("Manual circular T-junction STL volume meshing failed.")
     return output

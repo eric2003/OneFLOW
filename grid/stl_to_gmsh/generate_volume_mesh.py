@@ -33,6 +33,14 @@ def _captured_text(value: object) -> str | None:
     return value if isinstance(value, str) else None
 
 MAX_GMSH_ATTEMPTS = 3
+_WINDOWS_STATUS_HEAP_CORRUPTION = 0xC0000374
+
+
+def _is_fatal_gmsh_process_failure(error: Exception) -> bool:
+    """Identify Windows heap corruption, for which retrying the same process is unsafe."""
+    if not isinstance(error, subprocess.CalledProcessError):
+        return False
+    return (int(error.returncode) & 0xFFFFFFFF) == _WINDOWS_STATUS_HEAP_CORRUPTION
 
 
 def _run_gmsh_until_valid_mesh(
@@ -50,9 +58,14 @@ def _run_gmsh_until_valid_mesh(
             )
             mesh = inspect_msh4(output)
             if mesh["tetrahedron_elements"] <= 0:
-                raise RuntimeError(
+                error = RuntimeError(
                     "Gmsh completed but produced no TETRA_4 volume elements"
                 )
+                # A zero-exit Gmsh run can still emit useful diagnostics. Attach
+                # them to the validation error instead of silently discarding them.
+                error.stdout = result.stdout
+                error.stderr = result.stderr
+                raise error
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError, Stl2DError, FileNotFoundError) as error:
             stdout = _captured_text(getattr(error, "stdout", None))
             stderr = _captured_text(getattr(error, "stderr", None))
@@ -65,7 +78,11 @@ def _run_gmsh_until_valid_mesh(
             # Re-running an identical command after it has consumed its
             # full time budget is not useful recovery: fail fast and preserve
             # the timeout evidence instead of multiplying the wait by 3.
-            if isinstance(error, subprocess.TimeoutExpired) or attempt_number == MAX_GMSH_ATTEMPTS:
+            if (
+                isinstance(error, subprocess.TimeoutExpired)
+                or _is_fatal_gmsh_process_failure(error)
+                or attempt_number == MAX_GMSH_ATTEMPTS
+            ):
                 error.gmsh_attempts = attempts
                 raise
             print(

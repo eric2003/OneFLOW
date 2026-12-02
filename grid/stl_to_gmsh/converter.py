@@ -372,8 +372,6 @@ def validate_closed_genus_zero_surface(
     """Validate one outward-oriented, closed, genus-zero STL surface."""
     if not math.isfinite(tolerance) or tolerance <= 0:
         raise Stl2DError("tolerance must be positive and finite")
-    if len(triangles) < 20:
-        raise Stl2DError("closed STL volume requires at least 20 triangles")
     raw = [point for triangle in triangles for point in triangle]
     points, triangle_ids = _weld_vertices(raw, tolerance)
     edge_uses: dict[tuple[int, int], list[int]] = defaultdict(list)
@@ -465,6 +463,78 @@ def _write_binary_stl(path: Path, triangles: list[Triangle]) -> None:
             stream.write(struct.pack("<12fH", *normal, *a, *b, *c, 0))
 
 
+
+def _group_smooth_connected_triangles(
+    triangles: list[Triangle], tolerance: float, max_dihedral_angle_degrees: float,
+) -> list[list[int]]:
+    """Partition a region into edge-connected smooth patches at sharp feature edges.
+
+    Region labels are preserved by the caller. This geometric partition only
+    prevents a CAD surface reconstruction from bridging sharp creases or
+    disconnected components into one artificial parametrization.
+    """
+    if not triangles:
+        return []
+    if (
+        not math.isfinite(tolerance) or tolerance <= 0.0
+        or not math.isfinite(max_dihedral_angle_degrees)
+        or not 0.0 < max_dihedral_angle_degrees < 180.0
+    ):
+        raise Stl2DError("smooth-patch tolerance and dihedral angle must be positive and finite")
+
+    def vertex_key(point: Point) -> tuple[int, int, int]:
+        return tuple(int(round(float(value) / tolerance)) for value in point)
+
+    normals: list[Point] = []
+    edge_owners: dict[tuple, list[int]] = defaultdict(list)
+    for index, (a, b, c) in enumerate(triangles):
+        ab = tuple(b[axis] - a[axis] for axis in range(3))
+        ac = tuple(c[axis] - a[axis] for axis in range(3))
+        normal = (
+            ab[1] * ac[2] - ab[2] * ac[1],
+            ab[2] * ac[0] - ab[0] * ac[2],
+            ab[0] * ac[1] - ab[1] * ac[0],
+        )
+        magnitude = math.sqrt(sum(value * value for value in normal))
+        if magnitude <= tolerance * tolerance:
+            raise Stl2DError(f"region triangle {index} is degenerate")
+        normals.append(tuple(value / magnitude for value in normal))
+        for start, end in ((a, b), (b, c), (c, a)):
+            edge = tuple(sorted((vertex_key(start), vertex_key(end))))
+            edge_owners.setdefault(edge, []).append(index)
+
+    adjacency: dict[int, set[int]] = {index: set() for index in range(len(triangles))}
+    for owners in edge_owners.values():
+        if len(owners) > 2:
+            raise Stl2DError("region patch contains a non-manifold edge")
+        if len(owners) != 2:
+            continue
+        first, second = owners
+        dot = max(-1.0, min(1.0, sum(
+            normals[first][axis] * normals[second][axis] for axis in range(3)
+        )))
+        angle = math.degrees(math.acos(dot))
+        if angle <= max_dihedral_angle_degrees:
+            adjacency[first].add(second)
+            adjacency[second].add(first)
+
+    remaining = set(range(len(triangles)))
+    components: list[list[int]] = []
+    while remaining:
+        root = min(remaining)
+        remaining.remove(root)
+        pending = [root]
+        component: list[int] = []
+        while pending:
+            current = pending.pop()
+            component.append(current)
+            for neighbor in sorted(adjacency[current] & remaining):
+                remaining.remove(neighbor)
+                pending.append(neighbor)
+        components.append(sorted(component))
+    return components
+
+
 def _region_aware_closed_surface_volume_geo(
     stl: Path, triangles: list[Triangle], config: dict, tolerance: float,
     artifact_directory: Path | None = None,
@@ -513,8 +583,6 @@ def _region_aware_closed_surface_volume_geo(
     if organization == "unified":
         if hashlib.sha256(stl.read_bytes()).hexdigest() != manifest.get("closed_surface_sha256"):
             raise Stl2DError("unified STL checksum does not match its region manifest")
-        if manifest.get("subregions"):
-            raise Stl2DError("unified surface manifests do not support subregions yet")
         if artifact_directory is None:
             raise Stl2DError("unified surface conversion requires an artifact directory")
         artifact_directory.mkdir(parents=True, exist_ok=True)
@@ -548,8 +616,45 @@ def _region_aware_closed_surface_volume_geo(
     subregions = manifest.get("subregions", {})
     if not isinstance(subregions, dict):
         raise Stl2DError("region manifest subregions must be an object")
-    if organization == "unified" and subregions:
-        raise Stl2DError("unified surface manifests do not support subregions yet")
+    generated_subregions: dict[str, tuple[str, Path, Counter[tuple], int]] = {}
+    explicit_subregion_parents = {
+        record.get("parent_region")
+        for record in subregions.values()
+        if isinstance(record, dict)
+    }
+    # Split each semantic region that does not already have explicit manifest
+    # subregions. An explicit inlet/outlet port must not suppress automatic wall
+    # feature decomposition in the same manifest.
+    feature_angle = float(config.get("surface_angle_degrees", 40.0))
+    for parent in ("wall", "inflow", "outflow"):
+        if parent in explicit_subregion_parents:
+            continue
+        if organization == "unified":
+            indices = regions[parent]["triangle_indices"]
+            parent_triangles = [triangles[index] for index in indices]
+        else:
+            parent_triangles = read_stl(region_paths[parent])
+        components = _group_smooth_connected_triangles(
+            parent_triangles, tolerance, feature_angle
+        )
+        if len(components) <= 1:
+            continue
+        if artifact_directory is None:
+            raise Stl2DError("automatic region decomposition requires an artifact directory")
+        artifact_directory.mkdir(parents=True, exist_ok=True)
+        for patch_index, local_indices in enumerate(components, start=1):
+            patch_name = f"{parent}_patch_{patch_index:03d}"
+            patch_path = artifact_directory / f"{patch_name}.stl"
+            patch_triangles = [parent_triangles[index] for index in local_indices]
+            _write_binary_stl(patch_path, patch_triangles)
+            patch_keys = Counter(
+                _triangle_geometry_key(triangle, tolerance)
+                for triangle in patch_triangles
+            )
+            generated_subregions[patch_name] = (
+                parent, patch_path, patch_keys, len(patch_triangles)
+            )
+
     subregion_paths: dict[str, list[tuple[str, Path]]] = {name: [] for name in regions}
     subregion_keys: dict[str, Counter[tuple]] = {name: Counter() for name in regions}
     for name, record in subregions.items():
@@ -561,6 +666,11 @@ def _region_aware_closed_surface_volume_geo(
         if parent not in regions:
             raise Stl2DError(f"{name} subregion must name a valid parent_region")
         path, keys, count = read_patch(name, record)
+        subregion_paths[parent].append((name, path))
+        subregion_keys[parent].update(keys)
+        region_counts[f"{parent}/{name}"] = count
+
+    for name, (parent, path, keys, count) in generated_subregions.items():
         subregion_paths[parent].append((name, path))
         subregion_keys[parent].update(keys)
         region_counts[f"{parent}/{name}"] = count

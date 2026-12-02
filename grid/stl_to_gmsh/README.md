@@ -22,6 +22,35 @@ states and the process exit code. See [the run-result contract](../../docs/sourc
 and
 [`stl_to_gmsh_commands`](../../docs/source/stl_to_gmsh_commands.rst).
 
+### Region-aware surface reconstruction
+
+For a unified or partitioned STL region manifest without explicit subregions,
+the shared converter validates that
+`wall`, `inflow` and `outflow` partition the closed shell exactly, then
+automatically divides each region into edge-connected smooth patches. Adjacent
+triangles remain together when their dihedral angle is at or below
+`surface_angle_degrees` (40 degrees by default); sharp feature edges and
+disconnected components form separate patches. The resulting patches retain
+their parent semantic region and are combined into the original Physical
+Groups after reconstruction. This is geometry-independent: no box dimensions,
+face names, or fixed patch counts are encoded in the converter.
+
+Explicit manifest subregions take precedence for their own parent region.
+Other regions in the same manifest are still automatically decomposed. Both
+unified manifests (which reference indexed facets) and partitioned manifests
+(which reference checksum-verified region STL files) use the same automatic
+feature decomposition. The threshold is a meshing control,
+not a universal
+definition of geometric sharpness: curved or intersecting surfaces still
+require geometry-specific validation and may need a different topology
+strategy.
+
+The sparse rectangular-box regression uses only 12 input triangles and a
+unified region manifest. On both Linux and Windows, the production converter
+reconstructs a valid region-aware volume mesh with 706 boundary triangles and
+1,675 tetrahedra; the independently summed tetrahedron volume is 3.2 for the
+4 x 1 x 0.8 box. This verifies actual boundary remeshing, not preservation of
+the original 12 facets.
 
 Generate parameterized geometry from the Mesh Generation GUI or CLI before
 meshing:
@@ -364,12 +393,16 @@ The two main-pipe end patches always share the same boundary type. The
 subregion while the volume mesher assigns the broader `wall`, `inflow` and
 `outflow` Physical Groups. This preserves port identity without introducing
 T-junction-specific logic into the generic STL mesher. For sharp-edged planar
-geometries, the producer also partitions a broad region such as `wall` into
-connected coplanar subregions. Each patch is imported independently before
-`CreateGeometry`; otherwise a single discrete surface spanning perpendicular
-faces can be reparameterized across the crease and create a beveled boundary.
-The partition is derived from triangle planes and shared-edge connectivity,
-not from fixed face counts or hard-coded port coordinates. The closed STL is
+geometries, a manifest may provide explicit connected coplanar subregions.
+When explicit subregions are absent, the shared converter derives smooth
+patches from triangle adjacency and dihedral-angle feature edges for both
+unified and partitioned manifests, then retains their parent `wall`,
+`inflow` or `outflow` identity.
+Each patch is imported independently before `CreateGeometry`; otherwise a
+single discrete surface spanning perpendicular faces can be reparameterized
+across the crease and create a beveled boundary. Both approaches derive patch
+boundaries from mesh geometry and connectivity, not from fixed face counts or
+hard-coded port coordinates. The closed STL is
 the internal fluid volume boundary, not an external solid-body shell.
 
 The Python and native C++ STL-derived routes can also be run independently:
@@ -473,3 +506,76 @@ The unit tests cover constant-radius and variable-radius straight ducts,
 curved frames, invalid inputs and binary STL serialization. This is a
 geometry-kernel milestone, not yet a complete straight-diffuser Case or a
 claim of Gmsh/CGNS/CFD validation.
+
+
+## Sparse STL surface reparameterization and remeshing
+
+The **STL Surface Reparameterization & Remeshing** tool in Mesh Generation
+accepts sparse planar STL surfaces, including a rectangle represented by only
+two triangles. It delegates surface classification, discrete-geometry
+parameterization and 2-D mesh generation to Gmsh using
+`ClassifySurfaces`, `CreateGeometry` and `Mesh 2`. The application does not
+subdivide the input STL triangles itself.
+
+The GUI presents a selectable test-case tree, similar to Mesh-to-CFD
+Validation. The built-in planar fixtures are:
+
+- `two_triangle_rectangle`: a 10 x 4 rectangle with exactly two facets.
+- `radial_fan_rectangle`: a centre fan with strongly non-uniform boundary
+  sampling.
+- `jittered_rectangle`: deterministic irregular interior vertices with a
+  fixed rectangular outer boundary.
+- `skewed_rectangle`: strongly graded row/column spacing that creates
+  stretched triangles.
+
+Select any combination, set one target characteristic length, and run the
+cases. Each case receives its own output directory below
+`~/.oneflow/mesh-generation/surface-remeshing/`; the generated input STL,
+`.geo`, `.msh`, `.stl`, execution log and JSON report are retained. A
+custom STL can be selected after clearing the built-in case selection. The
+Gmsh `.geo` explicitly disables mesh-size inheritance from discrete points and
+boundary extension when applying the uniform target size. The ASCII MSH 2.2
+result is also inspected to report node/triangle counts, total surface area,
+edge-length percentiles and coefficient of variation (CV), plus normalized
+triangle-quality statistics for both the original STL and the Gmsh output.
+The reader supports ASCII MSH 4.x and legacy MSH 2.x. MSH 2.2 is an explicit\ncompatibility fallback (`--msh-version 2.2`), not the default. The default\noutput is MSH 4.1 (`--msh-version 4.1`). The report compares surface-area deviation, edge-length CV change and mean
+triangle-quality change. These are measurements, not yet universal pass/fail
+thresholds: compare them across fixtures and inspect the boundary before
+declaring a remeshing strategy suitable.
+
+The application only constructs the input fixtures. Surface classification,
+discrete-geometry parameterization and 2-D remeshing remain Gmsh operations;
+the application does not subdivide input facets. This is a planar surface
+remeshing experiment, not a closed-shell volume-meshing workflow. Gmsh's
+discrete-surface parameterization assumes each patch can be represented by a
+single map, so success on these fixtures does not establish support for
+arbitrary open, curved, disconnected or poor-quality STL surfaces. Boundary
+preservation, geometric deviation, element-size distribution and triangle
+quality must be measured separately.
+
+Run one fixture from the repository root:
+
+```sh
+python grid/stl_to_gmsh/remesh_sparse_surface.py --case radial_fan_rectangle \
+  --output-dir "$HOME/.oneflow/mesh-generation/surface-remeshing/radial_fan_rectangle" \
+  --gmsh gmsh --mesh-size 0.5
+```
+
+GUI contract test:
+
+```sh
+python -m unittest tools.oneflow_gui.test_stl_surface_remesh
+```
+
+
+#### Output format handling
+
+The generated GEO script explicitly saves both the ASCII MSH 4.1 mesh (default) and the
+remeshed STL. Do not pass Gmsh's global `-format stl` option: it can affect
+the format used by the GEO `Save` commands, including a file named with an
+`.msh` extension. The application invokes Gmsh with the GEO file only, so
+each output format is selected from its own filename. The statistics reader
+supports ASCII MSH 4.x and legacy MSH 2.x. Request MSH 2.2 only when a legacy
+downstream consumer requires it, using `--msh-version 2.2`; the default is
+`--msh-version 4.1`. Built-in ASCII STL fixtures are written with real line
+breaks and checked by the same STL statistics reader before remeshing.

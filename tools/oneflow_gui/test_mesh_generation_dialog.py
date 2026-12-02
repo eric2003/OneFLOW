@@ -31,6 +31,7 @@ from tools.oneflow_gui import mesh_validation_dialog
 from tools.oneflow_gui.mesh_generation_dialog import (
     MeshGenerationDialog,
     PipeTeeMeshDialog,
+    RectangularDuctMeshDialog,
     StlGeometryDialog,
     StlToGmshDialog,
 )
@@ -96,6 +97,66 @@ class MeshGenerationDialogTest(unittest.TestCase):
                 stage_dialog.close()
         finally:
             dialog.close()
+
+    def test_straight_rectangular_duct_is_available_as_mesh_generation_preset(self) -> None:
+        from tools.oneflow_gui.mesh_stage_registry import discover_mesh_stage_cases
+
+        cases = discover_mesh_stage_cases(self.repository_root)
+        definition = next(
+            item for item in cases if item["id"] == "pipe_straight_rectangular_duct"
+        )
+        self.assertEqual(definition["generator"]["output"], "straight_rectangular_duct.stl")
+        dialog = MeshGenerationDialog(self.repository_root)
+        try:
+            stage_button = next(
+                item for item in dialog.findChildren(QPushButton)
+                if item.objectName() == "meshStageCase_pipe_straight_rectangular_duct"
+            )
+            self.assertIn("Straight Rectangular Duct", stage_button.text())
+            stl_dialog = StlToGmshDialog(self.repository_root, dialog)
+            try:
+                self.assertGreaterEqual(
+                    stl_dialog.geometry_preset.findData("pipe_straight_rectangular_duct"), 0
+                )
+            finally:
+                stl_dialog.close()
+        finally:
+            dialog.close()
+
+    def test_rectangular_duct_workbench_exposes_four_route_commands(self) -> None:
+        dialog = MeshGenerationDialog(self.repository_root)
+        try:
+            labels = [item.text() for item in dialog.findChildren(QPushButton)]
+            self.assertIn("Straight Rectangular Duct (Four Routes)...", labels)
+        finally:
+            dialog.close()
+        with tempfile.TemporaryDirectory() as temp:
+            route_dialog = RectangularDuctMeshDialog(self.repository_root)
+            try:
+                route_dialog.gmsh_path.setText("gmsh")
+                route_dialog.case_directory.setText(temp)
+                route_dialog.mesh_size.setText("0.3")
+                self.assertIn("--mesh-size 0.3", route_dialog.command_view.toPlainText())
+                expected = {
+                    "occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"
+                }
+                self.assertEqual(
+                    {route_dialog.route.itemData(i) for i in range(route_dialog.route.count())},
+                    expected,
+                )
+                for route in expected:
+                    route_dialog.route.setCurrentIndex(
+                        route_dialog.route.findData(route)
+                    )
+                    arguments = route_dialog._arguments()
+                    self.assertIn(
+                        f"straight_rectangular_duct/{route}/automatic_tetrahedra/run_case.py",
+                        Path(arguments[0]).as_posix(),
+                    )
+                    self.assertEqual(route_dialog._case_id(),
+                                     f"stl_to_gmsh_rectangular_duct_{route}")
+            finally:
+                route_dialog.close()
 
     def test_mesh_generation_exposes_pipe_tee_routes_and_three_port_modes(self) -> None:
         dialog = MeshGenerationDialog(self.repository_root)
@@ -1632,5 +1693,33 @@ class MeshGenerationDialogTest(unittest.TestCase):
                 finally:
                     dialog.close()
 
+
+class RectangularCBendStlToGmshPresetTest(unittest.TestCase):
+    def test_rectangular_c_bend_is_available_in_stl_to_gmsh_presets(self):
+        from tools.oneflow_gui.mesh_stage_registry import discover_mesh_stage_cases
+
+        root = Path(__file__).resolve().parents[2]
+        cases = discover_mesh_stage_cases(root)
+        definition = next(
+            item for item in cases
+            if item["id"] == "variable_section_duct_rectangular_c_bend_diffuser"
+        )
+        self.assertTrue(any(
+            stage["id"] == "stl" and stage["status"] == "READY"
+            for stage in definition["stages"]
+        ))
+        dialog = StlToGmshDialog(root)
+        try:
+            index = dialog.geometry_preset.findData(
+                "variable_section_duct_rectangular_c_bend_diffuser"
+            )
+            self.assertGreaterEqual(index, 0)
+            self.assertIn("Rectangular C-Bend Diffuser", dialog.geometry_preset.itemText(index))
+        finally:
+            dialog.close()
+
+
+
 if __name__ == "__main__":
     unittest.main()
+

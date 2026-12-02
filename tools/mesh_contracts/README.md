@@ -1,39 +1,49 @@
 # Mesh contracts
 
+See [GEOMETRY_ARCHITECTURE.md](GEOMETRY_ARCHITECTURE.md) for the current implementation boundary and deferred extension points, including multi-segment composition and topology-changing transitions.
+
 This package defines tooling-side, format-neutral contracts for geometry and
 mesh interchange. These contracts do not replace production C++ Mesh Core
 types and do not claim that a file has been meshed or solved.
 
 ## Pipe Geometry Family
 
-pipe_geometry.py defines version 1 of a reusable 3-D pipe geometry
-description. It separates centerline, circular cross-section profile,
-inlet/outlet frames, semantic boundary names, geometry/source routes,
-optional surface operations, and the common stage order.
+`pipe_geometry.py` defines the shared version 1 pipe-geometry contract.
+Centerlines and cross-sections are independent: supported centerlines include
+straight segments, planar circular arcs and polylines; supported sections
+include circular and rectangular profiles. The lower-level swept-surface
+kernel also accepts ordered simple polygon boundaries, including concave
+profiles. A section's frame origin is a placement reference only: it is not
+assumed to be the area centroid, vertex average, or even a point inside the
+section. Geometry adapters must preserve that distinction when converting
+legacy centered-radius/width-height inputs. A piecewise profile is stationed
+by cumulative centerline arc length, not by a global coordinate or an
+assumption that the pipe is straight.
 
-The S-bend and variable-diameter examples satisfy the same contract. The
-variable-diameter pipe has a registered STL generator and GUI preset. Its
-Debug/Smoke defaults use 24 circumferential divisions and a coarse 0.40 m
-Gmsh target size to keep topology, Physical Group, CGNS handoff and CFD smoke
-checks fast. These are workflow-validation settings, not accuracy settings;
-use a separately configured finer mesh for quantitative CFD studies. The
-variable-diameter profile remains data in the shared pipe contract rather than
-a separate pipeline implementation.
+Circular profiles retain the existing `station_radius_pairs` representation
+for compatibility. Rectangular profiles use
+`station_width_height_pairs`, with rows
+`[arc_length, width, height]`. Constant rectangular profiles use
+`width` and `height`. Positive dimensions, strictly increasing stations,
+and full centerline-length coverage are validated. Parametric centerlines
+whose length is not analytically available defer profile extent validation to
+their geometry adapter.
 
-Geometry/source routes are occ_native, occ_to_stl, and manual_stl. They
-describe how the surface geometry originates. generic_circular_cut is an
-optional surface operation, not a geometry source or a peer route. Keeping
-these concepts separate allows any compatible source route to use the same
-surface-preparation operation.
+The S-bend and variable-diameter examples remain valid under the same
+contract. `pipe_c_bend_rectangular_diffuser.json` adds a 90-degree C-bend
+with a 2:1 linear width expansion and fixed height. For general polygon sections, cap triangulation is boundary-based rather than
+center-fan-based. Self-intersecting boundaries are rejected. Multiple boundary
+rings and holes require an explicit ring-aware profile representation and are
+not yet supported by the current single-perimeter sweep API; they must not be
+flattened into a fake single loop. The contract describes
+geometry and workflow intent; it does not itself construct geometry, infer
+port locations, prove surface closure, validate transported frame continuity,
+run Gmsh, convert CGNS or execute OneFLOW.
 
-The validator checks schema/version, explicit units, supported centerline
-parameters, positive radii, monotonic and length-covering straight-pipe profile
-stations, valid port coordinates and non-zero port normals, unique inlet/outlet
-roles, boundary names, route/operation identifiers and common stage ordering.
-It does not construct geometry, infer port locations, normalize port normals,
-prove closure, validate sweep-frame continuity, run Gmsh, convert CGNS or
-execute OneFLOW. Those remain geometry/route adapters and independently
-verified pipeline stages.
+Geometry/source routes are `occ_native`, `occ_to_stl`, and `manual_stl`.
+`generic_circular_cut` is an optional surface operation, not a geometry
+source or a peer route. This separation allows a compatible source route to
+use the same surface-preparation operation.
 
 Run focused tests from the repository root:
 
@@ -41,4 +51,4 @@ Run focused tests from the repository root:
 
 ## MeshSnapshot contract
 
-See snapshot.py and test_snapshot.py for the mesh interchange manifest.
+See `snapshot.py` and `test_snapshot.py` for the mesh interchange manifest.

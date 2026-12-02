@@ -1222,8 +1222,6 @@ std::string PathUtf8(const std::filesystem::path& path)
 
 void ValidateClosedGenusZeroStlSurface(const StlMesh& mesh, double tolerance)
 {
-    if (mesh.triangles.size() < 20)
-        throw std::invalid_argument("Closed STL volume requires at least 20 triangles");
     if (!std::isfinite(tolerance) || tolerance <= 0.0)
         throw std::invalid_argument("STL weld tolerance must be positive and finite");
 

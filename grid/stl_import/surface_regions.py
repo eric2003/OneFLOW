@@ -25,10 +25,10 @@ def write_ascii_stl(path: Path, triangles: Sequence[Triangle], solid_name: str) 
             length = math.sqrt(sum(value*value for value in normal))
             if length:
                 normal = tuple(value/length for value in normal)
-            stream.write("  facet normal {:.9g} {:.9g} {:.9g}\n".format(*normal))
+            stream.write("  facet normal {:.17g} {:.17g} {:.17g}\n".format(*normal))
             stream.write("    outer loop\n")
             for point in (a, b, c):
-                stream.write("      vertex {:.9g} {:.9g} {:.9g}\n".format(*point))
+                stream.write("      vertex {:.17g} {:.17g} {:.17g}\n".format(*point))
             stream.write("    endloop\n  endfacet\n")
         stream.write(f"endsolid {solid_name}\n")
 

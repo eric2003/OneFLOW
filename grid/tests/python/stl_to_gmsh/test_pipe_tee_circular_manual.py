@@ -69,6 +69,14 @@ class CircularPipeTeeManualStlTest(unittest.TestCase):
                 0.04, "main_inlets",
             )
             summary = inspect_msh4(mesh)
+            from grid.stl_import.reader import read_stl
+
+            source_stl = Path(temporary) / "input" / "pipe_tee_oecd_nea_vattenfall_manual.stl"
+            source_triangle_count = len(read_stl(source_stl))
+            self.assertEqual(summary["triangle_elements"], source_triangle_count)
+            generated_geo = mesh.with_suffix(".geo").read_text(encoding="utf-8")
+            self.assertIn("CreateTopology{0,1};", generated_geo)
+            self.assertNotIn("CreateGeometry;", generated_geo)
             groups = {
                 (item["dimension"], item["name"])
                 for item in summary["physical_groups"]

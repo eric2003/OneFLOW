@@ -1,0 +1,446 @@
+"""Gmsh-driven remeshing of sparse planar STL surfaces.
+
+The input STL is treated as discrete geometry. Gmsh classifies its facets,
+creates parametrizable discrete surfaces, and generates a new 2-D mesh.
+No application-side triangle subdivision is performed.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import shutil
+import subprocess
+from pathlib import Path
+
+
+def write_two_triangle_rectangle(path: Path, width: float = 10.0, height: float = 4.0) -> None:
+    """Write a minimal ASCII STL rectangle consisting of exactly two facets."""
+    if not (math.isfinite(width) and math.isfinite(height) and width > 0 and height > 0):
+        raise ValueError("Rectangle width and height must be finite and positive.")
+    a, b, c, d = (0.0, 0.0, 0.0), (width, 0.0, 0.0), (width, height, 0.0), (0.0, height, 0.0)
+    triangles = ((a, b, c), (a, c, d))
+    lines = ["solid sparse_rectangle"]
+    for tri in triangles:
+        lines += ["  facet normal 0 0 1", "    outer loop"]
+        lines += [f"      vertex {p[0]:.17g} {p[1]:.17g} {p[2]:.17g}" for p in tri]
+        lines += ["    endloop", "  endfacet"]
+    lines.append("endsolid sparse_rectangle")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="ascii")
+
+
+
+CASE_CHOICES = (
+    ("two_triangle_rectangle", "Two-triangle rectangle", "10 x 4 rectangle with two facets."),
+    ("radial_fan_rectangle", "Radial fan / non-uniform boundary", "Centre fan with uneven boundary spacing."),
+    ("jittered_rectangle", "Jittered non-uniform rectangle", "Irregular interior nodes, fixed rectangular boundary."),
+    ("skewed_rectangle", "Highly skewed / stretched triangles", "Strongly graded rows and columns."),
+)
+
+
+def _write_triangles(path: Path, triangles) -> None:
+    lines = ["solid remesh_fixture"]
+    for triangle in triangles:
+        lines.extend(["  facet normal 0 0 1", "    outer loop"])
+        lines.extend(f"      vertex {p[0]:.17g} {p[1]:.17g} {p[2]:.17g}" for p in triangle)
+        lines.extend(["    endloop", "  endfacet"])
+    lines.append("endsolid remesh_fixture")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\n".join(lines) + "\n", encoding="ascii")
+
+
+def write_radial_fan_rectangle(path: Path, width: float = 10.0, height: float = 4.0) -> None:
+    if not (math.isfinite(width) and math.isfinite(height) and width > 0 and height > 0):
+        raise ValueError("Rectangle dimensions must be finite and positive.")
+    fractions = [0.0, 0.015, 0.035, 0.08, 0.16, 0.31, 0.52, 0.78, 1.0]
+    boundary = []
+    boundary.extend((width * t, 0.0, 0.0) for t in fractions[:-1])
+    boundary.extend((width, height * t, 0.0) for t in fractions[:-1])
+    boundary.extend((width * (1.0 - t), height, 0.0) for t in fractions[:-1])
+    boundary.extend((0.0, height * (1.0 - t), 0.0) for t in fractions[:-1])
+    center = (width * 0.47, height * 0.53, 0.0)
+    _write_triangles(path, [(center, boundary[i], boundary[(i + 1) % len(boundary)])
+                            for i in range(len(boundary))])
+
+
+def write_jittered_rectangle(path: Path, width: float = 10.0, height: float = 4.0) -> None:
+    import random
+    rng = random.Random(20261202)
+    nx, ny = 12, 6
+    points = {}
+    for j in range(ny + 1):
+        for i in range(nx + 1):
+            x, y = width * i / nx, height * j / ny
+            if 0 < i < nx and 0 < j < ny:
+                x += rng.uniform(-0.28, 0.28) * width / nx
+                y += rng.uniform(-0.28, 0.28) * height / ny
+            points[(i, j)] = (x, y, 0.0)
+    triangles = []
+    for j in range(ny):
+        for i in range(nx):
+            a, b = points[(i, j)], points[(i + 1, j)]
+            c, d = points[(i + 1, j + 1)], points[(i, j + 1)]
+            triangles.extend(((a, b, d), (b, c, d)) if (i + j) % 2 else ((a, b, c), (a, c, d)))
+    _write_triangles(path, triangles)
+
+
+def write_skewed_rectangle(path: Path, width: float = 10.0, height: float = 4.0) -> None:
+    xs = [0.0, 0.012, 0.025, 0.05, 0.10, 0.20, 0.38, 0.60, 0.78, 0.90, 0.97, 1.0]
+    ys = [0.0, 0.015, 0.04, 0.10, 0.24, 0.50, 0.76, 0.90, 0.96, 1.0]
+    points = {(i, j): (width * x, height * y, 0.0)
+              for j, y in enumerate(ys) for i, x in enumerate(xs)}
+    triangles = []
+    for j in range(len(ys) - 1):
+        for i in range(len(xs) - 1):
+            a, b = points[(i, j)], points[(i + 1, j)]
+            c, d = points[(i + 1, j + 1)], points[(i, j + 1)]
+            triangles.extend(((a, b, c), (a, c, d)))
+    _write_triangles(path, triangles)
+
+
+CASE_WRITERS = {
+    "two_triangle_rectangle": write_two_triangle_rectangle,
+    "radial_fan_rectangle": write_radial_fan_rectangle,
+    "jittered_rectangle": write_jittered_rectangle,
+    "skewed_rectangle": write_skewed_rectangle,
+}
+
+def write_geo(input_stl: Path, output_msh: Path, geo_path: Path, mesh_size: float,
+              min_size: float | None = None, max_size: float | None = None,
+              output_stl: Path | None = None, msh_version: str = "4.1") -> None:
+    if msh_version not in {"4.1", "2.2"}:
+        raise ValueError("MSH version must be 4.1 (default) or 2.2 (compatibility fallback).")
+    if not math.isfinite(mesh_size) or mesh_size <= 0:
+        raise ValueError("Mesh size must be a finite positive number.")
+    lo = mesh_size if min_size is None else min_size
+    hi = mesh_size if max_size is None else max_size
+    if not (math.isfinite(lo) and math.isfinite(hi) and 0 < lo <= hi):
+        raise ValueError("Mesh size bounds must satisfy 0 < min <= max.")
+    def quote(p: Path) -> str:
+        return p.resolve().as_posix().replace('"', '\\"')
+    geo = f'''// Generated by OneFLOW sparse STL surface remeshing.
+Merge "{quote(input_stl)}";
+Mesh.MeshSizeMin = {lo:.17g};
+Mesh.MeshSizeMax = {hi:.17g};
+Mesh.MeshSizeFromPoints = 0;
+Mesh.MeshSizeFromCurvature = 0;
+Mesh.MeshSizeExtendFromBoundary = 0;
+Mesh.Algorithm = 6;
+Mesh.MshFileVersion = {msh_version};
+Mesh.Binary = 0;
+ClassifySurfaces{{Pi/4, 1, 1, Pi}};
+CreateGeometry;
+Mesh 2;
+Save "{quote(output_msh)}";
+{f'Save "{quote(output_stl)}";' if output_stl is not None else ''}
+'''
+    geo_path.parent.mkdir(parents=True, exist_ok=True)
+    geo_path.write_text(geo, encoding="utf-8")
+
+
+
+def _percentile(values: list[float], fraction: float) -> float:
+    ordered = sorted(values)
+    if not ordered:
+        raise ValueError("Cannot calculate statistics for an empty value set.")
+    position = (len(ordered) - 1) * fraction
+    lower = int(math.floor(position))
+    upper = int(math.ceil(position))
+    weight = position - lower
+    return ordered[lower] * (1.0 - weight) + ordered[upper] * weight
+
+
+def read_msh_surface_statistics(path: Path) -> dict:
+    """Read first-order surface triangles from ASCII Gmsh MSH 2.x or 4.x."""
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    try:
+        format_start = lines.index("$MeshFormat")
+        version = float(lines[format_start + 1].split()[0])
+        if version >= 4.0:
+            node_start = lines.index("$Nodes")
+            node_header = [int(value) for value in lines[node_start + 1].split()]
+            block_count, node_count = node_header[:2]
+            cursor = node_start + 2
+            nodes = {}
+            for _ in range(block_count):
+                entity_dim, entity_tag, parametric, block_nodes = (
+                    int(value) for value in lines[cursor].split()
+                )
+                cursor += 1
+                tags = []
+                while len(tags) < block_nodes:
+                    tags.extend(int(value) for value in lines[cursor].split())
+                    cursor += 1
+                for tag in tags:
+                    coordinates = [float(value) for value in lines[cursor].split()]
+                    cursor += 1
+                    if len(coordinates) < 3:
+                        raise ValueError("Incomplete MSH 4.x node coordinates")
+                    nodes[tag] = tuple(coordinates[:3])
+            if len(nodes) != node_count:
+                raise ValueError(
+                    f"MSH node count mismatch: header={node_count}, parsed={len(nodes)}"
+                )
+
+            element_start = lines.index("$Elements")
+            element_header = [int(value) for value in lines[element_start + 1].split()]
+            element_blocks, element_count = element_header[:2]
+            cursor = element_start + 2
+            triangles = []
+            for _ in range(element_blocks):
+                entity_dim, entity_tag, element_type, block_elements = (
+                    int(value) for value in lines[cursor].split()
+                )
+                cursor += 1
+                for _ in range(block_elements):
+                    fields = [int(value) for value in lines[cursor].split()]
+                    cursor += 1
+                    if element_type == 2 and len(fields) >= 4:
+                        triangles.append(fields[1:4])
+        else:
+            node_start = lines.index("$Nodes")
+            node_count = int(lines[node_start + 1])
+            nodes = {}
+            for line in lines[node_start + 2:node_start + 2 + node_count]:
+                tag, x, y, z = line.split()[:4]
+                nodes[int(tag)] = (float(x), float(y), float(z))
+            element_start = lines.index("$Elements")
+            element_count = int(lines[element_start + 1])
+            triangles = []
+            for line in lines[element_start + 2:element_start + 2 + element_count]:
+                fields = [int(value) for value in line.split()]
+                if len(fields) < 4:
+                    continue
+                element_type, tag_count = fields[1], fields[2]
+                if element_type == 2:
+                    vertex_tags = fields[3 + tag_count:6 + tag_count]
+                    if len(vertex_tags) == 3:
+                        triangles.append(vertex_tags)
+    except (ValueError, IndexError) as error:
+        raise ValueError(f"Expected an ASCII Gmsh MSH 2.x or 4.x mesh in {path}") from error
+
+    edge_lengths: list[float] = []
+    qualities: list[float] = []
+    total_area = 0.0
+    for vertex_tags in triangles:
+        if any(tag not in nodes for tag in vertex_tags):
+            continue
+        a, b, c = (nodes[tag] for tag in vertex_tags)
+        lengths = [math.dist(a, b), math.dist(b, c), math.dist(c, a)]
+        cross = (
+            (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]),
+            (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]),
+            (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]),
+        )
+        area = 0.5 * math.sqrt(sum(component * component for component in cross))
+        denominator = sum(length * length for length in lengths)
+        qualities.append(
+            4.0 * math.sqrt(3.0) * area / denominator
+            if area > 0 and denominator > 0 else 0.0
+        )
+        edge_lengths.extend(lengths)
+        total_area += area
+
+    if not qualities or not edge_lengths:
+        raise ValueError(f"No first-order triangular surface elements found in {path}")
+    mean_length = sum(edge_lengths) / len(edge_lengths)
+    variance = sum((value - mean_length) ** 2 for value in edge_lengths) / len(edge_lengths)
+    return {
+        "node_count": len(nodes),
+        "triangle_count": len(qualities),
+        "surface_area": total_area,
+        "edge_length": {
+            "min": min(edge_lengths),
+            "p05": _percentile(edge_lengths, 0.05),
+            "median": _percentile(edge_lengths, 0.50),
+            "mean": mean_length,
+            "p95": _percentile(edge_lengths, 0.95),
+            "max": max(edge_lengths),
+            "coefficient_of_variation": math.sqrt(variance) / mean_length if mean_length else 0.0,
+        },
+        "triangle_quality": {
+            "min": min(qualities),
+            "p05": _percentile(qualities, 0.05),
+            "mean": sum(qualities) / len(qualities),
+            "max": max(qualities),
+            "below_0_2_count": sum(value < 0.2 for value in qualities),
+        },
+    }
+
+
+# Backward-compatible name for callers that previously used the MSH 2-only reader.
+read_msh2_surface_statistics = read_msh_surface_statistics
+
+
+def read_stl_surface_statistics(path: Path) -> dict:
+    """Read ASCII or binary STL triangles and summarize input mesh quality."""
+    import struct
+
+    raw = path.read_bytes()
+    triangles = []
+    if len(raw) >= 84:
+        count = struct.unpack_from("<I", raw, 80)[0]
+        if 84 + count * 50 == len(raw):
+            for index in range(count):
+                values = struct.unpack_from("<12fH", raw, 84 + index * 50)
+                vertices = values[3:12]
+                triangles.append((
+                    (vertices[0], vertices[1], vertices[2]),
+                    (vertices[3], vertices[4], vertices[5]),
+                    (vertices[6], vertices[7], vertices[8]),
+                ))
+    if not triangles:
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError as error:
+            raise ValueError(f"Unsupported STL encoding: {path}") from error
+        vertices = []
+        for line in text.splitlines():
+            fields = line.strip().split()
+            if fields and fields[0].lower() == "vertex" and len(fields) == 4:
+                vertices.append(tuple(float(value) for value in fields[1:4]))
+        if not vertices or len(vertices) % 3:
+            raise ValueError(f"Could not parse triangle vertices from STL: {path}")
+        triangles = [
+            (vertices[index], vertices[index + 1], vertices[index + 2])
+            for index in range(0, len(vertices), 3)
+        ]
+
+    edge_lengths = []
+    qualities = []
+    total_area = 0.0
+    for a, b, c in triangles:
+        lengths = [math.dist(a, b), math.dist(b, c), math.dist(c, a)]
+        cross = (
+            (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]),
+            (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]),
+            (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]),
+        )
+        area = 0.5 * math.sqrt(sum(value * value for value in cross))
+        denominator = sum(value * value for value in lengths)
+        qualities.append(
+            4.0 * math.sqrt(3.0) * area / denominator if area > 0 and denominator > 0 else 0.0
+        )
+        edge_lengths.extend(lengths)
+        total_area += area
+    mean_length = sum(edge_lengths) / len(edge_lengths)
+    variance = sum((value - mean_length) ** 2 for value in edge_lengths) / len(edge_lengths)
+    return {
+        "triangle_count": len(triangles),
+        "surface_area": total_area,
+        "edge_length": {
+            "min": min(edge_lengths),
+            "p05": _percentile(edge_lengths, 0.05),
+            "median": _percentile(edge_lengths, 0.50),
+            "mean": mean_length,
+            "p95": _percentile(edge_lengths, 0.95),
+            "max": max(edge_lengths),
+            "coefficient_of_variation": math.sqrt(variance) / mean_length if mean_length else 0.0,
+        },
+        "triangle_quality": {
+            "min": min(qualities),
+            "p05": _percentile(qualities, 0.05),
+            "mean": sum(qualities) / len(qualities),
+            "max": max(qualities),
+            "below_0_2_count": sum(value < 0.2 for value in qualities),
+        },
+    }
+
+def run(input_stl: Path, output_dir: Path, gmsh: str, mesh_size: float,
+        min_size: float | None = None, max_size: float | None = None,
+        msh_version: str = "4.1") -> dict:
+    executable = shutil.which(gmsh) if not Path(gmsh).is_file() else str(Path(gmsh))
+    if not executable:
+        raise FileNotFoundError(f"Gmsh executable not found: {gmsh}")
+    if not input_stl.is_file():
+        raise FileNotFoundError(f"Input STL does not exist: {input_stl}")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    stem = input_stl.stem + "_remeshed"
+    geo_path = output_dir / f"{stem}.geo"
+    msh_path = output_dir / f"{stem}.msh"
+    stl_path = output_dir / f"{stem}.stl"
+    log_path = output_dir / f"{stem}.log"
+    write_geo(input_stl, msh_path, geo_path, mesh_size, min_size, max_size,
+              output_stl=stl_path, msh_version=msh_version)
+    # The .geo script owns both output formats. CLI -format applies globally and
+    # can override the format of Save commands, even when a file has an .msh suffix.
+    command = [executable, str(geo_path)]
+    completed = subprocess.run(command, cwd=output_dir, capture_output=True, text=True, timeout=300)
+    log = (completed.stdout or "") + (completed.stderr or "")
+    log_path.write_text(log, encoding="utf-8")
+    if completed.returncode != 0 or not msh_path.is_file() or not stl_path.is_file():
+        raise RuntimeError(
+            f"Gmsh remeshing failed (exit {completed.returncode}). See {log_path}.\n{log[-4000:]}"
+        )
+    input_statistics = read_stl_surface_statistics(input_stl)
+    statistics = read_msh_surface_statistics(msh_path)
+    input_area = input_statistics["surface_area"]
+    output_area = statistics["surface_area"]
+    report = {
+        "status": "PASS", "input_stl": str(input_stl.resolve()),
+        "output_stl": str(stl_path.resolve()), "output_msh": str(msh_path.resolve()),
+        "geo": str(geo_path.resolve()), "log": str(log_path.resolve()),
+        "mesh_size": mesh_size, "min_size": min_size or mesh_size,
+        "max_size": max_size or mesh_size, "msh_format_version": msh_version,
+        "command": command,
+        "method": "Gmsh ClassifySurfaces + CreateGeometry + Mesh 2",
+        "application_side_triangle_subdivision": False,
+        "input_mesh_statistics": input_statistics,
+        "mesh_statistics": statistics,
+        "comparison": {
+            "surface_area_relative_error": (
+                abs(output_area - input_area) / input_area if input_area else None
+            ),
+            "edge_length_cv_change": (
+                statistics["edge_length"]["coefficient_of_variation"]
+                - input_statistics["edge_length"]["coefficient_of_variation"]
+            ),
+            "mean_triangle_quality_change": (
+                statistics["triangle_quality"]["mean"]
+                - input_statistics["triangle_quality"]["mean"]
+            ),
+        },
+    }
+    (output_dir / f"{stem}.report.json").write_text(
+        json.dumps(report, indent=2), encoding="utf-8"
+    )
+    return report
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", type=Path)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--gmsh", default="gmsh")
+    parser.add_argument("--mesh-size", type=float, default=0.5)
+    parser.add_argument("--min-size", type=float)
+    parser.add_argument("--max-size", type=float)
+    parser.add_argument(
+        "--msh-version", choices=("4.1", "2.2"), default="4.1",
+        help="MSH output version (default: 4.1; use 2.2 only for legacy compatibility).",
+    )
+    parser.add_argument("--create-demo", action="store_true",
+                        help="Create a 10 x 4 rectangle STL containing exactly two triangles.")
+    parser.add_argument("--case", choices=tuple(CASE_WRITERS),
+                        help="Create and remesh one built-in irregular-surface test case.")
+    args = parser.parse_args()
+    source = args.input
+    if args.case:
+        source = args.output_dir / "input.stl"
+        CASE_WRITERS[args.case](source)
+    elif args.create_demo:
+        source = args.output_dir / "sparse_rectangle_two_triangles.stl"
+        write_two_triangle_rectangle(source)
+    if source is None:
+        parser.error("Provide --input, --case, or --create-demo.")
+    try:
+        print(json.dumps(run(source, args.output_dir, args.gmsh, args.mesh_size,
+                             args.min_size, args.max_size, args.msh_version), indent=2))
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+        parser.exit(1, f"ERROR: {error}\n")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
