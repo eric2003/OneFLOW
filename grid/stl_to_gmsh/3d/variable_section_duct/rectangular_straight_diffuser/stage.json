@@ -12,7 +12,7 @@
   },
   "generator": {
     "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/python/generate_diffuser.py",
-    "output": "rectangular_straight_diffuser.stl",
+    "output": "generic/rectangular_straight_diffuser.stl",
     "parameters": {
       "inlet_length": 1.0, "diffuser_length": 4.0, "outlet_length": 1.0,
       "inlet_width": 1.0, "outlet_width": 2.0,
