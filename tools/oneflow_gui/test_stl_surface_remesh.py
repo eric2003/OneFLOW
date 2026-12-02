@@ -1,4 +1,4 @@
-"""Contract tests for Gmsh-driven sparse STL surface remeshing."""
+"""Contract tests for selectable Gmsh-driven STL surface remeshing."""
 from __future__ import annotations
 
 import os
@@ -8,25 +8,35 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QPushButton
-from grid.stl_to_gmsh.remesh_sparse_surface import write_geo, write_two_triangle_rectangle
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QPushButton, QTreeWidget
+from grid.stl_to_gmsh.remesh_sparse_surface import (
+    CASE_CHOICES,
+    write_geo,
+    write_jittered_rectangle,
+    write_radial_fan_rectangle,
+    write_skewed_rectangle,
+    write_two_triangle_rectangle,
+)
 from tools.oneflow_gui.mesh_generation_dialog import MeshGenerationDialog
 from tools.oneflow_gui.stl_surface_remesh_dialog import StlSurfaceRemeshDialog
 
 _APP = QApplication.instance() or QApplication([])
 
 
+def facet_count(path: Path) -> int:
+    return path.read_text(encoding="ascii").count("facet normal")
+
+
 class SparseSurfaceRemeshTest(unittest.TestCase):
-    def test_demo_is_exactly_two_triangles_and_geo_delegates_remeshing_to_gmsh(self):
+    def test_two_triangle_demo_and_geo_delegate_remeshing_to_gmsh(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             source = root / "rectangle.stl"
             write_two_triangle_rectangle(source, 10.0, 4.0)
-            text = source.read_text(encoding="ascii")
-            self.assertEqual(text.count("facet normal"), 2)
-            mesh = root / "rectangle.msh"
+            self.assertEqual(facet_count(source), 2)
             geo = root / "rectangle.geo"
-            write_geo(source, mesh, geo, 0.25)
+            write_geo(source, root / "rectangle.msh", geo, 0.25)
             geo_text = geo.read_text(encoding="utf-8")
             self.assertIn("ClassifySurfaces", geo_text)
             self.assertIn("CreateGeometry", geo_text)
@@ -34,7 +44,35 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             self.assertIn("Mesh.MeshSizeMax = 0.25", geo_text)
             self.assertNotIn("For ", geo_text)
 
-    def test_gui_exposes_demo_and_gmsh_remeshing_controls(self):
+    def test_irregular_fixtures_are_distinct_planar_triangle_surfaces(self):
+        writers = (
+            ("radial", write_radial_fan_rectangle),
+            ("jittered", write_jittered_rectangle),
+            ("skewed", write_skewed_rectangle),
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            for name, writer in writers:
+                with self.subTest(case=name):
+                    path = Path(temp) / f"{name}.stl"
+                    writer(path)
+                    text = path.read_text(encoding="ascii")
+                    self.assertGreater(facet_count(path), 2)
+                    self.assertIn("endsolid", text)
+                    self.assertNotIn("nan", text.lower())
+                    self.assertNotIn("inf", text.lower())
+
+    def test_fixture_registry_has_four_selectable_cases(self):
+        self.assertEqual(
+            [case[0] for case in CASE_CHOICES],
+            [
+                "two_triangle_rectangle",
+                "radial_fan_rectangle",
+                "jittered_rectangle",
+                "skewed_rectangle",
+            ],
+        )
+
+    def test_gui_exposes_multi_case_selection_and_custom_stl_input(self):
         root = Path(__file__).resolve().parents[2]
         hub = MeshGenerationDialog(root)
         dialog = StlSurfaceRemeshDialog(root, hub)
@@ -46,6 +84,19 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             self.assertIn("Reparameterization", button.text())
             self.assertIsNotNone(dialog.findChild(QPushButton, "surfaceRemeshCreateDemo"))
             self.assertIsNotNone(dialog.findChild(QPushButton, "surfaceRemeshRun"))
+            self.assertIsNotNone(dialog.findChild(QTreeWidget, "surfaceRemeshCaseTree"))
+            self.assertEqual(len(dialog.case_items), 4)
+            self.assertEqual(len(dialog._selected_cases()), 4)
+            dialog._set_cases_checked(False)
+            self.assertEqual(dialog._selected_cases(), [])
+            dialog.case_items["radial_fan_rectangle"].setCheckState(
+                0, Qt.CheckState.Checked
+            )
+            self.assertEqual(dialog._selected_cases(), ["radial_fan_rectangle"])
+            self.assertIn(
+                "--case radial_fan_rectangle",
+                " ".join(dialog._arguments(case_id="radial_fan_rectangle")),
+            )
             self.assertIn("--create-demo", " ".join(dialog._arguments(demo=True)))
         finally:
             dialog.close()
