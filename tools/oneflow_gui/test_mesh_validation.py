@@ -2466,9 +2466,6 @@ class RectangularCBendMeshValidationRegistrationTest(unittest.TestCase):
                 workspaces.append(mesh_validation_workspace(root, case_id))
         self.assertEqual(len(workspaces), len(set(workspaces)))
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 
 
