@@ -105,9 +105,10 @@ class RectangularCBendGeometryTest(unittest.TestCase):
                         self.assertEqual(report["geometry_source"],"blind-input generic planar-cut route")
                         self.assertTrue(Path(report["source_surface_file"]).is_file())
                         self.assertEqual(Path(report["source_surface_file"]).name,"generic_planar_cut_source.stl")
-                        self.assertEqual(report["gmsh_volume_options"]["algorithm_3d"],4)
-                        self.assertEqual(report["gmsh_volume_options"]["threads"],1)
-                        self.assertEqual(report["gmsh_volume_options"]["timeout_seconds"],180)
+                        self.assertIsNone(report["gmsh_volume_options"])
+                        cut_report=json.loads((Path(report["surface_file"]).parent/"cut_report.json").read_text(encoding="utf-8"))
+                        self.assertGreaterEqual(cut_report["counts"]["welded_vertex_count"],3)
+                        self.assertGreaterEqual(cut_report["counts"]["removed_degenerate_triangle_count"],0)
                     groups={(item["dimension"],item["name"]) for item in report["mesh_summary"]["physical_groups"]}
                     self.assertEqual(groups,expected,route)
                     self.assertGreater(report["mesh_summary"]["tetrahedron_elements"],0,route)
