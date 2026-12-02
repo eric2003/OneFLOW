@@ -52,8 +52,6 @@ class StlSurfaceRemeshDialog(QDialog):
         self.case_tree.setMinimumHeight(190)
         group = QTreeWidgetItem(self.case_tree)
         group.setText(0, "Planar rectangle stress tests")
-        group.setFlags(group.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-        group.setCheckState(0, Qt.CheckState.Checked)
         self.case_items: dict[str, QTreeWidgetItem] = {}
         for case_id, title, description in CASE_CHOICES:
             item = QTreeWidgetItem(group)
@@ -207,14 +205,16 @@ class StlSurfaceRemeshDialog(QDialog):
         try:
             selected = self._selected_cases()
             tasks: list[tuple[str, list[str]]] = []
-            if selected:
+            if self.input_stl.text().strip():
+                tasks.append(("custom_stl", self._arguments()))
+            elif selected:
                 for case_id in selected:
                     case_output = Path(self.output_dir.text()).expanduser() / case_id
                     args = self._arguments(case_id=case_id)
                     args[args.index("--output-dir") + 1] = str(case_output)
                     tasks.append((case_id, args))
             else:
-                tasks.append(("custom_stl", self._arguments()))
+                raise ValueError("Select one or more built-in cases, or choose a custom STL.")
             self._start_tasks(tasks)
         except (OSError, ValueError) as error:
             QMessageBox.warning(self, "Invalid remeshing settings", str(error))
