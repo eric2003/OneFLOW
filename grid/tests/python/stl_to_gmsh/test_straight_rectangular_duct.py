@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+from collections import Counter
 import json
 import os
 import shutil
@@ -195,6 +196,32 @@ $EndElements
                         generated_geo = mesh.with_suffix(".geo").read_text(encoding="utf-8")
                         self.assertIn("CreateGeometry;", generated_geo)
                         self.assertGreaterEqual(generated_geo.count('Merge "'), 6)
+
+                        from grid.stl_import.reader import read_stl
+                        from grid.stl_to_gmsh.gmsh_msh import read_surface_triangles
+
+                        def facet_counter(triangles):
+                            return Counter(
+                                tuple(sorted(
+                                    tuple(round(float(value) / 1.0e-7) for value in point)
+                                    for point in triangle
+                                ))
+                                for triangle in triangles
+                            )
+
+                        source_stl = manifest_directory / regions["closed_surface_file"]
+                        source_facets = facet_counter(read_stl(source_stl))
+                        mesh_nodes, mesh_groups, _ = read_surface_triangles(mesh)
+                        generated_triangles = [
+                            tuple(mesh_nodes[tag] for tag in triangle)
+                            for group_triangles in mesh_groups.values()
+                            for triangle in group_triangles
+                        ]
+                        self.assertNotEqual(
+                            facet_counter(generated_triangles),
+                            source_facets,
+                            "Gmsh must remesh the boundary, not preserve the source STL facets",
+                        )
                     if route != "occ_native":
                         source_volume = mesh_report["geometry_validation"]["signed_volume"]
                         mesh_volume = report["mesh_summary"]["tetrahedron_quality"]["total_volume"]
