@@ -196,7 +196,7 @@ def main() -> int:
         print(json.dumps(run(source, args.output_dir, args.gmsh, args.mesh_size,
                              args.min_size, args.max_size), indent=2))
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
-        parser.exit(1, f"ERROR: {error}\\n")
+        parser.exit(1, f"ERROR: {error}\n")
     return 0
 
 
