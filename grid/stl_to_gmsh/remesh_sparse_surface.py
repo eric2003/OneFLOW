@@ -30,6 +30,82 @@ def write_two_triangle_rectangle(path: Path, width: float = 10.0, height: float 
     path.write_text("\n".join(lines) + "\n", encoding="ascii")
 
 
+
+CASE_CHOICES = (
+    ("two_triangle_rectangle", "Two-triangle rectangle", "10 x 4 rectangle with two facets."),
+    ("radial_fan_rectangle", "Radial fan / non-uniform boundary", "Centre fan with uneven boundary spacing."),
+    ("jittered_rectangle", "Jittered non-uniform rectangle", "Irregular interior nodes, fixed rectangular boundary."),
+    ("skewed_rectangle", "Highly skewed / stretched triangles", "Strongly graded rows and columns."),
+)
+
+
+def _write_triangles(path: Path, triangles) -> None:
+    lines = ["solid remesh_fixture"]
+    for triangle in triangles:
+        lines.extend(["  facet normal 0 0 1", "    outer loop"])
+        lines.extend(f"      vertex {p[0]:.17g} {p[1]:.17g} {p[2]:.17g}" for p in triangle)
+        lines.extend(["    endloop", "  endfacet"])
+    lines.append("endsolid remesh_fixture")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("\\n".join(lines) + "\\n", encoding="ascii")
+
+
+def write_radial_fan_rectangle(path: Path, width: float = 10.0, height: float = 4.0) -> None:
+    if not (math.isfinite(width) and math.isfinite(height) and width > 0 and height > 0):
+        raise ValueError("Rectangle dimensions must be finite and positive.")
+    fractions = [0.0, 0.015, 0.035, 0.08, 0.16, 0.31, 0.52, 0.78, 1.0]
+    boundary = []
+    boundary.extend((width * t, 0.0, 0.0) for t in fractions[:-1])
+    boundary.extend((width, height * t, 0.0) for t in fractions[:-1])
+    boundary.extend((width * (1.0 - t), height, 0.0) for t in fractions[:-1])
+    boundary.extend((0.0, height * (1.0 - t), 0.0) for t in fractions[:-1])
+    center = (width * 0.47, height * 0.53, 0.0)
+    _write_triangles(path, [(center, boundary[i], boundary[(i + 1) % len(boundary)])
+                            for i in range(len(boundary))])
+
+
+def write_jittered_rectangle(path: Path, width: float = 10.0, height: float = 4.0) -> None:
+    import random
+    rng = random.Random(20261202)
+    nx, ny = 12, 6
+    points = {}
+    for j in range(ny + 1):
+        for i in range(nx + 1):
+            x, y = width * i / nx, height * j / ny
+            if 0 < i < nx and 0 < j < ny:
+                x += rng.uniform(-0.28, 0.28) * width / nx
+                y += rng.uniform(-0.28, 0.28) * height / ny
+            points[(i, j)] = (x, y, 0.0)
+    triangles = []
+    for j in range(ny):
+        for i in range(nx):
+            a, b = points[(i, j)], points[(i + 1, j)]
+            c, d = points[(i + 1, j + 1)], points[(i, j + 1)]
+            triangles.extend(((a, b, d), (b, c, d)) if (i + j) % 2 else ((a, b, c), (a, c, d)))
+    _write_triangles(path, triangles)
+
+
+def write_skewed_rectangle(path: Path, width: float = 10.0, height: float = 4.0) -> None:
+    xs = [0.0, 0.012, 0.025, 0.05, 0.10, 0.20, 0.38, 0.60, 0.78, 0.90, 0.97, 1.0]
+    ys = [0.0, 0.015, 0.04, 0.10, 0.24, 0.50, 0.76, 0.90, 0.96, 1.0]
+    points = {(i, j): (width * x, height * y, 0.0)
+              for j, y in enumerate(ys) for i, x in enumerate(xs)}
+    triangles = []
+    for j in range(len(ys) - 1):
+        for i in range(len(xs) - 1):
+            a, b = points[(i, j)], points[(i + 1, j)]
+            c, d = points[(i + 1, j + 1)], points[(i, j + 1)]
+            triangles.extend(((a, b, c), (a, c, d)))
+    _write_triangles(path, triangles)
+
+
+CASE_WRITERS = {
+    "two_triangle_rectangle": write_two_triangle_rectangle,
+    "radial_fan_rectangle": write_radial_fan_rectangle,
+    "jittered_rectangle": write_jittered_rectangle,
+    "skewed_rectangle": write_skewed_rectangle,
+}
+
 def write_geo(input_stl: Path, output_msh: Path, geo_path: Path, mesh_size: float,
               min_size: float | None = None, max_size: float | None = None) -> None:
     if not math.isfinite(mesh_size) or mesh_size <= 0:
@@ -104,18 +180,23 @@ def main() -> int:
     parser.add_argument("--max-size", type=float)
     parser.add_argument("--create-demo", action="store_true",
                         help="Create a 10 x 4 rectangle STL containing exactly two triangles.")
+    parser.add_argument("--case", choices=tuple(CASE_WRITERS),
+                        help="Create and remesh one built-in irregular-surface test case.")
     args = parser.parse_args()
     source = args.input
-    if args.create_demo:
+    if args.case:
+        source = args.output_dir / "input.stl"
+        CASE_WRITERS[args.case](source)
+    elif args.create_demo:
         source = args.output_dir / "sparse_rectangle_two_triangles.stl"
         write_two_triangle_rectangle(source)
     if source is None:
-        parser.error("Provide --input or --create-demo.")
+        parser.error("Provide --input, --case, or --create-demo.")
     try:
         print(json.dumps(run(source, args.output_dir, args.gmsh, args.mesh_size,
                              args.min_size, args.max_size), indent=2))
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
-        parser.exit(1, f"ERROR: {error}\n")
+        parser.exit(1, f"ERROR: {error}\\n")
     return 0
 
 
