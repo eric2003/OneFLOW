@@ -16,6 +16,7 @@ def export_msh2_surface(
     *,
     asset_id: str,
     geometry_name: str,
+    configuration_sha256: str,
 ) -> dict:
     """Write a closed STL and region STL files from named TRI_3 Physical Surfaces."""
     msh_path, stl_path = Path(msh_path), Path(stl_path)
@@ -97,6 +98,7 @@ def export_msh2_surface(
         "asset_id": asset_id,
         "geometry": geometry_name,
         "geometry_source": "occ_to_stl",
+        "configuration_sha256": configuration_sha256,
         "surface_mesh_file": msh_path.name,
         "surface_mesh_sha256": hashlib.sha256(msh_path.read_bytes()).hexdigest(),
         "stl_file": stl_path.name,
