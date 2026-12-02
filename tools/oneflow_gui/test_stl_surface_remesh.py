@@ -12,6 +12,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QPushButton, QTreeWidget
 from grid.stl_to_gmsh.remesh_sparse_surface import (
     CASE_CHOICES,
+    read_msh2_surface_statistics,
     write_geo,
     write_jittered_rectangle,
     write_radial_fan_rectangle,
@@ -43,6 +44,9 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             self.assertIn("Mesh 2", geo_text)
             self.assertIn("Mesh.MeshSizeMax = 0.25", geo_text)
             self.assertNotIn("For ", geo_text)
+            self.assertIn("Mesh.MeshSizeFromPoints = 0", geo_text)
+            self.assertIn("Mesh.MeshSizeExtendFromBoundary = 0", geo_text)
+            self.assertIn("Mesh.MshFileVersion = 2.2", geo_text)
 
     def test_irregular_fixtures_are_distinct_planar_triangle_surfaces(self):
         writers = (
@@ -60,6 +64,25 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
                     self.assertIn("endsolid", text)
                     self.assertNotIn("nan", text.lower())
                     self.assertNotIn("inf", text.lower())
+
+    def test_mesh_statistics_measure_edge_uniformity_and_triangle_quality(self):
+        with tempfile.TemporaryDirectory() as temp:
+            mesh = Path(temp) / "known.msh"
+            mesh.write_text(
+                "$MeshFormat\n2.2 0 8\n$EndMeshFormat\n"
+                "$Nodes\n4\n"
+                "1 0 0 0\n2 1 0 0\n3 1 1 0\n4 0 1 0\n$EndNodes\n"
+                "$Elements\n2\n"
+                "1 2 2 0 1 1 2 3\n"
+                "2 2 2 0 1 1 3 4\n$EndElements\n",
+                encoding="ascii",
+            )
+            stats = read_msh2_surface_statistics(mesh)
+            self.assertEqual(stats["node_count"], 4)
+            self.assertEqual(stats["triangle_count"], 2)
+            self.assertAlmostEqual(stats["surface_area"], 1.0)
+            self.assertAlmostEqual(stats["triangle_quality"]["min"], 0.8660254037844386)
+            self.assertGreater(stats["edge_length"]["coefficient_of_variation"], 0.0)
 
     def test_fixture_registry_has_four_selectable_cases(self):
         self.assertEqual(
