@@ -1,6 +1,7 @@
 """Tests for the reusable pipe geometry family contract."""
 import copy
 import json
+import math
 import unittest
 from pathlib import Path
 
@@ -33,12 +34,39 @@ class PipeGeometryContractTest(unittest.TestCase):
         self.assertEqual(a["surface_operations"], b["surface_operations"])
         self.assertEqual(a["stages"], b["stages"])
 
-    def test_rectangular_c_bend_uses_centerline_arc_length_stationing(self):
+    def test_rectangular_c_bend_uses_published_experimental_geometry(self):
         d = self.load("pipe_c_bend_rectangular_diffuser.json")
         self.validate(d)
-        params = d["geometry"]["cross_section"]["parameters"]
-        self.assertEqual(params["station_width_height_pairs"][0], [0, 1.0, 0.5])
-        self.assertEqual(params["station_width_height_pairs"][-1][1:], [2.0, 0.5])
+        centerline = d["geometry"]["centerline"]["parameters"]
+        section = d["geometry"]["cross_section"]["parameters"]
+        self.assertAlmostEqual(centerline["centerline_radius"], 0.382)
+        self.assertEqual(centerline["arc_angles_degrees"], [22.5, 22.5, 22.5, 22.5])
+        self.assertEqual(centerline["inlet_length"], 0.0)
+        self.assertEqual(centerline["outlet_length"], 0.0)
+        arc_length = 0.382 * math.pi / 2.0
+        pairs = section["station_width_height_pairs"]
+        self.assertEqual(len(pairs), 5)
+        for index, pair in enumerate(pairs):
+            fraction = index / 4.0
+            self.assertAlmostEqual(pair[0], arc_length * fraction)
+            self.assertAlmostEqual(pair[1], 0.05 + 0.05 * fraction)
+            self.assertAlmostEqual(pair[2], 0.1)
+
+    def test_rectangular_c_bend_reference_records_experimental_validation_targets(self):
+        d = self.load("pipe_c_bend_rectangular_diffuser.json")
+        self.validate(d)
+        reference = d["experimental_reference"]
+        self.assertEqual(reference["paper"]["title"], "Development of Flow within a Diffusing C-Duct")
+        self.assertAlmostEqual(reference["operating_condition"]["reynolds_number"], 2.35e5)
+        self.assertAlmostEqual(reference["operating_condition"]["inlet_mean_velocity_m_per_s"], 60.0)
+        self.assertAlmostEqual(reference["published_performance"]["static_pressure_recovery_percent"], 52.48)
+        self.assertAlmostEqual(reference["published_performance"]["total_pressure_loss_percent"], 15.5)
+        self.assertEqual(
+            [section["turn_angle_degrees"] for section in reference["measurement_sections"]],
+            [0.0, 11.25, 33.75, 56.25, 78.75, 90.0],
+        )
+        self.assertEqual(reference["measurement_summary"]["wall_pressure_tap_count"], 180)
+        self.assertIn("digitized", reference["data_status"])
 
     def test_planar_arc_length_is_used_for_profile_coverage(self):
         d = self.load("pipe_c_bend_rectangular_diffuser.json")

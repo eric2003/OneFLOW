@@ -71,8 +71,10 @@ def _validate_centerline(centerline: Mapping[str, Any]) -> float | None:
             _need(abs(value) > 1e-12,
                   f"centerline.arc_angles_degrees[{i}] must be non-zero")
             total_angle += abs(math.radians(value))
-        inlet = _number(params.get("inlet_length"), "centerline.inlet_length", positive=True)
-        outlet = _number(params.get("outlet_length"), "centerline.outlet_length", positive=True)
+        inlet = _number(params.get("inlet_length"), "centerline.inlet_length")
+        outlet = _number(params.get("outlet_length"), "centerline.outlet_length")
+        _need(inlet >= 0, "centerline.inlet_length must be non-negative")
+        _need(outlet >= 0, "centerline.outlet_length must be non-negative")
         return inlet + radius * total_angle + outlet
 
     if kind == "polyline":
