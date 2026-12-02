@@ -2484,9 +2484,9 @@ class RectangularDiffuserGeometryKernelTest(unittest.TestCase):
         spec = importlib.util.spec_from_file_location(
             "oneflow_rectangular_diffuser_geometry_test", module_path
         )
-        cls.module = importlib.util.module_from_spec(spec)
         if spec is None or spec.loader is None:
             raise RuntimeError("Cannot load rectangular diffuser geometry module")
+        cls.module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cls.module)
         cls.config_dir = module_path.parents[1] / "configs"
 
@@ -2538,3 +2538,7 @@ class RectangularDiffuserGeometryKernelTest(unittest.TestCase):
         config["geometry"]["stations"][0]["y_max"] = config["geometry"]["stations"][0]["y_min"]
         with self.assertRaisesRegex(ValueError, "positive width and height"):
             self.module.validate_config(config)
+
+
+if __name__ == "__main__":
+    unittest.main()
