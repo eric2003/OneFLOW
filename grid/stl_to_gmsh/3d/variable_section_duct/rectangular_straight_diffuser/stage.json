@@ -11,24 +11,43 @@
     "mesh": "automatic_tetrahedra"
   },
   "generator": {
-    "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/python/generate_diffuser.py",
+    "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/python/rectangular_diffuser.py",
     "output": "generic/rectangular_straight_diffuser.stl",
-    "parameters": {
-      "inlet_length": 1.0, "diffuser_length": 4.0, "outlet_length": 1.0,
-      "inlet_width": 1.0, "outlet_width": 2.0,
-      "inlet_height": 0.8, "outlet_height": 1.2,
-      "inlet_divisions": 2, "diffuser_divisions": 24, "outlet_divisions": 2
-    },
-    "units": "m"
+    "config": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/configs/generic.json"
   },
   "stages": [
-    {"id": "geometry", "label": "Parameterized rectangular diffuser geometry", "status": "READY",
-     "note": "Independent width/height profile, watertight shell, analytic-volume check and six named surface patches."},
-    {"id": "gmsh", "label": "Gmsh tetrahedral volume mesh", "status": "NOT_IMPLEMENTED",
-     "note": "Four independent meshing routes will be registered with route-specific contracts and tests."},
-    {"id": "cgns", "label": "CGNS conversion", "status": "NOT_IMPLEMENTED"},
-    {"id": "oneflow", "label": "OneFLOW ingestion", "status": "NOT_IMPLEMENTED"},
-    {"id": "cfd_smoke", "label": "CFD smoke validation", "status": "NOT_IMPLEMENTED"}
+    {
+      "id": "stl",
+      "label": "Configuration-driven rectangular diffuser STL",
+      "status": "READY",
+      "note": "Uses the same station-based configuration as the four mesh routes and writes wall/inflow/outflow regions plus six surface patches."
+    },
+    {
+      "id": "gmsh",
+      "label": "Four independent Gmsh volume-mesh routes",
+      "status": "IN_PROGRESS",
+      "note": "OCC Native, OCC to STL, Manual STL and blind-input Generic Planar Cut are implemented and registered; Gmsh integration verification is pending."
+    },
+    {
+      "id": "cgns",
+      "label": "CGNS conversion",
+      "status": "NOT_IMPLEMENTED",
+      "note": "The four routes are registered for the shared Mesh-to-CFD conversion chain; end-to-end verification is pending."
+    },
+    {
+      "id": "oneflow",
+      "label": "OneFLOW ingestion",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "cfd_smoke",
+      "label": "CFD smoke validation",
+      "status": "NOT_IMPLEMENTED"
+    }
   ],
-  "mesh_defaults": {"density_preset": "coarse", "target_size": 0.15, "scope": "geometry_and_meshing_smoke"}
+  "mesh_defaults": {
+    "density_preset": "coarse",
+    "target_size": 0.005,
+    "scope": "generic_geometry_and_meshing_smoke"
+  }
 }
