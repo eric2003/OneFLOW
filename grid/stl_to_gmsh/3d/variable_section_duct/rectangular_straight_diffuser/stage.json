@@ -5,27 +5,30 @@
   "title": "Variable-Section Rectangular Straight Diffuser",
   "dimension": 3,
   "group": "Variable-Section Duct",
-  "description": "An illustrative symmetric diffuser and a provisional literature-derived three-dimensional diffuser configuration share one station-based geometry kernel.",
-  "naming": {"geometry": "variable_section_duct/rectangular_straight_diffuser", "mesh": "automatic_tetrahedra"},
+  "description": "A straight duct with independently parameterized rectangular width and height growth. The generic profile is linear and retains four separately identified wall patches plus inflow and outflow.",
+  "naming": {
+    "geometry": "variable_section_duct/rectangular_straight_diffuser",
+    "mesh": "automatic_tetrahedra"
+  },
   "generator": {
-    "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/python/rectangular_diffuser.py",
-    "configurations": [
-      "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/configs/generic.json",
-      "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/configs/cherry_2008_diffuser_1.json"
-    ],
+    "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/python/generate_diffuser.py",
     "output": "rectangular_straight_diffuser.stl",
+    "parameters": {
+      "inlet_length": 1.0, "diffuser_length": 4.0, "outlet_length": 1.0,
+      "inlet_width": 1.0, "outlet_width": 2.0,
+      "inlet_height": 0.8, "outlet_height": 1.2,
+      "inlet_divisions": 2, "diffuser_divisions": 24, "outlet_divisions": 2
+    },
     "units": "m"
   },
-  "routes": [],
   "stages": [
-    {"id": "geometry", "label": "Configuration-driven geometry and named STL", "status": "READY",
-     "note": "Both configurations use the shared station-based rectangular-section sweep and boundary-region contract."},
-    {"id": "gmsh", "label": "Independent OCC and STL volume-mesh routes", "status": "PLANNED",
-     "note": "Four peer routes will reuse shared meshing infrastructure; no per-geometry duplicate meshing algorithms."},
-    {"id": "cgns", "label": "CGNS conversion", "status": "PLANNED"},
-    {"id": "oneflow", "label": "OneFLOW ingestion", "status": "PLANNED"},
-    {"id": "cfd_smoke", "label": "Two-step CFD Smoke Test", "status": "PLANNED",
-     "note": "A few solver steps verify workflow connectivity only, not physical accuracy."}
+    {"id": "geometry", "label": "Parameterized rectangular diffuser geometry", "status": "READY",
+     "note": "Independent width/height profile, watertight shell, analytic-volume check and six named surface patches."},
+    {"id": "gmsh", "label": "Gmsh tetrahedral volume mesh", "status": "NOT_IMPLEMENTED",
+     "note": "Four independent meshing routes will be registered with route-specific contracts and tests."},
+    {"id": "cgns", "label": "CGNS conversion", "status": "NOT_IMPLEMENTED"},
+    {"id": "oneflow", "label": "OneFLOW ingestion", "status": "NOT_IMPLEMENTED"},
+    {"id": "cfd_smoke", "label": "CFD smoke validation", "status": "NOT_IMPLEMENTED"}
   ],
-  "mesh_defaults": {"density_preset": "coarse", "target_size": 0.005, "scope": "mesh_generation_smoke"}
+  "mesh_defaults": {"density_preset": "coarse", "target_size": 0.15, "scope": "geometry_and_meshing_smoke"}
 }

@@ -1,26 +1,56 @@
-# Rectangular straight diffuser mesh-generation cases
+# Rectangular straight diffuser
 
-Two configurations share one geometry implementation:
+This case models a straight duct with a rectangular cross-section that expands
+along X. Width and height are independent parameters and either may remain
+constant while the other changes.
 
-- Generic Rectangular Straight Diffuser: simple symmetric dimensions for readable parameter changes and mesh-pipeline development. It is not an experimental benchmark.
-- Cherry et al. (2008), Diffuser 1: a literature-derived initial geometry configuration. Reported inlet/outlet dimensions and length are recorded with provenance. The linear wall interpolation is provisional until wall orientation and the exact experimental insert are checked against the paper.
+## Generic geometry
 
-## Reuse boundary
+The inlet and outlet extensions have constant sections. Between them, the
+width and height vary linearly and independently:
 
-The common geometry adapter is geometry/python/rectangular_diffuser.py. It reads station-based configuration and generates a closed named-region STL shell (wall, inflow, outflow), checksum-bound manifests, and an inspectable Gmsh GEO loft from the same sampled sections.
+\[
+w(\xi)=w_i+\xi(w_o-w_i),\qquad
+h(\xi)=h_i+\xi(h_o-h_i),\quad 0\leq\xi\leq1.
+\]
 
-Each station describes x, y_min, y_max, z_min, and z_max. The four boundaries can move independently, so symmetric expansion is a configuration choice rather than a hard-coded assumption. divisions_to_next controls axial sampling for the following segment. The first implementation uses piecewise-linear wall interpolation. The Cherry configuration is a mesh-development geometry candidate, not a validated reproduction of the experimental insert: the precise wall orientation, corner treatment, and any non-linear/rounded transitions must be checked against the paper before benchmark claims or experimental comparisons.
+The generator integrates the resulting quadratic area profile analytically
+and checks the triangulated shell volume against that result.
 
-The implementation reuses grid/stl_to_gmsh/swept_surface.py for indexed polygon sweeping, shell closure, region labels, and topology inspection. It does not introduce another rectangular-surface triangulator.
+## Six boundary patches
 
-## Scope
+The shell retains six named patches: wall_bottom, wall_right, wall_top,
+wall_left, inflow and outflow. The four wall patches remain separate in
+surface_patch_manifest.json, while the standard Gmsh boundary contract groups
+them into one Physical Surface named wall. The end caps remain separate
+inflow and outflow regions.
 
-This commit establishes the common geometry kernel and both configurations. Four independent routes (OCC Native, OCC to STL, Manual STL, Generic Planar Cut), Mesh-to-CFD registration, and two-step CFD Smoke are the next integration milestone. CFD Smoke will verify workflow connectivity only, not physical accuracy.
+## Reuse and scope
 
-## Generate a surface independently
+The case reuses grid/stl_to_gmsh/swept_surface.py for polygonal shell
+construction, cap triangulation, topology inspection and STL output. It does
+not duplicate the sweep kernel used by the constant rectangular duct or the
+straight circular diffuser.
+
+The current generic profile is linear. Piecewise-linear, cosine and spline
+profiles are future extensions, not implemented options. Curved centrelines
+and mixed cross-section segments are outside the current scope.
+
+## Standalone generation
 
 From the repository root:
 
-    python grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/python/rectangular_diffuser.py --config grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/configs/generic.json --output "$env:USERPROFILE/.oneflow/mesh-generation/rectangular_straight_diffuser/generic/rectangular_straight_diffuser.stl"
+~~~bash
+python grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/python/generate_diffuser.py --output "$HOME/.oneflow/mesh-generation/rectangular_straight_diffuser/generic/rectangular_diffuser.stl"
+~~~
 
-Replace generic.json with cherry_2008_diffuser_1.json for the literature-derived configuration. Generated outputs must remain outside the source tree.
+Generated files are written beside the requested STL, outside the source tree.
+The geometry sidecar records the parameter definition, generator hash,
+surface metrics and region/patch manifest references.
+
+## Experimental configurations
+
+An experiment-matched variant will use a separately named configuration
+directory once its source and geometric data are identified. The generic case
+does not invent experimental dimensions, transition laws or test-section
+lengths.
