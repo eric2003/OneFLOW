@@ -1,67 +1,92 @@
-# 90-degree rectangular C-bend diffuser — experimental reference
+# 90-degree rectangular C-bend diffuser
 
-This case is based on **Development of Flow within a Diffusing C-Duct —
-Experimental Investigation and Numerical Validation** by Nirmal K. Das,
-B. Halder, P. Ray and B. Majumdar, *International Journal of Engineering
-Research and Applications*, Vol. 3, Issue 3 (2013), pp. 711–716.
-
+This case is based on *Development of Flow within a Diffusing C-Duct —
+Experimental Investigation and Numerical Validation*, Nirmal K. Das,
+B. Halder, P. Ray and B. Majumdar, IJERA, Vol. 3, Issue 3 (2013), pp. 711–716.
 Paper: https://www.ijera.com/papers/Vol3_issue3/DR33711716.pdf
 
-## Geometry taken from the publication
+## Geometry equations
 
-- 90-degree C-shaped circular-arc centreline.
-- Centreline radius: 0.382 m.
-- The curved section is described as four 22.5-degree segments.
-- Centreline arc length: 0.6000441968 m.
-- Rectangular width varies linearly from 0.05 m at inlet to 0.10 m at outlet.
-- Height remains 0.10 m.
-- Area ratio: 2.0.
-- Inlet hydraulic diameter reported by the paper: 0.0666 m.
+The current mesh domain is the curved diffuser only. Straight test-rig
+extensions are excluded until their lengths are verified from Figure 2.
 
-The benchmark geometry in this case describes the curved diffuser itself.
-The paper also states that constant-area straight ducts precede and follow
-the curved section. Their exact lengths must be checked against Figure 2
-before adding them to the CFD domain; they are not guessed in this definition.
+Let \(R=0.382\,\mathrm{m}\), \(\theta\in[0,\pi/2]\), and \(s=R\theta\).
+The centreline and transported frame are
 
-## Experimental operating point and observations
+\[
+\mathbf c(\theta)=(R\sin\theta,\ R(1-\cos\theta),\ 0),\quad
+\mathbf t=(\cos\theta,\sin\theta,0),\quad
+\mathbf n=(-\sin\theta,\cos\theta,0),\quad
+\mathbf b=(0,0,1).
+\]
 
-- Air flow, turbulent regime.
-- Inlet mass-averaged velocity: 60 m/s.
-- Reynolds number: 2.35 × 10^5, based on inlet hydraulic diameter and
-  mass-averaged inlet velocity.
-- Six measurement sections: Inlet (0°), A (11.25°), B (33.75°),
-  C (56.25°), D (78.75°), and Outlet (90°).
-- 180 wall pressure taps distributed over the four walls at the six sections.
-- Mean velocity, static pressure and total pressure were measured at all
-  six cross-sectional planes.
+The rectangular section has linearly expanding radial width and constant
+height:
 
-Reported experimental performance targets:
+\[
+w(s)=0.05+0.05s/L,\qquad h(s)=0.10,\qquad L=R\pi/2=0.6000441968\ \mathrm m.
+\]
 
-| Quantity | Experimental value |
-|---|---:|
-| Mass-averaged static pressure recovery coefficient | 52.48% |
-| Mass-averaged total pressure loss coefficient | 15.5% |
+A local section point maps to world coordinates by
+\(\mathbf x=\mathbf c+u\mathbf n+v\mathbf b\), with
+\(u\in[-w/2,w/2]\) and \(v\in[-h/2,h/2]\). Its exact volume is
 
-The paper's Standard k-epsilon CFD comparison reports 61.6% pressure
-recovery and 9.1% total-pressure loss. These are numerical reference results,
-not experimental acceptance targets.
+\[
+V=\int_0^L w(s)h\,ds
+=hL(w_\mathrm{in}+w_\mathrm{out})/2
+=0.0045003315\ \mathrm{m^3}.
+\]
 
-## Data and verification status
+The formula is implemented in geometry/python/generate_c_bend.py and shared
+by Manual STL station generation and OCC GEO construction. The sweep kernel
+checks closed-shell topology, orientation and volume error.
 
-The publication presents velocity profiles, wall-pressure distributions,
-velocity contours and pressure-recovery curves as figures. It does not
-provide machine-readable raw measurement tables. Therefore:
+## Four independent routes
 
-1. Geometry and operating-point metadata can be encoded directly from the
-   paper.
-2. Experimental curves must be digitized into versioned CSV files before
-   pointwise CFD validation.
-3. Each digitized series must retain its source figure, axes/normalization,
-   calibration method and estimated digitization uncertainty.
-4. Mesh generation, OneFLOW ingestion, CFD smoke and experimental
-   validation remain separate lifecycle stages.
+| Route | Geometry construction | Surface treatment |
+|---|---|---|
+| occ_native | Native OpenCASCADE loft of rectangular section wires | Direct OCC boundary meshing; no STL intermediary |
+| occ_to_stl | Same OCC solid exported as named-region STL | Region-aware STL reparametrization and remeshing |
+| manual_stl | Independent analytic sweep to a closed triangulated shell | Region-aware STL reparametrization and remeshing |
+| generic_planar_cut | Blind-input two-plane cut of the independent Manual STL | Cut surface is reparametrized and remeshed |
 
-The case should eventually compare the six-section velocity profiles,
-wall-pressure distributions and the two global performance coefficients.
-A successful tetrahedral mesh or CFD smoke run must not be described as
-experimental validation.
+OCC Native remains CAD-native. STL routes preserve wall, inflow and outflow
+through a checksum-bound region_manifest.json; entity numbers are not a
+boundary contract.
+
+## Surface remeshing and robustness
+
+For STL routes, generate_volume_mesh.py uses Gmsh ClassifySurfaces,
+CreateGeometry and Mesh 2 to rebuild the surface triangulation at the
+requested target size before tetrahedralization. Reports must record target
+size, source surface, remeshing method and named-region counts. Remeshing
+does not repair holes, self-intersections, non-manifold edges or incorrect
+normals; detect and report those before volume meshing. Geometry deviation
+and small-feature preservation remain validation concerns.
+
+The four routes share geometry parameters, mesh size, Physical Group checks
+and report structure while retaining independent geometry construction.
+
+## Acceptance scope
+
+1. Centreline radius, turn angle, bounds and section dimensions match the
+   parameter contract.
+2. Every route produces a valid surface and tetrahedral volume mesh.
+3. Inflow and outflow are distinct from the four wall faces.
+4. All routes contain non-empty wall, inflow, outflow and fluid_domain groups.
+5. Reports expose comparable surface/volume counts and remeshing inputs.
+6. CGNS import verifies regions, boundary conditions and data structures;
+   a few solver iterations verify that the solver workflow starts and exits.
+
+The CFD checks are Smoke Tests only: workflow connectivity, not physical
+accuracy or experimental validation. Published experimental values are
+reference metadata, not current acceptance thresholds.
+
+## Experimental reference
+
+Inlet hydraulic diameter 0.0666 m; inlet mass-averaged velocity 60 m/s;
+Reynolds number 2.35e5. Six measurement sections are at 0, 11.25, 33.75,
+56.25, 78.75 and 90 degrees. Experimental static-pressure recovery is
+52.48% and total-pressure loss is 15.5%. Raw machine-readable tables are not
+provided; digitized data must retain figure references, axis calibration
+and uncertainty.

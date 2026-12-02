@@ -90,9 +90,12 @@
   "routes": [
     "occ_native",
     "occ_to_stl",
-    "manual_stl"
+    "manual_stl",
+    "generic_planar_cut"
   ],
-  "surface_operations": [],
+  "surface_operations": [
+    "planar_cut"
+  ],
   "stages": [
     "geometry",
     "surface",

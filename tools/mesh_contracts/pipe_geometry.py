@@ -6,8 +6,8 @@ from collections.abc import Mapping
 from typing import Any
 
 SCHEMA = "oneflow.pipe-geometry"
-GEOMETRY_ROUTES = {"occ_native", "occ_to_stl", "manual_stl"}
-SURFACE_OPERATIONS = {"generic_circular_cut"}
+GEOMETRY_ROUTES = {"occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"}
+SURFACE_OPERATIONS = {"generic_circular_cut", "planar_cut"}
 ROUTES = GEOMETRY_ROUTES
 STAGES = ("geometry", "surface", "gmsh", "cgns", "oneflow", "cfd_smoke")
 CENTERLINES = {"straight", "planar_circular_arcs", "polyline", "parametric"}
