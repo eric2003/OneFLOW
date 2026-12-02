@@ -5,7 +5,7 @@
   "title": "Variable-Section Rectangular C-Bend Diffuser",
   "dimension": 3,
   "group": "Variable-Section Duct",
-  "description": "A 90-degree rectangular C-bend diffuser with linearly expanding radial width and constant height. Four independent geometry routes are compared. STL routes use the shared Gmsh surface reparametrization/remeshing path before tetrahedralization. CFD is limited to CGNS/OneFLOW ingestion and a short workflow smoke test.",
+  "description": "A 90-degree rectangular C-bend diffuser with linearly expanding radial width and constant height. Four independent geometry routes are available in Mesh-to-CFD Validation. The generated STL is also available as a Geometry preset in STL to Gmsh.",
   "naming": {
     "geometry": "variable_section_duct/rectangular_c_bend_diffuser",
     "mesh": "automatic_tetrahedra"
@@ -23,6 +23,12 @@
     "generic_planar_cut"
   ],
   "stages": [
+    {
+      "id": "stl",
+      "label": "Geometry / STL",
+      "status": "READY",
+      "note": "Generate the parameterized rectangular C-bend diffuser surface as an independent STL asset for the standard STL-to-Gmsh entry point."
+    },
     {
       "id": "geometry",
       "label": "Parameterized C-bend geometry",

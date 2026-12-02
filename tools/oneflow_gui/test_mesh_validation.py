@@ -2420,5 +2420,52 @@ class VariableSectionDiffuserMeshValidationRegistrationTest(unittest.TestCase):
                 self.assertEqual(entry["mesh_validation"], "cfd_smoke")
 
 
+
+class RectangularCBendMeshValidationRegistrationTest(unittest.TestCase):
+    def test_four_rectangular_c_bend_routes_are_registered_for_mesh_to_cfd(self):
+        root = Path(__file__).resolve().parents[2]
+        routes = ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
+        choices = dict(mesh_case_choices(root))
+        workspaces = []
+        expected_groups = [
+            {"name": "wall", "dimension": 2},
+            {"name": "inflow", "dimension": 2},
+            {"name": "outflow", "dimension": 2},
+            {"name": "fluid_domain", "dimension": 3},
+        ]
+        from tools.oneflow_gui.mesh_validation import _catalog
+        catalog = _catalog(root)
+        for route in routes:
+            case_id = f"stl_to_gmsh_rectangular_c_bend_diffuser_{route}"
+            with self.subTest(route=route):
+                self.assertIn(case_id, choices)
+                entry = next(item for item in catalog["cases"] if item["id"] == case_id)
+                self.assertEqual(entry["benchmark_family"], "variable_section_duct")
+                self.assertEqual(entry["geometry_variant"], "rectangular_c_bend_diffuser")
+                self.assertEqual(entry["geometry_source"], route)
+                self.assertEqual(entry["required_physical_groups"], expected_groups)
+                self.assertEqual(entry["mesh_validation"], "cfd_smoke")
+                expected_path = root / entry["directory"] / "expected.json"
+                expected = json.loads(expected_path.read_text(encoding="utf-8"))
+                self.assertEqual(
+                    expected["artifact"]["mesh_file"],
+                    "rectangular_c_bend_diffuser.msh",
+                )
+                steps = build_mesh_validation_cases(root, case_id, "laminar_flat_plate")
+                self.assertEqual(
+                    [step["id"] for step in steps],
+                    ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
+                )
+                command = _mesh_case_command(
+                    root, entry, Path("OneFLOW"), Path("gmsh"), Path("case-run")
+                )
+                self.assertIn(entry["execution"]["script"], command[1])
+                self.assertIn("--case-directory", command)
+                self.assertIn("--gmsh", command)
+                workspaces.append(mesh_validation_workspace(root, case_id))
+        self.assertEqual(len(workspaces), len(set(workspaces)))
+
 if __name__ == "__main__":
     unittest.main()
+
+

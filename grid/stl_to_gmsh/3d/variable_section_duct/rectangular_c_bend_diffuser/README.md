@@ -96,3 +96,17 @@ Reynolds number 2.35e5. Six measurement sections are at 0, 11.25, 33.75,
 52.48% and total-pressure loss is 15.5%. Raw machine-readable tables are not
 provided; digitized data must retain figure references, axis calibration
 and uncertainty.
+
+
+## Workbench integration
+
+The geometry is registered as a Geometry preset in **Mesh Generation → STL to Gmsh**.
+Selecting it generates the parameterized closed STL under the user-owned
+`~/.oneflow/mesh-generation/generated_stl/` workspace and hands it to the
+standard generic STL-to-Gmsh project workflow.
+
+The four route runners are separately registered in **Mesh-to-CFD Validation**.
+Each route has its own case identity, workspace, expected MSH contract and
+execution script. The downstream MSH-to-CGNS, CGNS-to-OneFLOW and CFD Smoke
+stages are shared; route-specific geometry generation remains isolated.
+The Smoke run checks workflow connectivity only, not physical validation.

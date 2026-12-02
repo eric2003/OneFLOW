@@ -1693,5 +1693,33 @@ class MeshGenerationDialogTest(unittest.TestCase):
                 finally:
                     dialog.close()
 
+
+class RectangularCBendStlToGmshPresetTest(unittest.TestCase):
+    def test_rectangular_c_bend_is_available_in_stl_to_gmsh_presets(self):
+        from tools.oneflow_gui.mesh_stage_registry import discover_mesh_stage_cases
+
+        root = Path(__file__).resolve().parents[2]
+        cases = discover_mesh_stage_cases(root)
+        definition = next(
+            item for item in cases
+            if item["id"] == "variable_section_duct_rectangular_c_bend_diffuser"
+        )
+        self.assertTrue(any(
+            stage["id"] == "stl" and stage["status"] == "READY"
+            for stage in definition["stages"]
+        ))
+        dialog = StlToGmshDialog(root)
+        try:
+            index = dialog.geometry_preset.findData(
+                "variable_section_duct_rectangular_c_bend_diffuser"
+            )
+            self.assertGreaterEqual(index, 0)
+            self.assertIn("Rectangular C-Bend Diffuser", dialog.geometry_preset.itemText(index))
+        finally:
+            dialog.close()
+
+
+
 if __name__ == "__main__":
     unittest.main()
+
