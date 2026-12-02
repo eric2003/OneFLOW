@@ -35,10 +35,11 @@ their parent semantic region and are combined into the original Physical
 Groups after reconstruction. This is geometry-independent: no box dimensions,
 face names, or fixed patch counts are encoded in the converter.
 
-Explicit manifest subregions take precedence over automatic decomposition.
-Otherwise, both unified manifests (which reference indexed facets) and
-partitioned manifests (which reference checksum-verified region STL files) use
-the same automatic feature decomposition. The threshold is a meshing control,
+Explicit manifest subregions take precedence for their own parent region.
+Other regions in the same manifest are still automatically decomposed. Both
+unified manifests (which reference indexed facets) and partitioned manifests
+(which reference checksum-verified region STL files) use the same automatic
+feature decomposition. The threshold is a meshing control,
 not a universal
 definition of geometric sharpness: curved or intersecting surfaces still
 require geometry-specific validation and may need a different topology

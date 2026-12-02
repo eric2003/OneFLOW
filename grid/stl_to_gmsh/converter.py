@@ -617,38 +617,43 @@ def _region_aware_closed_surface_volume_geo(
     if not isinstance(subregions, dict):
         raise Stl2DError("region manifest subregions must be an object")
     generated_subregions: dict[str, tuple[str, Path, Counter[tuple], int]] = {}
-    if not subregions:
-        # Split a semantic region only at geometric discontinuities or disconnected
-        # components. Unified manifests use indexed facets; partitioned manifests
-        # read their checksum-verified region STL. Both routes share this geometry-
-        # based decomposition and retain the same parent semantic labels.
-        feature_angle = float(config.get("surface_angle_degrees", 40.0))
-        for parent in ("wall", "inflow", "outflow"):
-            if organization == "unified":
-                indices = regions[parent]["triangle_indices"]
-                parent_triangles = [triangles[index] for index in indices]
-            else:
-                parent_triangles = read_stl(region_paths[parent])
-            components = _group_smooth_connected_triangles(
-                parent_triangles, tolerance, feature_angle
+    explicit_subregion_parents = {
+        record.get("parent_region")
+        for record in subregions.values()
+        if isinstance(record, dict)
+    }
+    # Split each semantic region that does not already have explicit manifest
+    # subregions. An explicit inlet/outlet port must not suppress automatic wall
+    # feature decomposition in the same manifest.
+    feature_angle = float(config.get("surface_angle_degrees", 40.0))
+    for parent in ("wall", "inflow", "outflow"):
+        if parent in explicit_subregion_parents:
+            continue
+        if organization == "unified":
+            indices = regions[parent]["triangle_indices"]
+            parent_triangles = [triangles[index] for index in indices]
+        else:
+            parent_triangles = read_stl(region_paths[parent])
+        components = _group_smooth_connected_triangles(
+            parent_triangles, tolerance, feature_angle
+        )
+        if len(components) <= 1:
+            continue
+        if artifact_directory is None:
+            raise Stl2DError("automatic region decomposition requires an artifact directory")
+        artifact_directory.mkdir(parents=True, exist_ok=True)
+        for patch_index, local_indices in enumerate(components, start=1):
+            patch_name = f"{parent}_patch_{patch_index:03d}"
+            patch_path = artifact_directory / f"{patch_name}.stl"
+            patch_triangles = [parent_triangles[index] for index in local_indices]
+            _write_binary_stl(patch_path, patch_triangles)
+            patch_keys = Counter(
+                _triangle_geometry_key(triangle, tolerance)
+                for triangle in patch_triangles
             )
-            if len(components) <= 1:
-                continue
-            if artifact_directory is None:
-                raise Stl2DError("automatic region decomposition requires an artifact directory")
-            artifact_directory.mkdir(parents=True, exist_ok=True)
-            for patch_index, local_indices in enumerate(components, start=1):
-                patch_name = f"{parent}_patch_{patch_index:03d}"
-                patch_path = artifact_directory / f"{patch_name}.stl"
-                patch_triangles = [parent_triangles[index] for index in local_indices]
-                _write_binary_stl(patch_path, patch_triangles)
-                patch_keys = Counter(
-                    _triangle_geometry_key(triangle, tolerance)
-                    for triangle in patch_triangles
-                )
-                generated_subregions[patch_name] = (
-                    parent, patch_path, patch_keys, len(patch_triangles)
-                )
+            generated_subregions[patch_name] = (
+                parent, patch_path, patch_keys, len(patch_triangles)
+            )
 
     subregion_paths: dict[str, list[tuple[str, Path]]] = {name: [] for name in regions}
     subregion_keys: dict[str, Counter[tuple]] = {name: Counter() for name in regions}
