@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import shutil
@@ -104,6 +105,7 @@ def run_case(
         "geometry_source": "configuration-driven OpenCASCADE solid exported as named-region STL",
         "configuration_file": str(config_path),
         "configuration_id": config["id"],
+        "configuration_sha256": hashlib.sha256(config_path.read_bytes()).hexdigest(),
         "geometry_file": str(geo),
         "surface_mesh_file": str(surface_mesh),
         "surface_stl_file": str(stl),
