@@ -4,53 +4,115 @@ This case models a straight duct with a rectangular cross-section that expands
 along X. Width and height are independent parameters and either may remain
 constant while the other changes.
 
-## Generic geometry
+## Shared geometry contract
 
-The inlet and outlet extensions have constant sections. Between them, the
-width and height vary linearly and independently:
+The configuration in `geometry/configs/generic.json` is the source of truth
+for the station locations and rectangular bounds. Each station contains
+`x`, `y_min`, `y_max`, `z_min`, `z_max` and an optional
+`divisions_to_next`. The current interpolation is linear between stations:
 
 \[
 w(\xi)=w_i+\xi(w_o-w_i),\qquad
 h(\xi)=h_i+\xi(h_o-h_i),\quad 0\leq\xi\leq1.
 \]
 
-The generator integrates the resulting quadratic area profile analytically
-and checks the triangulated shell volume against that result.
+The exact volume integral is evaluated segment by segment. The polygonal
+surface is checked for watertightness and its signed volume is compared with
+the analytic result. Units are recorded as configuration metadata; coordinates
+are not silently converted between units.
 
-## Six boundary patches
+The common geometric kernel is
+`geometry/python/rectangular_diffuser.py`. It validates and samples the
+configuration, calculates analytic volume, writes inspectable OCC GEO and
+generates independent polygonal STL surfaces. The lower-level sweep,
+triangulation, topology inspection and binary STL writer remain in
+`grid/stl_to_gmsh/swept_surface.py`.
 
-The shell retains six named patches: wall_bottom, wall_right, wall_top,
-wall_left, inflow and outflow. The four wall patches remain separate in
-surface_patch_manifest.json, while the standard Gmsh boundary contract groups
-them into one Physical Surface named wall. The end caps remain separate
-inflow and outflow regions.
+## Four independent mesh routes
 
-## Reuse and scope
+All four routes are registered in `grid/case_catalog.json` and use the same
+four required Gmsh Physical Groups:
 
-The case reuses grid/stl_to_gmsh/swept_surface.py for polygonal shell
-construction, cap triangulation, topology inspection and STL output. It does
-not duplicate the sweep kernel used by the constant rectangular duct or the
-straight circular diffuser.
+- 2D `wall`
+- 2D `inflow`
+- 2D `outflow`
+- 3D `fluid_domain`
 
-The current generic profile is linear. Piecewise-linear, cosine and spline
-profiles are future extensions, not implemented options. Curved centrelines
-and mixed cross-section segments are outside the current scope.
+| Route | Geometry path | STL relationship |
+|---|---|---|
+| `occ_native` | Configured sections are lofted directly by OpenCASCADE and volume-meshed | No STL intermediary |
+| `occ_to_stl` | The OCC surface mesh is exported as named-region STL and remeshed | STL is the OCC boundary representation |
+| `manual_stl` | The shared station configuration is independently triangulated without OCC | Creates its own closed STL |
+| `generic_planar_cut` | This route independently generates an untrimmed closed source STL, then calls the public blind-input two-plane cutter | Does not read or reuse Manual STL route outputs or manifests |
+
+The generic planar cutter receives only the source STL and the two plane
+definitions. It does not read the analytic configuration or geometry sidecar.
+The route-specific adapter derives plane coordinates from the configured first
+and last station intervals; the public cutter remains geometry-agnostic.
+
+## Six surface patches
+
+The polygonal STL generator retains six named patches:
+`wall_bottom`, `wall_right`, `wall_top`, `wall_left`, `inflow` and
+`outflow`. The four wall patches remain distinct in
+`surface_patch_manifest.json`, while they map to the single Physical Surface
+`wall`. The end caps map to `inflow` and `outflow`.
+
+The OCC-to-STL route exports the standard three region STL groups. The Manual
+STL route additionally writes the six-patch manifest. Generic Planar Cut
+produces its own blind-input `wall`, `inflow` and `outflow` region manifest.
+
+## Mesh Generation and Mesh-to-CFD Validation
+
+Open **Mesh Generation & Conversion → Rectangular Straight Diffuser (Four
+Routes)** to select the geometry profile and one of the four independent
+routes. The generated mesh and intermediate files are written to the selected
+case directory; the GUI default is under the user's `.oneflow/mesh-generation`
+workspace, not in the source tree.
+
+Each route can be handed to **Mesh-to-CFD Validation**. The Case Catalog declares
+the same Physical Group contract and the expected MSH4 artifact for every
+route. The shared validation workflow then plans:
+
+1. Gmsh MSH4 and Physical Group validation.
+2. Gmsh-to-CGNS conversion.
+3. CGNS-to-OneFLOW ingestion.
+4. The configured laminar flat-plate CFD smoke workflow.
+
+The route reports use the common
+`oneflow.rectangular-straight-diffuser.route-validation` schema and retain
+the geometry source, configuration identity, generated artifacts, Gmsh output,
+mesh summary and validation result. Mesh-quality metrics are diagnostic
+evidence; they are not a gate that blocks the smoke workflow.
 
 ## Standalone generation
 
-From the repository root:
+From the repository root, generate the generic STL and manifests with:
 
-~~~bash
-python grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/python/generate_diffuser.py --output "$HOME/.oneflow/mesh-generation/rectangular_straight_diffuser/generic/rectangular_diffuser.stl"
-~~~
+```bash
+python grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/python/rectangular_diffuser.py \
+  --config grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/configs/generic.json \
+  --output "$HOME/.oneflow/mesh-generation/rectangular_straight_diffuser/generic/rectangular_diffuser.stl"
+```
 
-Generated files are written beside the requested STL, outside the source tree.
-The geometry sidecar records the parameter definition, generator hash,
-surface metrics and region/patch manifest references.
+A route can also be run directly. For example:
+
+```bash
+python grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_native/automatic_tetrahedra/run_case.py \
+  --case-directory "$HOME/.oneflow/mesh-generation/rectangular_straight_diffuser/generic/occ_native" \
+  --gmsh gmsh \
+  --config grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/configs/generic.json
+```
 
 ## Experimental configurations
 
-An experiment-matched variant will use a separately named configuration
-directory once its source and geometric data are identified. The generic case
-does not invent experimental dimensions, transition laws or test-section
-lengths.
+`cherry_2008_diffuser_1.json` records a provisional interpretation of the
+reported inlet/outlet dimensions and diffuser length. The source paper's exact
+wall orientation, corner transitions, insert geometry and test-section
+extensions still require confirmation. It must not be described as a faithful
+experimental reconstruction or CFD validation benchmark until that review is
+complete.
+
+The generic profile is intentionally independent of that experiment. Future
+profiles such as piecewise-linear, cosine or spline transitions, curved
+centrelines and mixed cross-section segments are not implied to be implemented.
