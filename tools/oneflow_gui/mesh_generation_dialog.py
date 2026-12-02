@@ -215,6 +215,16 @@ class MeshGenerationDialog(QDialog):
         rectangular_duct_button.clicked.connect(self._open_rectangular_duct_mesh)
         root.addWidget(rectangular_duct_button)
 
+        rectangular_diffuser_button = QPushButton("Rectangular Straight Diffuser (Four Routes)...")
+        rectangular_diffuser_button.setMinimumHeight(64)
+        rectangular_diffuser_button.setToolTip(
+            "Generate a variable-section rectangular straight diffuser using OCC Native, "
+            "OCC to STL, independent Manual STL, or an independent Generic Planar Cut source, "
+            "then continue into Mesh-to-CFD Validation."
+        )
+        rectangular_diffuser_button.clicked.connect(self._open_rectangular_straight_diffuser_mesh)
+        root.addWidget(rectangular_diffuser_button)
+
         stl_button = QPushButton("STL to Gmsh")
         stl_button.setMinimumHeight(64)
         stl_button.setToolTip("Generate a 3-D tetrahedral volume mesh from a closed STL shell.")
@@ -369,6 +379,9 @@ class MeshGenerationDialog(QDialog):
 
     def _open_rectangular_duct_mesh(self) -> None:
         RectangularDuctMeshDialog(self._repository_root, self).exec()
+
+    def _open_rectangular_straight_diffuser_mesh(self) -> None:
+        RectangularStraightDiffuserMeshDialog(self._repository_root, self).exec()
 
     def _open_mesh_validation(self) -> None:
         MeshValidationDialog(self._repository_root, parent=self).exec()
@@ -1320,6 +1333,264 @@ class RectangularDuctMeshDialog(QDialog):
             QMessageBox.information(
                 self, "Mesh generation is running",
                 "Wait for rectangular duct mesh generation to finish before closing this page.",
+            )
+            event.ignore()
+            return
+        event.accept()
+
+
+
+class RectangularStraightDiffuserMeshDialog(QDialog):
+    """Generate a parameterized rectangular straight diffuser with four independent routes."""
+
+    ROUTES = (
+        ("OCC Native", "occ_native"),
+        ("OCC → STL", "occ_to_stl"),
+        ("Manual STL", "manual_stl"),
+        ("Generic Planar Cut", "generic_planar_cut"),
+    )
+    CONFIGS = (
+        ("Generic linear profile", "generic.json", 0.005),
+        ("Cherry et al. (2008), Diffuser 1 (provisional)", "cherry_2008_diffuser_1.json", 0.0025),
+    )
+
+    def __init__(self, repository_root: Path, parent=None) -> None:
+        super().__init__(parent)
+        self._repository_root = Path(repository_root).resolve()
+        self._process = QProcess(self)
+        self._process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
+        self._process.readyReadStandardOutput.connect(self._read_output)
+        self._process.finished.connect(self._process_finished)
+        self._process.errorOccurred.connect(self._process_error)
+        self.setWindowTitle("Rectangular Straight Diffuser — Four Mesh Routes")
+        self.resize(860, 700)
+        root = QVBoxLayout(self)
+        heading = QLabel("Rectangular Straight Diffuser")
+        heading.setStyleSheet("font-size: 22px; font-weight: 650;")
+        root.addWidget(heading)
+        description = QLabel(
+            "The same station-based rectangular profile drives all four routes. "
+            "Width and height vary independently along a straight axis. The Cherry et al. "
+            "configuration is a provisional dimensional interpretation, not a validated "
+            "experimental reconstruction."
+        )
+        description.setWordWrap(True)
+        root.addWidget(description)
+
+        form = QFormLayout()
+        self.config = QComboBox()
+        for label, filename, _size in self.CONFIGS:
+            self.config.addItem(label, filename)
+        form.addRow("Geometry profile", self.config)
+        self.route = QComboBox()
+        for label, route_id in self.ROUTES:
+            self.route.addItem(label, route_id)
+        form.addRow("Geometry / surface route", self.route)
+        self.mesh_size = QLineEdit("0.005")
+        form.addRow("Target mesh size (m)", self.mesh_size)
+        self.gmsh_path = QLineEdit(discover_gmsh() or "")
+        self.gmsh_path.setPlaceholderText("Auto-detected Gmsh executable")
+        form.addRow("Gmsh executable", self.gmsh_path)
+        self.case_directory = QLineEdit()
+        form.addRow("Output directory", self.case_directory)
+        root.addLayout(form)
+
+        self.route_description = QLabel()
+        self.route_description.setWordWrap(True)
+        root.addWidget(self.route_description)
+        root.addWidget(QLabel("Command Preview"))
+        self.command_view = QPlainTextEdit()
+        self.command_view.setReadOnly(True)
+        self.command_view.setMaximumHeight(110)
+        root.addWidget(self.command_view)
+        self.output_view = QPlainTextEdit()
+        self.output_view.setReadOnly(True)
+        self.output_view.setMaximumBlockCount(1500)
+        root.addWidget(self.output_view, 1)
+
+        actions = QHBoxLayout()
+        self.copy_button = QPushButton("Copy Command")
+        self.copy_button.clicked.connect(self._copy_command)
+        actions.addWidget(self.copy_button)
+        actions.addStretch(1)
+        self.run_button = QPushButton("Generate Volume Mesh")
+        self.run_button.clicked.connect(self._run)
+        actions.addWidget(self.run_button)
+        self.validate_button = QPushButton("Mesh-to-CFD Validation...")
+        self.validate_button.setEnabled(False)
+        self.validate_button.clicked.connect(self._validate)
+        actions.addWidget(self.validate_button)
+        close = QPushButton("Close")
+        close.clicked.connect(self.accept)
+        actions.addWidget(close)
+        root.addLayout(actions)
+
+        self.config.currentIndexChanged.connect(self._config_changed)
+        self.route.currentIndexChanged.connect(self._route_changed)
+        self.mesh_size.textChanged.connect(self._refresh_command)
+        self.gmsh_path.textChanged.connect(self._refresh_command)
+        self.case_directory.textChanged.connect(self._refresh_command)
+        self._config_changed()
+
+    def _config_path(self) -> Path:
+        return (
+            self._repository_root
+            / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
+            / "geometry/configs" / str(self.config.currentData())
+        )
+
+    def _case_id(self) -> str:
+        return "stl_to_gmsh_rectangular_straight_diffuser_" + str(self.route.currentData())
+
+    def _generated_mesh_path(self) -> Path:
+        return Path(self.case_directory.text()).expanduser() / "results" / "rectangular_straight_diffuser.msh"
+
+    def _config_changed(self, *_args) -> None:
+        index = self.config.currentIndex()
+        _label, filename, default_size = self.CONFIGS[index]
+        self.mesh_size.setText(str(default_size))
+        route = str(self.route.currentData())
+        default = (
+            UserDataPaths.discover().mesh_generation
+            / "rectangular_straight_diffuser"
+            / Path(filename).stem
+            / route
+        )
+        current = Path(self.case_directory.text()).expanduser() if self.case_directory.text().strip() else None
+        if current is None or "rectangular_straight_diffuser" in current.parts:
+            self.case_directory.setText(str(default))
+        self._refresh_command()
+
+    def _route_changed(self, *_args) -> None:
+        route = str(self.route.currentData())
+        descriptions = {
+            "occ_native": "Construct the configured rectangular sections as an OCC loft and mesh the volume directly; no STL intermediary.",
+            "occ_to_stl": "Build the same OCC solid, export its named wall/inflow/outflow surface regions, then remesh the closed STL.",
+            "manual_stl": "Generate a separate parameterized polygonal shell without OCC, preserving four wall patches and two terminal patches.",
+            "generic_planar_cut": "Generate a fresh untrimmed source in this route's own directory and apply the public blind-input two-plane cutter; no Manual STL output is reused.",
+        }
+        self.route_description.setText(descriptions[route])
+        default = (
+            UserDataPaths.discover().mesh_generation
+            / "rectangular_straight_diffuser"
+            / Path(str(self.config.currentData())).stem
+            / route
+        )
+        current = Path(self.case_directory.text()).expanduser() if self.case_directory.text().strip() else None
+        if current is None or "rectangular_straight_diffuser" in current.parts:
+            self.case_directory.setText(str(default))
+        self.validate_button.setEnabled(
+            self._process.state() == QProcess.ProcessState.NotRunning
+            and self._generated_mesh_path().is_file()
+        )
+        self._refresh_command()
+
+    def _arguments(self) -> list[str]:
+        try:
+            size = float(self.mesh_size.text().strip())
+        except ValueError as error:
+            raise ValueError("Target mesh size must be a positive number.") from error
+        if not math.isfinite(size) or size <= 0:
+            raise ValueError("Target mesh size must be positive and finite.")
+        gmsh = self.gmsh_path.text().strip()
+        if not gmsh:
+            raise ValueError("Gmsh executable was not found. Select it explicitly.")
+        directory = self.case_directory.text().strip()
+        if not directory:
+            raise ValueError("Choose an output directory.")
+        route = str(self.route.currentData())
+        script = (
+            self._repository_root
+            / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
+            / route / "automatic_tetrahedra" / "run_case.py"
+        )
+        if not script.is_file():
+            raise FileNotFoundError(f"Rectangular straight diffuser route runner is missing: {script}")
+        return [
+            str(script), "--case-directory", str(Path(directory).expanduser()),
+            "--gmsh", gmsh, "--config", str(self._config_path()),
+            "--mesh-size", f"{size:.12g}",
+        ]
+
+    def _refresh_command(self, *_args) -> None:
+        try:
+            args = [sys.executable, *self._arguments()]
+            command = subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)
+            self.command_view.setPlainText(command)
+            self.run_button.setEnabled(self._process.state() == QProcess.ProcessState.NotRunning)
+        except (OSError, ValueError) as error:
+            self.command_view.setPlainText(f"Command cannot be prepared:\n{error}")
+            self.run_button.setEnabled(False)
+
+    def _copy_command(self) -> None:
+        if self.run_button.isEnabled():
+            from PySide6.QtWidgets import QApplication
+            QApplication.clipboard().setText(self.command_view.toPlainText())
+
+    def _run(self) -> None:
+        try:
+            arguments = self._arguments()
+            Path(self.case_directory.text()).expanduser().mkdir(parents=True, exist_ok=True)
+        except (OSError, ValueError) as error:
+            QMessageBox.warning(self, "Cannot generate rectangular diffuser mesh", str(error))
+            return
+        self.output_view.clear()
+        self.output_view.appendPlainText("Working directory: " + str(self._repository_root))
+        self.output_view.appendPlainText("Command: " + self.command_view.toPlainText())
+        self._process.setWorkingDirectory(str(self._repository_root))
+        self.run_button.setEnabled(False)
+        self.validate_button.setEnabled(False)
+        for widget in (self.config, self.route, self.mesh_size, self.gmsh_path, self.case_directory):
+            widget.setEnabled(False)
+        self._process.start(sys.executable, arguments)
+
+    def _read_output(self) -> None:
+        data = bytes(self._process.readAllStandardOutput()).decode("utf-8", errors="replace")
+        if data:
+            self.output_view.appendPlainText(data.rstrip())
+
+    def _process_finished(self, exit_code: int, _exit_status) -> None:
+        self._read_output()
+        for widget in (self.config, self.route, self.mesh_size, self.gmsh_path, self.case_directory):
+            widget.setEnabled(True)
+        self.run_button.setEnabled(True)
+        self.validate_button.setEnabled(
+            exit_code == 0 and self._generated_mesh_path().is_file()
+        )
+        self.output_view.appendPlainText(
+            f"Rectangular straight diffuser mesh {'PASS' if self.validate_button.isEnabled() else 'FAILED'} (exit code {exit_code})."
+        )
+        self._refresh_command()
+
+    def _process_error(self, _error) -> None:
+        self._read_output()
+        for widget in (self.config, self.route, self.mesh_size, self.gmsh_path, self.case_directory):
+            widget.setEnabled(True)
+        self.run_button.setEnabled(True)
+        self.validate_button.setEnabled(self._generated_mesh_path().is_file())
+        self._refresh_command()
+
+    def _validate(self) -> None:
+        mesh = self._generated_mesh_path()
+        if not mesh.is_file():
+            QMessageBox.warning(self, "Mesh file not found", f"Generate the mesh first: {mesh}")
+            self.validate_button.setEnabled(False)
+            return
+        from .mesh_validation import mesh_validation_workspace
+        from .mesh_validation_dialog import MeshValidationDialog
+        case_id = self._case_id()
+        stage_root = mesh_validation_workspace(self._repository_root, case_id)
+        MeshValidationDialog(
+            self._repository_root, mesh_file=mesh,
+            project_directory=Path(self.case_directory.text()).expanduser(),
+            mesh_case_id=case_id, stage_root=stage_root, parent=self,
+        ).exec()
+
+    def closeEvent(self, event) -> None:
+        if self._process.state() != QProcess.ProcessState.NotRunning:
+            QMessageBox.information(
+                self, "Mesh generation is running",
+                "Wait for rectangular straight diffuser mesh generation to finish before closing this page.",
             )
             event.ignore()
             return
