@@ -4,9 +4,11 @@ import math
 from collections.abc import Mapping
 
 def build_c_bend_cut_planes(parameters: Mapping) -> dict:
-    """Place transverse cutting planes one sample inside each terminal section.
+    """Place transverse cutting planes halfway between terminal sweep stations.
 
-    The generic cutter receives only point, normal and retained half-space;
+    Avoid coinciding with STL station rings: exact vertex/edge intersections
+    can create duplicate cut vertices and degenerate cap topology. The generic
+    cutter receives only point, normal and retained half-space;
     it does not inspect the C-bend formula, profile or geometry manifest.
     """
     radius=float(parameters["centerline_radius"])
@@ -19,8 +21,13 @@ def build_c_bend_cut_planes(parameters: Mapping) -> dict:
     if isinstance(divisions,bool) or not isinstance(divisions,int) or divisions<2:
         raise ValueError("arc_divisions_per_segment must be an integer >= 2")
     from generate_c_bend import centreline_frame
-    inlet_theta=math.radians(angles[0])/divisions
-    outlet_theta=math.radians(sum(angles))-math.radians(angles[-1])/divisions
+    first_station_step=math.radians(angles[0])/divisions
+    last_station_step=math.radians(angles[-1])/divisions
+    total_theta=math.radians(sum(angles))
+    # Mid-interval planes avoid the degeneracy caused by cutting exactly
+    # through a triangulated sweep station (shared vertices and edges).
+    inlet_theta=0.5*first_station_step
+    outlet_theta=total_theta-0.5*last_station_step
     inlet_point,inlet_tangent,_,_=centreline_frame(radius,inlet_theta)
     outlet_point,outlet_tangent,_,_=centreline_frame(radius,outlet_theta)
     return {

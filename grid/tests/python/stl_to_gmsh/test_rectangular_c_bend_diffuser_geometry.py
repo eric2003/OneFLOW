@@ -53,6 +53,16 @@ class RectangularCBendGeometryTest(unittest.TestCase):
             self.assertEqual(len(planes[port]["normal"]),3)
             self.assertAlmostEqual(math.sqrt(sum(v*v for v in planes[port]["normal"])),1.0)
         self.assertNotEqual(planes["inlet"]["point"],planes["outlet"]["point"])
+        # Cuts must lie between sweep rings, not on the triangulated end rings.
+        first_step=math.radians(module.DEFAULT_PARAMETERS["arc_angles_degrees"][0])/module.DEFAULT_PARAMETERS["arc_divisions_per_segment"]
+        total_angle=math.radians(sum(module.DEFAULT_PARAMETERS["arc_angles_degrees"]))
+        last_step=math.radians(module.DEFAULT_PARAMETERS["arc_angles_degrees"][-1])/module.DEFAULT_PARAMETERS["arc_divisions_per_segment"]
+        radius=module.DEFAULT_PARAMETERS["centerline_radius"]
+        inlet_expected=module.centreline_frame(radius,0.5*first_step)[0]
+        outlet_expected=module.centreline_frame(radius,total_angle-0.5*last_step)[0]
+        for actual,expected_point in ((planes["inlet"]["point"],inlet_expected),(planes["outlet"]["point"],outlet_expected)):
+            for actual_value,expected_value in zip(actual,expected_point):
+                self.assertAlmostEqual(actual_value,expected_value,places=12)
 
     def test_occ_geo_uses_shared_sections_and_named_groups(self):
         geo=module.build_occ_geo(mesh_size=0.02)
