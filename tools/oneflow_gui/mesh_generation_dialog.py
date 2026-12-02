@@ -150,8 +150,8 @@ class MeshGenerationDialog(QDialog):
         surface_remesh_button.setObjectName("stlSurfaceRemeshingButton")
         surface_remesh_button.setMinimumHeight(64)
         surface_remesh_button.setToolTip(
-            "Use Gmsh to classify sparse STL facets, create parametrizable discrete "
-            "surfaces and regenerate a 2-D surface mesh. Includes a two-triangle rectangle demo."
+            "Select and compare built-in sparse, radial, jittered and skewed planar STL "
+            "fixtures, or provide a custom STL; Gmsh performs the surface remeshing."
         )
         surface_remesh_button.clicked.connect(self._open_stl_surface_remeshing)
         root.addWidget(surface_remesh_button)
