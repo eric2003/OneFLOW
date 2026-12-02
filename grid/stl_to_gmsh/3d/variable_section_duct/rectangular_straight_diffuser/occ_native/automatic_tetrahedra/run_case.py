@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import shutil
@@ -86,6 +87,7 @@ def run_case(
         "geometry_source": "configuration-driven OpenCASCADE ThruSections; no STL intermediary",
         "configuration_file": str(config_path),
         "configuration_id": config["id"],
+        "configuration_sha256": hashlib.sha256(config_path.read_bytes()).hexdigest(),
         "geometry_file": str(geo),
         "mesh_file": str(mesh),
         "gmsh_command": command,
