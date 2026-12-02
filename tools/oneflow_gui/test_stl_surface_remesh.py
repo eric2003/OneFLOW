@@ -38,7 +38,8 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             write_two_triangle_rectangle(source, 10.0, 4.0)
             self.assertEqual(facet_count(source), 2)
             geo = root / "rectangle.geo"
-            write_geo(source, root / "rectangle.msh", geo, 0.25)
+            write_geo(source, root / "rectangle.msh", geo, 0.25,
+                      output_stl=root / "rectangle_remeshed.stl")
             geo_text = geo.read_text(encoding="utf-8")
             self.assertIn("ClassifySurfaces", geo_text)
             self.assertIn("CreateGeometry", geo_text)
@@ -48,6 +49,8 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             self.assertIn("Mesh.MeshSizeFromPoints = 0", geo_text)
             self.assertIn("Mesh.MeshSizeExtendFromBoundary = 0", geo_text)
             self.assertIn("Mesh.MshFileVersion = 2.2", geo_text)
+            self.assertIn('Save "', geo_text)
+            self.assertIn("rectangle_remeshed.stl", geo_text)
 
     def test_irregular_fixtures_are_distinct_planar_triangle_surfaces(self):
         writers = (
@@ -65,6 +68,11 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
                     self.assertIn("endsolid", text)
                     self.assertNotIn("nan", text.lower())
                     self.assertNotIn("inf", text.lower())
+                    self.assertGreater(text.count("\n"), 10)
+                    self.assertEqual(text.splitlines()[0].strip(), "solid remesh_fixture")
+                    stats = read_stl_surface_statistics(path)
+                    self.assertGreater(stats["triangle_count"], 2)
+                    self.assertAlmostEqual(stats["surface_area"], 40.0, places=6)
 
     def test_input_stl_statistics_capture_nonuniform_fixture_quality(self):
         with tempfile.TemporaryDirectory() as temp:

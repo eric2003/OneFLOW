@@ -47,7 +47,7 @@ def _write_triangles(path: Path, triangles) -> None:
         lines.extend(["    endloop", "  endfacet"])
     lines.append("endsolid remesh_fixture")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\\n".join(lines) + "\\n", encoding="ascii")
+    path.write_text("\n".join(lines) + "\n", encoding="ascii")
 
 
 def write_radial_fan_rectangle(path: Path, width: float = 10.0, height: float = 4.0) -> None:
@@ -107,7 +107,8 @@ CASE_WRITERS = {
 }
 
 def write_geo(input_stl: Path, output_msh: Path, geo_path: Path, mesh_size: float,
-              min_size: float | None = None, max_size: float | None = None) -> None:
+              min_size: float | None = None, max_size: float | None = None,
+              output_stl: Path | None = None) -> None:
     if not math.isfinite(mesh_size) or mesh_size <= 0:
         raise ValueError("Mesh size must be a finite positive number.")
     lo = mesh_size if min_size is None else min_size
@@ -130,6 +131,7 @@ ClassifySurfaces{{Pi/4, 1, 1, Pi}};
 CreateGeometry;
 Mesh 2;
 Save "{quote(output_msh)}";
+{f'Save "{quote(output_stl)}";' if output_stl is not None else ''}
 '''
     geo_path.parent.mkdir(parents=True, exist_ok=True)
     geo_path.write_text(geo, encoding="utf-8")
@@ -310,8 +312,11 @@ def run(input_stl: Path, output_dir: Path, gmsh: str, mesh_size: float,
     msh_path = output_dir / f"{stem}.msh"
     stl_path = output_dir / f"{stem}.stl"
     log_path = output_dir / f"{stem}.log"
-    write_geo(input_stl, msh_path, geo_path, mesh_size, min_size, max_size)
-    command = [executable, str(geo_path), "-2", "-format", "stl", "-o", str(stl_path)]
+    write_geo(input_stl, msh_path, geo_path, mesh_size, min_size, max_size,
+              output_stl=stl_path)
+    # The .geo script owns both output formats. CLI -format applies globally and
+    # can override the format of Save commands, even when a file has an .msh suffix.
+    command = [executable, str(geo_path)]
     completed = subprocess.run(command, cwd=output_dir, capture_output=True, text=True, timeout=300)
     log = (completed.stdout or "") + (completed.stderr or "")
     log_path.write_text(log, encoding="utf-8")

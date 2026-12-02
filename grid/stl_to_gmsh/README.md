@@ -566,3 +566,14 @@ GUI contract test:
 ```sh
 python -m unittest tools.oneflow_gui.test_stl_surface_remesh
 ```
+
+
+#### Output format handling
+
+The generated GEO script explicitly saves both the ASCII MSH 2.2 mesh and the
+remeshed STL. Do not pass Gmsh's global `-format stl` option: it can affect
+the format used by the GEO `Save` commands, including a file named with an
+`.msh` extension. The application invokes Gmsh with the GEO file only, so
+each output format is selected from its own filename. Built-in ASCII STL
+fixtures are written with real line breaks and are checked by the same STL
+statistics reader before remeshing.
