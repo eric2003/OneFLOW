@@ -1,0 +1,121 @@
+"""Shared execution pipeline for the four rectangular C-bend routes."""
+from __future__ import annotations
+import contextlib, importlib.util, io, json, math, shutil, subprocess, sys
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parents[7]
+if str(ROOT) not in sys.path: sys.path.insert(0,str(ROOT))
+from grid.stl_to_gmsh.converter import inspect_msh4
+from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
+from generate_c_bend import build_occ_geo, centreline_frame, generate as generate_manual_surface
+
+EXPECTED_GROUPS={(2,"wall"),(2,"inflow"),(2,"outflow"),(3,"fluid_domain")}
+DIFFUSER_GEOMETRY=ROOT/"grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/geometry/python/occ_to_stl.py"
+
+def _run(command, label, cwd):
+    try:
+        result=subprocess.run(command,check=True,capture_output=True,text=True,cwd=cwd,timeout=600)
+    except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as error:
+        detail=(getattr(error,"stderr",None) or getattr(error,"stdout",None) or str(error))
+        raise RuntimeError(f"{label} failed: {str(detail)[-8000:]}") from error
+    return {"stdout_tail":result.stdout[-4000:],"stderr_tail":result.stderr[-4000:]}
+
+def _validate_mesh(path):
+    summary=inspect_msh4(path)
+    groups={(item["dimension"],item["name"]) for item in summary["physical_groups"]}
+    if groups!=EXPECTED_GROUPS: raise RuntimeError(f"Physical Groups {sorted(groups)} != {sorted(EXPECTED_GROUPS)}")
+    counts={(item["dimension"],item["name"]):item.get("element_count",0) for item in summary["physical_groups"]}
+    empty=sorted(f"{d}:{n}" for d,n in EXPECTED_GROUPS if counts.get((d,n),0)<=0)
+    if empty: raise RuntimeError(f"Empty Physical Groups: {empty}")
+    if summary["tetrahedron_elements"]<=0 or summary["triangle_elements"]<=0:
+        raise RuntimeError("Mesh must contain tetrahedra and boundary triangles")
+    return summary
+
+def _export_occ_surface(surface_msh, stl):
+    spec=importlib.util.spec_from_file_location("oneflow_c_bend_occ_surface_export",DIFFUSER_GEOMETRY)
+    if spec is None or spec.loader is None: raise RuntimeError("Cannot load shared OCC region exporter")
+    module=importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+    return module.export_msh2_surface(surface_msh,stl)
+
+def _cut_manual_surface(source, output_dir, p):
+    from grid.stl_import.cut_surface_cli import main as cut_main
+    radius=p["centerline_radius"]; angles=p["arc_angles_degrees"]
+    step_in=math.radians(angles[0])/p["arc_divisions_per_segment"]
+    step_out=math.radians(angles[-1])/p["arc_divisions_per_segment"]
+    inlet_point,inlet_normal,_,_=centreline_frame(radius,step_in)
+    outlet_point,outlet_normal,_,_=centreline_frame(radius,math.radians(sum(angles))-step_out)
+    args=["--input",str(source),"--output-directory",str(output_dir),
+        "--inlet-point",*(str(v) for v in inlet_point),"--inlet-normal",*(str(v) for v in inlet_normal),
+        "--outlet-point",*(str(v) for v in outlet_point),"--outlet-normal",*(str(v) for v in outlet_normal),
+        "--inlet-keep","positive","--outlet-keep","negative"]
+    with contextlib.redirect_stdout(io.StringIO()):
+        status=cut_main(args)
+    if status!=0: raise RuntimeError(f"Generic Planar Cut returned {status}")
+    report_path=output_dir/"cut_report.json"
+    if not report_path.is_file(): raise RuntimeError("Generic Planar Cut did not write cut_report.json")
+    report=json.loads(report_path.read_text(encoding="utf-8"))
+    if report.get("analytic_geometry_metadata_read") is not False:
+        raise RuntimeError("Generic Planar Cut must operate as a blind-input surface operation")
+    regions=json.loads((output_dir/"region_manifest.json").read_text(encoding="utf-8"))
+    if set(regions.get("regions",{}))!={"wall","inflow","outflow"}:
+        raise RuntimeError("Generic Planar Cut did not produce the required named regions")
+    return report
+
+def run_route(route, case_directory, gmsh, mesh_size=0.02):
+    if route not in {"occ_native","occ_to_stl","manual_stl","generic_planar_cut"}:
+        raise ValueError(f"Unsupported C-bend route: {route}")
+    if not math.isfinite(mesh_size) or mesh_size<=0: raise ValueError("mesh_size must be finite and positive")
+    executable=shutil.which(gmsh) or gmsh
+    root=Path(case_directory).expanduser().resolve()
+    inputs,results=root/"input",root/"results"
+    inputs.mkdir(parents=True,exist_ok=True); results.mkdir(parents=True,exist_ok=True)
+    mesh=results/"rectangular_c_bend_diffuser.msh"
+    route_report=results/"rectangular_c_bend_diffuser.route-report.json"
+    mesh.unlink(missing_ok=True); route_report.unlink(missing_ok=True)
+    p=None; geometry_report=None; surface_export=None; cut_report=None; gmsh_report={}
+    surface_file=None; geometry_file=None
+
+    if route=="occ_native":
+        geometry_file=inputs/"rectangular_c_bend_occ_native.geo"
+        geometry_file.write_text(build_occ_geo(mesh_size,msh_version=4.1),encoding="utf-8")
+        gmsh_report=_run([executable,str(geometry_file),"-3","-format","msh4","-o",str(mesh)],"OCC Native volume meshing",root)
+    elif route=="occ_to_stl":
+        geometry_file=inputs/"rectangular_c_bend_occ_to_stl.geo"
+        geometry_file.write_text(build_occ_geo(mesh_size,msh_version=2.2),encoding="utf-8")
+        surface_msh=inputs/"rectangular_c_bend_occ_surface.msh"
+        surface_file=inputs/"rectangular_c_bend_occ.stl"
+        surface_msh.unlink(missing_ok=True); surface_file.unlink(missing_ok=True)
+        gmsh_report=_run([executable,str(geometry_file),"-2","-format","msh2","-o",str(surface_msh)],"OCC surface meshing",root)
+        surface_export=_export_occ_surface(surface_msh,surface_file)
+        volume=generate_volume_mesh(surface_file,mesh,executable,mesh_size,mesh_size,region_surface_topology="reparametrize",gmsh_timeout_seconds=600)
+        if volume.get("validated") is not True: raise RuntimeError("OCC-to-STL volume meshing failed the shared mesh contract")
+    else:
+        surface_file=inputs/("rectangular_c_bend_manual_source.stl" if route=="generic_planar_cut" else "rectangular_c_bend_manual.stl")
+        geometry_report=generate_manual_surface(surface_file)
+        if route=="generic_planar_cut":
+            cut_dir=inputs/"generic_planar_cut"
+            if cut_dir.exists(): shutil.rmtree(cut_dir)
+            p=geometry_report["parameters"]
+            cut_report=_cut_manual_surface(surface_file,cut_dir,p)
+            surface_file=cut_dir/"closed_surface.stl"
+        volume=generate_volume_mesh(surface_file,mesh,executable,mesh_size,mesh_size,region_surface_topology="reparametrize",gmsh_timeout_seconds=600)
+        if volume.get("validated") is not True: raise RuntimeError(f"{route} volume meshing failed the shared mesh contract")
+
+    summary=_validate_mesh(mesh)
+    report={
+        "schema":"oneflow.rectangular-c-bend.route-validation","version":1,"route":route,
+        "geometry_file":str(geometry_file) if geometry_file else None,
+        "surface_file":str(surface_file) if surface_file else None,
+        "surface_export":surface_export,"geometry_metrics":geometry_report.get("surface") if geometry_report else None,
+        "cut_report":cut_report,"mesh_file":str(mesh),"mesh_summary":summary,
+        "surface_remeshing":{
+            "applies":route!="occ_native",
+            "method":"Gmsh ClassifySurfaces + CreateGeometry + Mesh 2 (shared region-aware STL volume mesher)" if route!="occ_native" else "OCC native surface discretization",
+            "target_mesh_size":mesh_size if route!="occ_native" else None,
+            "region_surface_topology":"reparametrize" if route!="occ_native" else "native",
+        },
+        "gmsh_diagnostics":gmsh_report,"validated":True,
+    }
+    route_report.write_text(json.dumps(report,indent=2,sort_keys=True)+"\n",encoding="utf-8")
+    print(f"PASS: rectangular C-bend {route} mesh validated: {mesh}",flush=True)
+    return mesh
