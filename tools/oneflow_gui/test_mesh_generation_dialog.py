@@ -99,6 +99,51 @@ class MeshGenerationDialogTest(unittest.TestCase):
         finally:
             dialog.close()
 
+    def test_rectangular_straight_diffuser_is_registered_as_config_driven_mesh_stage(self) -> None:
+        from tools.oneflow_gui.mesh_stage_registry import (
+            build_stage_generator_command, discover_mesh_stage_cases
+        )
+        from tools.oneflow_gui.mesh_generation_dialog import RegisteredMeshCaseDialog
+
+        definition = next(
+            item for item in discover_mesh_stage_cases(self.repository_root)
+            if item["id"] == "variable_section_duct_rectangular_straight_diffuser"
+        )
+        script, arguments, output = build_stage_generator_command(
+            definition, self.repository_root, Path("generated")
+        )
+        self.assertTrue(script.is_file())
+        self.assertEqual(script.name, "rectangular_diffuser.py")
+        self.assertIn("--config", arguments)
+        self.assertEqual(
+            Path(arguments[arguments.index("--config") + 1]).name,
+            "generic.json",
+        )
+        self.assertNotIn("--units", arguments)
+        self.assertEqual(
+            output,
+            Path("generated") / definition["id"] / "generic/rectangular_straight_diffuser.stl",
+        )
+        self.assertEqual(
+            [stage["status"] for stage in definition["stages"]],
+            ["READY", "IN_PROGRESS", "NOT_IMPLEMENTED", "NOT_IMPLEMENTED", "NOT_IMPLEMENTED"],
+        )
+        dialog = MeshGenerationDialog(self.repository_root)
+        try:
+            button = next(
+                item for item in dialog.findChildren(QPushButton)
+                if item.objectName() == "meshStageCase_variable_section_duct_rectangular_straight_diffuser"
+            )
+            stage_dialog = RegisteredMeshCaseDialog(self.repository_root, definition, dialog)
+            try:
+                self.assertTrue(stage_dialog.generate_button.isEnabled())
+                self.assertIn("Four independent Gmsh volume-mesh routes: IN_PROGRESS",
+                              stage_dialog.stage_view.toPlainText())
+            finally:
+                stage_dialog.close()
+        finally:
+            dialog.close()
+
     def test_straight_rectangular_duct_is_available_as_mesh_generation_preset(self) -> None:
         from tools.oneflow_gui.mesh_stage_registry import discover_mesh_stage_cases
 
