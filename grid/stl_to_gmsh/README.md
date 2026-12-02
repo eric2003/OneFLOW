@@ -537,9 +537,11 @@ Gmsh `.geo` explicitly disables mesh-size inheritance from discrete points and
 boundary extension when applying the uniform target size. The ASCII MSH 2.2
 result is also inspected to report node/triangle counts, total surface area,
 edge-length percentiles and coefficient of variation (CV), plus normalized
-triangle-quality statistics. These are measurements, not yet universal
-pass/fail thresholds: compare them across fixtures and inspect the boundary
-before declaring a remeshing strategy suitable.
+triangle-quality statistics for both the original STL and the Gmsh output.
+The report compares surface-area deviation, edge-length CV change and mean
+triangle-quality change. These are measurements, not yet universal pass/fail
+thresholds: compare them across fixtures and inspect the boundary before
+declaring a remeshing strategy suitable.
 
 The application only constructs the input fixtures. Surface classification,
 discrete-geometry parameterization and 2-D remeshing remain Gmsh operations;
