@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import contextlib
 import io
 import json
@@ -133,6 +134,7 @@ def run_case(
         "geometry_source": "independently generated untrimmed source STL, blind-input two-plane cut",
         "configuration_file": str(config_path),
         "configuration_id": config["id"],
+        "configuration_sha256": hashlib.sha256(config_path.read_bytes()).hexdigest(),
         "source_stl": str(source_stl),
         "source_geometry_metrics": source_geometry["surface"],
         "cut_surface_stl": str(cut_stl),
