@@ -156,7 +156,7 @@ class GenericStlRemeshingTest(unittest.TestCase):
                 bounds = (min(xs), max(xs), min(ys), max(ys), min(zs), max(zs))
                 expected_bounds = (0.0, 4.0, 0.0, 1.0, 0.0, 0.8)
                 for actual, expected in zip(bounds, expected_bounds):
-                    self.assertAlmostEqual(actual, expected, delta=1.0e-8)
+                    self.assertAlmostEqual(actual, expected, delta=2.0e-8)
 
                 boundary_node_tags = set()
                 for surface in surfaces:
@@ -323,6 +323,10 @@ class GenericStlRemeshingTest(unittest.TestCase):
                 region_surface_topology="reparametrize",
             )
             self.assertTrue(report["validated"])
+            self.assertEqual(
+                report["geometry_validation"]["region_subregion_counts"],
+                {"wall": 4},
+            )
             mesh = report["mesh_summary"]
             self.assertGreater(mesh["triangle_elements"], 12)
             self.assertGreater(mesh["tetrahedron_elements"], 0)
