@@ -55,6 +55,7 @@ from .user_data_paths import UserDataPaths
 from .geometry_library_dialog import GeometryLibraryDialog
 from .cylinder_cut_dialog import CylinderCutWorkbenchDialog
 from .generic_surface_cut_dialog import GenericSurfaceCutDialog
+from .stl_surface_remesh_dialog import StlSurfaceRemeshDialog
 from .mesh_validation_dialog import MeshValidationDialog
 from .oblique_cylinder_cut_dialog import ObliqueCylinderCutDialog
 from .mesh_stage_registry import (
@@ -144,6 +145,16 @@ class MeshGenerationDialog(QDialog):
         )
         generic_cut_button.clicked.connect(self._open_generic_surface_cut)
         root.addWidget(generic_cut_button)
+
+        surface_remesh_button = QPushButton("STL Surface Reparameterization & Remeshing...")
+        surface_remesh_button.setObjectName("stlSurfaceRemeshingButton")
+        surface_remesh_button.setMinimumHeight(64)
+        surface_remesh_button.setToolTip(
+            "Use Gmsh to classify sparse STL facets, create parametrizable discrete "
+            "surfaces and regenerate a 2-D surface mesh. Includes a two-triangle rectangle demo."
+        )
+        surface_remesh_button.clicked.connect(self._open_stl_surface_remeshing)
+        root.addWidget(surface_remesh_button)
 
         oblique_cut_button = QPushButton("Oblique-cut Cylinder STL to Gmsh...")
         oblique_cut_button.setMinimumHeight(64)
@@ -252,6 +263,9 @@ class MeshGenerationDialog(QDialog):
 
     def _open_generic_surface_cut(self) -> None:
         GenericSurfaceCutDialog(self._repository_root, self).exec()
+
+    def _open_stl_surface_remeshing(self) -> None:
+        StlSurfaceRemeshDialog(self._repository_root, self).exec()
 
     def _open_oblique_cylinder_cut(self) -> None:
         ObliqueCylinderCutDialog(self._repository_root, self).exec()
