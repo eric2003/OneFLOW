@@ -2459,7 +2459,8 @@ class RectangularCBendMeshValidationRegistrationTest(unittest.TestCase):
                 command = _mesh_case_command(
                     root, entry, Path("OneFLOW"), Path("gmsh"), Path("case-run")
                 )
-                self.assertIn(entry["execution"]["script"], command[1])
+                script_path = (root / entry["execution"]["script"]).resolve()
+                self.assertEqual(Path(command[1]).resolve(), script_path)
                 self.assertIn("--case-directory", command)
                 self.assertIn("--gmsh", command)
                 workspaces.append(mesh_validation_workspace(root, case_id))
