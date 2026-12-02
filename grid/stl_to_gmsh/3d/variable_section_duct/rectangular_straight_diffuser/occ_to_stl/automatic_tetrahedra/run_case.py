@@ -93,6 +93,7 @@ def run_case(
         stl,
         asset_id=f"geometry.variable_section_duct.{config['id']}",
         geometry_name="rectangular_straight_diffuser",
+        configuration_sha256=hashlib.sha256(config_path.read_bytes()).hexdigest(),
     )
     volume_report = generate_volume_mesh(stl, volume_mesh, executable, float(size), float(size))
     if volume_report.get("validated") is not True:
