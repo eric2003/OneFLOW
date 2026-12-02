@@ -102,7 +102,13 @@ def run_route(route, case_directory, gmsh, mesh_size=0.02):
         cutting_planes=build_c_bend_cut_planes(geometry_report["parameters"])
         cut_report=_cut_manual_surface(source_surface,cut_dir,cutting_planes)
         surface_file=cut_dir/"closed_surface.stl"
-        volume=generate_volume_mesh(surface_file,mesh,executable,mesh_size,mesh_size,region_surface_topology="reparametrize",gmsh_timeout_seconds=600)
+        volume=generate_volume_mesh(
+            surface_file,mesh,executable,mesh_size,mesh_size,
+            region_surface_topology="reparametrize",
+            gmsh_num_threads=1,gmsh_algorithm_3d=4,
+            gmsh_random_factor_3d=0.0,gmsh_random_seed=1,
+            gmsh_timeout_seconds=180,
+        )
         if volume.get("validated") is not True: raise RuntimeError("Generic Planar Cut volume meshing failed the shared mesh contract")
 
     summary=_validate_mesh(mesh)
@@ -114,6 +120,7 @@ def run_route(route, case_directory, gmsh, mesh_size=0.02):
         "geometry_source":"blind-input generic planar-cut route" if route=="generic_planar_cut" else route,
         "source_surface_file":str(source_surface) if source_surface else None,
         "cut_report":cut_report,"cutting_planes":cutting_planes,
+        "gmsh_volume_options":{"algorithm_3d":4,"threads":1,"random_factor_3d":0.0,"random_seed":1,"timeout_seconds":180} if route=="generic_planar_cut" else None,
         "mesh_file":str(mesh),"mesh_summary":summary,
         "surface_remeshing":{
             "applies":route!="occ_native",
