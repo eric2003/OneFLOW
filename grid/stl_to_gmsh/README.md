@@ -506,3 +506,36 @@ The unit tests cover constant-radius and variable-radius straight ducts,
 curved frames, invalid inputs and binary STL serialization. This is a
 geometry-kernel milestone, not yet a complete straight-diffuser Case or a
 claim of Gmsh/CGNS/CFD validation.
+
+
+## Sparse STL surface reparameterization and remeshing
+
+The **STL Surface Reparameterization & Remeshing** tool in Mesh Generation
+accepts sparse planar STL surfaces, including a rectangle represented by only
+two triangles. It delegates surface classification, discrete-geometry
+parameterization and 2-D mesh generation to Gmsh using
+`ClassifySurfaces`, `CreateGeometry` and `Mesh 2`. The application does not
+subdivide the input STL triangles itself.
+
+The built-in demonstration writes a 10 x 4 rectangle STL with four vertices
+and exactly two facets, then asks Gmsh to regenerate the surface at the
+requested characteristic length. The output workspace retains the generated
+`.geo`, `.msh`, `.stl`, execution log and JSON report. This is a planar
+surface remeshing experiment, not a closed-shell volume-meshing workflow.
+The reconstructed surface must be checked for boundary preservation and
+geometric deviation; successful parameterization alone does not establish
+support for arbitrary open, curved or disconnected STL surfaces.
+
+Run the demonstration from the repository root:
+
+```sh
+python grid/stl_to_gmsh/remesh_sparse_surface.py --create-demo \
+  --output-dir "$HOME/.oneflow/mesh-generation/surface-remeshing" \
+  --gmsh gmsh --mesh-size 0.5
+```
+
+GUI contract test:
+
+```sh
+python -m unittest tools.oneflow_gui.test_stl_surface_remesh
+```
