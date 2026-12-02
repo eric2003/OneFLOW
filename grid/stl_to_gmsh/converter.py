@@ -634,6 +634,9 @@ def _region_aware_closed_surface_volume_geo(
             )
             if len(components) <= 1:
                 continue
+            if artifact_directory is None:
+                raise Stl2DError("automatic region decomposition requires an artifact directory")
+            artifact_directory.mkdir(parents=True, exist_ok=True)
             for patch_index, local_indices in enumerate(components, start=1):
                 patch_name = f"{parent}_patch_{patch_index:03d}"
                 patch_path = artifact_directory / f"{patch_name}.stl"
