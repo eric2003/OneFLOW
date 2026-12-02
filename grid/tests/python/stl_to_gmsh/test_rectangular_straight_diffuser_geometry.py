@@ -100,6 +100,10 @@ class RectangularStraightDiffuserGeometryTest(unittest.TestCase):
             )
             self.assertTrue(all((output.parent / record["file"]).is_file()
                                 for record in patch_manifest["patches"].values()))
+            regions = json.loads((output.parent / "region_manifest.json").read_text())
+            self.assertGreater(regions["regions"]["wall"]["triangle_count"], 0)
+            self.assertGreater(regions["regions"]["inflow"]["triangle_count"], 0)
+            self.assertGreater(regions["regions"]["outflow"]["triangle_count"], 0)
 
     def test_generic_planar_cut_planes_come_from_configured_terminal_intervals(self):
         geometry_dir = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/python"
