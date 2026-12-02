@@ -30,20 +30,8 @@ class StraightRectangularDuctTest(unittest.TestCase):
                 sum(item["triangle_count"] for item in regions["regions"].values()),
                 result["surface"]["triangle_count"],
             )
-            expected_wall_patches = {
-                "wall_y_min": ("y", -0.5), "wall_y_max": ("y", 0.5),
-                "wall_z_min": ("z", -0.4), "wall_z_max": ("z", 0.4),
-            }
-            self.assertEqual(set(regions["subregions"]), set(expected_wall_patches))
-            self.assertEqual(
-                sum(item["triangle_count"] for item in regions["subregions"].values()),
-                regions["regions"]["wall"]["triangle_count"],
-            )
-            for name, (axis, coordinate) in expected_wall_patches.items():
-                record = regions["subregions"][name]
-                self.assertEqual(record["parent_region"], "wall")
-                self.assertEqual(record["plane_axis"], axis)
-                self.assertAlmostEqual(record["plane_coordinate"], coordinate, places=9)
+            self.assertNotIn("subregions", regions)
+            for record in regions["regions"].values():
                 self.assertTrue((output.parent / record["file"]).is_file())
 
     def test_msh41_reader_extracts_named_triangles_and_sparse_node_tags(self):
@@ -199,18 +187,14 @@ $EndElements
                             manifest_directory = manifest_directory / "generic_planar_cut"
                         regions = json.loads((manifest_directory / "region_manifest.json").read_text())
                         self.assertNotIn("subregions", regions)
-                        source_triangles = sum(
-                            item["triangle_count"] for item in regions["regions"].values()
-                        )
-                        self.assertGreater(
-                            mesh_report["mesh_summary"]["triangle_elements"],
-                            source_triangles,
-                        )
                         self.assertEqual(
                             report["wall_surface_patches"]["strategy"],
                             "automatic_feature_angle",
                         )
                         self.assertEqual(report["wall_surface_patches"]["patch_count"], 4)
+                        generated_geo = mesh.with_suffix(".geo").read_text(encoding="utf-8")
+                        self.assertIn("CreateGeometry;", generated_geo)
+                        self.assertGreaterEqual(generated_geo.count('Merge "'), 6)
                     if route != "occ_native":
                         source_volume = mesh_report["geometry_validation"]["signed_volume"]
                         mesh_volume = report["mesh_summary"]["tetrahedron_quality"]["total_volume"]
