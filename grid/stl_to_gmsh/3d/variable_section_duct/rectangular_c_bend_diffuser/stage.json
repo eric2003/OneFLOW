@@ -60,7 +60,7 @@
   ],
   "mesh_defaults": {
     "density_preset": "coarse",
-    "target_size": 0.04,
+    "target_size": 0.02,
     "scope": "mesh_generation_smoke"
   }
 }
