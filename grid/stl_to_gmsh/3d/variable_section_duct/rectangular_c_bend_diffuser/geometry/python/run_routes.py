@@ -7,7 +7,7 @@ ROOT=Path(__file__).resolve().parents[7]
 if str(ROOT) not in sys.path: sys.path.insert(0,str(ROOT))
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
-from generate_c_bend import build_occ_geo, centreline_frame, generate as generate_manual_surface
+from generate_c_bend import build_occ_geo, generate as generate_manual_surface
 
 EXPECTED_GROUPS={(2,"wall"),(2,"inflow"),(2,"outflow"),(3,"fluid_domain")}
 DIFFUSER_GEOMETRY=ROOT/"grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/geometry/python/occ_to_stl.py"
@@ -37,17 +37,14 @@ def _export_occ_surface(surface_msh, stl):
     module=importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
     return module.export_msh2_surface(surface_msh,stl)
 
-def _cut_manual_surface(source, output_dir, p):
+def _cut_manual_surface(source, output_dir, planes):
     from grid.stl_import.cut_surface_cli import main as cut_main
-    radius=p["centerline_radius"]; angles=p["arc_angles_degrees"]
-    step_in=math.radians(angles[0])/p["arc_divisions_per_segment"]
-    step_out=math.radians(angles[-1])/p["arc_divisions_per_segment"]
-    inlet_point,inlet_normal,_,_=centreline_frame(radius,step_in)
-    outlet_point,outlet_normal,_,_=centreline_frame(radius,math.radians(sum(angles))-step_out)
+    inlet=planes["inlet"]; outlet=planes["outlet"]
     args=["--input",str(source),"--output-directory",str(output_dir),
-        "--inlet-point",*(str(v) for v in inlet_point),"--inlet-normal",*(str(v) for v in inlet_normal),
-        "--outlet-point",*(str(v) for v in outlet_point),"--outlet-normal",*(str(v) for v in outlet_normal),
-        "--inlet-keep","positive","--outlet-keep","negative"]
+        "--inlet-point",*(str(v) for v in inlet["point"]),"--inlet-normal",*(str(v) for v in inlet["normal"]),
+        "--outlet-point",*(str(v) for v in outlet["point"]),"--outlet-normal",*(str(v) for v in outlet["normal"]),
+        "--inlet-keep","positive" if inlet["keep_positive"] else "negative",
+        "--outlet-keep","positive" if outlet["keep_positive"] else "negative"]
     with contextlib.redirect_stdout(io.StringIO()):
         status=cut_main(args)
     if status!=0: raise RuntimeError(f"Generic Planar Cut returned {status}")
@@ -73,7 +70,7 @@ def run_route(route, case_directory, gmsh, mesh_size=0.02):
     route_report=results/"rectangular_c_bend_diffuser.route-report.json"
     mesh.unlink(missing_ok=True); route_report.unlink(missing_ok=True)
     p=None; geometry_report=None; surface_export=None; cut_report=None; gmsh_report={}
-    surface_file=None; geometry_file=None
+    surface_file=None; geometry_file=None; source_surface=None; cutting_planes=None
 
     if route=="occ_native":
         geometry_file=inputs/"rectangular_c_bend_occ_native.geo"
@@ -89,17 +86,24 @@ def run_route(route, case_directory, gmsh, mesh_size=0.02):
         surface_export=_export_occ_surface(surface_msh,surface_file)
         volume=generate_volume_mesh(surface_file,mesh,executable,mesh_size,mesh_size,region_surface_topology="reparametrize",gmsh_timeout_seconds=600)
         if volume.get("validated") is not True: raise RuntimeError("OCC-to-STL volume meshing failed the shared mesh contract")
-    else:
-        surface_file=inputs/("rectangular_c_bend_manual_source.stl" if route=="generic_planar_cut" else "rectangular_c_bend_manual.stl")
+    elif route=="manual_stl":
+        surface_file=inputs/"rectangular_c_bend_manual.stl"
         geometry_report=generate_manual_surface(surface_file)
-        if route=="generic_planar_cut":
-            cut_dir=inputs/"generic_planar_cut"
-            if cut_dir.exists(): shutil.rmtree(cut_dir)
-            p=geometry_report["parameters"]
-            cut_report=_cut_manual_surface(surface_file,cut_dir,p)
-            surface_file=cut_dir/"closed_surface.stl"
         volume=generate_volume_mesh(surface_file,mesh,executable,mesh_size,mesh_size,region_surface_topology="reparametrize",gmsh_timeout_seconds=600)
-        if volume.get("validated") is not True: raise RuntimeError(f"{route} volume meshing failed the shared mesh contract")
+        if volume.get("validated") is not True: raise RuntimeError("Manual STL volume meshing failed the shared mesh contract")
+    elif route=="generic_planar_cut":
+        # A peer route: create its own blind-input source shell and never
+        # consume the Manual STL route's generated files.
+        source_surface=inputs/"generic_planar_cut_source.stl"
+        geometry_report=generate_manual_surface(source_surface)
+        cut_dir=inputs/"generic_planar_cut"
+        if cut_dir.exists(): shutil.rmtree(cut_dir)
+        from cut_planes import build_c_bend_cut_planes
+        cutting_planes=build_c_bend_cut_planes(geometry_report["parameters"])
+        cut_report=_cut_manual_surface(source_surface,cut_dir,cutting_planes)
+        surface_file=cut_dir/"closed_surface.stl"
+        volume=generate_volume_mesh(surface_file,mesh,executable,mesh_size,mesh_size,region_surface_topology="reparametrize",gmsh_timeout_seconds=600)
+        if volume.get("validated") is not True: raise RuntimeError("Generic Planar Cut volume meshing failed the shared mesh contract")
 
     summary=_validate_mesh(mesh)
     report={
@@ -107,7 +111,10 @@ def run_route(route, case_directory, gmsh, mesh_size=0.02):
         "geometry_file":str(geometry_file) if geometry_file else None,
         "surface_file":str(surface_file) if surface_file else None,
         "surface_export":surface_export,"geometry_metrics":geometry_report.get("surface") if geometry_report else None,
-        "cut_report":cut_report,"mesh_file":str(mesh),"mesh_summary":summary,
+        "geometry_source":"blind-input generic planar-cut route" if route=="generic_planar_cut" else route,
+        "source_surface_file":str(source_surface) if source_surface else None,
+        "cut_report":cut_report,"cutting_planes":cutting_planes,
+        "mesh_file":str(mesh),"mesh_summary":summary,
         "surface_remeshing":{
             "applies":route!="occ_native",
             "method":"Gmsh Coherence Mesh + CreateTopology + CreateGeometry (shared region-aware STL remesher)" if route!="occ_native" else "OCC native surface discretization",

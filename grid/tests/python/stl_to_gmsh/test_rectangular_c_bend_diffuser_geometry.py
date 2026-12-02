@@ -38,6 +38,22 @@ class RectangularCBendGeometryTest(unittest.TestCase):
             self.assertEqual(sum(x["triangle_count"] for x in regions["regions"].values()),manifest["surface"]["triangle_count"])
             self.assertEqual(manifest["asset_id"],"geometry.variable_section_duct.rectangular_c_bend_diffuser")
             self.assertIn("surface_remeshing",manifest)
+    def test_generic_planar_cut_is_a_peer_route_with_its_own_plane_adapter(self):
+        geometry_dir=GENERATOR.parent
+        sys.path.insert(0,str(geometry_dir))
+        try:
+            from cut_planes import build_c_bend_cut_planes
+            planes=build_c_bend_cut_planes(module.DEFAULT_PARAMETERS)
+        finally:
+            sys.path.pop(0)
+        self.assertTrue(planes["inlet"]["keep_positive"])
+        self.assertFalse(planes["outlet"]["keep_positive"])
+        for port in ("inlet","outlet"):
+            self.assertEqual(len(planes[port]["point"]),3)
+            self.assertEqual(len(planes[port]["normal"]),3)
+            self.assertAlmostEqual(math.sqrt(sum(v*v for v in planes[port]["normal"])),1.0)
+        self.assertNotEqual(planes["inlet"]["point"],planes["outlet"]["point"])
+
     def test_occ_geo_uses_shared_sections_and_named_groups(self):
         geo=module.build_occ_geo(mesh_size=0.02)
         self.assertIn('SetFactory("OpenCASCADE")',geo); self.assertIn("ThruSections(1)",geo)
@@ -75,6 +91,10 @@ class RectangularCBendGeometryTest(unittest.TestCase):
                     report=json.loads(mesh.with_suffix(".route-report.json").read_text(encoding="utf-8"))
                     self.assertTrue(report["validated"],route)
                     self.assertEqual(report["route"],route)
+                    if route=="generic_planar_cut":
+                        self.assertEqual(report["geometry_source"],"blind-input generic planar-cut route")
+                        self.assertTrue(Path(report["source_surface_file"]).is_file())
+                        self.assertEqual(Path(report["source_surface_file"]).name,"generic_planar_cut_source.stl")
                     groups={(item["dimension"],item["name"]) for item in report["mesh_summary"]["physical_groups"]}
                     self.assertEqual(groups,expected,route)
                     self.assertGreater(report["mesh_summary"]["tetrahedron_elements"],0,route)

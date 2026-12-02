@@ -48,7 +48,7 @@ checks closed-shell topology, orientation and volume error.
 | occ_native | Native OpenCASCADE loft of rectangular section wires | Direct OCC boundary meshing; no STL intermediary |
 | occ_to_stl | Same OCC solid exported as named-region STL | Region-aware STL reparametrization and remeshing |
 | manual_stl | Independent analytic sweep to a closed triangulated shell | Region-aware STL reparametrization and remeshing |
-| generic_planar_cut | Blind-input two-plane cut of the independent Manual STL | Cut surface is reparametrized and remeshed |
+| generic_planar_cut | Its own blind-input source shell, processed by the generic two-plane cutter | Cut surface is reparametrized and remeshed |
 
 OCC Native remains CAD-native. STL routes preserve wall, inflow and outflow
 through a checksum-bound region_manifest.json; entity numbers are not a
@@ -64,8 +64,14 @@ does not repair holes, self-intersections, non-manifold edges or incorrect
 normals; detect and report those before volume meshing. Geometry deviation
 and small-feature preservation remain validation concerns.
 
-The four routes share geometry parameters, mesh size, Physical Group checks
-and report structure while retaining independent geometry construction.
+The four routes are peers, not a sequence of operations: each has its own
+route runner, input artifacts, output directory and validation report. The
+Generic Planar Cut runner creates its own source-shell artifact and invokes the
+blind-input cutter; it never consumes the Manual STL route's output. The
+C-bend-specific plane adapter computes only the two cutting planes. The shared
+cutter knows only those planes and the input surface, not the diffuser formula.
+All routes share the parameter contract, target mesh size, Physical Group
+checks and comparable validation-report fields.
 
 ## Acceptance scope
 
