@@ -49,5 +49,11 @@
     "density_preset": "coarse",
     "target_size": 0.005,
     "scope": "generic_geometry_and_meshing_smoke"
-  }
+  },
+  "routes": [
+    "occ_native",
+    "occ_to_stl",
+    "manual_stl",
+    "generic_planar_cut"
+  ]
 }
