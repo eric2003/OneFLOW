@@ -222,6 +222,81 @@ def read_msh2_surface_statistics(path: Path) -> dict:
         },
     }
 
+
+def read_stl_surface_statistics(path: Path) -> dict:
+    """Read ASCII or binary STL triangles and summarize input mesh quality."""
+    import struct
+
+    raw = path.read_bytes()
+    triangles = []
+    if len(raw) >= 84:
+        count = struct.unpack_from("<I", raw, 80)[0]
+        if 84 + count * 50 == len(raw):
+            for index in range(count):
+                values = struct.unpack_from("<12fH", raw, 84 + index * 50)
+                vertices = values[3:12]
+                triangles.append((
+                    (vertices[0], vertices[1], vertices[2]),
+                    (vertices[3], vertices[4], vertices[5]),
+                    (vertices[6], vertices[7], vertices[8]),
+                ))
+    if not triangles:
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError as error:
+            raise ValueError(f"Unsupported STL encoding: {path}") from error
+        vertices = []
+        for line in text.splitlines():
+            fields = line.strip().split()
+            if fields and fields[0].lower() == "vertex" and len(fields) == 4:
+                vertices.append(tuple(float(value) for value in fields[1:4]))
+        if not vertices or len(vertices) % 3:
+            raise ValueError(f"Could not parse triangle vertices from STL: {path}")
+        triangles = [
+            (vertices[index], vertices[index + 1], vertices[index + 2])
+            for index in range(0, len(vertices), 3)
+        ]
+
+    edge_lengths = []
+    qualities = []
+    total_area = 0.0
+    for a, b, c in triangles:
+        lengths = [math.dist(a, b), math.dist(b, c), math.dist(c, a)]
+        cross = (
+            (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]),
+            (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]),
+            (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]),
+        )
+        area = 0.5 * math.sqrt(sum(value * value for value in cross))
+        denominator = sum(value * value for value in lengths)
+        qualities.append(
+            4.0 * math.sqrt(3.0) * area / denominator if area > 0 and denominator > 0 else 0.0
+        )
+        edge_lengths.extend(lengths)
+        total_area += area
+    mean_length = sum(edge_lengths) / len(edge_lengths)
+    variance = sum((value - mean_length) ** 2 for value in edge_lengths) / len(edge_lengths)
+    return {
+        "triangle_count": len(triangles),
+        "surface_area": total_area,
+        "edge_length": {
+            "min": min(edge_lengths),
+            "p05": _percentile(edge_lengths, 0.05),
+            "median": _percentile(edge_lengths, 0.50),
+            "mean": mean_length,
+            "p95": _percentile(edge_lengths, 0.95),
+            "max": max(edge_lengths),
+            "coefficient_of_variation": math.sqrt(variance) / mean_length if mean_length else 0.0,
+        },
+        "triangle_quality": {
+            "min": min(qualities),
+            "p05": _percentile(qualities, 0.05),
+            "mean": sum(qualities) / len(qualities),
+            "max": max(qualities),
+            "below_0_2_count": sum(value < 0.2 for value in qualities),
+        },
+    }
+
 def run(input_stl: Path, output_dir: Path, gmsh: str, mesh_size: float,
         min_size: float | None = None, max_size: float | None = None) -> dict:
     executable = shutil.which(gmsh) if not Path(gmsh).is_file() else str(Path(gmsh))
@@ -244,7 +319,10 @@ def run(input_stl: Path, output_dir: Path, gmsh: str, mesh_size: float,
         raise RuntimeError(
             f"Gmsh remeshing failed (exit {completed.returncode}). See {log_path}.\n{log[-4000:]}"
         )
+    input_statistics = read_stl_surface_statistics(input_stl)
     statistics = read_msh2_surface_statistics(msh_path)
+    input_area = input_statistics["surface_area"]
+    output_area = statistics["surface_area"]
     report = {
         "status": "PASS", "input_stl": str(input_stl.resolve()),
         "output_stl": str(stl_path.resolve()), "output_msh": str(msh_path.resolve()),
@@ -253,7 +331,21 @@ def run(input_stl: Path, output_dir: Path, gmsh: str, mesh_size: float,
         "max_size": max_size or mesh_size, "command": command,
         "method": "Gmsh ClassifySurfaces + CreateGeometry + Mesh 2",
         "application_side_triangle_subdivision": False,
+        "input_mesh_statistics": input_statistics,
         "mesh_statistics": statistics,
+        "comparison": {
+            "surface_area_relative_error": (
+                abs(output_area - input_area) / input_area if input_area else None
+            ),
+            "edge_length_cv_change": (
+                statistics["edge_length"]["coefficient_of_variation"]
+                - input_statistics["edge_length"]["coefficient_of_variation"]
+            ),
+            "mean_triangle_quality_change": (
+                statistics["triangle_quality"]["mean"]
+                - input_statistics["triangle_quality"]["mean"]
+            ),
+        },
     }
     (output_dir / f"{stem}.report.json").write_text(
         json.dumps(report, indent=2), encoding="utf-8"
