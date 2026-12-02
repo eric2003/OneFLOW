@@ -13,6 +13,24 @@ from grid.stl_to_gmsh.swept_surface import build_swept_section_surface, inspect_
 PROFILE_KEYS = ("y_min", "y_max", "z_min", "z_max")
 SUPPORTED_UNITS = {"m", "mm", "cm", "in"}
 
+WALL_PATCHES = ("wall_bottom", "wall_right", "wall_top", "wall_left")
+SURFACE_PATCHES = (*WALL_PATCHES, "inflow", "outflow")
+
+
+def _surface_patch_labels(face_count: int, station_count: int) -> list[str]:
+    """Map shared polygon-sweep face ordering to four walls and two caps."""
+    labels: list[str] = []
+    for _ in range(station_count - 1):
+        for patch in WALL_PATCHES:
+            labels.extend((patch, patch))
+    labels.extend(("inflow", "inflow", "outflow", "outflow"))
+    if len(labels) != face_count:
+        raise RuntimeError(
+            "Shared sweep face ordering changed; rectangular patch mapping needs review"
+        )
+    return labels
+
+
 def load_config(path: str | Path) -> dict[str, Any]:
     config_path = Path(path).expanduser().resolve()
     value = json.loads(config_path.read_text(encoding="utf-8"))
@@ -130,7 +148,9 @@ def generate_stl(config_path: str | Path, output: str | Path) -> dict[str, Any]:
         raise ValueError("Output path must use .stl")
     if target == ROOT or ROOT in target.parents:
         raise ValueError("Generated geometry must be written outside the source tree")
-    vertices, faces, labels = build_swept_section_surface(sample_stations(config))
+    stations = sample_stations(config)
+    vertices, faces, _ = build_swept_section_surface(stations)
+    labels = _surface_patch_labels(len(faces), len(stations))
     surface = inspect_swept_surface(vertices, faces)
     if not surface["watertight"]:
         raise ValueError(f"Generated diffuser shell is not watertight: {surface}")
@@ -155,6 +175,31 @@ def generate_stl(config_path: str | Path, output: str | Path) -> dict[str, Any]:
               "regions":regions}
     region_path = target.parent / "region_manifest.json"
     region_path.write_text(json.dumps(region, indent=2, sort_keys=True)+"\n", encoding="utf-8")
+    patch_records = {}
+    for patch_name in SURFACE_PATCHES:
+        selected = [face for face, label in zip(faces, labels) if label == patch_name]
+        patch_path = target.parent / f"{target.stem}.{patch_name}.stl"
+        write_binary_stl(patch_path, vertices, selected, f"rectangular diffuser {patch_name}")
+        patch_records[patch_name] = {
+            "file": patch_path.name,
+            "triangle_count": len(selected),
+            "sha256": hashlib.sha256(patch_path.read_bytes()).hexdigest(),
+            "physical_region": "wall" if patch_name in WALL_PATCHES else patch_name,
+        }
+    patch_manifest = {
+        "schema": "oneflow.stl-surface-patches",
+        "version": 1,
+        "closed_surface_file": target.name,
+        "closed_surface_sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
+        "patches": patch_records,
+        "physical_groups": {
+            "wall": list(WALL_PATCHES), "inflow": ["inflow"], "outflow": ["outflow"]
+        },
+    }
+    patch_path = target.parent / "surface_patch_manifest.json"
+    patch_path.write_text(
+        json.dumps(patch_manifest, indent=2, sort_keys=True)+"\n", encoding="utf-8"
+    )
     manifest = {
         "schema":"oneflow.stl-geometry-manifest", "version":1,
         "asset_id":f"geometry.variable_section_duct.{config['id']}",
@@ -163,14 +208,18 @@ def generate_stl(config_path: str | Path, output: str | Path) -> dict[str, Any]:
         "configuration_sha256":hashlib.sha256(config_path.read_bytes()).hexdigest(),
         "parameters":config["geometry"], "surface":surface,
         "region_manifest":region_path.name,
+        "surface_patch_manifest":patch_path.name,
         "region_triangle_counts":{k:v["triangle_count"] for k,v in regions.items()},
+        "surface_patch_triangle_counts":{k:v["triangle_count"] for k,v in patch_records.items()},
         "stl_file":target.name, "stl_sha256":hashlib.sha256(target.read_bytes()).hexdigest(),
         "intended_gmsh_physical_groups":{"surface":["wall","inflow","outflow"],"volume":["fluid_domain"]},
         "provenance":config.get("provenance",{})}
     sidecar = target.with_suffix(".geometry.json")
     sidecar.write_text(json.dumps(manifest, indent=2, sort_keys=True)+"\n", encoding="utf-8")
     return {"stl":str(target), "manifest":str(sidecar), "region_manifest":str(region_path),
-            "surface":surface, "region_triangle_counts":manifest["region_triangle_counts"]}
+            "surface_patch_manifest":str(patch_path), "surface":surface,
+            "region_triangle_counts":manifest["region_triangle_counts"],
+            "surface_patch_triangle_counts":manifest["surface_patch_triangle_counts"]}
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
