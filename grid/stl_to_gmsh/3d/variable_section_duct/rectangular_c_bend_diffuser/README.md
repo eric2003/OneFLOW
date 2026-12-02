@@ -48,7 +48,7 @@ checks closed-shell topology, orientation and volume error.
 | occ_native | Native OpenCASCADE loft of rectangular section wires | Direct OCC boundary meshing; no STL intermediary |
 | occ_to_stl | Same OCC solid exported as named-region STL | Region-aware STL reparametrization and remeshing |
 | manual_stl | Independent analytic sweep to a closed triangulated shell | Region-aware STL reparametrization and remeshing |
-| generic_planar_cut | Its own blind-input source shell, processed by the generic two-plane cutter | Cut surface is reparametrized and remeshed with deterministic single-thread Frontal tetrahedralization |
+| generic_planar_cut | Its own blind-input source shell, processed by the generic two-plane cutter | Welded cut STL follows the same region-aware STL remeshing and volume-meshing pipeline as Manual STL |
 
 OCC Native remains CAD-native. STL routes preserve wall, inflow and outflow
 through a checksum-bound region_manifest.json; entity numbers are not a
