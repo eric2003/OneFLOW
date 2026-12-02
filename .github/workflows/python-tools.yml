@@ -418,6 +418,11 @@ jobs:
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_c_bend_diffuser_geometry.RectangularCBendGeometryTest.test_all_four_routes_generate_valid_volume_meshes
+      - name: Test all four rectangular straight diffuser routes
+        timeout-minutes: 15
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_straight_diffuser_geometry.RectangularStraightDiffuserGeometryTest.test_all_four_routes_generate_valid_gmsh_volume_meshes
       - name: Test all four straight rectangular duct Gmsh routes
         timeout-minutes: 10
         env:
