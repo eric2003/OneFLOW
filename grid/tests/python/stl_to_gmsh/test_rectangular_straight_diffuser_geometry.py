@@ -1,5 +1,5 @@
 from __future__ import annotations
-import importlib.util, json, math, os, shutil, sys, tempfile, unittest
+import hashlib, importlib.util, json, math, os, shutil, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -173,6 +173,7 @@ class RectangularStraightDiffuserGeometryTest(unittest.TestCase):
                     report = json.loads(mesh.with_suffix(".route-report.json").read_text())
                     self.assertTrue(report["validated"], route)
                     self.assertEqual(report["route"], route)
+                    self.assertEqual(report["configuration_sha256"], hashlib.sha256(config.read_bytes()).hexdigest())
                     groups = {
                         (item["dimension"], item["name"])
                         for item in report["mesh_summary"]["physical_groups"]
