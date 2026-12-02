@@ -168,7 +168,8 @@ def generate_stl(config_path: str | Path, output: str | Path) -> dict[str, Any]:
     write_binary_stl(target, vertices, faces, "OneFLOW rectangular straight diffuser")
     regions = {}
     for name in ("wall", "inflow", "outflow"):
-        selected = [face for face, label in zip(faces, labels) if label == name]
+        patch_labels = WALL_PATCHES if name == "wall" else (name,)
+        selected = [face for face, label in zip(faces, labels) if label in patch_labels]
         patch = target.parent / f"{target.stem}.{name}.stl"
         write_binary_stl(patch, vertices, selected, f"rectangular diffuser {name}")
         regions[name] = {"file": patch.name, "triangle_count": len(selected),
