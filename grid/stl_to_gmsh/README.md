@@ -538,7 +538,7 @@ boundary extension when applying the uniform target size. The ASCII MSH 2.2
 result is also inspected to report node/triangle counts, total surface area,
 edge-length percentiles and coefficient of variation (CV), plus normalized
 triangle-quality statistics for both the original STL and the Gmsh output.
-The report compares surface-area deviation, edge-length CV change and mean
+The reader supports ASCII MSH 4.x and legacy MSH 2.x. MSH 2.2 is an explicit\ncompatibility fallback (`--msh-version 2.2`), not the default. The default\noutput is MSH 4.1 (`--msh-version 4.1`). The report compares surface-area deviation, edge-length CV change and mean
 triangle-quality change. These are measurements, not yet universal pass/fail
 thresholds: compare them across fixtures and inspect the boundary before
 declaring a remeshing strategy suitable.
@@ -570,7 +570,7 @@ python -m unittest tools.oneflow_gui.test_stl_surface_remesh
 
 #### Output format handling
 
-The generated GEO script explicitly saves both the ASCII MSH 2.2 mesh and the
+The generated GEO script explicitly saves both the ASCII MSH 4.1 mesh (default) and the
 remeshed STL. Do not pass Gmsh's global `-format stl` option: it can affect
 the format used by the GEO `Save` commands, including a file named with an
 `.msh` extension. The application invokes Gmsh with the GEO file only, so

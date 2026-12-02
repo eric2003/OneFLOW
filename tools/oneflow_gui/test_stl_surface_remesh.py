@@ -12,7 +12,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QPushButton, QTreeWidget
 from grid.stl_to_gmsh.remesh_sparse_surface import (
     CASE_CHOICES,
-    read_msh2_surface_statistics,
+    read_msh_surface_statistics,
     read_stl_surface_statistics,
     write_geo,
     write_jittered_rectangle,
@@ -48,7 +48,10 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             self.assertNotIn("For ", geo_text)
             self.assertIn("Mesh.MeshSizeFromPoints = 0", geo_text)
             self.assertIn("Mesh.MeshSizeExtendFromBoundary = 0", geo_text)
-            self.assertIn("Mesh.MshFileVersion = 2.2", geo_text)
+            self.assertIn("Mesh.MshFileVersion = 4.1", geo_text)
+            legacy_geo = root / "legacy.geo"
+            write_geo(source, root / "legacy.msh", legacy_geo, 0.25, msh_version="2.2")
+            self.assertIn("Mesh.MshFileVersion = 2.2", legacy_geo.read_text(encoding="utf-8"))
             self.assertIn('Save "', geo_text)
             self.assertIn("rectangle_remeshed.stl", geo_text)
 
@@ -102,12 +105,34 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
                 "2 2 2 0 1 1 3 4\n$EndElements\n",
                 encoding="ascii",
             )
-            stats = read_msh2_surface_statistics(mesh)
+            stats = read_msh_surface_statistics(mesh)
             self.assertEqual(stats["node_count"], 4)
             self.assertEqual(stats["triangle_count"], 2)
             self.assertAlmostEqual(stats["surface_area"], 1.0)
             self.assertAlmostEqual(stats["triangle_quality"]["min"], 0.8660254037844386)
             self.assertGreater(stats["edge_length"]["coefficient_of_variation"], 0.0)
+
+    def test_msh41_reader_parses_ascii_node_and_element_blocks(self):
+        with tempfile.TemporaryDirectory() as temp:
+            mesh = Path(temp) / "known_v41.msh"
+            mesh.write_text(
+                "$MeshFormat\n4.1 0 8\n$EndMeshFormat\n"
+                "$Nodes\n1 4 1 4\n"
+                "2 1 0 4\n"
+                "1 2 3 4\n"
+                "0 0 0\n1 0 0\n1 1 0\n0 1 0\n"
+                "$EndNodes\n"
+                "$Elements\n1 2 1 2\n"
+                "2 1 2 2\n"
+                "1 1 2 3\n2 1 3 4\n"
+                "$EndElements\n",
+                encoding="ascii",
+            )
+            stats = read_msh_surface_statistics(mesh)
+            self.assertEqual(stats["node_count"], 4)
+            self.assertEqual(stats["triangle_count"], 2)
+            self.assertAlmostEqual(stats["surface_area"], 1.0)
+            self.assertAlmostEqual(stats["triangle_quality"]["min"], 0.8660254037844386)
 
     def test_fixture_registry_has_four_selectable_cases(self):
         self.assertEqual(

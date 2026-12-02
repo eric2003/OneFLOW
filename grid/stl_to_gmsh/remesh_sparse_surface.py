@@ -108,7 +108,9 @@ CASE_WRITERS = {
 
 def write_geo(input_stl: Path, output_msh: Path, geo_path: Path, mesh_size: float,
               min_size: float | None = None, max_size: float | None = None,
-              output_stl: Path | None = None) -> None:
+              output_stl: Path | None = None, msh_version: str = "4.1") -> None:
+    if msh_version not in {"4.1", "2.2"}:
+        raise ValueError("MSH version must be 4.1 (default) or 2.2 (compatibility fallback).")
     if not math.isfinite(mesh_size) or mesh_size <= 0:
         raise ValueError("Mesh size must be a finite positive number.")
     lo = mesh_size if min_size is None else min_size
@@ -125,7 +127,7 @@ Mesh.MeshSizeFromPoints = 0;
 Mesh.MeshSizeFromCurvature = 0;
 Mesh.MeshSizeExtendFromBoundary = 0;
 Mesh.Algorithm = 6;
-Mesh.MshFileVersion = 2.2;
+Mesh.MshFileVersion = {msh_version};
 Mesh.Binary = 0;
 ClassifySurfaces{{Pi/4, 1, 1, Pi}};
 CreateGeometry;
@@ -149,40 +151,83 @@ def _percentile(values: list[float], fraction: float) -> float:
     return ordered[lower] * (1.0 - weight) + ordered[upper] * weight
 
 
-def read_msh2_surface_statistics(path: Path) -> dict:
-    """Read first-order triangles from an ASCII MSH 2.x file and summarize quality."""
+def read_msh_surface_statistics(path: Path) -> dict:
+    """Read first-order surface triangles from ASCII Gmsh MSH 2.x or 4.x."""
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     try:
-        node_start = lines.index("$Nodes")
-        node_count = int(lines[node_start + 1])
-        nodes = {}
-        for line in lines[node_start + 2:node_start + 2 + node_count]:
-            tag, x, y, z = line.split()[:4]
-            nodes[int(tag)] = (float(x), float(y), float(z))
+        format_start = lines.index("$MeshFormat")
+        version = float(lines[format_start + 1].split()[0])
+        if version >= 4.0:
+            node_start = lines.index("$Nodes")
+            node_header = [int(value) for value in lines[node_start + 1].split()]
+            block_count, node_count = node_header[:2]
+            cursor = node_start + 2
+            nodes = {}
+            for _ in range(block_count):
+                entity_dim, entity_tag, parametric, block_nodes = (
+                    int(value) for value in lines[cursor].split()
+                )
+                cursor += 1
+                tags = []
+                while len(tags) < block_nodes:
+                    tags.extend(int(value) for value in lines[cursor].split())
+                    cursor += 1
+                for tag in tags:
+                    coordinates = [float(value) for value in lines[cursor].split()]
+                    cursor += 1
+                    if len(coordinates) < 3:
+                        raise ValueError("Incomplete MSH 4.x node coordinates")
+                    nodes[tag] = tuple(coordinates[:3])
+            if len(nodes) != node_count:
+                raise ValueError(
+                    f"MSH node count mismatch: header={node_count}, parsed={len(nodes)}"
+                )
 
-        element_start = lines.index("$Elements")
-        element_count = int(lines[element_start + 1])
+            element_start = lines.index("$Elements")
+            element_header = [int(value) for value in lines[element_start + 1].split()]
+            element_blocks, element_count = element_header[:2]
+            cursor = element_start + 2
+            triangles = []
+            for _ in range(element_blocks):
+                entity_dim, entity_tag, element_type, block_elements = (
+                    int(value) for value in lines[cursor].split()
+                )
+                cursor += 1
+                for _ in range(block_elements):
+                    fields = [int(value) for value in lines[cursor].split()]
+                    cursor += 1
+                    if element_type == 2 and len(fields) >= 4:
+                        triangles.append(fields[1:4])
+        else:
+            node_start = lines.index("$Nodes")
+            node_count = int(lines[node_start + 1])
+            nodes = {}
+            for line in lines[node_start + 2:node_start + 2 + node_count]:
+                tag, x, y, z = line.split()[:4]
+                nodes[int(tag)] = (float(x), float(y), float(z))
+            element_start = lines.index("$Elements")
+            element_count = int(lines[element_start + 1])
+            triangles = []
+            for line in lines[element_start + 2:element_start + 2 + element_count]:
+                fields = [int(value) for value in line.split()]
+                if len(fields) < 4:
+                    continue
+                element_type, tag_count = fields[1], fields[2]
+                if element_type == 2:
+                    vertex_tags = fields[3 + tag_count:6 + tag_count]
+                    if len(vertex_tags) == 3:
+                        triangles.append(vertex_tags)
     except (ValueError, IndexError) as error:
-        raise ValueError(f"Expected an ASCII MSH 2.x mesh in {path}") from error
+        raise ValueError(f"Expected an ASCII Gmsh MSH 2.x or 4.x mesh in {path}") from error
 
     edge_lengths: list[float] = []
     qualities: list[float] = []
     total_area = 0.0
-    triangle_count = 0
-    for line in lines[element_start + 2:element_start + 2 + element_count]:
-        fields = [int(value) for value in line.split()]
-        if len(fields) < 4:
-            continue
-        element_type, tag_count = fields[1], fields[2]
-        if element_type != 2:
-            continue
-        vertex_tags = fields[3 + tag_count:6 + tag_count]
-        if len(vertex_tags) != 3 or any(tag not in nodes for tag in vertex_tags):
+    for vertex_tags in triangles:
+        if any(tag not in nodes for tag in vertex_tags):
             continue
         a, b, c = (nodes[tag] for tag in vertex_tags)
-        lengths = [
-            math.dist(a, b), math.dist(b, c), math.dist(c, a)
-        ]
+        lengths = [math.dist(a, b), math.dist(b, c), math.dist(c, a)]
         cross = (
             (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]),
             (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]),
@@ -190,21 +235,20 @@ def read_msh2_surface_statistics(path: Path) -> dict:
         )
         area = 0.5 * math.sqrt(sum(component * component for component in cross))
         denominator = sum(length * length for length in lengths)
-        if area <= 0 or denominator <= 0:
-            qualities.append(0.0)
-        else:
-            qualities.append(4.0 * math.sqrt(3.0) * area / denominator)
+        qualities.append(
+            4.0 * math.sqrt(3.0) * area / denominator
+            if area > 0 and denominator > 0 else 0.0
+        )
         edge_lengths.extend(lengths)
         total_area += area
-        triangle_count += 1
 
-    if triangle_count == 0 or not edge_lengths:
+    if not qualities or not edge_lengths:
         raise ValueError(f"No first-order triangular surface elements found in {path}")
     mean_length = sum(edge_lengths) / len(edge_lengths)
     variance = sum((value - mean_length) ** 2 for value in edge_lengths) / len(edge_lengths)
     return {
         "node_count": len(nodes),
-        "triangle_count": triangle_count,
+        "triangle_count": len(qualities),
         "surface_area": total_area,
         "edge_length": {
             "min": min(edge_lengths),
@@ -223,6 +267,10 @@ def read_msh2_surface_statistics(path: Path) -> dict:
             "below_0_2_count": sum(value < 0.2 for value in qualities),
         },
     }
+
+
+# Backward-compatible name for callers that previously used the MSH 2-only reader.
+read_msh2_surface_statistics = read_msh_surface_statistics
 
 
 def read_stl_surface_statistics(path: Path) -> dict:
@@ -300,7 +348,8 @@ def read_stl_surface_statistics(path: Path) -> dict:
     }
 
 def run(input_stl: Path, output_dir: Path, gmsh: str, mesh_size: float,
-        min_size: float | None = None, max_size: float | None = None) -> dict:
+        min_size: float | None = None, max_size: float | None = None,
+        msh_version: str = "4.1") -> dict:
     executable = shutil.which(gmsh) if not Path(gmsh).is_file() else str(Path(gmsh))
     if not executable:
         raise FileNotFoundError(f"Gmsh executable not found: {gmsh}")
@@ -313,7 +362,7 @@ def run(input_stl: Path, output_dir: Path, gmsh: str, mesh_size: float,
     stl_path = output_dir / f"{stem}.stl"
     log_path = output_dir / f"{stem}.log"
     write_geo(input_stl, msh_path, geo_path, mesh_size, min_size, max_size,
-              output_stl=stl_path)
+              output_stl=stl_path, msh_version=msh_version)
     # The .geo script owns both output formats. CLI -format applies globally and
     # can override the format of Save commands, even when a file has an .msh suffix.
     command = [executable, str(geo_path)]
@@ -325,7 +374,7 @@ def run(input_stl: Path, output_dir: Path, gmsh: str, mesh_size: float,
             f"Gmsh remeshing failed (exit {completed.returncode}). See {log_path}.\n{log[-4000:]}"
         )
     input_statistics = read_stl_surface_statistics(input_stl)
-    statistics = read_msh2_surface_statistics(msh_path)
+    statistics = read_msh_surface_statistics(msh_path)
     input_area = input_statistics["surface_area"]
     output_area = statistics["surface_area"]
     report = {
@@ -333,7 +382,8 @@ def run(input_stl: Path, output_dir: Path, gmsh: str, mesh_size: float,
         "output_stl": str(stl_path.resolve()), "output_msh": str(msh_path.resolve()),
         "geo": str(geo_path.resolve()), "log": str(log_path.resolve()),
         "mesh_size": mesh_size, "min_size": min_size or mesh_size,
-        "max_size": max_size or mesh_size, "command": command,
+        "max_size": max_size or mesh_size, "msh_format_version": msh_version,
+        "command": command,
         "method": "Gmsh ClassifySurfaces + CreateGeometry + Mesh 2",
         "application_side_triangle_subdivision": False,
         "input_mesh_statistics": input_statistics,
@@ -366,6 +416,10 @@ def main() -> int:
     parser.add_argument("--mesh-size", type=float, default=0.5)
     parser.add_argument("--min-size", type=float)
     parser.add_argument("--max-size", type=float)
+    parser.add_argument(
+        "--msh-version", choices=("4.1", "2.2"), default="4.1",
+        help="MSH output version (default: 4.1; use 2.2 only for legacy compatibility).",
+    )
     parser.add_argument("--create-demo", action="store_true",
                         help="Create a 10 x 4 rectangle STL containing exactly two triangles.")
     parser.add_argument("--case", choices=tuple(CASE_WRITERS),
@@ -382,7 +436,7 @@ def main() -> int:
         parser.error("Provide --input, --case, or --create-demo.")
     try:
         print(json.dumps(run(source, args.output_dir, args.gmsh, args.mesh_size,
-                             args.min_size, args.max_size), indent=2))
+                             args.min_size, args.max_size, args.msh_version), indent=2))
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         parser.exit(1, f"ERROR: {error}\n")
     return 0
