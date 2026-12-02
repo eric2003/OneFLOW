@@ -26,7 +26,17 @@ class RectangularStraightDiffuserGeometryTest(unittest.TestCase):
         stations = MODULE.build_stations(p)[2:7]
         widths = [s[3][1][0]-s[3][0][0] for s in stations]
         self.assertEqual([round(v, 8) for v in widths], [1, 1.5, 2, 2.5, 3])
-        self.assertTrue(all(math.isclose(s[3][2][1]-s[3][1][1], 0) for s in stations))
+        self.assertTrue(all(math.isclose(s[3][2][1]-s[3][1][1], .5) for s in stations))
+
+        height_only = MODULE.build_stations({
+            "inlet_width": 1.0, "outlet_width": 1.0,
+            "inlet_height": .5, "outlet_height": 1.0,
+            "diffuser_divisions": 4,
+        })[2:7]
+        heights = [s[3][2][1]-s[3][1][1] for s in height_only]
+        widths = [s[3][1][0]-s[3][0][0] for s in height_only]
+        self.assertEqual([round(v, 8) for v in heights], [.5, .625, .75, .875, 1.0])
+        self.assertTrue(all(math.isclose(width, 1.0) for width in widths))
 
     def test_analytic_volume_and_watertight_shell(self):
         from grid.stl_to_gmsh.swept_surface import build_swept_section_surface, inspect_swept_surface
