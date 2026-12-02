@@ -117,5 +117,6 @@ def export_msh2_surface(
         "stl": str(stl_path),
         "region_manifest": str(manifest_path),
         "geometry_manifest": str(geometry_path),
+        "configuration_sha256": configuration_sha256,
         "region_triangle_counts": geometry_manifest["region_triangle_counts"],
     }
