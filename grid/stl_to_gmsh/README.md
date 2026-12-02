@@ -22,6 +22,32 @@ states and the process exit code. See [the run-result contract](../../docs/sourc
 and
 [`stl_to_gmsh_commands`](../../docs/source/stl_to_gmsh_commands.rst).
 
+### Region-aware surface reconstruction
+
+For a unified STL region manifest, the shared converter validates that
+`wall`, `inflow` and `outflow` partition the closed shell exactly, then
+automatically divides each region into edge-connected smooth patches. Adjacent
+triangles remain together when their dihedral angle is at or below
+`surface_angle_degrees` (40 degrees by default); sharp feature edges and
+disconnected components form separate patches. The resulting patches retain
+their parent semantic region and are combined into the original Physical
+Groups after reconstruction. This is geometry-independent: no box dimensions,
+face names, or fixed patch counts are encoded in the converter.
+
+Explicit manifest subregions take precedence over automatic decomposition.
+Partitioned manifests continue to use their declared patch/subregion files;
+automatic feature decomposition currently applies to unified manifests without
+explicit subregions. The threshold is a meshing control, not a universal
+definition of geometric sharpness: curved or intersecting surfaces still
+require geometry-specific validation and may need a different topology
+strategy.
+
+The sparse rectangular-box regression uses only 12 input triangles and a
+unified region manifest. On both Linux and Windows, the production converter
+reconstructs a valid region-aware volume mesh with 706 boundary triangles and
+1,675 tetrahedra; the independently summed tetrahedron volume is 3.2 for the
+4 x 1 x 0.8 box. This verifies actual boundary remeshing, not preservation of
+the original 12 facets.
 
 Generate parameterized geometry from the Mesh Generation GUI or CLI before
 meshing:
@@ -364,12 +390,15 @@ The two main-pipe end patches always share the same boundary type. The
 subregion while the volume mesher assigns the broader `wall`, `inflow` and
 `outflow` Physical Groups. This preserves port identity without introducing
 T-junction-specific logic into the generic STL mesher. For sharp-edged planar
-geometries, the producer also partitions a broad region such as `wall` into
-connected coplanar subregions. Each patch is imported independently before
-`CreateGeometry`; otherwise a single discrete surface spanning perpendicular
-faces can be reparameterized across the crease and create a beveled boundary.
-The partition is derived from triangle planes and shared-edge connectivity,
-not from fixed face counts or hard-coded port coordinates. The closed STL is
+geometries, a manifest may provide explicit connected coplanar subregions.
+For unified manifests without explicit subregions, the shared converter now
+derives smooth patches from triangle adjacency and dihedral-angle feature
+edges, then retains their parent `wall`, `inflow` or `outflow` identity.
+Each patch is imported independently before `CreateGeometry`; otherwise a
+single discrete surface spanning perpendicular faces can be reparameterized
+across the crease and create a beveled boundary. Both approaches derive patch
+boundaries from mesh geometry and connectivity, not from fixed face counts or
+hard-coded port coordinates. The closed STL is
 the internal fluid volume boundary, not an external solid-body shell.
 
 The Python and native C++ STL-derived routes can also be run independently:
