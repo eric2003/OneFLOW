@@ -46,6 +46,10 @@ def validate_config(config: dict[str, Any]) -> dict[str, Any]:
     geometry = config.get("geometry")
     if not isinstance(geometry, dict) or geometry.get("kind") != "straight_rectangular_diffuser":
         raise ValueError("geometry.kind must be straight_rectangular_diffuser")
+    if geometry.get("axis", "x") != "x":
+        raise ValueError("Only straight diffusers aligned with the X axis are supported")
+    if geometry.get("interpolation", "linear") != "linear":
+        raise ValueError("Only linear station interpolation is currently supported")
     stations = geometry.get("stations")
     if not isinstance(stations, list) or len(stations) < 2:
         raise ValueError("At least two cross-section stations are required")
