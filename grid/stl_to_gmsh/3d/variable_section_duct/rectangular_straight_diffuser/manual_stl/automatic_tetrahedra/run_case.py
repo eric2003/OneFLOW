@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import shutil
@@ -93,6 +94,7 @@ def run_case(
         "geometry_source": "independent parameterized polygonal sweep; no OCC geometry",
         "configuration_file": str(config_path),
         "configuration_id": config["id"],
+        "configuration_sha256": hashlib.sha256(config_path.read_bytes()).hexdigest(),
         "surface_stl_file": str(stl),
         "geometry_manifest": str(stl.with_suffix(".geometry.json")),
         "region_manifest": str(input_dir / "region_manifest.json"),
