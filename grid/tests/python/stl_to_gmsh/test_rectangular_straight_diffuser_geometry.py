@@ -46,6 +46,35 @@ class RectangularStraightDiffuserGeometryTest(unittest.TestCase):
         expected = MODULE.analytic_volume()
         self.assertLess(abs(metrics["signed_volume"]-expected)/expected, .01)
 
+    def test_configuration_drives_inspectable_occ_native_geometry(self):
+        geometry_path = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/python/rectangular_diffuser.py"
+        config_path = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/configs/generic.json"
+        spec = importlib.util.spec_from_file_location("rectangular_diffuser_config_geometry_test", geometry_path)
+        self.assertIsNotNone(spec)
+        self.assertIsNotNone(spec.loader)
+        geometry = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(geometry)
+        config = geometry.load_config(config_path)
+        geo = geometry.build_occ_geo(config, config["discretization"]["mesh_size"])
+        self.assertIn('SetFactory("OpenCASCADE")', geo)
+        self.assertIn("ThruSections(1)", geo)
+        for declaration in (
+            'Physical Surface("wall", 1)',
+            'Physical Surface("inflow", 2)',
+            'Physical Surface("outflow", 3)',
+            'Physical Volume("fluid_domain", 1)',
+        ):
+            self.assertIn(declaration, geo)
+        self.assertNotIn("STL", geo.upper())
+
+    def test_occ_native_route_is_registered_as_a_direct_occ_execution(self):
+        route = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_native/automatic_tetrahedra/run_case.py"
+        source = route.read_text(encoding="utf-8")
+        self.assertIn("build_occ_geo", source)
+        self.assertIn("inspect_msh4", source)
+        self.assertIn('"route": "occ_native"', source)
+        self.assertNotIn("generate_manual_surface", source)
+
     def test_invalid_values_are_rejected(self):
         for values, message in (({"inlet_width": 0}, "inlet_width"),
                                 ({"diffuser_divisions": 0}, "diffuser_divisions"),
