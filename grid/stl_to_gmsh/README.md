@@ -532,7 +532,14 @@ Select any combination, set one target characteristic length, and run the
 cases. Each case receives its own output directory below
 `~/.oneflow/mesh-generation/surface-remeshing/`; the generated input STL,
 `.geo`, `.msh`, `.stl`, execution log and JSON report are retained. A
-custom STL can be selected after clearing the built-in case selection.
+custom STL can be selected after clearing the built-in case selection. The
+Gmsh `.geo` explicitly disables mesh-size inheritance from discrete points and
+boundary extension when applying the uniform target size. The ASCII MSH 2.2
+result is also inspected to report node/triangle counts, total surface area,
+edge-length percentiles and coefficient of variation (CV), plus normalized
+triangle-quality statistics. These are measurements, not yet universal
+pass/fail thresholds: compare them across fixtures and inspect the boundary
+before declaring a remeshing strategy suitable.
 
 The application only constructs the input fixtures. Surface classification,
 discrete-geometry parameterization and 2-D remeshing remain Gmsh operations;
