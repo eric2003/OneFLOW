@@ -66,7 +66,7 @@ class PipeGeometryContractTest(unittest.TestCase):
             [0.0, 11.25, 33.75, 56.25, 78.75, 90.0],
         )
         self.assertEqual(reference["measurement_summary"]["wall_pressure_tap_count"], 180)
-        self.assertIn("digitized", reference["data_status"])
+        self.assertIn("digitized", reference["data_status"].lower())
 
     def test_planar_arc_length_is_used_for_profile_coverage(self):
         d = self.load("pipe_c_bend_rectangular_diffuser.json")
