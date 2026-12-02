@@ -9,7 +9,7 @@ Two configurations share one geometry implementation:
 
 The common geometry adapter is geometry/python/rectangular_diffuser.py. It reads station-based configuration and generates a closed named-region STL shell (wall, inflow, outflow), checksum-bound manifests, and an inspectable Gmsh GEO loft from the same sampled sections.
 
-Each station describes x, y_min, y_max, z_min, and z_max. The four boundaries can move independently, so symmetric expansion is a configuration choice rather than a hard-coded assumption. divisions_to_next controls axial sampling for the following segment. The first implementation uses piecewise-linear wall interpolation.
+Each station describes x, y_min, y_max, z_min, and z_max. The four boundaries can move independently, so symmetric expansion is a configuration choice rather than a hard-coded assumption. divisions_to_next controls axial sampling for the following segment. The first implementation uses piecewise-linear wall interpolation. The Cherry configuration is a mesh-development geometry candidate, not a validated reproduction of the experimental insert: the precise wall orientation, corner treatment, and any non-linear/rounded transitions must be checked against the paper before benchmark claims or experimental comparisons.
 
 The implementation reuses grid/stl_to_gmsh/swept_surface.py for indexed polygon sweeping, shell closure, region labels, and topology inspection. It does not introduce another rectangular-surface triangulator.
 
