@@ -1459,7 +1459,7 @@ class RectangularStraightDiffuserMeshDialog(QDialog):
         current = Path(self.case_directory.text()).expanduser() if self.case_directory.text().strip() else None
         if current is None or "rectangular_straight_diffuser" in current.parts:
             self.case_directory.setText(str(default))
-        self._refresh_command()
+        self._route_changed()
 
     def _route_changed(self, *_args) -> None:
         route = str(self.route.currentData())
