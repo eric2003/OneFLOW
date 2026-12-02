@@ -107,6 +107,8 @@ jobs:
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry
       - name: Test rectangular C-bend diffuser geometry and formula contract
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_c_bend_diffuser_geometry
+      - name: Test generic rectangular straight diffuser geometry and six surface patches
+        run: python -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_straight_diffuser_geometry
       - name: Test straight rectangular duct geometry and route registration
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_straight_rectangular_duct
       - name: Compile and smoke-test C++ pipe-bend geometry generator
