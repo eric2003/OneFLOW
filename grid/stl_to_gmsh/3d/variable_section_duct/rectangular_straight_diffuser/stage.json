@@ -1,0 +1,31 @@
+{
+  "schema": "oneflow.mesh-stage-case",
+  "version": 1,
+  "id": "variable_section_duct_rectangular_straight_diffuser",
+  "title": "Variable-Section Rectangular Straight Diffuser",
+  "dimension": 3,
+  "group": "Variable-Section Duct",
+  "description": "An illustrative symmetric diffuser and a provisional literature-derived three-dimensional diffuser configuration share one station-based geometry kernel.",
+  "naming": {"geometry": "variable_section_duct/rectangular_straight_diffuser", "mesh": "automatic_tetrahedra"},
+  "generator": {
+    "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/python/rectangular_diffuser.py",
+    "configurations": [
+      "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/configs/generic.json",
+      "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/configs/cherry_2008_diffuser_1.json"
+    ],
+    "output": "rectangular_straight_diffuser.stl",
+    "units": "m"
+  },
+  "routes": [],
+  "stages": [
+    {"id": "geometry", "label": "Configuration-driven geometry and named STL", "status": "READY",
+     "note": "Both configurations use the shared station-based rectangular-section sweep and boundary-region contract."},
+    {"id": "gmsh", "label": "Independent OCC and STL volume-mesh routes", "status": "PLANNED",
+     "note": "Four peer routes will reuse shared meshing infrastructure; no per-geometry duplicate meshing algorithms."},
+    {"id": "cgns", "label": "CGNS conversion", "status": "PLANNED"},
+    {"id": "oneflow", "label": "OneFLOW ingestion", "status": "PLANNED"},
+    {"id": "cfd_smoke", "label": "Two-step CFD Smoke Test", "status": "PLANNED",
+     "note": "A few solver steps verify workflow connectivity only, not physical accuracy."}
+  ],
+  "mesh_defaults": {"density_preset": "coarse", "target_size": 0.005, "scope": "mesh_generation_smoke"}
+}
