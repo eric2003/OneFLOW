@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication, QPushButton, QTreeWidget
 from grid.stl_to_gmsh.remesh_sparse_surface import (
     CASE_CHOICES,
     read_msh2_surface_statistics,
+    read_stl_surface_statistics,
     write_geo,
     write_jittered_rectangle,
     write_radial_fan_rectangle,
@@ -64,6 +65,22 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
                     self.assertIn("endsolid", text)
                     self.assertNotIn("nan", text.lower())
                     self.assertNotIn("inf", text.lower())
+
+    def test_input_stl_statistics_capture_nonuniform_fixture_quality(self):
+        with tempfile.TemporaryDirectory() as temp:
+            rectangle = Path(temp) / "rectangle.stl"
+            radial = Path(temp) / "radial.stl"
+            write_two_triangle_rectangle(rectangle, 10.0, 4.0)
+            write_radial_fan_rectangle(radial, 10.0, 4.0)
+            rectangle_stats = read_stl_surface_statistics(rectangle)
+            radial_stats = read_stl_surface_statistics(radial)
+            self.assertEqual(rectangle_stats["triangle_count"], 2)
+            self.assertEqual(radial_stats["triangle_count"], 32)
+            self.assertAlmostEqual(rectangle_stats["surface_area"], 40.0)
+            self.assertAlmostEqual(radial_stats["surface_area"], 40.0)
+            self.assertGreater(
+                radial_stats["edge_length"]["coefficient_of_variation"], 0.0
+            )
 
     def test_mesh_statistics_measure_edge_uniformity_and_triangle_quality(self):
         with tempfile.TemporaryDirectory() as temp:
