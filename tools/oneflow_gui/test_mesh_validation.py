@@ -2470,3 +2470,71 @@ if __name__ == "__main__":
     unittest.main()
 
 
+
+
+class RectangularDiffuserGeometryKernelTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        root = Path(__file__).resolve().parents[2]
+        module_path = (
+            root / "grid/stl_to_gmsh/3d/variable_section_duct/"
+            "rectangular_straight_diffuser/geometry/python/rectangular_diffuser.py"
+        )
+        spec = importlib.util.spec_from_file_location(
+            "oneflow_rectangular_diffuser_geometry_test", module_path
+        )
+        cls.module = importlib.util.module_from_spec(spec)
+        if spec is None or spec.loader is None:
+            raise RuntimeError("Cannot load rectangular diffuser geometry module")
+        spec.loader.exec_module(cls.module)
+        cls.config_dir = module_path.parents[1] / "configs"
+
+    def load(self, name="generic.json"):
+        return self.module.load_config(self.config_dir / name)
+
+    def test_generic_and_literature_configs_share_station_contract(self):
+        generic = self.load()
+        literature = self.load("cherry_2008_diffuser_1.json")
+        self.assertEqual(generic["geometry"]["kind"], literature["geometry"]["kind"])
+        self.assertEqual(len(self.module.sample_stations(generic)), 41)
+        self.assertEqual(len(self.module.sample_stations(literature)), 41)
+        self.assertEqual(literature["provenance"]["kind"], "literature_geometry")
+
+    def test_configurable_geometry_and_occ_geo_use_the_same_profile(self):
+        config = self.load()
+        first, last = config["geometry"]["stations"][0], config["geometry"]["stations"][-1]
+        self.assertAlmostEqual(first["y_max"] - first["y_min"], 0.04)
+        self.assertAlmostEqual(first["z_max"] - first["z_min"], 0.02)
+        self.assertAlmostEqual(last["y_max"] - last["y_min"], 0.08)
+        self.assertAlmostEqual(last["z_max"] - last["z_min"], 0.04)
+        self.assertGreater(self.module.analytic_volume(config), 0.0)
+        geo = self.module.build_occ_geo(config, 0.005)
+        self.assertIn("ThruSections(1)", geo)
+        for group in ('Physical Surface("wall"', 'Physical Surface("inflow"',
+                      'Physical Surface("outflow"', 'Physical Volume("fluid_domain"'):
+            self.assertIn(group, geo)
+
+    def test_generated_surface_is_watertight_and_has_named_regions(self):
+        import tempfile
+        config_path = self.config_dir / "generic.json"
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "generic" / "rectangular_diffuser.stl"
+            report = self.module.generate_stl(config_path, output)
+            self.assertTrue(output.is_file())
+            self.assertTrue(Path(report["manifest"]).is_file())
+            self.assertTrue(Path(report["region_manifest"]).is_file())
+            self.assertTrue(report["surface"]["watertight"])
+            self.assertEqual(set(report["region_triangle_counts"]), {"wall", "inflow", "outflow"})
+            self.assertTrue(all(count > 0 for count in report["region_triangle_counts"].values()))
+
+    def test_invalid_station_order_and_collapsed_section_are_rejected(self):
+        import copy
+        config = copy.deepcopy(self.load())
+        config["geometry"]["stations"][1]["x"] = config["geometry"]["stations"][0]["x"]
+        with self.assertRaisesRegex(ValueError, "strictly increasing"):
+            self.module.validate_config(config)
+        config = copy.deepcopy(self.load())
+        config["geometry"]["stations"][0]["y_max"] = config["geometry"]["stations"][0]["y_min"]
+        with self.assertRaisesRegex(ValueError, "positive width and height"):
+            self.module.validate_config(config)
