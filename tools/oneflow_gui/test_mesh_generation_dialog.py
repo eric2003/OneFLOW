@@ -32,6 +32,7 @@ from tools.oneflow_gui.mesh_generation_dialog import (
     MeshGenerationDialog,
     PipeTeeMeshDialog,
     RectangularDuctMeshDialog,
+    RectangularStraightDiffuserMeshDialog,
     StlGeometryDialog,
     StlToGmshDialog,
 )
@@ -155,6 +156,46 @@ class MeshGenerationDialogTest(unittest.TestCase):
                     )
                     self.assertEqual(route_dialog._case_id(),
                                      f"stl_to_gmsh_rectangular_duct_{route}")
+            finally:
+                route_dialog.close()
+
+    def test_rectangular_straight_diffuser_workbench_exposes_four_configured_routes(self) -> None:
+        dialog = MeshGenerationDialog(self.repository_root)
+        try:
+            labels = [item.text() for item in dialog.findChildren(QPushButton)]
+            self.assertIn("Rectangular Straight Diffuser (Four Routes)...", labels)
+        finally:
+            dialog.close()
+        with tempfile.TemporaryDirectory() as temp:
+            route_dialog = RectangularStraightDiffuserMeshDialog(self.repository_root)
+            try:
+                route_dialog.gmsh_path.setText("gmsh")
+                route_dialog.case_directory.setText(temp)
+                route_dialog.mesh_size.setText("0.01")
+                self.assertIn("--mesh-size 0.01", route_dialog.command_view.toPlainText())
+                self.assertIn("--config", route_dialog._arguments())
+                expected = {"occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"}
+                self.assertEqual(
+                    {route_dialog.route.itemData(i) for i in range(route_dialog.route.count())},
+                    expected,
+                )
+                for route in expected:
+                    route_dialog.route.setCurrentIndex(route_dialog.route.findData(route))
+                    arguments = route_dialog._arguments()
+                    self.assertIn(
+                        f"rectangular_straight_diffuser/{route}/automatic_tetrahedra/run_case.py",
+                        Path(arguments[0]).as_posix(),
+                    )
+                    self.assertEqual(
+                        route_dialog._case_id(),
+                        f"stl_to_gmsh_rectangular_straight_diffuser_{route}",
+                    )
+                    self.assertEqual(Path(arguments[arguments.index("--config") + 1]).name,
+                                     "generic.json")
+                route_dialog.config.setCurrentIndex(1)
+                self.assertEqual(Path(route_dialog._arguments()[
+                    route_dialog._arguments().index("--config") + 1
+                ]).name, "cherry_2008_diffuser_1.json")
             finally:
                 route_dialog.close()
 
