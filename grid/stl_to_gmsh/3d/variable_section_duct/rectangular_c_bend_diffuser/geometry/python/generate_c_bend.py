@@ -13,17 +13,19 @@ if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
 from grid.stl_to_gmsh.swept_surface import build_swept_section_surface, inspect_swept_surface, write_binary_stl
 
+CONTRACT_PATH = REPOSITORY_ROOT / "tools/mesh_contracts/examples/pipe_c_bend_rectangular_diffuser.json"
+CONTRACT_DEFINITION = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
+_CENTERLINE = CONTRACT_DEFINITION["geometry"]["centerline"]["parameters"]
+_SECTION = CONTRACT_DEFINITION["geometry"]["cross_section"]["parameters"]
 DEFAULT_PARAMETERS = {
-    "centerline_radius": 0.382,
-    "arc_angles_degrees": (22.5, 22.5, 22.5, 22.5),
-    "station_width_height_pairs": (
-        (0.0, 0.05, 0.10),
-        (0.15001104920891262, 0.0625, 0.10),
-        (0.30002209841782523, 0.075, 0.10),
-        (0.45003314762673785, 0.0875, 0.10),
-        (0.6000441968356505, 0.10, 0.10),
+    "centerline_radius": _CENTERLINE["centerline_radius"],
+    "arc_angles_degrees": tuple(_CENTERLINE["arc_angles_degrees"]),
+    "station_width_height_pairs": tuple(
+        tuple(pair) for pair in _SECTION["station_width_height_pairs"]
     ),
-    "arc_divisions_per_segment": 8,
+    "arc_divisions_per_segment": CONTRACT_DEFINITION.get(
+        "discretization", {}
+    ).get("arc_divisions_per_segment", 8),
 }
 
 def _validate_parameters(parameters=None):

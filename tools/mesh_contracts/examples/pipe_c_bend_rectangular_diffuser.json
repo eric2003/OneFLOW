@@ -192,5 +192,9 @@
       "comparison_cfd_total_pressure_loss_percent": 9.1
     },
     "data_status": "The paper publishes experimental profiles, contours and pressure-recovery plots as figures; machine-readable raw tables are not provided in the article. Digitized points must be stored separately with source figure, axis calibration and digitization uncertainty."
+  },
+  "discretization": {
+    "arc_divisions_per_segment": 8,
+    "description": "Numerical centreline sampling per published 22.5-degree geometry segment; independent of the physical section-station definition."
   }
 }
