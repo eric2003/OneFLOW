@@ -24,7 +24,8 @@ and
 
 ### Region-aware surface reconstruction
 
-For a unified STL region manifest, the shared converter validates that
+For a unified or partitioned STL region manifest without explicit subregions,
+the shared converter validates that
 `wall`, `inflow` and `outflow` partition the closed shell exactly, then
 automatically divides each region into edge-connected smooth patches. Adjacent
 triangles remain together when their dihedral angle is at or below
@@ -35,9 +36,10 @@ Groups after reconstruction. This is geometry-independent: no box dimensions,
 face names, or fixed patch counts are encoded in the converter.
 
 Explicit manifest subregions take precedence over automatic decomposition.
-Partitioned manifests continue to use their declared patch/subregion files;
-automatic feature decomposition currently applies to unified manifests without
-explicit subregions. The threshold is a meshing control, not a universal
+Otherwise, both unified manifests (which reference indexed facets) and
+partitioned manifests (which reference checksum-verified region STL files) use
+the same automatic feature decomposition. The threshold is a meshing control,
+not a universal
 definition of geometric sharpness: curved or intersecting surfaces still
 require geometry-specific validation and may need a different topology
 strategy.
@@ -391,9 +393,10 @@ subregion while the volume mesher assigns the broader `wall`, `inflow` and
 `outflow` Physical Groups. This preserves port identity without introducing
 T-junction-specific logic into the generic STL mesher. For sharp-edged planar
 geometries, a manifest may provide explicit connected coplanar subregions.
-For unified manifests without explicit subregions, the shared converter now
-derives smooth patches from triangle adjacency and dihedral-angle feature
-edges, then retains their parent `wall`, `inflow` or `outflow` identity.
+When explicit subregions are absent, the shared converter derives smooth
+patches from triangle adjacency and dihedral-angle feature edges for both
+unified and partitioned manifests, then retains their parent `wall`,
+`inflow` or `outflow` identity.
 Each patch is imported independently before `CreateGeometry`; otherwise a
 single discrete surface spanning perpendicular faces can be reparameterized
 across the crease and create a beveled boundary. Both approaches derive patch

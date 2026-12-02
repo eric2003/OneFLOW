@@ -190,7 +190,7 @@ $EndElements
                         self.assertEqual(mesh_report["mesh_size_min"], 0.25)
                         self.assertEqual(mesh_report["mesh_size_max"], 0.25)
                         self.assertEqual(mesh_report["gmsh_timeout_seconds"], 120.0)
-                        self.assertEqual(mesh_report["region_surface_topology"], "preserve")
+                        self.assertEqual(mesh_report["region_surface_topology"], "reparametrize")
                     report = json.loads((mesh.parent / "rectangular_duct.route-report.json").read_text())
                     self.assertEqual(report["gmsh_timeout_seconds"], 120.0)
                     if route != "occ_native":
@@ -198,21 +198,18 @@ $EndElements
                         if route == "generic_planar_cut":
                             manifest_directory = manifest_directory / "generic_planar_cut"
                         regions = json.loads((manifest_directory / "region_manifest.json").read_text())
-                        expected_patches = {
-                            "wall_y_min": ("y", -0.5), "wall_y_max": ("y", 0.5),
-                            "wall_z_min": ("z", -0.4), "wall_z_max": ("z", 0.4),
-                        }
-                        self.assertEqual(set(regions["subregions"]), set(expected_patches))
-                        self.assertEqual(
-                            sum(item["triangle_count"] for item in regions["subregions"].values()),
-                            regions["regions"]["wall"]["triangle_count"],
+                        self.assertNotIn("subregions", regions)
+                        source_triangles = sum(
+                            item["triangle_count"] for item in regions["regions"].values()
                         )
-                        for name, (axis, coordinate) in expected_patches.items():
-                            patch = regions["subregions"][name]
-                            self.assertEqual(patch["parent_region"], "wall")
-                            self.assertEqual(patch["plane_axis"], axis)
-                            self.assertAlmostEqual(patch["plane_coordinate"], coordinate, delta=1.0e-8)
-                            self.assertTrue((manifest_directory / patch["file"]).is_file())
+                        self.assertGreater(
+                            mesh_report["mesh_summary"]["triangle_elements"],
+                            source_triangles,
+                        )
+                        self.assertEqual(
+                            report["wall_surface_patches"]["strategy"],
+                            "automatic_feature_angle",
+                        )
                         self.assertEqual(report["wall_surface_patches"]["patch_count"], 4)
                     if route != "occ_native":
                         source_volume = mesh_report["geometry_validation"]["signed_volume"]

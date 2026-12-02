@@ -617,14 +617,18 @@ def _region_aware_closed_surface_volume_geo(
     if not isinstance(subregions, dict):
         raise Stl2DError("region manifest subregions must be an object")
     generated_subregions: dict[str, tuple[str, Path, Counter[tuple], int]] = {}
-    if organization == "unified" and not subregions:
+    if not subregions:
         # Split a semantic region only at geometric discontinuities or disconnected
-        # components. For example, the four sharp wall creases of a rectangular
-        # duct become four smooth patches without encoding any box-specific rule.
+        # components. Unified manifests use indexed facets; partitioned manifests
+        # read their checksum-verified region STL. Both routes share this geometry-
+        # based decomposition and retain the same parent semantic labels.
         feature_angle = float(config.get("surface_angle_degrees", 40.0))
         for parent in ("wall", "inflow", "outflow"):
-            indices = regions[parent]["triangle_indices"]
-            parent_triangles = [triangles[index] for index in indices]
+            if organization == "unified":
+                indices = regions[parent]["triangle_indices"]
+                parent_triangles = [triangles[index] for index in indices]
+            else:
+                parent_triangles = read_stl(region_paths[parent])
             components = _group_smooth_connected_triangles(
                 parent_triangles, tolerance, feature_angle
             )

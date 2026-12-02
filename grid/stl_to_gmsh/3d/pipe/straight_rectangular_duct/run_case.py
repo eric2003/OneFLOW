@@ -20,9 +20,6 @@ if str(GEO) not in sys.path:
 
 from generate_rectangular_duct import generate
 from grid.stl_import.cut_surface_cli import main as cut_main
-from grid.stl_import.reader import read_stl
-from grid.stl_import.surface_regions import write_ascii_stl
-from grid.stl_to_gmsh.region_surface_patches import group_coplanar_connected_triangles
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as mesh_stl
 from grid.stl_to_gmsh.gmsh_msh import GmshMshError, read_surface_triangles
@@ -112,96 +109,11 @@ def export_msh_surface(source: Path, stl: Path) -> dict:
 
 
 
-def ensure_rectangular_wall_subregions(manifest_path: Path) -> dict:
-    """Write four explicit coplanar wall patches while retaining the wall parent region."""
-    manifest_path = Path(manifest_path)
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    regions = manifest.get("regions", {})
-    wall_record = regions.get("wall")
-    if not isinstance(wall_record, dict):
-        raise RuntimeError("rectangular duct region manifest is missing its wall patch")
-    wall_path = manifest_path.parent / wall_record["file"]
-    triangles = read_stl(wall_path)
-    points = [point for triangle in triangles for point in triangle]
-    scale = max(
-        max(point[axis] for point in points) - min(point[axis] for point in points)
-        for axis in range(3)
-    )
-    tolerance = max(1.0e-10, scale * 1.0e-9)
-    bounds = {
-        axis: (
-            min(point[axis] for point in points),
-            max(point[axis] for point in points),
-        )
-        for axis in (1, 2)
-    }
-    expected = {
-        "wall_y_min": (1, bounds[1][0]),
-        "wall_y_max": (1, bounds[1][1]),
-        "wall_z_min": (2, bounds[2][0]),
-        "wall_z_max": (2, bounds[2][1]),
-    }
-    subregions = {}
-    for indices in group_coplanar_connected_triangles(triangles, tolerance):
-        patch = [triangles[index] for index in indices]
-        constant_axes = [
-            axis for axis in (1, 2)
-            if all(
-                abs(point[axis] - patch[0][0][axis]) <= tolerance
-                for triangle in patch for point in triangle
-            )
-        ]
-        if len(constant_axes) != 1:
-            raise RuntimeError("each rectangular wall patch must lie on exactly one Y/Z plane")
-        axis = constant_axes[0]
-        coordinate = sum(
-            point[axis] for triangle in patch for point in triangle
-        ) / (3 * len(patch))
-        matches = [
-            name for name, (expected_axis, expected_coordinate) in expected.items()
-            if axis == expected_axis and abs(coordinate - expected_coordinate) <= tolerance
-        ]
-        if len(matches) != 1:
-            raise RuntimeError(
-                f"unexpected rectangular wall patch plane: axis={axis}, coordinate={coordinate}"
-            )
-        name = matches[0]
-        if name in subregions:
-            raise RuntimeError(f"rectangular wall plane is represented by multiple patches: {name}")
-        surface_stem = Path(manifest.get("closed_surface_file", wall_path.name)).stem
-        patch_path = manifest_path.parent / f"{surface_stem}.{name}.stl"
-        write_ascii_stl(patch_path, patch, name)
-        subregions[name] = {
-            "file": patch_path.name,
-            "triangle_count": len(patch),
-            "sha256": hashlib.sha256(patch_path.read_bytes()).hexdigest(),
-            "parent_region": "wall",
-            "plane_axis": ("x", "y", "z")[axis],
-            "plane_coordinate": expected[name][1],
-        }
-    if set(subregions) != set(expected):
-        raise RuntimeError(
-            "rectangular duct must contain exactly four connected planar wall patches; "
-            f"found {sorted(subregions)}"
-        )
-    manifest["subregions"] = subregions
-    manifest_path.write_text(
-        json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
-    return {
-        "patch_count": len(subregions),
-        "patch_triangle_counts": {
-            name: record["triangle_count"] for name, record in sorted(subregions.items())
-        },
-        "plane_coordinates": {
-            name: record["plane_coordinate"] for name, record in sorted(subregions.items())
-        },
-    }
 
 def run_case(
     case_dir: Path, gmsh: str, mesh_size: float = 0.25,
     route: str = "manual_stl", gmsh_algorithm_3d: int = 4,
-    region_surface_topology: str = "preserve",
+    region_surface_topology: str = "reparametrize",
 ) -> Path:
     if not math.isfinite(mesh_size) or mesh_size <= 0:
         raise ValueError("mesh_size must be positive")
@@ -261,9 +173,6 @@ def run_case(
                 raise RuntimeError(f"Generic Circular Cut failed: {code}")
             stl = cut_dir / "closed_surface.stl"
 
-        wall_patch_report = ensure_rectangular_wall_subregions(
-            stl.parent / "region_manifest.json"
-        )
         report = mesh_stl(
             stl, mesh, executable, mesh_size, mesh_size,
             gmsh_num_threads=1, gmsh_algorithm_3d=gmsh_algorithm_3d,
@@ -273,6 +182,14 @@ def run_case(
         )
         if report.get("validated") is not True:
             raise RuntimeError("Region-aware STL mesher did not validate")
+        generated_wall_patches = report["geometry_validation"].get(
+            "region_subregion_counts", {}
+        ).get("wall", 0)
+        wall_patch_report = {
+            "patch_count": max(1, generated_wall_patches),
+            "strategy": "automatic_feature_angle",
+            "feature_angle_degrees": 40.0,
+        }
 
     summary = inspect_msh4(mesh)
     groups = {(item["dimension"], item["name"]) for item in summary["physical_groups"]}
