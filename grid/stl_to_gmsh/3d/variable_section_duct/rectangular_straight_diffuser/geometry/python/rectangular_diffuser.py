@@ -109,7 +109,7 @@ def build_occ_geo(config: dict[str, Any], mesh_size: float, msh_version: float =
     xs = [s[0][0] for s in stations]
     ys = [p[0] for s in stations for p in s[3]]
     zs = [p[1] for s in stations for p in s[3]]
-    eps = max(1.e-8, (xs[-1]-xs[0])*1.e-7)
+    eps = max(1.e-5, (xs[-1]-xs[0])*1.e-6)
     clearance = max(eps, max(max(ys)-min(ys), max(zs)-min(zs))*1.e-5)
     lines = ['// OneFLOW configuration-driven rectangular diffuser.',
              'SetFactory("OpenCASCADE");',
