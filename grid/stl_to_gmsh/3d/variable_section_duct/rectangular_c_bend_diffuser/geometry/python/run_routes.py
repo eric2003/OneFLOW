@@ -110,7 +110,7 @@ def run_route(route, case_directory, gmsh, mesh_size=0.02):
         "cut_report":cut_report,"mesh_file":str(mesh),"mesh_summary":summary,
         "surface_remeshing":{
             "applies":route!="occ_native",
-            "method":"Gmsh ClassifySurfaces + CreateGeometry + Mesh 2 (shared region-aware STL volume mesher)" if route!="occ_native" else "OCC native surface discretization",
+            "method":"Gmsh Coherence Mesh + CreateTopology + CreateGeometry (shared region-aware STL remesher)" if route!="occ_native" else "OCC native surface discretization",
             "target_mesh_size":mesh_size if route!="occ_native" else None,
             "region_surface_topology":"reparametrize" if route!="occ_native" else "native",
         },

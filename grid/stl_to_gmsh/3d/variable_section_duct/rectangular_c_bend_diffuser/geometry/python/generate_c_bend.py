@@ -129,7 +129,7 @@ def generate(output, parameters=None, *, units="m"):
         "surface":surface,"region_manifest":region_path.name,
         "region_triangle_counts":{name:item["triangle_count"] for name,item in regions.items()},
         "stl_file":output.name,"stl_sha256":hashlib.sha256(output.read_bytes()).hexdigest(),
-        "surface_remeshing":{"method":"Gmsh ClassifySurfaces + CreateGeometry + Mesh 2 in shared STL volume mesher",
+        "surface_remeshing":{"method":"Gmsh region-aware reconstruction: Coherence Mesh + CreateTopology + CreateGeometry, then boundary 2D remeshing during the -3 run",
             "target_size_source":"route mesh_size","region_semantics":"wall/inflow/outflow restored from checksum-bound region manifest"},
         "intended_gmsh_physical_groups":{"surface":["wall","inflow","outflow"],"volume":["fluid_domain"]}}
     sidecar=output.with_suffix(".geometry.json")

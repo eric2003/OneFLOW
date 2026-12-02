@@ -56,9 +56,9 @@ boundary contract.
 
 ## Surface remeshing and robustness
 
-For STL routes, generate_volume_mesh.py uses Gmsh ClassifySurfaces,
-CreateGeometry and Mesh 2 to rebuild the surface triangulation at the
-requested target size before tetrahedralization. Reports must record target
+For STL routes, generate_volume_mesh.py uses Gmsh Coherence Mesh, CreateTopology and CreateGeometry to reconstruct the
+region-aware discrete surfaces. The subsequent Gmsh -3 run remeshes those
+boundary surfaces at the requested target size before tetrahedralization. Reports must record target
 size, source surface, remeshing method and named-region counts. Remeshing
 does not repair holes, self-intersections, non-manifold edges or incorrect
 normals; detect and report those before volume meshing. Geometry deviation
