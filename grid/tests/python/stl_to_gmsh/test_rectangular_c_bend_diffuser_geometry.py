@@ -1,5 +1,5 @@
 from __future__ import annotations
-import importlib.util, json, math, tempfile, unittest
+import importlib.util, json, math, os, shutil, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[4]
@@ -47,5 +47,46 @@ class RectangularCBendGeometryTest(unittest.TestCase):
         p=dict(module.DEFAULT_PARAMETERS); p["station_width_height_pairs"]=list(p["station_width_height_pairs"])
         p["station_width_height_pairs"][-1]=(0.61,0.1,0.1)
         with self.assertRaisesRegex(ValueError,"span the complete curved centreline"): module.build_stations(p)
+
+
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1" and shutil.which("gmsh"),
+        "Gmsh route integration runs in the dedicated geometry CI job",
+    )
+    def test_all_four_routes_generate_valid_volume_meshes(self):
+        geometry_dir=GENERATOR.parent
+        case_root=ROOT/"grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser"
+        expected={(2,"wall"),(2,"inflow"),(2,"outflow"),(3,"fluid_domain")}
+        original_path=sys.path[:]
+        try:
+            sys.path.insert(0,str(geometry_dir))
+            for route in ("occ_native","occ_to_stl","manual_stl","generic_planar_cut"):
+                route_dir=case_root/route/"automatic_tetrahedra"
+                sys.path.insert(0,str(route_dir))
+                runner=route_dir/"run_case.py"
+                route_spec=importlib.util.spec_from_file_location("oneflow_c_bend_"+route,runner)
+                if route_spec is None or route_spec.loader is None:
+                    raise RuntimeError("Cannot load route runner: "+str(runner))
+                route_module=importlib.util.module_from_spec(route_spec)
+                route_spec.loader.exec_module(route_module)
+                with tempfile.TemporaryDirectory() as temp:
+                    mesh=route_module.run_case(Path(temp),shutil.which("gmsh"),mesh_size=0.05)
+                    self.assertTrue(mesh.is_file(),route)
+                    report=json.loads(mesh.with_suffix(".route-report.json").read_text(encoding="utf-8"))
+                    self.assertTrue(report["validated"],route)
+                    self.assertEqual(report["route"],route)
+                    groups={(item["dimension"],item["name"]) for item in report["mesh_summary"]["physical_groups"]}
+                    self.assertEqual(groups,expected,route)
+                    self.assertGreater(report["mesh_summary"]["tetrahedron_elements"],0,route)
+                    self.assertGreater(report["mesh_summary"]["triangle_elements"],0,route)
+                    if route=="occ_native":
+                        self.assertFalse(report["surface_remeshing"]["applies"])
+                    else:
+                        self.assertTrue(report["surface_remeshing"]["applies"])
+                        self.assertEqual(report["surface_remeshing"]["region_surface_topology"],"reparametrize")
+                sys.path.pop(0)
+        finally:
+            sys.path[:]=original_path
+
 
 if __name__=="__main__": unittest.main()
