@@ -517,20 +517,38 @@ parameterization and 2-D mesh generation to Gmsh using
 `ClassifySurfaces`, `CreateGeometry` and `Mesh 2`. The application does not
 subdivide the input STL triangles itself.
 
-The built-in demonstration writes a 10 x 4 rectangle STL with four vertices
-and exactly two facets, then asks Gmsh to regenerate the surface at the
-requested characteristic length. The output workspace retains the generated
-`.geo`, `.msh`, `.stl`, execution log and JSON report. This is a planar
-surface remeshing experiment, not a closed-shell volume-meshing workflow.
-The reconstructed surface must be checked for boundary preservation and
-geometric deviation; successful parameterization alone does not establish
-support for arbitrary open, curved or disconnected STL surfaces.
+The GUI presents a selectable test-case tree, similar to Mesh-to-CFD
+Validation. The built-in planar fixtures are:
 
-Run the demonstration from the repository root:
+- `two_triangle_rectangle`: a 10 x 4 rectangle with exactly two facets.
+- `radial_fan_rectangle`: a centre fan with strongly non-uniform boundary
+  sampling.
+- `jittered_rectangle`: deterministic irregular interior vertices with a
+  fixed rectangular outer boundary.
+- `skewed_rectangle`: strongly graded row/column spacing that creates
+  stretched triangles.
+
+Select any combination, set one target characteristic length, and run the
+cases. Each case receives its own output directory below
+`~/.oneflow/mesh-generation/surface-remeshing/`; the generated input STL,
+`.geo`, `.msh`, `.stl`, execution log and JSON report are retained. A
+custom STL can be selected after clearing the built-in case selection.
+
+The application only constructs the input fixtures. Surface classification,
+discrete-geometry parameterization and 2-D remeshing remain Gmsh operations;
+the application does not subdivide input facets. This is a planar surface
+remeshing experiment, not a closed-shell volume-meshing workflow. Gmsh's
+discrete-surface parameterization assumes each patch can be represented by a
+single map, so success on these fixtures does not establish support for
+arbitrary open, curved, disconnected or poor-quality STL surfaces. Boundary
+preservation, geometric deviation, element-size distribution and triangle
+quality must be measured separately.
+
+Run one fixture from the repository root:
 
 ```sh
-python grid/stl_to_gmsh/remesh_sparse_surface.py --create-demo \
-  --output-dir "$HOME/.oneflow/mesh-generation/surface-remeshing" \
+python grid/stl_to_gmsh/remesh_sparse_surface.py --case radial_fan_rectangle \
+  --output-dir "$HOME/.oneflow/mesh-generation/surface-remeshing/radial_fan_rectangle" \
   --gmsh gmsh --mesh-size 0.5
 ```
 
