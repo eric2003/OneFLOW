@@ -148,6 +148,49 @@ class RectangularStraightDiffuserGeometryTest(unittest.TestCase):
                 "Each cut plane must reuse exactly one existing sampled station ring",
             )
 
+    def test_generic_planar_cut_caps_match_the_configured_station_rings(self):
+        geometry_dir = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/python"
+        case_root = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
+        config_path = geometry_dir.parent / "configs" / "generic.json"
+        original_path = sys.path[:]
+        try:
+            sys.path.insert(0, str(geometry_dir))
+            geometry_spec = importlib.util.spec_from_file_location(
+                "rectangular_diffuser_station_cap_test", geometry_dir / "rectangular_diffuser.py"
+            )
+            geometry = importlib.util.module_from_spec(geometry_spec)
+            geometry_spec.loader.exec_module(geometry)
+            cut_spec = importlib.util.spec_from_file_location(
+                "rectangular_diffuser_station_cap_planes_test", geometry_dir / "cut_planes.py"
+            )
+            cut_module = importlib.util.module_from_spec(cut_spec)
+            cut_spec.loader.exec_module(cut_module)
+            runner_path = case_root / "generic_planar_cut/automatic_tetrahedra/run_case.py"
+            runner_spec = importlib.util.spec_from_file_location(
+                "rectangular_diffuser_station_cap_runner_test", runner_path
+            )
+            runner = importlib.util.module_from_spec(runner_spec)
+            runner_spec.loader.exec_module(runner)
+        finally:
+            sys.path[:] = original_path
+
+        config = geometry.load_config(config_path)
+        planes = cut_module.build_cut_planes(config)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source.stl"
+            geometry.generate_stl(config_path, source)
+            cut_directory = root / "cut"
+            runner.cut_independent_source(source, cut_directory, planes)
+            checks = runner.validate_station_caps(cut_directory, config, planes)
+
+        self.assertTrue(checks["inlet"]["matches_station_ring"])
+        self.assertTrue(checks["outlet"]["matches_station_ring"])
+        self.assertEqual(checks["inlet"]["vertex_count"], 4)
+        self.assertEqual(checks["outlet"]["vertex_count"], 4)
+        self.assertGreater(checks["inlet"]["cap_area"], 0.0)
+        self.assertGreater(checks["outlet"]["cap_area"], 0.0)
+
     def test_all_four_route_adapters_are_independent_and_share_the_group_contract(self):
         case_root = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
         route_sources = {

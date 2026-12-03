@@ -20,10 +20,11 @@ if str(GEOMETRY) not in sys.path:
     sys.path.insert(0, str(GEOMETRY))
 
 from grid.stl_import.cut_surface_cli import main as cut_surface_main
+from grid.stl_import.reader import read_stl
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from cut_planes import build_cut_planes
-from rectangular_diffuser import generate_stl, load_config
+from rectangular_diffuser import generate_stl, load_config, sample_stations
 
 EXPECTED_GROUPS = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")}
 DEFAULT_CONFIG = GEOMETRY.parent / "configs" / "generic.json"
@@ -75,6 +76,68 @@ def cut_independent_source(source_stl: Path, cut_directory: Path, planes: dict) 
     return {"report": report, "region_manifest": manifest}
 
 
+def validate_station_caps(cut_directory: Path, config: dict, planes: dict,
+                         tolerance: float = 1.0e-8) -> dict:
+    """Compare blind-cut caps with the configured sampled terminal station rings."""
+    stations = sample_stations(config)
+    checks = {}
+    for region, station_index, cap_name in (
+        ("inlet", 1, "inlet.stl"),
+        ("outlet", len(stations) - 2, "outlet.stl"),
+    ):
+        station = stations[station_index]
+        plane_x = float(planes[region]["point"][0])
+        expected_vertices = {
+            (plane_x, float(y), float(z)) for y, z in station[3]
+        }
+        cap_triangles = read_stl(cut_directory / cap_name)
+        actual_vertices = {
+            point for triangle in cap_triangles for point in triangle
+        }
+        if len(actual_vertices) != len(expected_vertices):
+            raise RuntimeError(
+                f"{region} cap has {len(actual_vertices)} vertices; "
+                f"station ring has {len(expected_vertices)}"
+            )
+        for expected in expected_vertices:
+            if min(math.dist(expected, actual) for actual in actual_vertices) > tolerance:
+                raise RuntimeError(f"{region} cap does not reuse the configured station-ring vertices")
+        for actual in actual_vertices:
+            if abs(actual[0] - plane_x) > tolerance:
+                raise RuntimeError(f"{region} cap contains a vertex outside its cutting plane")
+
+        cap_area = 0.0
+        for a, b, c in cap_triangles:
+            ab = tuple(b[i] - a[i] for i in range(3))
+            ac = tuple(c[i] - a[i] for i in range(3))
+            cross = (
+                ab[1] * ac[2] - ab[2] * ac[1],
+                ab[2] * ac[0] - ab[0] * ac[2],
+                ab[0] * ac[1] - ab[1] * ac[0],
+            )
+            cap_area += 0.5 * math.sqrt(sum(value * value for value in cross))
+        section = station[3]
+        expected_area = abs(sum(
+            section[index][0] * section[(index + 1) % len(section)][1]
+            - section[(index + 1) % len(section)][0] * section[index][1]
+            for index in range(len(section))
+        )) * 0.5
+        if not math.isclose(cap_area, expected_area, rel_tol=1.0e-6, abs_tol=1.0e-12):
+            raise RuntimeError(
+                f"{region} cap area {cap_area:.17g} does not match "
+                f"station-ring area {expected_area:.17g}"
+            )
+        checks[region] = {
+            "station_index": station_index,
+            "plane_x": plane_x,
+            "vertex_count": len(actual_vertices),
+            "cap_area": cap_area,
+            "expected_area": expected_area,
+            "matches_station_ring": True,
+        }
+    return checks
+
+
 def run_case(
     case_directory: Path,
     gmsh: str,
@@ -112,6 +175,7 @@ def run_case(
     source_geometry = generate_stl(config_path, source_stl)
     planes = build_cut_planes(config)
     cut = cut_independent_source(source_stl, cut_dir, planes)
+    cut_geometry_validation = validate_station_caps(cut_dir, config, planes)
     cut_stl = cut_dir / "closed_surface.stl"
     if not cut_stl.is_file() or cut_stl.stat().st_size == 0:
         raise RuntimeError("Generic Planar Cut did not produce a closed surface STL")
@@ -141,6 +205,7 @@ def run_case(
         "region_manifest": str(cut_dir / "region_manifest.json"),
         "cutting_planes": planes,
         "cut_counts": cut["report"]["counts"],
+        "cut_geometry_validation": cut_geometry_validation,
         "volume_mesh_report": str(volume_mesh.with_suffix(".report.json")),
         "mesh_file": str(volume_mesh),
         "mesh_summary": summary,
