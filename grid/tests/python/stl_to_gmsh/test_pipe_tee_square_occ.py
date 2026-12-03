@@ -1,0 +1,161 @@
+from __future__ import annotations
+
+import importlib.util
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[4]
+SCRIPT = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_occ_case.py"
+SPEC = importlib.util.spec_from_file_location("run_square_tee_occ_case", SCRIPT)
+MODULE = importlib.util.module_from_spec(SPEC)
+assert SPEC.loader is not None
+SPEC.loader.exec_module(MODULE)
+
+
+class SquarePipeTeeOccTest(unittest.TestCase):
+    def test_planar_patch_grouping_splits_sharp_edges_and_disconnected_faces(self):
+        from grid.stl_to_gmsh.region_surface_patches import (
+            group_coplanar_connected_triangles,
+        )
+
+        triangles = [
+            ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 0.0)),
+            ((0.0, 0.0, 0.0), (1.0, 1.0, 0.0), (0.0, 1.0, 0.0)),
+            ((1.0, 0.0, 0.0), (1.0, 1.0, 0.0), (1.0, 1.0, 1.0)),
+            ((1.0, 0.0, 0.0), (1.0, 1.0, 1.0), (1.0, 0.0, 1.0)),
+            ((3.0, 0.0, 0.0), (4.0, 0.0, 0.0), (3.0, 1.0, 0.0)),
+        ]
+        groups = group_coplanar_connected_triangles(triangles)
+        self.assertEqual(sorted(len(group) for group in groups), [1, 2, 2])
+        self.assertEqual(sorted(index for group in groups for index in group),
+                         list(range(len(triangles))))
+
+    def test_geo_contract_has_connected_occ_union_and_three_stable_ports(self):
+        from grid.stl_to_gmsh.pipe_tee_square_occ import geo_text
+
+        text = geo_text(0.75, "main_left_branch_inlets", preserve_ports=True)
+        self.assertIn('BooleanUnion{ Volume{1}; Delete; }{ Volume{2}; Delete; }', text)
+        self.assertIn('Physical Surface("main_left", 2)', text)
+        self.assertIn('Physical Surface("main_right", 3)', text)
+        self.assertIn('Physical Surface("branch", 4)', text)
+        self.assertIn('Physical Volume("fluid_domain", 1)', text)
+
+    @unittest.skipUnless(shutil.which("gmsh"), "Gmsh is required for OCC T-junction integration tests")
+    def test_direct_occ_route_generates_tetrahedral_volume_mesh(self):
+        import json
+        from grid.stl_to_gmsh.converter import inspect_msh4
+
+        with tempfile.TemporaryDirectory() as temporary:
+            mesh = MODULE.run_case(
+                Path(temporary), shutil.which("gmsh"), 1.0,
+                "main_inlets", "direct_occ",
+            )
+            summary = inspect_msh4(mesh)
+            groups = {(item["dimension"], item["name"]) for item in summary["physical_groups"]}
+            self.assertEqual(groups, {
+                (2, "wall"), (2, "main_left_inflow"), (2, "main_right_inflow"),
+                (2, "branch_outflow"), (3, "fluid_domain"),
+            })
+            self.assertGreater(summary["tetrahedron_elements"], 0)
+            self.assertGreater(summary["triangle_elements"], 0)
+            validation = json.loads(
+                mesh.with_suffix(".geometry-validation.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(validation["geometry_source"], "occ_native")
+            self.assertEqual(validation["boundary_geometry"]["status"], "PASS")
+            self.assertAlmostEqual(validation["boundary_geometry"]["boundary_area"], 26.0, places=7)
+
+    @unittest.skipUnless(shutil.which("gmsh"), "Gmsh is required for manual STL boundary validation")
+    def test_manual_stl_route_preserves_analytic_square_tee_boundary(self):
+        import json
+        import runpy
+
+        runner = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/square_duct"
+            / "automatic_tetrahedra" / "run_square_tee_case.py"
+        )
+        run_case = runpy.run_path(str(runner))["run_case"]
+        with tempfile.TemporaryDirectory() as temporary:
+            mesh = run_case(Path(temporary), shutil.which("gmsh"), 0.75, "main_inlets")
+            report = json.loads(
+                mesh.with_suffix(".geometry-validation.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(report["geometry_source"], "manual_stl")
+            manifest = json.loads(
+                (mesh.parent.parent / "input" / "region_manifest.json").read_text(encoding="utf-8")
+            )
+            wall_patches = {
+                name: item for name, item in manifest["subregions"].items()
+                if name.startswith("wall_planar_")
+            }
+            self.assertTrue(wall_patches)
+            self.assertEqual(
+                sum(item["triangle_count"] for item in wall_patches.values()),
+                manifest["regions"]["wall"]["triangle_count"],
+            )
+            self.assertEqual(report["boundary_geometry"]["status"], "PASS")
+            self.assertAlmostEqual(report["boundary_geometry"]["boundary_area"], 26.0, places=7)
+            self.assertEqual(
+                report["boundary_geometry"]["coordinate_bounds"],
+                {"xmin": -2.0, "xmax": 2.0, "ymin": -0.5,
+                 "ymax": 0.5, "zmin": -0.5, "zmax": 2.5},
+            )
+
+    @unittest.skipUnless(shutil.which("gmsh"), "Gmsh is required for OCC-to-STL T-junction integration tests")
+    def test_occ_to_stl_route_preserves_three_port_subregions(self):
+        import json
+        from grid.stl_to_gmsh.converter import inspect_msh4
+
+        with tempfile.TemporaryDirectory() as temporary:
+            mesh = MODULE.run_case(
+                Path(temporary), shutil.which("gmsh"), 1.0,
+                "branch_inlet", "stl",
+            )
+            summary = inspect_msh4(mesh)
+            groups = {(item["dimension"], item["name"]) for item in summary["physical_groups"]}
+            self.assertEqual(groups, {
+                (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain"),
+            })
+            self.assertGreater(summary["tetrahedron_elements"], 0)
+            manifest = json.loads(
+                (Path(temporary) / "input" / "region_manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertGreater(manifest["regions"]["wall"]["triangle_count"], 0)
+            self.assertGreater(manifest["regions"]["inflow"]["triangle_count"], 0)
+            self.assertGreater(manifest["regions"]["outflow"]["triangle_count"], 0)
+            port_subregions = {
+                name: item for name, item in manifest["subregions"].items()
+                if not name.startswith("wall_planar_")
+            }
+            self.assertEqual(
+                {name: item["parent_region"] for name, item in port_subregions.items()},
+                {
+                    "branch_inflow": "inflow",
+                    "main_left_outflow": "outflow",
+                    "main_right_outflow": "outflow",
+                },
+            )
+            wall_patches = {
+                name: item for name, item in manifest["subregions"].items()
+                if name.startswith("wall_planar_")
+            }
+            self.assertTrue(wall_patches)
+            self.assertEqual(
+                sum(item["triangle_count"] for item in wall_patches.values()),
+                manifest["regions"]["wall"]["triangle_count"],
+            )
+
+            validation = json.loads(
+                mesh.with_suffix(".geometry-validation.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(validation["boundary_geometry"]["status"], "PASS")
+            self.assertAlmostEqual(validation["boundary_geometry"]["boundary_area"], 26.0, places=7)
+            self.assertAlmostEqual(validation["boundary_geometry"]["face_areas"]["y_min"], 6.0, places=7)
+            self.assertAlmostEqual(validation["boundary_geometry"]["face_areas"]["y_max"], 6.0, places=7)
+
+
+
+if __name__ == "__main__":
+    unittest.main()

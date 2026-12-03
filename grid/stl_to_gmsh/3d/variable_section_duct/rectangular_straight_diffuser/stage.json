@@ -1,0 +1,59 @@
+{
+  "schema": "oneflow.mesh-stage-case",
+  "version": 1,
+  "id": "variable_section_duct_rectangular_straight_diffuser",
+  "title": "Variable-Section Rectangular Straight Diffuser",
+  "dimension": 3,
+  "group": "Variable-Section Duct",
+  "description": "A straight duct with independently parameterized rectangular width and height growth. The generic profile is linear and retains four separately identified wall patches plus inflow and outflow.",
+  "naming": {
+    "geometry": "variable_section_duct/rectangular_straight_diffuser",
+    "mesh": "automatic_tetrahedra"
+  },
+  "generator": {
+    "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/python/rectangular_diffuser.py",
+    "output": "generic/rectangular_straight_diffuser.stl",
+    "config": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/configs/generic.json"
+  },
+  "stages": [
+    {
+      "id": "stl",
+      "label": "Configuration-driven rectangular diffuser STL",
+      "status": "READY",
+      "note": "Uses the same station-based configuration as the four mesh routes and writes wall/inflow/outflow regions plus six surface patches."
+    },
+    {
+      "id": "gmsh",
+      "label": "Four independent Gmsh volume-mesh routes",
+      "status": "IN_PROGRESS",
+      "note": "OCC Native, OCC to STL, Manual STL and blind-input Generic Planar Cut are implemented and registered; Gmsh integration verification is pending."
+    },
+    {
+      "id": "cgns",
+      "label": "CGNS conversion",
+      "status": "NOT_IMPLEMENTED",
+      "note": "The four routes are registered for the shared Mesh-to-CFD conversion chain; end-to-end verification is pending."
+    },
+    {
+      "id": "oneflow",
+      "label": "OneFLOW ingestion",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "cfd_smoke",
+      "label": "CFD smoke validation",
+      "status": "NOT_IMPLEMENTED"
+    }
+  ],
+  "mesh_defaults": {
+    "density_preset": "coarse",
+    "target_size": 0.005,
+    "scope": "generic_geometry_and_meshing_smoke"
+  },
+  "routes": [
+    "occ_native",
+    "occ_to_stl",
+    "manual_stl",
+    "generic_planar_cut"
+  ]
+}

@@ -1,0 +1,261 @@
+from __future__ import annotations
+
+import importlib.util
+from collections import Counter
+import json
+import os
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[4]
+GEN = ROOT / "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/geometry/python/generate_rectangular_duct.py"
+spec = importlib.util.spec_from_file_location("rectangular_duct_generator_test", GEN)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+
+
+class StraightRectangularDuctTest(unittest.TestCase):
+    def test_polygon_sweep_generates_watertight_rectangular_shell_and_regions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "rectangular.stl"
+            result = module.generate(output)
+            self.assertTrue(result["surface"]["watertight"], result["surface"])
+            self.assertAlmostEqual(result["surface"]["signed_volume"], 3.2, places=9)
+            manifest = json.loads(result["manifest"].read_text())
+            self.assertEqual(manifest["geometry"], "straight_rectangular_duct")
+            regions = json.loads((output.parent / "region_manifest.json").read_text())
+            self.assertEqual(set(regions["regions"]), {"wall", "inflow", "outflow"})
+            self.assertEqual(
+                sum(item["triangle_count"] for item in regions["regions"].values()),
+                result["surface"]["triangle_count"],
+            )
+            self.assertNotIn("subregions", regions)
+            for record in regions["regions"].values():
+                self.assertTrue((output.parent / record["file"]).is_file())
+
+    def test_msh41_reader_extracts_named_triangles_and_sparse_node_tags(self):
+        from grid.stl_to_gmsh.gmsh_msh import read_surface_triangles
+
+        fixture = """$MeshFormat
+4.1 0 8
+$EndMeshFormat
+$PhysicalNames
+2
+2 7 "wall"
+2 8 "inflow"
+$EndPhysicalNames
+$Entities
+0 0 2 0
+1 0 0 0 1 1 0 1 7 0
+2 0 0 1 1 1 1 1 8 0
+$EndEntities
+$Nodes
+2 6 10 60
+2 1 0 3
+10 20 30
+0 0 0 1 0 0 0 1 0
+2 2 0 3
+40 50 60
+0 0 1 1 0 1 0 1 1
+$EndNodes
+$Elements
+2 2 100 101
+2 1 2 1
+100 10 20 30
+2 2 2 1
+101 40 50 60
+$EndElements
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "surface.msh"
+            path.write_text(fixture, encoding="utf-8")
+            nodes, groups, version = read_surface_triangles(path)
+        self.assertEqual(version, "4.1")
+        self.assertEqual(set(nodes), {10, 20, 30, 40, 50, 60})
+        self.assertEqual(groups, {"wall": [(10, 20, 30)], "inflow": [(40, 50, 60)]})
+
+    def test_msh2_ascii_reader_remains_compatible(self):
+        from grid.stl_to_gmsh.gmsh_msh import read_surface_triangles
+
+        fixture = """$MeshFormat
+2.2 0 8
+$EndMeshFormat
+$PhysicalNames
+1
+2 7 "wall"
+$EndPhysicalNames
+$Nodes
+4
+11 0 0 0
+22 1 0 0
+33 0 1 0
+44 1 1 0
+$EndNodes
+$Elements
+3
+1 1 2 9 1 11 22
+2 2 2 7 1 11 22 33
+3 3 2 7 1 11 22 44 33
+$EndElements
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "legacy.msh"
+            path.write_text(fixture, encoding="utf-8")
+            nodes, groups, version = read_surface_triangles(path)
+        self.assertEqual(version, "2.2")
+        self.assertEqual(set(nodes), {11, 22, 33, 44})
+        self.assertEqual(groups, {"wall": [(11, 22, 33)]})
+
+    def test_all_four_routes_are_registered_for_mesh_to_cfd(self):
+        catalog = json.loads((ROOT / "grid/case_catalog.json").read_text())
+        routes = {"occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"}
+        entries = [item for item in catalog["cases"] if item.get("geometry_variant") == "rectangular_duct"]
+        self.assertEqual(
+            {item["id"].replace("stl_to_gmsh_rectangular_duct_", "") for item in entries},
+            routes,
+        )
+        for entry in entries:
+            self.assertEqual(entry["mesh_validation"], "cfd_smoke")
+            self.assertEqual(entry["required_physical_groups"], [
+                {"name": "wall", "dimension": 2},
+                {"name": "inflow", "dimension": 2},
+                {"name": "outflow", "dimension": 2},
+                {"name": "fluid_domain", "dimension": 3},
+            ])
+            script = ROOT / entry["execution"]["script"]
+            self.assertTrue(script.is_file(), script)
+            self.assertTrue((script.parent / "expected.json").is_file())
+
+        from tools.oneflow_gui.mesh_validation import build_mesh_validation_cases, mesh_validation_workspace
+        workspaces = set()
+        for entry in entries:
+            steps = build_mesh_validation_cases(ROOT, entry["id"], "laminar_flat_plate")
+            self.assertEqual(steps[0]["outputs"][0]["path"], "results/rectangular_duct.msh")
+            self.assertEqual(steps[-1]["id"], "oneflow_cfd_solve")
+            workspaces.add(str(mesh_validation_workspace(ROOT, entry["id"])))
+        self.assertEqual(len(workspaces), 4)
+        generic = next(item for item in entries if item["id"].endswith("generic_planar_cut"))
+        self.assertEqual(generic["geometry_source"], "generic_planar_cut")
+        self.assertNotIn("surface_operation", generic)
+
+    @unittest.skipUnless(shutil.which("gmsh"), "Gmsh integration requires the Gmsh executable")
+    def test_manual_stl_delaunay_algorithm_diagnostic(self):
+        shared = ROOT / "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/run_case.py"
+        route_spec = importlib.util.spec_from_file_location("rectangular_duct_route_runner_diagnostic", shared)
+        route_module = importlib.util.module_from_spec(route_spec)
+        route_spec.loader.exec_module(route_module)
+        diagnostics_root = os.environ.get("ONEFLOW_GMSH_DIAGNOSTICS_DIR")
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                mesh = route_module.run_case(
+                    Path(tmp), shutil.which("gmsh"), 0.25, "manual_stl",
+                    gmsh_algorithm_3d=1,
+                )
+                report = json.loads((mesh.parent / "rectangular_duct.route-report.json").read_text())
+                self.assertEqual(report["gmsh_algorithm_3d"], 1)
+                self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+            finally:
+                if diagnostics_root:
+                    destination = Path(diagnostics_root) / "straight_rectangular_duct" / "manual_stl_algorithm_1"
+                    shutil.copytree(tmp, destination, dirs_exist_ok=True)
+
+    @unittest.skipUnless(shutil.which("gmsh"), "Gmsh integration requires the Gmsh executable")
+    def test_all_four_routes_generate_valid_volume_meshes(self):
+        shared = ROOT / "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/run_case.py"
+        route_spec = importlib.util.spec_from_file_location("rectangular_duct_route_runner", shared)
+        route_module = importlib.util.module_from_spec(route_spec)
+        route_spec.loader.exec_module(route_module)
+        diagnostics_root = os.environ.get("ONEFLOW_GMSH_DIAGNOSTICS_DIR")
+        for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"):
+            with self.subTest(route=route), tempfile.TemporaryDirectory() as tmp:
+                try:
+                    mesh = route_module.run_case(Path(tmp), shutil.which("gmsh"), 0.25, route)
+                    self.assertTrue(mesh.is_file())
+                    if route != "occ_native":
+                        mesh_report = json.loads((mesh.parent / "rectangular_duct.report.json").read_text())
+                        self.assertFalse(mesh_report["gmsh_mesh_only_empty"])
+                        self.assertEqual(mesh_report["mesh_size_min"], 0.25)
+                        self.assertEqual(mesh_report["mesh_size_max"], 0.25)
+                        self.assertEqual(mesh_report["gmsh_timeout_seconds"], 120.0)
+                        self.assertEqual(mesh_report["region_surface_topology"], "reparametrize")
+                    report = json.loads((mesh.parent / "rectangular_duct.route-report.json").read_text())
+                    self.assertEqual(report["gmsh_timeout_seconds"], 120.0)
+                    if route != "occ_native":
+                        manifest_directory = Path(tmp) / "input"
+                        if route == "generic_planar_cut":
+                            manifest_directory = manifest_directory / "generic_planar_cut"
+                        regions = json.loads((manifest_directory / "region_manifest.json").read_text())
+                        self.assertNotIn("subregions", regions)
+                        self.assertEqual(
+                            report["wall_surface_patches"]["strategy"],
+                            "automatic_feature_angle",
+                        )
+                        self.assertEqual(report["wall_surface_patches"]["patch_count"], 4)
+                        generated_geo = mesh.with_suffix(".geo").read_text(encoding="utf-8")
+                        self.assertIn("CreateGeometry;", generated_geo)
+                        self.assertGreaterEqual(generated_geo.count('Merge "'), 6)
+
+                        from grid.stl_import.reader import read_stl
+                        from grid.stl_to_gmsh.gmsh_msh import read_surface_triangles
+
+                        def facet_counter(triangles):
+                            return Counter(
+                                tuple(sorted(
+                                    tuple(round(float(value) / 1.0e-7) for value in point)
+                                    for point in triangle
+                                ))
+                                for triangle in triangles
+                            )
+
+                        source_stl = manifest_directory / regions["closed_surface_file"]
+                        source_facets = facet_counter(read_stl(source_stl))
+                        mesh_nodes, mesh_groups, _ = read_surface_triangles(mesh)
+                        generated_triangles = [
+                            tuple(mesh_nodes[tag] for tag in triangle)
+                            for group_triangles in mesh_groups.values()
+                            for triangle in group_triangles
+                        ]
+                        self.assertNotEqual(
+                            facet_counter(generated_triangles),
+                            source_facets,
+                            "Gmsh must remesh the boundary, not preserve the source STL facets",
+                        )
+                    if route != "occ_native":
+                        source_volume = mesh_report["geometry_validation"]["signed_volume"]
+                        mesh_volume = report["mesh_summary"]["tetrahedron_quality"]["total_volume"]
+                        relative_error = abs(mesh_volume - source_volume) / source_volume
+                        self.assertLess(relative_error, 0.02, {
+                            "route": route, "source_volume": source_volume,
+                            "mesh_volume": mesh_volume, "relative_error": relative_error,
+                        })
+                finally:
+                    # Keep the exact source STL, region manifest, generated .geo,
+                    # and Gmsh attempt report for the two STL-based routes. This
+                    # makes platform-specific no-volume failures reproducible.
+                    if diagnostics_root and route in {"manual_stl", "generic_planar_cut"}:
+                        destination = Path(diagnostics_root) / "straight_rectangular_duct" / route
+                        shutil.copytree(tmp, destination, dirs_exist_ok=True)
+                self.assertTrue(report["validated"])
+                self.assertEqual(report["route"], route)
+                groups = {(item["dimension"], item["name"]) for item in report["mesh_summary"]["physical_groups"]}
+                self.assertEqual(groups, {
+                    (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain"),
+                })
+                self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+
+    def test_geometry_stage_is_registered_for_mesh_generation(self):
+        from tools.oneflow_gui.mesh_stage_registry import discover_mesh_stage_cases
+
+        cases = discover_mesh_stage_cases(ROOT)
+        case = next(item for item in cases if item["id"] == "pipe_straight_rectangular_duct")
+        self.assertEqual(
+            case["generator"]["script"],
+            "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/geometry/python/generate_rectangular_duct.py",
+        )
+        self.assertEqual(case["stages"][0]["status"], "READY")
+
+
+if __name__ == "__main__":
+    unittest.main()

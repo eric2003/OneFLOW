@@ -1,0 +1,62 @@
+name: OneFLOW External Tool Integration
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-process:
+    name: Windows process integration
+    runs-on: windows-latest
+    env:
+      CMAKE_GENERATOR: "Ninja"
+      CMAKE_COMPILER: "MSVC"
+      CMAKE_BUILD_PARALLEL_LEVEL: "8"
+      ONEFLOW_EXTERNAL_TOOL_TESTS: "OFF"
+      HDF5_VERSION: "1.14.3"
+      CGNS_VERSION: "4.5.2"
+      METIS_VERSION: "5.1.0"
+      MSMPI_VERSION: "10.1.3"
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build OneFLOW with required external-tool tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $psfile = "${{ github.workspace }}/.github/workflows/oneflow_windows_actions.ps1"
+          & $psfile
+          if ($LASTEXITCODE -ne 0) {
+              throw "OneFLOW build script failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Run Windows process integration tests
+        env:
+          HDF5_ROOT: ${{ github.workspace }}/_deps/hdf5/1.14.3
+          CGNS_ROOT: ${{ github.workspace }}/_deps/cgns/4.5.2
+          MSMPI_ROOT: "C:/Program Files/Microsoft MPI"
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $runtimePaths = @(
+              "${{ github.workspace }}/build/bin",
+              "$env:HDF5_ROOT/bin",
+              "$env:CGNS_ROOT/bin",
+              "$env:MSMPI_ROOT/Bin"
+          )
+          foreach ($path in $runtimePaths) {
+              if (Test-Path $path) {
+                  $env:Path = "$path;$env:Path"
+              }
+          }
+
+          Set-Location "${{ github.workspace }}/build"
+          ctest --output-on-failure -C Release -R "ProcessRunnerTest"
+          if ($LASTEXITCODE -ne 0) {
+              throw "External-tool integration tests failed with exit code $LASTEXITCODE."
+          }
+

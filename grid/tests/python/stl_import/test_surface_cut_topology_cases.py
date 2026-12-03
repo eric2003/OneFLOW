@@ -1,0 +1,231 @@
+"""Regression tests for plane cuts at triangle interiors and existing topology.
+
+The fixture is a closed, outward-oriented rectangular prism with explicit
+axial station rings.  It deliberately exercises cuts that pass through
+triangle interiors, an existing vertex, an existing edge, and complete
+station rings.
+"""
+from __future__ import annotations
+
+import math
+import unittest
+
+from grid.stl_to_gmsh.converter import validate_closed_genus_zero_surface
+from grid.stl_import.surface_cut import cut_closed_surface_between_planes
+
+
+TOLERANCE = 1.0e-9
+
+
+def _rectangular_prism() -> tuple[list[tuple], list[list[tuple]]]:
+    """Return a 3-by-2-by-1 prism shell and its four axial station rings."""
+    xs = (0.0, 1.0, 2.0, 3.0)
+    rings = [
+        [(x, 0.0, 0.0), (x, 2.0, 0.0), (x, 2.0, 1.0), (x, 0.0, 1.0)]
+        for x in xs
+    ]
+    triangles = []
+    for station in range(len(rings) - 1):
+        left, right = rings[station], rings[station + 1]
+        for edge in range(4):
+            a0 = left[edge]
+            b0 = left[(edge + 1) % 4]
+            b1 = right[(edge + 1) % 4]
+            a1 = right[edge]
+            triangles.extend(((a0, b0, b1), (a0, b1, a1)))
+
+    # The ring order is counter-clockwise in the (y,z) plane.  Reverse the
+    # inlet cap and retain the ring order for the outlet cap.
+    inlet = rings[0]
+    outlet = rings[-1]
+    triangles.extend(((inlet[0], inlet[2], inlet[1]),
+                      (inlet[0], inlet[3], inlet[2])))
+    triangles.extend(((outlet[0], outlet[1], outlet[2]),
+                      (outlet[0], outlet[2], outlet[3])))
+    return triangles, rings
+
+
+def _triangle_area(triangle: tuple) -> float:
+    a, b, c = triangle
+    ab = tuple(b[i] - a[i] for i in range(3))
+    ac = tuple(c[i] - a[i] for i in range(3))
+    cross = (
+        ab[1] * ac[2] - ab[2] * ac[1],
+        ab[2] * ac[0] - ab[0] * ac[2],
+        ab[0] * ac[1] - ab[1] * ac[0],
+    )
+    return 0.5 * math.sqrt(sum(value * value for value in cross))
+
+
+def _distance_to_plane(point, origin, normal) -> float:
+    return sum((point[i] - origin[i]) * normal[i] for i in range(3))
+
+
+class SurfaceCutTopologyCoincidenceTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source, cls.rings = _rectangular_prism()
+        source_metrics = validate_closed_genus_zero_surface(cls.source, TOLERANCE)
+        if not math.isclose(source_metrics["signed_volume"], 6.0, abs_tol=1.0e-12):
+            raise AssertionError(source_metrics)
+
+    def cut(self, inlet_point, inlet_normal, outlet_x=2.5):
+        result = cut_closed_surface_between_planes(
+            self.source,
+            inlet_point,
+            inlet_normal,
+            (outlet_x, 0.0, 0.0),
+            (1.0, 0.0, 0.0),
+            tolerance=TOLERANCE,
+            inlet_keep_positive=True,
+            outlet_keep_positive=False,
+        )
+        topology = validate_closed_genus_zero_surface(
+            result["closed_triangles"], TOLERANCE
+        )
+        self.assertEqual(topology["euler_characteristic"], 2)
+        self.assertGreater(topology["signed_volume"], 0.0)
+        self.assertEqual(
+            len(result["closed_triangles"]),
+            len(set(tuple(sorted(triangle)) for triangle in result["closed_triangles"])),
+            "Cutting must not create duplicate facets",
+        )
+        return result, topology
+
+    def assert_loop_on_plane(self, loop, point, normal):
+        for vertex in loop:
+            self.assertLessEqual(
+                abs(_distance_to_plane(vertex, point, normal)),
+                2.0 * TOLERANCE,
+                vertex,
+            )
+
+    def test_plane_through_triangle_interiors(self):
+        result, topology = self.cut((0.5, 0.0, 0.0), (1.0, 0.0, 0.0))
+        self.assertAlmostEqual(topology["signed_volume"], 4.0, delta=1.0e-10)
+        self.assert_loop_on_plane(
+            result["inlet_loop"], (0.5, 0.0, 0.0), (1.0, 0.0, 0.0)
+        )
+        self.assertAlmostEqual(
+            sum(_triangle_area(t) for t in result["inlet_cap_triangles"]),
+            2.0,
+            delta=1.0e-10,
+        )
+
+    def test_plane_through_an_existing_vertex(self):
+        # Only (1, 0, 0) among the source vertices lies on this plane.
+        point, normal = (1.0, 0.0, 0.0), (1.0, 0.7, 0.3)
+        result, topology = self.cut(point, normal)
+        coincident = {
+            vertex
+            for triangle in self.source
+            for vertex in triangle
+            if abs(_distance_to_plane(vertex, point, normal)) <= TOLERANCE
+        }
+        self.assertEqual(coincident, {(1.0, 0.0, 0.0)})
+        self.assert_loop_on_plane(result["inlet_loop"], point, normal)
+        self.assertGreater(topology["signed_volume"], 0.0)
+        self.assertGreater(result["inlet_cap_triangle_count"], 0)
+
+    def test_plane_coincident_with_an_existing_mesh_edge(self):
+        # The plane contains the complete source edge from (1,0,0) to (1,0,1).
+        point, normal = (1.0, 0.0, 0.0), (1.0, 0.7, 0.0)
+        result, topology = self.cut(point, normal)
+        coincident_edges = set()
+        for triangle in self.source:
+            for index in range(3):
+                a, b = triangle[index], triangle[(index + 1) % 3]
+                if (
+                    abs(_distance_to_plane(a, point, normal)) <= TOLERANCE
+                    and abs(_distance_to_plane(b, point, normal)) <= TOLERANCE
+                ):
+                    coincident_edges.add(tuple(sorted((a, b))))
+        self.assertIn(
+            tuple(sorted(((1.0, 0.0, 0.0), (1.0, 0.0, 1.0)))),
+            coincident_edges,
+        )
+        self.assert_loop_on_plane(result["inlet_loop"], point, normal)
+        self.assertGreater(topology["signed_volume"], 0.0)
+        self.assertGreater(result["inlet_cap_triangle_count"], 0)
+
+    def test_existing_terminal_caps_are_reused_without_duplicate_caps(self):
+        result = cut_closed_surface_between_planes(
+            self.source,
+            (0.0, 0.0, 0.0),
+            (1.0, 0.0, 0.0),
+            (3.0, 0.0, 0.0),
+            (1.0, 0.0, 0.0),
+            tolerance=TOLERANCE,
+            inlet_keep_positive=True,
+            outlet_keep_positive=False,
+        )
+        topology = validate_closed_genus_zero_surface(
+            result["closed_triangles"], TOLERANCE
+        )
+        self.assertTrue(result["inlet_cap_reused"])
+        self.assertTrue(result["outlet_cap_reused"])
+        self.assertEqual(result["inlet_cap_triangle_count"], 2)
+        self.assertEqual(result["outlet_cap_triangle_count"], 2)
+        self.assertEqual(result["side_triangle_count"], 24)
+        self.assertEqual(len(result["closed_triangles"]), len(self.source))
+        self.assertEqual(topology["euler_characteristic"], 2)
+        self.assertAlmostEqual(topology["signed_volume"], 6.0, delta=1.0e-10)
+        self.assertEqual(
+            len(result["closed_triangles"]),
+            len(set(tuple(sorted(triangle)) for triangle in result["closed_triangles"])),
+            "Reusing an existing cap must not append a duplicate cap",
+        )
+
+    def test_existing_inlet_cap_can_be_reused_while_outlet_is_generated(self):
+        result = cut_closed_surface_between_planes(
+            self.source,
+            (0.0, 0.0, 0.0),
+            (1.0, 0.0, 0.0),
+            (2.5, 0.0, 0.0),
+            (1.0, 0.0, 0.0),
+            tolerance=TOLERANCE,
+            inlet_keep_positive=True,
+            outlet_keep_positive=False,
+        )
+        topology = validate_closed_genus_zero_surface(
+            result["closed_triangles"], TOLERANCE
+        )
+        self.assertTrue(result["inlet_cap_reused"])
+        self.assertFalse(result["outlet_cap_reused"])
+        self.assertAlmostEqual(topology["signed_volume"], 5.0, delta=1.0e-10)
+        self.assertTrue(all(
+            abs(point[0] - 2.5) <= TOLERANCE
+            for triangle in result["outlet_cap_triangles"] for point in triangle
+        ))
+
+    def test_cut_plane_inside_source_is_not_moved_to_port_end(self):
+        # The original inlet is at x=0, but this case deliberately cuts at x=1.
+        # The generated cap must remain at x=1 rather than moving to the port.
+        result, _ = self.cut((1.0, 0.0, 0.0), (1.0, 0.0, 0.0), outlet_x=2.5)
+        self.assertFalse(result["inlet_cap_reused"])
+        self.assertTrue(all(
+            abs(point[0] - 1.0) <= TOLERANCE
+            for triangle in result["inlet_cap_triangles"] for point in triangle
+        ))
+
+    def test_plane_coincident_with_an_existing_station_ring(self):
+        result, topology = self.cut((1.0, 0.0, 0.0), (1.0, 0.0, 0.0), outlet_x=2.0)
+        self.assertEqual(set(result["inlet_loop"]), set(self.rings[1]))
+        self.assertEqual(set(result["outlet_loop"]), set(self.rings[2]))
+        self.assertEqual(result["inlet_cap_triangle_count"], 2)
+        self.assertEqual(result["outlet_cap_triangle_count"], 2)
+        self.assertAlmostEqual(
+            sum(_triangle_area(t) for t in result["inlet_cap_triangles"]),
+            2.0,
+            delta=1.0e-10,
+        )
+        self.assertAlmostEqual(
+            sum(_triangle_area(t) for t in result["outlet_cap_triangles"]),
+            2.0,
+            delta=1.0e-10,
+        )
+        self.assertAlmostEqual(topology["signed_volume"], 2.0, delta=1.0e-10)
+
+
+if __name__ == "__main__":
+    unittest.main()

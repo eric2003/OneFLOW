@@ -1,0 +1,307 @@
+# This is a basic workflow to help you get started with Actions
+
+name: OneFLOW_Linux_CI
+
+# Controls when the workflow will run
+on:
+  # Triggers the workflow on push or pull request events but only for the main branch
+  push:
+    branches: [ master, hexin ]
+  pull_request:
+    branches: [ master, hexin ]
+  workflow_dispatch:
+    inputs:
+      run_extended_mesh_validation:
+        description: Run four S-bend geometry routes plus Gmsh wall-patch parametrization through CGNS, OneFLOW and two-step CFD smoke
+        required: false
+        type: boolean
+        default: false
+  
+permissions:
+  contents: read
+  
+env:
+  GCC_VERSION: 12
+  BUILD_PARALLEL_LEVEL: 8
+
+# A workflow run is made up of one or more jobs that can run sequentially or in parallel
+jobs:
+  build:
+    timeout-minutes: 60
+    name: "Linux OneFLOW Actions"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install GCC ${{ env.GCC_VERSION }}
+        run: |
+          sudo apt-get update
+          sudo apt install gcc-${{ env.GCC_VERSION }} g++-${{ env.GCC_VERSION }} -y
+          gcc-${{ env.GCC_VERSION }} --version
+          g++-${{ env.GCC_VERSION }} --version
+          ls /usr/bin/gcc*
+        shell: bash
+      - name: Install Third party library
+        run: |
+          echo cd ${{ github.workspace }}
+          cd ${{ github.workspace }}
+          echo ls
+          ls
+          sudo apt-get update
+          sudo apt-get install libhdf5-dev libcgns-dev libmetis-dev libmpich-dev -y
+        shell: bash
+      - name: CMake Build and Install
+        env:
+          CC: gcc-${{ env.GCC_VERSION }}
+          CXX: g++-${{ env.GCC_VERSION }}
+        run: |
+          echo "===== Build environment ====="
+
+          echo "Processor count:"
+          nproc
+
+          echo "Memory:"
+          free -h
+
+          echo "GCC:"
+          gcc-${{ env.GCC_VERSION }} --version | head -n 1
+
+          echo "G++:"
+          g++-${{ env.GCC_VERSION }} --version | head -n 1
+
+          echo "CMake:"
+          cmake --version | head -n 1
+
+          echo "Make:"
+          make --version | head -n 1
+
+          echo "Build parallel level:"
+          echo "${{ env.BUILD_PARALLEL_LEVEL }}"
+
+          echo "============================"
+
+          cd ${{ github.workspace }}
+          mkdir build
+          cd build
+
+          export MPI_HOME_INC="/usr/include/x86_64-linux-gnu/mpich"
+          export MPI_HOME_LIB="/usr/lib/x86_64-linux-gnu/libmpich.so"
+
+          export CGNS_HOME_INC="/usr/include"
+          export CGNS_HOME_LIB="/usr/lib/x86_64-linux-gnu/libcgns.so"
+
+          export METIS_HOME_INC="/usr/include"
+          export METIS_HOME_LIB="/usr/lib/x86_64-linux-gnu/libmetis.so"
+
+          echo "===== CMake Configure ====="
+
+          configure_start=$(date +%s)
+
+          cmake -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF -DCMAKE_INSTALL_PREFIX=${{ github.workspace }}/Run ../
+
+          configure_end=$(date +%s)
+
+          echo "CMake Configure: $((configure_end - configure_start)) s"
+
+          echo "===== CMake Build ====="
+
+          build_start=$(date +%s)
+
+          make -j ${{ env.BUILD_PARALLEL_LEVEL }}
+
+          build_end=$(date +%s)
+
+          echo "CMake Build: $((build_end - build_start)) s"
+
+          echo "===== CMake Install ====="
+
+          install_start=$(date +%s)
+
+          make install
+
+          install_end=$(date +%s)
+
+          echo "CMake Install: $((install_end - install_start)) s"
+
+        shell: bash
+      - name: Unit Test
+        env:
+          CC: gcc-${{ env.GCC_VERSION }}
+          CXX: g++-${{ env.GCC_VERSION }}
+          # 如果 ctest 需要和后面测试一样的环境，也可以把 MPI 相关变量放这里
+          MPICH_NO_UCX: 1
+          MPICH_CH3_NO_UCX: 1
+          MPICH_DEVICE: ch3:sock
+          UCX_TLS: tcp,self
+        run: |
+          cd ${{ github.workspace }}/build
+          # 如果之前 cmake 没有开启测试，可以在这里重新配置一次（可选）
+          # cmake -DCMAKE_INSTALL_PREFIX=${{ github.workspace }}/Run -DBUILD_TESTING=ON ../
+          # make -j 4
+          ctest --output-on-failure
+          cd ${{ github.workspace }}
+          python -m tools.verification.ctest_evidence --build-dir build
+          cd ${{ github.workspace }}/build
+          python -m unittest discover -s ../tools -p 'test_mesh_workflow.py'
+          python -m unittest discover -s ../tools/mesh_export -p 'test_*.py'
+          python -m unittest discover -s ../tools/mesh_contracts -p 'test_*.py'
+        shell: bash        
+      - name: Documentation contract tests
+        # tools/verification resolves declared documentation paths as real
+        # repository files, so it catches a stale path left by a directory move
+        # (the docs root was renamed once and this suite went red unnoticed).
+        # It previously ran only on `hexin` via python-tools.yml, which left
+        # `master` free to break silently.
+        run: python3 -m unittest tools.verification.test_contract_catalog
+        shell: bash
+      - name: Run OneFLOW Regression Tests
+        env:
+          prefix: ${{ github.workspace }}/Run
+          MPICH_NO_UCX: 1
+          MPICH_CH3_NO_UCX: 1
+          MPICH_DEVICE: ch3:sock
+          UCX_TLS: tcp,self          
+        run: |
+          #echo "env.prefix= ${{env.prefix}}"
+          #echo "ls ${{env.prefix}}"
+          #ls "${{env.prefix}}"
+          export PATH=${{env.prefix}}/bin/:${{env.prefix}}/lib:$PATH
+          #echo $PATH
+          export LD_LIBRARY_PATH=${{env.prefix}}/lib:$LD_LIBRARY_PATH
+          #sudo ldconfig
+          #ls ${{env.prefix}}/bin
+          #ldd ${{env.prefix}}/bin/OneFLOW
+          OneFLOW
+          cd "${{ github.workspace }}/test"
+          python -m py_compile test.py gui.py residual_db.py
+          ls
+          python --version
+          #python test.py " " " " linux
+          python test.py "mpirun -np 1" "OneFLOW" "suites/ci-serial.txt" "baselines/residual-baseline.json" "1e-8"
+        
+
+
+      - name: Install Gmsh 4.15.2 for S-bend route validation
+        if: github.event_name == 'workflow_dispatch' && inputs.run_extended_mesh_validation
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/gmsh-linux.tgz"
+          destination="$RUNNER_TEMP/gmsh-linux"
+          mkdir -p "$destination"
+          curl -fsSL "https://gmsh.info/bin/Linux/gmsh-4.15.2-Linux64.tgz" -o "$archive"
+          tar -xzf "$archive" -C "$destination"
+          gmsh="$(find "$destination" -type f -name gmsh -perm -u+x | head -n 1)"
+          test -n "$gmsh"
+          echo "GMSH_EXECUTABLE=$gmsh" >> "$GITHUB_ENV"
+          echo "$(dirname "$gmsh")" >> "$GITHUB_PATH"
+          python -m pip install numpy gmsh==4.15.2
+
+      - name: Run all S-bend routes through CGNS, OneFLOW and two-step CFD smoke
+        timeout-minutes: 30
+        if: github.event_name == 'workflow_dispatch' && inputs.run_extended_mesh_validation
+        env:
+          ONEFLOW_HOME: ${{ runner.temp }}/oneflow-s-bend-route-home
+          ONEFLOW_EXE: ${{ github.workspace }}/Run/bin/OneFLOW
+        run: |
+          set -euo pipefail
+          test -x "$ONEFLOW_EXE"
+          test -x "$GMSH_EXECUTABLE"
+          export LD_LIBRARY_PATH="${{ github.workspace }}/Run/bin:/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
+          for route in occ_native occ_to_stl manual_stl generic_circular_cut; do
+            case_id="stl_to_gmsh_pipe_bend_s_bend_${route}"
+            echo "===== S-bend route: ${route} ====="
+            python -m tools.oneflow_gui.mesh_validation \
+              --oneflow-executable "$ONEFLOW_EXE" \
+              --gmsh "$GMSH_EXECUTABLE" \
+              --mesh-case-id "$case_id" \
+              --cfd-template-id laminar_flat_plate \
+              --max-steps 2
+
+            route_root="$ONEFLOW_HOME/mesh-validation/pipe_bend/s_bend/${route}/automatic_tetrahedra/inlet_outlet"
+            report="$route_root/mesh-validation-report.json"
+            test -s "$report"
+            python - "$report" "$route" "$route_root" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          report_path, route, root = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
+          report = json.loads(report_path.read_text(encoding="utf-8"))
+          assert report["exit_code"] == 0, report
+          assert report["geometry_source"] == route, report
+          assert report["geometry_variant"] == "s_bend", report
+          for stage in ("mesh_generation", "gmsh_to_cgns", "cgns_to_oneflow", "cfd_smoke"):
+              assert report["stages"][stage]["status"] == "PASS", (route, stage, report["stages"][stage])
+          assert report["metrics"]["physical_group_count"] >= 4, report["metrics"]
+          for relative in (
+              "stl_to_gmsh/results/s_bend.msh",
+              "gmsh_to_cgns/results/s_bend.cgns",
+              "cgns_to_oneflow/results/s_bend.oneflow.grid",
+              "cgns_to_oneflow/results/s_bend_bcRegionMap.txt",
+          ):
+              artifact = root / relative
+              assert artifact.is_file() and artifact.stat().st_size > 0, artifact
+          region_map = (root / "cgns_to_oneflow/results/s_bend_bcRegionMap.txt").read_text(encoding="utf-8")
+          for name in ("wall", "inflow", "outflow"):
+              assert name in region_map, (route, name, region_map)
+          print(f"PASS: {route} completed all four stages and produced all handoff artifacts")
+          PY
+          done
+
+          # Apply Gmsh's parametrizable-patch classification to the same S-bend
+          # shell, then pass that MSH through the common CGNS/OneFLOW/CFD graph.
+          parameterization_root="$ONEFLOW_HOME/mesh-validation/pipe_bend/s_bend/parametrization"
+          input_root="$parameterization_root/input"
+          mkdir -p "$input_root"
+          python grid/stl_to_gmsh/3d/pipe_bend/s_bend/geometry/python/generate_s_bend.py \
+            --output "$input_root/s_bend.stl"
+          python grid/stl_to_gmsh/3d/pipe_bend/s_bend/parametrization/compare_parametrization.py \
+            --stl "$input_root/s_bend.stl" \
+            --region-manifest "$input_root/region_manifest_unified.json" \
+            --output-directory "$parameterization_root/comparison" \
+            --gmsh "$GMSH_EXECUTABLE" --mesh-size 0.30 --timeout-seconds 120 \
+            --mode compare
+          patch_mesh="$parameterization_root/comparison/gmsh_wall_patches/s_bend.msh"
+          test -s "$patch_mesh"
+
+          patch_stage_root="$ONEFLOW_HOME/mesh-validation/pipe_bend/s_bend/gmsh_wall_patches/automatic_tetrahedra/inlet_outlet"
+          python -m tools.oneflow_gui.mesh_validation \
+            --oneflow-executable "$ONEFLOW_EXE" --gmsh "$GMSH_EXECUTABLE" \
+            --mesh-case-id stl_to_gmsh_pipe_bend_s_bend \
+            --cfd-template-id laminar_flat_plate --max-steps 2 \
+            --mesh-file "$patch_mesh" --stage-root "$patch_stage_root"
+          patch_report="$patch_stage_root/mesh-validation-report.json"
+          test -s "$patch_report"
+          python - "$patch_report" "$patch_stage_root" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          report_path, root = Path(sys.argv[1]), Path(sys.argv[2])
+          report = json.loads(report_path.read_text(encoding="utf-8"))
+          assert report["exit_code"] == 0, report
+          assert report["mesh_input_mode"] == "existing_mesh", report
+          assert report["mesh_implementation"] == "existing_mesh", report
+          for stage in ("existing_msh_input", "gmsh_to_cgns", "cgns_to_oneflow", "cfd_smoke"):
+              assert report["stages"][stage]["status"] == "PASS", (stage, report["stages"][stage])
+          assert report["metrics"]["physical_group_count"] >= 4, report["metrics"]
+          for relative in (
+              "stl_to_gmsh/results/s_bend.msh",
+              "gmsh_to_cgns/results/s_bend.cgns",
+              "cgns_to_oneflow/results/s_bend.oneflow.grid",
+              "cgns_to_oneflow/results/s_bend_bcRegionMap.txt",
+          ):
+              artifact = root / relative
+              assert artifact.is_file() and artifact.stat().st_size > 0, artifact
+          region_map = (root / "cgns_to_oneflow/results/s_bend_bcRegionMap.txt").read_text(encoding="utf-8")
+          for name in ("wall", "inflow", "outflow"):
+              assert name in region_map, (name, region_map)
+          print("PASS: Gmsh-classified S-bend wall patches completed CGNS, OneFLOW and two-step CFD smoke")
+          PY
+
+      - name: Upload S-bend route Mesh-to-CFD evidence
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.run_extended_mesh_validation
+        uses: actions/upload-artifact@v4
+        with:
+          name: s-bend-route-mesh-cfd-smoke-linux
+          path: ${{ runner.temp }}/oneflow-s-bend-route-home
+          if-no-files-found: ignore
