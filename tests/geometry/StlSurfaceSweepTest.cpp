@@ -79,6 +79,21 @@ TEST(StlSurfaceSweepTest, RejectsMismatchedProfileCorrespondence)
         std::invalid_argument);
 }
 
+
+TEST(StlSurfaceSweepTest, RejectsSelfIntersectingStarProfiles)
+{
+    auto station = MakeStation(0.0, 1.0, 1.0);
+    station.profile = {
+        {0.0, 1.0},
+        {0.588, -0.809},
+        {-0.951, 0.309},
+        {0.951, 0.309},
+        {-0.588, -0.809}};
+    EXPECT_THROW(
+        ONEFLOW::BuildStlSweptSurface({station, station}),
+        std::invalid_argument);
+}
+
 TEST(StlSurfaceSweepTest, RejectsNonConvexOrReversedProfiles)
 {
     auto station = MakeStation(0.0, 1.0, 1.0);
