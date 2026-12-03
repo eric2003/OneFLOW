@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[5]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-GEO = ROOT / "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/geometry/python"
+GEO = ROOT / "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/geometry/python"
 if str(GEO) not in sys.path:
     sys.path.insert(0, str(GEO))
 
@@ -170,7 +170,7 @@ def run_case(
             with contextlib.redirect_stdout(io.StringIO()):
                 code = cut_main(arguments)
             if code:
-                raise RuntimeError(f"Generic Circular Cut failed: {code}")
+                raise RuntimeError(f"Generic Planar Cut failed: {code}")
             stl = cut_dir / "closed_surface.stl"
 
         report = mesh_stl(

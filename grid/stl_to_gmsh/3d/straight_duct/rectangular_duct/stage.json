@@ -1,17 +1,17 @@
 {
   "schema": "oneflow.mesh-stage-case",
   "version": 1,
-  "id": "pipe_straight_rectangular_duct",
+  "id": "straight_duct_rectangular_duct",
   "title": "Straight Rectangular Duct",
   "dimension": 3,
-  "group": "Pipe Geometry",
+  "group": "Straight Ducts",
   "description": "A straight internal-flow duct with a constant rectangular cross-section. The geometry uses the shared polygonal swept-surface kernel and named boundary regions.",
   "naming": {
-    "geometry": "pipe/straight_rectangular_duct",
+    "geometry": "straight_duct/rectangular_duct",
     "mesh": "automatic_tetrahedra"
   },
   "generator": {
-    "script": "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/geometry/python/generate_rectangular_duct.py",
+    "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/geometry/python/generate_rectangular_duct.py",
     "output": "straight_rectangular_duct.stl",
     "parameters": {
       "length": 4,

@@ -1502,11 +1502,11 @@
     {
       "id": "stl_to_gmsh_rectangular_duct_occ_native",
       "title": "Straight Rectangular Duct: occ native with Automatic TETRA_4 Volume Mesh",
-      "directory": "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/occ_native/automatic_tetrahedra",
+      "directory": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_native/automatic_tetrahedra",
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/occ_native/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_native/automatic_tetrahedra/run_case.py",
         "generates_input": true,
         "requires_gmsh": true
       },
@@ -1544,11 +1544,11 @@
     {
       "id": "stl_to_gmsh_rectangular_duct_occ_to_stl",
       "title": "Straight Rectangular Duct: occ to stl with Automatic TETRA_4 Volume Mesh",
-      "directory": "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/occ_to_stl/automatic_tetrahedra",
+      "directory": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_to_stl/automatic_tetrahedra",
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/occ_to_stl/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_to_stl/automatic_tetrahedra/run_case.py",
         "generates_input": true,
         "requires_gmsh": true
       },
@@ -1586,11 +1586,11 @@
     {
       "id": "stl_to_gmsh_rectangular_duct_manual_stl",
       "title": "Straight Rectangular Duct: manual stl with Automatic TETRA_4 Volume Mesh",
-      "directory": "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/manual_stl/automatic_tetrahedra",
+      "directory": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/manual_stl/automatic_tetrahedra",
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/manual_stl/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/manual_stl/automatic_tetrahedra/run_case.py",
         "generates_input": true,
         "requires_gmsh": true
       },
@@ -1628,11 +1628,11 @@
     {
       "id": "stl_to_gmsh_rectangular_duct_generic_planar_cut",
       "title": "Straight Rectangular Duct: Generic Planar Cut with Automatic TETRA_4 Volume Mesh",
-      "directory": "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/generic_planar_cut/automatic_tetrahedra",
+      "directory": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/generic_planar_cut/automatic_tetrahedra",
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/generic_planar_cut/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/generic_planar_cut/automatic_tetrahedra/run_case.py",
         "generates_input": true,
         "requires_gmsh": true
       },

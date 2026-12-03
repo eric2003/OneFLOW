@@ -149,20 +149,20 @@ class MeshGenerationDialogTest(unittest.TestCase):
 
         cases = discover_mesh_stage_cases(self.repository_root)
         definition = next(
-            item for item in cases if item["id"] == "pipe_straight_rectangular_duct"
+            item for item in cases if item["id"] == "straight_duct_rectangular_duct"
         )
         self.assertEqual(definition["generator"]["output"], "straight_rectangular_duct.stl")
         dialog = MeshGenerationDialog(self.repository_root)
         try:
             stage_button = next(
                 item for item in dialog.findChildren(QPushButton)
-                if item.objectName() == "meshStageCase_pipe_straight_rectangular_duct"
+                if item.objectName() == "meshStageCase_straight_duct_rectangular_duct"
             )
             self.assertIn("Straight Rectangular Duct", stage_button.text())
             stl_dialog = StlToGmshDialog(self.repository_root, dialog)
             try:
                 self.assertGreaterEqual(
-                    stl_dialog.geometry_preset.findData("pipe_straight_rectangular_duct"), 0
+                    stl_dialog.geometry_preset.findData("straight_duct_rectangular_duct"), 0
                 )
             finally:
                 stl_dialog.close()

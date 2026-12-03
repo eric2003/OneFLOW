@@ -229,6 +229,7 @@ _PYTHON_UNIT_TESTS = (
     ("Straight circular diffuser geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry")),
     ("Rectangular C-bend diffuser geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_rectangular_c_bend_diffuser_geometry")),
     ("Straight rectangular duct geometry and route tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_straight_rectangular_duct")),
+    ("Straight hexagonal duct geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_straight_hexagonal_duct")),
     ("Rectangular straight diffuser geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_rectangular_straight_diffuser_geometry")),
     ("Pipe-tee benchmark geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_tee_geometry")),
     ("Circular-tee comparison geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_circular_tee_comparison")),

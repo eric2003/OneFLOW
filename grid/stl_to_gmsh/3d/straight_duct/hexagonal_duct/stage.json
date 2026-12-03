@@ -1,14 +1,14 @@
 {
   "schema": "oneflow.mesh-stage-case",
   "version": 1,
-  "id": "pipe_straight_hexagonal_duct",
+  "id": "straight_duct_hexagonal_duct",
   "title": "Straight Hexagonal Duct",
   "dimension": 3,
-  "group": "Pipe Geometry",
+  "group": "Straight Ducts",
   "description": "An ideal straight internal-flow channel with a constant regular hexagonal cross-section. This is a generic channel-shape case, not a detailed nuclear fuel assembly or a reproduction of a specific experimental article.",
-  "naming": {"geometry": "pipe/straight_hexagonal_duct", "mesh": "automatic_tetrahedra"},
+  "naming": {"geometry": "straight_duct/hexagonal_duct", "mesh": "automatic_tetrahedra"},
   "generator": {
-    "script": "grid/stl_to_gmsh/3d/pipe/straight_hexagonal_duct/geometry/python/generate_hexagonal_duct.py",
+    "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/geometry/python/generate_hexagonal_duct.py",
     "output": "straight_hexagonal_duct.stl",
     "parameters": {"length": 4, "across_flats": 1, "axial_divisions": 16},
     "units": "m"

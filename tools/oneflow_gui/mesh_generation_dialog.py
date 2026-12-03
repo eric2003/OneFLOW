@@ -1246,7 +1246,7 @@ class RectangularDuctMeshDialog(QDialog):
             raise ValueError("Choose an output directory.")
         route = str(self.route.currentData())
         script = (
-            self._repository_root / "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct"
+            self._repository_root / "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct"
             / route / "automatic_tetrahedra" / "run_case.py"
         )
         if not script.is_file():

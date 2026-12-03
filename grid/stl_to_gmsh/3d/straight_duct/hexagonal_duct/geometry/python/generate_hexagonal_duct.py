@@ -52,7 +52,7 @@ def generate(output, **parameters):
     definition = {"kind": "straight_regular_hexagonal_duct", "units": p["units"], "parameters": p}
     source = Path(__file__).resolve()
     manifest = {"schema": "oneflow.stl-geometry-manifest", "version": 1,
-        "asset_id": "geometry.pipe.straight_hexagonal_duct", "geometry": "straight_hexagonal_duct",
+        "asset_id": "geometry.straight_duct.hexagonal_duct", "geometry": "straight_hexagonal_duct",
         "units": p["units"], "parameters": p, "definition": definition,
         "definition_sha256": hashlib.sha256(json.dumps(definition, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
         "generator": {"source": source.relative_to(ROOT).as_posix(),

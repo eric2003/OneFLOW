@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
-GEN = ROOT / "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/geometry/python/generate_rectangular_duct.py"
+GEN = ROOT / "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/geometry/python/generate_rectangular_duct.py"
 spec = importlib.util.spec_from_file_location("rectangular_duct_generator_test", GEN)
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
@@ -142,7 +142,7 @@ $EndElements
 
     @unittest.skipUnless(shutil.which("gmsh"), "Gmsh integration requires the Gmsh executable")
     def test_manual_stl_delaunay_algorithm_diagnostic(self):
-        shared = ROOT / "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/run_case.py"
+        shared = ROOT / "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/run_case.py"
         route_spec = importlib.util.spec_from_file_location("rectangular_duct_route_runner_diagnostic", shared)
         route_module = importlib.util.module_from_spec(route_spec)
         route_spec.loader.exec_module(route_module)
@@ -163,7 +163,7 @@ $EndElements
 
     @unittest.skipUnless(shutil.which("gmsh"), "Gmsh integration requires the Gmsh executable")
     def test_all_four_routes_generate_valid_volume_meshes(self):
-        shared = ROOT / "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/run_case.py"
+        shared = ROOT / "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/run_case.py"
         route_spec = importlib.util.spec_from_file_location("rectangular_duct_route_runner", shared)
         route_module = importlib.util.module_from_spec(route_spec)
         route_spec.loader.exec_module(route_module)
@@ -249,10 +249,11 @@ $EndElements
         from tools.oneflow_gui.mesh_stage_registry import discover_mesh_stage_cases
 
         cases = discover_mesh_stage_cases(ROOT)
-        case = next(item for item in cases if item["id"] == "pipe_straight_rectangular_duct")
+        case = next(item for item in cases if item["id"] == "straight_duct_rectangular_duct")
+        self.assertEqual(case["group"], "Straight Ducts")
         self.assertEqual(
             case["generator"]["script"],
-            "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/geometry/python/generate_rectangular_duct.py",
+            "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/geometry/python/generate_rectangular_duct.py",
         )
         self.assertEqual(case["stages"][0]["status"], "READY")
 
