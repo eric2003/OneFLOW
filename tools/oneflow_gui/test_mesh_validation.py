@@ -1305,6 +1305,38 @@ class MeshValidationCatalogTest(unittest.TestCase):
             self.assertEqual(stage_states[stage_id]["implementation_status"], "implemented")
             self.assertTrue(stage_states[stage_id]["in_current_scope"])
 
+    def test_pipe_bend_mesh_to_cfd_selects_native_cpp_geometry_implementation(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        case_id = "stl_to_gmsh_pipe_bend_90_degree"
+        cases = build_mesh_validation_cases(
+            repository_root, case_id, "laminar_flat_plate",
+            implementation_id="native_cpp_geometry",
+        )
+        self.assertEqual(
+            [item["id"] for item in cases],
+            ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
+        )
+        catalog = json.loads(
+            (repository_root / "grid/case_catalog.json").read_text(encoding="utf-8")
+        )
+        entry = next(item for item in catalog["cases"] if item["id"] == case_id)
+        command = _mesh_case_command(
+            repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
+            Path("stage"), implementation_id="native_cpp_geometry",
+        )
+        self.assertEqual(command[0], sys.executable)
+        self.assertEqual(
+            Path(command[1]).resolve(),
+            (repository_root / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_cpp_case.py").resolve(),
+        )
+        self.assertIn("--case-directory", command)
+        self.assertIn("--gmsh", command)
+        with self.assertRaisesRegex(ValueError, "no implementation"):
+            build_mesh_validation_cases(
+                repository_root, case_id, "laminar_flat_plate",
+                implementation_id="missing_variant",
+            )
+
     def test_pipe_tee_validation_supports_all_three_operating_modes(self):
         repository_root = Path(__file__).resolve().parents[2]
         catalog = json.loads(
