@@ -381,6 +381,27 @@ class MeshGenerationDialogTest(unittest.TestCase):
                 arguments = dialog._arguments()
                 option = arguments.index("--region-surface-topology")
                 self.assertEqual(arguments[option + 1], "preserve")
+                output_mesh = Path(temporary) / "result.msh"
+                dialog.output_path.setText(str(output_mesh))
+                report_path = output_mesh.with_suffix(".report.json")
+                report_path.write_text(json.dumps({
+                    "region_surface_topology": "preserve",
+                    "geometry_validation": {
+                        "region_triangle_counts": {"wall": 12, "inflow": 4, "outflow": 4},
+                        "gmsh_import_patch_count": 3,
+                    },
+                    "mesh_summary": {"physical_groups": [
+                        {"dimension": 2, "name": "wall", "element_count": 120},
+                        {"dimension": 2, "name": "inflow", "element_count": 20},
+                        {"dimension": 2, "name": "outflow", "element_count": 20},
+                    ]},
+                }, indent=2), encoding="utf-8")
+                dialog._refresh_mesh_report_summary()
+                summary = dialog.mesh_report_view.toPlainText()
+                self.assertIn("Source region triangles: inflow=4, outflow=4, wall=12", summary)
+                self.assertIn("Gmsh imported region patches: 3", summary)
+                self.assertIn("Region surface topology: preserve", summary)
+                self.assertIn("inflow: 20 elements", summary)
         finally:
             dialog.close()
 

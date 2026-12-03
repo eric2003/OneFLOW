@@ -2371,8 +2371,8 @@ class StlToGmshDialog(QDialog):
                 f"{name}={count}" for name, count in sorted(region_counts.items())
             ))
             lines.append("Gmsh imported region patches: " + str(geometry.get("gmsh_import_patch_count", "unknown")))
-        if geometry.get("region_surface_topology"):
-            lines.append("Region surface topology: " + str(report.get("region_surface_topology", "reparametrize")))
+        if report.get("region_surface_topology"):
+            lines.append("Region surface topology: " + str(report["region_surface_topology"]))
         mesh = report.get("mesh_summary") or {}
         for group in mesh.get("physical_groups", []):
             if isinstance(group, dict):
