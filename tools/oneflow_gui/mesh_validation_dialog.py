@@ -274,34 +274,8 @@ class MeshValidationDialog(QDialog):
                         lifecycle = mesh_case_lifecycle_summary(
                             self._repository_root, case_id
                         )
-                        if lifecycle is None:
-                            item.setText(0, title)
-                            item.setToolTip(0, title)
-                        else:
-                            scope = lifecycle["verification_scope"]
-                            item.setText(0, title)
-                            stage_lines = []
-                            for stage in lifecycle["stages"]:
-                                scope_label = (
-                                    "in current scope"
-                                    if stage["in_current_scope"] else "future stage"
-                                )
-                                variants = ", ".join(
-                                    f'{variant["id"]}={variant["status"]}'
-                                    for variant in stage["implementations"]
-                                ) or "no implementation variant"
-                                stage_lines.append(
-                                    f'{stage["id"]} ({stage["type"]}): '
-                                    f'{stage["implementation_status"]} / '
-                                    f'{stage["verification_status"]}; '
-                                    f'{scope_label}; {variants}'
-                                )
-                            item.setToolTip(
-                                0,
-                                title + "\nCurrent verification milestone: " + scope
-                                + "\n\nLifecycle stages:\n"
-                                + "\n".join(stage_lines),
-                            )
+                        item.setText(0, title)
+                        item.setToolTip(0, title)
                         item.setData(0, Qt.ItemDataRole.UserRole, case_id)
                         item.setCheckState(0, Qt.CheckState.Checked)
                         self._case_items[case_id] = item
