@@ -127,6 +127,23 @@ class RectangularStraightDiffuserGeometryTest(unittest.TestCase):
         self.assertEqual(planes["outlet"]["normal"], [1.0, 0.0, 0.0])
         self.assertLess(planes["inlet"]["point"][0], planes["outlet"]["point"][0])
 
+        first, second = config["geometry"]["stations"][:2]
+        penultimate, last = config["geometry"]["stations"][-2:]
+        inlet_step = (second["x"] - first["x"]) / first["divisions_to_next"]
+        outlet_step = (last["x"] - penultimate["x"]) / penultimate["divisions_to_next"]
+        self.assertAlmostEqual(
+            planes["inlet"]["point"][0], first["x"] + 0.5 * inlet_step
+        )
+        self.assertAlmostEqual(
+            planes["outlet"]["point"][0], last["x"] - 0.5 * outlet_step
+        )
+        sampled_x = [section[0][0] for section in geometry.sample_stations(config)]
+        for plane in (planes["inlet"], planes["outlet"]):
+            self.assertFalse(
+                any(math.isclose(plane["point"][0], x, abs_tol=1.0e-12) for x in sampled_x),
+                "Cut planes must not coincide with sampled sweep station rings",
+            )
+
     def test_all_four_route_adapters_are_independent_and_share_the_group_contract(self):
         case_root = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
         route_sources = {
