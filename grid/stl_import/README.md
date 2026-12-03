@@ -93,12 +93,16 @@ append a duplicate. A coplanar patch is reused only when its complete perimeter
 matches the retained side surface; partial, branched, multiply connected or
 wrongly oriented patches are rejected rather than silently relabelled.
 
-Case-defined port positions and cut-plane positions remain separate inputs.
-The generic cutter consumes the exact cut-plane coordinates supplied by the
-case runner; it does not move a cut to an inlet/outlet port-definition point or
-infer a replacement plane. The inlet/outlet role attached to the configured
-cut remains the corresponding `inflow`/`outflow` region through artifact
-serialization.
+The source STL is an immutable input; the cutter writes a derived result and
+does not move or overwrite the original inlet/outlet geometry. Case-defined
+port positions and cut-plane positions remain separate inputs. The cutter
+consumes the exact cut-plane coordinates supplied by the case runner and
+never snaps a new cut to a nearby source port. For example, a source inlet at
+`x = 0.0` can remain unchanged in the input asset while a new cut at `x = 0.1`
+becomes the generated `inflow` region. If a cut exactly coincides with a source
+cap, that cap may be reused as geometry, but the resulting region name still
+comes from the configured cut role. `inflow`/`outflow` are provisional mesh
+region labels; the CFD case may assign its actual boundary conditions later.
 
 The current cap triangulator supports exactly one simple closed boundary loop
 per cutting plane. Non-circular loops (including oblique elliptical sections)
