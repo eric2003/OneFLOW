@@ -700,7 +700,7 @@
     },
     {
       "id": "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
-      "title": "T-Junction: Circular Duct (Python / Native C++)",
+      "title": "T-Junction: OECD/NEA–Vattenfall Circular Duct (Python / Native C++)",
       "directory": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_native",
       "group": "STL to Gmsh",
       "execution": {
@@ -768,7 +768,7 @@
     },
     {
       "id": "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
-      "title": "T-Junction: Circular Duct (OCC to STL)",
+      "title": "T-Junction: OECD/NEA–Vattenfall Circular Duct (OCC to STL)",
       "directory": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_to_stl",
       "group": "STL to Gmsh",
       "execution": {
@@ -832,7 +832,7 @@
     },
     {
       "id": "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl",
-      "title": "T-Junction: Circular Duct (Manual STL)",
+      "title": "T-Junction: OECD/NEA–Vattenfall Circular Duct (Manual STL)",
       "directory": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/manual_stl",
       "group": "STL to Gmsh",
       "execution": {
