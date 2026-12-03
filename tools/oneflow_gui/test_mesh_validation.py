@@ -1353,6 +1353,14 @@ class MeshValidationCatalogTest(unittest.TestCase):
             "T-Junction: Circular Duct (Python / Native C++)",
         )
         self.assertTrue(all("Milestone:" not in title for title in three_d_titles.values()))
+        self.assertEqual(
+            three_d_titles["stl_to_gmsh_pipe_bend_s_bend"],
+            "S-bend Pipe (Python)",
+        )
+        self.assertEqual(
+            three_d_titles["stl_to_gmsh_pipe_bend_s_bend_occ_native"],
+            "S-bend Pipe (OCC Native) (Python)",
+        )
 
     def test_pipe_bend_mesh_to_cfd_selects_native_cpp_geometry_implementation(self):
         repository_root = Path(__file__).resolve().parents[2]
