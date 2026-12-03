@@ -56,6 +56,16 @@ it must not shift the plane to a nearby interval midpoint. The cap perimeter
 must match the original station ring, and the resulting shell must remain a
 closed, consistently oriented two-manifold with no duplicate facets.
 
+The source STL is an immutable input: cutting writes derived artifacts to the
+output directory and never edits or relocates the source end caps. A cut at
+``x = 0.1`` therefore remains at ``x = 0.1`` even when the original inlet cap
+is at ``x = 0.0``. The newly created cut face receives the role configured for
+that cut (``inflow`` for the inlet cut, ``outflow`` for the outlet cut); this
+role is a convenient mesh-region label, not a claim about the original STL
+boundary or a final CFD boundary-condition assignment. If a cut exactly
+coincides with a complete source cap, its triangles may be reused geometrically,
+but its output region is still determined by the configured cut role.
+
 Current scope and limitations
 -----------------------------
 
