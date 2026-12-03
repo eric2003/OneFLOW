@@ -385,3 +385,10 @@ Run history and retention
 Each new validation execution is stored in its own timestamped run directory below the Case validation workspace. Starting a new run no longer deletes previous reports, logs, meshes or solver outputs. The **Run History** tab lists completed reports and interrupted runs with readable run metadata; double-clicking an entry opens the recorded report or reconstructs an evidence-only view from its durable stage logs.
 
 The history list is a filesystem view, not a second source of truth. It is rebuilt by scanning run directories, so deleting or corrupting an optional index cannot orphan a run. A completed report determines its recorded status; a directory with metadata or stage logs but no readable report is labelled ``RECOVERABLE`` until opened and reconstructed. Older runs stored directly in the validation workspace remain discoverable. Run directories are retained until the user explicitly removes them outside the application; automatic cleanup is intentionally not performed.
+
+
+Native C++ geometry producer selection
+--------------------------------------
+
+For the 90-degree pipe bend, the GUI also exposes an implementation selector: **Python reference** or **Native C++ geometry**. Both variants feed the same MSH4 validation, Gmsh-to-CGNS conversion, CGNS-to-OneFLOW ingestion, and bounded CFD smoke stages. The C++ choice invokes `run_pipe_bend_cpp_case.py` as a workflow adapter; compilation and geometry generation use the native C++17 generator and shared `StlSurfaceSweep` kernel. The selector changes only the geometry producer, not the downstream validation graph.
+
