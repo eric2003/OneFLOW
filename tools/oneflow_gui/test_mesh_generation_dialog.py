@@ -359,6 +359,30 @@ class MeshGenerationDialogTest(unittest.TestCase):
             self.assertNotIn('Physical Surface("main_inflow"', branch_mode)
 
 
+    def test_region_surface_topology_is_exposed_for_manifest_backed_stl(self) -> None:
+        dialog = StlToGmshDialog(self.repository_root)
+        try:
+            with tempfile.TemporaryDirectory() as temporary:
+                source = Path(temporary) / "cut_surface.stl"
+                source.write_text("solid test\\nendsolid test\\n", encoding="ascii")
+                manifest = source.parent / "region_manifest.json"
+                manifest.write_text("{}", encoding="utf-8")
+                dialog.stl_path.setText(str(source))
+                self.assertTrue(dialog.region_surface_topology.isEnabled())
+                dialog.region_surface_topology.setCurrentIndex(dialog.region_surface_topology.findData("preserve"))
+                arguments = dialog._arguments()
+                option = arguments.index("--region-surface-topology")
+                self.assertEqual(arguments[option + 1], "preserve")
+                self.assertIn("region-aware Gmsh surface reconstruction", dialog.reconstruction_info.text())
+                manifest.unlink()
+                dialog._refresh_command()
+                self.assertFalse(dialog.region_surface_topology.isEnabled())
+                arguments = dialog._arguments()
+                option = arguments.index("--region-surface-topology")
+                self.assertEqual(arguments[option + 1], "preserve")
+        finally:
+            dialog.close()
+
     @classmethod
     def setUpClass(cls) -> None:
         cls.application = _QT_APPLICATION

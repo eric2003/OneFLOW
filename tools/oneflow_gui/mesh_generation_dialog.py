@@ -1753,6 +1753,16 @@ class StlToGmshDialog(QDialog):
         groups_row.addWidget(QLabel("Volume"))
         groups_row.addWidget(self.volume_name)
         advanced_form.addRow("Physical Groups", groups_row)
+        self.region_surface_topology = QComboBox()
+        self.region_surface_topology.setObjectName("regionSurfaceTopology")
+        self.region_surface_topology.addItem("Gmsh reparameterize surfaces (default)", "reparametrize")
+        self.region_surface_topology.addItem("Preserve imported discrete patches", "preserve")
+        self.region_surface_topology.setToolTip(
+            "Applies to STL inputs with a checksum-verified region manifest. "
+            "Reparameterize reconstructs Gmsh surface geometry before volume meshing; "
+            "Preserve keeps imported discrete patches when reparameterization is unsuitable."
+        )
+        advanced_form.addRow("Region surface topology", self.region_surface_topology)
         self.advanced_settings.setVisible(False)
         root.addWidget(self.advanced_settings)
         advanced_toggle.toggled.connect(self.advanced_settings.setVisible)
@@ -1867,6 +1877,7 @@ class StlToGmshDialog(QDialog):
         self._active_geometry_preset = str(self.geometry_preset.currentData() or "sphere")
         self.geometry_preset.currentIndexChanged.connect(self._geometry_preset_changed)
         self.pipe_tee_mode.currentIndexChanged.connect(self._pipe_tee_mode_changed)
+        self.region_surface_topology.currentIndexChanged.connect(self._refresh_command)
         self._density_changed()
         self._refresh_command()
 
@@ -2289,6 +2300,7 @@ class StlToGmshDialog(QDialog):
         if not boundary or not volume:
             raise ValueError("Physical Group names must not be empty.")
         args.extend(["--boundary-name", boundary, "--volume-name", volume])
+        args.extend(["--region-surface-topology", str(self.region_surface_topology.currentData() or "reparametrize")])
         return args
 
     def _command_text(self) -> str:
@@ -2297,9 +2309,26 @@ class StlToGmshDialog(QDialog):
             return subprocess.list2cmdline(args)
         return shlex.join(args)
 
+    def _has_region_manifest(self) -> bool:
+        stl_text = self.stl_path.text().strip()
+        if not stl_text:
+            return False
+        directory = Path(stl_text).expanduser().parent
+        return any((directory / name).is_file() for name in ("region_manifest.json", "region_manifest_unified.json"))
+
     def _update_reconstruction_info(self) -> None:
         preset = str(self.geometry_preset.currentData() or "closed_shell")
-        if preset == "pipe_tee_oecd_nea_vattenfall":
+        has_regions = self._has_region_manifest()
+        self.region_surface_topology.setEnabled(has_regions)
+        if has_regions:
+            message = (
+                "Reconstruction method: region-aware Gmsh surface reconstruction. "
+                "The checksum-bound manifest keeps wall, inflow and outflow identities; "
+                "Gmsh reparameterizes shared surface patches by default before tetrahedral "
+                "volume meshing. The advanced setting can preserve discrete patches when "
+                "reparameterization is unsuitable."
+            )
+        elif preset == "pipe_tee_oecd_nea_vattenfall":
             message = (
                 "Reconstruction method: region-aware closed STL. The input is split into "
                 "wall, inflow and outflow STL patches; the converter checks their checksums "
@@ -2335,6 +2364,15 @@ class StlToGmshDialog(QDialog):
         for name, stage in (report.get("stages") or {}).items():
             if isinstance(stage, dict):
                 lines.append(f"{name}: {stage.get('status', 'UNKNOWN')} — {stage.get('message', '')}")
+        geometry = report.get("geometry_validation") or {}
+        region_counts = geometry.get("region_triangle_counts") or {}
+        if region_counts:
+            lines.append("Source region triangles: " + ", ".join(
+                f"{name}={count}" for name, count in sorted(region_counts.items())
+            ))
+            lines.append("Gmsh imported region patches: " + str(geometry.get("gmsh_import_patch_count", "unknown")))
+        if geometry.get("region_surface_topology"):
+            lines.append("Region surface topology: " + str(report.get("region_surface_topology", "reparametrize")))
         mesh = report.get("mesh_summary") or {}
         for group in mesh.get("physical_groups", []):
             if isinstance(group, dict):
