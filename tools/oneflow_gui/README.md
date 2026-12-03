@@ -519,3 +519,6 @@ Windows 8.3 short-path aliases when the filesystem provides them, symlink
 identity, and symlink-based workspace escape prevention. Platform-specific
 cases are skipped only when the operating system or filesystem does not
 support the feature being tested.
+
+
+Mesh-to-CFD Validation includes a 90-degree pipe-bend implementation selector for the Python reference and native C++ geometry routes. Both reuse the same downstream conversion and CFD smoke workflow; the selector is specific to that Case.
