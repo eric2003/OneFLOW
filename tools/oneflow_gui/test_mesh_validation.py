@@ -1350,19 +1350,39 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         self.assertEqual(
             three_d_titles["stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"],
-            "T-Junction: OECD/NEA–Vattenfall Circular Duct (Python / Native C++)",
+            "T-Junction: OECD/NEA–Vattenfall Circular Duct: OCC Native with Automatic TETRA_4 Volume Mesh (Python / Native C++)",
         )
         self.assertEqual(
             three_d_titles["stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl"],
-            "T-Junction: OECD/NEA–Vattenfall Circular Duct (OCC to STL)",
+            "T-Junction: OECD/NEA–Vattenfall Circular Duct: OCC → STL with Automatic TETRA_4 Volume Mesh (Python / Native C++)",
         )
         self.assertEqual(
             three_d_titles["stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl"],
-            "T-Junction: OECD/NEA–Vattenfall Circular Duct (Manual STL)",
+            "T-Junction: OECD/NEA–Vattenfall Circular Duct: Manual STL with Automatic TETRA_4 Volume Mesh (Python)",
         )
         self.assertEqual(
             three_d_titles["stl_to_gmsh_pipe_tee_circular_duct_occ_native"],
-            "T-Junction: Circular Duct (OCC Native) (Python)",
+            "T-Junction: Circular Duct: OCC Native with Automatic TETRA_4 Volume Mesh (Python)",
+        )
+        self.assertEqual(
+            three_d_titles["stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl"],
+            "T-Junction: Circular Duct: OCC → STL with Automatic TETRA_4 Volume Mesh (Python)",
+        )
+        self.assertEqual(
+            three_d_titles["stl_to_gmsh_pipe_tee_circular_duct_manual_stl"],
+            "T-Junction: Circular Duct: Manual STL with Automatic TETRA_4 Volume Mesh (Python)",
+        )
+        self.assertEqual(
+            three_d_titles["stl_to_gmsh_pipe_tee_square_duct_occ_native"],
+            "T-Junction: Square Duct: OCC Native with Automatic TETRA_4 Volume Mesh (Python)",
+        )
+        self.assertEqual(
+            three_d_titles["stl_to_gmsh_pipe_tee_square_duct_occ_to_stl"],
+            "T-Junction: Square Duct: OCC → STL with Automatic TETRA_4 Volume Mesh (Python)",
+        )
+        self.assertEqual(
+            three_d_titles["stl_to_gmsh_pipe_tee_square_duct"],
+            "T-Junction: Square Duct: Manual STL with Automatic TETRA_4 Volume Mesh (Python)",
         )
         self.assertTrue(all("Milestone:" not in title for title in three_d_titles.values()))
         self.assertEqual(
