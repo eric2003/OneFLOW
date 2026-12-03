@@ -1388,7 +1388,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         for title in three_d_titles.values():
             self.assertNotRegex(
                 title,
-                r"\\b(?:occ native|occ to stl|manual stl|generic planar cut|generic circular cut|generic oblique cut)\\b",
+                r"\b(?:occ native|occ to stl|manual stl|generic planar cut|generic circular cut|generic oblique cut)\b",
             )
         self.assertEqual(
             three_d_titles["stl_to_gmsh_rectangular_duct_occ_native"],
