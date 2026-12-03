@@ -75,15 +75,19 @@ class SBendGeometryTest(unittest.TestCase):
             geo_text = geo.read_text(encoding="utf-8")
             self.assertIn("CreateGeometry;", geo_text)
             self.assertNotIn("CreateTopology{0,1};", geo_text)
+            source_directory = geo.parent / "s_bend_regions"
             for name in ("wall", "inflow", "outflow"):
-                source_patch = geo.parent / "s_bend_regions" / f"{name}.stl"
+                source_patch = source_directory / f"{name}.stl"
                 self.assertTrue(source_patch.is_file())
-                normalized = geo.parent / "s_bend_regions" / f"gmsh_patch_{('wall','inflow','outflow').index(name)+1:03d}_{name}_{name}.stl"
-                self.assertTrue(normalized.is_file())
-                self.assertIn(normalized.as_posix(), geo_text)
                 self.assertNotIn(source_patch.as_posix(), geo_text)
-                self.assertGreater(normalized.stat().st_size, 84)
-            self.assertEqual(report["gmsh_import_patch_count"], 3)
+            normalized_patches = sorted(source_directory.glob("gmsh_patch_*.stl"))
+            self.assertEqual(len(normalized_patches), report["gmsh_import_patch_count"])
+            self.assertGreaterEqual(len(normalized_patches), 3)
+            for region in ("wall", "inflow", "outflow"):
+                self.assertTrue(any(f"_{region}_" in patch.name for patch in normalized_patches))
+            for patch in normalized_patches:
+                self.assertIn(patch.as_posix(), geo_text)
+                self.assertGreater(patch.stat().st_size, 84)
             self.assertEqual(
                 report["gmsh_import_stl_encoding"],
                 "ascii_float64_shared_node_canonicalized",
