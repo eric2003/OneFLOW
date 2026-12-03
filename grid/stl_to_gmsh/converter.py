@@ -704,13 +704,59 @@ def _region_aware_closed_surface_volume_geo(
     # Import each connected subregion independently. A combined inlet STL can
     # contain multiple disconnected caps; CreateTopology/CreateGeometry may
     # split such a discrete surface and invalidate its pre-conversion tag array.
-    patch_inputs: list[tuple[str, str, Path]] = []
+    raw_patch_inputs: list[tuple[str, str, Path]] = []
     for region in ("wall", "inflow", "outflow"):
         children = subregion_paths[region]
         if children:
-            patch_inputs.extend((region, name, path) for name, path in children)
+            raw_patch_inputs.extend((region, name, path) for name, path in children)
         else:
-            patch_inputs.append((region, region, region_paths[region]))
+            raw_patch_inputs.append((region, region, region_paths[region]))
+
+    # Gmsh's Coherence Mesh merges exact duplicate coordinates, not points
+    # within OneFLOW's geometric tolerance. The input region files may be a mix
+    # of ASCII double-precision STL and binary float32 STL (for example,
+    # automatically decomposed wall patches versus cut inlet/outlet caps).
+    # Weld every imported patch together once, then write every patch using the
+    # same binary representation so shared boundary nodes remain identical.
+    if artifact_directory is None:
+        artifact_directory = stl.parent / f"{stl.stem}_regions"
+    artifact_directory.mkdir(parents=True, exist_ok=True)
+    patch_triangles = [
+        (region, name, path, read_stl(path))
+        for region, name, path in raw_patch_inputs
+    ]
+    raw_vertices = [
+        point
+        for _region, _name, _path, patch in patch_triangles
+        for triangle in patch
+        for point in triangle
+    ]
+    canonical_points, canonical_triangle_ids = _weld_vertices(
+        raw_vertices, tolerance
+    )
+    patch_inputs: list[tuple[str, str, Path]] = []
+    triangle_cursor = 0
+    for patch_index, (region, patch_name, _source_path, patch) in enumerate(
+        patch_triangles, start=1
+    ):
+        normalized_triangles = []
+        patch_ids = canonical_triangle_ids[
+            triangle_cursor:triangle_cursor + len(patch)
+        ]
+        triangle_cursor += len(patch)
+        for ids in patch_ids:
+            if len(set(ids)) != 3:
+                raise Stl2DError(
+                    f"{region}/{patch_name} contains a degenerate triangle after shared-node welding"
+                )
+            normalized_triangles.append(
+                tuple(canonical_points[index] for index in ids)
+            )
+        normalized_path = artifact_directory / (
+            f"gmsh_patch_{patch_index:03d}_{region}_{patch_name}.stl"
+        )
+        _write_binary_stl(normalized_path, normalized_triangles)
+        patch_inputs.append((region, patch_name, normalized_path))
 
     lines = [
         "// Region-preserving generic STL cutting volume mesh.",
@@ -794,6 +840,8 @@ def _region_aware_closed_surface_volume_geo(
         "region_subregion_counts": {
             parent: len(patches) for parent, patches in subregion_paths.items() if patches
         },
+        "gmsh_import_patch_count": len(patch_inputs),
+        "gmsh_import_stl_encoding": "binary_float32_shared_node_canonicalized",
     }
 
 def _closed_surface_volume_geo(

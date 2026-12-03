@@ -11,6 +11,7 @@ from pathlib import Path
 
 from grid.stl_import.reader import read_stl
 from grid.stl_import.surface_cut import cut_closed_surface_between_planes
+from grid.stl_import.surface_regions import write_ascii_stl
 from grid.stl_import.cut_surface_cli import main as cut_surface_main
 from grid.stl_to_gmsh.converter import (
     _region_aware_closed_surface_volume_geo,
@@ -147,6 +148,7 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
                     "mesh_size_max": 0.2,
                 },
                 1.0e-8,
+                artifact_directory=output / "gmsh_regions",
             )
             self.assertIn("Coherence Mesh;", geo)
             self.assertIn("CreateTopology;", geo)
@@ -159,6 +161,81 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
                 set(geometry_report["region_triangle_counts"]),
                 {"wall", "inflow", "outflow"},
             )
+
+    def test_region_patch_imports_share_one_canonical_coordinate_precision(self):
+        # Transform the binary source into non-float32-representable coordinates,
+        # then write it as ASCII. Wall subregions are decomposed and rewritten as
+        # binary STL while the cut caps originate as ASCII; the converter must
+        # canonicalize all patches before asking Gmsh to cohere their nodes.
+        transformed = [
+            tuple((
+                point[0] * 0.0375 + 0.00625,
+                point[1] * 0.013,
+                point[2] * 0.007,
+            ) for point in triangle)
+            for triangle in self.source
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source_path = root / "scaled_source.stl"
+            write_ascii_stl(source_path, transformed, "scaled_source")
+            cut_directory = root / "cut"
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(cut_surface_main([
+                    "--input", str(source_path),
+                    "--output-directory", str(cut_directory),
+                    "--inlet-point", str(0.00625 - 0.5 * 0.0375), "0", "0",
+                    "--inlet-normal", "1", "0", "0",
+                    "--outlet-point", str(0.00625 + 0.5 * 0.0375), "0", "0",
+                    "--outlet-normal", "1", "0", "0",
+                    "--tolerance", "1e-8",
+                ]), 0)
+
+            closed_path = cut_directory / "closed_surface.stl"
+            closed_triangles = read_stl(closed_path)
+            source_metrics = validate_closed_genus_zero_surface(
+                closed_triangles, 1.0e-8
+            )
+            artifact_directory = root / "gmsh_import_patches"
+            geo, report = _region_aware_closed_surface_volume_geo(
+                closed_path,
+                closed_triangles,
+                {
+                    "region_manifest": str(cut_directory / "region_manifest.json"),
+                    "mesh_size_min": 0.01,
+                    "mesh_size_max": 0.01,
+                },
+                1.0e-8,
+                artifact_directory=artifact_directory,
+            )
+
+            merge_paths = [
+                Path(line.split('"')[1])
+                for line in geo.splitlines()
+                if line.startswith("Merge ")
+            ]
+            self.assertGreaterEqual(len(merge_paths), 3)
+            self.assertTrue(all(path.parent == artifact_directory for path in merge_paths))
+            normalized_triangles = []
+            for path in merge_paths:
+                patch = read_stl(path)
+                self.assertEqual(path.stat().st_size, 84 + 50 * len(patch))
+                normalized_triangles.extend(patch)
+
+            normalized_metrics = validate_closed_genus_zero_surface(
+                normalized_triangles, 1.0e-10
+            )
+            self.assertEqual(normalized_metrics["euler_characteristic"], 2)
+            self.assertAlmostEqual(
+                normalized_metrics["signed_volume"],
+                source_metrics["signed_volume"],
+                delta=source_metrics["signed_volume"] * 1.0e-5,
+            )
+            self.assertEqual(
+                report["gmsh_import_stl_encoding"],
+                "binary_float32_shared_node_canonicalized",
+            )
+            self.assertEqual(report["gmsh_import_patch_count"], len(merge_paths))
 
 
     @unittest.skipUnless(
