@@ -36,14 +36,23 @@ ONEFLOW::StlMesh MakeOutwardTetrahedron()
 
 } // namespace
 
-TEST(StlSurfaceCutTest, SharedVertexWelderUsesStableRepresentativeIds)
+TEST(StlSurfaceCutTest, SharedVertexWelderUsesStableRepresentativeIdsAcrossCells)
+{
+    ONEFLOW::StlVertexWelder welder(0.1);
+    const auto first = welder.Insert({0.099, 0.0, 0.0});
+    const auto merged = welder.Insert({0.101, 0.0, 0.0});
+    const auto separate = welder.Insert({0.201, 0.0, 0.0});
+    EXPECT_EQ(first, merged);
+    EXPECT_NE(first, separate);
+    EXPECT_EQ(welder.Size(), 2u);
+}
+
+TEST(StlSurfaceCutTest, SharedVertexWelderUsesStrictToleranceComparison)
 {
     ONEFLOW::StlVertexWelder welder(1.0);
     const auto first = welder.Insert({0.0, 0.0, 0.0});
-    const auto merged = welder.Insert({0.75, 0.0, 0.0});
-    const auto separate = welder.Insert({1.5, 0.0, 0.0});
-    EXPECT_EQ(first, merged);
-    EXPECT_NE(first, separate);
+    const auto atTolerance = welder.Insert({1.0, 0.0, 0.0});
+    EXPECT_NE(first, atTolerance);
     EXPECT_EQ(welder.Size(), 2u);
 }
 

@@ -195,6 +195,14 @@ separate predicate through ``HasConsistentOutwardOrientation``. Keeping these
 predicates separate makes the evidence explicit: closure alone does not prove
 a single genus-zero fluid boundary or outward winding.
 
+Vertex welding is provided by the shared header-only
+``StlVertexWelding.h`` component. Both topology analysis and surface cutting
+use the same deterministic spatial-bucket search, strict distance tolerance,
+finite-coordinate checks and stable representative IDs. The matching rule is
+representative-based rather than transitive clustering: a point joins the
+earliest stored representative within tolerance. This keeps vertex identity
+consistent across geometry operations without changing the source STL.
+
 The current contract is intentionally conservative. It does not claim to
 repair self-intersections, resolve multiple fluid regions, or support branched
 cut loops. Those require additional geometric operations and their own
