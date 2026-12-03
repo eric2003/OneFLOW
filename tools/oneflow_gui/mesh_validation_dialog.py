@@ -415,6 +415,13 @@ class MeshValidationDialog(QDialog):
         selected_mode_index = self.operating_mode_combo.findData(operating_mode)
         if selected_mode_index >= 0:
             self.operating_mode_combo.setCurrentIndex(selected_mode_index)
+        self.implementation_combo = QComboBox()
+        self.implementation_combo.addItem("Python reference", "python_reference")
+        self.implementation_combo.addItem("Native C++ geometry", "native_cpp_geometry")
+        self.implementation_combo.setToolTip(
+            "Select the 90-degree pipe-bend geometry producer. Both choices "
+            "use the same Gmsh, CGNS and OneFLOW CFD smoke stages."
+        )
         self.steps_spin = QSpinBox()
         self.steps_spin.setRange(1, 100000)
         self.steps_spin.setValue(2)
@@ -434,6 +441,7 @@ class MeshValidationDialog(QDialog):
         )
         form.addRow(template_label, self.template_combo)
         form.addRow("T-junction port assignment", self.operating_mode_combo)
+        form.addRow("90-degree pipe-bend implementation", self.implementation_combo)
         form.addRow("CFD smoke-test steps", self.steps_spin)
         content_layout.addLayout(form)
 
@@ -623,6 +631,11 @@ class MeshValidationDialog(QDialog):
                 arguments.extend([
                     "--operating-mode",
                     str(self.operating_mode_combo.currentData()),
+                ])
+            if case_id == "stl_to_gmsh_pipe_bend_90_degree":
+                arguments.extend([
+                    "--implementation-id",
+                    str(self.implementation_combo.currentData()),
                 ])
             if executable is not None:
                 arguments.extend(["--oneflow-executable", str(executable)])
