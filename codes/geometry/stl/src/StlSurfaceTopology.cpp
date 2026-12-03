@@ -29,6 +29,7 @@ License
 #include <map>
 #include <limits>
 #include <stdexcept>
+#include <set>
 #include <tuple>
 #include <vector>
 
@@ -171,12 +172,24 @@ StlSurfaceTopologyReport AnalyzeStlSurface(
     }
 
     report.edgeCount = edges.size();
+    std::set<std::array<std::size_t, 3>> uniqueFaces;
+    for (std::size_t triangle = 0; triangle < mesh.triangles.size(); ++triangle)
+    {
+        const std::size_t base = triangle * 3;
+        std::array<std::size_t, 3> face{ids[base], ids[base + 1], ids[base + 2]};
+        std::sort(face.begin(), face.end());
+        if (!uniqueFaces.insert(face).second) ++report.duplicateTriangleCount;
+    }
     for (const auto& [edge, use] : edges)
     {
         (void)edge;
         if (use.count == 1) ++report.boundaryEdgeCount;
         else if (use.count != 2 || use.orientation != 0) ++report.nonManifoldEdgeCount;
     }
+    report.eulerCharacteristic =
+        static_cast<std::int64_t>(report.weldedVertexCount) -
+        static_cast<std::int64_t>(report.edgeCount) +
+        static_cast<std::int64_t>(mesh.triangles.size());
 
     std::vector<bool> visited(report.weldedVertexCount, false);
     for (std::size_t start = 0; start < visited.size(); ++start)
