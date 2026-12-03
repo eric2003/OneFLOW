@@ -47,7 +47,7 @@ class StraightHexagonalDuctTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "axial_divisions"):
             module.build_stations(axial_divisions=0)
 
-    def test_mesh_generation_stage_is_registered_and_truthfully_incomplete(self):
+    def test_mesh_generation_stage_is_registered_and_ready(self):
         from tools.oneflow_gui.mesh_stage_registry import build_stage_generator_command, discover_mesh_stage_cases
         cases = discover_mesh_stage_cases(ROOT)
         case = next(item for item in cases if item["id"] == "straight_duct_hexagonal_duct")

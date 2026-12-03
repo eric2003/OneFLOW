@@ -1901,7 +1901,7 @@ def run_mesh_validation(
             status == "succeeded"
             and step.case_id == "stl_to_gmsh"
             and source_stl is None
-            and geometry_contract.get("geometry_source") in {"occ_to_stl", "manual_stl"}
+            and geometry_contract.get("geometry_source") in {"occ_to_stl", "manual_stl", "generic_planar_cut"}
         ):
             stl_name = mesh_entry.get("geometry_stl_filename")
             if isinstance(stl_name, str) and Path(stl_name).name == stl_name:
