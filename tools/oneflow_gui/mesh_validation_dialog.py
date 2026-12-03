@@ -609,7 +609,7 @@ class MeshValidationDialog(QDialog):
                 default_index = self.implementation_combo.count() - 1
         self.implementation_combo.setCurrentIndex(default_index)
         self.implementation_combo.blockSignals(False)
-        visible = len(options) > 1
+        visible = len(options) > 1 and self._mesh_file is None
         self.implementation_label.setVisible(visible)
         self.implementation_combo.setVisible(visible)
 
