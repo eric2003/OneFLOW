@@ -79,6 +79,10 @@ def main(argv: list[str] | None = None) -> int:
                 "inlet_cap_triangle_count", "outlet_cap_triangle_count",
             )
         },
+        "caps": {
+            "inlet": {"reused_from_source": result["inlet_cap_reused"], "region": "inflow"},
+            "outlet": {"reused_from_source": result["outlet_cap_reused"], "region": "outflow"},
+        },
         "artifacts": {**paths, "region_manifest": str(region_manifest_path)},
         "next_step": "Open closed_surface.stl in STL to Gmsh; region_manifest.json preserves wall/inflow/outflow Physical Groups.",
     }

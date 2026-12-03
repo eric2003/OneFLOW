@@ -87,8 +87,21 @@ The cutter is tested against four plane/topology relationships: triangle
 interior intersections, existing-vertex coincidence, existing-edge
 coincidence, and complete sampled-station-ring coincidence. A station-aligned
 cut must preserve the original ring coordinates and cap area; it must not be
-moved to an interval midpoint. The current cap triangulator supports exactly
-one simple closed boundary loop per cutting plane. Non-circular loops (including oblique elliptical sections)
+moved to an interval midpoint. If a cut plane coincides with a complete,
+correctly oriented source end cap, the cutter reuses that cap and does not
+append a duplicate. A coplanar patch is reused only when its complete perimeter
+matches the retained side surface; partial, branched, multiply connected or
+wrongly oriented patches are rejected rather than silently relabelled.
+
+Case-defined port positions and cut-plane positions remain separate inputs.
+The generic cutter consumes the exact cut-plane coordinates supplied by the
+case runner; it does not move a cut to an inlet/outlet port-definition point or
+infer a replacement plane. The inlet/outlet role attached to the configured
+cut remains the corresponding `inflow`/`outflow` region through artifact
+serialization.
+
+The current cap triangulator supports exactly one simple closed boundary loop
+per cutting plane. Non-circular loops (including oblique elliptical sections)
 and different inlet/outlet sizes are supported. Holes, multiple loops on one
 plane and self-intersecting loops are not supported and are rejected.
 

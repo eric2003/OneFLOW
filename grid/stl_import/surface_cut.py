@@ -161,6 +161,68 @@ def _extract_loop(edges: list[tuple[int, int]], points: list[Point], label: str)
     return [points[index] for index in ordered]
 
 
+def _find_existing_cap(
+    triangles: list[Triangle],
+    origin: Point,
+    normal: Point,
+    outward_normal: Point,
+    tolerance: float,
+    label: str,
+) -> set[int]:
+    """Find and validate a complete source cap coincident with a cut plane.
+
+    A coplanar patch is reusable only when its complete boundary is shared
+    with the retained side surface and its winding already points outwards.
+    Merely finding coplanar triangles is not enough: that could be a partial
+    patch or an unrelated coplanar wall.
+    """
+    candidates = {
+        index for index, triangle in enumerate(triangles)
+        if all(abs(_plane_distance(point, origin, normal)) <= tolerance
+               for point in triangle)
+    }
+    if not candidates:
+        return set()
+
+    raw = [point for triangle in triangles for point in triangle]
+    points, triangle_ids = _weld_vertices(raw, tolerance)
+    cap_edges = Counter()
+    side_edges = Counter()
+    for index, ids in enumerate(triangle_ids):
+        target = cap_edges if index in candidates else side_edges
+        for edge_index in range(3):
+            target[tuple(sorted((ids[edge_index], ids[(edge_index + 1) % 3])))] += 1
+
+    if any(count > 2 for count in cap_edges.values()):
+        raise StlGeometryError(f"{label} coincident cap contains non-manifold edges")
+    boundary_edges = {edge for edge, count in cap_edges.items() if count == 1}
+    if len(boundary_edges) < 3:
+        raise StlGeometryError(f"{label} coincident cap has no valid perimeter")
+
+    shared_boundary = {
+        edge for edge, count in side_edges.items()
+        if count == 1 and all(
+            abs(_plane_distance(points[vertex], origin, normal)) <= 2 * tolerance
+            for vertex in edge
+        )
+    }
+    if boundary_edges != shared_boundary:
+        raise StlGeometryError(
+            f"{label} coplanar triangles do not form a complete reusable cap"
+        )
+
+    for index in candidates:
+        a, b, c = (points[vertex] for vertex in triangle_ids[index])
+        oriented_area = _dot(_cross(_sub(b, a), _sub(c, a)), outward_normal)
+        if oriented_area <= tolerance * tolerance:
+            raise StlGeometryError(
+                f"{label} coincident cap winding does not match the required outward direction"
+            )
+
+    _extract_loop(sorted(boundary_edges), points, label)
+    return candidates
+
+
 def _orient2(a, b, c):
     return (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0])
 
@@ -257,32 +319,80 @@ def cut_closed_surface_between_planes(
     if not clipped:
         raise StlGeometryError("cutting planes removed the complete STL surface")
 
-    # Weld once, then rewrite every clipped facet to the canonical
-    # representatives. Using welded IDs only for edge counting leaves the
-    # original near-coincident coordinates in the STL. Gmsh can then see tiny
-    # cracks or degenerate facets when it reconstructs the discrete surface.
-    raw = [point for triangle in clipped for point in triangle]
+    inlet_outward = (
+        tuple(-value for value in inlet_normal)
+        if inlet_keep_positive else inlet_normal
+    )
+    outlet_outward = (
+        tuple(-value for value in outlet_normal)
+        if outlet_keep_positive else outlet_normal
+    )
+
+    # Reuse a complete, correctly oriented source cap when a requested cut
+    # plane coincides with it. This keeps the case's configured cut location
+    # and the existing inlet/outlet region identity; it never moves the plane
+    # to a port-definition coordinate.
+    inlet_cap_indices = _find_existing_cap(
+        clipped, inlet_point, inlet_normal, inlet_outward, tolerance, "inlet"
+    )
+    remaining_after_inlet = [
+        triangle for index, triangle in enumerate(clipped)
+        if index not in inlet_cap_indices
+    ]
+    outlet_cap_indices_local = _find_existing_cap(
+        remaining_after_inlet, outlet_point, outlet_normal, outlet_outward,
+        tolerance, "outlet"
+    )
+    inlet_existing = [
+        triangle for index, triangle in enumerate(clipped)
+        if index in inlet_cap_indices
+    ]
+    outlet_existing = [
+        triangle for index, triangle in enumerate(remaining_after_inlet)
+        if index in outlet_cap_indices_local
+    ]
+    clipped = [
+        triangle for index, triangle in enumerate(remaining_after_inlet)
+        if index not in outlet_cap_indices_local
+    ]
+
+    # Weld the retained wall and reused caps together so their shared perimeter
+    # coordinates are canonical and cannot become tiny cracks in Gmsh.
+    side_count = len(clipped)
+    inlet_existing_count = len(inlet_existing)
+    outlet_existing_count = len(outlet_existing)
+    all_triangles = [*clipped, *inlet_existing, *outlet_existing]
+    raw = [point for triangle in all_triangles for point in triangle]
     points, triangle_ids = _weld_vertices(raw, tolerance)
-    canonical_triangles = []
-    canonical_ids = []
+    canonical_groups = [[], [], []]
+    canonical_ids = [[], [], []]
     removed_degenerate = 0
-    for ids in triangle_ids:
+    for triangle_index, ids in enumerate(triangle_ids):
+        group_index = (
+            0 if triangle_index < side_count else
+            1 if triangle_index < side_count + inlet_existing_count else 2
+        )
         if len(set(ids)) != 3:
-            removed_degenerate += 1
+            if group_index == 0:
+                removed_degenerate += 1
             continue
         triangle = tuple(points[index] for index in ids)
         if _norm(_cross(_sub(triangle[1], triangle[0]),
                         _sub(triangle[2], triangle[0]))) <= tolerance*tolerance:
-            removed_degenerate += 1
+            if group_index == 0:
+                removed_degenerate += 1
             continue
-        canonical_triangles.append(triangle)
-        canonical_ids.append(ids)
+        canonical_groups[group_index].append(triangle)
+        canonical_ids[group_index].append(ids)
+    canonical_triangles = canonical_groups[0]
     if not canonical_triangles:
-        raise StlGeometryError("cutting produced no non-degenerate surface triangles")
+        raise StlGeometryError("cutting produced no non-degenerate side surface triangles")
     clipped = canonical_triangles
+    inlet_existing = canonical_groups[1]
+    outlet_existing = canonical_groups[2]
 
     edge_counts = Counter()
-    for ids in canonical_ids:
+    for ids in canonical_ids[0]:
         for index in range(3):
             edge_counts[tuple(sorted((ids[index],ids[(index+1)%3])))] += 1
     inlet_edges, outlet_edges = [], []
@@ -303,17 +413,14 @@ def cut_closed_surface_between_planes(
 
     inlet_loop = _extract_loop(inlet_edges, points, "inlet")
     outlet_loop = _extract_loop(outlet_edges, points, "outlet")
-    inlet_outward = (
-        tuple(-value for value in inlet_normal)
-        if inlet_keep_positive else inlet_normal
+    inlet_cap = inlet_existing or _triangulate_cap(
+        inlet_loop, inlet_normal, inlet_outward, tolerance
     )
-    outlet_outward = (
-        tuple(-value for value in outlet_normal)
-        if outlet_keep_positive else outlet_normal
+    outlet_cap = outlet_existing or _triangulate_cap(
+        outlet_loop, outlet_normal, outlet_outward, tolerance
     )
-    inlet_cap = _triangulate_cap(inlet_loop, inlet_normal, inlet_outward, tolerance)
-    outlet_cap = _triangulate_cap(outlet_loop, outlet_normal, outlet_outward, tolerance)
     closed = [*clipped, *inlet_cap, *outlet_cap]
+    _validate_shell(closed, tolerance)
     return {
         "side_triangles": clipped,
         "inlet_loop": inlet_loop,
@@ -329,4 +436,6 @@ def cut_closed_surface_between_planes(
         "outlet_loop_vertex_count": len(outlet_loop),
         "inlet_cap_triangle_count": len(inlet_cap),
         "outlet_cap_triangle_count": len(outlet_cap),
+        "inlet_cap_reused": bool(inlet_existing),
+        "outlet_cap_reused": bool(outlet_existing),
     }

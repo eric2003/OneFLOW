@@ -148,6 +148,44 @@ class SurfaceCutTopologyCoincidenceTest(unittest.TestCase):
         self.assertGreater(topology["signed_volume"], 0.0)
         self.assertGreater(result["inlet_cap_triangle_count"], 0)
 
+    def test_existing_terminal_caps_are_reused_without_duplicate_caps(self):
+        result = cut_closed_surface_between_planes(
+            self.source,
+            (0.0, 0.0, 0.0),
+            (1.0, 0.0, 0.0),
+            (3.0, 0.0, 0.0),
+            (1.0, 0.0, 0.0),
+            tolerance=TOLERANCE,
+            inlet_keep_positive=True,
+            outlet_keep_positive=False,
+        )
+        topology = validate_closed_genus_zero_surface(
+            result["closed_triangles"], TOLERANCE
+        )
+        self.assertTrue(result["inlet_cap_reused"])
+        self.assertTrue(result["outlet_cap_reused"])
+        self.assertEqual(result["inlet_cap_triangle_count"], 2)
+        self.assertEqual(result["outlet_cap_triangle_count"], 2)
+        self.assertEqual(result["side_triangle_count"], 24)
+        self.assertEqual(len(result["closed_triangles"]), len(self.source))
+        self.assertEqual(topology["euler_characteristic"], 2)
+        self.assertAlmostEqual(topology["signed_volume"], 6.0, delta=1.0e-10)
+        self.assertEqual(
+            len(result["closed_triangles"]),
+            len(set(tuple(sorted(triangle)) for triangle in result["closed_triangles"])),
+            "Reusing an existing cap must not append a duplicate cap",
+        )
+
+    def test_cut_plane_inside_source_is_not_moved_to_port_end(self):
+        # The original inlet is at x=0, but this case deliberately cuts at x=1.
+        # The generated cap must remain at x=1 rather than moving to the port.
+        result, _ = self.cut((1.0, 0.0, 0.0), (1.0, 0.0, 0.0), outlet_x=2.5)
+        self.assertFalse(result["inlet_cap_reused"])
+        self.assertTrue(all(
+            abs(point[0] - 1.0) <= TOLERANCE
+            for triangle in result["inlet_cap_triangles"] for point in triangle
+        ))
+
     def test_plane_coincident_with_an_existing_station_ring(self):
         result, topology = self.cut((1.0, 0.0, 0.0), (1.0, 0.0, 0.0), outlet_x=2.0)
         self.assertEqual(set(result["inlet_loop"]), set(self.rings[1]))

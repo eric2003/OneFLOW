@@ -126,6 +126,10 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
             report = json.loads((output / "cut_report.json").read_text(encoding="utf-8"))
             self.assertFalse(report["analytic_geometry_metadata_read"])
             self.assertEqual(report["operation"], "generic_stl_surface_cut")
+            self.assertEqual(report["caps"]["inlet"]["region"], "inflow")
+            self.assertEqual(report["caps"]["outlet"]["region"], "outflow")
+            self.assertFalse(report["caps"]["inlet"]["reused_from_source"])
+            self.assertFalse(report["caps"]["outlet"]["reused_from_source"])
             region_manifest = json.loads(
                 (output / "region_manifest.json").read_text(encoding="utf-8")
             )
