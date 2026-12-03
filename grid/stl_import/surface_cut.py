@@ -330,9 +330,10 @@ def cut_closed_surface_between_planes(
     )
 
     # Reuse a complete, correctly oriented source cap when a requested cut
-    # plane coincides with it. This keeps the case's configured cut location
-    # and the existing inlet/outlet region identity; it never moves the plane
-    # to a port-definition coordinate.
+    # plane coincides with it. This is a geometric reuse only: the source STL
+    # remains untouched, and the resulting cap is classified by the configured
+    # cut role (inflow/outflow), not by any inferred source-boundary identity.
+    # The cut plane is never moved to a nearby port-definition coordinate.
     inlet_cap_indices = _find_existing_cap(
         clipped, inlet_point, inlet_normal, inlet_outward, tolerance, "inlet"
     )
