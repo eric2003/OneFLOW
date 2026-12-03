@@ -395,6 +395,7 @@ _LIFECYCLE_WORKFLOW_STAGES = {
 
 def mesh_case_requires_oneflow_executable(
     repository_root: Path, mesh_case_id: str,
+    implementation_id: str | None = None,
 ) -> bool:
     """Whether the Case's currently declared workflow invokes OneFLOW."""
     root = Path(repository_root).resolve()
@@ -406,9 +407,9 @@ def mesh_case_requires_oneflow_executable(
     if entry is None:
         raise ValueError(f"Unknown mesh-generation Case: {mesh_case_id!r}")
     steps = build_mesh_validation_cases(
-        root, mesh_case_id, "laminar_flat_plate"
+        root, mesh_case_id, "laminar_flat_plate", implementation_id
     )
-    execution = entry.get("execution") or {}
+    execution = _resolve_mesh_execution(entry, implementation_id)
     # Native OneFLOW producers need the executable themselves. Python and
     # existing-MSH producers still need it for the shared Gmsh -> CGNS Grid
     # conversion, even when the lifecycle stops before native-grid ingestion.
@@ -1705,7 +1706,7 @@ def run_mesh_validation(
     )
     if mesh_entry is None:
         raise ValueError(f"Unknown mesh-generation Case: {mesh_case_id!r}")
-    mesh_execution = mesh_entry.get("execution") or {}
+    mesh_execution = _resolve_mesh_execution(mesh_entry, implementation_id)
     geometry_contract = _mesh_geometry_contract(mesh_entry)
     if geometry_contract.get("benchmark_family") == "pipe_tee":
         operating_mode = operating_mode or DEFAULT_PIPE_TEE_OPERATING_MODE
