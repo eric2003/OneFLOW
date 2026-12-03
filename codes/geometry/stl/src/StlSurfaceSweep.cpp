@@ -68,25 +68,36 @@ void ValidateProfile(
         throw std::invalid_argument("A sweep profile requires at least three vertices");
 
     double twiceArea = 0.0;
-    double orientation = 0.0;
     for (std::size_t i = 0; i < profile.size(); ++i)
     {
         const auto& a = profile[i];
         const auto& b = profile[(i + 1) % profile.size()];
-        const auto& c = profile[(i + 2) % profile.size()];
         if (!std::isfinite(a.u) || !std::isfinite(a.v))
             throw std::invalid_argument("Sweep profile contains a non-finite coordinate");
         twiceArea += a.u * b.v - b.u * a.v;
-        const double turn =
-            (b.u - a.u) * (c.v - b.v) - (b.v - a.v) * (c.u - b.u);
-        if (std::abs(turn) <= tolerance)
-            throw std::invalid_argument("Sweep profile contains a degenerate or collinear corner");
-        if (i == 0) orientation = turn;
-        else if (turn * orientation <= 0.0)
-            throw std::invalid_argument("Sweep profile must be strictly convex and consistently ordered");
     }
     if (twiceArea <= tolerance)
         throw std::invalid_argument("Sweep profile must be counter-clockwise and have positive area");
+
+    // A same-sign local turn test alone accepts star polygons. For a strictly
+    // convex CCW profile, every non-edge vertex must lie strictly left of
+    // every directed boundary edge.
+    for (std::size_t i = 0; i < profile.size(); ++i)
+    {
+        const auto& a = profile[i];
+        const auto& b = profile[(i + 1) % profile.size()];
+        for (std::size_t j = 0; j < profile.size(); ++j)
+        {
+            if (j == i || j == (i + 1) % profile.size()) continue;
+            const auto& point = profile[j];
+            const double side =
+                (b.u - a.u) * (point.v - a.v) -
+                (b.v - a.v) * (point.u - a.u);
+            if (side <= tolerance)
+                throw std::invalid_argument(
+                    "Sweep profile must be strictly convex and non-self-intersecting");
+        }
+    }
 }
 
 void AppendTriangle(
