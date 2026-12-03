@@ -365,9 +365,10 @@ def run(input_stl: Path, output_dir: Path, gmsh: str, mesh_size: float,
               output_stl=stl_path, msh_version=msh_version)
     # The .geo script owns both output formats. CLI -format applies globally and
     # can override the format of Save commands, even when a file has an .msh suffix.
-    # Prevent Gmsh from attempting to open its GUI after processing the
-    # script; this workflow is also used on headless CI workers.
-    command = [executable, "-nopopup", str(geo_path)]
+    # The GEO script contains Mesh 2 and Save commands. Gmsh's
+    # -parse_and_exit mode executes those commands and exits without opening
+    # the interactive GUI, including on headless CI workers.
+    command = [executable, str(geo_path), "-parse_and_exit"]
     completed = subprocess.run(command, cwd=output_dir, capture_output=True, text=True, timeout=300)
     log = (completed.stdout or "") + (completed.stderr or "")
     log_path.write_text(log, encoding="utf-8")
