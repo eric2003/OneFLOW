@@ -15,6 +15,7 @@ reconstruction, analytic geometry generation, or volume meshing.
 - `surface.py`: shared topology operations and vertex welding.
 - `surface_cut.py`: blind-input triangle/plane clipping and simple cap triangulation.
 - `surface_regions.py`: STL artifact writing and named-region manifest serialization.
+- The region-aware Gmsh converter welds vertices across all imported region patches with the configured tolerance, then rewrites every patch as ASCII STL using the same canonical coordinates and 17-significant-digit serialization. This prevents mixed ASCII/binary-float32 inputs from leaving near-coincident, disconnected region boundaries.
 - `inspect.py`: standalone JSON report command. It never repairs the source,
   assigns inlet/outlet/wall semantics, or generates a mesh.
 - `run_case.py`: Python reference runner for focused STL reader Cases.
@@ -82,8 +83,12 @@ The blind-input workflow separates three responsibilities:
   operation report. Case runners can reuse the geometry and serialization
   layers without duplicating file-writing or manifest rules.
 
-The current cap triangulator supports exactly one simple closed boundary loop
-per cutting plane. Non-circular loops (including oblique elliptical sections)
+The cutter is tested against four plane/topology relationships: triangle
+interior intersections, existing-vertex coincidence, existing-edge
+coincidence, and complete sampled-station-ring coincidence. A station-aligned
+cut must preserve the original ring coordinates and cap area; it must not be
+moved to an interval midpoint. The current cap triangulator supports exactly
+one simple closed boundary loop per cutting plane. Non-circular loops (including oblique elliptical sections)
 and different inlet/outlet sizes are supported. Holes, multiple loops on one
 plane and self-intersecting loops are not supported and are rejected.
 
@@ -91,6 +96,7 @@ plane and self-intersecting loops are not supported and are rejected.
 
 ```sh
 python -m unittest grid.tests.python.stl_import.test_surface_validation
+python -m unittest grid.tests.python.stl_import.test_surface_cut_topology_cases
 ```
 
 Do not run a checked-in Case in place; generated results must remain outside

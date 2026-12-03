@@ -76,10 +76,18 @@ class SBendGeometryTest(unittest.TestCase):
             self.assertIn("CreateGeometry;", geo_text)
             self.assertNotIn("CreateTopology{0,1};", geo_text)
             for name in ("wall", "inflow", "outflow"):
-                patch = geo.parent / "s_bend_regions" / f"{name}.stl"
-                self.assertTrue(patch.is_file())
-                self.assertIn(patch.as_posix(), geo_text)
-                self.assertGreater(patch.stat().st_size, 84)
+                source_patch = geo.parent / "s_bend_regions" / f"{name}.stl"
+                self.assertTrue(source_patch.is_file())
+                normalized = geo.parent / "s_bend_regions" / f"gmsh_patch_{('wall','inflow','outflow').index(name)+1:03d}_{name}_{name}.stl"
+                self.assertTrue(normalized.is_file())
+                self.assertIn(normalized.as_posix(), geo_text)
+                self.assertNotIn(source_patch.as_posix(), geo_text)
+                self.assertTrue(normalized.read_bytes().startswith(b"solid "))
+            self.assertEqual(report["gmsh_import_patch_count"], 3)
+            self.assertEqual(
+                report["gmsh_import_stl_encoding"],
+                "ascii_float64_shared_node_canonicalized",
+            )
             self.assertIn('Physical Surface("wall")', geo_text)
             self.assertIn('Physical Surface("inflow")', geo_text)
             self.assertIn('Physical Surface("outflow")', geo_text)

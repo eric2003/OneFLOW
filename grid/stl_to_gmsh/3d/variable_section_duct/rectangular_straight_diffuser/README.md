@@ -47,8 +47,12 @@ four required Gmsh Physical Groups:
 
 The generic planar cutter receives only the source STL and the two plane
 definitions. It does not read the analytic configuration or geometry sidecar.
-The route-specific adapter derives plane coordinates from the configured first
-and last station intervals; the public cutter remains geometry-agnostic.
+The route-specific adapter places the two cut planes on the first and last
+interior sampled station rings of the configured terminal intervals. This is
+intentional: the cap polygons must reuse those exact discrete cross-sections,
+not move to nearby interval midpoints. The public cutter remains
+geometry-agnostic and is regression-tested for triangle-interior, vertex,
+edge and full-station-ring coincidence.
 
 ## Six surface patches
 
@@ -61,6 +65,9 @@ The polygonal STL generator retains six named patches:
 The OCC-to-STL route exports the standard three region STL groups. The Manual
 STL route additionally writes the six-patch manifest. Generic Planar Cut
 produces its own blind-input `wall`, `inflow` and `outflow` region manifest.
+Before Gmsh import, the shared region-aware converter welds patch coordinates
+across region boundaries and rewrites every imported patch in a common
+ASCII-double-precision representation.
 
 ## Mesh Generation and Mesh-to-CFD Validation
 

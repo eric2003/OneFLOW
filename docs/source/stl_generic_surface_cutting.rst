@@ -44,6 +44,14 @@ loops, cap triangles and the combined closed surface. The caller can pass the
 closed surface through the existing closed-shell topology validation before
 Gmsh volume meshing.
 
+Plane/topology coincidence is an explicit part of the cutter contract. A
+plane may cross triangle interiors, pass through an existing vertex, coincide
+with an existing mesh edge, or coincide with a complete sampled station ring.
+For the latter cases the cutter must reuse the existing boundary coordinates;
+it must not shift the plane to a nearby interval midpoint. The cap perimeter
+must match the original station ring, and the resulting shell must remain a
+closed, consistently oriented two-manifold with no duplicate facets.
+
 Current scope and limitations
 -----------------------------
 
@@ -73,6 +81,7 @@ Run the pure geometry regression tests without Gmsh:
 .. code-block:: console
 
    python -m unittest grid.tests.python.stl_import.test_generic_stl_surface_cut
+   python -m unittest grid.tests.python.stl_import.test_surface_cut_topology_cases
 
 Run the same suite with the Gmsh integration test enabled (Gmsh 4.15.2 must
 be available on ``PATH``):
@@ -106,12 +115,18 @@ Python invocation. Generated artifacts are written under the user's
 
 The GUI can open the closed surface in the existing STL-to-Gmsh page. The
 project importer carries the checksum-verified region manifest and patch STL
-files into the mesh project. The region-aware converter first merges coincident patch nodes, reconstructs
-shared discrete topology with `CreateTopology`, and creates the geometric
-surfaces with `CreateGeometry`. It then creates a closed surface loop and
-volume with distinct `wall`, `inflow` and `outflow` Physical Surface groups
-plus the `fluid_domain` Physical Volume. The end-to-end Gmsh path is
-covered by the dedicated Linux and Windows integration job.
+files into the mesh project. Before Gmsh import, the region-aware converter welds vertices across all
+named patches using the configured geometric tolerance and rewrites every
+patch as ASCII STL with 17-significant-digit coordinates from the same
+canonical vertices. This is necessary because Gmsh's `Coherence Mesh` merges
+exact coordinate duplicates; independently serialized ASCII and binary
+float32 patches can otherwise leave near-coincident but disconnected edges.
+The converter then reconstructs shared discrete topology with
+`CreateTopology`, creates geometric surfaces with `CreateGeometry`, and
+builds a closed surface loop and volume with distinct `wall`, `inflow` and
+`outflow` Physical Surface groups plus the `fluid_domain` Physical Volume.
+The end-to-end Gmsh path is covered by the dedicated Linux and Windows
+integration job.
 
 
 Boundary identity handoff
