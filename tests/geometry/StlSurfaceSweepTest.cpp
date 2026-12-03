@@ -64,7 +64,7 @@ TEST(StlSurfaceSweepTest, SupportsOpenSweepsWithoutEndCaps)
     options.capEnd = false;
     const auto result = ONEFLOW::BuildStlSweptSurface(
         {MakeStation(0.0, 1.0, 1.0), MakeStation(1.0, 1.0, 1.0)}, options);
-    EXPECT_EQ(result.mesh.triangles.size(), 16);
+    EXPECT_EQ(result.mesh.triangles.size(), 8);
     for (const auto& name : result.triangleRegions)
         EXPECT_EQ(name, "wall");
 }
