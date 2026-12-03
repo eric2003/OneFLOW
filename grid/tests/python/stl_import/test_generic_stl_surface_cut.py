@@ -219,7 +219,7 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
             normalized_triangles = []
             for path in merge_paths:
                 patch = read_stl(path)
-                self.assertEqual(path.stat().st_size, 84 + 50 * len(patch))
+                self.assertTrue(path.read_bytes().startswith(b"solid "))
                 normalized_triangles.extend(patch)
 
             normalized_metrics = validate_closed_genus_zero_surface(
@@ -233,7 +233,7 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
             )
             self.assertEqual(
                 report["gmsh_import_stl_encoding"],
-                "binary_float32_shared_node_canonicalized",
+                "ascii_float64_shared_node_canonicalized",
             )
             self.assertEqual(report["gmsh_import_patch_count"], len(merge_paths))
 
