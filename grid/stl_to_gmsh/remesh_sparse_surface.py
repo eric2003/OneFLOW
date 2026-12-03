@@ -375,8 +375,24 @@ def run(input_stl: Path, output_dir: Path, gmsh: str, mesh_size: float,
         )
     input_statistics = read_stl_surface_statistics(input_stl)
     statistics = read_msh_surface_statistics(msh_path)
+    output_stl_statistics = read_stl_surface_statistics(stl_path)
     input_area = input_statistics["surface_area"]
     output_area = statistics["surface_area"]
+    output_stl_area = output_stl_statistics["surface_area"]
+    output_area_roundtrip_error = (
+        abs(output_stl_area - output_area) / output_area if output_area else None
+    )
+    if output_stl_statistics["triangle_count"] != statistics["triangle_count"]:
+        raise RuntimeError(
+            "Gmsh MSH/STL export mismatch: "
+            f"{statistics['triangle_count']} MSH triangles versus "
+            f"{output_stl_statistics['triangle_count']} STL triangles"
+        )
+    if output_area_roundtrip_error is None or output_area_roundtrip_error > 1.0e-5:
+        raise RuntimeError(
+            "Gmsh MSH/STL export geometry mismatch: relative surface-area "
+            f"error {output_area_roundtrip_error!r} exceeds 1e-5"
+        )
     report = {
         "status": "PASS", "input_stl": str(input_stl.resolve()),
         "output_stl": str(stl_path.resolve()), "output_msh": str(msh_path.resolve()),
@@ -388,6 +404,12 @@ def run(input_stl: Path, output_dir: Path, gmsh: str, mesh_size: float,
         "application_side_triangle_subdivision": False,
         "input_mesh_statistics": input_statistics,
         "mesh_statistics": statistics,
+        "output_stl_statistics": output_stl_statistics,
+        "output_consistency": {
+            "msh_stl_triangle_count_equal": True,
+            "surface_area_relative_error": output_area_roundtrip_error,
+            "surface_area_relative_error_tolerance": 1.0e-5,
+        },
         "comparison": {
             "surface_area_relative_error": (
                 abs(output_area - input_area) / input_area if input_area else None

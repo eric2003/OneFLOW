@@ -371,5 +371,53 @@ class GenericStlRemeshingTest(unittest.TestCase):
                     gmsh.finalize()
 
 
+    def test_cli_remesh_roundtrip_checks_msh_and_stl_outputs(self):
+        from grid.stl_to_gmsh.remesh_sparse_surface import (
+            run, write_radial_fan_rectangle,
+        )
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "radial_fan.stl"
+            output = root / "remeshed"
+            write_radial_fan_rectangle(source)
+            original_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+
+            report = run(source, output, shutil.which("gmsh"), 0.5)
+
+            self.assertEqual(report["status"], "PASS")
+            self.assertEqual(
+                report["method"],
+                "Gmsh ClassifySurfaces + CreateGeometry + Mesh 2",
+            )
+            self.assertGreater(
+                report["mesh_statistics"]["triangle_count"],
+                report["input_mesh_statistics"]["triangle_count"],
+            )
+            self.assertEqual(
+                report["output_stl_statistics"]["triangle_count"],
+                report["mesh_statistics"]["triangle_count"],
+            )
+            self.assertTrue(report["output_consistency"]["msh_stl_triangle_count_equal"])
+            self.assertLessEqual(
+                report["output_consistency"]["surface_area_relative_error"],
+                report["output_consistency"]["surface_area_relative_error_tolerance"],
+            )
+            self.assertEqual(
+                hashlib.sha256(source.read_bytes()).hexdigest(), original_hash,
+                "Gmsh remeshing must never overwrite or mutate the original STL",
+            )
+            self.assertTrue(Path(report["output_stl"]).is_file())
+            self.assertTrue(Path(report["output_msh"]).is_file())
+            persisted = json.loads(
+                Path(report["output_stl"]).with_suffix(".report.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            self.assertEqual(
+                persisted["output_consistency"], report["output_consistency"]
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
