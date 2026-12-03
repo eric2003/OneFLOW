@@ -1396,6 +1396,10 @@ class MeshGenerationDialogTest(unittest.TestCase):
                 self.assertIn("--outlet-point", command)
                 self.assertIn("--outlet-normal", command)
                 self.assertIn("--tolerance", command)
+                self.assertTrue(dialog.generate_caps.isChecked())
+                self.assertNotIn("--no-generate-caps", command)
+                dialog.generate_caps.setChecked(False)
+                self.assertIn("--no-generate-caps", dialog._command())
                 self.assertNotIn("generate_cylinder_volume_mesh.py", command)
             finally:
                 dialog.close()

@@ -49,6 +49,30 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
         self.assertEqual(topology["euler_characteristic"], 2)
         self.assertGreater(topology["signed_volume"], 0.0)
 
+    def test_cli_can_export_open_surface_when_cap_generation_is_disabled(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "open_cut"
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(cut_surface_main([
+                    "--input", str(self.stl),
+                    "--output-directory", str(output),
+                    "--inlet-point", "-1.5", "0", "0",
+                    "--inlet-normal", "1", "0", "0",
+                    "--outlet-point", "1.5", "0", "0",
+                    "--outlet-normal", "1", "0", "0",
+                    "--no-generate-caps",
+                ]), 0)
+            self.assertTrue((output / "cut_surface.stl").is_file())
+            self.assertTrue((output / "wall.stl").is_file())
+            self.assertFalse((output / "closed_surface.stl").exists())
+            self.assertFalse((output / "region_manifest.json").exists())
+            report = json.loads((output / "cut_report.json").read_text(encoding="utf-8"))
+            self.assertFalse(report["generate_caps"])
+            self.assertFalse(report["closed_surface_is_closed"])
+            self.assertGreater(report["open_boundary_edge_count"], 0)
+            self.assertTrue(report["caps"]["inlet"]["omitted"])
+            self.assertTrue(report["caps"]["outlet"]["omitted"])
+
     def test_nonparallel_cut_planes_are_supported(self):
         result = cut_closed_surface_between_planes(
             self.source, (-1.5,0.0,0.0), (1.0,0.05,0.0),

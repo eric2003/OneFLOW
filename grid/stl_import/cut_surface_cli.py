@@ -28,6 +28,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--inlet-keep", choices=("positive", "negative"), default="positive")
     parser.add_argument("--outlet-keep", choices=("positive", "negative"), default="negative")
     parser.add_argument("--tolerance", type=float, default=1.0e-8)
+    parser.add_argument("--generate-caps", action=argparse.BooleanOptionalAction, default=True)
     return parser
 
 
@@ -48,19 +49,40 @@ def main(argv: list[str] | None = None) -> int:
         tolerance=args.tolerance,
         inlet_keep_positive=args.inlet_keep == "positive",
         outlet_keep_positive=args.outlet_keep == "positive",
+        generate_caps=args.generate_caps,
     )
-    artifacts = {
-        "wall": result["side_triangles"],
-        "inlet": result["inlet_cap_triangles"],
-        "outlet": result["outlet_cap_triangles"],
-        "closed_surface": result["closed_triangles"],
-    }
-    paths = write_cut_artifacts(output, artifacts)
-    region_manifest_path = Path(paths["region_manifest"])
+    output.mkdir(parents=True, exist_ok=True)
+    if result["closed_surface_is_closed"]:
+        artifacts = {
+            "wall": result["side_triangles"],
+            "inlet": result["inlet_cap_triangles"],
+            "outlet": result["outlet_cap_triangles"],
+            "closed_surface": result["closed_triangles"],
+        }
+        paths = write_cut_artifacts(output, artifacts)
+    else:
+        from grid.stl_import.surface_regions import write_ascii_stl
+        for stale_name in ("wall.stl", "inlet.stl", "outlet.stl", "closed_surface.stl", "region_manifest.json"):
+            (output / stale_name).unlink(missing_ok=True)
+        open_surface_path = output / "cut_surface.stl"
+        write_ascii_stl(open_surface_path, result["closed_triangles"], "cut_surface")
+        paths = {"wall": str(output / "wall.stl"), "cut_surface": str(open_surface_path)}
+        write_ascii_stl(Path(paths["wall"]), result["side_triangles"], "wall")
+        if result["inlet_cap_triangles"]:
+            paths["inlet"] = str(output / "inlet.stl")
+            write_ascii_stl(Path(paths["inlet"]), result["inlet_cap_triangles"], "inlet")
+        if result["outlet_cap_triangles"]:
+            paths["outlet"] = str(output / "outlet.stl")
+            write_ascii_stl(Path(paths["outlet"]), result["outlet_cap_triangles"], "outlet")
+    region_manifest_path = Path(paths["region_manifest"]) if "region_manifest" in paths else None
     report = {
         "operation": "generic_stl_surface_cut",
         "input_stl": str(source_path),
         "analytic_geometry_metadata_read": False,
+        "source_region_manifest_read": False,
+        "generate_caps": args.generate_caps,
+        "closed_surface_is_closed": result["closed_surface_is_closed"],
+        "open_boundary_edge_count": result["open_boundary_edge_count"],
         "cutting_planes": {
             "inlet": {
                 "point": args.inlet_point, "normal": args.inlet_normal,
@@ -80,11 +102,11 @@ def main(argv: list[str] | None = None) -> int:
             )
         },
         "caps": {
-            "inlet": {"reused_from_source": result["inlet_cap_reused"], "region": "inflow"},
-            "outlet": {"reused_from_source": result["outlet_cap_reused"], "region": "outflow"},
+            "inlet": {"reused_from_source": result["inlet_cap_reused"], "generated": result["inlet_cap_generated"], "omitted": not bool(result["inlet_cap_triangles"]), "region": "inflow" if result["inlet_cap_triangles"] else None},
+            "outlet": {"reused_from_source": result["outlet_cap_reused"], "generated": result["outlet_cap_generated"], "omitted": not bool(result["outlet_cap_triangles"]), "region": "outflow" if result["outlet_cap_triangles"] else None},
         },
-        "artifacts": {**paths, "region_manifest": str(region_manifest_path)},
-        "next_step": "Open closed_surface.stl in STL to Gmsh; region_manifest.json preserves wall/inflow/outflow Physical Groups.",
+        "artifacts": {**paths, **({"region_manifest": str(region_manifest_path)} if region_manifest_path else {})},
+        "next_step": ("Open closed_surface.stl in STL to Gmsh; region_manifest.json preserves wall/inflow/outflow Physical Groups." if result["closed_surface_is_closed"] else "Open cut_surface.stl is intentionally not volume-meshable until the missing end caps are reconstructed."),
     }
     report_path = output / "cut_report.json"
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

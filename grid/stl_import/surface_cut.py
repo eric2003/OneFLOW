@@ -287,6 +287,7 @@ def cut_closed_surface_between_planes(
     tolerance: float = 1.0e-8,
     inlet_keep_positive: bool = True,
     outlet_keep_positive: bool = False,
+    generate_caps: bool = True,
 ) -> dict:
     """Clip a closed STL shell between two planes and generate its end caps.
 
@@ -413,14 +414,18 @@ def cut_closed_surface_between_planes(
 
     inlet_loop = _extract_loop(inlet_edges, points, "inlet")
     outlet_loop = _extract_loop(outlet_edges, points, "outlet")
-    inlet_cap = inlet_existing or _triangulate_cap(
-        inlet_loop, inlet_normal, inlet_outward, tolerance
+    inlet_cap = inlet_existing or (
+        _triangulate_cap(inlet_loop, inlet_normal, inlet_outward, tolerance)
+        if generate_caps else []
     )
-    outlet_cap = outlet_existing or _triangulate_cap(
-        outlet_loop, outlet_normal, outlet_outward, tolerance
+    outlet_cap = outlet_existing or (
+        _triangulate_cap(outlet_loop, outlet_normal, outlet_outward, tolerance)
+        if generate_caps else []
     )
     closed = [*clipped, *inlet_cap, *outlet_cap]
-    _validate_shell(closed, tolerance)
+    is_closed = bool(inlet_cap and outlet_cap)
+    if is_closed:
+        _validate_shell(closed, tolerance)
     return {
         "side_triangles": clipped,
         "inlet_loop": inlet_loop,
@@ -428,6 +433,10 @@ def cut_closed_surface_between_planes(
         "inlet_cap_triangles": inlet_cap,
         "outlet_cap_triangles": outlet_cap,
         "closed_triangles": closed,
+        "closed_surface_is_closed": is_closed,
+        "open_boundary_edge_count": (0 if is_closed else (0 if inlet_cap else len(inlet_edges)) + (0 if outlet_cap else len(outlet_edges))),
+        "inlet_cap_generated": bool(inlet_cap and not inlet_existing),
+        "outlet_cap_generated": bool(outlet_cap and not outlet_existing),
         "source_triangle_count": len(source),
         "side_triangle_count": len(clipped),
         "removed_degenerate_triangle_count": removed_degenerate,
