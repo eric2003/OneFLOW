@@ -1,5 +1,6 @@
 // C++17 reference generator for the OneFLOW 90-degree circular pipe bend.
 // The closed STL is a fluid-domain shell; inlet/outlet caps are not solid walls.
+#include "StlSurfaceSweep.h"
 #include <array>
 #include <cstdint>
 #include <sstream>
@@ -35,18 +36,70 @@ void validate(const Config& c){
   if(c.circum<8||c.bend<2||c.inlet_div<1||c.outlet_div<1) throw std::invalid_argument("insufficient surface divisions");
 }
 std::pair<std::vector<V>,std::vector<Face>> build(const Config& c){
-  validate(c); const double theta=c.angle*pi/180.; std::vector<Ring> rings;
-  for(int i=0;i<=c.inlet_div;++i){double s=-c.inlet+c.inlet*i/double(c.inlet_div);rings.push_back({{s,0,0},{1,0,0},{0,1,0}});}
-  for(int i=1;i<=c.bend;++i){double p=theta*i/double(c.bend);rings.push_back({{c.bend_radius*std::sin(p),c.bend_radius*(1-std::cos(p)),0},{std::cos(p),std::sin(p),0},{-std::sin(p),std::cos(p),0}});}
-  V end{c.bend_radius*std::sin(theta),c.bend_radius*(1-std::cos(theta)),0},t{std::cos(theta),std::sin(theta),0},n{-std::sin(theta),std::cos(theta),0};
-  for(int i=1;i<=c.outlet_div;++i) rings.push_back({add(end,mul(t,c.outlet*i/double(c.outlet_div))),t,n});
-  std::vector<V> points; for(const auto& r:rings) for(int j=0;j<c.circum;++j){double a=2*pi*j/c.circum;points.push_back(add(r.center,add(mul(r.normal,c.radius*std::cos(a)),V{0,0,c.radius*std::sin(a)})));}
+  validate(c);
+  const double theta=c.angle*pi/180.;
+  std::vector<ONEFLOW::StlSweepStation> stations;
+  stations.reserve(c.inlet_div+c.bend+c.outlet_div+1);
+  const auto appendStation=[&](const V& center,const V& tangent,const V& normal){
+    ONEFLOW::StlSweepStation station;
+    station.center=center;
+    station.tangent=tangent;
+    station.normal=normal;
+    station.profile.reserve(static_cast<std::size_t>(c.circum));
+    for(int j=0;j<c.circum;++j){
+      const double angle=2*pi*j/c.circum;
+      station.profile.push_back({c.radius*std::cos(angle),c.radius*std::sin(angle)});
+    }
+    stations.push_back(std::move(station));
+  };
+
+  for(int i=0;i<=c.inlet_div;++i){
+    const double s=-c.inlet+c.inlet*i/double(c.inlet_div);
+    appendStation({s,0,0},{1,0,0},{0,1,0});
+  }
+  for(int i=1;i<=c.bend;++i){
+    const double p=theta*i/double(c.bend);
+    appendStation(
+      {c.bend_radius*std::sin(p),c.bend_radius*(1-std::cos(p)),0},
+      {std::cos(p),std::sin(p),0},
+      {-std::sin(p),std::cos(p),0});
+  }
+  const V end{
+    c.bend_radius*std::sin(theta),
+    c.bend_radius*(1-std::cos(theta)),0};
+  const V tangent{std::cos(theta),std::sin(theta),0};
+  const V normal{-std::sin(theta),std::cos(theta),0};
+  for(int i=1;i<=c.outlet_div;++i)
+    appendStation(
+      add(end,mul(tangent,c.outlet*i/double(c.outlet_div))),
+      tangent,normal);
+
+  ONEFLOW::StlSurfaceSweepOptions options;
+  options.capStart=true;
+  options.capEnd=true;
+  options.sideRegion="wall";
+  options.startRegion="inflow";
+  options.endRegion="outflow";
+  const auto swept=ONEFLOW::BuildStlSweptSurface(stations,options);
+
+  // Preserve the existing indexed writer/manifest contract while delegating
+  // all loft triangulation and cap generation to the shared STL sweep kernel.
+  std::vector<V> points;
   std::vector<Face> faces;
-  for(std::size_t i=0;i+1<rings.size();++i) for(int j=0;j<c.circum;++j){std::size_t a=i*c.circum+j,b=i*c.circum+(j+1)%c.circum,d=(i+1)*c.circum+j,e=(i+1)*c.circum+(j+1)%c.circum;faces.push_back({{a,b,e},"wall"});faces.push_back({{a,e,d},"wall"});}
-  const std::size_t inlet=points.size();points.push_back(rings.front().center);const std::size_t outlet=points.size();points.push_back(rings.back().center);const std::size_t last=(rings.size()-1)*c.circum;
-  for(int j=0;j<c.circum;++j){std::size_t k=(j+1)%c.circum;faces.push_back({{inlet,k,std::size_t(j)},"inflow"});faces.push_back({{outlet,last+std::size_t(j),last+k},"outflow"});}
-  double volume=0;for(const auto& f:faces){V a=points[f.v[0]],b=points[f.v[1]],d=points[f.v[2]];volume+=dot(a,cross(b,d))/6.;}
-  if(volume<0)for(auto& f:faces)std::swap(f.v[1],f.v[2]);
+  std::map<V,std::size_t> pointIds;
+  faces.reserve(swept.mesh.triangles.size());
+  for(std::size_t i=0;i<swept.mesh.triangles.size();++i){
+    const auto& triangle=swept.mesh.triangles[i];
+    Face face;
+    face.patch=swept.triangleRegions.at(i);
+    for(std::size_t corner=0;corner<3;++corner){
+      const V& point=triangle.vertices[corner];
+      const auto inserted=pointIds.emplace(point,points.size());
+      if(inserted.second)points.push_back(point);
+      face.v[corner]=inserted.first->second;
+    }
+    faces.push_back(std::move(face));
+  }
   return {points,faces};
 }
 
