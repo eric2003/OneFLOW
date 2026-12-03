@@ -604,7 +604,7 @@
     },
     {
       "id": "stl_to_gmsh_pipe_bend_s_bend",
-      "title": "S-bend Pipe (Automatic TETRA_4 Mesh)",
+      "title": "S-bend Pipe",
       "directory": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra",
       "group": "STL to Gmsh",
       "execution": {
@@ -1171,7 +1171,7 @@
     },
     {
       "id": "stl_to_gmsh_pipe_bend_s_bend_occ_native",
-      "title": "S-bend Pipe: OCC Native with Automatic TETRA_4 Volume Mesh",
+      "title": "S-bend Pipe (OCC Native)",
       "directory": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_native/automatic_tetrahedra",
       "group": "STL to Gmsh",
       "execution": {
@@ -1213,7 +1213,7 @@
     },
     {
       "id": "stl_to_gmsh_pipe_bend_s_bend_occ_to_stl",
-      "title": "S-bend Pipe: OCC → STL with Automatic TETRA_4 Volume Mesh",
+      "title": "S-bend Pipe (OCC to STL)",
       "directory": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_to_stl/automatic_tetrahedra",
       "group": "STL to Gmsh",
       "execution": {
@@ -1255,7 +1255,7 @@
     },
     {
       "id": "stl_to_gmsh_pipe_bend_s_bend_manual_stl",
-      "title": "S-bend Pipe: Manual STL with Automatic TETRA_4 Volume Mesh",
+      "title": "S-bend Pipe (Manual STL)",
       "directory": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/manual_stl/automatic_tetrahedra",
       "group": "STL to Gmsh",
       "execution": {
@@ -1297,7 +1297,7 @@
     },
     {
       "id": "stl_to_gmsh_pipe_bend_s_bend_generic_circular_cut",
-      "title": "S-bend Pipe: Generic Circular Cut with Automatic TETRA_4 Volume Mesh",
+      "title": "S-bend Pipe (Generic Circular Cut)",
       "directory": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/generic_circular_cut/automatic_tetrahedra",
       "group": "STL to Gmsh",
       "execution": {
