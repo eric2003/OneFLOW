@@ -145,3 +145,8 @@ and region-manifest handoff without duplicating the generic mesher. The C++17
 geometry generator currently writes an ASCII STL and a parameter/patch-count
 report; the region-manifest handoff is currently emitted by the Python
 generator.
+
+
+## Mesh-to-CFD validation implementations
+
+The shared Mesh-to-CFD Validation GUI exposes both the Python reference and native C++17 geometry producer for this Case. Select **Native C++ geometry** to compile `generate_pipe_bend.cpp` together with the shared `StlSurfaceSweep.cpp`, then continue through the same Gmsh MSH4 checks, CGNS conversion, OneFLOW ingestion and bounded CFD smoke workflow. The Python script is only the process/workflow adapter; it does not duplicate the C++ geometry algorithm.
