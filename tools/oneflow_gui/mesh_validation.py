@@ -199,8 +199,9 @@ def mesh_case_groups(
                 )
                 if producer_label and producer_label not in producer_labels:
                     producer_labels.append(producer_label)
-            if producer_labels:
-                title += " (" + " / ".join(producer_labels) + ")"
+            producer_suffix = " (" + " / ".join(producer_labels) + ")"
+            if producer_labels and not title.endswith(producer_suffix):
+                title += producer_suffix
         grouped[dimension].append((str(item["id"]), title))
     labels = ((2, "2D"), (3, "3D"), (None, "Unclassified"))
     result = tuple(
