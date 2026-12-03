@@ -1,4 +1,5 @@
 #include "StlSurfaceSweep.h"
+#include "StlSurfaceTopology.h"
 
 #include <gtest/gtest.h>
 
@@ -38,6 +39,10 @@ TEST(StlSurfaceSweepTest, BuildsClosedVariableSectionDuctWithSemanticRegions)
     EXPECT_EQ(result.triangleRegions[16], "wall");
     EXPECT_EQ(result.triangleRegions[result.triangleRegions.size() - 8], "inflow");
     EXPECT_EQ(result.triangleRegions.back(), "outflow");
+
+    const auto topology = ONEFLOW::AnalyzeStlSurface(result.mesh);
+    EXPECT_TRUE(topology.IsClosedGenusZeroShell());
+    EXPECT_TRUE(topology.HasConsistentOutwardOrientation());
 
     std::size_t wall = 0, inlet = 0, outlet = 0;
     for (const auto& name : result.triangleRegions)
