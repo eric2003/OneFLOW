@@ -186,6 +186,21 @@ def mesh_case_groups(
         title = str(item.get("title", item["id"]))
         if title.startswith("STL to Gmsh: "):
             title = title[len("STL to Gmsh: "):]
+        title = title.replace("(Python Reference)", "(Python)")
+        implementations = (item.get("execution") or {}).get("implementations", [])
+        if len(implementations) > 1:
+            producer_labels = []
+            for implementation in implementations:
+                kind = str(implementation.get("kind", "")).lower()
+                producer_label = (
+                    "Native C++" if kind == "cpp"
+                    else "Python" if kind == "python"
+                    else str(implementation.get("label", implementation.get("id", "")))
+                )
+                if producer_label and producer_label not in producer_labels:
+                    producer_labels.append(producer_label)
+            if producer_labels:
+                title += " (" + " / ".join(producer_labels) + ")"
         grouped[dimension].append((str(item["id"]), title))
     labels = ((2, "2D"), (3, "3D"), (None, "Unclassified"))
     result = tuple(
