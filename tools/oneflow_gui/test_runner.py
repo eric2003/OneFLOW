@@ -240,6 +240,7 @@ _PYTHON_UNIT_TESTS = (
     ("STL surface validation tests", ("-m", "unittest", "grid.tests.python.stl_import.test_surface_validation")),
     ("Analytic cylinder cutting tests", ("-m", "unittest", "grid.tests.python.stl_import.test_analytic_cylinder_cut")),
     ("Generic STL surface cutting tests", ("-m", "unittest", "grid.tests.python.stl_import.test_generic_stl_surface_cut")),
+    ("STL surface-cut topology coincidence tests", ("-m", "unittest", "grid.tests.python.stl_import.test_surface_cut_topology_cases")),
     ("Analytic cylinder volume mesh tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_cylinder_volume_mesh")),
     ("Cylinder cutting Workbench tests", ("-m", "unittest", "tools.oneflow_gui.test_cylinder_cut_dialog")),
     ("Oblique cylinder cutting Workbench tests", ("-m", "unittest", "tools.oneflow_gui.test_oblique_cylinder_cut_dialog")),
