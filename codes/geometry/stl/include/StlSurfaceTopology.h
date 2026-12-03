@@ -25,6 +25,7 @@ License
 #include "StlMeshIO.h"
 
 #include <cstddef>
+#include <cstdint>
 
 namespace ONEFLOW {
 
@@ -35,6 +36,8 @@ struct StlSurfaceTopologyReport
     std::size_t boundaryEdgeCount{0};
     std::size_t nonManifoldEdgeCount{0};
     std::size_t connectedComponentCount{0};
+    std::size_t duplicateTriangleCount{0};
+    std::int64_t eulerCharacteristic{0};
     double signedVolume{0.0};
 
     bool IsClosedTwoManifold() const noexcept
@@ -45,6 +48,12 @@ struct StlSurfaceTopologyReport
     bool HasConsistentOutwardOrientation(double tolerance = 0.0) const noexcept
     {
         return IsClosedTwoManifold() && signedVolume > tolerance;
+    }
+
+    bool IsClosedGenusZeroShell() const noexcept
+    {
+        return IsClosedTwoManifold() && connectedComponentCount == 1 &&
+            duplicateTriangleCount == 0 && eulerCharacteristic == 2;
     }
 };
 
