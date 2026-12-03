@@ -521,4 +521,4 @@ cases are skipped only when the operating system or filesystem does not
 support the feature being tested.
 
 
-Mesh-to-CFD Validation includes a 90-degree pipe-bend implementation selector for the Python reference and native C++ geometry routes. Both reuse the same downstream conversion and CFD smoke workflow; the selector is specific to that Case.
+Mesh-to-CFD Validation populates its **Geometry Producer** selector from each focused Case's catalog-declared `execution.implementations`. It is shown only when alternative producers exist, honors the Case's declared default, and is not tied to a particular geometry family. The selected implementation changes only the `stl_to_gmsh` producer; MSH4 validation, Gmsh-to-CGNS, CGNS-to-OneFLOW, and CFD smoke stages remain shared. Within the dimension/category tree, Case titles omit the redundant `STL to Gmsh:` prefix because the parent category already supplies that context.
