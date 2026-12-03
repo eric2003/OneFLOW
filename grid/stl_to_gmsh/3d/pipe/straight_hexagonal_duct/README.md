@@ -1,0 +1,29 @@
+# Straight hexagonal duct
+
+## Engineering basis
+
+A regular hexagonal flow passage is an established engineering geometry:
+
+- Experiments on hexagonal ducts with smooth and dimpled walls measured Nusselt-number distributions and pressure-drop coefficients over Reynolds numbers 900–30,000: J. C. Han et al., “Heat transfer and pressure drop in hexagonal ducts with surface dimples,” Experimental Thermal and Fluid Science, 34(8), 1172–1181 (2010), DOI: https://doi.org/10.1016/j.expthermflusci.2010.04.006.
+- Short hexagonal channels have been manufactured and tested, with CFD used to investigate entrance effects and heat transfer: A. Gancarczyk et al., “Entrance effects on forced convective heat transfer in laminar flow through short hexagonal channels: Experimental and CFD study,” Chemical Engineering Journal (2021), https://iich.gliwice.pl/en/publication/p-p-entrance-effects-on-forced-convective-heat-transfer-in-laminar-flow-through-short-hexagonal-channels-experimental-and-cfd-study.
+- Hexagonal cross-section microchannels have been compared numerically with rectangular microchannels for pressure drop and heat transfer: Sajjad et al., “Comparison of Heat Transfer & Fluid Flow in the Micro-Channel with Rectangular and Hexagonal Cross Section,” DOI: https://doi.org/10.7251/afts.2019.1121.001E.
+- A different, larger-scale application is the hexagonal wrapper duct around fuel-pin bundles in sodium-cooled fast reactors. JAEA describes the wrapper, internal fuel rods, wire spacers, and thermal-hydraulic analysis: https://rdreview.jaea.go.jp/review_en/2020/e2020_7_3.html.
+
+These examples establish real use of hexagonal channels and ducts. They do not imply that this simple empty duct reproduces a fuel assembly, a wire-wrapped pin bundle, or any cited test article.
+
+## OneFLOW geometry contract
+
+This case is deliberately the simplest useful geometry: a constant regular hexagonal internal-flow passage swept along the X axis. It exercises polygonal cross-sections beyond rectangles while reusing the shared frame-aware polygon sweep kernel.
+
+- length: axial length.
+- across_flats: distance between opposite parallel faces, not vertex-to-vertex diameter.
+- axial_divisions: number of surface sweep intervals.
+- units: m, mm, cm, or in.
+
+The generator writes a source STL, a .geometry.json provenance manifest, and separate wall, inflow, and outflow region STL files plus a checksum-bound region_manifest.json. The regular-hexagon area is checked analytically as sqrt(3) * across_flats^2 / 2; the closed-shell volume is checked against area times length.
+
+The initial geometry preset is a neutral smoke-test geometry, not a paper-specific benchmark: length 4 m and across-flats 1 m. No published dimensions are claimed. Gmsh volume meshing and the four independent geometry-source routes remain follow-up work; their status is explicitly IN_PROGRESS rather than being represented as complete.
+
+## Scope boundary
+
+This case is not the full sodium fast-reactor fuel assembly. Such a model would require a hexagonal wrapper plus many fuel pins, inter-pin subchannels, wire-wrap spacers, and potentially inter-assembly gaps. That is a separate, much more complex benchmark family. The current case isolates the regular hexagonal channel boundary and its meshing pipeline.

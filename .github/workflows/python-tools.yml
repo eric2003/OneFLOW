@@ -113,6 +113,8 @@ jobs:
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_straight_diffuser_geometry
       - name: Test straight rectangular duct geometry and route registration
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_straight_rectangular_duct
+      - name: Test straight hexagonal duct geometry and stage registration
+        run: python -m unittest grid.tests.python.stl_to_gmsh.test_straight_hexagonal_duct
       - name: Compile and smoke-test C++ pipe-bend geometry generator
         if: runner.os == 'Linux'
         run: |

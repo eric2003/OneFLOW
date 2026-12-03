@@ -1,0 +1,26 @@
+{
+  "schema": "oneflow.mesh-stage-case",
+  "version": 1,
+  "id": "pipe_straight_hexagonal_duct",
+  "title": "Straight Hexagonal Duct",
+  "dimension": 3,
+  "group": "Pipe Geometry",
+  "description": "An ideal straight internal-flow channel with a constant regular hexagonal cross-section. This is a generic channel-shape case, not a detailed nuclear fuel assembly or a reproduction of a specific experimental article.",
+  "naming": {"geometry": "pipe/straight_hexagonal_duct", "mesh": "automatic_tetrahedra"},
+  "generator": {
+    "script": "grid/stl_to_gmsh/3d/pipe/straight_hexagonal_duct/geometry/python/generate_hexagonal_duct.py",
+    "output": "straight_hexagonal_duct.stl",
+    "parameters": {"length": 4, "across_flats": 1, "axial_divisions": 16},
+    "units": "m"
+  },
+  "stages": [
+    {"id": "stl", "label": "Generate regular hexagonal STL with named regions", "status": "READY",
+     "note": "Shared polygonal sweep kernel; watertight shell, wall/inflow/outflow regions, and analytic-volume check."},
+    {"id": "gmsh", "label": "Gmsh tetrahedral volume mesh", "status": "IN_PROGRESS",
+     "note": "The geometry generator is ready; independent OCC Native, OCC to STL, Manual STL, and Generic Planar Cut routes are not yet registered."},
+    {"id": "cgns", "label": "CGNS conversion", "status": "NOT_IMPLEMENTED"},
+    {"id": "oneflow", "label": "OneFLOW ingestion", "status": "NOT_IMPLEMENTED"},
+    {"id": "cfd_smoke", "label": "CFD smoke validation", "status": "NOT_IMPLEMENTED"}
+  ],
+  "mesh_defaults": {"density_preset": "coarse", "target_size": 0.25, "scope": "debug_smoke"}
+}
