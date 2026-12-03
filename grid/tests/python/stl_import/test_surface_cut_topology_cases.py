@@ -149,7 +149,7 @@ class SurfaceCutTopologyCoincidenceTest(unittest.TestCase):
         self.assertGreater(result["inlet_cap_triangle_count"], 0)
 
     def test_plane_coincident_with_an_existing_station_ring(self):
-        result = cut((1.0, 0.0, 0.0), (1.0, 0.0, 0.0), outlet_x=2.0)
+        result, topology = self.cut((1.0, 0.0, 0.0), (1.0, 0.0, 0.0), outlet_x=2.0)
         self.assertEqual(set(result["inlet_loop"]), set(self.rings[1]))
         self.assertEqual(set(result["outlet_loop"]), set(self.rings[2]))
         self.assertEqual(result["inlet_cap_triangle_count"], 2)
