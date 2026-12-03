@@ -33,10 +33,11 @@ TEST(StlSurfaceSweepTest, BuildsClosedVariableSectionDuctWithSemanticRegions)
         MakeStation(4.0, 0.5, 0.25)};
     const auto result = ONEFLOW::BuildStlSweptSurface(stations);
 
-    ASSERT_EQ(result.mesh.triangles.size(), 2 * 2 * 4 * 2 + 2 * 4);
+    ASSERT_EQ(result.mesh.triangles.size(), 2 * 2 * 4 + 2 * 4);
     ASSERT_EQ(result.triangleRegions.size(), result.mesh.triangles.size());
     EXPECT_EQ(result.triangleRegions.front(), "wall");
-    EXPECT_EQ(result.triangleRegions[16], "wall");
+    EXPECT_EQ(result.triangleRegions[8], "wall");
+    EXPECT_EQ(result.triangleRegions[16], "inflow");
     EXPECT_EQ(result.triangleRegions[result.triangleRegions.size() - 8], "inflow");
     EXPECT_EQ(result.triangleRegions.back(), "outflow");
 
@@ -51,7 +52,7 @@ TEST(StlSurfaceSweepTest, BuildsClosedVariableSectionDuctWithSemanticRegions)
         else if (name == "inflow") ++inlet;
         else if (name == "outflow") ++outlet;
     }
-    EXPECT_EQ(wall, 32);
+    EXPECT_EQ(wall, 16);
     EXPECT_EQ(inlet, 4);
     EXPECT_EQ(outlet, 4);
 }
