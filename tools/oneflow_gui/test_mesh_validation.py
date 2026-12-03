@@ -1314,8 +1314,8 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertEqual(
             [(identifier, label, is_default) for identifier, label, is_default in pipe_bend],
             [
-                ("python_reference", "Python reference", True),
-                ("native_cpp_geometry", "Native C++ geometry", False),
+                ("python_reference", "Python", True),
+                ("native_cpp_geometry", "Native C++", False),
             ],
         )
         tee = mesh_case_implementation_options(
@@ -1327,7 +1327,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         self.assertEqual(
             [item[1] for item in tee],
-            ["Python OCC to STL", "Native C++ STL regions"],
+            ["Python", "Native C++"],
         )
         self.assertEqual(
             mesh_case_implementation_options(
@@ -1344,6 +1344,15 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertFalse(any(
             title.startswith("STL to Gmsh: ") for title in three_d_titles.values()
         ))
+        self.assertEqual(
+            three_d_titles["stl_to_gmsh_pipe_bend_90_degree"],
+            "90-Degree Pipe Bend (Python / Native C++)",
+        )
+        self.assertEqual(
+            three_d_titles["stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"],
+            "T-Junction: Circular Duct (Python / Native C++)",
+        )
+        self.assertTrue(all("Milestone:" not in title for title in three_d_titles.values()))
 
     def test_pipe_bend_mesh_to_cfd_selects_native_cpp_geometry_implementation(self):
         repository_root = Path(__file__).resolve().parents[2]
