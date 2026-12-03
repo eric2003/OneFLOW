@@ -15,7 +15,7 @@ reconstruction, analytic geometry generation, or volume meshing.
 - `surface.py`: shared topology operations and vertex welding.
 - `surface_cut.py`: blind-input triangle/plane clipping and simple cap triangulation.
 - `surface_regions.py`: STL artifact writing and named-region manifest serialization.
-- The region-aware Gmsh converter welds vertices across all imported region patches with the configured tolerance, then rewrites every patch as ASCII STL using the same canonical coordinates and 17-significant-digit serialization. This prevents mixed ASCII/binary-float32 inputs from leaving near-coincident, disconnected region boundaries.
+- The region-aware Gmsh converter welds vertices across all imported region patches with the configured tolerance, then rewrites every patch as binary STL using the same canonical coordinates and float32 serialization. This prevents mixed ASCII/binary-float32 inputs from leaving near-coincident, disconnected region boundaries.
 - `inspect.py`: standalone JSON report command. It never repairs the source,
   assigns inlet/outlet/wall semantics, or generates a mesh.
 - `run_case.py`: Python reference runner for focused STL reader Cases.

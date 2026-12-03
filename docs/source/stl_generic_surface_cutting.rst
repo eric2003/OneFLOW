@@ -117,9 +117,10 @@ The GUI can open the closed surface in the existing STL-to-Gmsh page. The
 project importer carries the checksum-verified region manifest and patch STL
 files into the mesh project. Before Gmsh import, the region-aware converter welds vertices across all
 named patches using the configured geometric tolerance and rewrites every
-patch as ASCII STL with 17-significant-digit coordinates from the same
-canonical vertices. This is necessary because Gmsh's `Coherence Mesh` merges
-exact coordinate duplicates; independently serialized ASCII and binary
+patch as binary STL from the same canonical vertices. Binary STL stores
+coordinates as float32; using one shared canonical representative and one
+serialization format is necessary because Gmsh's `Coherence Mesh` merges
+exact coordinate duplicates. Independently serialized ASCII and binary
 float32 patches can otherwise leave near-coincident but disconnected edges.
 The converter then reconstructs shared discrete topology with
 `CreateTopology`, creates geometric surfaces with `CreateGeometry`, and

@@ -11,7 +11,6 @@ if str(ROOT) not in sys.path:
 
 from grid.stl_import.reader import Point, Triangle, StlReadError, read_stl as _read_stl
 from grid.stl_import.surface import StlGeometryError, _weld_vertices, extract_boundary
-from grid.stl_import.surface_regions import write_ascii_stl
 
 Stl2DError = StlGeometryError
 
@@ -756,10 +755,7 @@ def _region_aware_closed_surface_volume_geo(
         normalized_path = artifact_directory / (
             f"gmsh_patch_{patch_index:03d}_{region}_{patch_name}.stl"
         )
-        write_ascii_stl(
-            normalized_path, normalized_triangles,
-            f"OneFLOW canonicalized {region} {patch_name}",
-        )
+        _write_binary_stl(normalized_path, normalized_triangles)
         patch_inputs.append((region, patch_name, normalized_path))
 
     lines = [
@@ -845,7 +841,7 @@ def _region_aware_closed_surface_volume_geo(
             parent: len(patches) for parent, patches in subregion_paths.items() if patches
         },
         "gmsh_import_patch_count": len(patch_inputs),
-        "gmsh_import_stl_encoding": "ascii_float64_shared_node_canonicalized",
+        "gmsh_import_stl_encoding": "binary_float32_shared_node_canonicalized",
     }
 
 def _closed_surface_volume_geo(

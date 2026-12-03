@@ -82,7 +82,7 @@ class SBendGeometryTest(unittest.TestCase):
                 self.assertTrue(normalized.is_file())
                 self.assertIn(normalized.as_posix(), geo_text)
                 self.assertNotIn(source_patch.as_posix(), geo_text)
-                self.assertTrue(normalized.read_bytes().startswith(b"solid "))
+                self.assertGreater(normalized.stat().st_size, 84)
             self.assertEqual(report["gmsh_import_patch_count"], 3)
             self.assertEqual(
                 report["gmsh_import_stl_encoding"],

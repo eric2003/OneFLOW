@@ -219,7 +219,7 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
             normalized_triangles = []
             for path in merge_paths:
                 patch = read_stl(path)
-                self.assertTrue(path.read_bytes().startswith(b"solid "))
+                self.assertEqual(path.stat().st_size, 84 + 50 * len(patch))
                 normalized_triangles.extend(patch)
 
             normalized_metrics = validate_closed_genus_zero_surface(

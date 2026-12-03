@@ -67,7 +67,7 @@ STL route additionally writes the six-patch manifest. Generic Planar Cut
 produces its own blind-input `wall`, `inflow` and `outflow` region manifest.
 Before Gmsh import, the shared region-aware converter welds patch coordinates
 across region boundaries and rewrites every imported patch in a common
-ASCII-double-precision representation.
+binary-float32 representation from shared canonical vertices.
 
 ## Mesh Generation and Mesh-to-CFD Validation
 
