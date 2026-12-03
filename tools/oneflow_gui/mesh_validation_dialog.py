@@ -279,7 +279,7 @@ class MeshValidationDialog(QDialog):
                             item.setToolTip(0, title)
                         else:
                             scope = lifecycle["verification_scope"]
-                            item.setText(0, f"{title}  [Milestone: {scope}]")
+                            item.setText(0, title)
                             stage_lines = []
                             for stage in lifecycle["stages"]:
                                 scope_label = (
