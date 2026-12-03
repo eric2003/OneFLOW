@@ -32,6 +32,15 @@ class StraightHexagonalDuctTest(unittest.TestCase):
             for record in regions["regions"].values():
                 self.assertTrue((output.parent / record["file"]).is_file())
 
+    def test_regular_hexagon_uses_across_flats_as_the_configured_measure(self):
+        across_flats = 0.8
+        section = module.build_stations(across_flats=across_flats)[0][3]
+        side_length = across_flats / math.sqrt(3.0)
+        for index, point in enumerate(section):
+            following = section[(index + 1) % len(section)]
+            self.assertAlmostEqual(math.dist(point, following), side_length, places=12)
+        self.assertAlmostEqual(math.sqrt(3.0) * side_length, across_flats, places=12)
+
     def test_invalid_dimensions_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "across_flats"):
             module.build_stations(across_flats=0.0)
