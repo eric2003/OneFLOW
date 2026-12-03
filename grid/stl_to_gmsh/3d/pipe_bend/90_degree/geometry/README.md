@@ -77,14 +77,14 @@ python grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/python/generate_pipe_ben
 C++17 on Windows (run from a Visual Studio Developer PowerShell):
 
 ```powershell
-cl /std:c++17 /EHsc /O2 /Z7 /Fo"$env:USERPROFILE/.oneflow/mesh-generation/pipe_bend_generator.obj" /Fe"$env:USERPROFILE/.oneflow/mesh-generation/pipe_bend_generator.exe" grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/cpp/generate_pipe_bend.cpp
+cl /std:c++17 /EHsc /O2 /Z7 /Icodes/geometry/stl/include /Fo"$env:USERPROFILE/.oneflow/mesh-generation/pipe_bend_generator.obj" /Fe"$env:USERPROFILE/.oneflow/mesh-generation/pipe_bend_generator.exe" grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/cpp/generate_pipe_bend.cpp codes/geometry/stl/src/StlSurfaceSweep.cpp
 & "$env:USERPROFILE/.oneflow/mesh-generation/pipe_bend_generator.exe" --output "$env:USERPROFILE/.oneflow/mesh-generation/generated_stl/pipe_bend_90_degree/pipe_bend_90_degree_cpp.stl"
 ```
 
 C++17 on Linux:
 
 ```bash
-c++ -std=c++17 -O2 grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/cpp/generate_pipe_bend.cpp -o "$HOME/.oneflow/mesh-generation/pipe_bend_generator"
+c++ -std=c++17 -O2 -I codes/geometry/stl/include grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/cpp/generate_pipe_bend.cpp codes/geometry/stl/src/StlSurfaceSweep.cpp -o "$HOME/.oneflow/mesh-generation/pipe_bend_generator"
 "$HOME/.oneflow/mesh-generation/pipe_bend_generator" --output "$HOME/.oneflow/mesh-generation/generated_stl/pipe_bend_90_degree/pipe_bend_90_degree_cpp.stl"
 ```
 
