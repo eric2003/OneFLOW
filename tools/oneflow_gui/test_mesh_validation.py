@@ -13,7 +13,8 @@ from pathlib import Path
 
 from tools.oneflow_gui.mesh_validation import (
     build_mesh_validation_cases, cfd_template_choices, mesh_case_choices, mesh_case_groups,
-    mesh_case_lifecycle_summary, mesh_case_requires_oneflow_executable,
+    mesh_case_implementation_options, mesh_case_lifecycle_summary,
+    mesh_case_requires_oneflow_executable,
     mesh_case_group_categories,
     mesh_validation_workspace, project_mesh_validation_workspace,
     reset_mesh_validation_workspace, create_mesh_validation_run_workspace,
@@ -1304,6 +1305,45 @@ class MeshValidationCatalogTest(unittest.TestCase):
         for stage_id in ("oneflow_ingestion", "cfd_smoke"):
             self.assertEqual(stage_states[stage_id]["implementation_status"], "implemented")
             self.assertTrue(stage_states[stage_id]["in_current_scope"])
+
+    def test_geometry_producer_choices_are_catalog_driven_and_case_titles_are_not_redundant(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        pipe_bend = mesh_case_implementation_options(
+            repository_root, "stl_to_gmsh_pipe_bend_90_degree"
+        )
+        self.assertEqual(
+            [(identifier, label, is_default) for identifier, label, is_default in pipe_bend],
+            [
+                ("python_reference", "Python reference", True),
+                ("native_cpp_geometry", "Native C++ geometry", False),
+            ],
+        )
+        tee = mesh_case_implementation_options(
+            repository_root, "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl"
+        )
+        self.assertEqual(
+            [item[0] for item in tee],
+            ["python_stl_regions", "native_cpp_stl_regions"],
+        )
+        self.assertEqual(
+            [item[1] for item in tee],
+            ["Python OCC to STL", "Native C++ STL regions"],
+        )
+        self.assertEqual(
+            mesh_case_implementation_options(
+                repository_root, "stl_to_gmsh_cube_single_hex"
+            ),
+            (),
+        )
+        grouped = dict(mesh_case_groups(repository_root))
+        three_d_titles = dict(grouped["3D"])
+        self.assertEqual(
+            three_d_titles["stl_to_gmsh_cube_single_hex"],
+            "Cube with One HEXA_8 Cell (Native C++)",
+        )
+        self.assertFalse(any(
+            title.startswith("STL to Gmsh: ") for title in three_d_titles.values()
+        ))
 
     def test_pipe_bend_mesh_to_cfd_selects_native_cpp_geometry_implementation(self):
         repository_root = Path(__file__).resolve().parents[2]
