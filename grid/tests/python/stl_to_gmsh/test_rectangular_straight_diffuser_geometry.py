@@ -184,6 +184,8 @@ class RectangularStraightDiffuserGeometryTest(unittest.TestCase):
                     }
                     self.assertEqual(groups, {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")})
                     self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+        finally:
+            sys.path[:] = original_path
 
     def test_invalid_values_are_rejected(self):
         for values, message in (({"inlet_width": 0}, "inlet_width"),
