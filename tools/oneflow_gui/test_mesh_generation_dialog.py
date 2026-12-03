@@ -1613,7 +1613,7 @@ class MeshGenerationDialogTest(unittest.TestCase):
                     )
                     self.assertFalse(dialog.boundary_name.isEnabled())
                     self.assertFalse(dialog.volume_name.isEnabled())
-                    self.assertIn("region-aware Gmsh surface reconstruction", dialog.reconstruction_info.text())
+                    self.assertIn("region-aware closed STL; Gmsh surface reconstruction", dialog.reconstruction_info.text())
                     self.assertTrue(dialog.region_surface_topology.isEnabled())
                     self.assertEqual(dialog.region_surface_topology.currentData(), "reparametrize")
                     self.assertIn("--region-surface-topology reparametrize", dialog.command_view.toPlainText())
