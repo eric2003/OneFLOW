@@ -177,6 +177,29 @@ boundary conditions. Those must come from external project metadata or later
 mapping contracts. A file being syntactically valid does not imply a closed,
 manifold or CFD-ready surface.
 
+Native closed-shell topology report
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The native geometry layer now exposes ``AnalyzeStlSurface`` through
+``StlSurfaceTopology.h``. Its report is shared by the generic STL cutter and
+the STL-to-Gmsh closed-volume validation path; the conversion dispatcher no
+longer maintains a second, private implementation of edge incidence,
+connected-component and signed-volume checks.
+
+The report records welded vertex and edge counts, boundary and non-manifold
+edges, connected components, duplicate triangles, Euler characteristic and
+signed volume. ``IsClosedGenusZeroShell`` requires a closed two-manifold,
+exactly one connected component, no duplicate triangles and Euler
+characteristic 2. Outward orientation and positive enclosed volume remain a
+separate predicate through ``HasConsistentOutwardOrientation``. Keeping these
+predicates separate makes the evidence explicit: closure alone does not prove
+a single genus-zero fluid boundary or outward winding.
+
+The current contract is intentionally conservative. It does not claim to
+repair self-intersections, resolve multiple fluid regions, or support branched
+cut loops. Those require additional geometric operations and their own
+fixtures; they must not be hidden inside the topology report.
+
 Reader/writer acceptance criteria
 ---------------------------------
 
@@ -369,8 +392,10 @@ extraction and Gmsh geometry generation. They have a different responsibility:
   Gmsh generation, and independent reference checks for selected format cases.
 * C++ Geometry adapter: native STL file I/O and source-facet preservation,
   integrated into the standard OneFLOW runtime and mesh conversion pipeline.
-* Later topology service: explicit vertex welding, connected components,
-  edge incidence, manifold checks and surface orientation diagnostics.
+* Native topology service: explicit vertex welding, connected components,
+  edge incidence, duplicate-face detection, Euler characteristic, manifold
+  checks and surface orientation diagnostics. The closed-shell STL-to-Gmsh
+  route and generic C++ cutter now consume the shared topology report.
 * Later conversion adapter: validated surface topology into a mesher or
   OneFLOW Mesh Core representation.
 
