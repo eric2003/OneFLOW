@@ -105,7 +105,7 @@ class RectangularStraightDiffuserGeometryTest(unittest.TestCase):
             self.assertGreater(regions["regions"]["inflow"]["triangle_count"], 0)
             self.assertGreater(regions["regions"]["outflow"]["triangle_count"], 0)
 
-    def test_generic_planar_cut_planes_come_from_configured_terminal_intervals(self):
+    def test_generic_planar_cut_planes_align_with_terminal_station_rings(self):
         geometry_dir = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/python"
         config_path = geometry_dir.parent / "configs" / "generic.json"
         spec = importlib.util.spec_from_file_location("rectangular_diffuser_cut_plane_test", geometry_dir / "rectangular_diffuser.py")
@@ -132,16 +132,20 @@ class RectangularStraightDiffuserGeometryTest(unittest.TestCase):
         inlet_step = (second["x"] - first["x"]) / first["divisions_to_next"]
         outlet_step = (last["x"] - penultimate["x"]) / penultimate["divisions_to_next"]
         self.assertAlmostEqual(
-            planes["inlet"]["point"][0], first["x"] + 0.5 * inlet_step
+            planes["inlet"]["point"][0], first["x"] + inlet_step
         )
         self.assertAlmostEqual(
-            planes["outlet"]["point"][0], last["x"] - 0.5 * outlet_step
+            planes["outlet"]["point"][0], last["x"] - outlet_step
         )
         sampled_x = [section[0][0] for section in geometry.sample_stations(config)]
         for plane in (planes["inlet"], planes["outlet"]):
-            self.assertFalse(
-                any(math.isclose(plane["point"][0], x, abs_tol=1.0e-12) for x in sampled_x),
-                "Cut planes must not coincide with sampled sweep station rings",
+            matches = [
+                x for x in sampled_x
+                if math.isclose(plane["point"][0], x, abs_tol=1.0e-12)
+            ]
+            self.assertEqual(
+                len(matches), 1,
+                "Each cut plane must reuse exactly one existing sampled station ring",
             )
 
     def test_all_four_route_adapters_are_independent_and_share_the_group_contract(self):
@@ -188,19 +192,25 @@ class RectangularStraightDiffuserGeometryTest(unittest.TestCase):
                     spec.loader.exec_module(module)
                 finally:
                     sys.path.remove(str(route_dir))
+                diagnostics_root = os.environ.get("ONEFLOW_GMSH_DIAGNOSTICS_DIR")
                 with tempfile.TemporaryDirectory() as temp:
-                    mesh = module.run_case(Path(temp), shutil.which("gmsh"), config, mesh_size=0.01)
-                    self.assertTrue(mesh.is_file(), route)
-                    report = json.loads(mesh.with_suffix(".route-report.json").read_text())
-                    self.assertTrue(report["validated"], route)
-                    self.assertEqual(report["route"], route)
-                    self.assertEqual(report["configuration_sha256"], hashlib.sha256(config.read_bytes()).hexdigest())
-                    groups = {
-                        (item["dimension"], item["name"])
-                        for item in report["mesh_summary"]["physical_groups"]
-                    }
-                    self.assertEqual(groups, {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")})
-                    self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+                    try:
+                        mesh = module.run_case(Path(temp), shutil.which("gmsh"), config, mesh_size=0.01)
+                        self.assertTrue(mesh.is_file(), route)
+                        report = json.loads(mesh.with_suffix(".route-report.json").read_text())
+                        self.assertTrue(report["validated"], route)
+                        self.assertEqual(report["route"], route)
+                        self.assertEqual(report["configuration_sha256"], hashlib.sha256(config.read_bytes()).hexdigest())
+                        groups = {
+                            (item["dimension"], item["name"])
+                            for item in report["mesh_summary"]["physical_groups"]
+                        }
+                        self.assertEqual(groups, {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")})
+                        self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+                    finally:
+                        if diagnostics_root:
+                            destination = Path(diagnostics_root) / "rectangular_straight_diffuser" / route
+                            shutil.copytree(temp, destination, dirs_exist_ok=True)
         finally:
             sys.path[:] = original_path
 

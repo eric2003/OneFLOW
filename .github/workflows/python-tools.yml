@@ -83,6 +83,8 @@ jobs:
         run: python -m unittest grid.tests.python.stl_import.test_analytic_cylinder_cut
       - name: Test generic STL surface cutting
         run: python -m unittest grid.tests.python.stl_import.test_generic_stl_surface_cut
+      - name: Test generic STL cut topology coincidence cases
+        run: python -m unittest grid.tests.python.stl_import.test_surface_cut_topology_cases
       - name: Test analytic cylinder volume mesh generation
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_cylinder_volume_mesh
       - name: Test cylinder cutting Workbench integration

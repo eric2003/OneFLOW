@@ -6,7 +6,7 @@ from collections.abc import Mapping
 
 
 def build_cut_planes(config: Mapping) -> dict:
-    """Place transverse cuts inside the two terminal station intervals.
+    """Place cuts on the first and last sampled terminal station rings.
 
     The generic cutter receives only plane points, normals and retained
     half-spaces. It does not inspect this configuration or any geometry sidecar.
@@ -25,13 +25,13 @@ def build_cut_planes(config: Mapping) -> dict:
     x2, x3 = float(penultimate["x"]), float(last["x"])
     if not all(math.isfinite(value) for value in (x0, x1, x2, x3)):
         raise ValueError("Terminal station coordinates must be finite")
-    # Keep both cuts strictly inside a sampled sweep interval. Cutting exactly
-    # on a station ring makes the cap perimeter coincide with existing STL
-    # edges and can create non-manifold edges when the cap is added.
+    # These cuts intentionally coincide with existing sampled station rings.
+    # The generic cutter must recognize and reuse those edges as the exact cap
+    # perimeter; shifting the planes would change the configured geometry.
     inlet_step = (x1 - x0) / inlet_divisions
     outlet_step = (x3 - x2) / outlet_divisions
-    inlet_x = x0 + 0.5 * inlet_step
-    outlet_x = x3 - 0.5 * outlet_step
+    inlet_x = x0 + inlet_step
+    outlet_x = x3 - outlet_step
     if not inlet_x < outlet_x:
         raise ValueError("Inlet and outlet cut planes must be strictly ordered")
     return {
