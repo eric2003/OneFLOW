@@ -457,6 +457,7 @@ def _lifecycle_workflow_limit(
 
 def build_mesh_validation_cases(
     repository_root: Path, mesh_case_id: str, cfd_template_id: str,
+    implementation_id: str | None = None,
 ) -> list[dict]:
     """Build the current STL -> Gmsh -> CGNS -> OneFLOW -> CFD route."""
     root = Path(repository_root).resolve()
@@ -464,7 +465,13 @@ def build_mesh_validation_cases(
     mesh = next((x for x in _mesh_validation_entries(catalog) if x.get("id") == mesh_case_id), None)
     if mesh is None:
         raise ValueError(f"Unknown mesh-generation Case: {mesh_case_id!r}")
-    execution = mesh.get("execution") or {}
+    execution = dict(mesh.get("execution") or {})
+    variants = execution.get("implementations", [])
+    if implementation_id is not None:
+        selected = next((item for item in variants if item.get("id") == implementation_id), None)
+        if selected is None:
+            raise ValueError(f"Case {mesh_case_id!r} has no implementation {implementation_id!r}.")
+        execution.update({"kind": "python", "script": selected.get("script")})
     implementation = execution.get("kind", "oneflow")
     if (
         mesh.get("group") != "STL to Gmsh"
@@ -1454,9 +1461,15 @@ def _mesh_case_command(
     gmsh_executable: Path,
     case_directory: Path,
     operating_mode: str | None = None,
+    implementation_id: str | None = None,
 ) -> list[str]:
     """Build the selected mesh producer command without coupling to its language."""
-    execution = mesh_entry.get("execution") or {}
+    execution = dict(mesh_entry.get("execution") or {})
+    if implementation_id is not None:
+        selected = next((item for item in execution.get("implementations", []) if item.get("id") == implementation_id), None)
+        if selected is None:
+            raise ValueError(f"Mesh Case {mesh_entry.get('id')!r} has no implementation {implementation_id!r}.")
+        execution.update({"kind": "python", "script": selected.get("script")})
     kind = execution.get("kind", "oneflow")
     if kind == "oneflow":
         return [str(oneflow_executable), "r", str(case_directory)]
@@ -1619,8 +1632,9 @@ def run_mesh_validation(
     stage_root: Path | None = None, mesh_file: Path | None = None,
     project_directory: Path | None = None,
     operating_mode: str | None = None,
+    implementation_id: str | None = None,
 ) -> int:
-    """Run a mesh producer or validate an existing MSH, then convert and consume it."""
+    """Run a selected mesh producer or validate an existing MSH, then consume it."""
     executable = oneflow.expanduser().resolve()
     source_mesh = mesh_file.expanduser().resolve() if mesh_file is not None else None
     if max_steps < 1:
@@ -1717,7 +1731,7 @@ def run_mesh_validation(
         if source_mesh.suffix.lower() != ".msh":
             raise ValueError(f"Existing mesh must use the .msh extension: {source_mesh}")
         inspect_msh4(source_mesh)
-    cases = build_mesh_validation_cases(REPOSITORY_ROOT, mesh_case_id, cfd_template_id)
+    cases = build_mesh_validation_cases(REPOSITORY_ROOT, mesh_case_id, cfd_template_id, implementation_id)
     plan = build_case_graph_plan(cases, REPOSITORY_ROOT)
     lifecycle_metadata = mesh_case_lifecycle_summary(
         REPOSITORY_ROOT, mesh_case_id
@@ -1803,7 +1817,7 @@ def run_mesh_validation(
         elif step.case_id == "stl_to_gmsh":
             command = _mesh_case_command(
                 REPOSITORY_ROOT, mesh_entry, executable, gmsh_path,
-                step.directory, operating_mode,
+                step.directory, operating_mode, implementation_id,
             )
             status, message = "", ""
         else:
@@ -2032,6 +2046,7 @@ def main() -> int:
     parser.add_argument("--gmsh", default="gmsh")
     parser.add_argument("--mesh-case-id", required=True)
     parser.add_argument("--cfd-template-id", default="laminar_flat_plate")
+    parser.add_argument("--implementation-id", help="Catalogued geometry implementation ID.")
     parser.add_argument("--max-steps", type=int, default=2)
     parser.add_argument(
         "--operating-mode",
@@ -2054,7 +2069,7 @@ def main() -> int:
                                    args.mesh_case_id, args.cfd_template_id,
                                    args.max_steps, args.stage_root,
                                    args.mesh_file, args.project_directory,
-                                   args.operating_mode)
+                                   args.operating_mode, args.implementation_id)
     except (OSError, ValueError, KeyError, TypeError, RuntimeError, json.JSONDecodeError) as error:
         parser.exit(2, f"Mesh-to-CFD Validation failed: {error}\n")
 
