@@ -176,6 +176,28 @@ class SurfaceCutTopologyCoincidenceTest(unittest.TestCase):
             "Reusing an existing cap must not append a duplicate cap",
         )
 
+    def test_existing_inlet_cap_can_be_reused_while_outlet_is_generated(self):
+        result = cut_closed_surface_between_planes(
+            self.source,
+            (0.0, 0.0, 0.0),
+            (1.0, 0.0, 0.0),
+            (2.5, 0.0, 0.0),
+            (1.0, 0.0, 0.0),
+            tolerance=TOLERANCE,
+            inlet_keep_positive=True,
+            outlet_keep_positive=False,
+        )
+        topology = validate_closed_genus_zero_surface(
+            result["closed_triangles"], TOLERANCE
+        )
+        self.assertTrue(result["inlet_cap_reused"])
+        self.assertFalse(result["outlet_cap_reused"])
+        self.assertAlmostEqual(topology["signed_volume"], 5.0, delta=1.0e-10)
+        self.assertTrue(all(
+            abs(point[0] - 2.5) <= TOLERANCE
+            for triangle in result["outlet_cap_triangles"] for point in triangle
+        ))
+
     def test_cut_plane_inside_source_is_not_moved_to_port_end(self):
         # The original inlet is at x=0, but this case deliberately cuts at x=1.
         # The generated cap must remain at x=1 rather than moving to the port.
