@@ -385,11 +385,11 @@ jobs:
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendParametrizationComparisonTest.test_compare_whole_wall_and_gmsh_wall_patches
-      - name: Test S-bend Generic Circular Cut volume mesh
+      - name: Test S-bend Generic Planar Cut volume mesh
         timeout-minutes: 8
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
-        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_gmsh_generates_s_bend_volume_after_generic_circular_cut
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_gmsh_generates_s_bend_volume_after_generic_planar_cut
       - name: Test all four S-bend geometry routes
         timeout-minutes: 10
         env:

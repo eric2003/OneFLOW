@@ -134,7 +134,7 @@ class SBendGeometryTest(unittest.TestCase):
             self.assertEqual(cut_surface_main(arguments), 0)
         return json.loads((output / "cut_report.json").read_text(encoding="utf-8"))
 
-    def test_generic_circular_cut_creates_fresh_s_bend_ports_without_geometry_metadata(self):
+    def test_generic_planar_cut_creates_fresh_s_bend_ports_without_geometry_metadata(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             source = root / "source" / "s_bend.stl"
@@ -291,7 +291,7 @@ class SBendGeometryTest(unittest.TestCase):
         and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
         "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for the generic-cut S-bend integration test",
     )
-    def test_gmsh_generates_s_bend_volume_after_generic_circular_cut(self):
+    def test_gmsh_generates_s_bend_volume_after_generic_planar_cut(self):
         route_directory = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra"
         sys.path.insert(0, str(route_directory))
         from run_s_bend_route import run_case

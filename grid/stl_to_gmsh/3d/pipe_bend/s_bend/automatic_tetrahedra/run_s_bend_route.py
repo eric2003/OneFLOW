@@ -42,6 +42,8 @@ build_s_bend_cut_planes = _cut_planes_module.build_s_bend_cut_planes
 
 from grid.stl_import.cut_surface_cli import main as cut_surface_main
 
+# Keep the legacy route id for existing catalog/output-path compatibility.
+# The operation itself is the shared generic planar cutter.
 ROUTES = {"occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut"}
 EXPECTED_GROUPS = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")}
 # Keep the minimum useful diagnosis window while scaling with the measured
@@ -299,15 +301,15 @@ def _cut_planes(output: Path, source: Path) -> dict:
     with contextlib.redirect_stdout(io.StringIO()):
         result = cut_surface_main(arguments)
     if result != 0:
-        raise RuntimeError(f"Generic circular cutting returned {result}")
+        raise RuntimeError(f"Generic planar cutting returned {result}")
     report_path = output / "cut_report.json"
     report = json.loads(report_path.read_text(encoding="utf-8"))
     if report.get("analytic_geometry_metadata_read") is not False:
-        raise RuntimeError("Generic circular cut unexpectedly consumed analytic geometry metadata")
+        raise RuntimeError("Generic planar cut unexpectedly consumed analytic geometry metadata")
     manifest_path = output / "region_manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if set(manifest.get("regions", {})) != {"wall", "inflow", "outflow"}:
-        raise RuntimeError("Generic circular cut did not produce wall/inflow/outflow regions")
+        raise RuntimeError("Generic planar cut did not produce wall/inflow/outflow regions")
     return report
 
 
