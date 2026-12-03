@@ -122,6 +122,9 @@ def run_case(
         gmsh_algorithm_3d=4,
         gmsh_random_factor_3d=0.0,
         gmsh_random_seed=1,
+        # The cut shell is already a validated discrete boundary. Preserve its
+        # topology instead of reparameterizing the planar wall patches.
+        region_surface_topology="preserve",
     )
     if volume_report.get("validated") is not True:
         raise RuntimeError("Generic Planar Cut volume mesh did not pass the shared mesh contract")

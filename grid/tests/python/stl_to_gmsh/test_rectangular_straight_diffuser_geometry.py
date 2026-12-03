@@ -169,6 +169,7 @@ class RectangularStraightDiffuserGeometryTest(unittest.TestCase):
         self.assertIn("generic_planar_cut_source", generic)
         self.assertIn("Never read the Manual STL route", generic)
         self.assertNotIn("manual_stl/automatic_tetrahedra", generic)
+        self.assertIn('region_surface_topology="preserve"', generic)
 
     @unittest.skipUnless(
         os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1" and shutil.which("gmsh"),
