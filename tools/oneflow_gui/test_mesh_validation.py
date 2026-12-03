@@ -1385,6 +1385,27 @@ class MeshValidationCatalogTest(unittest.TestCase):
             "T-Junction: Square Duct: Manual STL with Automatic TETRA_4 Volume Mesh (Python)",
         )
         self.assertTrue(all("Milestone:" not in title for title in three_d_titles.values()))
+        for title in three_d_titles.values():
+            self.assertNotRegex(
+                title,
+                r"\\b(?:occ native|occ to stl|manual stl|generic planar cut|generic circular cut|generic oblique cut)\\b",
+            )
+        self.assertEqual(
+            three_d_titles["stl_to_gmsh_rectangular_duct_occ_native"],
+            "Straight Rectangular Duct: OCC Native with Automatic TETRA_4 Volume Mesh (Python)",
+        )
+        self.assertEqual(
+            three_d_titles["stl_to_gmsh_rectangular_duct_occ_to_stl"],
+            "Straight Rectangular Duct: OCC → STL with Automatic TETRA_4 Volume Mesh (Python)",
+        )
+        self.assertEqual(
+            three_d_titles["stl_to_gmsh_rectangular_duct_manual_stl"],
+            "Straight Rectangular Duct: Manual STL with Automatic TETRA_4 Volume Mesh (Python)",
+        )
+        self.assertEqual(
+            three_d_titles["stl_to_gmsh_rectangular_duct_generic_planar_cut"],
+            "Straight Rectangular Duct: Generic Planar Cut with Automatic TETRA_4 Volume Mesh (Python)",
+        )
         self.assertEqual(
             three_d_titles["stl_to_gmsh_pipe_bend_s_bend"],
             "S-bend Pipe (Python)",
