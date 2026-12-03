@@ -106,9 +106,10 @@ be available on ``PATH``):
 
 The current CLI and GUI write the cut-and-capped STL and the three separate
 surface-region files to the user's .oneflow workspace. The closed surface can
-be opened in the existing Gmsh volume-mesh workflow. Distinct Physical Surface
-groups and automatic CGNS boundary-name transfer are the next integration
-steps.
+be opened in the existing region-aware Gmsh volume-mesh workflow, which assigns
+distinct Physical Surface groups and preserves the ``wall``/``inflow``/``outflow``
+names through the CGNS boundary-name mapping. Mesh generation, CGNS conversion,
+OneFLOW ingestion and CFD smoke remain separate validation stages.
 
 
 Workbench operation
