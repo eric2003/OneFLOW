@@ -2512,7 +2512,7 @@ class SBendMeshValidationRegistrationTest(unittest.TestCase):
         self.assertIn(case_id, choices)
         self.assertEqual(
             choices[case_id],
-            "STL to Gmsh: S-bend Pipe with Automatic TETRA_4 Volume Mesh",
+            "S-bend Pipe (Python)",
         )
         grouped = {
             selected_id
