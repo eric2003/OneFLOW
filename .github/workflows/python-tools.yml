@@ -150,7 +150,7 @@ jobs:
         run: |
           $outDir = Join-Path $env:RUNNER_TEMP "pipe_bend"
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
-          cl /nologo /std:c++17 /EHsc /O2 /Z7 /Icodes\geometry\stl\include "/Fo$outDir\pipe_bend_generator.obj" "/Fe$outDir\pipe_bend_generator.exe" grid\stl_to_gmsh\3d\pipe_bend\90_degree\geometry\cpp\generate_pipe_bend.cpp codes\geometry\stl\src\StlSurfaceSweep.cpp
+          cl /nologo /std:c++17 /EHsc /O2 /Z7 /Icodes\geometry\stl\include "/Fo$outDir\" "/Fe$outDir\pipe_bend_generator.exe" grid\stl_to_gmsh\3d\pipe_bend\90_degree\geometry\cpp\generate_pipe_bend.cpp codes\geometry\stl\src\StlSurfaceSweep.cpp
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "$outDir\pipe_bend_generator.exe" --output "$outDir\pipe_bend_90_degree.stl"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
