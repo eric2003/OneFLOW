@@ -36,11 +36,13 @@ class GenericSurfaceCutDialog(QDialog):
         heading.setStyleSheet("font-size: 22px; font-weight: 650;")
         root.addWidget(heading)
         description = QLabel(
-            "Treat the STL as an unknown triangulated surface. No cylinder, pipe, "
-            "radius, centerline or analytic geometry definition is used. Define two "
-            "cutting planes by a point and normal; the retained shell is capped at "
-            "both ends by default for CFD. Cap generation can be disabled to export "
-            "an open surface. One simple closed loop per plane is required."
+            "Treat the STL as an unknown triangulated surface. The input file is never "
+            "modified. Define two cutting planes by a point and normal; each new cut "
+            "face is labelled inflow/outflow by its configured role, independently of "
+            "the original end-cap locations. The retained shell is capped by default "
+            "for CFD; cap generation can be disabled to export an open surface. These "
+            "are provisional mesh-region labels, not final CFD boundary conditions. "
+            "One simple closed loop per plane is required."
         )
         description.setWordWrap(True)
         root.addWidget(description)
