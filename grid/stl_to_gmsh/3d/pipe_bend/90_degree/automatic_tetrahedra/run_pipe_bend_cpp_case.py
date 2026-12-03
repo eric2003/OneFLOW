@@ -15,6 +15,8 @@ GEOMETRY_SOURCE = (
     / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/cpp/generate_pipe_bend.cpp"
 )
 VOLUME_MESHER = REPOSITORY_ROOT / "grid/stl_to_gmsh/generate_volume_mesh.py"
+STL_GEOMETRY_INCLUDE = REPOSITORY_ROOT / "codes/geometry/stl/include"
+STL_SURFACE_SWEEP_SOURCE = REPOSITORY_ROOT / "codes/geometry/stl/src/StlSurfaceSweep.cpp"
 
 
 def discover_cpp_compiler() -> str:
@@ -48,11 +50,15 @@ def build_cpp_generator(
     if Path(compiler).name.lower() in {"cl", "cl.exe"}:
         command = [
             compiler, "/nologo", "/std:c++17", "/EHsc", "/O2",
-            str(GEOMETRY_SOURCE), f"/Fe:{executable}",
+            f"/I{STL_GEOMETRY_INCLUDE}",
+            str(GEOMETRY_SOURCE), str(STL_SURFACE_SWEEP_SOURCE),
+            f"/Fe:{executable}",
         ]
     else:
         command = [
-            compiler, "-std=c++17", "-O2", str(GEOMETRY_SOURCE),
+            compiler, "-std=c++17", "-O2",
+            "-I", str(STL_GEOMETRY_INCLUDE),
+            str(GEOMETRY_SOURCE), str(STL_SURFACE_SWEEP_SOURCE),
             "-o", str(executable),
         ]
     print("Building native geometry:", subprocess.list2cmdline(command), flush=True)
