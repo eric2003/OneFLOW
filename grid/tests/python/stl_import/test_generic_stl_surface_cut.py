@@ -134,6 +134,7 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
     def test_cli_writes_named_surface_regions_and_report(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "cut"
+            source_bytes_before = self.stl.read_bytes()
             arguments = [
                 "--input", str(self.stl),
                 "--output-directory", str(output),
@@ -146,6 +147,21 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
                 self.assertEqual(cut_surface_main(arguments), 0)
             for name in ("wall.stl", "inlet.stl", "outlet.stl", "closed_surface.stl", "cut_report.json"):
                 self.assertTrue((output / name).is_file(), name)
+
+            # The source asset is immutable. The new cut planes at +/-1.5
+            # create new inflow/outflow faces even though the source shell
+            # extends farther to its original end caps.
+            self.assertEqual(self.stl.read_bytes(), source_bytes_before)
+            inlet_triangles = read_stl(output / "inlet.stl")
+            outlet_triangles = read_stl(output / "outlet.stl")
+            self.assertTrue(
+                all(abs(point[0] + 1.5) <= 1.0e-8
+                    for triangle in inlet_triangles for point in triangle)
+            )
+            self.assertTrue(
+                all(abs(point[0] - 1.5) <= 1.0e-8
+                    for triangle in outlet_triangles for point in triangle)
+            )
             json = __import__("json")
             report = json.loads((output / "cut_report.json").read_text(encoding="utf-8"))
             self.assertFalse(report["analytic_geometry_metadata_read"])
