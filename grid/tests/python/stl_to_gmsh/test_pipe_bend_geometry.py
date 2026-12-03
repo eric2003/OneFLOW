@@ -279,8 +279,15 @@ class PipeBendGeometryTest(unittest.TestCase):
             self.skipTest("A C++17 compiler or ONEFLOW_PIPE_BEND_CPP_STL is required")
         with tempfile.TemporaryDirectory() as build_directory:
             executable = Path(build_directory) / "pipe_bend_generator"
+            shared_sweep = (
+                ROOT / "codes/geometry/stl/src/StlSurfaceSweep.cpp"
+            )
+            include_directory = ROOT / "codes/geometry/stl/include"
             subprocess.run(
-                [compiler, "-std=c++17", str(source), "-o", str(executable)],
+                [
+                    compiler, "-std=c++17", "-I", str(include_directory),
+                    str(source), str(shared_sweep), "-o", str(executable),
+                ],
                 check=True, capture_output=True, text=True,
             )
             cpp_stl = Path(build_directory) / "cpp" / "pipe_bend_90_degree.stl"
