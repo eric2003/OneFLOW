@@ -1,4 +1,7 @@
 #include "StlSurfaceCut.h"
+#include "StlVertexWelding.h"
+
+#include <limits>
 
 #include <gtest/gtest.h>
 #include <algorithm>
@@ -32,6 +35,25 @@ ONEFLOW::StlMesh MakeOutwardTetrahedron()
 }
 
 } // namespace
+
+TEST(StlSurfaceCutTest, SharedVertexWelderUsesStableRepresentativeIds)
+{
+    ONEFLOW::StlVertexWelder welder(1.0);
+    const auto first = welder.Insert({0.0, 0.0, 0.0});
+    const auto merged = welder.Insert({0.75, 0.0, 0.0});
+    const auto separate = welder.Insert({1.5, 0.0, 0.0});
+    EXPECT_EQ(first, merged);
+    EXPECT_NE(first, separate);
+    EXPECT_EQ(welder.Size(), 2u);
+}
+
+TEST(StlSurfaceCutTest, SharedVertexWelderRejectsInvalidCoordinates)
+{
+    ONEFLOW::StlVertexWelder welder(1.0);
+    EXPECT_THROW(
+        welder.Insert({std::numeric_limits<double>::infinity(), 0.0, 0.0}),
+        std::invalid_argument);
+}
 
 TEST(StlSurfaceCutTest, ReportsClosedOutwardInputTopology)
 {

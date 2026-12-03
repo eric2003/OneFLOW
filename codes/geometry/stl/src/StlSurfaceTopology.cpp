@@ -21,6 +21,7 @@ License
 \*---------------------------------------------------------------------------*/
 
 #include "StlSurfaceTopology.h"
+#include "StlVertexWelding.h"
 
 #include <algorithm>
 #include <array>
@@ -37,7 +38,6 @@ namespace ONEFLOW {
 namespace {
 
 using Point = std::array<double, 3>;
-using Cell = std::array<long long, 3>;
 using Edge = std::pair<std::size_t, std::size_t>;
 
 struct EdgeUse
@@ -45,71 +45,6 @@ struct EdgeUse
     std::size_t count{0};
     int orientation{0};
 };
-
-double DistanceSquared(const Point& a, const Point& b)
-{
-    const double x = a[0] - b[0];
-    const double y = a[1] - b[1];
-    const double z = a[2] - b[2];
-    return x*x + y*y + z*z;
-}
-
-Cell MakeCell(const Point& point, double tolerance)
-{
-    Cell cell{};
-    for (std::size_t axis = 0; axis < 3; ++axis)
-    {
-        const double scaled = std::floor(point[axis] / tolerance);
-        if (!std::isfinite(scaled) ||
-            scaled < static_cast<double>(std::numeric_limits<long long>::min() + 2) ||
-            scaled > static_cast<double>(std::numeric_limits<long long>::max() - 2))
-            throw std::invalid_argument("STL coordinate is outside the vertex-welding range");
-        cell[axis] = static_cast<long long>(scaled);
-    }
-    return cell;
-}
-
-std::vector<std::size_t> Weld(
-    const std::vector<Point>& points, double tolerance, std::size_t& uniqueCount)
-{
-    std::map<Cell, std::vector<std::size_t>> buckets;
-    std::vector<Point> representatives;
-    std::vector<std::size_t> ids;
-    ids.reserve(points.size());
-    const double toleranceSquared = tolerance * tolerance;
-
-    for (const Point& point : points)
-    {
-        for (double value : point)
-            if (!std::isfinite(value))
-                throw std::invalid_argument("STL contains a non-finite vertex");
-
-        const Cell cell = MakeCell(point, tolerance);
-        std::size_t match = representatives.size();
-        for (long long dx = -1; dx <= 1; ++dx)
-        for (long long dy = -1; dy <= 1; ++dy)
-        for (long long dz = -1; dz <= 1; ++dz)
-        {
-            const Cell neighbor{cell[0] + dx, cell[1] + dy, cell[2] + dz};
-            const auto found = buckets.find(neighbor);
-            if (found == buckets.end()) continue;
-            for (std::size_t candidate : found->second)
-            {
-                if (DistanceSquared(point, representatives[candidate]) < toleranceSquared)
-                    match = std::min(match, candidate);
-            }
-        }
-        if (match == representatives.size())
-        {
-            match = representatives.size();
-            representatives.push_back(point);
-            buckets[cell].push_back(match);
-        }
-        ids.push_back(match);
-    }
-    uniqueCount = representatives.size();
-    return ids;
-}
 
 } // namespace
 
@@ -147,7 +82,11 @@ StlSurfaceTopologyReport AnalyzeStlSurface(
     }
 
     StlSurfaceTopologyReport report;
-    std::vector<std::size_t> ids = Weld(vertices, weldTolerance, report.weldedVertexCount);
+    StlVertexWelder welder(weldTolerance);
+    std::vector<std::size_t> ids;
+    ids.reserve(vertices.size());
+    for (const Point& point : vertices) ids.push_back(welder.Insert(point));
+    report.weldedVertexCount = welder.Size();
     report.signedVolume = signedVolume;
 
     std::map<Edge, EdgeUse> edges;

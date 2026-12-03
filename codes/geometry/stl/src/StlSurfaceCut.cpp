@@ -21,6 +21,7 @@ License
 \*---------------------------------------------------------------------------*/
 
 #include "StlSurfaceCut.h"
+#include "StlVertexWelding.h"
 
 #include <algorithm>
 #include <array>
@@ -68,50 +69,6 @@ double SignedDistance(const Point& p, const StlCutPlane& plane, const Point& nor
     return Dot(Sub(p,plane.point),normal);
 }
 
-struct WeldKey
-{
-    long long x,y,z;
-    bool operator<(const WeldKey& other) const
-    {
-        return std::tie(x,y,z) < std::tie(other.x,other.y,other.z);
-    }
-};
-
-WeldKey Key(const Point& p, double tolerance)
-{
-    return {
-        static_cast<long long>(std::floor(p[0]/tolerance)),
-        static_cast<long long>(std::floor(p[1]/tolerance)),
-        static_cast<long long>(std::floor(p[2]/tolerance))
-    };
-}
-
-struct WeldedPoints
-{
-    std::vector<Point> points;
-    std::map<WeldKey,std::vector<std::size_t>> buckets;
-    std::size_t Insert(const Point& point, double tolerance)
-    {
-        const WeldKey key = Key(point,tolerance);
-        std::size_t best = points.size();
-        for (long long x=-1;x<=1;++x)
-        for (long long y=-1;y<=1;++y)
-        for (long long z=-1;z<=1;++z)
-        {
-            const auto found=buckets.find({key.x+x,key.y+y,key.z+z});
-            if(found==buckets.end()) continue;
-            for(std::size_t id:found->second)
-                if(Distance2(point,points[id])<tolerance*tolerance) best=std::min(best,id);
-        }
-        if(best==points.size())
-        {
-            best=points.size();
-            points.push_back(point);
-            buckets[key].push_back(best);
-        }
-        return best;
-    }
-};
 
 std::vector<Point> ClipPolygon(
     const std::vector<Point>& polygon, const StlCutPlane& plane,
@@ -308,12 +265,12 @@ StlSurfaceCutResult CutStlSurfaceBetweenPlanes(
     if(result.wall.triangles.empty())
         throw std::runtime_error("Cutting planes removed the complete STL surface");
 
-    WeldedPoints welded;
+    StlVertexWelder welded(options.tolerance);
     std::map<Edge,std::size_t> edgeUses;
     for(const StlTriangle& tri:result.wall.triangles)
     {
         std::array<std::size_t,3> ids{};
-        for(std::size_t i=0;i<3;++i) ids[i]=welded.Insert(tri.vertices[i],options.tolerance);
+        for(std::size_t i=0;i<3;++i) ids[i]=welded.Insert(tri.vertices[i]);
         for(std::size_t i=0;i<3;++i)
         {
             const std::size_t a=ids[i],b=ids[(i+1)%3];
@@ -324,7 +281,7 @@ StlSurfaceCutResult CutStlSurfaceBetweenPlanes(
     for(const auto& [edge,count]:edgeUses)
     {
         if(count!=1) continue;
-        const Point midpoint=Mul(Add(welded.points[edge.first],welded.points[edge.second]),0.5);
+        const Point midpoint=Mul(Add(welded.Points()[edge.first],welded.Points()[edge.second]),0.5);
         if(std::abs(SignedDistance(midpoint,options.inlet,inletNormal))<=options.tolerance*4.0)
             inletEdges.push_back(edge);
         else if(std::abs(SignedDistance(midpoint,options.outlet,outletNormal))<=options.tolerance*4.0)
