@@ -1356,6 +1356,14 @@ class MeshValidationCatalogTest(unittest.TestCase):
             [item["id"] for item in cases],
             ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
         )
+        default_cases = build_mesh_validation_cases(
+            repository_root, case_id, "laminar_flat_plate"
+        )
+        self.assertEqual(
+            cases[1:], default_cases[1:],
+            "Changing Geometry Producer must not alter downstream conversion or CFD stages.",
+        )
+        self.assertEqual(cases[0], default_cases[0])
         catalog = json.loads(
             (repository_root / "grid/case_catalog.json").read_text(encoding="utf-8")
         )
