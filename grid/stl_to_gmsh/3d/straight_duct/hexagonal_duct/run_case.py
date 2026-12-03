@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import defaultdict
 import contextlib
 import hashlib
 import io
@@ -24,6 +25,7 @@ from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as mesh_stl
 from grid.stl_to_gmsh.gmsh_msh import GmshMshError, read_surface_triangles
 from grid.stl_to_gmsh.swept_surface import write_binary_stl
+from grid.stl_import.surface import _weld_vertices
 
 GROUPS = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")}
 SURFACE_GROUPS = ("wall", "inflow", "outflow")
@@ -54,6 +56,45 @@ def geo_text(mesh_size: float) -> str:
     return "\n".join(lines)
 
 
+def _orient_closed_shell(vertices, faces, tolerance: float = 1.0e-10):
+    """Repair triangle winding from shared-edge adjacency without changing coordinates."""
+    raw = [vertices[index] for face in faces for index in face]
+    if not raw: raise RuntimeError("OCC surface mesh contains no triangles")
+    diagonal = math.sqrt(sum((max(p[a] for p in raw) - min(p[a] for p in raw)) ** 2 for a in range(3)))
+    _, welded = _weld_vertices(raw, max(tolerance, diagonal * 1.0e-12))
+    edge_uses = defaultdict(list)
+    for fi, tri in enumerate(welded):
+        if len(set(tri)) != 3: raise RuntimeError("OCC surface mesh contains a degenerate triangle")
+        for u, v in zip(tri, (tri[1], tri[2], tri[0])):
+            edge_uses[tuple(sorted((u, v)))].append((fi, 1 if u < v else -1))
+    invalid = sum(len(uses) != 2 for uses in edge_uses.values())
+    if invalid: raise RuntimeError(f"OCC surface mesh is not a closed two-manifold: {invalid} invalid edges")
+    adjacency = [[] for _ in faces]
+    for uses in edge_uses.values():
+        (left, ld), (right, rd) = uses
+        relation = int(ld == rd)
+        adjacency[left].append((right, relation)); adjacency[right].append((left, relation))
+    flips = [None] * len(faces)
+    components = 0
+    for seed in range(len(faces)):
+        if flips[seed] is not None: continue
+        components += 1; flips[seed] = 0; pending = [seed]
+        while pending:
+            current = pending.pop()
+            for neighbor, relation in adjacency[current]:
+                expected = flips[current] ^ relation
+                if flips[neighbor] is None: flips[neighbor] = expected; pending.append(neighbor)
+                elif flips[neighbor] != expected: raise RuntimeError("OCC surface mesh has non-orientable edge adjacency")
+    if components != 1: raise RuntimeError(f"OCC surface mesh has {components} disconnected components")
+    oriented = [(face[0], face[2], face[1]) if flip else face for face, flip in zip(faces, flips)]
+    volume = 0.0
+    for a, b, c in oriented:
+        pa, pb, pc = vertices[a], vertices[b], vertices[c]
+        volume += (pa[0]*(pb[1]*pc[2]-pb[2]*pc[1]) + pa[1]*(pb[2]*pc[0]-pb[0]*pc[2]) + pa[2]*(pb[0]*pc[1]-pb[1]*pc[0])) / 6.0
+    if abs(volume) <= tolerance ** 3: raise RuntimeError("OCC surface mesh has zero signed volume")
+    if volume < 0: oriented = [(a, c, b) for a, b, c in oriented]; volume = -volume
+    return oriented, sum(flips), volume
+
 def export_msh_surface(source: Path, stl: Path) -> dict:
     """Export OCC TRI_3 surface entities using their Physical Surface names."""
     try:
@@ -70,10 +111,13 @@ def export_msh_surface(source: Path, stl: Path) -> dict:
     })
     node_index = {tag: index for index, tag in enumerate(used_tags)}
     vertices = [nodes[tag] for tag in used_tags]
-    all_faces = [
-        tuple(node_index[tag] for tag in triangle)
-        for name in SURFACE_GROUPS for triangle in groups[name]
-    ]
+    all_faces = []
+    face_regions = []
+    for name in SURFACE_GROUPS:
+        for triangle in groups[name]:
+            all_faces.append(tuple(node_index[tag] for tag in triangle))
+            face_regions.append(name)
+    all_faces, flipped_face_count, signed_volume = _orient_closed_shell(vertices, all_faces)
     stl.parent.mkdir(parents=True, exist_ok=True)
     write_binary_stl(stl, vertices, all_faces, "OCC hexagonal duct")
 
@@ -81,7 +125,7 @@ def export_msh_surface(source: Path, stl: Path) -> dict:
     for name in SURFACE_GROUPS:
         patch_path = stl.parent / f"{stl.stem}.{name}.stl"
         patch_faces = [
-            tuple(node_index[tag] for tag in triangle) for triangle in groups[name]
+            face for face, region in zip(all_faces, face_regions) if region == name
         ]
         write_binary_stl(patch_path, vertices, patch_faces, name)
         records[name] = {
@@ -105,6 +149,8 @@ def export_msh_surface(source: Path, stl: Path) -> dict:
         "source_msh_format": version,
         "node_count": len(vertices),
         "surface_triangle_count": len(all_faces),
+        "orientation_repaired_face_count": flipped_face_count,
+        "signed_volume": signed_volume,
         "region_triangle_counts": {name: len(groups[name]) for name in SURFACE_GROUPS},
         "region_manifest": str(manifest_path),
     }
