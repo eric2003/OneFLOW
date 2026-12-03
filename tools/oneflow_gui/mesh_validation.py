@@ -1763,6 +1763,13 @@ def run_mesh_validation(
         "run_id": run_id,
         "mesh_case_id": mesh_case_id,
         "mesh_implementation": mesh_implementation,
+        "geometry_implementation_id": implementation_id or (
+            "python_reference"
+            if mesh_implementation == "python"
+            and any(item.get("id") == "python_reference"
+                    for item in mesh_execution.get("implementations", []))
+            else None
+        ),
         "benchmark_family": geometry_contract.get("benchmark_family"),
         "geometry_variant": geometry_contract.get("geometry_variant"),
         "geometry_source": geometry_contract.get("geometry_source"),
