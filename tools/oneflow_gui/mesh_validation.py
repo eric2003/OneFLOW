@@ -54,6 +54,74 @@ def _mesh_validation_entries(catalog: dict) -> list[dict]:
     return [*cases, *inputs]
 
 
+def mesh_case_implementation_options(
+    repository_root: Path, mesh_case_id: str,
+) -> tuple[tuple[str, str, bool], ...]:
+    """Return catalog-declared geometry producer choices for one mesh Case."""
+    catalog = _catalog(Path(repository_root).resolve())
+    entry = next(
+        (item for item in _mesh_validation_entries(catalog)
+         if item.get("id") == mesh_case_id),
+        None,
+    )
+    if entry is None:
+        raise ValueError(f"Unknown mesh-generation Case: {mesh_case_id!r}")
+    implementations = (entry.get("execution") or {}).get("implementations", [])
+    if not isinstance(implementations, list):
+        raise ValueError(
+            f"Mesh Case {mesh_case_id!r} execution.implementations must be a list."
+        )
+    options = []
+    for item in implementations:
+        if not isinstance(item, dict):
+            raise ValueError(f"Mesh Case {mesh_case_id!r} has an invalid implementation entry.")
+        identifier = item.get("id")
+        script = item.get("script")
+        if not isinstance(identifier, str) or not identifier.strip():
+            raise ValueError(f"Mesh Case {mesh_case_id!r} has an implementation without an id.")
+        if not isinstance(script, str) or not script.strip():
+            raise ValueError(
+                f"Mesh Case {mesh_case_id!r} implementation {identifier!r} "
+                "must declare a script."
+            )
+        label = item.get("label") or identifier.replace("_", " ").title()
+        options.append((identifier, str(label), bool(item.get("default", False))))
+    defaults = [item for item in options if item[2]]
+    if len(defaults) > 1:
+        raise ValueError(f"Mesh Case {mesh_case_id!r} declares multiple default implementations.")
+    return tuple(options)
+
+
+def _resolve_mesh_execution(
+    mesh_entry: dict, implementation_id: str | None = None,
+) -> dict:
+    """Resolve a catalog producer variant while keeping downstream stages untouched."""
+    execution = dict(mesh_entry.get("execution") or {})
+    variants = execution.get("implementations", [])
+    if implementation_id is None:
+        return execution
+    selected = next(
+        (item for item in variants
+         if isinstance(item, dict) and item.get("id") == implementation_id),
+        None,
+    )
+    if selected is None:
+        raise ValueError(
+            f"Case {mesh_entry.get('id')!r} has no implementation {implementation_id!r}."
+        )
+    script = selected.get("script")
+    if not isinstance(script, str) or not script.strip():
+        raise ValueError(
+            f"Case {mesh_entry.get('id')!r} implementation {implementation_id!r} "
+            "must declare a script."
+        )
+    # C++ geometry implementations are launched through their thin Python
+    # workflow adapters. Only the producer command changes; the shared Gmsh
+    # conversion and OneFLOW consumer stages retain their normal definitions.
+    execution.update({"kind": "python", "script": script})
+    return execution
+
+
 def _mesh_geometry_contract(entry: dict) -> dict:
     """Return validated, source-independent geometry identity from the Case catalog."""
     keys = (
@@ -115,9 +183,10 @@ def mesh_case_groups(
         dimension = item.get("dimension")
         if dimension not in (2, 3):
             dimension = None
-        grouped[dimension].append(
-            (str(item["id"]), str(item.get("title", item["id"])))
-        )
+        title = str(item.get("title", item["id"]))
+        if title.startswith("STL to Gmsh: "):
+            title = title[len("STL to Gmsh: "):]
+        grouped[dimension].append((str(item["id"]), title))
     labels = ((2, "2D"), (3, "3D"), (None, "Unclassified"))
     result = tuple(
         (label, tuple(grouped[dimension]))
@@ -465,13 +534,7 @@ def build_mesh_validation_cases(
     mesh = next((x for x in _mesh_validation_entries(catalog) if x.get("id") == mesh_case_id), None)
     if mesh is None:
         raise ValueError(f"Unknown mesh-generation Case: {mesh_case_id!r}")
-    execution = dict(mesh.get("execution") or {})
-    variants = execution.get("implementations", [])
-    if implementation_id is not None:
-        selected = next((item for item in variants if item.get("id") == implementation_id), None)
-        if selected is None:
-            raise ValueError(f"Case {mesh_case_id!r} has no implementation {implementation_id!r}.")
-        execution.update({"kind": "python", "script": selected.get("script")})
+    execution = _resolve_mesh_execution(mesh, implementation_id)
     implementation = execution.get("kind", "oneflow")
     if (
         mesh.get("group") != "STL to Gmsh"
@@ -1464,12 +1527,7 @@ def _mesh_case_command(
     implementation_id: str | None = None,
 ) -> list[str]:
     """Build the selected mesh producer command without coupling to its language."""
-    execution = dict(mesh_entry.get("execution") or {})
-    if implementation_id is not None:
-        selected = next((item for item in execution.get("implementations", []) if item.get("id") == implementation_id), None)
-        if selected is None:
-            raise ValueError(f"Mesh Case {mesh_entry.get('id')!r} has no implementation {implementation_id!r}.")
-        execution.update({"kind": "python", "script": selected.get("script")})
+    execution = _resolve_mesh_execution(mesh_entry, implementation_id)
     kind = execution.get("kind", "oneflow")
     if kind == "oneflow":
         return [str(oneflow_executable), "r", str(case_directory)]
