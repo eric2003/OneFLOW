@@ -650,8 +650,17 @@ class MeshValidationDialog(QDialog):
             return
         executable_text = self.executable_combo.currentText().strip()
         executable = Path(executable_text).expanduser().resolve() if executable_text else None
+        selected_implementation_id = (
+            self.implementation_combo.currentData()
+            if self.implementation_combo.currentData() is not None else None
+        )
         requires_oneflow = any(
-            mesh_case_requires_oneflow_executable(self._repository_root, case_id)
+            mesh_case_requires_oneflow_executable(
+                self._repository_root,
+                case_id,
+                selected_implementation_id
+                if case_id == self._active_implementation_case_id else None,
+            )
             for case_id, _ in selected
         )
         if requires_oneflow and (executable is None or not executable.is_file()):
