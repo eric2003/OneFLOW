@@ -37,10 +37,37 @@ TEST(StlSurfaceCutTest, ReportsClosedOutwardInputTopology)
 {
     const auto report = ONEFLOW::AnalyzeStlSurface(MakeOutwardTetrahedron());
     EXPECT_EQ(report.connectedComponentCount, 1u);
+    EXPECT_EQ(report.eulerCharacteristic, 2);
+    EXPECT_EQ(report.duplicateTriangleCount, 0u);
+    EXPECT_TRUE(report.IsClosedGenusZeroShell());
     EXPECT_EQ(report.boundaryEdgeCount, 0u);
     EXPECT_EQ(report.nonManifoldEdgeCount, 0u);
     EXPECT_TRUE(report.HasConsistentOutwardOrientation());
     EXPECT_NEAR(report.signedVolume, 1.0 / 6.0, 1.0e-12);
+}
+
+TEST(StlSurfaceCutTest, DetectsDuplicateFacesInTopologyReport)
+{
+    auto mesh = MakeOutwardTetrahedron();
+    mesh.triangles.push_back(mesh.triangles.front());
+    const auto report = ONEFLOW::AnalyzeStlSurface(mesh);
+    EXPECT_EQ(report.duplicateTriangleCount, 1u);
+    EXPECT_FALSE(report.IsClosedGenusZeroShell());
+}
+
+TEST(StlSurfaceCutTest, DistinguishesMultipleClosedComponents)
+{
+    auto mesh = MakeOutwardTetrahedron();
+    auto second = MakeOutwardTetrahedron();
+    for (auto& triangle : second.triangles)
+        for (auto& point : triangle.vertices)
+            point[0] += 3.0;
+    mesh.triangles.insert(
+        mesh.triangles.end(), second.triangles.begin(), second.triangles.end());
+    const auto report = ONEFLOW::AnalyzeStlSurface(mesh);
+    EXPECT_EQ(report.connectedComponentCount, 2u);
+    EXPECT_EQ(report.eulerCharacteristic, 4);
+    EXPECT_FALSE(report.IsClosedGenusZeroShell());
 }
 
 TEST(StlSurfaceCutTest, ClipsAndCapsBetweenTwoPlanes)
