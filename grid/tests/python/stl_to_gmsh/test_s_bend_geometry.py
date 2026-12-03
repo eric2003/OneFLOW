@@ -90,7 +90,7 @@ class SBendGeometryTest(unittest.TestCase):
                 self.assertGreater(patch.stat().st_size, 84)
             self.assertEqual(
                 report["gmsh_import_stl_encoding"],
-                "ascii_float64_shared_node_canonicalized",
+                "binary_float32_shared_node_canonicalized",
             )
             self.assertIn('Physical Surface("wall")', geo_text)
             self.assertIn('Physical Surface("inflow")', geo_text)

@@ -233,7 +233,7 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
             )
             self.assertEqual(
                 report["gmsh_import_stl_encoding"],
-                "ascii_float64_shared_node_canonicalized",
+                "binary_float32_shared_node_canonicalized",
             )
             self.assertEqual(report["gmsh_import_patch_count"], len(merge_paths))
 
