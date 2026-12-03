@@ -108,8 +108,7 @@ def run_case(
     volume_mesh.with_suffix(".report.json").unlink(missing_ok=True)
     route_report_path.unlink(missing_ok=True)
 
-    # Generate a fresh closed source in this route's own directory. Never read
-    # the Manual STL route's output or its region manifests.
+    # Generate a fresh closed source in this route's own directory. Never read the Manual STL route or its region manifests.
     source_geometry = generate_stl(config_path, source_stl)
     planes = build_cut_planes(config)
     cut = cut_independent_source(source_stl, cut_dir, planes)
