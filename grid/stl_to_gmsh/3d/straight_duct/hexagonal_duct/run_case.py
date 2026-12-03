@@ -42,7 +42,7 @@ def geo_text(mesh_size: float) -> str:
     lines.extend([
         "Curve Loop(1)={1,2,3,4,5,6};", "Plane Surface(1)={1};",
         f"extruded[]=Extrude{{{length},0,0}}{{Surface{{1}};}};",
-        "fluid[]={extruded[0]};", "boundary[]=Abs(Boundary{Volume{fluid[]};});",
+        "fluid[]={extruded[1]};", "boundary[]=Abs(Boundary{Volume{fluid[]};});",
         f"inlet[]=Surface In BoundingBox{{{-epsilon},-1,-1,{epsilon},1,1}};",
         f"outlet[]=Surface In BoundingBox{{{length-epsilon},-1,-1,{length+epsilon},1,1}};",
         "wall[]=boundary[]; wall[]-=inlet[]; wall[]-=outlet[];",
