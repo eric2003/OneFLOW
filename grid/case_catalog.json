@@ -2002,6 +2002,178 @@
         "generator": "oneflow_rectangular_c_bend",
         "notes": "Independent blind-input two-plane cut source; the welded cut STL uses the same standard STL remeshing and volume-meshing pipeline as Manual STL."
       }
+    },
+    {
+      "id": "stl_to_gmsh_hexagonal_duct_occ_native",
+      "title": "Straight Hexagonal Duct: occ native with Automatic TETRA_4 Volume Mesh",
+      "directory": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/occ_native/automatic_tetrahedra",
+      "group": "STL to Gmsh",
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/occ_native/automatic_tetrahedra/run_case.py",
+        "generates_input": true,
+        "requires_gmsh": true
+      },
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "benchmark_family": "straight_duct",
+      "geometry_variant": "hexagonal_duct",
+      "geometry_source": "occ_native",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "operating_mode": "inlet_outlet",
+      "geometry_provenance": {
+        "kind": "occ",
+        "generator": "gmsh_opencascade_extruded_hexagon",
+        "notes": "OCC Native: extruded regular-hexagon fluid volume."
+      },
+      "geometry_stl_filename": "hexagonal_duct.stl"
+    },
+    {
+      "id": "stl_to_gmsh_hexagonal_duct_occ_to_stl",
+      "title": "Straight Hexagonal Duct: occ to stl with Automatic TETRA_4 Volume Mesh",
+      "directory": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/occ_to_stl/automatic_tetrahedra",
+      "group": "STL to Gmsh",
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/occ_to_stl/automatic_tetrahedra/run_case.py",
+        "generates_input": true,
+        "requires_gmsh": true
+      },
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "benchmark_family": "straight_duct",
+      "geometry_variant": "hexagonal_duct",
+      "geometry_source": "occ_to_stl",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "operating_mode": "inlet_outlet",
+      "geometry_provenance": {
+        "kind": "occ",
+        "generator": "gmsh_opencascade_extruded_hexagon",
+        "notes": "OCC surface mesh exported with named boundary patches, then region-aware STL remeshing."
+      },
+      "geometry_stl_filename": "hexagonal_duct.stl"
+    },
+    {
+      "id": "stl_to_gmsh_hexagonal_duct_manual_stl",
+      "title": "Straight Hexagonal Duct: manual stl with Automatic TETRA_4 Volume Mesh",
+      "directory": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/manual_stl/automatic_tetrahedra",
+      "group": "STL to Gmsh",
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/manual_stl/automatic_tetrahedra/run_case.py",
+        "generates_input": true,
+        "requires_gmsh": true
+      },
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "benchmark_family": "straight_duct",
+      "geometry_variant": "hexagonal_duct",
+      "geometry_source": "manual_stl",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "operating_mode": "inlet_outlet",
+      "geometry_provenance": {
+        "kind": "generated",
+        "generator": "oneflow_polygonal_swept_surface",
+        "notes": "Independent regular-hexagon surface generated from across-flats dimensions."
+      },
+      "geometry_stl_filename": "hexagonal_duct.stl"
+    },
+    {
+      "id": "stl_to_gmsh_hexagonal_duct_generic_planar_cut",
+      "title": "Straight Hexagonal Duct: generic planar cut with Automatic TETRA_4 Volume Mesh",
+      "directory": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/generic_planar_cut/automatic_tetrahedra",
+      "group": "STL to Gmsh",
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/generic_planar_cut/automatic_tetrahedra/run_case.py",
+        "generates_input": true,
+        "requires_gmsh": true
+      },
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "benchmark_family": "straight_duct",
+      "geometry_variant": "hexagonal_duct",
+      "geometry_source": "generic_planar_cut",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "operating_mode": "inlet_outlet",
+      "geometry_provenance": {
+        "kind": "generated",
+        "generator": "oneflow_polygonal_swept_surface",
+        "notes": "Planar cuts applied to a fresh, independently generated uncut hexagonal STL."
+      },
+      "geometry_stl_filename": "hexagonal_duct.stl"
     }
   ],
   "mesh_validation_inputs": [

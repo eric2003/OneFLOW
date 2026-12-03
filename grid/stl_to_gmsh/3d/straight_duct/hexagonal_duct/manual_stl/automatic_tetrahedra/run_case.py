@@ -1,0 +1,17 @@
+from __future__ import annotations
+import argparse, importlib.util
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[7]
+SHARED = ROOT / "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/run_case.py"
+spec = importlib.util.spec_from_file_location("hexagonal_duct_shared", SHARED)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--case-directory", type=Path, required=True)
+    parser.add_argument("--gmsh", required=True)
+    parser.add_argument("--mesh-size", type=float, default=0.25)
+    args = parser.parse_args()
+    module.run_case(args.case_directory, args.gmsh, args.mesh_size, "manual_stl")
+if __name__ == "__main__":
+    main()

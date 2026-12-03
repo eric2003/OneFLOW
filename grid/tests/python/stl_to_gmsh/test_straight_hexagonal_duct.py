@@ -53,12 +53,53 @@ class StraightHexagonalDuctTest(unittest.TestCase):
         case = next(item for item in cases if item["id"] == "straight_duct_hexagonal_duct")
         self.assertEqual(case["group"], "Straight Ducts")
         self.assertEqual(case["stages"][0]["status"], "READY")
-        self.assertEqual(case["stages"][1]["status"], "IN_PROGRESS")
+        self.assertEqual(case["stages"][1]["status"], "READY")
         self.assertEqual(case["generator"]["script"], GENERATOR.relative_to(ROOT).as_posix())
         script, arguments, output = build_stage_generator_command(case, ROOT, Path("temporary"))
         self.assertEqual(script, GENERATOR)
         self.assertEqual(output.name, "straight_hexagonal_duct.stl")
         self.assertIn("--across-flats", arguments)
         self.assertIn("1", arguments)
+
+
+    def test_all_four_gmsh_routes_are_registered_for_mesh_validation(self):
+        from tools.oneflow_gui.mesh_validation import build_mesh_validation_cases, mesh_validation_workspace
+        catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
+        routes = {"occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"}
+        entries = [item for item in catalog["cases"] if item.get("geometry_variant") == "hexagonal_duct"]
+        self.assertEqual({item["geometry_source"] for item in entries}, routes)
+        workspaces = set()
+        for entry in entries:
+            self.assertEqual(entry["mesh_validation"], "cfd_smoke")
+            self.assertEqual(entry["required_physical_groups"], [
+                {"name": "wall", "dimension": 2}, {"name": "inflow", "dimension": 2},
+                {"name": "outflow", "dimension": 2}, {"name": "fluid_domain", "dimension": 3},
+            ])
+            script = ROOT / entry["execution"]["script"]
+            self.assertTrue(script.is_file(), script)
+            self.assertTrue((script.parent / "expected.json").is_file())
+            steps = build_mesh_validation_cases(ROOT, entry["id"], "laminar_flat_plate")
+            self.assertEqual(steps[0]["outputs"][0]["path"], "results/hexagonal_duct.msh")
+            self.assertEqual(steps[-1]["id"], "oneflow_cfd_solve")
+            workspaces.add(str(mesh_validation_workspace(ROOT, entry["id"])))
+        self.assertEqual(len(workspaces), 4)
+
+    @unittest.skipUnless(__import__("shutil").which("gmsh"), "Gmsh integration requires Gmsh")
+    def test_all_four_routes_generate_valid_tetrahedral_volume_meshes(self):
+        import importlib.util, shutil
+        shared = ROOT / "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/run_case.py"
+        spec = importlib.util.spec_from_file_location("hexagonal_duct_route_runner", shared)
+        route_module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(route_module)
+        for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"):
+            with self.subTest(route=route), tempfile.TemporaryDirectory() as tmp:
+                mesh = route_module.run_case(Path(tmp), shutil.which("gmsh"), 0.25, route)
+                self.assertTrue(mesh.is_file())
+                report = json.loads((mesh.parent / "hexagonal_duct.route-report.json").read_text(encoding="utf-8"))
+                self.assertTrue(report["validated"])
+                self.assertEqual(report["route"], route)
+                self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+                groups = {(item["dimension"], item["name"]) for item in report["mesh_summary"]["physical_groups"] if item.get("element_count", 0) > 0}
+                self.assertEqual(groups, {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")})
 
 if __name__ == "__main__": unittest.main()

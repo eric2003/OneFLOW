@@ -22,8 +22,17 @@ This case is deliberately the simplest useful geometry: a constant regular hexag
 
 The generator writes a source STL, a .geometry.json provenance manifest, and separate wall, inflow, and outflow region STL files plus a checksum-bound region_manifest.json. The regular-hexagon area is checked analytically as sqrt(3) * across_flats^2 / 2; the closed-shell volume is checked against area times length.
 
-The initial geometry preset is a neutral smoke-test geometry, not a paper-specific benchmark: length 4 m and across-flats 1 m. No published dimensions are claimed. Gmsh volume meshing and the four independent geometry-source routes remain follow-up work; their status is explicitly IN_PROGRESS rather than being represented as complete.
+The initial geometry preset is a neutral smoke-test geometry, not a paper-specific benchmark: length 4 m and across-flats 1 m. No published dimensions are claimed. Four independent Gmsh routes are implemented: OCC Native, OCC → STL, Manual STL, and Generic Planar Cut. Each route validates the four Physical Groups and non-empty TETRA_4 volume elements. CGNS conversion and OneFLOW ingestion remain separate follow-up stages.
 
 ## Scope boundary
 
 This case is not the full sodium fast-reactor fuel assembly. Such a model would require a hexagonal wrapper plus many fuel pins, inter-pin subchannels, wire-wrap spacers, and potentially inter-assembly gaps. That is a separate, much more complex benchmark family. The current case isolates the regular hexagonal channel boundary and its meshing pipeline.
+
+## Gmsh route comparison
+
+- **OCC Native**: constructs a six-sided OCC wire and plane surface, then extrudes the fluid volume along the duct axis.
+- **OCC → STL**: meshes the OCC boundary, exports named surface Physical Groups to STL, then remeshes through the shared region-aware STL volume mesher.
+- **Manual STL**: generates the closed hexagonal shell independently with the polygonal sweep generator, then uses the shared STL volume mesher.
+- **Generic Planar Cut**: starts from a fresh, uncut Manual STL and invokes the generic two-plane cutter; it does not reuse a pre-cut or OCC-derived surface.
+
+All routes must produce MSH 4.1, positive tetrahedron counts, and non-empty `wall`, `inflow`, `outflow`, and `fluid_domain` Physical Groups. Mesh quality is evidence, not a CFD-smoke blocking threshold. Runtime outputs belong in the external mesh-validation workspace.
