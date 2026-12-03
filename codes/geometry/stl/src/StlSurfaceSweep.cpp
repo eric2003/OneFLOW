@@ -1,11 +1,11 @@
-/*---------------------------------------------------------------------------*\\
+/*---------------------------------------------------------------------------*\
     OneFLOW - LargeScale Multiphysics Scientific Simulation Environment
     Copyright (C) 2017-2026 He Xin and the OneFLOW contributors.
 -------------------------------------------------------------------------------
 License
     This file is part of OneFLOW and is distributed under the GNU General
     Public License, version 3 or (at your option) any later version.
-\\*---------------------------------------------------------------------------*/
+\*---------------------------------------------------------------------------*/
 
 #include "StlSurfaceSweep.h"
 
