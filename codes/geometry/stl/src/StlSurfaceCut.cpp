@@ -289,8 +289,8 @@ StlSurfaceCutResult CutStlSurfaceBetweenPlanes(
         else
             throw std::runtime_error("Clipped STL contains an unclassified boundary edge");
     }
-    result.inletLoop=ExtractLoop(inletEdges,welded.points,"Inlet");
-    result.outletLoop=ExtractLoop(outletEdges,welded.points,"Outlet");
+    result.inletLoop=ExtractLoop(inletEdges,welded.Points(),"Inlet");
+    result.outletLoop=ExtractLoop(outletEdges,welded.Points(),"Outlet");
 
     if(options.capBoundaries)
     {
