@@ -2322,7 +2322,7 @@ class StlToGmshDialog(QDialog):
         self.region_surface_topology.setEnabled(has_regions)
         if has_regions:
             message = (
-                "Reconstruction method: region-aware Gmsh surface reconstruction. "
+                "Reconstruction method: region-aware closed STL; Gmsh surface reconstruction. "
                 "The checksum-bound manifest keeps wall, inflow and outflow identities; "
                 "Gmsh reparameterizes shared surface patches by default before tetrahedral "
                 "volume meshing. The advanced setting can preserve discrete patches when "
