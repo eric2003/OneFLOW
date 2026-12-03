@@ -202,6 +202,12 @@ def mesh_case_groups(
             producer_suffix = " (" + " / ".join(producer_labels) + ")"
             if producer_labels and not title.endswith(producer_suffix):
                 title += producer_suffix
+        elif (
+            (item.get("execution") or {}).get("kind") == "python"
+            and not title.endswith("(Python)")
+            and not title.endswith("(Native C++)")
+        ):
+            title += " (Python)"
         grouped[dimension].append((str(item["id"]), title))
     labels = ((2, "2D"), (3, "3D"), (None, "Unclassified"))
     result = tuple(
