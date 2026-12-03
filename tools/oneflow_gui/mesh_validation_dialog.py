@@ -24,8 +24,8 @@ from grid.stl_to_gmsh.run_report import write_run_report
 from .executable_discovery import executable_candidates
 from .mesh_validation import (
     cfd_template_choices, existing_mesh_case_paths, mesh_case_group_categories,
-    mesh_case_lifecycle_summary, mesh_case_requires_oneflow_executable,
-    progressive_mesh_case_summaries,
+    mesh_case_implementation_options, mesh_case_lifecycle_summary,
+    mesh_case_requires_oneflow_executable, progressive_mesh_case_summaries,
     run_report_stage_rows,
     geometry_lineage_rows,
     _collect_run_artifacts, _artifact_file_state,
@@ -416,12 +416,22 @@ class MeshValidationDialog(QDialog):
         if selected_mode_index >= 0:
             self.operating_mode_combo.setCurrentIndex(selected_mode_index)
         self.implementation_combo = QComboBox()
-        self.implementation_combo.addItem("Python reference", "python_reference")
-        self.implementation_combo.addItem("Native C++ geometry", "native_cpp_geometry")
         self.implementation_combo.setToolTip(
-            "Select the 90-degree pipe-bend geometry producer. Both choices "
-            "use the same Gmsh, CGNS and OneFLOW CFD smoke stages."
+            "Select a geometry producer declared by the focused Case. This "
+            "choice affects only STL/geometry production; Gmsh-to-CGNS, "
+            "CGNS-to-OneFLOW and CFD smoke stages remain shared. Other checked "
+            "Cases use their catalog defaults."
         )
+        self.implementation_label = QLabel("Geometry Producer")
+        self._active_implementation_case_id: str | None = None
+        self.case_tree.currentItemChanged.connect(
+            self._update_implementation_choices
+        )
+        first_case_item = next(iter(self._case_items.values()), None)
+        if first_case_item is not None:
+            self.case_tree.setCurrentItem(first_case_item)
+        else:
+            self._update_implementation_choices(None, None)
         self.steps_spin = QSpinBox()
         self.steps_spin.setRange(1, 100000)
         self.steps_spin.setValue(2)
@@ -441,7 +451,7 @@ class MeshValidationDialog(QDialog):
         )
         form.addRow(template_label, self.template_combo)
         form.addRow("T-junction port assignment", self.operating_mode_combo)
-        form.addRow("90-degree pipe-bend implementation", self.implementation_combo)
+        form.addRow(self.implementation_label, self.implementation_combo)
         form.addRow("CFD smoke-test steps", self.steps_spin)
         content_layout.addLayout(form)
 
@@ -569,6 +579,40 @@ class MeshValidationDialog(QDialog):
                 item.setCheckState(0, Qt.CheckState.PartiallyChecked)
             item = item.parent()
 
+    def _update_implementation_choices(
+        self, current: QTreeWidgetItem | None,
+        previous: QTreeWidgetItem | None,
+    ) -> None:
+        """Populate the producer selector from the focused Case's catalog metadata."""
+        case_id = (
+            current.data(0, Qt.ItemDataRole.UserRole)
+            if current is not None else None
+        )
+        self._active_implementation_case_id = (
+            str(case_id) if isinstance(case_id, str) else None
+        )
+        self.implementation_combo.blockSignals(True)
+        self.implementation_combo.clear()
+        self.implementation_combo.addItem("Catalog default", None)
+        options = ()
+        if self._active_implementation_case_id is not None:
+            try:
+                options = mesh_case_implementation_options(
+                    self._repository_root, self._active_implementation_case_id
+                )
+            except (OSError, ValueError, KeyError) as error:
+                self.implementation_combo.setToolTip(str(error))
+        default_index = 0
+        for identifier, label, is_default in options:
+            self.implementation_combo.addItem(label, identifier)
+            if is_default:
+                default_index = self.implementation_combo.count() - 1
+        self.implementation_combo.setCurrentIndex(default_index)
+        self.implementation_combo.blockSignals(False)
+        visible = len(options) > 1
+        self.implementation_label.setVisible(visible)
+        self.implementation_combo.setVisible(visible)
+
     def _set_all(self, checked: bool) -> None:
         state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
         self.case_tree.blockSignals(True)
@@ -632,7 +676,10 @@ class MeshValidationDialog(QDialog):
                     "--operating-mode",
                     str(self.operating_mode_combo.currentData()),
                 ])
-            if case_id == "stl_to_gmsh_pipe_bend_90_degree":
+            if (
+                case_id == self._active_implementation_case_id
+                and self.implementation_combo.currentData() is not None
+            ):
                 arguments.extend([
                     "--implementation-id",
                     str(self.implementation_combo.currentData()),
