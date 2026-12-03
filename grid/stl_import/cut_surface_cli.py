@@ -53,6 +53,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     output.mkdir(parents=True, exist_ok=True)
     if result["closed_surface_is_closed"]:
+        (output / "cut_surface.stl").unlink(missing_ok=True)
         artifacts = {
             "wall": result["side_triangles"],
             "inlet": result["inlet_cap_triangles"],
