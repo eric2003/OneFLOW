@@ -412,7 +412,7 @@ class SBendGeometryTest(unittest.TestCase):
             self.assertTrue((case_directory / "expected.json").is_file())
             self.assertTrue((case_directory / "run_case.py").is_file())
         from tools.oneflow_gui.mesh_validation import build_mesh_validation_cases
-        for entry in entries.values():
+        for route, entry in entries.items():
             steps = build_mesh_validation_cases(
                 root, entry["id"], "laminar_flat_plate",
                 implementation_id=(
