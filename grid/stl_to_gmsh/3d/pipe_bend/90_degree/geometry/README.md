@@ -154,3 +154,22 @@ generator remains an independent reference implementation.
 ## Mesh-to-CFD validation implementations
 
 The shared Mesh-to-CFD Validation GUI exposes both the Python reference and native C++ geometry producer for this Case. Select **Native C++ geometry** to invoke the CMake-built `OneFLOWGeometry` executable, then continue through the same Gmsh MSH4 checks, CGNS conversion, OneFLOW ingestion and bounded CFD smoke workflow. The Python script is only the process/workflow adapter; it does not compile C++ or duplicate the geometry algorithm.
+
+## Shared native geometry Case runner
+
+The process adapter is shared by all pipe geometries at
+`grid/stl_to_gmsh/run_pipe_geometry_case.py`. It accepts the geometry command
+as configuration and delegates both geometry generation and volume meshing to
+the existing native CLI and generic Gmsh adapter:
+
+```powershell
+python grid/stl_to_gmsh/run_pipe_geometry_case.py --geometry pipe-bend --case-directory "$env:USERPROFILE/.oneflow/mesh-generation/pipe_bend" --gmsh "C:/software/gmsh-4.15.2/bin/gmsh.exe"
+python grid/stl_to_gmsh/run_pipe_geometry_case.py --geometry circular-pipe --case-directory "$env:USERPROFILE/.oneflow/mesh-generation/circular_pipe" --gmsh "C:/software/gmsh-4.15.2/bin/gmsh.exe"
+```
+
+The legacy `automatic_tetrahedra/run_pipe_bend_cpp_case.py` path remains as a
+compatibility entry point for existing Case and GUI registrations; its
+functions are imported directly from the shared runner. New pipe geometries
+should use the shared runner rather than adding another geometry-specific
+Python process adapter. The runner validates geometry selection and mesh size,
+locates the prebuilt executable, and never invokes CMake or a compiler.
