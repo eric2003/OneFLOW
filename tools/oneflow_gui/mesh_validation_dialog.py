@@ -14,7 +14,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal, Qt
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
+    QComboBox, QDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
     QFileDialog, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox, QSplitter,
     QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
@@ -309,10 +309,6 @@ class MeshValidationDialog(QDialog):
                             item_title = title
                             for redundant in (" (Python Reference)", " (Native C++)"):
                                 item_title = item_title.replace(redundant, "")
-                            if implementation_label and len(options) > 1:
-                                # The language branch already identifies the producer;
-                                # avoid repeating verbose labels in every leaf.
-                                pass
                             item = QTreeWidgetItem(language_item, [item_title])
                             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                             item.setData(0, Qt.ItemDataRole.UserRole, case_id)
