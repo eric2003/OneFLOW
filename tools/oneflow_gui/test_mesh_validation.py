@@ -1487,6 +1487,45 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 implementation_id="missing_variant",
             )
 
+    def test_90_degree_manual_stl_uses_symmetric_cpp_python_workspaces(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        catalog = json.loads(
+            (repository_root / "grid/case_catalog.json").read_text(encoding="utf-8")
+        )
+        entry = next(
+            item for item in catalog["cases"]
+            if item["id"] == "stl_to_gmsh_pipe_bend_90_degree_manual_stl"
+        )
+        self.assertEqual(
+            mesh_case_implementation_options(repository_root, entry["id"]),
+            (
+                ("python_reference", "Python Reference", False),
+                ("native_cpp_geometry", "Native C++ (Production)", False),
+            ),
+        )
+        python_workspace = mesh_validation_workspace(
+            repository_root, entry["id"], implementation_id="python_reference"
+        )
+        cpp_workspace = mesh_validation_workspace(
+            repository_root, entry["id"], implementation_id="native_cpp_geometry"
+        )
+        expected = (
+            UserDataPaths.discover().mesh_validation / "pipe_bend" / "90_degree"
+            / "manual_stl" / "automatic_tetrahedra" / "inlet_outlet"
+        )
+        self.assertEqual(python_workspace, expected / "python")
+        self.assertEqual(cpp_workspace, expected / "cpp")
+        cpp_command = _mesh_case_command(
+            repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
+            Path("stage"), implementation_id="native_cpp_geometry",
+        )
+        self.assertEqual(
+            Path(cpp_command[1]).resolve(),
+            (repository_root / "grid/stl_to_gmsh/run_pipe_geometry_case.py").resolve(),
+        )
+        geometry_index = cpp_command.index("--geometry")
+        self.assertEqual(cpp_command[geometry_index + 1], "pipe-bend")
+
     def test_pipe_tee_validation_supports_all_three_operating_modes(self):
         repository_root = Path(__file__).resolve().parents[2]
         catalog = json.loads(

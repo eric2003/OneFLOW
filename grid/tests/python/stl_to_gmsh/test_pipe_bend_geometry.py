@@ -331,6 +331,23 @@ class PipeBendGeometryTest(unittest.TestCase):
             self.assertGreater(metrics["components"][0]["signed_volume"], 0.0)
 
 
+    def test_90_degree_manual_stl_route_registers_python_and_cpp(self):
+        catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
+        entry = next(
+            item for item in catalog["cases"]
+            if item["id"] == "stl_to_gmsh_pipe_bend_90_degree_manual_stl"
+        )
+        self.assertEqual(entry["geometry_source"], "manual_stl")
+        implementations = {
+            item["id"]: item for item in entry["execution"]["implementations"]
+        }
+        self.assertEqual(set(implementations), {"python_reference", "native_cpp_geometry"})
+        self.assertEqual(implementations["python_reference"]["kind"], "python")
+        self.assertEqual(implementations["native_cpp_geometry"]["kind"], "cpp")
+        self.assertEqual(implementations["native_cpp_geometry"]["geometry"], "pipe-bend")
+        for implementation in implementations.values():
+            self.assertTrue((ROOT / implementation["script"]).is_file())
+
     def test_pipe_bend_catalog_exposes_both_geometry_implementations(self):
         catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
         entry = next(
