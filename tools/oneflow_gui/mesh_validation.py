@@ -100,8 +100,8 @@ def mesh_case_implementation_options(
                 "must declare a script unless it is Not Implemented."
             )
         label = item.get("label") or identifier.replace("_", " ").title()
-        if status == "Not Implemented" and "not implemented" not in str(label).lower():
-            label = f"{label} (Not Implemented)"
+        if status not in {"Implemented", "Ready"} and status.lower() not in str(label).lower():
+            label = f"{label} ({status})"
         options.append((identifier, str(label), bool(item.get("default", False))))
     defaults = [item for item in options if item[2]]
     if len(defaults) > 1:
