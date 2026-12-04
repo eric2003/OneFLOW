@@ -283,16 +283,16 @@ def _audit_case_catalog(
                     f"declares mode {implementation_mode!r} but kind is {kind!r}"
                 )
             script = implementation.get("script")
-            if status == "Not Implemented":
+            if status in {"Not Implemented", "Not Applicable"}:
                 if script is not None:
                     issues.append(
-                        f"{case_id}: Not Implemented implementation {implementation_id} "
+                        f"{case_id}: {status} implementation {implementation_id} "
                         "must not declare an executable script"
                     )
                 reason = implementation.get("reason")
                 if not isinstance(reason, str) or not reason.strip():
                     issues.append(
-                        f"{case_id}: Not Implemented implementation {implementation_id} "
+                        f"{case_id}: {status} implementation {implementation_id} "
                         "must explain why it is unavailable"
                     )
                 if kind not in ("python", "cpp"):
