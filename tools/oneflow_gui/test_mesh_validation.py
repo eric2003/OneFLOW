@@ -2744,7 +2744,11 @@ class SBendMeshValidationRegistrationTest(unittest.TestCase):
             [step["id"] for step in steps],
             ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
         )
-        self.assertTrue(mesh_case_requires_oneflow_executable(root, case_id))
+        self.assertTrue(
+            mesh_case_requires_oneflow_executable(
+                root, case_id, implementation_id="python_reference"
+            )
+        )
 
 
 class VariableSectionDiffuserMeshValidationRegistrationTest(unittest.TestCase):
