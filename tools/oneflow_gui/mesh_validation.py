@@ -98,6 +98,18 @@ def _resolve_mesh_execution(
     """Resolve a catalog producer variant while keeping downstream stages untouched."""
     execution = dict(mesh_entry.get("execution") or {})
     variants = execution.get("implementations", [])
+    if implementation_id is None and isinstance(variants, list) and variants:
+        default_variant = next(
+            (
+                item for item in variants
+                if isinstance(item, dict) and item.get("default") is True
+            ),
+            variants[0] if isinstance(variants[0], dict) else None,
+        )
+        implementation_id = (
+            default_variant.get("id")
+            if isinstance(default_variant, dict) else None
+        )
     if implementation_id is None:
         return execution
     selected = next(
