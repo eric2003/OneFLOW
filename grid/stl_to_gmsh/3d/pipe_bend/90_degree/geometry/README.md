@@ -1,7 +1,7 @@
 # 90-degree circular pipe bend — geometry asset
 
-This is the first curved-pipe geometry asset in the 3-D STL database. It is
-a controlled analytic reference for the generic region-aware STL-to-Gmsh
+This is the first reusable pipe-geometry family in the 3-D STL database. It contains
+a curved bend and a straight circular pipe. The bend is a controlled analytic reference for the generic region-aware STL-to-Gmsh
 volume-mesh route. Its generated MSH is registered as an existing-mesh input
 for the Mesh-to-CFD Validation workflow.
 
@@ -83,7 +83,15 @@ cmake --build build --config Debug --target OneFLOWGeometry
 
 The Python Runner only locates and invokes this prebuilt executable. It never invokes a compiler. Set `ONEFLOW_GEOMETRY_EXECUTABLE` when the executable is outside the standard CMake build locations.
 
-`OneFLOWGeometry list` reports registered geometry commands and `OneFLOWGeometry --help` displays command usage.
+`OneFLOWGeometry list` reports registered geometry commands (`pipe-bend` and `circular-pipe`) and `OneFLOWGeometry --help` displays command usage.
+
+A straight circular pipe uses the same constructor family and sweep kernel:
+
+```powershell
+& ".\\build\\bin\\Debug\\OneFLOWGeometry.exe" circular-pipe --radius 0.5 --length 3.0 --circumferential-divisions 48 --axial-divisions 24 --output "$env:USERPROFILE/.oneflow/mesh-generation/generated_stl/circular_pipe/circular_pipe.stl"
+```
+
+Both constructors emit the same `wall`, `inflow` and `outflow` semantic patches and the same checksum-bound region-manifest contract.
 
 Both generators accept the same parameter names: `--radius`,
 `--bend-radius`, `--inlet-length`, `--outlet-length`,

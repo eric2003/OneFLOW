@@ -267,36 +267,67 @@ class PipeBendGeometryTest(unittest.TestCase):
         if configured_stl:
             self._assert_cpp_generator_matches_python_geometry(Path(configured_stl))
             return
-        source = (
+        runner_path = (
             ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree"
-            / "geometry/cpp/generate_pipe_bend.cpp"
+            / "automatic_tetrahedra/run_pipe_bend_cpp_case.py"
         )
-        compiler = next(
-            (shutil.which(name) for name in ("c++", "g++", "clang++") if shutil.which(name)),
-            None,
+        runner_spec = importlib.util.spec_from_file_location(
+            "oneflow_pipe_bend_cli_test_runner", runner_path
         )
-        if not compiler:
-            self.skipTest("A C++17 compiler or ONEFLOW_PIPE_BEND_CPP_STL is required")
-        with tempfile.TemporaryDirectory() as build_directory:
-            executable = Path(build_directory) / "pipe_bend_generator"
-            shared_sweep = (
-                ROOT / "codes/geometry/stl/src/StlSurfaceSweep.cpp"
-            )
-            include_directory = ROOT / "codes/geometry/stl/include"
+        runner = importlib.util.module_from_spec(runner_spec)
+        runner_spec.loader.exec_module(runner)
+        try:
+            executable = runner.discover_geometry_executable()
+        except RuntimeError as error:
+            self.skipTest(str(error))
+        with tempfile.TemporaryDirectory() as temporary:
+            cpp_stl = Path(temporary) / "pipe_bend_90_degree.stl"
             subprocess.run(
-                [
-                    compiler, "-std=c++17", "-I", str(include_directory),
-                    str(source), str(shared_sweep), "-o", str(executable),
-                ],
-                check=True, capture_output=True, text=True,
-            )
-            cpp_stl = Path(build_directory) / "cpp" / "pipe_bend_90_degree.stl"
-            cpp_stl.parent.mkdir(parents=True)
-            subprocess.run(
-                [str(executable), "--output", str(cpp_stl)],
+                [str(executable), "pipe-bend", "--output", str(cpp_stl)],
                 check=True, capture_output=True, text=True,
             )
             self._assert_cpp_generator_matches_python_geometry(cpp_stl)
+
+    def test_cpp_circular_pipe_reuses_sweep_kernel_and_writes_region_manifest(self):
+        runner_path = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree"
+            / "automatic_tetrahedra/run_pipe_bend_cpp_case.py"
+        )
+        runner_spec = importlib.util.spec_from_file_location(
+            "oneflow_circular_pipe_cli_test_runner", runner_path
+        )
+        runner = importlib.util.module_from_spec(runner_spec)
+        runner_spec.loader.exec_module(runner)
+        try:
+            executable = runner.discover_geometry_executable()
+        except RuntimeError as error:
+            self.skipTest(str(error))
+        with tempfile.TemporaryDirectory() as temporary:
+            stl = Path(temporary) / "circular_pipe.stl"
+            subprocess.run(
+                [str(executable), "circular-pipe", "--length", "3.0",
+                 "--radius", "0.5", "--circumferential-divisions", "32",
+                 "--axial-divisions", "12", "--output", str(stl)],
+                check=True, capture_output=True, text=True,
+            )
+            self.assertTrue(stl.is_file())
+            region_manifest = json.loads(
+                (stl.parent / "region_manifest.json").read_text(encoding="utf-8")
+            )
+            geometry_manifest = json.loads(
+                stl.with_suffix(".geometry.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(geometry_manifest["asset_id"], "geometry.pipe.circular_pipe")
+            self.assertEqual(geometry_manifest["generator"]["name"], "oneflow_circular_pipe_geometry")
+            self.assertEqual(region_manifest["schema"], "oneflow.stl-surface-regions")
+            self.assertEqual(set(region_manifest["regions"]), {"wall", "inflow", "outflow"})
+            metrics = analyze_surface(read_stl(stl))
+            self.assertEqual(metrics["status"], "valid")
+            self.assertTrue(metrics["closed"])
+            self.assertTrue(metrics["edge_manifold"])
+            self.assertTrue(metrics["consistently_oriented"])
+            self.assertEqual(metrics["connected_component_count"], 1)
+            self.assertGreater(metrics["components"][0]["signed_volume"], 0.0)
 
 
     def test_pipe_bend_catalog_exposes_both_geometry_implementations(self):

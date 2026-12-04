@@ -42,17 +42,20 @@ def discover_geometry_executable() -> Path:
 
 
 def run_case(case_directory: Path, *, gmsh: str, mesh_size: float = 0.20,
-             executable: Path | None = None) -> Path:
+             executable: Path | None = None, geometry: str = "pipe-bend") -> Path:
     """Generate geometry with the prebuilt CLI, then invoke the shared mesher."""
+    if geometry not in {"pipe-bend", "circular-pipe"}:
+        raise ValueError(f"Unsupported geometry: {geometry}")
     case_directory = case_directory.expanduser().resolve()
+    geometry_name = "pipe_bend_90_degree" if geometry == "pipe-bend" else "circular_pipe"
     input_directory = case_directory / "input"
     results_directory = case_directory / "results"
     input_directory.mkdir(parents=True, exist_ok=True)
     results_directory.mkdir(parents=True, exist_ok=True)
     executable = (executable or discover_geometry_executable()).expanduser().resolve()
-    stl = input_directory / "pipe_bend_90_degree.stl"
-    mesh = results_directory / "pipe_bend_90_degree.msh"
-    geometry_command = [str(executable), "pipe-bend", "--output", str(stl)]
+    stl = input_directory / f"{geometry_name}.stl"
+    mesh = results_directory / f"{geometry_name}.msh"
+    geometry_command = [str(executable), geometry, "--output", str(stl)]
     print("Running native geometry:", subprocess.list2cmdline(geometry_command), flush=True)
     subprocess.run(geometry_command, cwd=REPOSITORY_ROOT, check=True)
     mesh_command = [
@@ -70,14 +73,16 @@ def main() -> int:
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
     parser.add_argument("--mesh-size", type=float, default=0.20)
+    parser.add_argument("--geometry", choices=("pipe-bend", "circular-pipe"), default="pipe-bend")
     parser.add_argument("--executable", type=Path, help="prebuilt OneFLOWGeometry executable")
     args = parser.parse_args()
     try:
         mesh = run_case(args.case_directory, gmsh=args.gmsh,
-                        mesh_size=args.mesh_size, executable=args.executable)
+                        mesh_size=args.mesh_size, executable=args.executable,
+                        geometry=args.geometry)
     except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
         parser.exit(2, f"Native pipe-bend Case failed: {error}\n")
-    print(f"PASS: native C++ pipe-bend Case generated {mesh}")
+    print(f"PASS: native C++ {args.geometry} Case generated {mesh}")
     return 0
 
 
