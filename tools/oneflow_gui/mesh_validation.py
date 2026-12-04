@@ -99,17 +99,21 @@ def _resolve_mesh_execution(
     execution = dict(mesh_entry.get("execution") or {})
     variants = execution.get("implementations", [])
     if implementation_id is None and isinstance(variants, list) and variants:
-        default_variant = next(
-            (
-                item for item in variants
-                if isinstance(item, dict) and item.get("default") is True
-            ),
-            variants[0] if isinstance(variants[0], dict) else None,
-        )
-        implementation_id = (
-            default_variant.get("id")
-            if isinstance(default_variant, dict) else None
-        )
+        default_variants = [
+            item for item in variants
+            if isinstance(item, dict) and item.get("default") is True
+        ]
+        if len(variants) == 1 and isinstance(variants[0], dict):
+            implementation_id = variants[0].get("id")
+        elif len(default_variants) == 1:
+            # Retain explicit defaults only for backwards-compatible catalogs;
+            # newly registered multi-producer Cases should not declare one.
+            implementation_id = default_variants[0].get("id")
+        else:
+            raise ValueError(
+                f"Case {mesh_entry.get('id')!r} provides multiple geometry "
+                "implementations; select C++ or Python explicitly."
+            )
     if implementation_id is None:
         return execution
     selected = next(
@@ -205,7 +209,7 @@ def mesh_case_groups(
             for implementation in implementations:
                 kind = str(implementation.get("kind", "")).lower()
                 producer_label = (
-                    "Native C++" if kind == "cpp"
+                    "C++" if kind == "cpp"
                     else "Python" if kind == "python"
                     else str(implementation.get("label", implementation.get("id", "")))
                 )
