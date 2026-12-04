@@ -1,0 +1,374 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OECD/NEA–Vattenfall T-junction Case &mdash; Scientific Computing 1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=f2a433a1"></script>
+      <script src="_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-mml-chtml.js"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            Scientific Computing
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Get started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="info.html">OneFLOW</a></li>
+<li class="toctree-l1"><a class="reference internal" href="install/index.html">Install</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">User Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="user.html">THEORY</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cmd.html">Cmd</a></li>
+<li class="toctree-l1"><a class="reference internal" href="test.html">Test</a></li>
+<li class="toctree-l1"><a class="reference internal" href="workbench_user_guide_zh.html">OneFLOW Workbench 用户手册</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="bash.html">Bash</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cfd/index.html">CFD</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cgns.html">CGNS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="chatgpt.html">CHATGPT</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cpp/index.html">CPP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cmake.html">CMake</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cuda.html">CUDA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="design_patterns.html">Design Patterns</a></li>
+<li class="toctree-l1"><a class="reference internal" href="eigen.html">Eigen3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="git.html">Git</a></li>
+<li class="toctree-l1"><a class="reference internal" href="git.html#contexts">Contexts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="fortran.html">Fortran</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hdf5.html">HDF5</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hpc.html">HPC</a></li>
+<li class="toctree-l1"><a class="reference internal" href="julia.html">Julia</a></li>
+<li class="toctree-l1"><a class="reference internal" href="jupyter.html">Jupyter Notebook</a></li>
+<li class="toctree-l1"><a class="reference internal" href="latex.html">LaTeX</a></li>
+<li class="toctree-l1"><a class="reference internal" href="makefile.html">Makefile</a></li>
+<li class="toctree-l1"><a class="reference internal" href="metis.html">METIS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="mkdocs.html">MkDocs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="modules.html">Environment Modules</a></li>
+<li class="toctree-l1"><a class="reference internal" href="mpi.html">MPI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="numerical/index.html">Numerical analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="oneapi.html">oneAPI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="oneflow.html">OneFLOW-CFD</a></li>
+<li class="toctree-l1"><a class="reference internal" href="openacc.html">OpenACC</a></li>
+<li class="toctree-l1"><a class="reference internal" href="opencl.html">OpenCL</a></li>
+<li class="toctree-l1"><a class="reference internal" href="opengl.html">OpenGL</a></li>
+<li class="toctree-l1"><a class="reference internal" href="openmp.html">OpenMP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="powershell.html">PowerShell</a></li>
+<li class="toctree-l1"><a class="reference internal" href="python/index.html">Python</a></li>
+<li class="toctree-l1"><a class="reference internal" href="qt.html">Qt</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regex.html">Regular Expressions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="science.html">Science</a></li>
+<li class="toctree-l1"><a class="reference internal" href="sphinx.html">Sphinx</a></li>
+<li class="toctree-l1"><a class="reference internal" href="system/index.html">System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="taichi.html">Taichi</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tcltk.html">Tcl/tk</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tecplot.html">Tecplot</a></li>
+<li class="toctree-l1"><a class="reference internal" href="unreal_engine.html">Unreal Engine</a></li>
+<li class="toctree-l1"><a class="reference internal" href="vcpkg.html">vcpkg</a></li>
+<li class="toctree-l1"><a class="reference internal" href="yaml.html">yaml</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">OneFLOW Design and Development</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="architecture_review.html">OneFLOW Architecture Review and Development Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cmake_build_architecture.html">CMake Build Architecture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="verification_evidence_lifecycle.html">Verification and Evidence Lifecycle</a></li>
+<li class="toctree-l1"><a class="reference internal" href="runtime_architecture.html">OneFLOW Runtime Architecture and Development Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="runtime_case_lifecycle.html">Runtime Case Lifecycle and Production Entry</a></li>
+<li class="toctree-l1"><a class="reference internal" href="database_architecture.html">Database Architecture and Data Access Contracts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="evolutionary_computation_architecture.html">Evolutionary Scientific-Computing Architecture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="geometry_asset_architecture.html">Geometry Asset Architecture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="mesh_architecture.html">OneFLOW Mesh Architecture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_mesh_io.html">OneFLOW Native STL Surface I/O</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_mesh_io.html#native-oneflow-grid-case">Native OneFLOW grid Case</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gmsh_interface.html">Gmsh MSH Interface</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_to_gmsh_2d.html">Planar STL to Gmsh 2D Geometry</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_to_gmsh_3d.html">3D STL-to-Gmsh Volume Cases</a></li>
+<li class="toctree-l1"><a class="reference internal" href="run_result_reporting.html">Run-result status and evidence contract</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_geometry_generation.html">STL Geometry Generation for 3-D Mesh Cases</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_pipe_bend.html">90-Degree Pipe-Bend STL Geometry</a></li>
+<li class="toctree-l1"><a class="reference internal" href="mesh_stl_geometry_pipeline.html">STL Geometry Assets and STL-to-Gmsh Pipeline</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_to_gmsh_sphere.html">STL Unit Sphere to Gmsh 3D Tetrahedral Mesh</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_to_gmsh_prolate_spheroid.html">6:1 Prolate Spheroid STL to Gmsh</a></li>
+<li class="toctree-l1"><a class="reference internal" href="grid_conversion_cases.html">Grid Conversion Cases</a></li>
+<li class="toctree-l1"><a class="reference internal" href="development_case_methodology.html">Development Case Methodology</a></li>
+<li class="toctree-l1"><a class="reference internal" href="grid_topology.html">Grid Topology and Validation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="boundary_condition_architecture.html">Boundary Condition Architecture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="face_stage_pipeline.html">Face Stage Pipeline</a></li>
+<li class="toctree-l1"><a class="reference internal" href="workbench_architecture.html">OneFLOW Workbench Architecture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="mesh_to_cfd_validation.html">Mesh-to-CFD Validation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="contract_workbench_information_architecture.html">Contract Workbench Information Architecture</a></li>
+</ul>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="case_parameter_design.html">Case Parameter Design and GUI Editing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="engineering_nomenclature.html">Engineering nomenclature and semantic cross-reference</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">Scientific Computing</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">OECD/NEA–Vattenfall T-junction Case</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/stl_pipe_tee.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="oecd-neavattenfall-t-junction-case">
+<h1>OECD/NEA–Vattenfall T-junction Case<a class="headerlink" href="#oecd-neavattenfall-t-junction-case" title="Link to this heading"></a></h1>
+<p>This Case reproduces the three-dimensional fluid-domain geometry and published
+operating point of the OECD/NEA–Vattenfall T-junction benchmark.</p>
+<section id="benchmark-definition">
+<h2>Benchmark definition<a class="headerlink" href="#benchmark-definition" title="Link to this heading"></a></h2>
+<p>The test section uses a 140 mm main-pipe inner diameter and a 100 mm branch
+inner diameter. The main straight-pipe extensions beyond the junction block are each 1070 mm.
+Figure A2 gives 1220 mm from the junction midpoint to each main pipe end
+(1070 mm straight-pipe length plus the 150 mm centreline-to-extension
+reference shown in that drawing). Table A1 separately records the Plexiglas
+block as 220 x 285 x 325 mm. The branch straight-pipe
+extension above the block is 470 mm; the block top is 223 mm above the main
+centreline, giving 693 mm from the centreline to the branch inlet. The baseline
+fluid domain is the Boolean union of the cylindrical bores. The intersection
+edge was described as slightly rounded, with a radius below 0.2 mm that was
+not measured. The baseline therefore uses a sharp intersection and does not
+invent a fillet.</p>
+<p>The benchmark operating point is 9.0 L/s at 19 °C in the main inlet and 6.0 L/s
+at 36 °C in the branch inlet. The temperature difference is 17 K. The
+benchmark report specifies de-ionized tap water and points to the 1967 ASME
+Steam Tables for properties, with thermal-expansion data from Incropera and
+DeWitt.</p>
+</section>
+<section id="geometry-parameters-and-equations">
+<h2>Geometry, parameters and equations<a class="headerlink" href="#geometry-parameters-and-equations" title="Link to this heading"></a></h2>
+<p>The machine-readable source of truth is
+<cite>grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/benchmark.json</cite>.
+It records dimensions, operating conditions, derived bulk velocities and
+Reynolds-number estimates (using linearly interpolated Table A2 properties),
+water/Plexiglas properties, measurement locations, uncertainties, formulas and
+the future CFD-domain requirements.</p>
+<p>The principal relations are</p>
+<div class="math notranslate nohighlight">
+\[A = \frac{\pi D^2}{4}, \qquad
+U_b = \frac{Q}{A}, \qquad
+Re_D = \frac{\rho U_b D}{\mu}\]</div>
+<p>and</p>
+<div class="math notranslate nohighlight">
+\[T^* = \frac{T-T_{cold}}{T_{hot}-T_{cold}}.\]</div>
+<p>The main inlet profile is fully developed and measured at x=-3D. The branch
+profile is developing and measured 3.1 branch diameters upstream of the
+junction. The report notes that the supplied inlet profiles came from an
+earlier test with a different main/branch flow-rate ratio; this provenance is
+retained in the benchmark data contract.</p>
+</section>
+<section id="reference-measurements">
+<h2>Reference measurements<a class="headerlink" href="#reference-measurements" title="Link to this heading"></a></h2>
+<p>The report documents upstream LDV profiles at -3D_main and -3.1D_branch,
+downstream LDV stations at 2.6D and 6.6D, downstream PIV velocity measurements
+at 1.6D, 2.6D, 3.6D and 4.6D, and wall thermocouple measurements from 2D to 20D
+downstream. The PIV measurements are isothermal; thermocouple data characterize
+the thermal mixing case. The report also defines a curve-comparison metric
+based on the mean absolute difference between computed and measured values.</p>
+</section>
+<section id="experimental-data-ownership">
+<h2>Experimental data ownership<a class="headerlink" href="#experimental-data-ownership" title="Link to this heading"></a></h2>
+<p>The original experimental data are owned by Vattenfall Research and
+Development AB. The report states that tabular files were distributed to
+benchmark participants. OneFLOW records their existence and provenance but
+does not redistribute those files until source files and permission are
+confirmed.</p>
+</section>
+<section id="current-oneflow-scope">
+<h2>Current OneFLOW scope<a class="headerlink" href="#current-oneflow-scope" title="Link to this heading"></a></h2>
+<p>The Python reference and C++17 geometry driver use Gmsh/OpenCASCADE to create
+one fluid-domain BooleanUnion from the perpendicular main and branch bores.
+The source surface mesh keeps <cite>wall</cite>, <cite>main_inflow</cite>, <cite>branch_inflow</cite> and
+<cite>outflow</cite> distinct, and the geometry exporter preserves checksum-bound STL
+patches as portable surface evidence. The final MSH4 tetrahedral mesh is
+generated directly from the same OpenCASCADE geometry script, not rebuilt from
+the STL patches. This preserves both inlet Physical Groups and avoids a second
+discrete-surface topology reconstruction. The shared MSH4 inspector checks
+every tetrahedron vertex, edge midpoint and centroid against the analytic
+union of the two cylindrical bores, in addition to checking boundary
+connectivity and Physical Groups. A checksum-bound <cite>*.geometry-validation.json</cite>
+report is written beside the final MSH4. Mesh Project creation, replacement and
+import preserve the T-junction Case identity and inlet subregions. The Case is
+registered in the existing Case Catalog and Mesh-to-CFD Validation workflow.</p>
+<p>The current CFD stage is a bounded two-step smoke test only. The generated mesh is the local test section: its inlet caps are at the pipe ends, not at the benchmark LDV measurement planes, and its outlet does not reach the 20D thermocouple station. The future CFD-domain crop/extension requirements are explicitly recorded in benchmark.json. It does not establish
+mesh convergence, physical accuracy, thermal mixing fidelity, turbulence
+statistics or agreement with the benchmark. Future physical validation must
+record fluid properties, inlet profiles, turbulence and thermal models, wall
+treatment, mesh refinement, time step, averaging duration and data uncertainty.</p>
+</section>
+<section id="references">
+<h2>References<a class="headerlink" href="#references" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>B. L. Smith, J. H. Mahaffy and K. Angele, <em>Report of the OECD/NEA-Vattenfall
+T-Junction Benchmark exercise</em>, NEA/CSNI/R(2011)5 (2011).
+<a class="reference external" href="https://www.oecd-nea.org/upload/docs/application/pdf/2021-03/csni-r2011-5.pdf">https://www.oecd-nea.org/upload/docs/application/pdf/2021-03/csni-r2011-5.pdf</a></p></li>
+<li><p>B. L. Smith, J. H. Mahaffy and K. Angele, “A CFD benchmarking exercise based
+on flow mixing in a T-junction,” <em>Nuclear Engineering and Design</em>, 264,
+80–88 (2013). DOI: 10.1016/j.nucengdes.2013.02.030.</p></li>
+</ul>
+</section>
+<section id="square-duct-t-junction-benchmark">
+<h2>Square-duct T-junction benchmark<a class="headerlink" href="#square-duct-t-junction-benchmark" title="Link to this heading"></a></h2>
+<p>The <code class="docutils literal notranslate"><span class="pre">square_duct</span></code> family complements the circular OECD/NEA–Vattenfall
+case. Its common dimensions are a 4 m x 1 m x 1 m main duct and a 1 m x 1 m
+branch extension of 2 m beyond the main-duct wall. The same fluid domain is
+available through three distinct geometry-source routes: a hand-faceted
+planar STL, an OpenCASCADE BooleanUnion meshed directly, and the same OCC
+surface exported to STL before generic surface-based volume meshing. The OCC
+routes Boolean-union overlapping box primitives into one connected fluid
+volume; the manual route remains an independently authored planar-facet
+surface and is not represented as an OCC export.</p>
+<p>The default operating mode assigns the left main port and branch as inlets,
+with the right main port as outlet. The alternative <code class="docutils literal notranslate"><span class="pre">main_inlets</span></code> mode assigns
+both main ports as inlets and the branch as outlet. The region manifest retains all three ports as separately named
+subregions. The first volume mesh target is deliberately coarse (0.75 m) and
+uses TETRA_4 elements. The registered CFD validation is a two-step smoke test
+only; physical accuracy is not claimed.</p>
+</section>
+<section id="mesh-generation-workbench">
+<h2>Mesh Generation workbench<a class="headerlink" href="#mesh-generation-workbench" title="Link to this heading"></a></h2>
+<p>The <code class="docutils literal notranslate"><span class="pre">T-Junction</span> <span class="pre">(3-Port</span> <span class="pre">Internal</span> <span class="pre">Flow)</span></code> page exposes geometry provenance as
+a separate selector from the operating mode:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">Circular</span> <span class="pre">duct</span> <span class="pre">/</span> <span class="pre">OCC</span> <span class="pre">Native</span></code> — circular OCC Boolean geometry,
+meshed directly.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Circular</span> <span class="pre">duct</span> <span class="pre">/</span> <span class="pre">OCC</span> <span class="pre">→</span> <span class="pre">STL</span></code> — the same circular OCC geometry exported to
+STL and passed through the generic STL volume mesher.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Circular</span> <span class="pre">duct</span> <span class="pre">/</span> <span class="pre">Manual</span> <span class="pre">STL</span></code> — an independently generated analytic
+circular-bore surface, sampled on a Cartesian grid and triangulated with
+marching tetrahedra. This is an explicitly faceted approximation, not an
+OCC export or exact CAD representation.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Square</span> <span class="pre">duct</span> <span class="pre">/</span> <span class="pre">OCC</span> <span class="pre">Native</span></code> — overlapping OCC box primitives are
+Boolean-unioned and meshed directly as one connected volume.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Square</span> <span class="pre">duct</span> <span class="pre">/</span> <span class="pre">OCC</span> <span class="pre">→</span> <span class="pre">STL</span></code> — the square OCC surface is exported with
+checksum-bound wall, inlet/outlet and port subregions, then passed through
+the generic STL volume mesher.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Square</span> <span class="pre">duct</span> <span class="pre">/</span> <span class="pre">Manual</span> <span class="pre">STL</span></code> — the independently hand-authored planar-facet
+reference STL, passed through the generic STL volume mesher.</p></li>
+</ul>
+<p>The geometry variant and geometry source are separate selectors. Only
+registered combinations are offered. The circular manual-STL route is a
+separate, faceted geometry implementation and must not be interpreted as an
+exact reconstruction of the OCC surface. The page previews the command,
+output directory and all three port assignments.
+The three operating modes are <code class="docutils literal notranslate"><span class="pre">main_left_branch_inlets</span></code>, <code class="docutils literal notranslate"><span class="pre">main_inlets</span></code>
+and <code class="docutils literal notranslate"><span class="pre">branch_inlet</span></code>; they are not geometry-source labels. After mesh
+generation, <code class="docutils literal notranslate"><span class="pre">Mesh-to-CFD</span> <span class="pre">Validation...</span></code> opens validation for the selected
+catalog Case and mode. Its output is directed to the canonical
+<code class="docutils literal notranslate"><span class="pre">pipe_tee/&lt;geometry_variant&gt;/&lt;geometry_source&gt;/automatic_tetrahedra/&lt;mode&gt;</span></code>
+workspace under the user’s OneFLOW mesh-validation directory.</p>
+<p>The UI uses a coarse 0.75 m target for the square-duct routes and 0.03 m
+for the circular-duct routes as starting volume-mesh controls. The circular
+manual-STL generator also uses an explicitly recorded Cartesian surface step. These are
+mesh-generation defaults, not mesh-convergence or physical-accuracy settings.</p>
+</section>
+<section id="cross-over-investigation-and-reusable-lessons">
+<h2>Cross-over investigation and reusable lessons<a class="headerlink" href="#cross-over-investigation-and-reusable-lessons" title="Link to this heading"></a></h2>
+<p>The Circular comparison geometry and OECD/NEA geometry are also used as a
+controlled cross-over pair to isolate generation-strategy defects. Their
+physical dimensions are deliberately different and must remain unchanged.
+Only the surface-generation/export strategy is exchanged in the first
+experiment; the STL-to-volume reconstruction stage is held constant.</p>
+<p>The required 2 x 2 matrix is:</p>
+<ul class="simple">
+<li><p>Circular geometry with Circular surface strategy (baseline).</p></li>
+<li><p>Circular geometry with OECD/NEA surface strategy (cross-over).</p></li>
+<li><p>OECD/NEA geometry with Circular surface strategy (cross-over).</p></li>
+<li><p>OECD/NEA geometry with OECD/NEA surface strategy (baseline).</p></li>
+</ul>
+<p>Each run must preserve intermediate GEO, surface MSH, STL, region manifest
+and final volume MSH artifacts, together with hashes, tool versions, stage
+reports and geometry-aware checks. A zero Gmsh exit code or a non-empty
+tetrahedron set is not sufficient evidence that the tetrahedra occupy the
+intended fluid domain.</p>
+<p>Initial source inspection found that the Circular OCC-to-STL path limits its
+surface-mesh size separately from the volume-mesh size and subdivides the
+exported surface triangles twice before orientation and closed-shell checks.
+The OECD/NEA path uses its own geometry-aware surface exporter, with port,
+area, radius and internal-wall checks, but does not use that subdivision
+step. Both paths call the shared generic STL volume mesher. These are observed
+implementation differences, not a proven root cause.</p>
+<p>The experiment design, current source observations, interpretation guide and
+completion criteria are recorded in
+<code class="file docutils literal notranslate"><span class="pre">../reports/pipe_tee_cross_over_investigation.md</span></code>. The memo must be
+updated with measured results and evidence before any root-cause statement is
+promoted to a confirmed lesson.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2017-2026, eric.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
