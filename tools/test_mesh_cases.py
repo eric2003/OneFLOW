@@ -49,6 +49,23 @@ class MeshCaseCatalogTest(unittest.TestCase):
         ]
         self.assertEqual(errors, [])
 
+    def test_multi_implementation_case_rejects_legacy_default(self) -> None:
+        catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")
+        entry = next(
+            case for case in catalog["cases"]
+            if len((case.get("execution") or {}).get("implementations", [])) > 1
+        )
+        mutated = json.loads(json.dumps(entry))
+        mutated["execution"]["implementations"][0]["default"] = True
+
+        errors = validate_case(REPOSITORY_ROOT, mutated)
+
+        self.assertTrue(
+            any("multi-implementation Case must not declare a default implementation" in error
+                for error in errors),
+            errors,
+        )
+
     def test_two_quads_is_a_gmsh_to_cgns_route_fixture_not_a_catalog_case(self) -> None:
         catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")
         case_ids = {case["id"] for case in catalog["cases"]}
