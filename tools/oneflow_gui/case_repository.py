@@ -80,16 +80,14 @@ def load_cases(repository_root: Path) -> list[CaseDefinition]:
             and isinstance(item.get("kind"), str)
             and isinstance(item.get("script"), str)
         )
-        default_implementation = execution.get("default_implementation")
-        if implementations and default_implementation is None:
-            default_implementation = next(
-                (
-                    item["id"] for item in raw_implementations
-                    if isinstance(item, dict) and item.get("default")
-                    and isinstance(item.get("id"), str)
-                ),
-                implementations[0].implementation_id,
-            )
+        # A Case with exactly one registered producer can select it
+        # automatically. Multiple producers must remain an explicit choice:
+        # neither catalog order nor a legacy "default" flag may silently
+        # select Python or C++.
+        default_implementation = (
+            implementations[0].implementation_id
+            if len(implementations) == 1 else None
+        )
         directory_parts = Path(entry["directory"]).parts
         workspace_relative_directory = (
             Path(*directory_parts[1:])
@@ -199,6 +197,10 @@ def build_case_command(
     """Build the selected implementation's runner command for one staged Case."""
     selected_id = implementation_id or case.default_implementation
     if case.implementations:
+        if selected_id is None and len(case.implementations) > 1:
+            raise ValueError(
+                f"{case.case_id}: select a C++ or Python implementation before running."
+            )
         implementation = next(
             (item for item in case.implementations if item.implementation_id == selected_id),
             None,
