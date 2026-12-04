@@ -413,7 +413,12 @@ class SBendGeometryTest(unittest.TestCase):
             self.assertTrue((case_directory / "run_case.py").is_file())
         from tools.oneflow_gui.mesh_validation import build_mesh_validation_cases
         for entry in entries.values():
-            steps = build_mesh_validation_cases(root, entry["id"], "laminar_flat_plate")
+            steps = build_mesh_validation_cases(
+                root, entry["id"], "laminar_flat_plate",
+                implementation_id=(
+                    "python_reference" if route == "manual_stl" else None
+                ),
+            )
             self.assertEqual(
                 [step["id"] for step in steps],
                 ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
