@@ -163,8 +163,8 @@ as configuration and delegates both geometry generation and volume meshing to
 the existing native CLI and generic Gmsh adapter:
 
 ```powershell
-python grid/stl_to_gmsh/run_pipe_geometry_case.py --geometry pipe-bend --case-directory "$env:USERPROFILE/.oneflow/mesh-generation/pipe_bend" --gmsh "C:/software/gmsh-4.15.2/bin/gmsh.exe"
-python grid/stl_to_gmsh/run_pipe_geometry_case.py --geometry circular-pipe --case-directory "$env:USERPROFILE/.oneflow/mesh-generation/circular_pipe" --gmsh "C:/software/gmsh-4.15.2/bin/gmsh.exe"
+python grid/stl_to_gmsh/run_pipe_geometry_case.py --geometry pipe-bend --case-directory "$env:USERPROFILE/.oneflow/mesh-generation/pipe_bend" --gmsh "C:/software/gmsh-4.15.2/gmsh.EXE"
+python grid/stl_to_gmsh/run_pipe_geometry_case.py --geometry circular-pipe --case-directory "$env:USERPROFILE/.oneflow/mesh-generation/circular_pipe" --gmsh "C:/software/gmsh-4.15.2/gmsh.EXE"
 ```
 
 The legacy `automatic_tetrahedra/run_pipe_bend_cpp_case.py` path remains as a
