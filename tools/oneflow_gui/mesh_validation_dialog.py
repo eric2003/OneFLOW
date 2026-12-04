@@ -309,6 +309,8 @@ class MeshValidationDialog(QDialog):
                             item_title = title
                             for redundant in (" (Python Reference)", " (Native C++)"):
                                 item_title = item_title.replace(redundant, "")
+                            if implementation_id is not None:
+                                item_title = f"{item_title} ({language})"
                             item = QTreeWidgetItem(language_item, [item_title])
                             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                             item.setData(0, Qt.ItemDataRole.UserRole, case_id)
