@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import math
 import tempfile
 import unittest
@@ -160,7 +161,7 @@ class PipeBendGeometryTest(unittest.TestCase):
             source_stl = source_directory / "pipe_bend_source.stl"
             subprocess.run(
                 [
-                    sys.executable, str(GEOMETRY_GENERATOR),
+                    sys.executable, str(GENERATOR),
                     "--output", str(source_stl),
                     "--inlet-length", "1.7",
                     "--outlet-length", "1.7",
