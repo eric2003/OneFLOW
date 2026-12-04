@@ -610,10 +610,14 @@ class MeshValidationDialog(QDialog):
                 category = dimension.child(category_index)
                 for language_index in range(category.childCount()):
                     language_item = category.child(language_index)
-                    if language is None or language_item.text(0) == language:
-                        self._set_subtree_state(language_item, state)
-        for index in range(self.case_tree.topLevelItemCount()):
-            self._refresh_ancestor_states(self.case_tree.topLevelItem(index))
+                    if language_item.childCount() == 0:
+                        continue
+                    selected = language is None or language_item.text(0) == language
+                    self._set_subtree_state(
+                        language_item,
+                        state if selected else Qt.CheckState.Unchecked,
+                    )
+                    self._refresh_ancestor_states(language_item.parent())
         self.case_tree.blockSignals(False)
 
     def _set_all(self, checked: bool) -> None:
