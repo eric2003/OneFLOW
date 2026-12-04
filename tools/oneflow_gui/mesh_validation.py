@@ -88,7 +88,7 @@ def mesh_case_implementation_options(
                 f"Mesh Case {mesh_case_id!r} implementation {identifier!r} "
                 f"has unsupported status {status!r}."
             )
-        if status == "Not Implemented":
+        if status in {"Not Implemented", "Not Applicable"}:
             if script is not None:
                 raise ValueError(
                     f"Mesh Case {mesh_case_id!r} implementation {identifier!r} "
@@ -97,7 +97,7 @@ def mesh_case_implementation_options(
         elif not isinstance(script, str) or not script.strip():
             raise ValueError(
                 f"Mesh Case {mesh_case_id!r} implementation {identifier!r} "
-                "must declare a script unless it is Not Implemented."
+                "must declare a script unless it is Not Implemented or Not Applicable."
             )
         label = item.get("label") or identifier.replace("_", " ").title()
         if status not in {"Implemented", "Ready"} and status.lower() not in str(label).lower():
@@ -167,10 +167,10 @@ def _resolve_mesh_execution(
             f"Case {mesh_entry.get('id')!r} has no implementation {implementation_id!r}."
         )
     status = selected.get("status", "Implemented")
-    if status == "Not Implemented":
+    if status in {"Not Implemented", "Blocked", "Not Applicable"}:
         raise ValueError(
             f"Case {mesh_entry.get('id')!r} implementation {implementation_id!r} "
-            "is Not Implemented and cannot be executed."
+            f"has status {status!r} and cannot be executed."
         )
     script = selected.get("script")
     if not isinstance(script, str) or not script.strip():
