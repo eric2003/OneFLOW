@@ -397,6 +397,28 @@ first, then from the Case's mesh layout or typed runtime profile; directory
 conventions such as `grid/mesh-layout/2d` are a fallback. Unknown dimensions
 remain under Unclassified rather than being guessed.
 
+### Case implementation selection contract
+
+Implementation selection is an execution contract, not a presentation default.
+A Case with exactly one declared executable implementation may resolve that
+sole implementation automatically. A Case with multiple implementations must
+carry an explicit implementation ID from the selector through command
+construction and Mesh-to-CFD execution. Catalog order, a legacy `default`
+flag, and the first item in a GUI combo box are never selection policies.
+
+Development Tests therefore shows **Select implementation** for an unconfigured
+multi-implementation Case and refuses to launch it until the user chooses
+Python or native C++. Mesh-to-CFD producer choices likewise remain unselected
+when alternatives exist. A request for the common parent workspace is only a
+workspace query; it does not select an implementation or authorize execution.
+
+The shared resolver is
+`tools/oneflow_gui/implementation_selection.py`. The deterministic
+`python -m tools.verification.case_implementation_audit` checks catalog
+defaults, known implicit-selection fallbacks, and required resolver use at
+execution boundaries. Its negative tests are registered in the Python test
+inventory and run in Python Tooling CI.
+
 **Mesh-to-CFD Validation** uses the same dimension-first navigation for its
 STL-to-Gmsh producer Cases. It keeps the CFD consumer and smoke-test controls
 outside the Case tree, so 2D and 3D producer selection does not create
@@ -521,4 +543,4 @@ cases are skipped only when the operating system or filesystem does not
 support the feature being tested.
 
 
-Mesh-to-CFD Validation populates its **Geometry Producer** selector from each focused Case's catalog-declared `execution.implementations`. It is shown only when alternative producers exist, honors the Case's declared default, and is not tied to a particular geometry family. The selected implementation changes only the `stl_to_gmsh` producer; MSH4 validation, Gmsh-to-CGNS, CGNS-to-OneFLOW, and CFD smoke stages remain shared. Within the dimension/category tree, Case titles omit the redundant `STL to Gmsh:` prefix because the parent category already supplies that context. Long milestone annotations are kept out of the tree and tooltips; lifecycle details remain in the case documentation and structured run reports. Cases with multiple producers identify them concisely as `Python` and `Native C++`, both in the title suffix and in the producer selector. T-junction Case names use the same family/route pattern as Variable-Section Pipe and Straight Rectangular Duct, with the geometry family first, the route (OCC Native, OCC → STL, or Manual STL) second, and the Automatic TETRA_4 mesh description last. OECD/NEA–Vattenfall remains explicit in those reference-case names to distinguish them from the general circular-duct T-junction.
+Mesh-to-CFD Validation populates its **Geometry Producer** selector from each focused Case's catalog-declared `execution.implementations`. It is shown only when alternative producers exist, leaves multi-implementation choices unselected until the user chooses an implementation ID, and is not tied to a particular geometry family. The selected implementation changes only the `stl_to_gmsh` producer; MSH4 validation, Gmsh-to-CGNS, CGNS-to-OneFLOW, and CFD smoke stages remain shared. Within the dimension/category tree, Case titles omit the redundant `STL to Gmsh:` prefix because the parent category already supplies that context. Long milestone annotations are kept out of the tree and tooltips; lifecycle details remain in the case documentation and structured run reports. Cases with multiple producers identify them concisely as `Python` and `Native C++`, both in the title suffix and in the producer selector. T-junction Case names use the same family/route pattern as Variable-Section Pipe and Straight Rectangular Duct, with the geometry family first, the route (OCC Native, OCC → STL, or Manual STL) second, and the Automatic TETRA_4 mesh description last. OECD/NEA–Vattenfall remains explicit in those reference-case names to distinguish them from the general circular-duct T-junction.

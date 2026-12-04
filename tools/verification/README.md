@@ -34,6 +34,26 @@ Do not commit bare-line plots without axes text. Runtime GUI previews still writ
 user data paths (``~/.oneflow/contract-workbench/preview``), not the source tree.
 
 
+## Case implementation selection audit
+
+`case_implementation_audit.py` is the deterministic static gate for Case
+producer selection. It rejects default markers on multi-implementation
+catalog entries, detects known first-choice/default fallbacks in selection
+code, and checks that the Case repository and Mesh-to-CFD execution/workspace
+boundaries use the shared implementation resolver.
+
+Run it and its negative fixtures from the repository root:
+
+```powershell
+python -m tools.verification.case_implementation_audit
+python -m unittest tools.verification.test_case_implementation_audit tools.oneflow_gui.test_implementation_selection
+```
+
+The resolver contract is intentionally strict: a sole implementation is
+unambiguous; multiple implementations require an explicit ID. Workspace
+inspection may return a shared parent directory without choosing an
+implementation, but execution cannot use that unresolved selection.
+
 ## Generalized contract direction
 
 This directory currently implements the numerical/formula specialization of the
