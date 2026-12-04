@@ -633,6 +633,22 @@ class MeshValidationDialog(QDialog):
             if self.implementation_combo.currentData() is not None else None
         )
         try:
+            # A catalog default is useful for non-interactive workflows, but it
+            # must not silently satisfy the GUI's explicit-choice requirement
+            # for a multi-implementation Case currently being configured.
+            for case_id, _ in selected:
+                options = mesh_case_implementation_options(
+                    self._repository_root, case_id
+                )
+                if (
+                    case_id == self._active_implementation_case_id
+                    and len(options) > 1
+                    and selected_implementation_id is None
+                ):
+                    raise ValueError(
+                        f"Case {case_id!r} provides multiple geometry "
+                        "implementations; select C++ or Python explicitly."
+                    )
             requires_oneflow = any(
                 mesh_case_requires_oneflow_executable(
                     self._repository_root,
