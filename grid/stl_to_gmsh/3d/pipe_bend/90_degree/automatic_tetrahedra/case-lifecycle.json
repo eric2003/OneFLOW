@@ -23,7 +23,7 @@
           "kind": "cpp",
           "status": "implemented",
           "notes": "Implement against the same geometry parameters and semantic output contract; do not duplicate downstream workflow code.",
-          "entrypoint": "codes/geometry/constructors/app/OneFLOWGeometry.cpp"
+          "entrypoint": "tools/geometry_cli/OneFLOWGeometry.cpp"
         }
       ],
       "inputs": [
@@ -84,7 +84,7 @@
           "id": "native_cpp_region_export",
           "kind": "cpp",
           "status": "implemented",
-          "entrypoint": "codes/geometry/constructors/app/OneFLOWGeometry.cpp"
+          "entrypoint": "tools/geometry_cli/OneFLOWGeometry.cpp"
         }
       ],
       "inputs": [

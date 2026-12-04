@@ -461,7 +461,7 @@ target_include_directories ( OneFLOW_Geometry PUBLIC
 
 # Shared native geometry command-line frontend.
 add_executable ( OneFLOWGeometry
-    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/app/OneFLOWGeometry.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/OneFLOWGeometry.cpp
 )
 target_link_libraries ( OneFLOWGeometry PRIVATE OneFLOW_Geometry )
 target_compile_features ( OneFLOWGeometry PRIVATE cxx_std_20 )

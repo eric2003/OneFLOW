@@ -172,7 +172,8 @@ Native C++ command (build once)
 --------------------------------
 
 The reusable constructors and command-line frontend live in
-``codes/geometry/constructors``. Build the shared target once; it provides
+``codes/geometry/constructors``; the command-line frontend is in
+``tools/geometry_cli``. Build the shared target once; it provides
 ``pipe-bend``, ``s-bend`` and ``circular-pipe`` commands. The Python Case
 adapter only locates and invokes this prebuilt executable; it never compiles
 C++ during a geometry run.

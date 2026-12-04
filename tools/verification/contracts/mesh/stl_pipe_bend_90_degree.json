@@ -5,9 +5,9 @@
   "domain": "mesh",
   "kind": "geometry_asset_pipeline",
   "status": "partially_verified",
-  "overview": "Defines a parameterized 90-degree circular pipe bend with inlet/outlet straight extensions. The shared C++20 geometry constructors and OneFLOWGeometry CLI, Python reference generator, Geometry Library controls, region-aware Gmsh handoff, and geometry verification are implemented. The 90-degree Manual STL Case exposes both Python and native C++ implementations; additional generation routes are being brought under the same family contract. Full executed CGNS/OneFLOW/CFD evidence and physical-accuracy evidence remain to be collected.",
+  "overview": "Defines a parameterized 90-degree circular pipe bend with inlet/outlet straight extensions. The shared C++20 geometry constructors in codes/geometry and the OneFLOWGeometry CLI frontend in tools, Python reference generator, Geometry Library controls, region-aware Gmsh handoff, and geometry verification are implemented. The 90-degree Manual STL Case exposes both Python and native C++ implementations; additional generation routes are being brought under the same family contract. Full executed CGNS/OneFLOW/CFD evidence and physical-accuracy evidence remain to be collected.",
   "principle": "Separate centerline geometry, cross-section geometry, surface discretization, generation route and volume-mesh density. Preserve wall, inflow and outflow patch identity explicitly. The STL shell is a closed fluid-domain boundary: inlet/outlet disks close the shell but are not solid walls. Geometry-independent algorithms live in the shared C++ geometry libraries; shape-specific constructors supply parameter contracts and centerline frames.",
-  "architecture": "Shared PipeGeometryConstructors core -> OneFLOWGeometry native CLI or independent Python reference -> closed STL + checksum-bound wall/inflow/outflow patches and manifests -> generic region-aware Gmsh tetrahedral volume mesher -> MSH4 -> CGNS -> OneFLOW native grid -> CFD smoke test. The producer adapter selects a geometry command and delegates volume meshing without embedding bend equations in the converter.",
+  "architecture": "Shared PipeGeometryConstructors core -> tools/geometry_cli/OneFLOWGeometry native CLI or independent Python reference -> closed STL + checksum-bound wall/inflow/outflow patches and manifests -> generic region-aware Gmsh tetrahedral volume mesher -> MSH4 -> CGNS -> OneFLOW native grid -> CFD smoke test. The producer adapter selects a geometry command and delegates volume meshing without embedding bend equations in the converter.",
   "references": [
     "docs/source/stl_pipe_bend.rst",
     "grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/README.md",
@@ -18,7 +18,7 @@
   "implementation": {
     "source_paths": [
       "grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/python/generate_pipe_bend.py",
-      "codes/geometry/constructors/app/OneFLOWGeometry.cpp",
+      "tools/geometry_cli/OneFLOWGeometry.cpp",
       "codes/geometry/stl/include/StlSurfaceSweep.h",
       "codes/geometry/stl/src/StlSurfaceSweep.cpp",
       "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_cpp_case.py",
@@ -180,7 +180,7 @@
   },
   "implementation_paths": [
     "grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/python/generate_pipe_bend.py",
-    "codes/geometry/constructors/app/OneFLOWGeometry.cpp",
+    "tools/geometry_cli/OneFLOWGeometry.cpp",
     "grid/tests/python/stl_to_gmsh/test_pipe_bend_geometry.py",
     "codes/geometry/constructors/include/PipeGeometryConstructors.h",
     "codes/geometry/constructors/src/PipeGeometryConstructors.cpp",
