@@ -685,9 +685,9 @@ class MeshValidationDialog(QDialog):
                 self,
                 "Geometry implementation required",
                 str(error)
-                + "\n\nSelect the Case in the list, choose C++ or Python "
-                "explicitly, then start validation again. Multi-implementation "
-                "Cases must be selected and configured individually.",
+                + "\n\nUse the C++ and Python checkboxes on each Case row. "
+                "The C++ only, Python only and Both shortcuts change implementation "
+                "choices without changing which Cases are selected.",
             )
             return
         if requires_oneflow and (executable is None or not executable.is_file()):
