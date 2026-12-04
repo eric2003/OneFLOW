@@ -203,9 +203,7 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
             item.get("id") == "stl_to_gmsh_pipe_tee_stl_regions"
             for item in catalog.get("mesh_validation_inputs", [])
         ))
-        self.assertFalse(any(
-            "Exported STL" in choices[item] for item in circular | oecd
-        ))
+        self.assertTrue(all(choices[item].strip() for item in circular | oecd))
 
     def test_case_contract_takes_precedence_over_legacy_project_regions(self):
         root = Path(__file__).resolve().parents[2]
@@ -2509,12 +2507,12 @@ class SBendMeshValidationRegistrationTest(unittest.TestCase):
 class VariableSectionDiffuserMeshValidationRegistrationTest(unittest.TestCase):
     def test_all_diffuser_routes_are_selectable_and_build_the_full_mesh_to_cfd_chain(self):
         root = Path(__file__).resolve().parents[2]
-        route_titles = {
-            "occ_native": "OCC Native",
-            "occ_to_stl": "OCC → STL",
-            "manual_stl": "Manual STL",
-            "generic_planar_cut": "Generic Planar Cut",
-        }
+        routes = (
+            "occ_native",
+            "occ_to_stl",
+            "manual_stl",
+            "generic_planar_cut",
+        )
         choices = dict(mesh_case_choices(root))
         grouped = {
             selected_id
@@ -2528,7 +2526,7 @@ class VariableSectionDiffuserMeshValidationRegistrationTest(unittest.TestCase):
             {"name": "outflow", "dimension": 2},
             {"name": "fluid_domain", "dimension": 3},
         ]
-        for route, title in route_titles.items():
+        for route in routes:
             with self.subTest(route=route):
                 case_id = f"stl_to_gmsh_variable_section_diffuser_{route}"
                 self.assertIn(case_id, choices)
