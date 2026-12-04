@@ -319,7 +319,11 @@ class MeshValidationDialog(QDialog):
                             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                             item.setData(0, Qt.ItemDataRole.UserRole, case_id)
                             item.setData(0, Qt.ItemDataRole.UserRole + 1, implementation_id)
-                            item.setCheckState(0, Qt.CheckState.Checked)
+                            item.setCheckState(
+                                0,
+                                Qt.CheckState.Checked
+                                if len(options) <= 1 else Qt.CheckState.Unchecked,
+                            )
                             lifecycle = mesh_case_lifecycle_summary(
                                 self._repository_root, case_id
                             )
