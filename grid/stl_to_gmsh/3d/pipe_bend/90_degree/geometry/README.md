@@ -83,7 +83,7 @@ cmake --build build --config Debug --target OneFLOWGeometry
 
 The Python Runner only locates and invokes this prebuilt executable. It never invokes a compiler. Set `ONEFLOW_GEOMETRY_EXECUTABLE` when the executable is outside the standard CMake build locations.
 
-`OneFLOWGeometry list` reports registered geometry commands (`pipe-bend` and `circular-pipe`) and `OneFLOWGeometry --help` displays command usage.
+`OneFLOWGeometry list` reports registered geometry commands (`pipe-bend`, `s-bend` and `circular-pipe`) and `OneFLOWGeometry --help` displays command usage. The S-bend constructor is part of the same shared `OneFLOW_Geometry` kernel; see [`../s_bend/geometry/README.md`](../../s_bend/geometry/README.md).
 
 A straight circular pipe uses the same constructor family and sweep kernel:
 
