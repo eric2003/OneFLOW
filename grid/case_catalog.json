@@ -777,10 +777,18 @@
         "implementations": [
           {
             "id": "python_reference",
-            "label": "Python Reference",
+            "label": "Python",
             "kind": "python",
             "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_native/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_native/automatic_tetrahedra/cpp/run_case.py",
+            "compiler_standard": "c++20",
+            "workspace_component": "cpp"
           }
         ]
       },
@@ -828,10 +836,18 @@
         "implementations": [
           {
             "id": "python_reference",
-            "label": "Python Reference",
+            "label": "Python",
             "kind": "python",
             "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_to_stl/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_to_stl/automatic_tetrahedra/cpp/run_case.py",
+            "compiler_standard": "c++20",
+            "workspace_component": "cpp"
           }
         ]
       },
