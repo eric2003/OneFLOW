@@ -697,6 +697,7 @@ def _external(path: Path) -> Path:
 
 def mesh_validation_workspace(
     repository_root: Path, mesh_case_id: str, operating_mode: str | None = None,
+    implementation_id: str | None = None,
 ) -> Path:
     """Return a Case-owned workspace keyed by geometry family, source and method."""
     root = Path(repository_root).resolve()
@@ -781,6 +782,41 @@ def mesh_validation_workspace(
     workspace = base / relative_case
     if overlapping:
         workspace = workspace / f"case-{mesh_case_id}"
+    implementations = (entry.get("execution") or {}).get("implementations", [])
+    if isinstance(implementations, list) and implementations:
+        selected_id = implementation_id or next(
+            (
+                item.get("id") for item in implementations
+                if isinstance(item, dict) and item.get("default") is True
+            ),
+            None,
+        )
+        if selected_id is not None:
+            selected = next(
+                (
+                    item for item in implementations
+                    if isinstance(item, dict) and item.get("id") == selected_id
+                ),
+                None,
+            )
+            if selected is None:
+                raise ValueError(
+                    f"Case {mesh_case_id!r} has no implementation {selected_id!r}."
+                )
+            if (
+                not isinstance(selected_id, str)
+                or not selected_id
+                or any(
+                    not (character.islower() or character.isdigit() or character == "_")
+                    for character in selected_id
+                )
+            ):
+                raise ValueError(f"Invalid geometry implementation ID: {selected_id!r}")
+            workspace = workspace / selected_id
+    elif implementation_id is not None:
+        raise ValueError(
+            f"Case {mesh_case_id!r} does not declare geometry implementations."
+        )
     return workspace
 
 
@@ -1831,7 +1867,7 @@ def run_mesh_validation(
         )
     else:
         selected_stage_root = mesh_validation_workspace(
-            REPOSITORY_ROOT, mesh_case_id, operating_mode
+            REPOSITORY_ROOT, mesh_case_id, operating_mode, implementation_id
         )
     run_id = uuid.uuid4().hex
     # The mesh-case directory is the run directory. Keep all stage outputs
