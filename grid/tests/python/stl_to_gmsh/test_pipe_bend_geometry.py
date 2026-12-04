@@ -292,6 +292,57 @@ class PipeBendGeometryTest(unittest.TestCase):
             self.assertEqual(set(manifest["regions"]), {"wall", "inflow", "outflow"})
             self.assertTrue((input_dir / "pipe_bend_90_degree_occ.geometry.json").is_file())
 
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
+        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for this integration test",
+    )
+    def test_cpp_occ_routes_generate_inspectable_geo_and_tetrahedra(self):
+        from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
+
+        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        try:
+            executable = discover_geometry_executable()
+        except RuntimeError as error:
+            self.skipTest(str(error))
+        runner_path = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/"
+            "automatic_tetrahedra/run_pipe_bend_route.py"
+        )
+        spec = importlib.util.spec_from_file_location(
+            "oneflow_pipe_bend_cpp_occ_integration_runner", runner_path
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        for route in ("occ_native", "occ_to_stl"):
+            with self.subTest(route=route), tempfile.TemporaryDirectory() as temporary:
+                mesh = module.run_case(
+                    Path(temporary), gmsh=gmsh, route=route, mesh_size=0.25,
+                    geometry_executable=executable,
+                )
+                input_dir = Path(temporary) / "input"
+                geo = input_dir / "pipe_bend_90_degree_occ.geo"
+                self.assertTrue(geo.is_file())
+                geo_text = geo.read_text(encoding="ascii")
+                self.assertIn('SetFactory("OpenCASCADE")', geo_text)
+                self.assertIn('Physical Surface("wall"', geo_text)
+                self.assertIn('Physical Surface("inflow"', geo_text)
+                self.assertIn('Physical Surface("outflow"', geo_text)
+                self.assertIn('Physical Volume("fluid_domain"', geo_text)
+                self.assertTrue(mesh.is_file())
+                summary = module._validate_volume_mesh(mesh)
+                self.assertGreater(summary["tetrahedron_elements"], 0)
+                if route == "occ_native":
+                    self.assertFalse((input_dir / "pipe_bend_90_degree_occ.stl").exists())
+                else:
+                    stl = input_dir / "pipe_bend_90_degree_occ.stl"
+                    manifest = json.loads(
+                        (input_dir / "region_manifest.json").read_text(encoding="utf-8")
+                    )
+                    self.assertTrue(stl.is_file())
+                    self.assertEqual(set(manifest["regions"]), {"wall", "inflow", "outflow"})
+                    self.assertTrue(stl.with_suffix(".geometry.json").is_file())
+
     def test_90_degree_generic_planar_cut_creates_new_caps_without_metadata(self):
         import importlib.util
 
