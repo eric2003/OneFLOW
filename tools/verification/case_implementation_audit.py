@@ -44,12 +44,12 @@ def _selection_source_issues(path: str, source: str) -> list[str]:
         if (
             isinstance(node, ast.Subscript)
             and isinstance(node.value, ast.Name)
-            and node.value.id == "choices"
+            and node.value.id in {"choices", "implementations", "variants"}
             and isinstance(node.slice, ast.Constant)
             and node.slice.value == 0
         ):
             issues.append(
-                f"{path}:{node.lineno}: choices[0] is an implicit implementation fallback"
+                f"{path}:{node.lineno}: {node.value.id}[0] is an implicit implementation-order dependency"
             )
         if isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or):
             names = {child.id for child in ast.walk(node) if isinstance(child, ast.Name)}
@@ -76,6 +76,80 @@ def _function_uses_resolver(source: str, function_name: str) -> bool:
                 and call.func.id == "resolve_case_implementation"
                 for call in ast.walk(node)
             )
+    return False
+
+
+def _function_forwards_parameter(
+    source: str,
+    function_name: str,
+    callee_name: str,
+    parameter_name: str,
+    positional_index: int,
+) -> bool:
+    """Check that a caller forwards its implementation ID to a named helper."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return False
+    for function in ast.walk(tree):
+        if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if function.name != function_name:
+            continue
+        for call in ast.walk(function):
+            if not isinstance(call, ast.Call):
+                continue
+            called_name = (
+                call.func.id if isinstance(call.func, ast.Name)
+                else call.func.attr if isinstance(call.func, ast.Attribute)
+                else None
+            )
+            if called_name != callee_name:
+                continue
+            if any(
+                keyword.arg == parameter_name
+                and isinstance(keyword.value, ast.Name)
+                and keyword.value.id == parameter_name
+                for keyword in call.keywords
+            ):
+                return True
+            if (
+                len(call.args) > positional_index
+                and isinstance(call.args[positional_index], ast.Name)
+                and call.args[positional_index].id == parameter_name
+            ):
+                return True
+    return False
+
+
+def _call_has_keyword_expression(
+    source: str, function_name: str, callee_name: str,
+    keyword_name: str, expression_fragment: str,
+) -> bool:
+    """Check a boundary call forwards the selected value from its GUI state."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return False
+    for function in ast.walk(tree):
+        if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if function.name != function_name:
+            continue
+        for call in ast.walk(function):
+            if not isinstance(call, ast.Call):
+                continue
+            called_name = (
+                call.func.id if isinstance(call.func, ast.Name)
+                else call.func.attr if isinstance(call.func, ast.Attribute)
+                else None
+            )
+            if called_name != callee_name:
+                continue
+            for keyword in call.keywords:
+                if keyword.arg == keyword_name:
+                    if expression_fragment in ast.unparse(keyword.value):
+                        return True
     return False
 
 
@@ -110,23 +184,82 @@ def audit_repository(repository_root: Path) -> dict[str, Any]:
         source_text[relative] = source
         issues.extend(_selection_source_issues(relative, source))
 
-    required_functions = {
-        "tools/oneflow_gui/case_repository.py": ("build_case_command",),
-        "tools/oneflow_gui/mesh_validation.py": (
-            "_resolve_mesh_execution", "mesh_validation_workspace",
-        ),
-    }
-    for relative, names in required_functions.items():
+    required_resolver_edges = (
+        ("tools/oneflow_gui/case_repository.py", "build_case_command",
+         "resolve_case_implementation", "implementation_id", 2),
+        ("tools/oneflow_gui/mesh_validation.py", "_resolve_mesh_execution",
+         "resolve_case_implementation", "implementation_id", 2),
+        ("tools/oneflow_gui/mesh_validation.py", "mesh_validation_workspace",
+         "resolve_case_implementation", "implementation_id", 2),
+    )
+    for relative, caller, callee, parameter, index in required_resolver_edges:
         source = source_text.get(relative, "")
-        for name in names:
-            if not _function_uses_resolver(source, name):
-                issues.append(f"{relative}: {name} must use resolve_case_implementation")
+        if not _function_forwards_parameter(source, caller, callee, parameter, index):
+            issues.append(
+                f"{relative}: {caller} must forward {parameter} to {callee}"
+            )
+
+    required_forwarding_edges = (
+        ("tools/oneflow_gui/mesh_validation.py", "mesh_case_requires_oneflow_executable",
+         "build_mesh_validation_cases", "implementation_id", 3),
+        ("tools/oneflow_gui/mesh_validation.py", "mesh_case_requires_oneflow_executable",
+         "_resolve_mesh_execution", "implementation_id", 1),
+        ("tools/oneflow_gui/mesh_validation.py", "build_mesh_validation_cases",
+         "_resolve_mesh_execution", "implementation_id", 1),
+        ("tools/oneflow_gui/mesh_validation.py", "_mesh_case_command",
+         "_resolve_mesh_execution", "implementation_id", 1),
+        ("tools/oneflow_gui/mesh_validation.py", "run_mesh_validation",
+         "_resolve_mesh_execution", "implementation_id", 1),
+        ("tools/oneflow_gui/mesh_validation.py", "run_mesh_validation",
+         "mesh_validation_workspace", "implementation_id", 3),
+    )
+    for relative, caller, callee, parameter, index in required_forwarding_edges:
+        source = source_text.get(relative, "")
+        if not _function_forwards_parameter(source, caller, callee, parameter, index):
+            issues.append(
+                f"{relative}: {caller} drops {parameter} when calling {callee}"
+            )
+
+    gui_source = source_text.get("tools/oneflow_gui/test_dialog.py", "")
+    if not _call_has_keyword_expression(
+        gui_source, "_launch_database_cases", "build_case_command",
+        "implementation_id", "_selected_implementation_by_case",
+    ):
+        issues.append(
+            "tools/oneflow_gui/test_dialog.py: Development Tests must forward the "
+            "selected implementation ID to build_case_command"
+        )
+
+    scanned_roots = (
+        root / "tools/oneflow_gui",
+        root / "tools/verification",
+        root / "grid/stl_to_gmsh",
+    )
+    scanned_python_files = 0
+    for source_root in scanned_roots:
+        if not source_root.is_dir():
+            continue
+        for path in source_root.rglob("*.py"):
+            if path.name.startswith("test_") or path.name == "implementation_selection.py":
+                continue
+            try:
+                source = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            scanned_python_files += 1
+            issues.extend(
+                _selection_source_issues(path.relative_to(root).as_posix(), source)
+            )
 
     unique = sorted(set(issues))
     return {
         "schema": "oneflow.case-implementation-audit",
         "version": 1,
-        "summary": {"issue_count": len(unique), "status": "FAIL" if unique else "PASS"},
+        "summary": {
+            "issue_count": len(unique),
+            "python_files_scanned": scanned_python_files,
+            "status": "FAIL" if unique else "PASS",
+        },
         "issues": unique,
     }
 

@@ -36,6 +36,36 @@ class CaseImplementationAuditTest(unittest.TestCase):
         issues = _selection_source_issues("selector.py", source)
         self.assertTrue(any("default_implementation" in issue for issue in issues))
 
+    def test_implementation_order_indexing_is_detected(self) -> None:
+        issues = _selection_source_issues(
+            "selector.py", "def choose(implementations):\\n    return implementations[0]\\n"
+        )
+        self.assertTrue(any("implementations[0]" in issue for issue in issues))
+
+    def test_missing_implementation_id_forwarding_is_detected(self) -> None:
+        from tools.verification.case_implementation_audit import _function_forwards_parameter
+
+        bad = (
+            "def run_mesh_validation(implementation_id):\\n"
+            "    return _resolve_mesh_execution(entry)\\n"
+        )
+        good = (
+            "def run_mesh_validation(implementation_id):\\n"
+            "    return _resolve_mesh_execution(entry, implementation_id)\\n"
+        )
+        self.assertFalse(
+            _function_forwards_parameter(
+                bad, "run_mesh_validation", "_resolve_mesh_execution",
+                "implementation_id", 1,
+            )
+        )
+        self.assertTrue(
+            _function_forwards_parameter(
+                good, "run_mesh_validation", "_resolve_mesh_execution",
+                "implementation_id", 1,
+            )
+        )
+
     def test_resolver_must_be_called_inside_the_execution_helper(self) -> None:
         bad = "def build_case_command(case):\n    return case.implementations\n"
         good = (
