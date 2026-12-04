@@ -129,17 +129,20 @@ def _function_forwards_parameter(
             )
             if called_name != callee_name:
                 continue
+            def is_parameter_reference(value: ast.expr) -> bool:
+                return (
+                    isinstance(value, ast.Name) and value.id == parameter_name
+                ) or (
+                    isinstance(value, ast.Attribute) and value.attr == parameter_name
+                )
             if any(
-                keyword.arg == parameter_name
-                and isinstance(keyword.value, ast.Name)
-                and keyword.value.id == parameter_name
+                keyword.arg == parameter_name and is_parameter_reference(keyword.value)
                 for keyword in call.keywords
             ):
                 return True
             if (
                 len(call.args) > positional_index
-                and isinstance(call.args[positional_index], ast.Name)
-                and call.args[positional_index].id == parameter_name
+                and is_parameter_reference(call.args[positional_index])
             ):
                 return True
     return False

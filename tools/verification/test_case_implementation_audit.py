@@ -97,6 +97,19 @@ class CaseImplementationAuditTest(unittest.TestCase):
             )
         )
 
+    def test_argument_attribute_can_forward_cli_parsed_implementation_id(self) -> None:
+        from tools.verification.case_implementation_audit import _function_forwards_parameter
+
+        source = (
+            "def main(args):\\n"
+            "    return run_mesh_validation(args.implementation_id)\\n"
+        )
+        self.assertTrue(
+            _function_forwards_parameter(
+                source, "main", "run_mesh_validation", "implementation_id", 0
+            )
+        )
+
     def test_resolver_must_be_called_inside_the_execution_helper(self) -> None:
         bad = "def build_case_command(case):\n    return case.implementations\n"
         good = (
