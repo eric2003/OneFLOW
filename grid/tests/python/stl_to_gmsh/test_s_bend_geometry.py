@@ -415,9 +415,7 @@ class SBendGeometryTest(unittest.TestCase):
         for route, entry in entries.items():
             steps = build_mesh_validation_cases(
                 root, entry["id"], "laminar_flat_plate",
-                implementation_id=(
-                    "python_reference" if route == "manual_stl" else None
-                ),
+                implementation_id="python_reference",
             )
             self.assertEqual(
                 [step["id"] for step in steps],
