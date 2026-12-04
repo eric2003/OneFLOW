@@ -13,7 +13,8 @@
     "grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/README.md",
     "Gmsh Reference Manual: https://gmsh.info/doc/texinfo/gmsh.html",
     "grid/stl_to_gmsh/3d/pipe_bend/README.md",
-    "grid/stl_to_gmsh/3d/pipe_bend/90_degree/manual_stl/automatic_tetrahedra/README.md"
+    "grid/stl_to_gmsh/3d/pipe_bend/90_degree/manual_stl/automatic_tetrahedra/README.md",
+    "grid/stl_to_gmsh/3d/pipe_bend/90_degree/generic_circular_cut/automatic_tetrahedra/README.md"
   ],
   "implementation": {
     "source_paths": [
@@ -43,11 +44,13 @@
       "codes/geometry/constructors/src/PipeGeometryConstructors.cpp",
       "grid/stl_to_gmsh/run_pipe_geometry_case.py",
       "grid/stl_to_gmsh/3d/pipe_bend/90_degree/manual_stl/automatic_tetrahedra/python/run_case.py",
-      "grid/stl_to_gmsh/3d/pipe_bend/90_degree/manual_stl/automatic_tetrahedra/expected.json"
+      "grid/stl_to_gmsh/3d/pipe_bend/90_degree/manual_stl/automatic_tetrahedra/expected.json",
+      "grid/stl_to_gmsh/3d/pipe_bend/90_degree/generic_circular_cut/automatic_tetrahedra/python/run_case.py"
     ],
     "case_paths": [
       "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra",
-      "grid/stl_to_gmsh/3d/pipe_bend/90_degree/manual_stl/automatic_tetrahedra"
+      "grid/stl_to_gmsh/3d/pipe_bend/90_degree/manual_stl/automatic_tetrahedra",
+      "grid/stl_to_gmsh/3d/pipe_bend/90_degree/generic_circular_cut/automatic_tetrahedra"
     ]
   },
   "documentation": {
@@ -62,7 +65,8 @@
       "tools/oneflow_gui/README.md",
       "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/README.md",
       "grid/stl_to_gmsh/3d/pipe_bend/README.md",
-      "grid/stl_to_gmsh/3d/pipe_bend/90_degree/manual_stl/automatic_tetrahedra/README.md"
+      "grid/stl_to_gmsh/3d/pipe_bend/90_degree/manual_stl/automatic_tetrahedra/README.md",
+      "grid/stl_to_gmsh/3d/pipe_bend/90_degree/generic_circular_cut/automatic_tetrahedra/README.md"
     ]
   },
   "claims": {
@@ -83,7 +87,8 @@
       "The producer Case runner invokes the parameterized STL/region-manifest generator and the shared region-aware Gmsh volume mesher.",
       "The STL-to-Gmsh Geometry preset includes a 90-degree pipe bend and generates its checksum-bound STL and region manifest in the user mesh-generation workspace.",
       "The pipe-bend producer appears in the Run Development Cases selector when Python reference cases are enabled, while the default native C++ selection remains unchanged.",
-      "The 90-degree Manual STL Case registers Python reference and native C++ implementations under symmetric python and cpp workspace components."
+      "The 90-degree Manual STL Case registers Python reference and native C++ implementations under symmetric python and cpp workspace components.",
+      "The 90-degree Generic Circular Cut route creates new inlet/outlet caps from an extended closed source surface without reading source analytic metadata or source region manifests."
     ],
     "does_not_prove": [
       "The current pipe-bend geometry has been converted into a Gmsh tetrahedral volume mesh.",
@@ -184,6 +189,7 @@
     "grid/tests/python/stl_to_gmsh/test_pipe_bend_geometry.py",
     "codes/geometry/constructors/include/PipeGeometryConstructors.h",
     "codes/geometry/constructors/src/PipeGeometryConstructors.cpp",
-    "grid/stl_to_gmsh/3d/pipe_bend/90_degree/manual_stl/automatic_tetrahedra/python/run_case.py"
+    "grid/stl_to_gmsh/3d/pipe_bend/90_degree/manual_stl/automatic_tetrahedra/python/run_case.py",
+    "grid/stl_to_gmsh/3d/pipe_bend/90_degree/generic_circular_cut/automatic_tetrahedra/python/run_case.py"
   ]
 }

@@ -1487,6 +1487,42 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 implementation_id="missing_variant",
             )
 
+    def test_90_degree_generic_circular_cut_has_python_workspace(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        catalog = json.loads(
+            (repository_root / "grid/case_catalog.json").read_text(encoding="utf-8")
+        )
+        entry = next(
+            item for item in catalog["cases"]
+            if item["id"] == "stl_to_gmsh_pipe_bend_90_degree_generic_circular_cut"
+        )
+        self.assertEqual(
+            mesh_case_implementation_options(repository_root, entry["id"]),
+            (("python_reference", "Python Reference", False),),
+        )
+        paths = SimpleNamespace(mesh_validation=self.root / ".oneflow" / "mesh-validation")
+        with mock.patch(
+            "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
+            return_value=paths,
+        ):
+            workspace = mesh_validation_workspace(
+                repository_root, entry["id"], implementation_id="python_reference"
+            )
+        self.assertEqual(
+            workspace,
+            paths.mesh_validation / "pipe_bend" / "90_degree"
+            / "generic_circular_cut" / "automatic_tetrahedra"
+            / "inlet_outlet" / "python",
+        )
+        command = _mesh_case_command(
+            repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
+            Path("stage"), implementation_id="python_reference",
+        )
+        self.assertEqual(
+            Path(command[1]).resolve(),
+            (repository_root / entry["execution"]["script"]).resolve(),
+        )
+
     def test_90_degree_manual_stl_uses_symmetric_cpp_python_workspaces(self):
         repository_root = Path(__file__).resolve().parents[2]
         catalog = json.loads(

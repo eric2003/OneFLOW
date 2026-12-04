@@ -50,6 +50,19 @@ The four generation methods have distinct meanings:
 - `occ_to_stl`: construct the OCC solid, export its triangulated boundary,
   then use the shared STL volume-meshing pipeline.
 
+## Current executable coverage
+
+| Geometry variant | Generic Circular Cut | Manual STL | OCC Native | OCC → STL |
+|---|---|---|---|---|
+| `90_degree` | Python | C++ and Python | Not yet registered | Not yet registered |
+| `s_bend` | Python | C++ and Python | Python | Python |
+
+This is an implementation-status table, not a target limitation. C++ options
+are added only after the corresponding production path is executable and
+tested; no placeholder C++ entry is exposed in the GUI. The older
+`generated_stl` profiles remain compatibility entries while route-specific
+Cases are migrated.
+
 ## Implementation rules
 
 - `cpp` and `python` are implementations of the same route, not different
