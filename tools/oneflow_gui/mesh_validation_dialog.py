@@ -632,15 +632,26 @@ class MeshValidationDialog(QDialog):
             self.implementation_combo.currentData()
             if self.implementation_combo.currentData() is not None else None
         )
-        requires_oneflow = any(
-            mesh_case_requires_oneflow_executable(
-                self._repository_root,
-                case_id,
-                selected_implementation_id
-                if case_id == self._active_implementation_case_id else None,
+        try:
+            requires_oneflow = any(
+                mesh_case_requires_oneflow_executable(
+                    self._repository_root,
+                    case_id,
+                    selected_implementation_id
+                    if case_id == self._active_implementation_case_id else None,
+                )
+                for case_id, _ in selected
             )
-            for case_id, _ in selected
-        )
+        except ValueError as error:
+            QMessageBox.warning(
+                self,
+                "Geometry implementation required",
+                str(error)
+                + "\n\nSelect the Case in the list, choose C++ or Python "
+                "explicitly, then start validation again. Multi-implementation "
+                "Cases must be selected and configured individually.",
+            )
+            return
         if requires_oneflow and (executable is None or not executable.is_file()):
             QMessageBox.warning(
                 self, "OneFLOW executable required",
