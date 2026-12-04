@@ -1467,8 +1467,8 @@ class MeshValidationCatalogTest(unittest.TestCase):
             repository_root, case_id, implementation_id="python_reference"
         )
         self.assertNotEqual(cpp_workspace, python_workspace)
-        self.assertEqual(cpp_workspace.name, "native_cpp_geometry")
-        self.assertEqual(python_workspace.name, "python_reference")
+        self.assertEqual(cpp_workspace.name, "cpp")
+        self.assertEqual(python_workspace.name, "python")
         shared_workspace = mesh_validation_workspace(repository_root, case_id)
         self.assertEqual(cpp_workspace.parent, shared_workspace)
         self.assertEqual(python_workspace.parent, shared_workspace)

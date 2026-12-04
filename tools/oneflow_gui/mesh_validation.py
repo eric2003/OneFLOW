@@ -763,7 +763,8 @@ def mesh_validation_workspace(
                     f"Invalid geometry implementation workspace component: "
                     f"{workspace_component!r}"
                 )
-            implementation_component = workspace_component
+            if len(implementations) > 1 or "workspace_component" in selected:
+                implementation_component = workspace_component
     elif implementation_id is not None:
         raise ValueError(
             f"Case {mesh_case_id!r} does not declare geometry implementations."
@@ -780,6 +781,8 @@ def mesh_validation_workspace(
         )
 
     geometry = _mesh_geometry_contract(entry)
+    if operating_mode is not None and geometry.get("benchmark_family") != "pipe_tee":
+        raise ValueError("Operating mode selection is only supported by a T-junction Case.")
     base = UserDataPaths.discover().mesh_validation
     if geometry:
         identity_workspace = (
