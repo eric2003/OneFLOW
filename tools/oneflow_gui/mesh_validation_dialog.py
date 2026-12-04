@@ -326,6 +326,7 @@ class MeshValidationDialog(QDialog):
                                 item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                             item.setData(0, Qt.ItemDataRole.UserRole, case_id)
                             item.setData(0, Qt.ItemDataRole.UserRole + 1, implementation_id)
+                            item.setData(0, Qt.ItemDataRole.UserRole + 2, not unavailable)
                             item.setCheckState(
                                 0,
                                 Qt.CheckState.Unchecked
@@ -676,6 +677,7 @@ class MeshValidationDialog(QDialog):
                 for items in self._case_items.values()
                 for item in items
                 if item.checkState(0) == Qt.CheckState.Checked
+                and item.data(0, Qt.ItemDataRole.UserRole + 2) is not False
             ]
         )
         if not selected:
