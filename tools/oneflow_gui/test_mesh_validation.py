@@ -1450,6 +1450,21 @@ class MeshValidationCatalogTest(unittest.TestCase):
             for case_id in expected_case_ids
         ))
 
+    def test_resolved_geometry_implementation_id_is_preserved_for_run_evidence(self):
+        from tools.oneflow_gui.mesh_validation import _catalog, _resolve_mesh_execution
+
+        repository_root = Path(__file__).resolve().parents[2]
+        entry = next(
+            item for item in _catalog(repository_root)["cases"]
+            if item["id"] == "stl_to_gmsh_pipe_bend_90_degree"
+        )
+        resolved = _resolve_mesh_execution(entry, "native_cpp_geometry")
+        self.assertEqual(
+            resolved["_resolved_implementation_id"], "native_cpp_geometry"
+        )
+        with self.assertRaisesRegex(ValueError, "select one explicitly"):
+            _resolve_mesh_execution(entry)
+
     def test_pipe_bend_mesh_to_cfd_selects_native_cpp_geometry_implementation(self):
         repository_root = Path(__file__).resolve().parents[2]
         case_id = "stl_to_gmsh_pipe_bend_90_degree"

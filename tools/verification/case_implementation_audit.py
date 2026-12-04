@@ -56,9 +56,32 @@ def _selection_source_issues(path: str, source: str) -> list[str]:
             attributes = {
                 child.attr for child in ast.walk(node) if isinstance(child, ast.Attribute)
             }
-            if "implementation_id" in names and "default_implementation" in attributes:
+            constants = {
+                child.value for child in ast.walk(node)
+                if isinstance(child, ast.Constant) and isinstance(child.value, str)
+            }
+            if (
+                "implementation_id" in names
+                and ("default_implementation" in attributes or "default" in constants)
+            ):
                 issues.append(
-                    f"{path}:{node.lineno}: implementation_id must not fall back to default_implementation"
+                    f"{path}:{node.lineno}: implementation_id must not fall back to a catalog default"
+                )
+        if isinstance(node, ast.Compare) and any(
+            isinstance(value, ast.Constant) and value.value is True
+            for value in node.comparators
+        ):
+            left = node.left
+            if (
+                isinstance(left, ast.Call)
+                and isinstance(left.func, ast.Attribute)
+                and left.func.attr == "get"
+                and left.args
+                and isinstance(left.args[0], ast.Constant)
+                and left.args[0].value == "default"
+            ):
+                issues.append(
+                    f"{path}:{node.lineno}: execution/report code must not re-select a catalog default"
                 )
     return issues
 

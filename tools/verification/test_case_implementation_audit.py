@@ -66,6 +66,16 @@ class CaseImplementationAuditTest(unittest.TestCase):
             )
         )
 
+    def test_report_time_catalog_default_reselection_is_detected(self) -> None:
+        source = (
+            "def write_report(implementation_id, mesh_execution):\\n"
+            "    value = implementation_id or next((item.get('id') for item in "
+            "mesh_execution.get('implementations', []) if item.get('default') is True), None)\\n"
+        )
+        issues = _selection_source_issues("report.py", source)
+        self.assertTrue(any("catalog default" in issue for issue in issues))
+        self.assertTrue(any("re-select a catalog default" in issue for issue in issues))
+
     def test_resolver_must_be_called_inside_the_execution_helper(self) -> None:
         bad = "def build_case_command(case):\n    return case.implementations\n"
         good = (

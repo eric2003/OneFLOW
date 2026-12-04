@@ -150,6 +150,7 @@ def _resolve_mesh_execution(
     if selection.implementation is None:
         return execution
     selected = selection.implementation
+    execution["_resolved_implementation_id"] = selection.implementation_id
     script = selected.get("script")
     # Native geometry producers are launched through thin Python workflow
     # adapters. Optional geometry selection is passed to the shared native CLI
@@ -1952,13 +1953,8 @@ def run_mesh_validation(
         "run_id": run_id,
         "mesh_case_id": mesh_case_id,
         "mesh_implementation": mesh_implementation,
-        "geometry_implementation_id": implementation_id or next(
-            (
-                item.get("id")
-                for item in mesh_execution.get("implementations", [])
-                if isinstance(item, dict) and item.get("default") is True
-            ),
-            None,
+        "geometry_implementation_id": mesh_execution.get(
+            "_resolved_implementation_id"
         ),
         "benchmark_family": geometry_contract.get("benchmark_family"),
         "geometry_variant": geometry_contract.get("geometry_variant"),
