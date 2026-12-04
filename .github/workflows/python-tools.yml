@@ -14,7 +14,6 @@ on:
       - "codes/geometry/constructors/**"
       - "codes/geometry/stl/**"
       - "grid/tests/**"
-      - "grid/tests/**"
       - "tools/test_mesh_cases.py"
       - "tools/oneflow_gui/**"
       - "tools/verification/**"
@@ -31,6 +30,9 @@ on:
       - "tools/mesh_layout/**"
       - "grid/stl_import/**"
       - "grid/stl_to_gmsh/**"
+      - "codes/CMakeLists.txt"
+      - "codes/geometry/constructors/**"
+      - "codes/geometry/stl/**"
       - "grid/tests/**"
       - "grid/tests/**"
       - "tools/test_mesh_cases.py"
@@ -123,6 +125,7 @@ jobs:
         shell: bash
         run: |
           build_dir="$RUNNER_TEMP/oneflow-geometry-build"
+          mkdir -p "$RUNNER_TEMP/pipe-bend" "$RUNNER_TEMP/circular-pipe"
           cmake -S . -B "$build_dir" \
             -DMPI_ENABLE=OFF -DMETIS_ENABLE=OFF -DCGNS_ENABLE=OFF \
             -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF -DONEFLOW_BUILD_HIP=OFF
@@ -131,15 +134,16 @@ jobs:
           test -n "$executable"
           export ONEFLOW_GEOMETRY_EXECUTABLE="$executable"
           "$executable" list
-          "$executable" pipe-bend --output "$RUNNER_TEMP/pipe_bend_90_degree.stl"
+          "$executable" pipe-bend --output "$RUNNER_TEMP/pipe-bend/pipe_bend_90_degree.stl"
           "$executable" circular-pipe --length 3.0 --radius 0.5 \
             --circumferential-divisions 32 --axial-divisions 12 \
-            --output "$RUNNER_TEMP/circular_pipe.stl"
+            --output "$RUNNER_TEMP/circular-pipe/circular_pipe.stl"
           test -s "$RUNNER_TEMP/pipe_bend_90_degree.stl"
-          test -s "$RUNNER_TEMP/pipe_bend_90_degree.geometry.json"
+          test -s "$RUNNER_TEMP/pipe-bend/pipe_bend_90_degree.geometry.json"
           test -s "$RUNNER_TEMP/circular_pipe.stl"
-          test -s "$RUNNER_TEMP/circular_pipe.geometry.json"
-          test -s "$RUNNER_TEMP/region_manifest.json"
+          test -s "$RUNNER_TEMP/circular-pipe/circular_pipe.geometry.json"
+          test -s "$RUNNER_TEMP/pipe-bend/region_manifest.json"
+          test -s "$RUNNER_TEMP/circular-pipe/region_manifest.json"
           ONEFLOW_PIPE_BEND_CPP_STL="$RUNNER_TEMP/pipe_bend_90_degree.stl" \
             python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_generator_matches_python_geometry
           python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_circular_pipe_reuses_sweep_kernel_and_writes_region_manifest
@@ -157,13 +161,16 @@ jobs:
           $env:ONEFLOW_GEOMETRY_EXECUTABLE = $executable
           & $executable list
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $bendStl = Join-Path $env:RUNNER_TEMP "pipe_bend_90_degree.stl"
-          $circularStl = Join-Path $env:RUNNER_TEMP "circular_pipe.stl"
+          $bendDir = Join-Path $env:RUNNER_TEMP "pipe-bend"
+          $circularDir = Join-Path $env:RUNNER_TEMP "circular-pipe"
+          New-Item -ItemType Directory -Force -Path $bendDir, $circularDir | Out-Null
+          $bendStl = Join-Path $bendDir "pipe_bend_90_degree.stl"
+          $circularStl = Join-Path $circularDir "circular_pipe.stl"
           & $executable pipe-bend --output $bendStl
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $executable circular-pipe --length 3.0 --radius 0.5 --circumferential-divisions 32 --axial-divisions 12 --output $circularStl
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($asset in @($bendStl, "$bendStl.geometry.json", $circularStl, "$circularStl.geometry.json", (Join-Path $env:RUNNER_TEMP "region_manifest.json"))) {
+          foreach ($asset in @($bendStl, (Join-Path $bendDir "pipe_bend_90_degree.geometry.json"), (Join-Path $bendDir "region_manifest.json"), $circularStl, (Join-Path $circularDir "circular_pipe.geometry.json"), (Join-Path $circularDir "region_manifest.json"))) {
               if (!(Test-Path $asset)) { throw "OneFLOWGeometry asset was not generated: $asset" }
           }
           $env:ONEFLOW_PIPE_BEND_CPP_STL = $bendStl
