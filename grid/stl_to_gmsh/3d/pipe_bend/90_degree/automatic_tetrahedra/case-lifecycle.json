@@ -23,7 +23,7 @@
           "kind": "cpp",
           "status": "implemented",
           "notes": "Implement against the same geometry parameters and semantic output contract; do not duplicate downstream workflow code.",
-          "entrypoint": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/cpp/generate_pipe_bend.cpp"
+          "entrypoint": "codes/geometry/constructors/app/OneFLOWGeometry.cpp"
         }
       ],
       "inputs": [
@@ -84,7 +84,7 @@
           "id": "native_cpp_region_export",
           "kind": "cpp",
           "status": "implemented",
-          "entrypoint": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/cpp/generate_pipe_bend.cpp"
+          "entrypoint": "codes/geometry/constructors/app/OneFLOWGeometry.cpp"
         }
       ],
       "inputs": [
@@ -165,8 +165,8 @@
           "id": "native_cpp_geometry_shared_gmsh_runner",
           "kind": "cpp",
           "status": "implemented",
-          "entrypoint": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_cpp_case.py",
-          "notes": "C++17 generates geometry and named regions; the Python adapter invokes the shared Gmsh volume mesher. This is not a native OneFLOW solver."
+          "entrypoint": "grid/stl_to_gmsh/run_pipe_geometry_case.py",
+          "notes": "C++20 generates geometry and named regions; the Python adapter invokes the shared Gmsh volume mesher. This is not a native OneFLOW solver."
         }
       ],
       "inputs": [

@@ -5,21 +5,20 @@
   "domain": "mesh",
   "kind": "geometry_asset_pipeline",
   "status": "partially_verified",
-  "overview": "Defines a parameterized 90-degree circular pipe bend with inlet/outlet straight extensions. Python and C++17 geometry generators, Geometry Library controls, region-aware Gmsh handoff, and geometry verification are implemented. Native C++17 is the default production geometry implementation; Python remains a reference implementation for principle-level validation and comparison. The automatic-tetrahedra producer is registered as a selectable Mesh-to-CFD Case under 3-D STL to Gmsh. Full executed CGNS/OneFLOW/CFD evidence and physical-accuracy evidence remain to be collected. The STL-to-Gmsh Geometry preset generates the default pipe-bend STL and manifest in user data, and the Python-reference Case is selectable from Run Development Cases when that mode is enabled.",
-  "principle": "Separate centreline geometry, cross-section geometry, surface discretization and volume-mesh density. Preserve wall, inflow and outflow patch identity explicitly. The STL shell is a closed fluid-domain boundary: inlet/outlet disks close the shell but are not solid walls. The future meshing adapter must consume the STL and patch contract without depending on pipe-bend equations.",
-  "architecture": "Parameter contract -> parametric Python geometry generator -> closed STL + checksum-bound wall/inflow/outflow patch files and manifests -> generic region-aware Gmsh tetrahedral volume mesher -> MSH4 -> CGNS -> OneFLOW native grid -> CFD smoke test. The producer Case runner orchestrates the geometry generator and generic volume mesher without embedding pipe-bend equations in the converter.",
+  "overview": "Defines a parameterized 90-degree circular pipe bend with inlet/outlet straight extensions. The shared C++20 geometry constructors and OneFLOWGeometry CLI, Python reference generator, Geometry Library controls, region-aware Gmsh handoff, and geometry verification are implemented. The 90-degree Manual STL Case exposes both Python and native C++ implementations; additional generation routes are being brought under the same family contract. Full executed CGNS/OneFLOW/CFD evidence and physical-accuracy evidence remain to be collected.",
+  "principle": "Separate centerline geometry, cross-section geometry, surface discretization, generation route and volume-mesh density. Preserve wall, inflow and outflow patch identity explicitly. The STL shell is a closed fluid-domain boundary: inlet/outlet disks close the shell but are not solid walls. Geometry-independent algorithms live in the shared C++ geometry libraries; shape-specific constructors supply parameter contracts and centerline frames.",
+  "architecture": "Shared PipeGeometryConstructors core -> OneFLOWGeometry native CLI or independent Python reference -> closed STL + checksum-bound wall/inflow/outflow patches and manifests -> generic region-aware Gmsh tetrahedral volume mesher -> MSH4 -> CGNS -> OneFLOW native grid -> CFD smoke test. The producer adapter selects a geometry command and delegates volume meshing without embedding bend equations in the converter.",
   "references": [
     "docs/source/stl_pipe_bend.rst",
     "grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/README.md",
-    "Gmsh Reference Manual: https://gmsh.info/doc/texinfo/gmsh.html"
+    "Gmsh Reference Manual: https://gmsh.info/doc/texinfo/gmsh.html",
+    "grid/stl_to_gmsh/3d/pipe_bend/README.md",
+    "grid/stl_to_gmsh/3d/pipe_bend/90_degree/manual_stl/automatic_tetrahedra/README.md"
   ],
   "implementation": {
     "source_paths": [
       "grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/python/generate_pipe_bend.py",
-      "grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/cpp/generate_pipe_bend.cpp",
-    "codes/geometry/stl/include/StlSurfaceSweep.h",
-    "codes/geometry/stl/src/StlSurfaceSweep.cpp",
-    "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_cpp_case.py",
+      "codes/geometry/constructors/app/OneFLOWGeometry.cpp",
       "codes/geometry/stl/include/StlSurfaceSweep.h",
       "codes/geometry/stl/src/StlSurfaceSweep.cpp",
       "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_cpp_case.py",
@@ -39,12 +38,16 @@
       "grid/case_catalog.json",
       "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/expected.json",
       "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_case.py",
-      "tools/oneflow_gui/mesh_validation.py",
-      "tools/oneflow_gui/test_mesh_validation.py",
-      "tools/oneflow_gui/test_dialog.py"
+      "tools/oneflow_gui/test_dialog.py",
+      "codes/geometry/constructors/include/PipeGeometryConstructors.h",
+      "codes/geometry/constructors/src/PipeGeometryConstructors.cpp",
+      "grid/stl_to_gmsh/run_pipe_geometry_case.py",
+      "grid/stl_to_gmsh/3d/pipe_bend/90_degree/manual_stl/automatic_tetrahedra/python/run_case.py",
+      "grid/stl_to_gmsh/3d/pipe_bend/90_degree/manual_stl/automatic_tetrahedra/expected.json"
     ],
     "case_paths": [
-      "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra"
+      "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra",
+      "grid/stl_to_gmsh/3d/pipe_bend/90_degree/manual_stl/automatic_tetrahedra"
     ]
   },
   "documentation": {
@@ -58,16 +61,17 @@
       "docs/source/mesh_to_cfd_validation.rst",
       "tools/oneflow_gui/README.md",
       "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/README.md",
-      "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/README.md"
+      "grid/stl_to_gmsh/3d/pipe_bend/README.md",
+      "grid/stl_to_gmsh/3d/pipe_bend/90_degree/manual_stl/automatic_tetrahedra/README.md"
     ]
   },
   "claims": {
     "proves": [
       "The default 90-degree pipe-bend geometry is defined by a circular centreline arc joined tangentially to straight inlet and outlet segments.",
       "The circular cross-section is transported continuously along the centreline frame.",
-      "The Python reference and native C++17 production generators emit equivalent watertight connected shells, checksum-bound manifests and explicit wall/inflow/outflow triangle-index groups.",
-      "The C++17 generator builds circular centreline stations and delegates profile lofting, cap triangulation and semantic triangle-region assignment to the shared StlSurfaceSweep kernel.",
-      "The C++17 generator emits an equivalent analytic pipe-bend surface using the same default geometric and discretization parameters.",
+      "The Python reference and native C++20 production generators emit equivalent watertight connected shells, checksum-bound manifests and explicit wall/inflow/outflow triangle-index groups.",
+      "The C++20 generator builds circular centreline stations and delegates profile lofting, cap triangulation and semantic triangle-region assignment to the shared StlSurfaceSweep kernel.",
+      "The C++20 generator emits an equivalent analytic pipe-bend surface using the same default geometric and discretization parameters.",
       "The triangulated shell volume is checked against the analytic constant-area swept-volume formula.",
       "Generated assets are intended for the user's .oneflow workspace rather than the source tree.",
       "The Geometry Library and Generate STL Geometry GUI expose the 90-degree pipe bend and its analytic/discretization controls, generating output in the user's mesh-generation workspace.",
@@ -78,7 +82,8 @@
       "The 90-degree pipe bend is registered as a generated Python-reference Case in the 3-D STL to Gmsh GUI category, not Existing Gmsh Mesh.",
       "The producer Case runner invokes the parameterized STL/region-manifest generator and the shared region-aware Gmsh volume mesher.",
       "The STL-to-Gmsh Geometry preset includes a 90-degree pipe bend and generates its checksum-bound STL and region manifest in the user mesh-generation workspace.",
-      "The pipe-bend producer appears in the Run Development Cases selector when Python reference cases are enabled, while the default native C++ selection remains unchanged."
+      "The pipe-bend producer appears in the Run Development Cases selector when Python reference cases are enabled, while the default native C++ selection remains unchanged.",
+      "The 90-degree Manual STL Case registers Python reference and native C++ implementations under symmetric python and cpp workspace components."
     ],
     "does_not_prove": [
       "The current pipe-bend geometry has been converted into a Gmsh tetrahedral volume mesh.",
@@ -175,7 +180,10 @@
   },
   "implementation_paths": [
     "grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/python/generate_pipe_bend.py",
-    "grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/cpp/generate_pipe_bend.cpp",
-    "grid/tests/python/stl_to_gmsh/test_pipe_bend_geometry.py"
+    "codes/geometry/constructors/app/OneFLOWGeometry.cpp",
+    "grid/tests/python/stl_to_gmsh/test_pipe_bend_geometry.py",
+    "codes/geometry/constructors/include/PipeGeometryConstructors.h",
+    "codes/geometry/constructors/src/PipeGeometryConstructors.cpp",
+    "grid/stl_to_gmsh/3d/pipe_bend/90_degree/manual_stl/automatic_tetrahedra/python/run_case.py"
   ]
 }

@@ -153,7 +153,7 @@ void write(const std::filesystem::path& path,const Config& c,const std::vector<V
   const std::string generatorName = c.geometry=="pipe-bend" ? "oneflow_pipe_bend_geometry" :
       c.geometry=="s-bend" ? "oneflow_s_bend_geometry" : "oneflow_circular_pipe_geometry";
   meta<<std::setprecision(17)<<"{\n  \"schema\": \"oneflow.stl-geometry-manifest\", \"version\": 1,\n"
-      <<"  \"generator\": { \"name\": \""<<generatorName<<"\", \"version\": \"1.0\", \"source\": \"generate_pipe_bend.cpp\", \"source_sha256\": \""<<source_hash<<"\" },\n"
+      <<"  \"generator\": { \"name\": \""<<generatorName<<"\", \"version\": \"1.0\", \"source\": \"OneFLOWGeometry.cpp\", \"source_sha256\": \""<<source_hash<<"\" },\n"
       <<"  \"asset_id\": \""<<assetId<<"\",\n  \"geometry\": \""<<geometryName<<"\",\n"
       <<"  \"units\": \""<<c.units<<"\",\n  \"parameters\": {\"radius\": "<<c.radius;
   if(c.geometry=="pipe-bend")

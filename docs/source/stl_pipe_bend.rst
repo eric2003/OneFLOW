@@ -111,7 +111,7 @@ Both generators write a closed STL, a checksum-bound
 (``wall``, ``inflow``, ``outflow``) and a checksum-bound
 ``region_manifest.json`` using the shared
 ``oneflow.stl-surface-regions`` contract. The Python generator writes
-binary STL; the C++17 generator writes ASCII STL. Their STL bytes are not
+binary STL; the C++20 generator writes ASCII STL. Their STL bytes are not
 expected to match, but both record the same geometric parameters, units,
 surface counts and intended Gmsh Physical Groups. The C++ manifest also
 records the generator source hash.
@@ -123,7 +123,7 @@ patches, coheres shared nodes, creates discrete geometry and forms the closed
 fluid volume without consulting the bend equations. Both geometry generators
 therefore use the same downstream meshing path. The GUI geometry editor
 currently invokes the Python generator; the generated Case also exposes a
-native C++17 producer that writes the same patch/manifest contract before
+native C++20 producer that writes the same patch/manifest contract before
 calling the shared Gmsh volume mesher.
 
 Automated C++/Python parity tests verify both manifests and patch checksums,
@@ -168,19 +168,28 @@ Python command:
 
    python grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/python/generate_pipe_bend.py --output "$HOME/.oneflow/mesh-generation/generated_stl/pipe_bend_90_degree/pipe_bend_90_degree.stl"
 
-C++ command on Windows (Visual Studio Developer PowerShell):
+Native C++ command (build once)
+--------------------------------
+
+The reusable constructors and command-line frontend live in
+``codes/geometry/constructors``. Build the shared target once; it provides
+``pipe-bend``, ``s-bend`` and ``circular-pipe`` commands. The Python Case
+adapter only locates and invokes this prebuilt executable; it never compiles
+C++ during a geometry run.
+
+On Windows:
 
 .. code-block:: console
 
-   cl /std:c++17 /EHsc /O2 /Z7 /Icodes\geometry\stl\include /Fo"$env:USERPROFILE\.oneflow\mesh-generation\pipe_bend_generator.obj" /Fe"$env:USERPROFILE\.oneflow\mesh-generation\pipe_bend_generator.exe" grid\stl_to_gmsh\3d\pipe_bend\90_degree\geometry\cpp\generate_pipe_bend.cpp codes\geometry\stl\src\StlSurfaceSweep.cpp
-   & "$env:USERPROFILE\.oneflow\mesh-generation\pipe_bend_generator.exe" --output "$env:USERPROFILE\.oneflow\mesh-generation\generated_stl\pipe_bend_90_degree\pipe_bend_90_degree_cpp.stl"
+   cmake --build build --config Debug --target OneFLOWGeometry
+   & ".\\build\\bin\\Debug\\OneFLOWGeometry.exe" pipe-bend --output "$env:USERPROFILE/.oneflow/mesh-generation/generated_stl/pipe_bend_90_degree/pipe_bend_90_degree_cpp.stl"
 
-On Linux, use a C++17 compiler:
+On Linux:
 
 .. code-block:: console
 
-   c++ -std=c++17 -O2 -I codes/geometry/stl/include grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/cpp/generate_pipe_bend.cpp codes/geometry/stl/src/StlSurfaceSweep.cpp -o "$HOME/.oneflow/mesh-generation/pipe_bend_generator"
-   "$HOME/.oneflow/mesh-generation/pipe_bend_generator" --output "$HOME/.oneflow/mesh-generation/generated_stl/pipe_bend_90_degree/pipe_bend_90_degree_cpp.stl"
+   cmake --build build --target OneFLOWGeometry
+   ./build/bin/OneFLOWGeometry pipe-bend --output "$HOME/.oneflow/mesh-generation/generated_stl/pipe_bend_90_degree/pipe_bend_90_degree_cpp.stl"
 
 Verification and next stage
 ---------------------------

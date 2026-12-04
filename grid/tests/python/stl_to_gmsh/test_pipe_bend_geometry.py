@@ -195,7 +195,7 @@ class PipeBendGeometryTest(unittest.TestCase):
         )
         self.assertEqual(
             cpp_geometry_manifest["generator"]["source"],
-            "generate_pipe_bend.cpp",
+            "OneFLOWGeometry.cpp",
         )
         self.assertEqual(
             len(cpp_geometry_manifest["generator"]["source_sha256"]), 64
