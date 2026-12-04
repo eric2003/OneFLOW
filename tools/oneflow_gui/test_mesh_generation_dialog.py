@@ -949,9 +949,10 @@ class MeshGenerationDialogTest(unittest.TestCase):
 
         dialog = MeshValidationDialog(self.repository_root)
         try:
-            self.assertEqual(dialog.case_tree.columnCount(), 1)
+            self.assertEqual(dialog.case_tree.columnCount(), 3)
             self.assertEqual(
-                dialog.case_tree.headerItem().text(0), "STL / Mesh Case"
+                [dialog.case_tree.headerItem().text(index) for index in range(3)],
+                ["STL / Mesh Case", "C++", "Python"],
             )
             self.assertTrue(dialog.case_tree.isColumnHidden(0) is False)
             self.assertTrue(dialog._case_items)
@@ -1002,23 +1003,49 @@ class MeshGenerationDialogTest(unittest.TestCase):
             item.setCheckState(0, Qt.CheckState.Checked)
             dialog.case_tree.setCurrentItem(item)
 
-            self.assertIsNone(dialog.implementation_combo.currentData())
+            implementation_boxes = dialog._implementation_checkboxes[case_id]
+            self.assertFalse(implementation_boxes[1].isChecked())
+            self.assertFalse(implementation_boxes[2].isChecked())
             with patch(
                 "tools.oneflow_gui.mesh_validation_dialog.QMessageBox.warning"
             ) as warning:
                 dialog._start()
 
             warning.assert_called_once()
-            self.assertIn(
-                "select C++ or Python explicitly",
-                warning.call_args.args[2],
-            )
+            self.assertIn("Check C++ and/or Python", warning.call_args.args[2])
             self.assertIsNone(dialog._worker)
         finally:
             dialog.close()
             dialog.deleteLater()
             self.application.sendPostedEvents(None, QEvent.Type.DeferredDelete)
             self.application.processEvents()
+
+    def test_mesh_validation_implementation_shortcuts_do_not_change_case_selection(self) -> None:
+        from PySide6.QtCore import Qt
+        from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
+
+        dialog = MeshValidationDialog(self.repository_root)
+        try:
+            case_id = "stl_to_gmsh_pipe_bend_90_degree"
+            item = dialog._case_items[case_id]
+            item.setCheckState(0, Qt.CheckState.Unchecked)
+
+            dialog._set_all_implementations({1})
+            self.assertEqual(item.checkState(0), Qt.CheckState.Unchecked)
+            self.assertTrue(dialog._implementation_checkboxes[case_id][1].isChecked())
+            self.assertFalse(dialog._implementation_checkboxes[case_id][2].isChecked())
+
+            dialog._set_all_implementations({2})
+            self.assertEqual(item.checkState(0), Qt.CheckState.Unchecked)
+            self.assertFalse(dialog._implementation_checkboxes[case_id][1].isChecked())
+            self.assertTrue(dialog._implementation_checkboxes[case_id][2].isChecked())
+
+            dialog._set_all_implementations({1, 2})
+            self.assertEqual(item.checkState(0), Qt.CheckState.Unchecked)
+            self.assertTrue(dialog._implementation_checkboxes[case_id][1].isChecked())
+            self.assertTrue(dialog._implementation_checkboxes[case_id][2].isChecked())
+        finally:
+            dialog.close()
 
     def test_mesh_validation_dialog_reconstructs_report_views(self) -> None:
         from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
