@@ -1399,15 +1399,13 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         self.assertIn("--case-directory", command)
         self.assertIn("--gmsh", command)
-        default_command = _mesh_case_command(
-            repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
-            Path("stage"),
-        )
-        self.assertEqual(
-            Path(default_command[1]).resolve(),
-            (repository_root / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_cpp_case.py").resolve(),
-            "The catalog default must execute the Native C++ production geometry adapter.",
-        )
+        with self.assertRaisesRegex(
+            ValueError, "select C\\+\\+ or Python explicitly"
+        ):
+            _mesh_case_command(
+                repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
+                Path("stage"),
+            )
         cpp_workspace = mesh_validation_workspace(
             repository_root, case_id, implementation_id="native_cpp_geometry"
         )
