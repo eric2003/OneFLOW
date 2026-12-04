@@ -1372,13 +1372,14 @@ class MeshValidationCatalogTest(unittest.TestCase):
             "generic_planar_cut", "manual_stl", "occ_native", "occ_to_stl"
         )
         for route in s_bend_routes:
-            expected = (
-                (
-                    ("python_reference", "Python Reference", False),
-                    ("native_cpp_geometry", "Native C++ (Production)", False),
-                )
+            expected_cpp_label = (
+                "Native C++ (Production)"
                 if route == "manual_stl"
-                else (("python_reference", "Python Reference", False),)
+                else "Native C++ (Not Implemented)"
+            )
+            expected = (
+                ("python_reference", "Python Reference", False),
+                ("native_cpp_geometry", expected_cpp_label, False),
             )
             self.assertEqual(
                 mesh_case_implementation_options(
@@ -1386,6 +1387,15 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 ),
                 expected,
             )
+        self.assertEqual(
+            mesh_case_implementation_options(
+                repository_root, "stl_to_gmsh_pipe_bend_s_bend"
+            ),
+            (
+                ("python_reference", "Python Reference", False),
+                ("native_cpp_geometry", "Native C++ (Not Implemented)", False),
+            ),
+        )
 
         self.assertEqual(
             [(identifier, label, is_default) for identifier, label, is_default in pipe_bend],
