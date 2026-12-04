@@ -707,6 +707,43 @@ def mesh_validation_workspace(
     )
     if entry is None:
         raise ValueError(f"Unknown mesh-generation Case: {mesh_case_id!r}")
+    implementations = (entry.get("execution") or {}).get("implementations", [])
+    implementation_component = None
+    if isinstance(implementations, list) and implementations:
+        selected_id = implementation_id or next(
+            (
+                item.get("id") for item in implementations
+                if isinstance(item, dict) and item.get("default") is True
+            ),
+            None,
+        )
+        if selected_id is not None:
+            selected = next(
+                (
+                    item for item in implementations
+                    if isinstance(item, dict) and item.get("id") == selected_id
+                ),
+                None,
+            )
+            if selected is None:
+                raise ValueError(
+                    f"Case {mesh_case_id!r} has no implementation {selected_id!r}."
+                )
+            if (
+                not isinstance(selected_id, str)
+                or not selected_id
+                or any(
+                    not (character.islower() or character.isdigit() or character == "_")
+                    for character in selected_id
+                )
+            ):
+                raise ValueError(f"Invalid geometry implementation ID: {selected_id!r}")
+            if len(implementations) > 1:
+                implementation_component = selected_id
+    elif implementation_id is not None:
+        raise ValueError(
+            f"Case {mesh_case_id!r} does not declare geometry implementations."
+        )
     case_directory = Path(entry["directory"])
     if (
         case_directory.is_absolute()
@@ -745,7 +782,8 @@ def mesh_validation_workspace(
             ):
                 raise ValueError(f"Invalid mesh operating mode: {selected_mode!r}")
             # The operating mode is always the final directory component.
-            return identity_workspace / selected_mode
+            workspace = identity_workspace / selected_mode
+            return workspace / implementation_component if implementation_component else workspace
         if operating_mode is not None:
             raise ValueError(
                 f"Operating mode {operating_mode!r} cannot be applied to "
@@ -782,42 +820,7 @@ def mesh_validation_workspace(
     workspace = base / relative_case
     if overlapping:
         workspace = workspace / f"case-{mesh_case_id}"
-    implementations = (entry.get("execution") or {}).get("implementations", [])
-    if isinstance(implementations, list) and implementations:
-        selected_id = implementation_id or next(
-            (
-                item.get("id") for item in implementations
-                if isinstance(item, dict) and item.get("default") is True
-            ),
-            None,
-        )
-        if selected_id is not None:
-            selected = next(
-                (
-                    item for item in implementations
-                    if isinstance(item, dict) and item.get("id") == selected_id
-                ),
-                None,
-            )
-            if selected is None:
-                raise ValueError(
-                    f"Case {mesh_case_id!r} has no implementation {selected_id!r}."
-                )
-            if (
-                not isinstance(selected_id, str)
-                or not selected_id
-                or any(
-                    not (character.islower() or character.isdigit() or character == "_")
-                    for character in selected_id
-                )
-            ):
-                raise ValueError(f"Invalid geometry implementation ID: {selected_id!r}")
-            workspace = workspace / selected_id
-    elif implementation_id is not None:
-        raise ValueError(
-            f"Case {mesh_case_id!r} does not declare geometry implementations."
-        )
-    return workspace
+    return workspace / implementation_component if implementation_component else workspace
 
 
 def project_mesh_validation_workspace(project_directory: Path) -> Path:
