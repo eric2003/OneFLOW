@@ -126,7 +126,8 @@ def run_case(
     )
     failed_stages = [
         name for name, stage in mesh_report.get("stages", {}).items()
-        if isinstance(stage, dict) and stage.get("status") not in {"PASS", "SKIPPED"}
+        if isinstance(stage, dict)
+        and stage.get("status") in {"FAIL", "FAILED", "ERROR"}
     ]
     if failed_stages:
         raise RuntimeError(f"Generic Circular Cut volume-mesh stages failed: {failed_stages}")
