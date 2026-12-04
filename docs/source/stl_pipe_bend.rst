@@ -126,6 +126,49 @@ currently invokes the Python generator; the generated Case also exposes a
 native C++20 producer that writes the same patch/manifest contract before
 calling the shared Gmsh volume mesher.
 
+OCC construction routes and native C++ GEO generation
+--------------------------------------------------------
+
+The 90-degree bend also has two independent OpenCASCADE construction routes:
+
+* **OCC Native**: construct the swept OpenCASCADE fluid volume and ask Gmsh
+  to generate the 3-D tetrahedral mesh directly. This route does not create an
+  STL intermediate.
+* **OCC → STL**: use the same OpenCASCADE geometry and surface triangulation,
+  export a closed STL together with separately classified ``wall``,
+  ``inflow`` and ``outflow`` patches and a checksum-bound region manifest,
+  then call the shared region-aware STL volume mesher. The bend-specific
+  adapter does not implement a second volume mesher.
+
+The reusable ``OneFLOWGeometry`` C++ executable owns the native OCC geometry
+description generator. Its ``pipe-bend-occ-geo`` command writes an ordinary,
+inspectable Gmsh ``.geo`` file; it does not compile at run time. The file
+contains the OpenCASCADE factory, centreline spline, swept disk, semantic
+Physical Surfaces and the ``fluid_domain`` Physical Volume. Both OCC routes
+use this same C++ geometry description when their C++ implementation is
+selected. The Python-reference implementation remains separately selectable
+and emits the equivalent GEO description from its Python reference builder.
+
+Build the shared target once, then generate an inspectable GEO description:
+
+.. code-block:: console
+
+   cmake --build build --config Debug --target OneFLOWGeometry
+   .\build\bin\Debug\OneFLOWGeometry.exe pipe-bend-occ-geo --output "$env:USERPROFILE/.oneflow/mesh-validation/pipe_bend/90_degree/occ_native/input/pipe_bend_90_degree_occ.geo" --mesh-size 0.25 --msh-version 4.1
+
+On Linux, use ``./build/bin/OneFLOWGeometry`` and a path under
+``$HOME/.oneflow``. The ``.geo`` is retained in each route's independent
+``input`` workspace so geometry construction and Physical Group classification
+can be inspected without reverse-engineering the generated mesh.
+
+Each route is registered as a distinct Mesh-to-CFD Case and exposes two
+separately selectable implementations, **Python** and **C++**. Producer
+workspace components are also separate (``python`` and ``cpp``), while the
+downstream MSH4 checks, CGNS conversion, OneFLOW ingestion and CFD smoke
+workflow remain shared. Language comparisons therefore do not duplicate
+the downstream validation implementation or overwrite the other route's
+artifacts.
+
 Automated C++/Python parity tests verify both manifests and patch checksums,
 then compare closed topology, component and vertex/triangle counts, surface
 area, signed volume and coordinate bounds. A separate real-Gmsh integration
