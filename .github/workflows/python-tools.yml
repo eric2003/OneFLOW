@@ -74,6 +74,7 @@ jobs:
         run: python -m compileall -q tools/mesh_cases.py tools/mesh_contracts tools/mesh_layout grid/stl_import grid/stl_to_gmsh tools/oneflow_gui tools/verification
       - name: Run change-aware verification gate
         if: github.event_name != 'workflow_dispatch'
+        timeout-minutes: 15
         run: python -m tools.verification.change_gate --base "${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}"
       - name: Run complete Change Gate (manual dispatch)
         if: github.event_name == 'workflow_dispatch'
