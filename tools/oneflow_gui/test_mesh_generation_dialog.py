@@ -991,6 +991,35 @@ class MeshGenerationDialogTest(unittest.TestCase):
         finally:
             dialog.close()
 
+    def test_mesh_validation_start_reports_missing_multi_implementation_choice(self) -> None:
+        from PySide6.QtCore import Qt
+        from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
+
+        dialog = MeshValidationDialog(self.repository_root)
+        try:
+            case_id = "stl_to_gmsh_pipe_bend_90_degree"
+            item = dialog._case_items[case_id]
+            item.setCheckState(0, Qt.CheckState.Checked)
+            dialog.case_tree.setCurrentItem(item)
+
+            self.assertIsNone(dialog.implementation_combo.currentData())
+            with patch(
+                "tools.oneflow_gui.mesh_validation_dialog.QMessageBox.warning"
+            ) as warning:
+                dialog._start()
+
+            warning.assert_called_once()
+            self.assertIn(
+                "select C++ or Python explicitly",
+                warning.call_args.args[2],
+            )
+            self.assertIsNone(dialog._worker)
+        finally:
+            dialog.close()
+            dialog.deleteLater()
+            self.application.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+            self.application.processEvents()
+
     def test_mesh_validation_dialog_reconstructs_report_views(self) -> None:
         from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
 
