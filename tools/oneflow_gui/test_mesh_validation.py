@@ -1315,7 +1315,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             [(identifier, label, is_default) for identifier, label, is_default in pipe_bend],
             [
                 ("python_reference", "Python Reference", False),
-                ("native_cpp_geometry", "Native C++ (Production)", True),
+                ("native_cpp_geometry", "Native C++ (Production)", False),
             ],
         )
         tee = mesh_case_implementation_options(
@@ -1346,7 +1346,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         ))
         self.assertEqual(
             three_d_titles["stl_to_gmsh_pipe_bend_90_degree"],
-            "90-Degree Pipe Bend",
+            "90-Degree Pipe Bend (Python / Native C++)",
         )
         self.assertEqual(
             three_d_titles["stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"],
@@ -1980,6 +1980,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         command = _mesh_case_command(
             repository_root, entry, Path("OneFLOW.exe"), Path("gmsh.exe"),
             Path("case-directory"),
+            implementation_id="python_reference",
         )
         self.assertIn("run_pipe_bend_case.py", command[1])
         self.assertEqual(command[2:4], ["--case-directory", "case-directory"])
