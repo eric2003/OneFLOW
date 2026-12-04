@@ -231,7 +231,7 @@ S-bend pipe
 
 The constant-diameter S-bend is also registered as a generated Python-reference
 Case in the 3-D **Mesh-to-CFD Validation** tree. Selecting
-``STL to Gmsh: S-bend Pipe with Automatic TETRA_4 Volume Mesh`` generates the
+``S-bend Pipe Generated STL with Automatic TETRA_4 Volume Mesh`` generates the
 parameterized closed STL and checksum-bound ``wall``, ``inflow`` and
 ``outflow`` regions, then invokes the shared region-aware Gmsh volume mesher.
 The resulting MSH4 is handed to the common CGNS conversion, OneFLOW ingestion
