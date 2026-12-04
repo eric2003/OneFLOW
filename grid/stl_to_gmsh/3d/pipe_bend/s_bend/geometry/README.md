@@ -54,9 +54,11 @@ C++ constructor reuses `BuildStlSweptSurface`; it does not contain a
 second surface-loft implementation.
 
 The C++ S-bend manual-surface constructor is now available in the shared
-geometry CLI. The other C++ route implementations (Generic Circular Cut,
-OCC Native, and OCC → STL) remain separate work items; they must reuse the
-shared cut/sweep and downstream meshing services rather than duplicate them.
+geometry CLI and is selectable for the `Manual STL` Mesh-to-CFD Validation
+Case. It uses the shared native geometry runner and generic volume mesher.
+The other C++ route implementations (Generic Circular Cut, OCC Native, and
+OCC → STL) remain separate work items; they must reuse the shared cut/sweep
+and downstream meshing services rather than duplicate them.
 
 ## Verification
 

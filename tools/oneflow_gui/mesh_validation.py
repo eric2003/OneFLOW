@@ -131,10 +131,12 @@ def _resolve_mesh_execution(
             f"Case {mesh_entry.get('id')!r} implementation {implementation_id!r} "
             "must declare a script."
         )
-    # C++ geometry implementations are launched through their thin Python
-    # workflow adapters. Only the producer command changes; the shared Gmsh
-    # conversion and OneFLOW consumer stages retain their normal definitions.
+    # Native geometry producers are launched through thin Python workflow
+    # adapters. Optional geometry selection is passed to the shared native CLI
+    # runner; downstream Gmsh and OneFLOW stages remain unchanged.
     execution.update({"kind": "python", "script": script})
+    if "geometry" in selected:
+        execution["geometry"] = selected["geometry"]
     return execution
 
 
@@ -1639,6 +1641,11 @@ def _mesh_case_command(
         sys.executable, str(script_path), "--case-directory",
         str(case_directory), "--gmsh", str(gmsh_executable),
     ]
+    native_geometry = execution.get("geometry")
+    if native_geometry is not None:
+        if not isinstance(native_geometry, str) or not native_geometry.strip():
+            raise ValueError("Native geometry selection must be a non-empty string.")
+        command.extend(["--geometry", native_geometry])
     geometry = _mesh_geometry_contract(mesh_entry)
     if geometry.get("benchmark_family") == "pipe_tee":
         selected_mode = operating_mode or DEFAULT_PIPE_TEE_OPERATING_MODE

@@ -461,7 +461,7 @@ class PipeBendGeometryTest(unittest.TestCase):
             shared.GEOMETRY_ASSETS,
             {
                 "pipe-bend": "pipe_bend_90_degree",
-                "s-bend": "pipe_bend_s_bend_constant_diameter",
+                "s-bend": "s_bend",
                 "circular-pipe": "circular_pipe",
             },
         )

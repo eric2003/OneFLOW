@@ -1330,6 +1330,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 route: mesh_validation_workspace(
                     repository_root,
                     f"stl_to_gmsh_pipe_bend_s_bend_{route}",
+                    implementation_id="python_reference",
                 )
                 for route in (
                     "generic_circular_cut", "manual_stl", "occ_native", "occ_to_stl"
@@ -1359,11 +1360,19 @@ class MeshValidationCatalogTest(unittest.TestCase):
             "generic_circular_cut", "manual_stl", "occ_native", "occ_to_stl"
         )
         for route in s_bend_routes:
+            expected = (
+                (
+                    ("python_reference", "Python Reference", False),
+                    ("native_cpp_geometry", "Native C++ (Production)", False),
+                )
+                if route == "manual_stl"
+                else (("python_reference", "Python Reference", False),)
+            )
             self.assertEqual(
                 mesh_case_implementation_options(
                     repository_root, f"stl_to_gmsh_pipe_bend_s_bend_{route}"
                 ),
-                (("python_reference", "Python Reference", False),),
+                expected,
             )
 
         self.assertEqual(
@@ -1536,6 +1545,30 @@ class MeshValidationCatalogTest(unittest.TestCase):
             mesh_validation_workspace(
                 repository_root, "stl_to_gmsh_pipe_bend_90_degree", "main_inlets"
             )
+
+    def test_s_bend_manual_stl_native_cpp_uses_shared_geometry_runner(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        catalog = json.loads(
+            (repository_root / "grid/case_catalog.json").read_text(encoding="utf-8")
+        )
+        entry = next(
+            item for item in catalog["cases"]
+            if item["id"] == "stl_to_gmsh_pipe_bend_s_bend_manual_stl"
+        )
+        command = _mesh_case_command(
+            repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
+            Path("stage"), implementation_id="native_cpp_geometry",
+        )
+        self.assertEqual(
+            Path(command[1]).resolve(),
+            (repository_root / "grid/stl_to_gmsh/run_pipe_geometry_case.py").resolve(),
+        )
+        geometry_index = command.index("--geometry")
+        self.assertEqual(command[geometry_index + 1], "s-bend")
+        cpp_workspace = mesh_validation_workspace(
+            repository_root, entry["id"], implementation_id="native_cpp_geometry"
+        )
+        self.assertEqual(cpp_workspace.parts[-1], "cpp")
 
     def test_pipe_tee_runs_the_complete_three_dimensional_cfd_smoke_chain(self):
         repository_root = Path(__file__).resolve().parents[2]

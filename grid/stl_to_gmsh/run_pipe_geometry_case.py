@@ -19,7 +19,7 @@ VOLUME_MESHER = REPOSITORY_ROOT / "grid/stl_to_gmsh/generate_volume_mesh.py"
 
 GEOMETRY_ASSETS = {
     "pipe-bend": "pipe_bend_90_degree",
-    "s-bend": "pipe_bend_s_bend_constant_diameter",
+    "s-bend": "s_bend",
     "circular-pipe": "circular_pipe",
 }
 
