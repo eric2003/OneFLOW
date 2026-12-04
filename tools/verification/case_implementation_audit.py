@@ -215,6 +215,38 @@ def _function_passes_cli_option(
     return False
 
 
+def _function_reports_resolved_implementation_id(source: str) -> bool:
+    """Require the run report to record the resolver's actual selection."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return False
+    for function in ast.walk(tree):
+        if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if function.name != "run_mesh_validation":
+            continue
+        for node in ast.walk(function):
+            if not isinstance(node, ast.Dict):
+                continue
+            for key, value in zip(node.keys, node.values):
+                if not (
+                    isinstance(key, ast.Constant)
+                    and key.value == "geometry_implementation_id"
+                    and isinstance(value, ast.Call)
+                    and isinstance(value.func, ast.Attribute)
+                    and value.func.attr == "get"
+                    and isinstance(value.func.value, ast.Name)
+                    and value.func.value.id == "mesh_execution"
+                    and value.args
+                    and isinstance(value.args[0], ast.Constant)
+                    and value.args[0].value == "_resolved_implementation_id"
+                ):
+                    continue
+                return True
+    return False
+
+
 def audit_repository(repository_root: Path) -> dict[str, Any]:
     root = Path(repository_root).resolve()
     issues: list[str] = []
@@ -304,6 +336,13 @@ def audit_repository(repository_root: Path) -> dict[str, Any]:
         issues.append(
             "tools/oneflow_gui/mesh_validation_dialog.py: _start must pass the "
             "selected implementation ID to the Mesh Validation CLI"
+        )
+
+    mesh_source = source_text.get("tools/oneflow_gui/mesh_validation.py", "")
+    if not _function_reports_resolved_implementation_id(mesh_source):
+        issues.append(
+            "tools/oneflow_gui/mesh_validation.py: run_mesh_validation must record "
+            "the resolved geometry implementation ID in its run report"
         )
 
     gui_source = source_text.get("tools/oneflow_gui/test_dialog.py", "")

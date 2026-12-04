@@ -123,6 +123,23 @@ class CaseImplementationAuditTest(unittest.TestCase):
             )
         )
 
+    def test_run_report_must_use_the_resolved_implementation_id(self) -> None:
+        from tools.verification.case_implementation_audit import (
+            _function_reports_resolved_implementation_id,
+        )
+
+        good = (
+            "def run_mesh_validation(mesh_execution):\\n"
+            "    write_run_report({'geometry_implementation_id': "
+            "mesh_execution.get('_resolved_implementation_id')})\\n"
+        )
+        bad = (
+            "def run_mesh_validation(implementation_id, mesh_execution):\\n"
+            "    write_run_report({'geometry_implementation_id': implementation_id})\\n"
+        )
+        self.assertTrue(_function_reports_resolved_implementation_id(good))
+        self.assertFalse(_function_reports_resolved_implementation_id(bad))
+
     def test_resolver_must_be_called_inside_the_execution_helper(self) -> None:
         bad = "def build_case_command(case):\n    return case.implementations\n"
         good = (
