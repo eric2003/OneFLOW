@@ -1314,8 +1314,8 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertEqual(
             [(identifier, label, is_default) for identifier, label, is_default in pipe_bend],
             [
-                ("python_reference", "Python", True),
-                ("native_cpp_geometry", "Native C++", False),
+                ("python_reference", "Python Reference", False),
+                ("native_cpp_geometry", "Native C++ (Production)", True),
             ],
         )
         tee = mesh_case_implementation_options(
@@ -1346,7 +1346,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         ))
         self.assertEqual(
             three_d_titles["stl_to_gmsh_pipe_bend_90_degree"],
-            "90-Degree Pipe Bend (Python / Native C++)",
+            "90-Degree Pipe Bend",
         )
         self.assertEqual(
             three_d_titles["stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"],
@@ -1449,6 +1449,17 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         self.assertIn("--case-directory", command)
         self.assertIn("--gmsh", command)
+        cpp_workspace = mesh_validation_workspace(
+            repository_root, case_id, implementation_id="native_cpp_geometry"
+        )
+        python_workspace = mesh_validation_workspace(
+            repository_root, case_id, implementation_id="python_reference"
+        )
+        self.assertNotEqual(cpp_workspace, python_workspace)
+        self.assertEqual(cpp_workspace.name, "native_cpp_geometry")
+        self.assertEqual(python_workspace.name, "python_reference")
+        default_workspace = mesh_validation_workspace(repository_root, case_id)
+        self.assertEqual(default_workspace, cpp_workspace)
         with self.assertRaisesRegex(ValueError, "no implementation"):
             build_mesh_validation_cases(
                 repository_root, case_id, "laminar_flat_plate",
