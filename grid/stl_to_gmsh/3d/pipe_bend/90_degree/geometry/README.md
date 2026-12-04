@@ -93,14 +93,14 @@ A straight circular pipe uses the same constructor family and sweep kernel:
 
 Both constructors emit the same `wall`, `inflow` and `outflow` semantic patches and the same checksum-bound region-manifest contract.
 
-Both generators accept the same parameter names: `--radius`,
-`--bend-radius`, `--inlet-length`, `--outlet-length`,
-`--angle-degrees`, `--circumferential-divisions`, `--bend-divisions`,
-`--inlet-divisions`, `--outlet-divisions` and `--units` (`m`, `mm`, `cm`,
-`in`). STL serialization differs
-(binary Python, ASCII C++), so byte equality is not expected. Geometry,
-triangle counts, boundary-patch counts and analytic dimensions are the
-comparison contract.
+`pipe-bend` accepts `--radius`, `--bend-radius`, `--inlet-length`,
+`--outlet-length`, `--angle-degrees`, `--circumferential-divisions`,
+`--bend-divisions`, `--inlet-divisions`, `--outlet-divisions` and `--units`
+(`m`, `mm`, `cm`, `in`). `circular-pipe` accepts `--radius`, `--length`,
+`--circumferential-divisions`, `--axial-divisions` and `--units`. STL
+serialization differs (binary Python reference, ASCII native C++), so byte
+equality is not expected. Geometry, triangle counts, boundary-patch counts
+and analytic dimensions are the comparison contract.
 
 ## Mesh-to-CFD Validation registration
 
@@ -146,10 +146,9 @@ Validation and exercises CGNS and OneFLOW CFD smoke handoff after the user
 creates the mesh in the GUI. Keep MSH 4.1 element/quality evidence with the
 project; future work should promote the generation steps into a reproducible
 mesh-producer Case only if the Case model can express the geometry parameters
-and region-manifest handoff without duplicating the generic mesher. The C++17
-geometry generator currently writes an ASCII STL and a parameter/patch-count
-report; the region-manifest handoff is currently emitted by the Python
-generator.
+and region-manifest handoff without duplicating the generic mesher. The C++20 `OneFLOWGeometry` executable writes an ASCII STL, three semantic
+patch STL files, a region manifest and a geometry manifest. The Python geometry
+generator remains an independent reference implementation.
 
 
 ## Mesh-to-CFD validation implementations
