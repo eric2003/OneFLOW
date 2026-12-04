@@ -1,6 +1,7 @@
 // OneFLOWGeometry pipe-bend producer linked against the shared OneFLOW_Geometry kernel.
 // The closed STL is a fluid-domain shell; inlet/outlet caps are not solid walls.
 #include "PipeGeometryConstructors.h"
+#include "StlSurfaceCut.h"
 #include <array>
 #include <cstdint>
 #include <sstream>
@@ -182,11 +183,229 @@ std::filesystem::path find_repository_root(){
   }
   return current;
 }
+std::string json_escape(const std::string& value) {
+  std::ostringstream out;
+  for (unsigned char c : value) {
+    switch (c) {
+      case '\\': out << "\\\\"; break;
+      case '"': out << "\\\""; break;
+      case '\n': out << "\\n"; break;
+      case '\r': out << "\\r"; break;
+      case '\t': out << "\\t"; break;
+      default:
+        if (c < 0x20) out << "\\u" << std::hex << std::setw(4)
+                          << std::setfill('0') << static_cast<int>(c) << std::dec;
+        else out << static_cast<char>(c);
+    }
+  }
+  return out.str();
+}
+
+int run_cut(int argc, char** argv) {
+  std::filesystem::path input;
+  std::filesystem::path outputDirectory;
+  ONEFLOW::StlSurfaceCutOptions options;
+  std::string units = "m";
+  bool haveInletPoint = false, haveInletNormal = false;
+  bool haveOutletPoint = false, haveOutletNormal = false;
+
+  auto readVector = [&](int& index, const std::string& option) {
+    V value{};
+    for (double& component : value) {
+      if (index + 1 >= argc)
+        throw std::invalid_argument("missing three coordinates for " + option);
+      component = std::stod(argv[++index]);
+    }
+    return value;
+  };
+
+  for (int i = 2; i < argc; ++i) {
+    const std::string option = argv[i];
+    auto value = [&]() {
+      if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
+      return std::string(argv[++i]);
+    };
+    if (option == "--input") input = value();
+    else if (option == "--output-directory") outputDirectory = value();
+    else if (option == "--inlet-point") {
+      options.inlet.point = readVector(i, option); haveInletPoint = true;
+    } else if (option == "--inlet-normal") {
+      options.inlet.normal = readVector(i, option); haveInletNormal = true;
+    } else if (option == "--outlet-point") {
+      options.outlet.point = readVector(i, option); haveOutletPoint = true;
+    } else if (option == "--outlet-normal") {
+      options.outlet.normal = readVector(i, option); haveOutletNormal = true;
+    } else if (option == "--inlet-keep") {
+      const std::string keep = value();
+      if (keep != "positive" && keep != "negative")
+        throw std::invalid_argument("--inlet-keep must be positive or negative");
+      options.inlet.keepPositive = keep == "positive";
+    } else if (option == "--outlet-keep") {
+      const std::string keep = value();
+      if (keep != "positive" && keep != "negative")
+        throw std::invalid_argument("--outlet-keep must be positive or negative");
+      options.outlet.keepPositive = keep == "positive";
+    } else if (option == "--tolerance") {
+      options.tolerance = std::stod(value());
+    } else if (option == "--units") {
+      units = value();
+    } else {
+      throw std::invalid_argument("unknown cut option: " + option);
+    }
+  }
+
+  if (input.empty() || outputDirectory.empty() ||
+      !haveInletPoint || !haveInletNormal ||
+      !haveOutletPoint || !haveOutletNormal) {
+    throw std::invalid_argument(
+        "cut requires --input, --output-directory, inlet/outlet points and normals");
+  }
+  if (units != "m" && units != "mm" && units != "cm" && units != "in")
+    throw std::invalid_argument("--units must be one of m, mm, cm, in");
+
+  input = std::filesystem::absolute(input);
+  outputDirectory = std::filesystem::absolute(outputDirectory);
+  const auto root = find_repository_root();
+  const auto target = std::filesystem::weakly_canonical(outputDirectory);
+  const auto relative = target.lexically_relative(root);
+  if (!relative.empty() && *relative.begin() != std::filesystem::path(".."))
+    throw std::invalid_argument("cut output must be outside the current source working tree");
+
+  const ONEFLOW::StlMesh source = ONEFLOW::StlMeshReader::Read(input.string());
+  const auto result = ONEFLOW::CutStlSurfaceBetweenPlanes(source, options);
+  if (!result.topology.IsClosedGenusZeroShell() ||
+      !result.topology.HasConsistentOutwardOrientation()) {
+    throw std::runtime_error(
+        "generic cut did not produce one closed, outward-oriented fluid shell");
+  }
+
+  std::filesystem::create_directories(outputDirectory);
+  const auto wallPath = outputDirectory / "wall.stl";
+  const auto inletPath = outputDirectory / "inlet.stl";
+  const auto outletPath = outputDirectory / "outlet.stl";
+  const auto closedPath = outputDirectory / "closed_surface.stl";
+  ONEFLOW::StlMeshWriter::WriteASCII(wallPath.string(), result.wall);
+  ONEFLOW::StlMeshWriter::WriteASCII(inletPath.string(), result.inletCap);
+  ONEFLOW::StlMeshWriter::WriteASCII(outletPath.string(), result.outletCap);
+  ONEFLOW::StlMeshWriter::WriteASCII(closedPath.string(), result.closedSurface);
+
+  const auto hashFile = [&](const std::filesystem::path& file) {
+    return sha256(read_bytes(file));
+  };
+  const std::string closedHash = hashFile(closedPath);
+  const std::string wallHash = hashFile(wallPath);
+  const std::string inletHash = hashFile(inletPath);
+  const std::string outletHash = hashFile(outletPath);
+  const auto manifestPath = outputDirectory / "region_manifest.json";
+  {
+    std::ofstream manifest(manifestPath);
+    if (!manifest) throw std::runtime_error("cannot write generic-cut region manifest");
+    manifest << "{\n  \"schema\": \"oneflow.stl-surface-regions\",\n"
+      << "  \"version\": 1,\n  \"closed_surface_file\": \"closed_surface.stl\",\n"
+      << "  \"closed_surface_sha256\": \"" << closedHash << "\",\n"
+      << "  \"regions\": {\n"
+      << "    \"wall\": { \"file\": \"wall.stl\", \"sha256\": \"" << wallHash
+      << "\", \"triangle_count\": " << result.wall.triangles.size() << " },\n"
+      << "    \"inflow\": { \"file\": \"inlet.stl\", \"sha256\": \"" << inletHash
+      << "\", \"triangle_count\": " << result.inletCap.triangles.size() << " },\n"
+      << "    \"outflow\": { \"file\": \"outlet.stl\", \"sha256\": \"" << outletHash
+      << "\", \"triangle_count\": " << result.outletCap.triangles.size() << " }\n"
+      << "  }\n}\n";
+  }
+
+  std::filesystem::path sourcePath(__FILE__);
+  std::string sourceHash;
+  if (std::filesystem::is_regular_file(sourcePath))
+    sourceHash = sha256(read_bytes(sourcePath));
+  const auto geometryManifestPath = outputDirectory / "closed_surface.geometry.json";
+  {
+    std::ofstream geometry(geometryManifestPath);
+    if (!geometry) throw std::runtime_error("cannot write generic-cut geometry manifest");
+    geometry << std::setprecision(17)
+      << "{\n  \"schema\": \"oneflow.stl-geometry-manifest\",\n"
+      << "  \"version\": 1,\n"
+      << "  \"asset_id\": \"geometry.generic_stl_cut\",\n"
+      << "  \"geometry\": \"generic_stl_cut\",\n"
+      << "  \"geometry_source\": \"generic_circular_cut\",\n"
+      << "  \"units\": \"" << units << "\",\n"
+      << "  \"generator\": { \"name\": \"oneflow_generic_stl_surface_cut\","
+      << " \"version\": \"1.0\", \"source\": \"OneFLOWGeometry.cpp\","
+      << " \"source_sha256\": \"" << sourceHash << "\" },\n"
+      << "  \"source_surface\": { \"file\": \"" << json_escape(input.filename().string())
+      << "\", \"sha256\": \"" << hashFile(input) << "\" },\n"
+      << "  \"cutting_planes\": {\n"
+      << "    \"inlet\": { \"point\": [" << options.inlet.point[0] << ", "
+      << options.inlet.point[1] << ", " << options.inlet.point[2] << "], \"normal\": ["
+      << options.inlet.normal[0] << ", " << options.inlet.normal[1] << ", "
+      << options.inlet.normal[2] << "], \"keep\": \""
+      << (options.inlet.keepPositive ? "positive" : "negative") << "\" },\n"
+      << "    \"outlet\": { \"point\": [" << options.outlet.point[0] << ", "
+      << options.outlet.point[1] << ", " << options.outlet.point[2] << "], \"normal\": ["
+      << options.outlet.normal[0] << ", " << options.outlet.normal[1] << ", "
+      << options.outlet.normal[2] << "], \"keep\": \""
+      << (options.outlet.keepPositive ? "positive" : "negative") << "\" }\n"
+      << "  },\n"
+      << "  \"surface\": { \"triangle_count\": " << result.closedSurface.triangles.size()
+      << ", \"signed_volume\": " << result.topology.signedVolume
+      << ", \"boundary_edge_count\": " << result.topology.boundaryEdgeCount
+      << ", \"non_manifold_edge_count\": " << result.topology.nonManifoldEdgeCount << " },\n"
+      << "  \"region_manifest\": \"region_manifest.json\",\n"
+      << "  \"region_triangle_counts\": { \"wall\": " << result.wall.triangles.size()
+      << ", \"inflow\": " << result.inletCap.triangles.size()
+      << ", \"outflow\": " << result.outletCap.triangles.size() << " },\n"
+      << "  \"stl_file\": \"closed_surface.stl\", \"stl_sha256\": \"" << closedHash << "\"\n"
+      << "}\n";
+  }
+
+  const auto reportPath = outputDirectory / "cut_report.json";
+  {
+    std::ofstream report(reportPath);
+    if (!report) throw std::runtime_error("cannot write generic-cut report");
+    report << std::setprecision(17)
+      << "{\n  \"operation\": \"generic_stl_surface_cut\",\n"
+      << "  \"input_stl\": \"" << json_escape(input.string()) << "\",\n"
+      << "  \"analytic_geometry_metadata_read\": false,\n"
+      << "  \"source_region_manifest_read\": false,\n"
+      << "  \"generate_caps\": true,\n"
+      << "  \"closed_surface_is_closed\": true,\n"
+      << "  \"open_boundary_edge_count\": " << result.topology.boundaryEdgeCount << ",\n"
+      << "  \"cutting_planes\": {\n"
+      << "    \"inlet\": { \"point\": [" << options.inlet.point[0] << ", "
+      << options.inlet.point[1] << ", " << options.inlet.point[2] << "], \"normal\": ["
+      << options.inlet.normal[0] << ", " << options.inlet.normal[1] << ", "
+      << options.inlet.normal[2] << "], \"keep\": \""
+      << (options.inlet.keepPositive ? "positive" : "negative") << "\" },\n"
+      << "    \"outlet\": { \"point\": [" << options.outlet.point[0] << ", "
+      << options.outlet.point[1] << ", " << options.outlet.point[2] << "], \"normal\": ["
+      << options.outlet.normal[0] << ", " << options.outlet.normal[1] << ", "
+      << options.outlet.normal[2] << "], \"keep\": \""
+      << (options.outlet.keepPositive ? "positive" : "negative") << "\" }\n"
+      << "  },\n  \"tolerance\": " << options.tolerance << ",\n"
+      << "  \"counts\": { \"source_triangle_count\": " << source.triangles.size()
+      << ", \"side_triangle_count\": " << result.wall.triangles.size()
+      << ", \"inlet_loop_vertex_count\": " << result.inletLoop.size()
+      << ", \"outlet_loop_vertex_count\": " << result.outletLoop.size()
+      << ", \"inlet_cap_triangle_count\": " << result.inletCap.triangles.size()
+      << ", \"outlet_cap_triangle_count\": " << result.outletCap.triangles.size() << " },\n"
+      << "  \"caps\": { \"inlet\": { \"generated\": true, \"region\": \"inflow\" },"
+      << " \"outlet\": { \"generated\": true, \"region\": \"outflow\" } },\n"
+      << "  \"artifacts\": { \"wall\": \"wall.stl\", \"inlet\": \"inlet.stl\","
+      << " \"outlet\": \"outlet.stl\", \"closed_surface\": \"closed_surface.stl\","
+      << " \"region_manifest\": \"region_manifest.json\" },\n"
+      << "  \"next_step\": \"Use closed_surface.stl and region_manifest.json with the shared region-aware Gmsh volume mesher.\"\n"
+      << "}\n";
+  }
+
+  std::cout << "PASS: generic circular cut wrote " << closedPath << " ("
+            << result.closedSurface.triangles.size() << " triangles)\n";
+  return 0;
+}
 int main(int argc,char** argv){
  try{
   int firstOption=1;
+  if(argc>1 && std::string(argv[1])=="cut") return run_cut(argc,argv);
   if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\ns-bend\ncircular-pipe\n";return 0;}
-  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options]\nGeometries: pipe-bend, s-bend, circular-pipe\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options]\nGeometries: pipe-bend, s-bend, circular-pipe\nOperations: cut (generic STL plane cut)\n";return 0;}
   Config c;
   if(argc>1 && (std::string(argv[1])=="pipe-bend"||std::string(argv[1])=="s-bend"||std::string(argv[1])=="circular-pipe")){
     c.geometry=argv[1];firstOption=2;
