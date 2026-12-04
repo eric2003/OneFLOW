@@ -217,8 +217,10 @@ class MeshValidationDialog(QDialog):
             "conversion and OneFLOW ingestion. The CFD stage is a short runtime "
             "smoke test, not a numerical-accuracy claim."
             if self._mesh_file is not None else
-            "Select a native C++ or Python STL-to-Gmsh Case, or an existing "
-            "Gmsh mesh produced in the Mesh Generation workbench. Cases with an "
+            "Select an STL-to-Gmsh Case and choose its geometry implementation. "
+            "Native C++ is the production geometry path; Python Reference is retained " 
+            "for principle-level validation and comparison. Existing Gmsh mesh " 
+            "produced in the Mesh Generation workbench can also be selected. Cases with an "
             "incremental lifecycle contract show their current verification "
             "milestone beside the name; hover for implemented and planned stages. "
             "Only stages in the declared milestone are executed. Cases without a "
@@ -391,12 +393,14 @@ class MeshValidationDialog(QDialog):
             self.operating_mode_combo.setCurrentIndex(selected_mode_index)
         self.implementation_combo = QComboBox()
         self.implementation_combo.setToolTip(
-            "Select a geometry producer declared by the focused Case. This "
+            "Choose exactly one geometry implementation for the focused Case. Native C++ " 
+            "is the production path; Python Reference is for principle-level " 
+            "validation and comparison. This "
             "choice affects only STL/geometry production; Gmsh-to-CGNS, "
             "CGNS-to-OneFLOW and CFD smoke stages remain shared. Other checked "
             "Cases use their catalog defaults."
         )
-        self.implementation_label = QLabel("Geometry Producer")
+        self.implementation_label = QLabel("Geometry Implementation (single choice)")
         self._active_implementation_case_id: str | None = None
         self.case_tree.currentItemChanged.connect(
             self._update_implementation_choices
