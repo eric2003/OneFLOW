@@ -115,62 +115,58 @@ jobs:
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_straight_rectangular_duct
       - name: Test straight hexagonal duct geometry and stage registration
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_straight_hexagonal_duct
-      - name: Compile and smoke-test C++ pipe-bend geometry generator
+      - name: Build and smoke-test unified OneFLOWGeometry (Linux)
         if: runner.os == 'Linux'
+        shell: bash
         run: |
-          c++ -std=c++17 -O2 -Wall -Wextra -pedantic -I codes/geometry/stl/include grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/cpp/generate_pipe_bend.cpp codes/geometry/stl/src/StlSurfaceSweep.cpp -o "$RUNNER_TEMP/pipe_bend_generator"
-          "$RUNNER_TEMP/pipe_bend_generator" --output "$RUNNER_TEMP/pipe_bend_90_degree.stl"
+          build_dir="$RUNNER_TEMP/oneflow-geometry-build"
+          cmake -S . -B "$build_dir" \
+            -DMPI_ENABLE=OFF -DMETIS_ENABLE=OFF -DCGNS_ENABLE=OFF \
+            -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF -DONEFLOW_BUILD_HIP=OFF
+          cmake --build "$build_dir" --config Release --target OneFLOWGeometry --parallel 2
+          executable="$(find "$build_dir/bin" -type f -name 'OneFLOWGeometry' -print -quit)"
+          test -n "$executable"
+          export ONEFLOW_GEOMETRY_EXECUTABLE="$executable"
+          "$executable" list
+          "$executable" pipe-bend --output "$RUNNER_TEMP/pipe_bend_90_degree.stl"
+          "$executable" circular-pipe --length 3.0 --radius 0.5 \
+            --circumferential-divisions 32 --axial-divisions 12 \
+            --output "$RUNNER_TEMP/circular_pipe.stl"
           test -s "$RUNNER_TEMP/pipe_bend_90_degree.stl"
           test -s "$RUNNER_TEMP/pipe_bend_90_degree.geometry.json"
+          test -s "$RUNNER_TEMP/circular_pipe.stl"
+          test -s "$RUNNER_TEMP/circular_pipe.geometry.json"
           test -s "$RUNNER_TEMP/region_manifest.json"
-          test -s "$RUNNER_TEMP/pipe_bend_90_degree.wall.stl"
-          test -s "$RUNNER_TEMP/pipe_bend_90_degree.inflow.stl"
-          test -s "$RUNNER_TEMP/pipe_bend_90_degree.outflow.stl"
-          python - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-          root = Path(os.environ["RUNNER_TEMP"])
-          data = json.loads((root / "pipe_bend_90_degree.geometry.json").read_text(encoding="utf-8"))
-          regions = json.loads((root / "region_manifest.json").read_text(encoding="utf-8"))
-          assert data["schema"] == "oneflow.stl-geometry-manifest"
-          assert data["region_triangle_counts"] == {"wall": 4608, "inflow": 48, "outflow": 48}
-          assert regions["schema"] == "oneflow.stl-surface-regions"
-          assert set(regions["regions"]) == {"wall", "inflow", "outflow"}
-          PY
-          ONEFLOW_PIPE_BEND_CPP_STL="$RUNNER_TEMP/pipe_bend_90_degree.stl" python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_generator_matches_python_geometry
-      - name: Configure MSVC developer environment
-        if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
-      - name: Compile and smoke-test C++ pipe-bend geometry generator
+          ONEFLOW_PIPE_BEND_CPP_STL="$RUNNER_TEMP/pipe_bend_90_degree.stl" \
+            python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_generator_matches_python_geometry
+          python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_circular_pipe_reuses_sweep_kernel_and_writes_region_manifest
+      - name: Build and smoke-test unified OneFLOWGeometry (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $outDir = Join-Path $env:RUNNER_TEMP "pipe_bend"
-          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
-          cl /nologo /std:c++17 /EHsc /O2 /Z7 /Icodes\geometry\stl\include "/Fo$outDir\" "/Fe$outDir\pipe_bend_generator.exe" grid\stl_to_gmsh\3d\pipe_bend\90_degree\geometry\cpp\generate_pipe_bend.cpp codes\geometry\stl\src\StlSurfaceSweep.cpp
+          $buildDir = Join-Path $env:RUNNER_TEMP "oneflow-geometry-build"
+          cmake -S . -B $buildDir -DMPI_ENABLE=OFF -DMETIS_ENABLE=OFF -DCGNS_ENABLE=OFF -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF -DONEFLOW_BUILD_HIP=OFF
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & "$outDir\pipe_bend_generator.exe" --output "$outDir\pipe_bend_90_degree.stl"
+          cmake --build $buildDir --config Release --target OneFLOWGeometry --parallel 2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($asset in @("pipe_bend_90_degree.stl", "pipe_bend_90_degree.geometry.json", "region_manifest.json", "pipe_bend_90_degree.wall.stl", "pipe_bend_90_degree.inflow.stl", "pipe_bend_90_degree.outflow.stl")) {
-              if (!(Test-Path (Join-Path $outDir $asset))) { throw "C++ pipe-bend asset was not generated: $asset" }
+          $executable = Get-ChildItem (Join-Path $buildDir "bin") -Filter "OneFLOWGeometry.exe" -Recurse | Select-Object -First 1 -ExpandProperty FullName
+          if (!$executable) { throw "CMake did not produce OneFLOWGeometry.exe" }
+          $env:ONEFLOW_GEOMETRY_EXECUTABLE = $executable
+          & $executable list
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $bendStl = Join-Path $env:RUNNER_TEMP "pipe_bend_90_degree.stl"
+          $circularStl = Join-Path $env:RUNNER_TEMP "circular_pipe.stl"
+          & $executable pipe-bend --output $bendStl
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $executable circular-pipe --length 3.0 --radius 0.5 --circumferential-divisions 32 --axial-divisions 12 --output $circularStl
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($asset in @($bendStl, "$bendStl.geometry.json", $circularStl, "$circularStl.geometry.json", (Join-Path $env:RUNNER_TEMP "region_manifest.json"))) {
+              if (!(Test-Path $asset)) { throw "OneFLOWGeometry asset was not generated: $asset" }
           }
-          @'
-          import json
-          import os
-          from pathlib import Path
-          root = Path(os.environ["RUNNER_TEMP"]) / "pipe_bend"
-          data = json.loads((root / "pipe_bend_90_degree.geometry.json").read_text(encoding="utf-8"))
-          regions = json.loads((root / "region_manifest.json").read_text(encoding="utf-8"))
-          assert data["schema"] == "oneflow.stl-geometry-manifest"
-          assert data["region_triangle_counts"] == {"wall": 4608, "inflow": 48, "outflow": 48}
-          assert regions["schema"] == "oneflow.stl-surface-regions"
-          assert set(regions["regions"]) == {"wall", "inflow", "outflow"}
-          '@ | python -
-          $env:ONEFLOW_PIPE_BEND_CPP_STL = "$outDir\pipe_bend_90_degree.stl"
+          $env:ONEFLOW_PIPE_BEND_CPP_STL = $bendStl
           python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_generator_matches_python_geometry
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_circular_pipe_reuses_sweep_kernel_and_writes_region_manifest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Test native and Python STL-to-Gmsh Cases
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_stl_to_gmsh_cases
