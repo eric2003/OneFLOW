@@ -92,6 +92,30 @@ def mesh_case_implementation_options(
     return tuple(options)
 
 
+def mesh_case_implementation_language(
+    repository_root: Path, mesh_case_id: str,
+) -> str:
+    """Return the declared language for a legacy single-producer mesh Case."""
+    catalog = _catalog(Path(repository_root).resolve())
+    entry = next(
+        (item for item in _mesh_validation_entries(catalog)
+         if item.get("id") == mesh_case_id),
+        None,
+    )
+    if entry is None:
+        raise ValueError(f"Unknown mesh-generation Case: {mesh_case_id!r}")
+    execution = entry.get("execution") or {}
+    kind = str(execution.get("kind", "")).lower()
+    if kind == "python":
+        return "Python"
+    if kind in {"oneflow", "cpp", "native_cpp"}:
+        return "C++"
+    title = str(entry.get("title", "")).lower()
+    if "(python)" in title or "python reference" in title:
+        return "Python"
+    return "C++"
+
+
 def _resolve_mesh_execution(
     mesh_entry: dict, implementation_id: str | None = None,
 ) -> dict:
