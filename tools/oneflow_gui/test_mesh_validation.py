@@ -1333,7 +1333,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
                     implementation_id="python_reference",
                 )
                 for route in (
-                    "generic_circular_cut", "manual_stl", "occ_native", "occ_to_stl"
+                    "generic_planar_cut", "manual_stl", "occ_native", "occ_to_stl"
                 )
             }
 
@@ -1357,7 +1357,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             repository_root, "stl_to_gmsh_pipe_bend_90_degree"
         )
         s_bend_routes = (
-            "generic_circular_cut", "manual_stl", "occ_native", "occ_to_stl"
+            "generic_planar_cut", "manual_stl", "occ_native", "occ_to_stl"
         )
         for route in s_bend_routes:
             expected = (
@@ -1420,6 +1420,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             "stl_to_gmsh_rectangular_duct_generic_planar_cut",
             "stl_to_gmsh_pipe_bend_s_bend",
             "stl_to_gmsh_pipe_bend_s_bend_occ_native",
+            "stl_to_gmsh_pipe_bend_s_bend_generic_planar_cut",
         }
         self.assertTrue(expected_case_ids.issubset(three_d_cases))
         self.assertTrue(all(
@@ -1487,21 +1488,13 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 implementation_id="missing_variant",
             )
 
-    def test_90_degree_generic_circular_cut_has_python_workspace(self):
+    def test_s_bend_generic_planar_cut_has_python_workspace(self):
         repository_root = Path(__file__).resolve().parents[2]
-        catalog = json.loads(
-            (repository_root / "grid/case_catalog.json").read_text(encoding="utf-8")
-        )
-        entry = next(
-            item for item in catalog["cases"]
-            if item["id"] == "stl_to_gmsh_pipe_bend_90_degree_generic_circular_cut"
-        )
+        case_id = "stl_to_gmsh_pipe_bend_s_bend_generic_planar_cut"
+        options = mesh_case_implementation_options(repository_root, case_id)
         self.assertEqual(
-            mesh_case_implementation_options(repository_root, entry["id"]),
-            (
-                ("python_reference", "Python Reference", False),
-                ("native_cpp_geometry", "Native C++ (Production)", False),
-            ),
+            options,
+            (("python_reference", "Python Reference", False),),
         )
         paths = SimpleNamespace(mesh_validation=self.root / ".oneflow" / "mesh-validation")
         with mock.patch(
@@ -1509,41 +1502,14 @@ class MeshValidationCatalogTest(unittest.TestCase):
             return_value=paths,
         ):
             workspace = mesh_validation_workspace(
-                repository_root, entry["id"], implementation_id="python_reference"
+                repository_root, case_id, implementation_id="python_reference"
             )
         self.assertEqual(
             workspace,
-            paths.mesh_validation / "pipe_bend" / "90_degree"
-            / "generic_circular_cut" / "automatic_tetrahedra"
+            paths.mesh_validation / "pipe_bend" / "s_bend"
+            / "generic_planar_cut" / "automatic_tetrahedra"
             / "inlet_outlet" / "python",
         )
-        with mock.patch(
-            "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
-            return_value=paths,
-        ):
-            cpp_workspace = mesh_validation_workspace(
-                repository_root, entry["id"], implementation_id="native_cpp_geometry"
-            )
-        self.assertEqual(
-            cpp_workspace,
-            paths.mesh_validation / "pipe_bend" / "90_degree"
-            / "generic_circular_cut" / "automatic_tetrahedra"
-            / "inlet_outlet" / "cpp",
-        )
-        command = _mesh_case_command(
-            repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
-            Path("stage"), implementation_id="python_reference",
-        )
-        self.assertEqual(
-            Path(command[1]).resolve(),
-            (repository_root / entry["execution"]["script"]).resolve(),
-        )
-        cpp_command = _mesh_case_command(
-            repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
-            Path("stage"), implementation_id="native_cpp_geometry",
-        )
-        implementation_index = cpp_command.index("--implementation")
-        self.assertEqual(cpp_command[implementation_index + 1], "cpp")
 
     def test_90_degree_occ_routes_have_python_workspaces(self):
         repository_root = Path(__file__).resolve().parents[2]
