@@ -1486,7 +1486,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertIn("--case-directory", command)
         self.assertIn("--gmsh", command)
         with self.assertRaisesRegex(
-            ValueError, "select C\\+\\+ or Python explicitly"
+            ValueError, "select one explicitly"
         ):
             _mesh_case_command(
                 repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
@@ -1657,7 +1657,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         ):
             command = _mesh_case_command(
                 repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
-                Path("stage"), mode,
+                Path("stage"), mode, implementation_id="native_cpp_geometry",
             )
             self.assertEqual(command[-2:], ["--operating-mode", mode])
             groups = _pipe_tee_required_physical_groups(mode)
@@ -1727,7 +1727,10 @@ class MeshValidationCatalogTest(unittest.TestCase):
     def test_pipe_tee_runs_the_complete_three_dimensional_cfd_smoke_chain(self):
         repository_root = Path(__file__).resolve().parents[2]
         case_id = "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
-        cases = build_mesh_validation_cases(repository_root, case_id, "laminar_flat_plate")
+        cases = build_mesh_validation_cases(
+            repository_root, case_id, "laminar_flat_plate",
+            implementation_id="python_reference",
+        )
         expected_steps = [
             "stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow",
             "oneflow_cfd_solve",
@@ -2590,13 +2593,20 @@ class MeshValidationCatalogTest(unittest.TestCase):
         # Every registered route must execute the runner declared by its catalog
         # entry. New geometry sources therefore need no test-side script whitelist.
         for entry in geometry_entries:
+            implementations = entry["execution"].get("implementations", [])
+            selected_id = implementations[0]["id"] if implementations else None
             command = _mesh_case_command(
                 repository_root, entry, Path("OneFLOW"), Path("gmsh"),
                 Path("mesh-run"), "branch_inlet",
+                implementation_id=selected_id,
+            )
+            expected_script = (
+                implementations[0]["script"]
+                if implementations else entry["execution"]["script"]
             )
             self.assertEqual(
                 Path(command[1]).resolve(),
-                (repository_root / entry["execution"]["script"]).resolve(),
+                (repository_root / expected_script).resolve(),
             )
             self.assertEqual(
                 command[command.index("--operating-mode") + 1],
