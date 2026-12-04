@@ -1523,7 +1523,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             / "inlet_outlet" / "python",
         )
 
-    def test_90_degree_occ_routes_have_python_workspaces(self):
+    def test_90_degree_occ_routes_have_python_and_cpp_workspaces(self):
         repository_root = Path(__file__).resolve().parents[2]
         catalog = json.loads(
             (repository_root / "grid/case_catalog.json").read_text(encoding="utf-8")
@@ -1531,33 +1531,48 @@ class MeshValidationCatalogTest(unittest.TestCase):
         paths = SimpleNamespace(
             mesh_validation=self.root / ".oneflow" / "mesh-validation"
         )
+        expected_options = (
+            ("python_reference", "Python", False),
+            ("native_cpp_geometry", "C++", False),
+        )
         for route in ("occ_native", "occ_to_stl"):
             case_id = f"stl_to_gmsh_pipe_bend_90_degree_{route}"
             entry = next(item for item in catalog["cases"] if item["id"] == case_id)
             self.assertEqual(
                 mesh_case_implementation_options(repository_root, case_id),
-                (("python_reference", "Python Reference", False),),
+                expected_options,
+            )
+            implementations = {
+                item["id"]: item
+                for item in entry["execution"]["implementations"]
+            }
+            expected_root = (
+                paths.mesh_validation / "pipe_bend" / "90_degree"
+                / route / "automatic_tetrahedra" / "inlet_outlet"
             )
             with mock.patch(
                 "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
                 return_value=paths,
             ):
-                workspace = mesh_validation_workspace(
-                    repository_root, case_id, implementation_id="python_reference"
-                )
-            self.assertEqual(
-                workspace,
-                paths.mesh_validation / "pipe_bend" / "90_degree"
-                / route / "automatic_tetrahedra" / "inlet_outlet" / "python",
-            )
-            command = _mesh_case_command(
-                repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
-                Path("stage"), implementation_id="python_reference",
-            )
-            self.assertEqual(
-                Path(command[1]).resolve(),
-                (repository_root / entry["execution"]["script"]).resolve(),
-            )
+                for implementation_id, component in (
+                    ("python_reference", "python"),
+                    ("native_cpp_geometry", "cpp"),
+                ):
+                    with self.subTest(route=route, implementation=implementation_id):
+                        workspace = mesh_validation_workspace(
+                            repository_root, case_id,
+                            implementation_id=implementation_id,
+                        )
+                        self.assertEqual(workspace, expected_root / component)
+                        command = _mesh_case_command(
+                            repository_root, entry, Path("OneFLOW.exe"),
+                            Path("gmsh"), Path("stage"),
+                            implementation_id=implementation_id,
+                        )
+                        self.assertEqual(
+                            Path(command[1]).resolve(),
+                            (repository_root / implementations[implementation_id]["script"]).resolve(),
+                        )
 
     def test_90_degree_manual_stl_uses_symmetric_cpp_python_workspaces(self):
         repository_root = Path(__file__).resolve().parents[2]
