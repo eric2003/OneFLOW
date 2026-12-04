@@ -77,14 +77,31 @@ def mesh_case_implementation_options(
             raise ValueError(f"Mesh Case {mesh_case_id!r} has an invalid implementation entry.")
         identifier = item.get("id")
         script = item.get("script")
+        status = item.get("status", "Implemented")
         if not isinstance(identifier, str) or not identifier.strip():
             raise ValueError(f"Mesh Case {mesh_case_id!r} has an implementation without an id.")
-        if not isinstance(script, str) or not script.strip():
+        if status not in {
+            "Not Implemented", "Implemented", "Not Verified", "Blocked",
+            "Ready", "Not Applicable",
+        }:
             raise ValueError(
                 f"Mesh Case {mesh_case_id!r} implementation {identifier!r} "
-                "must declare a script."
+                f"has unsupported status {status!r}."
+            )
+        if status == "Not Implemented":
+            if script is not None:
+                raise ValueError(
+                    f"Mesh Case {mesh_case_id!r} implementation {identifier!r} "
+                    "is Not Implemented but declares an executable script."
+                )
+        elif not isinstance(script, str) or not script.strip():
+            raise ValueError(
+                f"Mesh Case {mesh_case_id!r} implementation {identifier!r} "
+                "must declare a script unless it is Not Implemented."
             )
         label = item.get("label") or identifier.replace("_", " ").title()
+        if status == "Not Implemented" and "not implemented" not in str(label).lower():
+            label = f"{label} (Not Implemented)"
         options.append((identifier, str(label), bool(item.get("default", False))))
     defaults = [item for item in options if item[2]]
     if len(defaults) > 1:
@@ -148,6 +165,12 @@ def _resolve_mesh_execution(
     if selected is None:
         raise ValueError(
             f"Case {mesh_entry.get('id')!r} has no implementation {implementation_id!r}."
+        )
+    status = selected.get("status", "Implemented")
+    if status == "Not Implemented":
+        raise ValueError(
+            f"Case {mesh_entry.get('id')!r} implementation {implementation_id!r} "
+            "is Not Implemented and cannot be executed."
         )
     script = selected.get("script")
     if not isinstance(script, str) or not script.strip():
