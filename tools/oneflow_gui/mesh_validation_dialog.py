@@ -610,7 +610,10 @@ class MeshValidationDialog(QDialog):
                 category = dimension.child(category_index)
                 for language_index in range(category.childCount()):
                     language_item = category.child(language_index)
-                    if language_item.childCount() == 0:
+                    if (
+                        language_item.childCount() == 0
+                        or language_item.text(0) not in {"C++", "Python"}
+                    ):
                         continue
                     selected = language is None or language_item.text(0) == language
                     self._set_subtree_state(
