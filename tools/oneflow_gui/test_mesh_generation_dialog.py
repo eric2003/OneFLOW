@@ -1021,6 +1021,27 @@ class MeshGenerationDialogTest(unittest.TestCase):
                 {item.parent().text(0) for item in items},
                 {"C++", "Python"},
             )
+            self.assertEqual(
+                {item.text(0) for item in items},
+                {
+                    "90-Degree Pipe Bend Generated STL with Automatic TETRA_4 Volume Mesh (C++)",
+                    "90-Degree Pipe Bend Generated STL with Automatic TETRA_4 Volume Mesh (Python)",
+                },
+            )
+            from tools.oneflow_gui.mesh_validation import mesh_case_choices
+            choices = dict(mesh_case_choices(self.repository_root))
+            expected_titles = {
+                "stl_to_gmsh_pipe_bend_90_degree_occ_native":
+                    "90-Degree Pipe Bend OCC Native with Automatic TETRA_4 Volume Mesh",
+                "stl_to_gmsh_pipe_bend_90_degree_occ_to_stl":
+                    "90-Degree Pipe Bend OCC → STL with Automatic TETRA_4 Volume Mesh",
+                "stl_to_gmsh_pipe_bend_90_degree_manual_stl":
+                    "90-Degree Pipe Bend Manual STL with Automatic TETRA_4 Volume Mesh",
+                "stl_to_gmsh_pipe_bend_90_degree_generic_planar_cut":
+                    "90-Degree Pipe Bend Generic Planar Cut with Automatic TETRA_4 Volume Mesh",
+            }
+            for route_id, expected_title in expected_titles.items():
+                self.assertEqual(choices[route_id], expected_title)
             self.assertTrue(
                 all(item.checkState(0) == Qt.CheckState.Unchecked for item in items)
             )
