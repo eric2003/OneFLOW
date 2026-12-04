@@ -20,6 +20,11 @@ Case-specific MSH artifact contract. Native Cases declare the artifact path in
 ``script/grid.txt``; Python Cases declare the mesh filename in
 ``expected.json``. The language-specific producer is selected from the Case
 Catalog, while the downstream conversion and validation graph is shared.
+Mesh Case labels use the full geometry, construction route, and volume-mesh
+method (for example, ``90-Degree Pipe Bend OCC Native with Automatic TETRA_4
+Volume Mesh``). When a Case has multiple producers, each producer is listed
+separately and its leaf label ends in ``(Python)`` or ``(C++)``; the languages
+are never combined into one ambiguous suffix.
 
 The first CFD consumer is the existing ``test/cfd/plateuns2dslau2`` Laminar
 Flat Plate Case. Each source Case is copied into a unique directory under
