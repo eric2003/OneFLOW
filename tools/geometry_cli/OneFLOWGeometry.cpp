@@ -2,6 +2,7 @@
 // The closed STL is a fluid-domain shell; inlet/outlet caps are not solid walls.
 #include "PipeGeometryConstructors.h"
 #include "StlSurfaceCut.h"
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <sstream>
@@ -233,7 +234,6 @@ int run_occ_geo(int argc, char** argv) {
     const double phi = (piValue / 2.0) * static_cast<double>(i) / bendDivisions;
     stations.push_back({{bendRadius * std::sin(phi), bendRadius * (1.0 - std::cos(phi)), 0.0}});
   }
-  const V finish{bendRadius, bendRadius, 0.0};
   for (int i = 1; i <= 12; ++i) {
     const double distance = outletLength * static_cast<double>(i) / 12.0;
     stations.push_back({{bendRadius, bendRadius + distance, 0.0}});
