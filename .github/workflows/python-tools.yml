@@ -138,13 +138,13 @@ jobs:
           "$executable" circular-pipe --length 3.0 --radius 0.5 \
             --circumferential-divisions 32 --axial-divisions 12 \
             --output "$RUNNER_TEMP/circular-pipe/circular_pipe.stl"
-          test -s "$RUNNER_TEMP/pipe_bend_90_degree.stl"
+          test -s "$RUNNER_TEMP/pipe-bend/pipe_bend_90_degree.stl"
           test -s "$RUNNER_TEMP/pipe-bend/pipe_bend_90_degree.geometry.json"
-          test -s "$RUNNER_TEMP/circular_pipe.stl"
+          test -s "$RUNNER_TEMP/circular-pipe/circular_pipe.stl"
           test -s "$RUNNER_TEMP/circular-pipe/circular_pipe.geometry.json"
           test -s "$RUNNER_TEMP/pipe-bend/region_manifest.json"
           test -s "$RUNNER_TEMP/circular-pipe/region_manifest.json"
-          ONEFLOW_PIPE_BEND_CPP_STL="$RUNNER_TEMP/pipe_bend_90_degree.stl" \
+          ONEFLOW_PIPE_BEND_CPP_STL="$RUNNER_TEMP/pipe-bend/pipe_bend_90_degree.stl" \
             python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_generator_matches_python_geometry
           python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_circular_pipe_reuses_sweep_kernel_and_writes_region_manifest
       - name: Build and smoke-test unified OneFLOWGeometry (Windows)
