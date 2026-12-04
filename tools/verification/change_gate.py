@@ -69,6 +69,14 @@ def select_test_commands(
             scopes.add("tools.mesh_contracts.")
         elif path.startswith("tools/verification/"):
             scopes.add("tools.verification.")
+        elif (
+            path.startswith("tools/oneflow_gui/")
+            and path.endswith(".py")
+            and Path(path).stem.startswith("test_")
+        ):
+            # A changed test module should run itself, not every GUI test.
+            # The workflow runs the full registered suite in later named steps.
+            scopes.add(Path(path).with_suffix("").as_posix().replace("/", "."))
         elif path.startswith("tools/oneflow_gui/"):
             scopes.add("tools.oneflow_gui.")
         elif path.startswith(("tools/mesh_layout/", "grid/tests/python/mesh_layout/")):
