@@ -152,6 +152,7 @@ jobs:
             python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_generator_matches_python_geometry
           python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_circular_pipe_reuses_sweep_kernel_and_writes_region_manifest
           python -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_cpp_s_bend_cli_writes_shared_sweep_geometry_contract
+          python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_generic_cut_cli_writes_cfd_region_contract
       - name: Build and smoke-test unified OneFLOWGeometry (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -188,6 +189,8 @@ jobs:
           python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_circular_pipe_reuses_sweep_kernel_and_writes_region_manifest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_cpp_s_bend_cli_writes_shared_sweep_geometry_contract
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_generic_cut_cli_writes_cfd_region_contract
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Test native and Python STL-to-Gmsh Cases
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_stl_to_gmsh_cases

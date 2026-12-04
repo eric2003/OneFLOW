@@ -144,6 +144,64 @@ class PipeBendGeometryTest(unittest.TestCase):
         and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
         "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for this integration test",
     )
+    def test_cpp_generic_cut_cli_writes_cfd_region_contract(self):
+        from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
+
+        try:
+            executable = discover_geometry_executable()
+        except RuntimeError as error:
+            self.skipTest(str(error))
+
+        with tempfile.TemporaryDirectory() as temporary:
+            temporary = Path(temporary)
+            source_directory = temporary / "source"
+            output_directory = temporary / "cut"
+            source_directory.mkdir()
+            source_stl = source_directory / "pipe_bend_source.stl"
+            subprocess.run(
+                [
+                    sys.executable, str(GEOMETRY_GENERATOR),
+                    "--output", str(source_stl),
+                    "--inlet-length", "1.7",
+                    "--outlet-length", "1.7",
+                ],
+                check=True, capture_output=True, text=True,
+            )
+            command = [
+                str(executable), "cut",
+                "--input", str(source_stl),
+                "--output-directory", str(output_directory),
+                "--inlet-point", "-1.5", "0", "0",
+                "--inlet-normal", "1", "0", "0",
+                "--outlet-point", "1.0", "2.5", "0",
+                "--outlet-normal", "0", "1", "0",
+                "--inlet-keep", "positive",
+                "--outlet-keep", "negative",
+            ]
+            result = subprocess.run(
+                command, check=True, capture_output=True, text=True
+            )
+            self.assertIn("PASS:", result.stdout)
+            report = json.loads(
+                (output_directory / "cut_report.json").read_text(encoding="utf-8")
+            )
+            manifest = json.loads(
+                (output_directory / "region_manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertFalse(report["analytic_geometry_metadata_read"])
+            self.assertFalse(report["source_region_manifest_read"])
+            self.assertTrue(report["closed_surface_is_closed"])
+            self.assertTrue(report["caps"]["inlet"]["generated"])
+            self.assertTrue(report["caps"]["outlet"]["generated"])
+            self.assertEqual(set(manifest["regions"]), {"wall", "inflow", "outflow"})
+            for region in manifest["regions"].values():
+                artifact = output_directory / region["file"]
+                self.assertTrue(artifact.is_file())
+                self.assertEqual(
+                    hashlib.sha256(artifact.read_bytes()).hexdigest(),
+                    region["sha256"],
+                )
+
     def test_90_degree_generic_circular_cut_creates_new_caps_without_metadata(self):
         import importlib.util
 
