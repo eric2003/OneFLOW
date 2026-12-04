@@ -232,8 +232,20 @@ class PipeBendGeometryTest(unittest.TestCase):
             )
             self.assertEqual(entry["geometry_source"], route)
             self.assertEqual(entry["geometry_variant"], "90_degree")
-            self.assertEqual(entry["execution"]["implementations"][0]["kind"], "python")
-            self.assertTrue((ROOT / entry["execution"]["script"]).is_file())
+            implementations = {
+                item["id"]: item for item in entry["execution"]["implementations"]
+            }
+            self.assertEqual(set(implementations), {"python_reference", "native_cpp_geometry"})
+            self.assertEqual(implementations["python_reference"]["kind"], "python")
+            self.assertEqual(implementations["native_cpp_geometry"]["kind"], "cpp")
+            self.assertEqual(
+                implementations["native_cpp_geometry"]["workspace_component"], "cpp"
+            )
+            self.assertEqual(
+                implementations["python_reference"]["workspace_component"], "python"
+            )
+            for implementation in implementations.values():
+                self.assertTrue((ROOT / implementation["script"]).is_file())
 
     @unittest.skipUnless(
         os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
