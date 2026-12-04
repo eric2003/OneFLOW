@@ -1503,18 +1503,33 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 ("native_cpp_geometry", "Native C++ (Production)", False),
             ),
         )
-        python_workspace = mesh_validation_workspace(
-            repository_root, entry["id"], implementation_id="python_reference"
+        paths = SimpleNamespace(
+            mesh_validation=self.root / ".oneflow" / "mesh-validation"
         )
-        cpp_workspace = mesh_validation_workspace(
-            repository_root, entry["id"], implementation_id="native_cpp_geometry"
-        )
+        with mock.patch(
+            "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
+            return_value=paths,
+        ):
+            python_workspace = mesh_validation_workspace(
+                repository_root, entry["id"], implementation_id="python_reference"
+            )
+            cpp_workspace = mesh_validation_workspace(
+                repository_root, entry["id"], implementation_id="native_cpp_geometry"
+            )
         expected = (
-            UserDataPaths.discover().mesh_validation / "pipe_bend" / "90_degree"
+            paths.mesh_validation / "pipe_bend" / "90_degree"
             / "manual_stl" / "automatic_tetrahedra" / "inlet_outlet"
         )
         self.assertEqual(python_workspace, expected / "python")
         self.assertEqual(cpp_workspace, expected / "cpp")
+        python_command = _mesh_case_command(
+            repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
+            Path("stage"), implementation_id="python_reference",
+        )
+        self.assertEqual(
+            Path(python_command[1]).resolve(),
+            (repository_root / entry["execution"]["implementations"][0]["script"]).resolve(),
+        )
         cpp_command = _mesh_case_command(
             repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
             Path("stage"), implementation_id="native_cpp_geometry",
