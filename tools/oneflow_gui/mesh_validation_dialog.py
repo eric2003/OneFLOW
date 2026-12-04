@@ -217,9 +217,9 @@ class MeshValidationDialog(QDialog):
             "conversion and OneFLOW ingestion. The CFD stage is a short runtime "
             "smoke test, not a numerical-accuracy claim."
             if self._mesh_file is not None else
-            "Select Cases in the first column, then independently check C++ and/or "
-            "Python in each Case row. Native C++ is the production geometry path; "
-            "Python Reference is retained for principle-level validation and comparison. "
+            "Select geometry producers from separate C++ and Python branches. "
+            "Each language lists only the routes it actually implements; selecting "
+            "both branches runs independent Cases. "
             "Existing Gmsh mesh "
             "produced in the Mesh Generation workbench can also be selected. Cases with an "
             "incremental lifecycle contract show their current verification "
@@ -242,93 +242,101 @@ class MeshValidationDialog(QDialog):
             layout.addWidget(self.current_mesh_label)
 
         self.case_tree = QTreeWidget()
-        # Case selection and geometry producer selection are independent.
-        # Each producer has its own column so a multi-Case run never depends
-        # on whichever Case happens to have keyboard focus.
-        self.case_tree.setColumnCount(3)
-        self.case_tree.setHeaderLabels(["STL / Mesh Case", "C++", "Python"])
-        self.case_tree.setTreePosition(0)
+        # Language is a first-class branch: every leaf is one independently
+        # registered Case/producer pair, never a shared row with two checkboxes.
+        self.case_tree.setColumnCount(1)
+        self.case_tree.setHeaderLabels(["Mesh Case / Geometry Producer"])
         self.case_tree.setRootIsDecorated(True)
         self.case_tree.setAlternatingRowColors(True)
-        case_header = self.case_tree.header()
-        case_header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        case_header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        case_header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        case_header.setStretchLastSection(False)
-        case_header.setMinimumSectionSize(240)
-        self._case_items: dict[str, QTreeWidgetItem] = {}
-        self._implementation_ids: dict[str, dict[int, str]] = {}
-        self._implementation_checkboxes: dict[str, dict[int, QCheckBox]] = {}
+        self.case_tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self._case_items: dict[str, list[QTreeWidgetItem]] = {}
         try:
             dimension_groups = mesh_case_group_categories(self._repository_root)
             for dimension_label, categories in dimension_groups:
-                dimension_item = QTreeWidgetItem(self.case_tree)
-                dimension_item.setText(0, dimension_label)
-                dimension_item.setToolTip(0, dimension_label)
+                dimension_item = QTreeWidgetItem(self.case_tree, [dimension_label])
                 dimension_item.setFlags(
                     dimension_item.flags() | Qt.ItemFlag.ItemIsUserCheckable
                 )
                 for category_label, choices in categories:
-                    category_item = QTreeWidgetItem(dimension_item)
-                    category_item.setText(0, category_label)
-                    category_item.setToolTip(0, category_label)
+                    category_item = QTreeWidgetItem(dimension_item, [category_label])
                     category_item.setFlags(
                         category_item.flags() | Qt.ItemFlag.ItemIsUserCheckable
                     )
+                    language_items: dict[str, QTreeWidgetItem] = {}
                     for case_id, title in choices:
-                        item = QTreeWidgetItem(category_item)
-                        item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-                        lifecycle = mesh_case_lifecycle_summary(
-                            self._repository_root, case_id
-                        )
-                        item.setText(0, title)
-                        item.setToolTip(0, title)
-                        item.setData(0, Qt.ItemDataRole.UserRole, case_id)
-                        item.setCheckState(0, Qt.CheckState.Checked)
                         options = mesh_case_implementation_options(
                             self._repository_root, case_id
                         )
-                        column_ids: dict[int, str] = {}
-                        for implementation_id, implementation_label, _ in options:
-                            descriptor = (
-                                implementation_id + " " + implementation_label
-                            ).lower()
-                            if "cpp" in descriptor or "c++" in descriptor or "native" in descriptor:
-                                column = 1
-                            elif "python" in descriptor:
-                                column = 2
-                            else:
-                                raise ValueError(
-                                    f"Unsupported geometry implementation label "
-                                    f"for {case_id!r}: {implementation_label!r}"
-                                )
-                            if column in column_ids:
-                                raise ValueError(
-                                    f"Case {case_id!r} declares more than one "
-                                    f"implementation for column {column}."
-                                )
-                            column_ids[column] = implementation_id
-                            checkbox = QCheckBox()
-                            checkbox.setToolTip(
-                                f"Run {case_id} using {implementation_label}"
+                        if options:
+                            producers = []
+                            for implementation_id, implementation_label, _ in options:
+                                descriptor = (implementation_id + " " + implementation_label).lower()
+                                if "cpp" in descriptor or "c++" in descriptor or "native" in descriptor:
+                                    language = "C++"
+                                elif "python" in descriptor:
+                                    language = "Python"
+                                else:
+                                    raise ValueError(
+                                        f"Unsupported geometry implementation label for "
+                                        f"{case_id!r}: {implementation_label!r}"
+                                    )
+                                producers.append((language, implementation_id, implementation_label))
+                        else:
+                            entry_kind = (
+                                "existing_mesh"
+                                if category_label == "Existing Gmsh Mesh"
+                                else None
                             )
-                            checkbox.setChecked(len(options) == 1)
-                            checkbox.setEnabled(True)
-                            checkbox.setStyleSheet("margin-left: 8px;")
-                            self.case_tree.setItemWidget(item, column, checkbox)
-                            self._implementation_checkboxes.setdefault(
-                                case_id, {}
-                            )[column] = checkbox
-                        self._implementation_ids[case_id] = column_ids
-                        self._case_items[case_id] = item
+                            if entry_kind:
+                                producers = [("Existing Mesh", None, "")]
+                            else:
+                                # Older catalog entries predate explicit implementation
+                                # metadata. Preserve their declared language/title.
+                                lower_title = title.lower()
+                                language = (
+                                    "Python" if "(python)" in lower_title
+                                    or "python" in lower_title
+                                    else "C++"
+                                )
+                                producers = [(language, None, "")]
+
+                        for language, implementation_id, implementation_label in producers:
+                            language_item = language_items.get(language)
+                            if language_item is None:
+                                language_item = QTreeWidgetItem(category_item, [language])
+                                language_item.setFlags(
+                                    language_item.flags() | Qt.ItemFlag.ItemIsUserCheckable
+                                )
+                                language_items[language] = language_item
+                            item_title = title
+                            for redundant in (" (Python Reference)", " (Native C++)"):
+                                item_title = item_title.replace(redundant, "")
+                            if implementation_label and len(options) > 1:
+                                # The language branch already identifies the producer;
+                                # avoid repeating verbose labels in every leaf.
+                                pass
+                            item = QTreeWidgetItem(language_item, [item_title])
+                            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                            item.setData(0, Qt.ItemDataRole.UserRole, case_id)
+                            item.setData(0, Qt.ItemDataRole.UserRole + 1, implementation_id)
+                            item.setCheckState(0, Qt.CheckState.Checked)
+                            lifecycle = mesh_case_lifecycle_summary(
+                                self._repository_root, case_id
+                            )
+                            if lifecycle:
+                                item.setToolTip(0, title + "\n" + str(lifecycle))
+                            else:
+                                item.setToolTip(0, title)
+                            self._case_items.setdefault(case_id, []).append(item)
+                    for language_item in language_items.values():
+                        language_item.setCheckState(0, Qt.CheckState.Checked)
                     category_item.setCheckState(0, Qt.CheckState.Checked)
                 if dimension_label == "3D":
                     progressive_cases = progressive_mesh_case_summaries(
                         self._repository_root
                     )
                     if progressive_cases:
-                        progressive_category = QTreeWidgetItem(dimension_item)
-                        progressive_category.setText(0, "Progressive Mesh Cases")
+                        progressive_category = QTreeWidgetItem(dimension_item, ["Progressive Mesh Cases"])
                         progressive_category.setToolTip(
                             0, "Registered geometry cases whose STL stage is ready "
                             "but which are not yet executable MSH validation Cases."
@@ -338,18 +346,15 @@ class MeshValidationDialog(QDialog):
                                 f"{label}: {status}"
                                 for label, status in progressive_case["stages"]
                             )
-                            item = QTreeWidgetItem(progressive_category)
-                            item.setText(
-                                0,
-                                f'{progressive_case["title"]}  '
-                                "[STL ready; Gmsh/CFD stages pending]",
+                            item = QTreeWidgetItem(
+                                progressive_category,
+                                [f'{progressive_case["title"]} [STL ready; Gmsh/CFD stages pending]'],
                             )
                             item.setToolTip(
-                                0,
-                                progressive_case["description"]
+                                0, progressive_case["description"]
                                 + "\n\nStage status: " + stage_summary
                                 + "\nThis entry is informational and cannot be run "
-                                "as a Mesh-to-CFD validation Case yet.",
+                                "as a Mesh-to-CFD validation Case yet."
                             )
                             item.setFlags(
                                 item.flags() & ~Qt.ItemFlag.ItemIsEnabled
@@ -358,7 +363,7 @@ class MeshValidationDialog(QDialog):
                         progressive_category.setExpanded(True)
                 dimension_item.setCheckState(0, Qt.CheckState.Checked)
             self.case_tree.itemChanged.connect(self._update_group_state)
-            self.case_tree.expandToDepth(1)
+            self.case_tree.expandToDepth(2)
         except (OSError, ValueError, KeyError) as error:
             self.case_tree.setEnabled(False)
             layout.addWidget(QLabel(f"Mesh Case catalog unavailable: {error}"))
@@ -383,13 +388,11 @@ class MeshValidationDialog(QDialog):
         select_none = QPushButton("Select no Cases")
         select_none.clicked.connect(lambda: self._set_all(False))
         cpp_only = QPushButton("C++ only")
-        cpp_only.clicked.connect(lambda: self._set_all_implementations({1}))
+        cpp_only.clicked.connect(lambda: self._set_language_selection("C++", True))
         python_only = QPushButton("Python only")
-        python_only.clicked.connect(lambda: self._set_all_implementations({2}))
-        both_implementations = QPushButton("Both")
-        both_implementations.clicked.connect(
-            lambda: self._set_all_implementations({1, 2})
-        )
+        python_only.clicked.connect(lambda: self._set_language_selection("Python", True))
+        both_implementations = QPushButton("C++ + Python")
+        both_implementations.clicked.connect(lambda: self._set_language_selection(None, True))
         for selection_button in (
             select_all, select_none, cpp_only, python_only, both_implementations
         ):
@@ -595,19 +598,20 @@ class MeshValidationDialog(QDialog):
                 item.setCheckState(0, Qt.CheckState.PartiallyChecked)
             item = item.parent()
 
-    def _set_all_implementations(self, columns: set[int]) -> None:
-        """Apply producer shortcuts without changing Case selection checkboxes."""
+    def _set_language_selection(self, language: str | None, checked: bool) -> None:
+        """Select producer leaves by language without changing other language branches."""
+        state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
         self.case_tree.blockSignals(True)
-        for case_id, item in self._case_items.items():
-            available = self._implementation_ids.get(case_id, {})
-            for column in (1, 2):
-                if column not in available:
-                    continue
-                checkbox = self._implementation_checkboxes.get(
-                    case_id, {}
-                ).get(column)
-                if checkbox is not None:
-                    checkbox.setChecked(column in columns)
+        for index in range(self.case_tree.topLevelItemCount()):
+            dimension = self.case_tree.topLevelItem(index)
+            for category_index in range(dimension.childCount()):
+                category = dimension.child(category_index)
+                for language_index in range(category.childCount()):
+                    language_item = category.child(language_index)
+                    if language is None or language_item.text(0) == language:
+                        self._set_subtree_state(language_item, state)
+        for index in range(self.case_tree.topLevelItemCount()):
+            self._refresh_ancestor_states(self.case_tree.topLevelItem(index))
         self.case_tree.blockSignals(False)
 
     def _set_all(self, checked: bool) -> None:
@@ -635,10 +639,15 @@ class MeshValidationDialog(QDialog):
         if self._worker is not None and self._worker.isRunning():
             return
         selected = (
-            [(self._mesh_case_id, self._mesh_file.name)]
+            [(self._mesh_case_id, self._mesh_file.name, None)]
             if self._mesh_file is not None else [
-                (case_id, item.text(0))
-                for case_id, item in self._case_items.items()
+                (
+                    str(item.data(0, Qt.ItemDataRole.UserRole)),
+                    item.text(0),
+                    item.data(0, Qt.ItemDataRole.UserRole + 1),
+                )
+                for items in self._case_items.values()
+                for item in items
                 if item.checkState(0) == Qt.CheckState.Checked
             ]
         )
@@ -647,42 +656,8 @@ class MeshValidationDialog(QDialog):
             return
         executable_text = self.executable_combo.currentText().strip()
         executable = Path(executable_text).expanduser().resolve() if executable_text else None
-        selected_runs: list[tuple[str, str, str | None]] = []
+        selected_runs: list[tuple[str, str, str | None]] = list(selected)
         try:
-            for case_id, title in selected:
-                options = mesh_case_implementation_options(
-                    self._repository_root, case_id
-                )
-                available = self._implementation_ids.get(case_id, {})
-                if len(options) > 1:
-                    chosen = [
-                        available[column]
-                        for column in (1, 2)
-                        if column in available
-                        and self._implementation_checkboxes[case_id][column].isChecked()
-                    ]
-                    if not chosen:
-                        raise ValueError(
-                            f"Case {case_id!r} has multiple geometry "
-                            "implementations. Check C++ and/or Python in that "
-                            "Case row before starting validation."
-                        )
-                elif options:
-                    only_column = next(iter(available))
-                    only_checkbox = self._implementation_checkboxes[case_id][only_column]
-                    chosen = [options[0][0]] if only_checkbox.isChecked() else []
-                else:
-                    chosen = [None]
-                selected_runs.extend(
-                    (case_id, title, implementation_id)
-                    for implementation_id in chosen
-                )
-            if not selected_runs:
-                QMessageBox.information(
-                    self, "No geometry implementations selected",
-                    "Select C++ and/or Python for at least one selected Case.",
-                )
-                return
             requires_oneflow = any(
                 mesh_case_requires_oneflow_executable(
                     self._repository_root, case_id, implementation_id
@@ -690,14 +665,7 @@ class MeshValidationDialog(QDialog):
                 for case_id, _, implementation_id in selected_runs
             )
         except ValueError as error:
-            QMessageBox.warning(
-                self,
-                "Geometry implementation required",
-                str(error)
-                + "\n\nUse the C++ and Python checkboxes on each Case row. "
-                "The C++ only, Python only and Both shortcuts change implementation "
-                "choices without changing which Cases are selected.",
-            )
+            QMessageBox.warning(self, "Invalid mesh Case selection", str(error))
             return
         if requires_oneflow and (executable is None or not executable.is_file()):
             QMessageBox.warning(
@@ -747,19 +715,15 @@ class MeshValidationDialog(QDialog):
                     existing_mesh, project_directory = existing_mesh_paths
                     if not existing_mesh.is_file():
                         missing_mesh_inputs.append(f"{title}: {existing_mesh}")
-                        item = self._case_items.get(case_id)
-                        if item is not None:
-                            item.setCheckState(0, Qt.CheckState.Unchecked)
+                        for item in self._case_items.get(case_id, []):
+                            if item.data(0, Qt.ItemDataRole.UserRole + 1) == implementation_id:
+                                item.setCheckState(0, Qt.CheckState.Unchecked)
                         continue
                     arguments.extend(["--mesh-file", str(existing_mesh)])
                     arguments.extend(["--project-directory", str(project_directory)])
             implementation_label = ""
             if implementation_id is not None:
-                implementation_label = (
-                    " [C++]" if implementation_id == self._implementation_ids.get(
-                        case_id, {}
-                    ).get(1) else " [Python]"
-                )
+                implementation_label = f" [{implementation_id}]"
             commands.append((
                 f"Mesh-to-CFD: {title}{implementation_label}",
                 tuple(arguments), self._repository_root
