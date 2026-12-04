@@ -86,7 +86,7 @@ def load_cases(repository_root: Path) -> list[CaseDefinition]:
         # neither catalog order nor a legacy "default" flag may silently
         # select Python or C++.
         default_implementation = (
-            implementations[0].implementation_id
+            next(iter(implementations)).implementation_id
             if len(implementations) == 1 else None
         )
         directory_parts = Path(entry["directory"]).parts
