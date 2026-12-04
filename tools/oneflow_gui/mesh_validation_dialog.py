@@ -14,7 +14,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QThread, Signal, Qt
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
+    QCheckBox, QComboBox, QDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
     QFileDialog, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox, QSplitter,
     QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
 )
@@ -257,6 +257,7 @@ class MeshValidationDialog(QDialog):
         case_header.setMinimumSectionSize(240)
         self._case_items: dict[str, QTreeWidgetItem] = {}
         self._implementation_ids: dict[str, dict[int, str]] = {}
+        self._implementation_checkboxes: dict[str, dict[int, QCheckBox]] = {}
         try:
             dimension_groups = mesh_case_group_categories(self._repository_root)
             for dimension_label, categories in dimension_groups:
@@ -306,14 +307,17 @@ class MeshValidationDialog(QDialog):
                                     f"implementation for column {column}."
                                 )
                             column_ids[column] = implementation_id
-                            item.setFlags(
-                                item.flags() | Qt.ItemFlag.ItemIsUserCheckable
+                            checkbox = QCheckBox()
+                            checkbox.setToolTip(
+                                f"Run {case_id} using {implementation_label}"
                             )
-                            item.setCheckState(
-                                column,
-                                Qt.CheckState.Checked
-                                if len(options) == 1 else Qt.CheckState.Unchecked,
-                            )
+                            checkbox.setChecked(len(options) == 1)
+                            checkbox.setEnabled(len(options) > 1)
+                            checkbox.setStyleSheet("margin-left: 8px;")
+                            self.case_tree.setItemWidget(item, column, checkbox)
+                            self._implementation_checkboxes.setdefault(
+                                case_id, {}
+                            )[column] = checkbox
                         self._implementation_ids[case_id] = column_ids
                         self._case_items[case_id] = item
                     category_item.setCheckState(0, Qt.CheckState.Checked)
@@ -598,11 +602,11 @@ class MeshValidationDialog(QDialog):
             for column in (1, 2):
                 if column not in available:
                     continue
-                item.setCheckState(
-                    column,
-                    Qt.CheckState.Checked
-                    if column in columns else Qt.CheckState.Unchecked,
-                )
+                checkbox = self._implementation_checkboxes.get(
+                    case_id, {}
+                ).get(column)
+                if checkbox is not None and checkbox.isEnabled():
+                    checkbox.setChecked(column in columns)
         self.case_tree.blockSignals(False)
 
     def _set_all(self, checked: bool) -> None:
@@ -654,8 +658,7 @@ class MeshValidationDialog(QDialog):
                         available[column]
                         for column in (1, 2)
                         if column in available
-                        and self._case_items[case_id].checkState(column)
-                        == Qt.CheckState.Checked
+                        and self._implementation_checkboxes[case_id][column].isChecked()
                     ]
                     if not chosen:
                         raise ValueError(
@@ -741,16 +744,13 @@ class MeshValidationDialog(QDialog):
                         continue
                     arguments.extend(["--mesh-file", str(existing_mesh)])
                     arguments.extend(["--project-directory", str(project_directory)])
-            implementation_label = (
-                " [C++]" if implementation_id is not None
-                and implementation_id in {
-                    value for value in self._implementation_ids.get(case_id, {}).values()
-                    if "cpp" in value.lower() or "native" in value.lower()
-                }
-                else " [Python]" if implementation_id is not None
-                and implementation_id in self._implementation_ids.get(case_id, {}).values()
-                else ""
-            )
+            implementation_label = ""
+            if implementation_id is not None:
+                implementation_label = (
+                    " [C++]" if implementation_id == self._implementation_ids.get(
+                        case_id, {}
+                    ).get(1) else " [Python]"
+                )
             commands.append((
                 f"Mesh-to-CFD: {title}{implementation_label}",
                 tuple(arguments), self._repository_root
