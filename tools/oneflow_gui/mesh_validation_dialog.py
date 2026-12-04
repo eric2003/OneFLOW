@@ -316,8 +316,11 @@ class MeshValidationDialog(QDialog):
                             if implementation_id is not None:
                                 item_title = f"{item_title} ({language})"
                             item = QTreeWidgetItem(language_item, [item_title])
-                            not_implemented = "(not implemented)" in implementation_label.lower()
-                            if not_implemented:
+                            unavailable = any(
+                                f"({status.lower()})" in implementation_label.lower()
+                                for status in ("Not Implemented", "Blocked", "Not Applicable")
+                            )
+                            if unavailable:
                                 item.setDisabled(True)
                             else:
                                 item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
@@ -326,15 +329,23 @@ class MeshValidationDialog(QDialog):
                             item.setCheckState(
                                 0,
                                 Qt.CheckState.Unchecked
-                                if not_implemented or len(options) > 1
+                                if unavailable or sum(
+                                    "(not implemented)" not in option[1].lower()
+                                    and "(blocked)" not in option[1].lower()
+                                    and "(not applicable)" not in option[1].lower()
+                                    for option in options
+                                ) > 1
                                 else Qt.CheckState.Checked,
                             )
                             lifecycle = mesh_case_lifecycle_summary(
                                 self._repository_root, case_id
                             )
                             tooltip = title
-                            if not_implemented:
-                                tooltip += "\nStatus: Not Implemented. This entry is reserved for catalog completeness and cannot be selected."
+                            if unavailable:
+                                tooltip += (
+                                    "\nThis implementation is declared for catalog completeness "
+                                    "but its current status does not permit execution."
+                                )
                             if lifecycle:
                                 tooltip += "\n" + str(lifecycle)
                             item.setToolTip(0, tooltip)
