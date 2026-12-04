@@ -72,8 +72,10 @@ class GeometryAuditTest(unittest.TestCase):
     def test_cpp_implementation_reusing_python_runner_fails(self) -> None:
         report = audit_repository(self._repository())
         self.assertEqual(report["summary"]["status"], "FAIL")
-        self.assertTrue(any("same runner as a Python implementation" in item
-                            for item in report["issues"]))
+        self.assertTrue(any(
+            "shares a Python runner without an explicit --implementation cpp dispatch" in item
+            for item in report["issues"]
+        ), report["issues"])
 
     def test_missing_runner_fails(self) -> None:
         report = audit_repository(self._repository(cpp_script="cases/missing.py"))
