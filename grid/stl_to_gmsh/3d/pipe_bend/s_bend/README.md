@@ -146,7 +146,7 @@ geometry case must supply its own plane adapter or case configuration rather
 than adding a shape-specific branch to `surface_cut.py`.
 
 Although the route directory and stable route key remain named
-`generic_circular_cut` for existing case-catalog, CI and output-path
+`generic_planar_cut` for existing case-catalog, CI and output-path
 compatibility, the operation is a **Generic Planar Cut**. The word
 “circular” was a misleading label: the cutter is defined by two planes
 (point + normal), not by a circular profile or a cylindrical surface. It
@@ -376,7 +376,7 @@ their route-specific producers are implemented and verified:
 - `occ_native`: direct OCC fluid solid to volume mesh.
 - `occ_to_stl`: the same OCC fluid solid exported to STL before volume meshing.
 - `manual_stl`: an independently supplied STL input.
-- `generic_circular_cut`: a suitable closed STL processed by the generic
+- `generic_planar_cut`: a suitable closed STL processed by the generic
   plane-cut algorithm before volume meshing.
 
 Existing user output directories are not migrated or deleted by this naming
@@ -494,7 +494,7 @@ and separate user-data identities:
   volume mesh.
 - `manual_stl`: the independent parameterized triangle-surface generator
   produces the closed STL and named patches without invoking OCC.
-- `generic_circular_cut`: the manual surface is supplied to the generic
+- `generic_planar_cut`: the manual surface is supplied to the generic
   plane-cut implementation. The cutter receives explicit plane definitions
   and must not read the S-bend geometry sidecar to discover its ports.
 
@@ -604,7 +604,7 @@ triangles, 38 nodes and no tetrahedra; Ubuntu passed three runs. This failure
 does not contradict the generic-cut result because the two tests use different
 surface inputs and geometry construction paths. The redundant native-STL
 Frontal test has been removed from the gating suite. Based on the controlled
-generic-cut evidence, only the `generic_circular_cut` production route now
+generic-cut evidence, only the `generic_planar_cut` production route now
 selects Frontal 3D; the other routes retain their existing algorithm settings.
 The route integration test checks the recorded algorithm so this choice
 cannot silently regress. This is a route-specific decision, not a claim that
@@ -627,7 +627,7 @@ ordinary mesh-to-mesh variation.
 
 ### Generic Planar Cut: classified patch parametrization (2026-12-01)
 
-The production \`generic_circular_cut\` route no longer uses the discrete-surface
+The production \`generic_planar_cut\` route no longer uses the discrete-surface
 \`preserve\` topology mode. It now uses the Gmsh-native parametrizable-patch
 workflow that was previously exercised only as a separate comparison:
 

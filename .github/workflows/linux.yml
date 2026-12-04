@@ -206,7 +206,7 @@ jobs:
           test -x "$ONEFLOW_EXE"
           test -x "$GMSH_EXECUTABLE"
           export LD_LIBRARY_PATH="${{ github.workspace }}/Run/bin:/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
-          for route in occ_native occ_to_stl manual_stl generic_circular_cut; do
+          for route in occ_native occ_to_stl manual_stl generic_planar_cut; do
             case_id="stl_to_gmsh_pipe_bend_s_bend_${route}"
             echo "===== S-bend route: ${route} ====="
             python -m tools.oneflow_gui.mesh_validation \

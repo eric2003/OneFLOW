@@ -148,7 +148,7 @@ class PipeGeometryContractTest(unittest.TestCase):
 
     def test_rejects_unknown_geometry_route(self):
         d = self.load("pipe_s_bend.json")
-        d["routes"].append("generic_circular_cut")
+        d["routes"].append("generic_planar_cut")
         with self.assertRaisesRegex(PipeGeometryContractError, "unknown geometry route"):
             self.validate(d)
 

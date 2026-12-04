@@ -44,7 +44,7 @@ from grid.stl_import.cut_surface_cli import main as cut_surface_main
 
 # Keep the legacy route id for existing catalog/output-path compatibility.
 # The operation itself is the shared generic planar cutter.
-ROUTES = {"occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut"}
+ROUTES = {"occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"}
 EXPECTED_GROUPS = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")}
 # Keep the minimum useful diagnosis window while scaling with the measured
 # OCC Native baseline for this exact geometry and mesh size.
@@ -513,7 +513,7 @@ def run_case(
     else:
         source = input_dir / "s_bend_manual_source.stl"
         generate_manual_surface(source)
-        cut_dir = input_dir / "generic_circular_cut"
+        cut_dir = input_dir / "generic_planar_cut"
         if cut_dir.exists():
             shutil.rmtree(cut_dir)
         _cut_planes(cut_dir, source)
@@ -539,7 +539,7 @@ def run_case(
         "mesh": str(mesh_path), "mesh_summary": summary,
         "gmsh_timeout_seconds": route_timeout_seconds,
         "occ_native_elapsed_seconds": measured_occ_native_seconds,
-        "parametrization_report": report if route == "generic_circular_cut" else None,
+        "parametrization_report": report if route == "generic_planar_cut" else None,
         "validated": True,
     }
     mesh_path.with_suffix(".route-report.json").write_text(

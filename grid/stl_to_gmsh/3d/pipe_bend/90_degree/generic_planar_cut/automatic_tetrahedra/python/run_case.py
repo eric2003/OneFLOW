@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the 90-degree pipe bend through the independent Generic Circular Cut route."""
+"""Run the 90-degree pipe bend through the independent Generic Planar Cut route."""
 from __future__ import annotations
 
 import argparse
@@ -38,7 +38,7 @@ def prepare_cut_surface(
     """Generate an independent extended source shell and cut fresh circular ports."""
     input_directory = Path(input_directory).expanduser().resolve()
     source_directory = input_directory / "source_surface"
-    cut_directory = input_directory / "generic_circular_cut"
+    cut_directory = input_directory / "generic_planar_cut"
     for directory in (source_directory, cut_directory):
         if directory.exists():
             shutil.rmtree(directory)
@@ -69,7 +69,7 @@ def prepare_cut_surface(
         with contextlib.redirect_stdout(io.StringIO()):
             result = cut_surface_main(arguments)
         if result != 0:
-            raise RuntimeError(f"Python Generic Circular Cut returned {result}")
+            raise RuntimeError(f"Python Generic Planar Cut returned {result}")
     elif implementation == "cpp":
         from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
 
@@ -94,7 +94,7 @@ def prepare_cut_surface(
             "--inlet-keep", "positive",
             "--outlet-keep", "negative",
         ]
-        print("Running native C++ Generic Circular Cut:", subprocess.list2cmdline(cut_command), flush=True)
+        print("Running native C++ Generic Planar Cut:", subprocess.list2cmdline(cut_command), flush=True)
         subprocess.run(cut_command, cwd=REPOSITORY_ROOT, check=True)
     else:
         raise ValueError("implementation must be 'python' or 'cpp'")
@@ -102,20 +102,20 @@ def prepare_cut_surface(
     report_path = cut_directory / "cut_report.json"
     report = json.loads(report_path.read_text(encoding="utf-8"))
     if report.get("analytic_geometry_metadata_read") is not False:
-        raise RuntimeError("Generic Circular Cut consumed analytic geometry metadata")
+        raise RuntimeError("Generic Planar Cut consumed analytic geometry metadata")
     if report.get("source_region_manifest_read") is not False:
-        raise RuntimeError("Generic Circular Cut consumed the source region manifest")
+        raise RuntimeError("Generic Planar Cut consumed the source region manifest")
     if report.get("closed_surface_is_closed") is not True:
-        raise RuntimeError("Generic Circular Cut did not produce a closed fluid shell")
+        raise RuntimeError("Generic Planar Cut did not produce a closed fluid shell")
     if not report.get("caps", {}).get("inlet", {}).get("generated"):
-        raise RuntimeError("Generic Circular Cut did not generate a fresh inlet cap")
+        raise RuntimeError("Generic Planar Cut did not generate a fresh inlet cap")
     if not report.get("caps", {}).get("outlet", {}).get("generated"):
-        raise RuntimeError("Generic Circular Cut did not generate a fresh outlet cap")
+        raise RuntimeError("Generic Planar Cut did not generate a fresh outlet cap")
     manifest = json.loads(
         (cut_directory / "region_manifest.json").read_text(encoding="utf-8")
     )
     if set(manifest.get("regions", {})) != {"wall", "inflow", "outflow"}:
-        raise RuntimeError("Generic Circular Cut did not preserve all three boundary regions")
+        raise RuntimeError("Generic Planar Cut did not preserve all three boundary regions")
     return {
         "source_stl": source_stl,
         "cut_directory": cut_directory,
@@ -147,7 +147,7 @@ def run_case(
     for stale in (
         mesh_path,
         mesh_path.with_suffix(".report.json"),
-        results_directory / "generic_circular_cut.report.json",
+        results_directory / "generic_planar_cut.report.json",
     ):
         stale.unlink(missing_ok=True)
 
@@ -167,30 +167,30 @@ def run_case(
         and stage.get("status") in {"FAIL", "FAILED", "ERROR"}
     ]
     if failed_stages:
-        raise RuntimeError(f"Generic Circular Cut volume-mesh stages failed: {failed_stages}")
+        raise RuntimeError(f"Generic Planar Cut volume-mesh stages failed: {failed_stages}")
     groups = {
         (item["dimension"], item["name"])
         for item in mesh_report["mesh_summary"]["physical_groups"]
     }
     if groups != EXPECTED_GROUPS:
         raise RuntimeError(
-            f"Generic Circular Cut Physical Groups {sorted(groups)} != {sorted(EXPECTED_GROUPS)}"
+            f"Generic Planar Cut Physical Groups {sorted(groups)} != {sorted(EXPECTED_GROUPS)}"
         )
     if mesh_report["mesh_summary"]["tetrahedron_elements"] <= 0:
-        raise RuntimeError("Generic Circular Cut produced no tetrahedra")
+        raise RuntimeError("Generic Planar Cut produced no tetrahedra")
 
     route_report = {
         "schema": "oneflow.pipe-bend-route-report",
         "version": 1,
         "geometry_variant": "90_degree",
-        "geometry_source": "generic_circular_cut",
+        "geometry_source": "generic_planar_cut",
         "implementation": implementation,
         "source_stl": str(prepared["source_stl"]),
         "cut_report": prepared["cut_report"],
         "mesh_report": mesh_report,
         "mesh": str(mesh_path),
     }
-    (results_directory / "generic_circular_cut.report.json").write_text(
+    (results_directory / "generic_planar_cut.report.json").write_text(
         json.dumps(route_report, indent=2, sort_keys=True, default=str) + "\n",
         encoding="utf-8",
     )
@@ -211,8 +211,8 @@ def main() -> int:
             implementation=args.implementation, executable=args.executable,
         )
     except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
-        parser.exit(2, f"90-degree Generic Circular Cut Case failed: {error}\n")
-    print(f"PASS: 90-degree Generic Circular Cut generated {mesh}")
+        parser.exit(2, f"90-degree Generic Planar Cut Case failed: {error}\n")
+    print(f"PASS: 90-degree Generic Planar Cut generated {mesh}")
     return 0
 
 

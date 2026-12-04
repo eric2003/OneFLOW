@@ -301,8 +301,8 @@ class SBendGeometryTest(unittest.TestCase):
             gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
             try:
                 mesh_path = run_case(
-                    root / "generic_circular_cut", gmsh,
-                    "generic_circular_cut", mesh_size=0.30,
+                    root / "generic_planar_cut", gmsh,
+                    "generic_planar_cut", mesh_size=0.30,
                 )
                 route_report = json.loads(
                     mesh_path.with_suffix(".route-report.json").read_text(encoding="utf-8")
@@ -343,7 +343,7 @@ class SBendGeometryTest(unittest.TestCase):
                 self.assertTrue(all(groups[group] > 0 for group in expected))
 
                 cut_report = json.loads(
-                    (mesh_path.parent.parent / "input/generic_circular_cut/cut_report.json")
+                    (mesh_path.parent.parent / "input/generic_planar_cut/cut_report.json")
                     .read_text(encoding="utf-8")
                 )
                 self.assertNotEqual(
@@ -359,7 +359,7 @@ class SBendGeometryTest(unittest.TestCase):
                 route_source = (route_directory / "run_s_bend_route.py").read_text(encoding="utf-8")
                 self.assertNotIn('region_surface_topology="preserve"', route_source)
             finally:
-                self._preserve_gmsh_diagnostics(root, gmsh, "generic_circular_cut")
+                self._preserve_gmsh_diagnostics(root, gmsh, "generic_planar_cut")
 
     def test_occ_native_geo_is_an_inspectable_open_cascade_sweep(self):
         route_directory = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra"
@@ -390,7 +390,7 @@ class SBendGeometryTest(unittest.TestCase):
     def test_four_s_bend_routes_are_independent_mesh_to_cfd_cases(self):
         root = ROOT
         catalog = json.loads((root / "grid/case_catalog.json").read_text(encoding="utf-8"))
-        routes = ("occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut")
+        routes = ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
         entries = {
             item["geometry_source"]: item
             for item in catalog["cases"]
@@ -477,7 +477,7 @@ class SBendGeometryTest(unittest.TestCase):
         gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
         occ_native_elapsed_seconds = None
         failures = []
-        for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut"):
+        for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"):
             with self.subTest(route=route), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 try:
@@ -497,7 +497,7 @@ class SBendGeometryTest(unittest.TestCase):
                     )
                     if route == "manual_stl":
                         # The shared STL converter report contains the generated
-                        # GEO path. Generic Circular Cut uses a different report
+                        # GEO path. Generic Planar Cut uses a different report
                         # schema from the classified-patch worker; its detailed
                         # parametrization contract is tested independently below.
                         mesh_report = json.loads(

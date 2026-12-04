@@ -292,12 +292,12 @@ class PipeBendGeometryTest(unittest.TestCase):
             self.assertEqual(set(manifest["regions"]), {"wall", "inflow", "outflow"})
             self.assertTrue((input_dir / "pipe_bend_90_degree_occ.geometry.json").is_file())
 
-    def test_90_degree_generic_circular_cut_creates_new_caps_without_metadata(self):
+    def test_90_degree_generic_planar_cut_creates_new_caps_without_metadata(self):
         import importlib.util
 
         runner_path = (
             ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/"
-            "generic_circular_cut/automatic_tetrahedra/python/run_case.py"
+            "generic_planar_cut/automatic_tetrahedra/python/run_case.py"
         )
         spec = importlib.util.spec_from_file_location(
             "oneflow_pipe_bend_90_generic_cut_test_runner", runner_path
@@ -327,7 +327,7 @@ class PipeBendGeometryTest(unittest.TestCase):
         and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
         "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for this integration test",
     )
-    def test_gmsh_generates_90_degree_generic_circular_cut_cpp_volume(self):
+    def test_gmsh_generates_90_degree_generic_planar_cut_cpp_volume(self):
         import importlib.util
         from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
 
@@ -340,7 +340,7 @@ class PipeBendGeometryTest(unittest.TestCase):
             self.skipTest(str(error))
         runner_path = (
             ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/"
-            "generic_circular_cut/automatic_tetrahedra/python/run_case.py"
+            "generic_planar_cut/automatic_tetrahedra/python/run_case.py"
         )
         spec = importlib.util.spec_from_file_location(
             "oneflow_pipe_bend_90_generic_cut_cpp_gmsh_test_runner", runner_path
@@ -363,12 +363,12 @@ class PipeBendGeometryTest(unittest.TestCase):
             })
             self.assertGreater(summary["tetrahedron_elements"], 0)
 
-    def test_gmsh_generates_90_degree_generic_circular_cut_volume(self):
+    def test_gmsh_generates_90_degree_generic_planar_cut_volume(self):
         import importlib.util
 
         runner_path = (
             ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/"
-            "generic_circular_cut/automatic_tetrahedra/python/run_case.py"
+            "generic_planar_cut/automatic_tetrahedra/python/run_case.py"
         )
         spec = importlib.util.spec_from_file_location(
             "oneflow_pipe_bend_90_generic_cut_gmsh_test_runner", runner_path
@@ -580,13 +580,13 @@ class PipeBendGeometryTest(unittest.TestCase):
             self.assertGreater(metrics["components"][0]["signed_volume"], 0.0)
 
 
-    def test_90_degree_generic_circular_cut_route_is_registered(self):
+    def test_90_degree_generic_planar_cut_route_is_registered(self):
         catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
         entry = next(
             item for item in catalog["cases"]
-            if item["id"] == "stl_to_gmsh_pipe_bend_90_degree_generic_circular_cut"
+            if item["id"] == "stl_to_gmsh_pipe_bend_90_degree_generic_planar_cut"
         )
-        self.assertEqual(entry["geometry_source"], "generic_circular_cut")
+        self.assertEqual(entry["geometry_source"], "generic_planar_cut")
         implementations = {
             item["id"]: item for item in entry["execution"]["implementations"]
         }

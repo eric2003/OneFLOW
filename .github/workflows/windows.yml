@@ -420,7 +420,7 @@ jobs:
           # same complete Gmsh -> CGNS -> OneFLOW -> two-step CFD smoke graph.
           $sbendHome = Join-Path $env:RUNNER_TEMP "oneflow-s-bend-route-home"
           $env:ONEFLOW_HOME = $sbendHome
-          $sbendRoutes = @("occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut")
+          $sbendRoutes = @("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
           foreach ($route in $sbendRoutes) {
               $caseId = "stl_to_gmsh_pipe_bend_s_bend_$route"
               Write-Host "===== S-bend route: $route ====="

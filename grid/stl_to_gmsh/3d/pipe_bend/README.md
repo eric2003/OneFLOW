@@ -12,12 +12,12 @@ The canonical hierarchy is:
 ```text
 pipe_bend/
 ├── 90_degree/
-│   ├── generic_circular_cut/
+│   ├── generic_planar_cut/
 │   ├── manual_stl/
 │   ├── occ_native/
 │   └── occ_to_stl/
 └── s_bend/
-    ├── generic_circular_cut/
+    ├── generic_planar_cut/
     ├── manual_stl/
     ├── occ_native/
     └── occ_to_stl/
@@ -41,7 +41,7 @@ implementation directory:
 
 The four generation methods have distinct meanings:
 
-- `generic_circular_cut`: generate an independent closed source surface and
+- `generic_planar_cut`: generate an independent closed source surface and
   use the geometry-independent plane-cut algorithm to create fresh ports.
 - `manual_stl`: construct the triangulated surface directly from parameters,
   without an OCC intermediate.
@@ -52,7 +52,7 @@ The four generation methods have distinct meanings:
 
 ## Current executable coverage
 
-| Geometry variant | Generic Circular Cut | Manual STL | OCC Native | OCC → STL |
+| Geometry variant | Generic Planar Cut | Manual STL | OCC Native | OCC → STL |
 |---|---|---|---|---|
 | `90_degree` | C++ and Python | C++ and Python | Python (Gmsh OCC) | Python (Gmsh OCC) |
 | `s_bend` | Python | C++ and Python | Python | Python |

@@ -41,7 +41,7 @@ port locations, prove surface closure, validate transported frame continuity,
 run Gmsh, convert CGNS or execute OneFLOW.
 
 Geometry/source routes are `occ_native`, `occ_to_stl`, and `manual_stl`.
-`generic_circular_cut` is an optional surface operation, not a geometry
+`generic_planar_cut` is an optional surface operation, not a geometry
 source or a peer route. This separation allows a compatible source route to
 use the same surface-preparation operation.
 
