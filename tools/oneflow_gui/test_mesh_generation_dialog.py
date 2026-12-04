@@ -1025,6 +1025,13 @@ class MeshGenerationDialogTest(unittest.TestCase):
                 all(item.checkState(0) == Qt.CheckState.Unchecked for item in items)
             )
 
+            # Other single-implementation Cases are checked by default.
+            # Clear every producer so this test exercises the empty-selection
+            # branch without launching a real MeshValidationWorker.
+            for case_items in dialog._case_items.values():
+                for item in case_items:
+                    item.setCheckState(0, Qt.CheckState.Unchecked)
+
             with patch(
                 "tools.oneflow_gui.mesh_validation_dialog.QMessageBox.information"
             ) as information:
