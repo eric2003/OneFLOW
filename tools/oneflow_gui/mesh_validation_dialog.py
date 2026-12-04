@@ -307,7 +307,11 @@ class MeshValidationDialog(QDialog):
                                 )
                                 language_items[language] = language_item
                             item_title = title
-                            for redundant in (" (Python Reference)", " (Native C++)"):
+                            for redundant in (
+                                " (Python Reference)",
+                                " (Native C++)",
+                                " (Python / C++)",
+                            ):
                                 item_title = item_title.replace(redundant, "")
                             if implementation_id is not None:
                                 item_title = f"{item_title} ({language})"
