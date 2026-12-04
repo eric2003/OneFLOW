@@ -240,8 +240,32 @@ def validate_case(repository_root: Path, entry: dict[str, Any]) -> list[str]:
                         variant_ids.append(variant_id)
                     if variant_kind not in {"python", "cpp"}:
                         errors.append(f"{case_id}: unsupported implementation kind {variant_kind!r}")
-                    if not isinstance(variant_script, str) or not variant_script:
-                        errors.append(f"{case_id}: implementation {variant_id!r} requires a runner script")
+                    status = variant.get("status", "Implemented")
+                    supported_statuses = {
+                        "Not Implemented", "Implemented", "Not Verified",
+                        "Blocked", "Ready", "Not Applicable",
+                    }
+                    if status not in supported_statuses:
+                        errors.append(
+                            f"{case_id}: implementation {variant_id!r} has "
+                            f"unsupported status {status!r}"
+                        )
+                    if status in {"Not Implemented", "Not Applicable"}:
+                        if variant_script is not None:
+                            errors.append(
+                                f"{case_id}: implementation {variant_id!r} "
+                                f"with status {status!r} must not declare a runner script"
+                            )
+                        reason = variant.get("reason")
+                        if not isinstance(reason, str) or not reason.strip():
+                            errors.append(
+                                f"{case_id}: implementation {variant_id!r} "
+                                f"with status {status!r} requires a non-empty reason"
+                            )
+                    elif not isinstance(variant_script, str) or not variant_script:
+                        errors.append(
+                            f"{case_id}: implementation {variant_id!r} requires a runner script"
+                        )
                     else:
                         variant_path = resolve_case_path(
                             repository_root, variant_script,
