@@ -137,6 +137,8 @@ def _resolve_mesh_execution(
     execution.update({"kind": "python", "script": script})
     if "geometry" in selected:
         execution["geometry"] = selected["geometry"]
+    if "implementation" in selected:
+        execution["implementation"] = selected["implementation"]
     return execution
 
 
@@ -1641,6 +1643,11 @@ def _mesh_case_command(
         sys.executable, str(script_path), "--case-directory",
         str(case_directory), "--gmsh", str(gmsh_executable),
     ]
+    native_implementation = execution.get("implementation")
+    if native_implementation is not None:
+        if native_implementation not in {"python", "cpp"}:
+            raise ValueError("Native geometry implementation must be 'python' or 'cpp'.")
+        command.extend(["--implementation", native_implementation])
     native_geometry = execution.get("geometry")
     if native_geometry is not None:
         if not isinstance(native_geometry, str) or not native_geometry.strip():

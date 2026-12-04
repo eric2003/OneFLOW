@@ -29,7 +29,12 @@ PORT_LENGTH = 1.5
 SOURCE_EXTENSION = 0.2
 
 
-def prepare_cut_surface(input_directory: Path) -> dict:
+def prepare_cut_surface(
+    input_directory: Path,
+    *,
+    implementation: str = "python",
+    executable: Path | None = None,
+) -> dict:
     """Generate an independent extended source shell and cut fresh circular ports."""
     input_directory = Path(input_directory).expanduser().resolve()
     source_directory = input_directory / "source_surface"
@@ -40,31 +45,59 @@ def prepare_cut_surface(input_directory: Path) -> dict:
         directory.mkdir(parents=True, exist_ok=True)
 
     source_stl = source_directory / "pipe_bend_90_degree_source.stl"
-    command = [
-        sys.executable, str(GEOMETRY_GENERATOR),
-        "--output", str(source_stl),
-        "--inlet-length", str(PORT_LENGTH + SOURCE_EXTENSION),
-        "--outlet-length", str(PORT_LENGTH + SOURCE_EXTENSION),
-    ]
-    print("Generating independent source surface:", subprocess.list2cmdline(command), flush=True)
-    subprocess.run(command, cwd=REPOSITORY_ROOT, check=True)
-
     # The intended ports are 1.5 m into the straight sections. The source shell
     # extends 0.2 m beyond both planes so the generic cutter must create new caps.
-    arguments = [
-        "--input", str(source_stl),
-        "--output-directory", str(cut_directory),
-        "--inlet-point", "-1.5", "0", "0",
-        "--inlet-normal", "1", "0", "0",
-        "--outlet-point", "1.0", "2.5", "0",
-        "--outlet-normal", "0", "1", "0",
-        "--inlet-keep", "positive",
-        "--outlet-keep", "negative",
-    ]
-    with contextlib.redirect_stdout(io.StringIO()):
-        result = cut_surface_main(arguments)
-    if result != 0:
-        raise RuntimeError(f"Generic Circular Cut returned {result}")
+    if implementation == "python":
+        command = [
+            sys.executable, str(GEOMETRY_GENERATOR),
+            "--output", str(source_stl),
+            "--inlet-length", str(PORT_LENGTH + SOURCE_EXTENSION),
+            "--outlet-length", str(PORT_LENGTH + SOURCE_EXTENSION),
+        ]
+        print("Generating independent Python source surface:", subprocess.list2cmdline(command), flush=True)
+        subprocess.run(command, cwd=REPOSITORY_ROOT, check=True)
+        arguments = [
+            "--input", str(source_stl),
+            "--output-directory", str(cut_directory),
+            "--inlet-point", "-1.5", "0", "0",
+            "--inlet-normal", "1", "0", "0",
+            "--outlet-point", "1.0", "2.5", "0",
+            "--outlet-normal", "0", "1", "0",
+            "--inlet-keep", "positive",
+            "--outlet-keep", "negative",
+        ]
+        with contextlib.redirect_stdout(io.StringIO()):
+            result = cut_surface_main(arguments)
+        if result != 0:
+            raise RuntimeError(f"Python Generic Circular Cut returned {result}")
+    elif implementation == "cpp":
+        from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
+
+        executable = (executable or discover_geometry_executable()).expanduser().resolve()
+        if not executable.is_file():
+            raise FileNotFoundError(f"OneFLOWGeometry executable does not exist: {executable}")
+        geometry_command = [
+            str(executable), "pipe-bend", "--output", str(source_stl),
+            "--inlet-length", str(PORT_LENGTH + SOURCE_EXTENSION),
+            "--outlet-length", str(PORT_LENGTH + SOURCE_EXTENSION),
+        ]
+        print("Generating native C++ source surface:", subprocess.list2cmdline(geometry_command), flush=True)
+        subprocess.run(geometry_command, cwd=REPOSITORY_ROOT, check=True)
+        cut_command = [
+            str(executable), "cut",
+            "--input", str(source_stl),
+            "--output-directory", str(cut_directory),
+            "--inlet-point", "-1.5", "0", "0",
+            "--inlet-normal", "1", "0", "0",
+            "--outlet-point", "1.0", "2.5", "0",
+            "--outlet-normal", "0", "1", "0",
+            "--inlet-keep", "positive",
+            "--outlet-keep", "negative",
+        ]
+        print("Running native C++ Generic Circular Cut:", subprocess.list2cmdline(cut_command), flush=True)
+        subprocess.run(cut_command, cwd=REPOSITORY_ROOT, check=True)
+    else:
+        raise ValueError("implementation must be 'python' or 'cpp'")
 
     report_path = cut_directory / "cut_report.json"
     report = json.loads(report_path.read_text(encoding="utf-8"))
@@ -96,6 +129,8 @@ def run_case(
     *,
     gmsh: str,
     mesh_size: float = 0.25,
+    implementation: str = "python",
+    executable: Path | None = None,
 ) -> Path:
     if not gmsh:
         raise ValueError("Gmsh executable must be specified")
@@ -116,7 +151,9 @@ def run_case(
     ):
         stale.unlink(missing_ok=True)
 
-    prepared = prepare_cut_surface(input_directory)
+    prepared = prepare_cut_surface(
+        input_directory, implementation=implementation, executable=executable
+    )
     mesh_report = generate_volume_mesh(
         prepared["cut_directory"] / "closed_surface.stl",
         mesh_path,
@@ -147,6 +184,7 @@ def run_case(
         "version": 1,
         "geometry_variant": "90_degree",
         "geometry_source": "generic_circular_cut",
+        "implementation": implementation,
         "source_stl": str(prepared["source_stl"]),
         "cut_report": prepared["cut_report"],
         "mesh_report": mesh_report,
@@ -164,10 +202,13 @@ def main() -> int:
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
     parser.add_argument("--mesh-size", type=float, default=0.25)
+    parser.add_argument("--implementation", choices=("python", "cpp"), default="python")
+    parser.add_argument("--executable", type=Path, help="prebuilt OneFLOWGeometry executable")
     args = parser.parse_args()
     try:
         mesh = run_case(
-            args.case_directory, gmsh=args.gmsh, mesh_size=args.mesh_size
+            args.case_directory, gmsh=args.gmsh, mesh_size=args.mesh_size,
+            implementation=args.implementation, executable=args.executable,
         )
     except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(2, f"90-degree Generic Circular Cut Case failed: {error}\n")

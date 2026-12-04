@@ -15,6 +15,8 @@ The resulting `closed_surface.stl` and `region_manifest.json` are passed to
 the shared region-aware Gmsh volume mesher. The route must preserve non-empty
 `wall`, `inflow`, `outflow`, and `fluid_domain` groups.
 
-The current registered implementation is the Python reference. The C++
-implementation will use the shared `StlSurfaceCut` kernel and will be
-registered only after its CLI and end-to-end mesh checks are in place.
+The route exposes both the Python reference cutter and the native C++
+`StlSurfaceCut` kernel through the shared `OneFLOWGeometry cut` command.
+Both implementations use the same cut-plane contract and region-aware Gmsh
+volume mesher; their output workspaces are isolated under `python/` and
+`cpp/`.

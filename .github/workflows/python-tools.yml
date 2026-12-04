@@ -387,6 +387,30 @@ jobs:
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_import.test_generic_stl_surface_cut.GenericStlSurfaceCutTest.test_gmsh_meshes_oblique_cylinder_with_elliptical_inlet_group
+      - name: Build native geometry CLI for pipe-bend C++ Gmsh routes (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          build_dir="$RUNNER_TEMP/oneflow-geometry-build"
+          cmake -S . -B "$build_dir" \
+            -DMPI_ENABLE=OFF -DMETIS_ENABLE=OFF -DCGNS_ENABLE=OFF \
+            -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF -DONEFLOW_BUILD_HIP=OFF
+          cmake --build "$build_dir" --config Release --target OneFLOWGeometry --parallel 2
+          executable="$(find "$build_dir/bin" -type f -name 'OneFLOWGeometry' -print -quit)"
+          test -n "$executable"
+          echo "ONEFLOW_GEOMETRY_EXECUTABLE=$executable" >> "$GITHUB_ENV"
+      - name: Build native geometry CLI for pipe-bend C++ Gmsh routes (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $buildDir = Join-Path $env:RUNNER_TEMP "oneflow-geometry-build"
+          cmake -S . -B $buildDir -DMPI_ENABLE=OFF -DMETIS_ENABLE=OFF -DCGNS_ENABLE=OFF -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF -DONEFLOW_BUILD_HIP=OFF
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build $buildDir --config Release --target OneFLOWGeometry --parallel 2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $executable = Get-ChildItem -Path (Join-Path $buildDir "bin") -Filter OneFLOWGeometry.exe -Recurse | Select-Object -First 1
+          if ($null -eq $executable) { throw "OneFLOWGeometry.exe was not found." }
+          "ONEFLOW_GEOMETRY_EXECUTABLE=$($executable.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Test 90-degree pipe-bend OCC Native volume mesh
         timeout-minutes: 8
         env:
@@ -397,6 +421,11 @@ jobs:
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_gmsh_generates_90_degree_generic_circular_cut_volume
+      - name: Test 90-degree pipe-bend Generic Circular Cut native C++ volume mesh
+        timeout-minutes: 8
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_gmsh_generates_90_degree_generic_circular_cut_cpp_volume
       - name: Test variable-diameter pipe STL volume mesh
         timeout-minutes: 5
         env:

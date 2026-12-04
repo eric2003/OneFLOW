@@ -780,7 +780,17 @@
             "label": "Python Reference",
             "kind": "python",
             "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/generic_circular_cut/automatic_tetrahedra/python/run_case.py",
+            "implementation": "python",
             "workspace_component": "python"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++ (Production)",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/generic_circular_cut/automatic_tetrahedra/python/run_case.py",
+            "implementation": "cpp",
+            "compiler_standard": "c++20",
+            "workspace_component": "cpp"
           }
         ]
       },

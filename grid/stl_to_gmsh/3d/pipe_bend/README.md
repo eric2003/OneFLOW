@@ -54,7 +54,7 @@ The four generation methods have distinct meanings:
 
 | Geometry variant | Generic Circular Cut | Manual STL | OCC Native | OCC → STL |
 |---|---|---|---|---|
-| `90_degree` | Python | C++ and Python | Not yet registered | Not yet registered |
+| `90_degree` | C++ and Python | C++ and Python | Not yet registered | Not yet registered |
 | `s_bend` | Python | C++ and Python | Python | Python |
 
 This is an implementation-status table, not a target limitation. C++ options
