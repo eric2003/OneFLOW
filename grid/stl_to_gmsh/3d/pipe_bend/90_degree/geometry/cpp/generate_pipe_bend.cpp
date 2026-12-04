@@ -20,7 +20,6 @@
 namespace {
 constexpr double pi = 3.14159265358979323846;
 using V = std::array<double,3>;
-struct Ring { V center,tangent,normal; };
 struct Face { std::array<std::size_t,3> v; std::string patch; };
 V add(V a,V b){return {a[0]+b[0],a[1]+b[1],a[2]+b[2]};}
 V sub(V a,V b){return {a[0]-b[0],a[1]-b[1],a[2]-b[2]};}
@@ -29,12 +28,6 @@ V cross(V a,V b){return {a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*
 double dot(V a,V b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];}
 double norm(V a){return std::sqrt(dot(a,a));}
 struct Config { std::string geometry="pipe-bend"; double radius=.5,bend_radius=1.,inlet=1.5,outlet=1.5,angle=90.,length=3.; int circum=48,bend=24,inlet_div=12,outlet_div=12,axial_div=24; std::string units="m"; };
-void validate(const Config& c){
-  if(c.units!="m"&&c.units!="mm"&&c.units!="cm"&&c.units!="in") throw std::invalid_argument("units must be one of m, mm, cm, in");
-  if(!(std::isfinite(c.radius)&&std::isfinite(c.bend_radius)&&std::isfinite(c.inlet)&&std::isfinite(c.outlet)&&std::isfinite(c.angle))) throw std::invalid_argument("parameters must be finite");
-  if(c.radius<=0||c.bend_radius<=c.radius||c.inlet<=0||c.outlet<=0||c.angle<=0||c.angle>180) throw std::invalid_argument("require radius>0, bend_radius>radius, positive lengths and angle in (0,180]");
-  if(c.circum<8||c.bend<2||c.inlet_div<1||c.outlet_div<1) throw std::invalid_argument("insufficient surface divisions");
-}
 std::pair<std::vector<V>,std::vector<Face>> build(const Config& c){
   ONEFLOW::StlSurfaceSweepResult swept;
   if(c.geometry=="pipe-bend"){
