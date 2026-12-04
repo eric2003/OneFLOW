@@ -781,7 +781,11 @@ def mesh_validation_workspace(
         )
 
     geometry = _mesh_geometry_contract(entry)
-    if operating_mode is not None and geometry.get("benchmark_family") != "pipe_tee":
+    if (
+        operating_mode is not None
+        and geometry.get("benchmark_family") != "pipe_tee"
+        and operating_mode != geometry.get("operating_mode")
+    ):
         raise ValueError("Operating mode selection is only supported by a T-junction Case.")
     base = UserDataPaths.discover().mesh_validation
     if geometry:
