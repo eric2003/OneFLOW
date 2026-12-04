@@ -17,11 +17,19 @@ Both implementations are expected to satisfy the same geometry parameters,
 semantic artifact contract, and region identities. Simple cases should produce
 equivalent geometry within documented numerical/discretization tolerances.
 Python is retained as a readable reference for checking the principle and
-algorithm; it is not the preferred production path. The C++17 implementation
-is the production geometry path and is expected to provide better runtime
-scaling as geometry complexity grows. Both hand off to the shared, region-aware
-Gmsh volume mesher. The C++ choice applies to geometry generation, not to the
-shared Python Gmsh adapter or the native OneFLOW solver.
+algorithm; it is not the preferred production path. The C++20
+`PipeGeometryConstructors` implementation is the production geometry path
+and is expected to provide better runtime scaling as geometry complexity
+grows. It is linked into the shared `OneFLOWGeometry` executable; no
+geometry-specific executable is created. Both implementations hand off to the
+shared, region-aware Gmsh volume mesher. The C++ choice applies to geometry
+generation, not to the shared Python Gmsh adapter or the native OneFLOW solver.
+
+The route-oriented **Manual STL** Case is registered separately at
+[`../manual_stl/automatic_tetrahedra/`](../manual_stl/automatic_tetrahedra/README.md).
+It exposes symmetric `python` and `cpp` implementations and is the canonical
+route-specific comparison entry. This older generated-STL profile is retained
+for compatibility with existing workflows and evidence.
 
 ## Current verified workflow scope
 
