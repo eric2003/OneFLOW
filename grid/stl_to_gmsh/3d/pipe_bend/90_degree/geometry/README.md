@@ -127,17 +127,17 @@ triangles).
 
 ## Scope boundary
 
-The Python geometry generator writes three patch STL files and the existing
-`oneflow.stl-surface-regions` `region_manifest.json` contract beside the closed
-STL. `generate_volume_mesh.py` detects that manifest and dispatches to the
-existing geometry-independent `_region_aware_closed_surface_volume_geo`
-route. It merges the three patch files, coheres shared nodes, creates discrete
-geometry, constructs one surface loop and one fluid volume, and assigns the
-four required Physical Groups. Before meshing, the converter compares the
-patch triangle geometry against the closed STL to verify an exact partition.
-The adapter does not read the bend equations, angle or radius. Mesh-project
-import copies the region manifest and all three patch files into the user's
-project.
+The Python reference generator and the native `OneFLOWGeometry` CLI both write
+the three patch STL files and the `oneflow.stl-surface-regions`
+`region_manifest.json` contract beside the closed STL. `generate_volume_mesh.py`
+detects that manifest and dispatches to the existing geometry-independent
+`_region_aware_closed_surface_volume_geo` route. It merges the three patch files,
+coheres shared nodes, creates discrete geometry, constructs one surface loop
+and one fluid volume, and assigns the four required Physical Groups. Before
+meshing, the converter compares the patch triangle geometry against the closed
+STL to verify an exact partition. The adapter does not read bend equations,
+angle or radius. Mesh-project import copies the region manifest and all three
+patch files into the user's project.
 
 This is a generic STL-to-Gmsh route, not a pipe-bend-specific mesher. A real
 Gmsh volume-mesh integration test is part of the existing Linux/Windows Gmsh
