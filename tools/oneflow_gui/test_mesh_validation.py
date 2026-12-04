@@ -1268,7 +1268,10 @@ class MeshValidationCatalogTest(unittest.TestCase):
     def test_pipe_bend_runs_the_complete_three_dimensional_cfd_smoke_chain(self):
         repository_root = Path(__file__).resolve().parents[2]
         case_id = "stl_to_gmsh_pipe_bend_90_degree"
-        cases = build_mesh_validation_cases(repository_root, case_id, "laminar_flat_plate")
+        cases = build_mesh_validation_cases(
+            repository_root, case_id, "laminar_flat_plate",
+            implementation_id="native_cpp_geometry",
+        )
         expected_steps = [
             "stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow",
             "oneflow_cfd_solve",
@@ -1346,7 +1349,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         ))
         self.assertEqual(
             three_d_titles["stl_to_gmsh_pipe_bend_90_degree"],
-            "90-Degree Pipe Bend (Python / Native C++)",
+            "90-Degree Pipe Bend (Python / C++)",
         )
         self.assertEqual(
             three_d_titles["stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"],
@@ -1427,7 +1430,8 @@ class MeshValidationCatalogTest(unittest.TestCase):
             ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
         )
         default_cases = build_mesh_validation_cases(
-            repository_root, case_id, "laminar_flat_plate"
+            repository_root, case_id, "laminar_flat_plate",
+            implementation_id="python_reference",
         )
         self.assertEqual(
             cases[1:], default_cases[1:],
@@ -1971,7 +1975,10 @@ class MeshValidationCatalogTest(unittest.TestCase):
             item[0] == "Existing Gmsh Mesh" and case_id in dict(item[1])
             for item in categories["3D"]
         ))
-        steps = build_mesh_validation_cases(repository_root, case_id, "laminar_flat_plate")
+        steps = build_mesh_validation_cases(
+            repository_root, case_id, "laminar_flat_plate",
+            implementation_id="python_reference",
+        )
         self.assertEqual(
             [step["id"] for step in steps],
             ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
@@ -2061,12 +2068,13 @@ class MeshValidationCatalogTest(unittest.TestCase):
         # ingestion and bounded CFD smoke stages.
         self.assertTrue(
             mesh_case_requires_oneflow_executable(
-                repository_root, "stl_to_gmsh_pipe_bend_90_degree"
+                repository_root, "stl_to_gmsh_pipe_bend_90_degree",
+                implementation_id="native_cpp_geometry",
             )
         )
         pipe_bend_steps = build_mesh_validation_cases(
             repository_root, "stl_to_gmsh_pipe_bend_90_degree",
-            "laminar_flat_plate",
+            "laminar_flat_plate", implementation_id="native_cpp_geometry",
         )
         self.assertEqual(
             [step["id"] for step in pipe_bend_steps],
