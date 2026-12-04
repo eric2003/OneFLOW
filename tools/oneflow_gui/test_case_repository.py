@@ -61,6 +61,21 @@ class PythonCaseCommandTest(unittest.TestCase):
         )
         self.assertNotIn("--gmsh", command)
 
+    def test_multi_implementation_case_requires_explicit_id_before_command_build(self) -> None:
+        repository_root = Path(__file__).resolve().parents[2]
+        case = next(
+            item for item in load_cases(repository_root)
+            if item.case_id == "stl_to_gmsh_pipe_bend_90_degree"
+        )
+        self.assertIsNone(case.default_implementation)
+        with self.assertRaisesRegex(ValueError, "select one explicitly"):
+            build_case_command(
+                case,
+                Path("/workspace/pipe-bend"),
+                python_executable="python",
+                gmsh_executable="gmsh",
+            )
+
     def test_pipe_bend_native_cpp_implementation_uses_python_runner_adapter(self) -> None:
         repository_root = Path(__file__).resolve().parents[2]
         case = next(
