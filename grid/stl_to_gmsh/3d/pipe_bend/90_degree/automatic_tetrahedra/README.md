@@ -10,7 +10,7 @@ framework. Its lifecycle contract is
 
 The same Case offers two geometry implementations:
 
-- `native_cpp_geometry`: the default C++17 production geometry producer.
+- `native_cpp_geometry`: the native C++ production geometry producer.
 - `python_reference`: Python reference implementation for principle-level validation and comparison.
 
 Both implementations are expected to satisfy the same geometry parameters,
@@ -48,10 +48,12 @@ The Mesh-to-CFD Validation report is authoritative for whether each stage
 actually ran and passed. A completed Gmsh-to-CGNS conversion alone does not
 prove OneFLOW ingestion or CFD execution. The shared workflow writes each
 stage's inputs, results, and logs under the external project `validation/`
-directory; generated data is not written into the source tree. For Cases with
-multiple geometry implementations, the validation workspace is additionally
-keyed by implementation ID (`native_cpp_geometry/` or `python_reference/`) so
-their STL, MSH, CGNS, logs, and reports cannot overwrite one another.
+directory; generated data is not written into the source tree. Pipe-bend
+validation workspaces use the same geometry identity layout as the S-bend:
+`pipe_bend/90_degree/generated_stl/automatic_tetrahedra/inlet_outlet/`.
+Multiple implementations are isolated below that shared identity using the
+short implementation components `cpp/` and `python/`, so their STL, MSH,
+CGNS, logs, and reports cannot overwrite one another.
 
 ## Mesh quality and physical validation
 

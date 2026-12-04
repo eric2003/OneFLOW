@@ -659,14 +659,16 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_case.py"
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_case.py",
+            "workspace_component": "python"
           },
           {
             "id": "native_cpp_geometry",
             "label": "Native C++ (Production)",
             "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_cpp_case.py",
-            "compiler_standard": "c++20"
+            "compiler_standard": "c++20",
+            "workspace_component": "cpp"
           }
         ]
       },
@@ -695,7 +697,12 @@
         "kind": "generated",
         "generator": "oneflow_pipe_bend_geometry",
         "notes": "Parametric 90-degree pipe-bend STL and region manifest are generated at run time; the generic region-aware Gmsh volume mesher produces the MSH4 volume mesh."
-      }
+      },
+      "benchmark_family": "pipe_bend",
+      "geometry_variant": "90_degree",
+      "geometry_source": "generated_stl",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "operating_mode": "inlet_outlet"
     },
     {
       "id": "stl_to_gmsh_circular_pipe",

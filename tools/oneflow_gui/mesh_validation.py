@@ -745,17 +745,22 @@ def mesh_validation_workspace(
                 raise ValueError(
                     f"Case {mesh_case_id!r} has no implementation {selected_id!r}."
                 )
+            workspace_component = selected.get("workspace_component", selected_id)
             if (
-                not isinstance(selected_id, str)
-                or not selected_id
+                not isinstance(workspace_component, str)
+                or not workspace_component
+                or not workspace_component[0].isalnum()
                 or any(
                     not (character.islower() or character.isdigit() or character == "_")
-                    for character in selected_id
+                    for character in workspace_component
                 )
             ):
-                raise ValueError(f"Invalid geometry implementation ID: {selected_id!r}")
+                raise ValueError(
+                    f"Invalid geometry implementation workspace component: "
+                    f"{workspace_component!r}"
+                )
             if len(implementations) > 1:
-                implementation_component = selected_id
+                implementation_component = workspace_component
     elif implementation_id is not None:
         raise ValueError(
             f"Case {mesh_case_id!r} does not declare geometry implementations."

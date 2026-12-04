@@ -1307,6 +1307,43 @@ class MeshValidationCatalogTest(unittest.TestCase):
             self.assertEqual(stage_states[stage_id]["implementation_status"], "implemented")
             self.assertTrue(stage_states[stage_id]["in_current_scope"])
 
+    def test_pipe_bend_implementations_share_geometry_workspace_contract(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        paths = SimpleNamespace(
+            mesh_validation=self.root / ".oneflow" / "mesh-validation"
+        )
+        with mock.patch(
+            "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
+            return_value=paths,
+        ):
+            cpp_workspace = mesh_validation_workspace(
+                repository_root,
+                "stl_to_gmsh_pipe_bend_90_degree",
+                implementation_id="native_cpp_geometry",
+            )
+            python_workspace = mesh_validation_workspace(
+                repository_root,
+                "stl_to_gmsh_pipe_bend_90_degree",
+                implementation_id="python_reference",
+            )
+            s_bend_workspace = mesh_validation_workspace(
+                repository_root,
+                "stl_to_gmsh_pipe_bend_s_bend_generic_circular_cut",
+            )
+
+        common = (
+            paths.mesh_validation / "pipe_bend" / "90_degree"
+            / "generated_stl" / "automatic_tetrahedra" / "inlet_outlet"
+        )
+        self.assertEqual(cpp_workspace, common / "cpp")
+        self.assertEqual(python_workspace, common / "python")
+        self.assertNotEqual(cpp_workspace, python_workspace)
+        self.assertEqual(
+            s_bend_workspace,
+            paths.mesh_validation / "pipe_bend" / "s_bend"
+            / "generic_circular_cut" / "automatic_tetrahedra" / "inlet_outlet",
+        )
+
     def test_geometry_producer_choices_and_case_registration_are_catalog_driven(self):
         repository_root = Path(__file__).resolve().parents[2]
         pipe_bend = mesh_case_implementation_options(
