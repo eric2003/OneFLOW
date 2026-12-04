@@ -5,7 +5,7 @@
   "domain": "mesh",
   "kind": "geometry_asset_pipeline",
   "status": "partially_verified",
-  "overview": "Defines a parameterized 90-degree circular pipe bend with inlet/outlet straight extensions. Python and C++17 geometry generators, Geometry Library controls, region-aware Gmsh handoff, and geometry verification are implemented. The automatic-tetrahedra producer is registered as a runnable Python-reference Mesh-to-CFD Case under 3-D STL to Gmsh. Full executed CGNS/OneFLOW/CFD evidence and physical-accuracy evidence remain to be collected. The STL-to-Gmsh Geometry preset generates the default pipe-bend STL and manifest in user data, and the Python-reference Case is selectable from Run Development Cases when that mode is enabled.",
+  "overview": "Defines a parameterized 90-degree circular pipe bend with inlet/outlet straight extensions. Python and C++17 geometry generators, Geometry Library controls, region-aware Gmsh handoff, and geometry verification are implemented. Native C++17 is the default production geometry implementation; Python remains a reference implementation for principle-level validation and comparison. The automatic-tetrahedra producer is registered as a selectable Mesh-to-CFD Case under 3-D STL to Gmsh. Full executed CGNS/OneFLOW/CFD evidence and physical-accuracy evidence remain to be collected. The STL-to-Gmsh Geometry preset generates the default pipe-bend STL and manifest in user data, and the Python-reference Case is selectable from Run Development Cases when that mode is enabled.",
   "principle": "Separate centreline geometry, cross-section geometry, surface discretization and volume-mesh density. Preserve wall, inflow and outflow patch identity explicitly. The STL shell is a closed fluid-domain boundary: inlet/outlet disks close the shell but are not solid walls. The future meshing adapter must consume the STL and patch contract without depending on pipe-bend equations.",
   "architecture": "Parameter contract -> parametric Python geometry generator -> closed STL + checksum-bound wall/inflow/outflow patch files and manifests -> generic region-aware Gmsh tetrahedral volume mesher -> MSH4 -> CGNS -> OneFLOW native grid -> CFD smoke test. The producer Case runner orchestrates the geometry generator and generic volume mesher without embedding pipe-bend equations in the converter.",
   "references": [
@@ -65,7 +65,7 @@
     "proves": [
       "The default 90-degree pipe-bend geometry is defined by a circular centreline arc joined tangentially to straight inlet and outlet segments.",
       "The circular cross-section is transported continuously along the centreline frame.",
-      "The Python generator emits a watertight connected shell, a checksum-bound manifest and explicit wall/inflow/outflow triangle-index groups.",
+      "The Python reference and native C++17 production generators emit equivalent watertight connected shells, checksum-bound manifests and explicit wall/inflow/outflow triangle-index groups.",
       "The C++17 generator builds circular centreline stations and delegates profile lofting, cap triangulation and semantic triangle-region assignment to the shared StlSurfaceSweep kernel.",
       "The C++17 generator emits an equivalent analytic pipe-bend surface using the same default geometric and discretization parameters.",
       "The triangulated shell volume is checked against the analytic constant-area swept-volume formula.",
