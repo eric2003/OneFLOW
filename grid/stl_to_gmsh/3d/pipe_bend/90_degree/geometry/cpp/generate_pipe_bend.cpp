@@ -1,6 +1,6 @@
 // OneFLOWGeometry pipe-bend producer linked against the shared OneFLOW_Geometry kernel.
 // The closed STL is a fluid-domain shell; inlet/outlet caps are not solid walls.
-#include "StlSurfaceSweep.h"
+#include "PipeGeometryConstructors.h"
 #include <array>
 #include <cstdint>
 #include <sstream>
@@ -28,7 +28,7 @@ V mul(V a,double s){return {a[0]*s,a[1]*s,a[2]*s};}
 V cross(V a,V b){return {a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]};}
 double dot(V a,V b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];}
 double norm(V a){return std::sqrt(dot(a,a));}
-struct Config { double radius=.5,bend_radius=1.,inlet=1.5,outlet=1.5,angle=90.; int circum=48,bend=24,inlet_div=12,outlet_div=12; std::string units="m"; };
+struct Config { std::string geometry="pipe-bend"; double radius=.5,bend_radius=1.,inlet=1.5,outlet=1.5,angle=90.,length=3.; int circum=48,bend=24,inlet_div=12,outlet_div=12,axial_div=24; std::string units="m"; };
 void validate(const Config& c){
   if(c.units!="m"&&c.units!="mm"&&c.units!="cm"&&c.units!="in") throw std::invalid_argument("units must be one of m, mm, cm, in");
   if(!(std::isfinite(c.radius)&&std::isfinite(c.bend_radius)&&std::isfinite(c.inlet)&&std::isfinite(c.outlet)&&std::isfinite(c.angle))) throw std::invalid_argument("parameters must be finite");
@@ -36,62 +36,27 @@ void validate(const Config& c){
   if(c.circum<8||c.bend<2||c.inlet_div<1||c.outlet_div<1) throw std::invalid_argument("insufficient surface divisions");
 }
 std::pair<std::vector<V>,std::vector<Face>> build(const Config& c){
-  validate(c);
-  const double theta=c.angle*pi/180.;
-  std::vector<ONEFLOW::StlSweepStation> stations;
-  stations.reserve(c.inlet_div+c.bend+c.outlet_div+1);
-  const auto appendStation=[&](const V& center,const V& tangent,const V& normal){
-    ONEFLOW::StlSweepStation station;
-    station.center=center;
-    station.tangent=tangent;
-    station.normal=normal;
-    station.profile.reserve(static_cast<std::size_t>(c.circum));
-    for(int j=0;j<c.circum;++j){
-      const double angle=2*pi*j/c.circum;
-      station.profile.push_back({c.radius*std::cos(angle),c.radius*std::sin(angle)});
-    }
-    stations.push_back(std::move(station));
-  };
-
-  for(int i=0;i<=c.inlet_div;++i){
-    const double s=-c.inlet+c.inlet*i/double(c.inlet_div);
-    appendStation({s,0,0},{1,0,0},{0,1,0});
+  ONEFLOW::StlSurfaceSweepResult swept;
+  if(c.geometry=="pipe-bend"){
+    ONEFLOW::PipeBendParameters p;
+    p.radius=c.radius;p.bendRadius=c.bend_radius;p.inletLength=c.inlet;
+    p.outletLength=c.outlet;p.angleDegrees=c.angle;
+    p.circumferentialDivisions=c.circum;p.bendDivisions=c.bend;
+    p.inletDivisions=c.inlet_div;p.outletDivisions=c.outlet_div;
+    swept=ONEFLOW::BuildPipeBendSurface(p);
+  }else{
+    ONEFLOW::CircularPipeParameters p;
+    p.radius=c.radius;p.length=c.length;
+    p.circumferentialDivisions=c.circum;p.axialDivisions=c.axial_div;
+    swept=ONEFLOW::BuildCircularPipeSurface(p);
   }
-  for(int i=1;i<=c.bend;++i){
-    const double p=theta*i/double(c.bend);
-    appendStation(
-      {c.bend_radius*std::sin(p),c.bend_radius*(1-std::cos(p)),0},
-      {std::cos(p),std::sin(p),0},
-      {-std::sin(p),std::cos(p),0});
-  }
-  const V end{
-    c.bend_radius*std::sin(theta),
-    c.bend_radius*(1-std::cos(theta)),0};
-  const V tangent{std::cos(theta),std::sin(theta),0};
-  const V normal{-std::sin(theta),std::cos(theta),0};
-  for(int i=1;i<=c.outlet_div;++i)
-    appendStation(
-      add(end,mul(tangent,c.outlet*i/double(c.outlet_div))),
-      tangent,normal);
-
-  ONEFLOW::StlSurfaceSweepOptions options;
-  options.capStart=true;
-  options.capEnd=true;
-  options.sideRegion="wall";
-  options.startRegion="inflow";
-  options.endRegion="outflow";
-  const auto swept=ONEFLOW::BuildStlSweptSurface(stations,options);
-
-  // Preserve the existing indexed writer/manifest contract while delegating
-  // all loft triangulation and cap generation to the shared STL sweep kernel.
   std::vector<V> points;
   std::vector<Face> faces;
   std::map<V,std::size_t> pointIds;
   faces.reserve(swept.mesh.triangles.size());
   for(std::size_t i=0;i<swept.mesh.triangles.size();++i){
     const auto& triangle=swept.mesh.triangles[i];
-    Face face;
-    face.patch=swept.triangleRegions.at(i);
+    Face face;face.patch=swept.triangleRegions.at(i);
     for(std::size_t corner=0;corner<3;++corner){
       const V& point=triangle.vertices[corner];
       const auto inserted=pointIds.emplace(point,points.size());
@@ -148,10 +113,11 @@ void write_patch(const std::filesystem::path& path,const std::vector<V>& p,
 }
 
 void write(const std::filesystem::path& path,const Config& c,const std::vector<V>& p,const std::vector<Face>& f){
+  const std::string geometryName=c.geometry=="pipe-bend"?"pipe_bend_90_degree":"circular_pipe";
   std::filesystem::create_directories(path.parent_path());std::ofstream stl(path);if(!stl)throw std::runtime_error("cannot open STL output");
-  stl<<"solid oneflow_pipe_bend_90_degree\n"<<std::setprecision(9);
+  stl<<"solid oneflow_"<<geometryName<<"\n"<<std::setprecision(9);
   for(const auto& q:f){V a=p[q.v[0]],b=p[q.v[1]],d=p[q.v[2]],n=cross(sub(b,a),sub(d,a));double m=norm(n);if(m)n=mul(n,1/m);stl<<" facet normal "<<n[0]<<' '<<n[1]<<' '<<n[2]<<"\n  outer loop\n";for(V x:{a,b,d})stl<<"   vertex "<<x[0]<<' '<<x[1]<<' '<<x[2]<<"\n";stl<<"  endloop\n endfacet\n";}
-  stl<<"endsolid oneflow_pipe_bend_90_degree\n";stl.close();
+  stl<<"endsolid oneflow_"<<geometryName<<"\n";stl.close();
   std::size_t wall=0,inflow=0,outflow=0;for(const auto& x:f){if(x.patch=="wall")++wall;else if(x.patch=="inflow")++inflow;else ++outflow;}
   std::map<std::string,std::filesystem::path> region_files;
   std::map<std::string,std::size_t> region_counts{{"wall",wall},{"inflow",inflow},{"outflow",outflow}};
@@ -174,15 +140,17 @@ void write(const std::filesystem::path& path,const Config& c,const std::vector<V
   if(std::filesystem::is_regular_file(source_path))source_hash=sha256(read_bytes(source_path));
   auto sidecar=path;sidecar.replace_extension(".geometry.json");std::ofstream meta(sidecar);
   if(!meta)throw std::runtime_error("cannot open geometry manifest");
-  meta<<std::setprecision(17)<<"{\n  \"schema\": \"oneflow.stl-geometry-manifest\",\n  \"version\": 1,\n"
-      <<"  \"generator\": { \"name\": \"oneflow_pipe_bend_geometry\", \"version\": \"1.0\", \"source\": \"generate_pipe_bend.cpp\", \"source_sha256\": \""<<source_hash<<"\" },\n"
-      <<"  \"asset_id\": \"geometry.pipe_bend.90_degree\",\n  \"geometry\": \"pipe_bend_90_degree\",\n"
-      <<"  \"units\": \""<<c.units<<"\",\n  \"parameters\": {"
-      <<"\"radius\": "<<c.radius<<", \"bend_radius\": "<<c.bend_radius
-      <<", \"inlet_length\": "<<c.inlet<<", \"outlet_length\": "<<c.outlet
-      <<", \"angle_degrees\": "<<c.angle<<", \"circumferential_divisions\": "<<c.circum
-      <<", \"bend_divisions\": "<<c.bend<<", \"inlet_divisions\": "<<c.inlet_div
-      <<", \"outlet_divisions\": "<<c.outlet_div<<"},\n"
+  const std::string assetId=c.geometry=="pipe-bend"?"geometry.pipe_bend.90_degree":"geometry.pipe.circular_pipe";
+  const std::string generatorName=c.geometry=="pipe-bend"?"oneflow_pipe_bend_geometry":"oneflow_circular_pipe_geometry";
+  meta<<std::setprecision(17)<<"{\n  \"schema\": \"oneflow.stl-geometry-manifest\", \"version\": 1,\n"
+      <<"  \"generator\": { \"name\": \""<<generatorName<<"\", \"version\": \"1.0\", \"source\": \"generate_pipe_bend.cpp\", \"source_sha256\": \""<<source_hash<<"\" },\n"
+      <<"  \"asset_id\": \""<<assetId<<"\",\n  \"geometry\": \""<<geometryName<<"\",\n"
+      <<"  \"units\": \""<<c.units<<"\",\n  \"parameters\": {\"radius\": "<<c.radius;
+  if(c.geometry=="pipe-bend")
+    meta<<", \"bend_radius\": "<<c.bend_radius<<", \"inlet_length\": "<<c.inlet<<", \"outlet_length\": "<<c.outlet<<", \"angle_degrees\": "<<c.angle<<", \"bend_divisions\": "<<c.bend<<", \"inlet_divisions\": "<<c.inlet_div<<", \"outlet_divisions\": "<<c.outlet_div;
+  else
+    meta<<", \"length\": "<<c.length<<", \"axial_divisions\": "<<c.axial_div;
+  meta<<", \"circumferential_divisions\": "<<c.circum<<"},\n"
       <<"  \"surface\": { \"vertex_count\": "<<p.size()<<", \"triangle_count\": "<<f.size()<<" },\n"
       <<"  \"region_manifest\": \""<<region_manifest.filename().string()<<"\",\n"
       <<"  \"region_triangle_counts\": { \"wall\": "<<wall<<", \"inflow\": "<<inflow<<", \"outflow\": "<<outflow<<" },\n"
@@ -205,19 +173,38 @@ std::filesystem::path find_repository_root(){
 int main(int argc,char** argv){
  try{
   int firstOption=1;
-  if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\\n";return 0;}
-  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options]\\nGeometries: pipe-bend\\n";return 0;}
-  if(argc>1 && std::string(argv[1])=="pipe-bend") firstOption=2;
-  Config c;const char* home=std::getenv("USERPROFILE");if(!home)home=std::getenv("HOME");
-  std::filesystem::path output;
-  if(home) output=std::filesystem::path(home)/".oneflow/mesh-generation/generated_stl/pipe_bend_90_degree/pipe_bend_90_degree.stl";
-  else output="pipe_bend_90_degree.stl";
-  for(int i=firstOption;i<argc;++i){std::string a=argv[i];auto val=[&](){if(i+1>=argc)throw std::invalid_argument("missing value for "+a);return std::string(argv[++i]);};
-   if(a=="--output")output=val();else if(a=="--radius")c.radius=std::stod(val());else if(a=="--bend-radius")c.bend_radius=std::stod(val());else if(a=="--inlet-length")c.inlet=std::stod(val());else if(a=="--outlet-length")c.outlet=std::stod(val());else if(a=="--angle-degrees")c.angle=std::stod(val());else if(a=="--circumferential-divisions")c.circum=std::stoi(val());else if(a=="--bend-divisions")c.bend=std::stoi(val());else if(a=="--inlet-divisions")c.inlet_div=std::stoi(val());else if(a=="--outlet-divisions")c.outlet_div=std::stoi(val());else if(a=="--units")c.units=val();else throw std::invalid_argument("unknown option: "+a);
+  if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\ncircular-pipe\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options]\nGeometries: pipe-bend, circular-pipe\n";return 0;}
+  Config c;
+  if(argc>1 && (std::string(argv[1])=="pipe-bend"||std::string(argv[1])=="circular-pipe")){
+    c.geometry=argv[1];firstOption=2;
   }
+  const char* home=std::getenv("USERPROFILE");if(!home)home=std::getenv("HOME");
+  const std::string defaultName=c.geometry=="pipe-bend"?"pipe_bend_90_degree":"circular_pipe";
+  std::filesystem::path output;
+  if(home)output=std::filesystem::path(home)/".oneflow/mesh-generation/generated_stl"/defaultName/(defaultName+".stl");
+  else output=defaultName+".stl";
+  for(int i=firstOption;i<argc;++i){std::string a=argv[i];auto val=[&](){if(i+1>=argc)throw std::invalid_argument("missing value for "+a);return std::string(argv[++i]);};
+   if(a=="--output")output=val();
+   else if(a=="--radius")c.radius=std::stod(val());
+   else if(a=="--bend-radius")c.bend_radius=std::stod(val());
+   else if(a=="--inlet-length")c.inlet=std::stod(val());
+   else if(a=="--outlet-length")c.outlet=std::stod(val());
+   else if(a=="--angle-degrees")c.angle=std::stod(val());
+   else if(a=="--length")c.length=std::stod(val());
+   else if(a=="--circumferential-divisions")c.circum=std::stoi(val());
+   else if(a=="--bend-divisions")c.bend=std::stoi(val());
+   else if(a=="--inlet-divisions")c.inlet_div=std::stoi(val());
+   else if(a=="--outlet-divisions")c.outlet_div=std::stoi(val());
+   else if(a=="--axial-divisions")c.axial_div=std::stoi(val());
+   else if(a=="--units")c.units=val();
+   else throw std::invalid_argument("unknown option: "+a);
+  }
+  if(c.units!="m"&&c.units!="mm"&&c.units!="cm"&&c.units!="in")throw std::invalid_argument("units must be one of m, mm, cm, in");
   output=std::filesystem::absolute(output);
   auto root=find_repository_root();auto target=std::filesystem::weakly_canonical(output.parent_path());
   auto rel=target.lexically_relative(root);if(!rel.empty()&&*rel.begin()!=std::filesystem::path(".."))throw std::invalid_argument("output must be outside the current source working tree");
-  auto [points,faces]=build(c);write(output,c,points,faces);std::cout<<"PASS: "<<output<<" ("<<points.size()<<" vertices, "<<faces.size()<<" triangles)\n";
- }catch(const std::exception& e){std::cerr<<"pipe-bend generation failed: "<<e.what()<<'\n';return 2;}return 0;
+  auto [points,faces]=build(c);write(output,c,points,faces);
+  std::cout<<"PASS: "<<output<<" ("<<points.size()<<" vertices, "<<faces.size()<<" triangles)\n";
+ }catch(const std::exception& e){std::cerr<<"geometry generation failed: "<<e.what()<<'\n';return 2;}return 0;
 }
