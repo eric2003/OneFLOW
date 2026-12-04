@@ -237,7 +237,7 @@ def _export_occ_surface(surface_msh: Path, stl: Path) -> dict:
     return geometry_manifest
 
 
-def run_case(case_directory: Path, *, gmsh: str, route: str, mesh_size: float = 0.25) -> Path:
+def run_case(case_directory: Path, *, gmsh: str, route: str, mesh_size: float = 0.25, geometry_executable: Path | None = None) -> Path:
     if route not in {"occ_native", "occ_to_stl"}:
         raise ValueError(f"Unsupported 90-degree pipe-bend OCC route: {route}")
     if not math.isfinite(mesh_size) or mesh_size <= 0:
@@ -249,7 +249,17 @@ def run_case(case_directory: Path, *, gmsh: str, route: str, mesh_size: float = 
     results_dir.mkdir(parents=True, exist_ok=True)
     geo = input_dir / "pipe_bend_90_degree_occ.geo"
     mesh = results_dir / "pipe_bend_90_degree.msh"
-    geo.write_text(build_occ_geo(mesh_size, 4.1 if route == "occ_native" else 2.2), encoding="ascii")
+    if geometry_executable is None:
+        geo.write_text(build_occ_geo(mesh_size, 4.1 if route == "occ_native" else 2.2), encoding="ascii")
+    else:
+        command = [
+            str(geometry_executable), "pipe-bend-occ-geo", "--output", str(geo),
+            "--mesh-size", str(mesh_size),
+            "--msh-version", "4.1" if route == "occ_native" else "2.2",
+        ]
+        subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True)
+        if not geo.is_file() or geo.stat().st_size == 0:
+            raise RuntimeError("Native C++ geometry program did not create the OCC GEO description")
     for stale in (mesh, mesh.with_suffix(".report.json"), results_dir / "occ_route.report.json"):
         stale.unlink(missing_ok=True)
 
@@ -291,14 +301,26 @@ def run_case(case_directory: Path, *, gmsh: str, route: str, mesh_size: float = 
     return mesh
 
 
-def main(route: str) -> int:
+def main(route: str, *, use_cpp_geometry: bool = False) -> int:
     parser = argparse.ArgumentParser(description=f"Run the 90-degree pipe-bend {route} route")
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
     parser.add_argument("--mesh-size", type=float, default=0.25)
+    parser.add_argument("--geometry-executable", type=Path)
     args = parser.parse_args()
     try:
-        run_case(args.case_directory, gmsh=args.gmsh, route=route, mesh_size=args.mesh_size)
+        executable = args.geometry_executable
+        if use_cpp_geometry and executable is None:
+            from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
+            executable = discover_geometry_executable()
+        if executable is not None:
+            executable = executable.expanduser().resolve()
+            if not executable.is_file():
+                raise FileNotFoundError(f"OneFLOWGeometry executable does not exist: {executable}")
+        run_case(
+            args.case_directory, gmsh=args.gmsh, route=route,
+            mesh_size=args.mesh_size, geometry_executable=executable,
+        )
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         parser.exit(2, f"90-degree pipe bend {route} failed: {error}\n")
     return 0
