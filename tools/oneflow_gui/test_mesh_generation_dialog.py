@@ -943,76 +943,95 @@ class MeshGenerationDialogTest(unittest.TestCase):
         finally:
             dialog.close()
 
-    def test_mesh_validation_case_tree_uses_single_selection_column(self) -> None:
+    def test_mesh_validation_case_tree_uses_language_groups_and_one_selection_column(self) -> None:
         from PySide6.QtCore import Qt
         from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
 
         dialog = MeshValidationDialog(self.repository_root)
         try:
-            self.assertEqual(dialog.case_tree.columnCount(), 3)
+            self.assertEqual(dialog.case_tree.columnCount(), 1)
             self.assertEqual(
-                [dialog.case_tree.headerItem().text(index) for index in range(3)],
-                ["STL / Mesh Case", "C++", "Python"],
+                dialog.case_tree.headerItem().text(0),
+                "Mesh Case / Geometry Producer",
             )
-            self.assertTrue(dialog.case_tree.isColumnHidden(0) is False)
             self.assertTrue(dialog._case_items)
             self.assertIn(
                 "stl_to_gmsh_pipe_bend_90_degree",
                 dialog._case_items,
             )
+            pipe_bend_items = dialog._case_items["stl_to_gmsh_pipe_bend_90_degree"]
+            self.assertGreaterEqual(len(pipe_bend_items), 2)
+            self.assertEqual(
+                {item.parent().text(0) for item in pipe_bend_items},
+                {"C++", "Python"},
+            )
 
-            # Pick a category with multiple enabled, selectable cases.
-            # Informational progressive entries are deliberately disabled and
-            # must not count as selectable siblings for this parent-state test.
-            case_item = next(
-                item for item in dialog._case_items.values()
-                if item.parent() is not None
-                and sum(
+            # Parent check states aggregate the producer leaves beneath each
+            # language/category branch, rather than representing a second
+            # independent implementation checkbox column.
+            category_item = next(
+                category
+                for dimension_index in range(dialog.case_tree.topLevelItemCount())
+                for dimension in [dialog.case_tree.topLevelItem(dimension_index)]
+                for category_index in range(dimension.childCount())
+                for category in [dimension.child(category_index)]
+                if sum(
                     1
-                    for index in range(item.parent().childCount())
-                    if item.parent().child(index).flags() & Qt.ItemFlag.ItemIsEnabled
-                    and item.parent().child(index).flags() & Qt.ItemFlag.ItemIsUserCheckable
+                    for language_index in range(category.childCount())
+                    for language_leaf_index in range(category.child(language_index).childCount())
+                    if category.child(language_index).child(language_leaf_index).flags()
+                    & Qt.ItemFlag.ItemIsUserCheckable
                 ) > 1
             )
-            category_item = case_item.parent()
-            dimension_item = category_item.parent()
-            case_item.setCheckState(0, Qt.CheckState.Unchecked)
+            category_item.setCheckState(0, Qt.CheckState.Checked)
+            first_leaf = next(
+                category_item.child(language_index).child(0)
+                for language_index in range(category_item.childCount())
+                if category_item.child(language_index).childCount()
+            )
+            first_leaf.setCheckState(0, Qt.CheckState.Unchecked)
             self.assertEqual(
                 category_item.checkState(0), Qt.CheckState.PartiallyChecked
             )
             self.assertEqual(
-                dimension_item.checkState(0), Qt.CheckState.PartiallyChecked
+                category_item.parent().checkState(0), Qt.CheckState.PartiallyChecked
             )
 
             category_item.setCheckState(0, Qt.CheckState.Checked)
-            for index in range(category_item.childCount()):
-                self.assertEqual(
-                    category_item.child(index).checkState(0), Qt.CheckState.Checked
-                )
+            for language_index in range(category_item.childCount()):
+                language_item = category_item.child(language_index)
+                for leaf_index in range(language_item.childCount()):
+                    self.assertEqual(
+                        language_item.child(leaf_index).checkState(0),
+                        Qt.CheckState.Checked,
+                    )
         finally:
             dialog.close()
 
-    def test_mesh_validation_start_reports_missing_multi_implementation_choice(self) -> None:
+    def test_mesh_validation_multi_language_producers_are_opt_in_by_default(self) -> None:
         from PySide6.QtCore import Qt
         from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
 
         dialog = MeshValidationDialog(self.repository_root)
         try:
             case_id = "stl_to_gmsh_pipe_bend_90_degree"
-            item = dialog._case_items[case_id]
-            item.setCheckState(0, Qt.CheckState.Checked)
-            dialog.case_tree.setCurrentItem(item)
+            items = dialog._case_items[case_id]
+            self.assertGreaterEqual(len(items), 2)
+            self.assertEqual(
+                {item.parent().text(0) for item in items},
+                {"C++", "Python"},
+            )
+            self.assertTrue(
+                all(item.checkState(0) == Qt.CheckState.Unchecked for item in items)
+            )
 
-            implementation_boxes = dialog._implementation_checkboxes[case_id]
-            self.assertFalse(implementation_boxes[1].isChecked())
-            self.assertFalse(implementation_boxes[2].isChecked())
             with patch(
-                "tools.oneflow_gui.mesh_validation_dialog.QMessageBox.warning"
-            ) as warning:
+                "tools.oneflow_gui.mesh_validation_dialog.QMessageBox.information"
+            ) as information:
                 dialog._start()
 
-            warning.assert_called_once()
-            self.assertIn("Check C++ and/or Python", warning.call_args.args[2])
+            information.assert_called_once()
+            self.assertIn("Select at least one mesh Case", information.call_args.args[2])
             self.assertIsNone(dialog._worker)
         finally:
             dialog.close()
@@ -1020,30 +1039,38 @@ class MeshGenerationDialogTest(unittest.TestCase):
             self.application.sendPostedEvents(None, QEvent.Type.DeferredDelete)
             self.application.processEvents()
 
-    def test_mesh_validation_implementation_shortcuts_do_not_change_case_selection(self) -> None:
+    def test_mesh_validation_language_shortcuts_select_producer_leaves(self) -> None:
         from PySide6.QtCore import Qt
         from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
 
         dialog = MeshValidationDialog(self.repository_root)
         try:
-            case_id = "stl_to_gmsh_pipe_bend_90_degree"
-            item = dialog._case_items[case_id]
-            item.setCheckState(0, Qt.CheckState.Unchecked)
+            items = dialog._case_items["stl_to_gmsh_pipe_bend_90_degree"]
+            cpp_items = [item for item in items if item.parent().text(0) == "C++"]
+            python_items = [item for item in items if item.parent().text(0) == "Python"]
+            self.assertTrue(cpp_items)
+            self.assertTrue(python_items)
 
-            dialog._set_all_implementations({1})
-            self.assertEqual(item.checkState(0), Qt.CheckState.Unchecked)
-            self.assertTrue(dialog._implementation_checkboxes[case_id][1].isChecked())
-            self.assertFalse(dialog._implementation_checkboxes[case_id][2].isChecked())
+            dialog._set_language_selection("C++", True)
+            self.assertTrue(
+                all(item.checkState(0) == Qt.CheckState.Checked for item in cpp_items)
+            )
+            self.assertTrue(
+                all(item.checkState(0) == Qt.CheckState.Unchecked for item in python_items)
+            )
 
-            dialog._set_all_implementations({2})
-            self.assertEqual(item.checkState(0), Qt.CheckState.Unchecked)
-            self.assertFalse(dialog._implementation_checkboxes[case_id][1].isChecked())
-            self.assertTrue(dialog._implementation_checkboxes[case_id][2].isChecked())
+            dialog._set_language_selection("Python", True)
+            self.assertTrue(
+                all(item.checkState(0) == Qt.CheckState.Checked for item in python_items)
+            )
+            self.assertTrue(
+                all(item.checkState(0) == Qt.CheckState.Unchecked for item in cpp_items)
+            )
 
-            dialog._set_all_implementations({1, 2})
-            self.assertEqual(item.checkState(0), Qt.CheckState.Unchecked)
-            self.assertTrue(dialog._implementation_checkboxes[case_id][1].isChecked())
-            self.assertTrue(dialog._implementation_checkboxes[case_id][2].isChecked())
+            dialog._set_language_selection(None, True)
+            self.assertTrue(
+                all(item.checkState(0) == Qt.CheckState.Checked for item in items)
+            )
         finally:
             dialog.close()
 
