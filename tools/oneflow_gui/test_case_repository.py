@@ -79,6 +79,21 @@ class PythonCaseCommandTest(unittest.TestCase):
         self.assertIn("--gmsh", command)
         self.assertNotIn("OneFLOW.exe", command)
 
+    def test_s_bend_not_implemented_cpp_is_valid_but_not_executable(self) -> None:
+        repository_root = Path(__file__).resolve().parents[2]
+        cases = load_cases(repository_root)
+        s_bend = next(
+            case for case in cases if case.case_id == "stl_to_gmsh_pipe_bend_s_bend"
+        )
+        self.assertEqual(
+            [item.implementation_id for item in s_bend.implementations],
+            ["python_reference"],
+        )
+        self.assertEqual(
+            s_bend.default_implementation,
+            "python_reference",
+        )
+
     def test_pipe_bend_catalog_declares_gmsh_requirement(self) -> None:
         repository_root = Path(__file__).resolve().parents[2]
         cases = load_cases(repository_root)
