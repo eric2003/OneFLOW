@@ -256,25 +256,70 @@ def _audit_case_catalog(
             )
 
         cpp_scripts: list[tuple[str, str]] = []
+        declared_kinds: set[str] = set()
+        allowed_statuses = {
+            "Not Implemented", "Implemented", "Not Verified", "Blocked",
+            "Ready", "Not Applicable",
+        }
         for implementation in implementations:
             if not isinstance(implementation, dict):
                 issues.append(f"{case_id}: implementation entry must be an object")
                 continue
             kind = implementation.get("kind", execution.get("kind"))
-            script = implementation.get("script")
+            status = implementation.get("status", "Implemented")
+            implementation_id = str(implementation.get("id", "<unknown>"))
+            if kind in ("python", "cpp"):
+                declared_kinds.add(kind)
+            if status not in allowed_statuses:
+                issues.append(
+                    f"{case_id}: implementation {implementation_id} has "
+                    f"unsupported status {status!r}"
+                )
+                continue
             implementation_mode = implementation.get("implementation")
             if implementation_mode and implementation_mode != kind:
                 issues.append(
-                    f"{case_id}: implementation {implementation.get('id', '<unknown>')} "
+                    f"{case_id}: implementation {implementation_id} "
                     f"declares mode {implementation_mode!r} but kind is {kind!r}"
                 )
-            normalized = check_runner(
-                kind, script, str(implementation.get("id", "implementation"))
-            )
+            script = implementation.get("script")
+            if status == "Not Implemented":
+                if script is not None:
+                    issues.append(
+                        f"{case_id}: Not Implemented implementation {implementation_id} "
+                        "must not declare an executable script"
+                    )
+                reason = implementation.get("reason")
+                if not isinstance(reason, str) or not reason.strip():
+                    issues.append(
+                        f"{case_id}: Not Implemented implementation {implementation_id} "
+                        "must explain why it is unavailable"
+                    )
+                if kind not in ("python", "cpp"):
+                    issues.append(
+                        f"{case_id}: unsupported implementation kind {kind!r}"
+                    )
+                continue
+            normalized = check_runner(kind, script, implementation_id)
             if normalized is not None and kind == "cpp":
-                cpp_scripts.append(
-                    (str(implementation.get("id", "<unknown>")), normalized)
-                )
+                cpp_scripts.append((implementation_id, normalized))
+
+        required_kinds = case.get("required_implementation_kinds")
+        if required_kinds is not None:
+            if (
+                not isinstance(required_kinds, list)
+                or not required_kinds
+                or any(kind not in ("python", "cpp") for kind in required_kinds)
+                or len(required_kinds) != len(set(required_kinds))
+            ):
+                issues.append(f"{case_id}: required_implementation_kinds must be a unique python/cpp list")
+            else:
+                missing_kinds = sorted(set(required_kinds) - declared_kinds)
+                if missing_kinds:
+                    issues.append(
+                        f"{case_id}: missing required implementation kinds: "
+                        + ", ".join(missing_kinds)
+                    )
 
         for implementation_id, cpp_script in cpp_scripts:
             key = cpp_script.casefold()
