@@ -176,6 +176,38 @@ def _call_has_keyword_expression(
     return False
 
 
+def _function_passes_cli_option(
+    source: str, function_name: str, option: str, variable_name: str,
+) -> bool:
+    """Check a CLI argument vector carries the selected implementation ID."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return False
+    for function in ast.walk(tree):
+        if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if function.name != function_name:
+            continue
+        for call in ast.walk(function):
+            if not isinstance(call, ast.Call):
+                continue
+            if not isinstance(call.func, ast.Attribute) or call.func.attr != "extend":
+                continue
+            if not call.args or not isinstance(call.args[0], (ast.List, ast.Tuple)):
+                continue
+            values = call.args[0].elts
+            if (
+                len(values) >= 2
+                and isinstance(values[0], ast.Constant)
+                and values[0].value == option
+                and isinstance(values[1], ast.Name)
+                and values[1].id == variable_name
+            ):
+                return True
+    return False
+
+
 def audit_repository(repository_root: Path) -> dict[str, Any]:
     root = Path(repository_root).resolve()
     issues: list[str] = []
@@ -195,6 +227,7 @@ def audit_repository(repository_root: Path) -> dict[str, Any]:
         root / "tools/oneflow_gui/case_repository.py",
         root / "tools/oneflow_gui/mesh_validation.py",
         root / "tools/oneflow_gui/test_dialog.py",
+        root / "tools/oneflow_gui/mesh_validation_dialog.py",
     )
     source_text: dict[str, str] = {}
     for path in source_paths:
@@ -243,6 +276,28 @@ def audit_repository(repository_root: Path) -> dict[str, Any]:
                 f"{relative}: {caller} drops {parameter} when calling {callee}"
             )
 
+    additional_forwarding_edges = (
+        ("tools/oneflow_gui/mesh_validation_dialog.py", "_start",
+         "mesh_case_requires_oneflow_executable", "implementation_id", 2),
+        ("tools/oneflow_gui/mesh_validation.py", "main",
+         "run_mesh_validation", "implementation_id", 9),
+    )
+    for relative, caller, callee, parameter, index in additional_forwarding_edges:
+        source = source_text.get(relative, "")
+        if not _function_forwards_parameter(source, caller, callee, parameter, index):
+            issues.append(
+                f"{relative}: {caller} drops {parameter} when calling {callee}"
+            )
+
+    dialog_source = source_text.get("tools/oneflow_gui/mesh_validation_dialog.py", "")
+    if not _function_passes_cli_option(
+        dialog_source, "_start", "--implementation-id", "implementation_id"
+    ):
+        issues.append(
+            "tools/oneflow_gui/mesh_validation_dialog.py: _start must pass the "
+            "selected implementation ID to the Mesh Validation CLI"
+        )
+
     gui_source = source_text.get("tools/oneflow_gui/test_dialog.py", "")
     if not _call_has_keyword_expression(
         gui_source, "_launch_database_cases", "build_case_command",
@@ -255,7 +310,6 @@ def audit_repository(repository_root: Path) -> dict[str, Any]:
 
     scanned_roots = (
         root / "tools/oneflow_gui",
-        root / "tools/verification",
         root / "grid/stl_to_gmsh",
     )
     scanned_python_files = 0

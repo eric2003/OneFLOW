@@ -76,6 +76,27 @@ class CaseImplementationAuditTest(unittest.TestCase):
         self.assertTrue(any("catalog default" in issue for issue in issues))
         self.assertTrue(any("re-select a catalog default" in issue for issue in issues))
 
+    def test_missing_mesh_validation_cli_id_is_detected(self) -> None:
+        from tools.verification.case_implementation_audit import _function_passes_cli_option
+
+        bad = "def _start(implementation_id):\\n    arguments = []\\n    return arguments\\n"
+        good = (
+            "def _start(implementation_id):\\n"
+            "    arguments = []\\n"
+            "    arguments.extend(['--implementation-id', implementation_id])\\n"
+            "    return arguments\\n"
+        )
+        self.assertFalse(
+            _function_passes_cli_option(
+                bad, "_start", "--implementation-id", "implementation_id"
+            )
+        )
+        self.assertTrue(
+            _function_passes_cli_option(
+                good, "_start", "--implementation-id", "implementation_id"
+            )
+        )
+
     def test_resolver_must_be_called_inside_the_execution_helper(self) -> None:
         bad = "def build_case_command(case):\n    return case.implementations\n"
         good = (
