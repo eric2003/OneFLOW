@@ -232,21 +232,7 @@ def mesh_case_groups(
             title = title[len("STL to Gmsh: "):]
         title = title.replace("(Python Reference)", "(Python)")
         implementations = (item.get("execution") or {}).get("implementations", [])
-        if len(implementations) > 1:
-            producer_labels = []
-            for implementation in implementations:
-                kind = str(implementation.get("kind", "")).lower()
-                producer_label = (
-                    "C++" if kind == "cpp"
-                    else "Python" if kind == "python"
-                    else str(implementation.get("label", implementation.get("id", "")))
-                )
-                if producer_label and producer_label not in producer_labels:
-                    producer_labels.append(producer_label)
-            producer_suffix = " (" + " / ".join(producer_labels) + ")"
-            if producer_labels and not title.endswith(producer_suffix):
-                title += producer_suffix
-        elif (
+        if len(implementations) <= 1 and (
             (item.get("execution") or {}).get("kind") == "python"
             and not title.endswith("(Python)")
             and not title.endswith("(Native C++)")
