@@ -15,19 +15,18 @@ class GeometryAuditTest(unittest.TestCase):
         root = Path(temporary.name)
         (root / "grid/geometry").mkdir(parents=True)
         (root / "cases").mkdir()
-        (root / "docs").mkdir()
-        (root / "cases/python_runner.py").write_text(
+                (root / "cases/python_runner.py").write_text(
             "def main():\n    return 0\n", encoding="utf-8"
         )
         (root / "cases/cpp_runner.py").write_text(
             "def main():\n    return 0\n", encoding="utf-8"
         )
-        (root / "docs/geometry.md").write_text("Geometry docs\n", encoding="utf-8")
+        (root / "geometry.md").write_text("Geometry docs\n", encoding="utf-8")
         asset = {
             "id": "geometry.fixture",
             "definition": {"kind": "parametric", "parameters": {"radius": 1.0}},
             "provenance": {"generator": {"source": "cases/python_runner.py"}},
-            "tutorials": ["docs/geometry.md"],
+            "tutorials": ["geometry.md"],
         }
         implementations = [
             {"id": "python", "kind": "python", "script": "cases/python_runner.py"},
