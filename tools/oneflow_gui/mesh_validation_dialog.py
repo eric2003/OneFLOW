@@ -217,9 +217,10 @@ class MeshValidationDialog(QDialog):
             "conversion and OneFLOW ingestion. The CFD stage is a short runtime "
             "smoke test, not a numerical-accuracy claim."
             if self._mesh_file is not None else
-            "Select an STL-to-Gmsh Case and choose its geometry implementation. "
-            "Native C++ is the production geometry path; Python Reference is retained " 
-            "for principle-level validation and comparison. Existing Gmsh mesh " 
+            "Select Cases in the first column, then independently check C++ and/or "
+            "Python in each Case row. Native C++ is the production geometry path; "
+            "Python Reference is retained for principle-level validation and comparison. "
+            "Existing Gmsh mesh "
             "produced in the Mesh Generation workbench can also be selected. Cases with an "
             "incremental lifecycle contract show their current verification "
             "milestone beside the name; hover for implemented and planned stages. "
@@ -312,7 +313,7 @@ class MeshValidationDialog(QDialog):
                                 f"Run {case_id} using {implementation_label}"
                             )
                             checkbox.setChecked(len(options) == 1)
-                            checkbox.setEnabled(len(options) > 1)
+                            checkbox.setEnabled(True)
                             checkbox.setStyleSheet("margin-left: 8px;")
                             self.case_tree.setItemWidget(item, column, checkbox)
                             self._implementation_checkboxes.setdefault(
@@ -605,7 +606,7 @@ class MeshValidationDialog(QDialog):
                 checkbox = self._implementation_checkboxes.get(
                     case_id, {}
                 ).get(column)
-                if checkbox is not None and checkbox.isEnabled():
+                if checkbox is not None:
                     checkbox.setChecked(column in columns)
         self.case_tree.blockSignals(False)
 
@@ -667,13 +668,21 @@ class MeshValidationDialog(QDialog):
                             "Case row before starting validation."
                         )
                 elif options:
-                    chosen = [options[0][0]]
+                    only_column = next(iter(available))
+                    only_checkbox = self._implementation_checkboxes[case_id][only_column]
+                    chosen = [options[0][0]] if only_checkbox.isChecked() else []
                 else:
                     chosen = [None]
                 selected_runs.extend(
                     (case_id, title, implementation_id)
                     for implementation_id in chosen
                 )
+            if not selected_runs:
+                QMessageBox.information(
+                    self, "No geometry implementations selected",
+                    "Select C++ and/or Python for at least one selected Case.",
+                )
+                return
             requires_oneflow = any(
                 mesh_case_requires_oneflow_executable(
                     self._repository_root, case_id, implementation_id
