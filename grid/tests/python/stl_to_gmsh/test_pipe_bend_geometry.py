@@ -436,5 +436,38 @@ class PipeBendGeometryTest(unittest.TestCase):
                 MODULE.generate(ROOT / "build" / "forbidden_pipe_bend.stl")
 
 
+    def test_native_pipe_geometry_runner_is_shared_by_legacy_entry_point(self):
+        shared_path = ROOT / "grid/stl_to_gmsh/run_pipe_geometry_case.py"
+        shared_spec = importlib.util.spec_from_file_location(
+            "oneflow_shared_pipe_geometry_runner", shared_path
+        )
+        self.assertIsNotNone(shared_spec)
+        self.assertIsNotNone(shared_spec.loader)
+        shared = importlib.util.module_from_spec(shared_spec)
+        shared_spec.loader.exec_module(shared)
+
+        legacy_path = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree"
+            / "automatic_tetrahedra/run_pipe_bend_cpp_case.py"
+        )
+        legacy_spec = importlib.util.spec_from_file_location(
+            "oneflow_legacy_pipe_bend_runner", legacy_path
+        )
+        self.assertIsNotNone(legacy_spec)
+        self.assertIsNotNone(legacy_spec.loader)
+        legacy = importlib.util.module_from_spec(legacy_spec)
+        legacy_spec.loader.exec_module(legacy)
+
+        self.assertIs(legacy.run_case, shared.run_case)
+        self.assertIs(legacy.discover_geometry_executable, shared.discover_geometry_executable)
+        self.assertEqual(
+            shared.GEOMETRY_ASSETS,
+            {"pipe-bend": "pipe_bend_90_degree", "circular-pipe": "circular_pipe"},
+        )
+        with self.assertRaisesRegex(ValueError, "Unsupported geometry"):
+            shared.run_case(Path("unused"), gmsh="gmsh", geometry="unknown")
+        with self.assertRaisesRegex(ValueError, "mesh_size"):
+            shared.run_case(Path("unused"), gmsh="gmsh", mesh_size=0)
+
 if __name__ == "__main__":
     unittest.main()
