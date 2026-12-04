@@ -459,7 +459,11 @@ class PipeBendGeometryTest(unittest.TestCase):
         self.assertIs(legacy.discover_geometry_executable, shared.discover_geometry_executable)
         self.assertEqual(
             shared.GEOMETRY_ASSETS,
-            {"pipe-bend": "pipe_bend_90_degree", "circular-pipe": "circular_pipe"},
+            {
+                "pipe-bend": "pipe_bend_90_degree",
+                "s-bend": "pipe_bend_s_bend_constant_diameter",
+                "circular-pipe": "circular_pipe",
+            },
         )
         with self.assertRaisesRegex(ValueError, "Unsupported geometry"):
             shared.run_case(Path("unused"), gmsh="gmsh", geometry="unknown")

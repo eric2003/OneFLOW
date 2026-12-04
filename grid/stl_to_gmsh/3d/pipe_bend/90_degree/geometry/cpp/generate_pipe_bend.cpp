@@ -27,7 +27,13 @@ V mul(V a,double s){return {a[0]*s,a[1]*s,a[2]*s};}
 V cross(V a,V b){return {a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]};}
 double dot(V a,V b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];}
 double norm(V a){return std::sqrt(dot(a,a));}
-struct Config { std::string geometry="pipe-bend"; double radius=.5,bend_radius=1.,inlet=1.5,outlet=1.5,angle=90.,length=3.; int circum=48,bend=24,inlet_div=12,outlet_div=12,axial_div=24; std::string units="m"; };
+struct Config {
+  std::string geometry="pipe-bend";
+  double radius=.5,bend_radius=1.,inlet=1.5,outlet=1.5,angle=90.,length=3.;
+  double centerline_radius=5.,arc_angle=30.;
+  int circum=48,bend=24,inlet_div=12,outlet_div=12,axial_div=24,arc_div=24;
+  std::string units="m";
+};
 std::pair<std::vector<V>,std::vector<Face>> build(const Config& c){
   ONEFLOW::StlSurfaceSweepResult swept;
   if(c.geometry=="pipe-bend"){
@@ -37,6 +43,14 @@ std::pair<std::vector<V>,std::vector<Face>> build(const Config& c){
     p.circumferentialDivisions=c.circum;p.bendDivisions=c.bend;
     p.inletDivisions=c.inlet_div;p.outletDivisions=c.outlet_div;
     swept=ONEFLOW::BuildPipeBendSurface(p);
+  }else if(c.geometry=="s-bend"){
+    ONEFLOW::SBendParameters p;
+    p.radius=c.radius;p.centerlineRadius=c.centerline_radius;
+    p.inletLength=c.inlet;p.outletLength=c.outlet;
+    p.arcAngleDegrees=c.arc_angle;
+    p.circumferentialDivisions=c.circum;p.arcDivisions=c.arc_div;
+    p.inletDivisions=c.inlet_div;p.outletDivisions=c.outlet_div;
+    swept=ONEFLOW::BuildSBendSurface(p);
   }else{
     ONEFLOW::CircularPipeParameters p;
     p.radius=c.radius;p.length=c.length;
@@ -106,7 +120,8 @@ void write_patch(const std::filesystem::path& path,const std::vector<V>& p,
 }
 
 void write(const std::filesystem::path& path,const Config& c,const std::vector<V>& p,const std::vector<Face>& f){
-  const std::string geometryName=c.geometry=="pipe-bend"?"pipe_bend_90_degree":"circular_pipe";
+  const std::string geometryName = c.geometry=="pipe-bend" ? "pipe_bend_90_degree" :
+      c.geometry=="s-bend" ? "pipe_bend_s_bend_constant_diameter" : "circular_pipe";
   std::filesystem::create_directories(path.parent_path());std::ofstream stl(path);if(!stl)throw std::runtime_error("cannot open STL output");
   stl<<"solid oneflow_"<<geometryName<<"\n"<<std::setprecision(9);
   for(const auto& q:f){V a=p[q.v[0]],b=p[q.v[1]],d=p[q.v[2]],n=cross(sub(b,a),sub(d,a));double m=norm(n);if(m)n=mul(n,1/m);stl<<" facet normal "<<n[0]<<' '<<n[1]<<' '<<n[2]<<"\n  outer loop\n";for(V x:{a,b,d})stl<<"   vertex "<<x[0]<<' '<<x[1]<<' '<<x[2]<<"\n";stl<<"  endloop\n endfacet\n";}
@@ -133,14 +148,18 @@ void write(const std::filesystem::path& path,const Config& c,const std::vector<V
   if(std::filesystem::is_regular_file(source_path))source_hash=sha256(read_bytes(source_path));
   auto sidecar=path;sidecar.replace_extension(".geometry.json");std::ofstream meta(sidecar);
   if(!meta)throw std::runtime_error("cannot open geometry manifest");
-  const std::string assetId=c.geometry=="pipe-bend"?"geometry.pipe_bend.90_degree":"geometry.pipe.circular_pipe";
-  const std::string generatorName=c.geometry=="pipe-bend"?"oneflow_pipe_bend_geometry":"oneflow_circular_pipe_geometry";
+  const std::string assetId = c.geometry=="pipe-bend" ? "geometry.pipe_bend.90_degree" :
+      c.geometry=="s-bend" ? "geometry.pipe_bend.s_bend.constant_diameter" : "geometry.pipe.circular_pipe";
+  const std::string generatorName = c.geometry=="pipe-bend" ? "oneflow_pipe_bend_geometry" :
+      c.geometry=="s-bend" ? "oneflow_s_bend_geometry" : "oneflow_circular_pipe_geometry";
   meta<<std::setprecision(17)<<"{\n  \"schema\": \"oneflow.stl-geometry-manifest\", \"version\": 1,\n"
       <<"  \"generator\": { \"name\": \""<<generatorName<<"\", \"version\": \"1.0\", \"source\": \"generate_pipe_bend.cpp\", \"source_sha256\": \""<<source_hash<<"\" },\n"
       <<"  \"asset_id\": \""<<assetId<<"\",\n  \"geometry\": \""<<geometryName<<"\",\n"
       <<"  \"units\": \""<<c.units<<"\",\n  \"parameters\": {\"radius\": "<<c.radius;
   if(c.geometry=="pipe-bend")
     meta<<", \"bend_radius\": "<<c.bend_radius<<", \"inlet_length\": "<<c.inlet<<", \"outlet_length\": "<<c.outlet<<", \"angle_degrees\": "<<c.angle<<", \"bend_divisions\": "<<c.bend<<", \"inlet_divisions\": "<<c.inlet_div<<", \"outlet_divisions\": "<<c.outlet_div;
+  else if(c.geometry=="s-bend")
+    meta<<", \"centerline_radius\": "<<c.centerline_radius<<", \"inlet_length\": "<<c.inlet<<", \"outlet_length\": "<<c.outlet<<", \"arc_angle_degrees\": "<<c.arc_angle<<", \"arc_divisions\": "<<c.arc_div<<", \"inlet_divisions\": "<<c.inlet_div<<", \"outlet_divisions\": "<<c.outlet_div;
   else
     meta<<", \"length\": "<<c.length<<", \"axial_divisions\": "<<c.axial_div;
   meta<<", \"circumferential_divisions\": "<<c.circum<<"},\n"
@@ -166,14 +185,15 @@ std::filesystem::path find_repository_root(){
 int main(int argc,char** argv){
  try{
   int firstOption=1;
-  if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\ncircular-pipe\n";return 0;}
-  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options]\nGeometries: pipe-bend, circular-pipe\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\ns-bend\ncircular-pipe\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options]\nGeometries: pipe-bend, s-bend, circular-pipe\n";return 0;}
   Config c;
-  if(argc>1 && (std::string(argv[1])=="pipe-bend"||std::string(argv[1])=="circular-pipe")){
+  if(argc>1 && (std::string(argv[1])=="pipe-bend"||std::string(argv[1])=="s-bend"||std::string(argv[1])=="circular-pipe")){
     c.geometry=argv[1];firstOption=2;
   }
   const char* home=std::getenv("USERPROFILE");if(!home)home=std::getenv("HOME");
-  const std::string defaultName=c.geometry=="pipe-bend"?"pipe_bend_90_degree":"circular_pipe";
+  const std::string defaultName = c.geometry=="pipe-bend" ? "pipe_bend_90_degree" :
+      c.geometry=="s-bend" ? "pipe_bend_s_bend_constant_diameter" : "circular_pipe";
   std::filesystem::path output;
   if(home)output=std::filesystem::path(home)/".oneflow/mesh-generation/generated_stl"/defaultName/(defaultName+".stl");
   else output=defaultName+".stl";
@@ -184,6 +204,9 @@ int main(int argc,char** argv){
    else if(a=="--inlet-length")c.inlet=std::stod(val());
    else if(a=="--outlet-length")c.outlet=std::stod(val());
    else if(a=="--angle-degrees")c.angle=std::stod(val());
+   else if(a=="--centerline-radius")c.centerline_radius=std::stod(val());
+   else if(a=="--arc-angle-degrees")c.arc_angle=std::stod(val());
+   else if(a=="--arc-divisions")c.arc_div=std::stoi(val());
    else if(a=="--length")c.length=std::stod(val());
    else if(a=="--circumferential-divisions")c.circum=std::stoi(val());
    else if(a=="--bend-divisions")c.bend=std::stoi(val());

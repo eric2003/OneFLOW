@@ -536,6 +536,33 @@ class SBendGeometryTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 s_bend_gmsh_timeout_seconds(invalid)
 
+    def test_cpp_s_bend_cli_writes_shared_sweep_geometry_contract(self):
+        from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
+
+        try:
+            executable = discover_geometry_executable()
+        except RuntimeError as error:
+            self.skipTest(str(error))
+
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "s_bend.stl"
+            result = subprocess.run(
+                [str(executable), "s-bend", "--output", str(output)],
+                check=True, capture_output=True, text=True,
+            )
+            self.assertIn("PASS:", result.stdout)
+            self.assertTrue(output.is_file())
+            manifest = json.loads(output.with_suffix(".geometry.json").read_text())
+            regions = json.loads((output.parent / "region_manifest.json").read_text())
+            self.assertEqual(manifest["asset_id"], "geometry.pipe_bend.s_bend.constant_diameter")
+            self.assertEqual(manifest["generator"]["name"], "oneflow_s_bend_geometry")
+            self.assertEqual(manifest["geometry"], "pipe_bend_s_bend_constant_diameter")
+            self.assertEqual(set(regions["regions"]), {"wall", "inflow", "outflow"})
+            self.assertEqual(
+                sum(item["triangle_count"] for item in regions["regions"].values()),
+                manifest["surface"]["triangle_count"],
+            )
+
     def test_invalid_parameters_are_rejected(self):
         with self.assertRaisesRegex(ValueError,"centerline_radius must exceed"): build_surface(centerline_radius=.4)
         with self.assertRaisesRegex(ValueError,"arc_angle_degrees"): build_centerline(arc_angle_degrees=90)

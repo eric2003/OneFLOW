@@ -125,7 +125,7 @@ jobs:
         shell: bash
         run: |
           build_dir="$RUNNER_TEMP/oneflow-geometry-build"
-          mkdir -p "$RUNNER_TEMP/pipe-bend" "$RUNNER_TEMP/circular-pipe"
+          mkdir -p "$RUNNER_TEMP/pipe-bend" "$RUNNER_TEMP/s-bend" "$RUNNER_TEMP/circular-pipe"
           cmake -S . -B "$build_dir" \
             -DMPI_ENABLE=OFF -DMETIS_ENABLE=OFF -DCGNS_ENABLE=OFF \
             -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF -DONEFLOW_BUILD_HIP=OFF
@@ -135,6 +135,7 @@ jobs:
           export ONEFLOW_GEOMETRY_EXECUTABLE="$executable"
           "$executable" list
           "$executable" pipe-bend --output "$RUNNER_TEMP/pipe-bend/pipe_bend_90_degree.stl"
+          "$executable" s-bend --output "$RUNNER_TEMP/s-bend/pipe_bend_s_bend_constant_diameter.stl"
           "$executable" circular-pipe --length 3.0 --radius 0.5 \
             --circumferential-divisions 32 --axial-divisions 12 \
             --output "$RUNNER_TEMP/circular-pipe/circular_pipe.stl"
@@ -143,10 +144,14 @@ jobs:
           test -s "$RUNNER_TEMP/circular-pipe/circular_pipe.stl"
           test -s "$RUNNER_TEMP/circular-pipe/circular_pipe.geometry.json"
           test -s "$RUNNER_TEMP/pipe-bend/region_manifest.json"
+          test -s "$RUNNER_TEMP/s-bend/pipe_bend_s_bend_constant_diameter.stl"
+          test -s "$RUNNER_TEMP/s-bend/pipe_bend_s_bend_constant_diameter.geometry.json"
+          test -s "$RUNNER_TEMP/s-bend/region_manifest.json"
           test -s "$RUNNER_TEMP/circular-pipe/region_manifest.json"
           ONEFLOW_PIPE_BEND_CPP_STL="$RUNNER_TEMP/pipe-bend/pipe_bend_90_degree.stl" \
             python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_generator_matches_python_geometry
           python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_circular_pipe_reuses_sweep_kernel_and_writes_region_manifest
+          python -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_cpp_s_bend_cli_writes_shared_sweep_geometry_contract
       - name: Build and smoke-test unified OneFLOWGeometry (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -162,21 +167,27 @@ jobs:
           & $executable list
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $bendDir = Join-Path $env:RUNNER_TEMP "pipe-bend"
+          $sBendDir = Join-Path $env:RUNNER_TEMP "s-bend"
           $circularDir = Join-Path $env:RUNNER_TEMP "circular-pipe"
-          New-Item -ItemType Directory -Force -Path $bendDir, $circularDir | Out-Null
+          New-Item -ItemType Directory -Force -Path $bendDir, $sBendDir, $circularDir | Out-Null
           $bendStl = Join-Path $bendDir "pipe_bend_90_degree.stl"
+          $sBendStl = Join-Path $sBendDir "pipe_bend_s_bend_constant_diameter.stl"
           $circularStl = Join-Path $circularDir "circular_pipe.stl"
           & $executable pipe-bend --output $bendStl
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $executable s-bend --output $sBendStl
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $executable circular-pipe --length 3.0 --radius 0.5 --circumferential-divisions 32 --axial-divisions 12 --output $circularStl
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($asset in @($bendStl, (Join-Path $bendDir "pipe_bend_90_degree.geometry.json"), (Join-Path $bendDir "region_manifest.json"), $circularStl, (Join-Path $circularDir "circular_pipe.geometry.json"), (Join-Path $circularDir "region_manifest.json"))) {
+          foreach ($asset in @($bendStl, (Join-Path $bendDir "pipe_bend_90_degree.geometry.json"), (Join-Path $bendDir "region_manifest.json"), $sBendStl, (Join-Path $sBendDir "pipe_bend_s_bend_constant_diameter.geometry.json"), (Join-Path $sBendDir "region_manifest.json"), $circularStl, (Join-Path $circularDir "circular_pipe.geometry.json"), (Join-Path $circularDir "region_manifest.json"))) {
               if (!(Test-Path $asset)) { throw "OneFLOWGeometry asset was not generated: $asset" }
           }
           $env:ONEFLOW_PIPE_BEND_CPP_STL = $bendStl
           python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_generator_matches_python_geometry
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_circular_pipe_reuses_sweep_kernel_and_writes_region_manifest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_cpp_s_bend_cli_writes_shared_sweep_geometry_contract
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Test native and Python STL-to-Gmsh Cases
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_stl_to_gmsh_cases
