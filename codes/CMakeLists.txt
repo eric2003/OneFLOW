@@ -418,6 +418,38 @@ if ( NOT CGNS_ENABLE )
     list ( FILTER PRJ_INCLUDE_DIRS EXCLUDE REGEX "/codes/cgns/" )
 endif()
 
+# Build the reusable STL geometry kernel once. Both the OneFLOW application
+# and future geometry frontends link this library instead of compiling the
+# same implementation files into separate executables.
+set ( ONEFLOW_STL_GEOMETRY_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlMeshIO.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceCut.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceSweep.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceTopology.cpp
+)
+set ( ONEFLOW_STL_GEOMETRY_HEADERS
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlMeshIO.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceCut.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceSweep.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceTopology.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlVertexWelding.h
+)
+list ( REMOVE_ITEM PRJ_SRC_LIST ${ONEFLOW_STL_GEOMETRY_SOURCES} )
+list ( REMOVE_ITEM PRJ_HEADER_LIST ${ONEFLOW_STL_GEOMETRY_HEADERS} )
+
+add_library ( OneFLOW_Geometry STATIC
+    ${ONEFLOW_STL_GEOMETRY_SOURCES}
+    ${ONEFLOW_STL_GEOMETRY_HEADERS}
+)
+target_include_directories ( OneFLOW_Geometry
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include
+)
+target_compile_features ( OneFLOW_Geometry
+    PUBLIC
+        cxx_std_20
+)
+
 GetGlobalValue ( THIRD_PROPERTY::INCLUDE_DIRS THIRD_INCLUDE_DIRS )
 
 list ( APPEND PRJ_INCLUDE_DIRS ${THIRD_INCLUDE_DIRS} )
@@ -468,6 +500,7 @@ target_link_directories ( OneFLOW_RuntimeObjects
 target_link_libraries ( OneFLOW_RuntimeObjects
     PUBLIC
         ${PRJ_LIBRARIES}
+        OneFLOW_Geometry
 )
 
 target_compile_features ( OneFLOW_RuntimeObjects
@@ -522,7 +555,7 @@ endif()
 set ( PRJ_SYSTEM_DIR ${PRJ_ROOT_DIR}/system/ )
 set ( PRJ_DOCUMENT_DIR ${PRJ_ROOT_DIR}/docs/ )
 
-install ( TARGETS ${PROJECT_NAME} ${USER_LIBS} ${THIRD_LIBRARIES}
+install ( TARGETS ${PROJECT_NAME} OneFLOW_Geometry ${USER_LIBS} ${THIRD_LIBRARIES}
     RUNTIME DESTINATION bin 
     LIBRARY DESTINATION lib
     ARCHIVE DESTINATION lib
