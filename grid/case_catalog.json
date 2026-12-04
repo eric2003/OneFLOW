@@ -1230,7 +1230,16 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_native/automatic_tetrahedra/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_native/automatic_tetrahedra/run_case.py",
+            "workspace_component": "python"
+          }
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -1272,7 +1281,16 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_to_stl/automatic_tetrahedra/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_to_stl/automatic_tetrahedra/run_case.py",
+            "workspace_component": "python"
+          }
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -1314,7 +1332,16 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/manual_stl/automatic_tetrahedra/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/manual_stl/automatic_tetrahedra/run_case.py",
+            "workspace_component": "python"
+          }
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -1356,7 +1383,16 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/generic_circular_cut/automatic_tetrahedra/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/generic_circular_cut/automatic_tetrahedra/run_case.py",
+            "workspace_component": "python"
+          }
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",

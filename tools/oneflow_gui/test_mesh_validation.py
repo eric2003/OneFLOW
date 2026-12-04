@@ -1326,10 +1326,15 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 "stl_to_gmsh_pipe_bend_90_degree",
                 implementation_id="python_reference",
             )
-            s_bend_workspace = mesh_validation_workspace(
-                repository_root,
-                "stl_to_gmsh_pipe_bend_s_bend_generic_circular_cut",
-            )
+            s_bend_workspaces = {
+                route: mesh_validation_workspace(
+                    repository_root,
+                    f"stl_to_gmsh_pipe_bend_s_bend_{route}",
+                )
+                for route in (
+                    "generic_circular_cut", "manual_stl", "occ_native", "occ_to_stl"
+                )
+            }
 
         common = (
             paths.mesh_validation / "pipe_bend" / "90_degree"
@@ -1338,17 +1343,29 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertEqual(cpp_workspace, common / "cpp")
         self.assertEqual(python_workspace, common / "python")
         self.assertNotEqual(cpp_workspace, python_workspace)
-        self.assertEqual(
-            s_bend_workspace,
-            paths.mesh_validation / "pipe_bend" / "s_bend"
-            / "generic_circular_cut" / "automatic_tetrahedra" / "inlet_outlet",
-        )
+        for route, workspace in s_bend_workspaces.items():
+            self.assertEqual(
+                workspace,
+                paths.mesh_validation / "pipe_bend" / "s_bend" / route
+                / "automatic_tetrahedra" / "inlet_outlet" / "python",
+            )
 
     def test_geometry_producer_choices_and_case_registration_are_catalog_driven(self):
         repository_root = Path(__file__).resolve().parents[2]
         pipe_bend = mesh_case_implementation_options(
             repository_root, "stl_to_gmsh_pipe_bend_90_degree"
         )
+        s_bend_routes = (
+            "generic_circular_cut", "manual_stl", "occ_native", "occ_to_stl"
+        )
+        for route in s_bend_routes:
+            self.assertEqual(
+                mesh_case_implementation_options(
+                    repository_root, f"stl_to_gmsh_pipe_bend_s_bend_{route}"
+                ),
+                (("python_reference", "Python Reference", False),),
+            )
+
         self.assertEqual(
             [(identifier, label, is_default) for identifier, label, is_default in pipe_bend],
             [
