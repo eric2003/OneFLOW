@@ -201,6 +201,96 @@ std::string json_escape(const std::string& value) {
   return out.str();
 }
 
+int run_occ_geo(int argc, char** argv) {
+  std::filesystem::path output;
+  double meshSize = 0.25;
+  double mshVersion = 4.1;
+  for (int i = 2; i < argc; ++i) {
+    const std::string option = argv[i];
+    if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
+    const std::string value = argv[++i];
+    if (option == "--output") output = value;
+    else if (option == "--mesh-size") meshSize = std::stod(value);
+    else if (option == "--msh-version") mshVersion = std::stod(value);
+    else throw std::invalid_argument("unknown OCC GEO option: " + option);
+  }
+  if (output.empty()) throw std::invalid_argument("pipe-bend-occ-geo requires --output");
+  if (!std::isfinite(meshSize) || meshSize <= 0.0)
+    throw std::invalid_argument("--mesh-size must be positive and finite");
+  if (mshVersion != 2.2 && mshVersion != 4.1)
+    throw std::invalid_argument("--msh-version must be 2.2 or 4.1");
+
+  const double radius = 0.5, bendRadius = 1.0, inletLength = 1.5, outletLength = 1.5;
+  const int bendDivisions = 24;
+  const double piValue = 3.14159265358979323846;
+  struct Station { V center; };
+  std::vector<Station> stations;
+  for (int i = 0; i <= 12; ++i) {
+    const double x = -inletLength + inletLength * static_cast<double>(i) / 12.0;
+    stations.push_back({{x, 0.0, 0.0}});
+  }
+  for (int i = 1; i <= bendDivisions; ++i) {
+    const double phi = (piValue / 2.0) * static_cast<double>(i) / bendDivisions;
+    stations.push_back({{bendRadius * std::sin(phi), bendRadius * (1.0 - std::cos(phi)), 0.0}});
+  }
+  const V finish{bendRadius, bendRadius, 0.0};
+  for (int i = 1; i <= 12; ++i) {
+    const double distance = outletLength * static_cast<double>(i) / 12.0;
+    stations.push_back({{bendRadius, bendRadius + distance, 0.0}});
+  }
+  const V start = stations.front().center;
+  const V end = stations.back().center;
+  std::filesystem::create_directories(output.parent_path());
+  std::ofstream geo(output);
+  if (!geo) throw std::runtime_error("cannot open OCC GEO output");
+  geo << std::setprecision(17)
+      << "SetFactory(\"OpenCASCADE\");\n"
+      << "Mesh.MeshSizeMin = " << meshSize << ";\n"
+      << "Mesh.MeshSizeMax = " << meshSize << ";\n"
+      << "Mesh.MeshSizeFromCurvature = 20;\n"
+      << "Mesh.MshFileVersion = " << mshVersion << ";\n";
+  std::vector<int> pointTags;
+  for (std::size_t i = 0; i < stations.size(); ++i) {
+    const int tag = 1001 + static_cast<int>(i);
+    pointTags.push_back(tag);
+    const V p = stations[i].center;
+    geo << "Point(" << tag << ") = {" << p[0] << ", " << p[1] << ", " << p[2]
+        << ", " << meshSize << "};\n";
+  }
+  geo << "Spline(1001) = {";
+  for (std::size_t i = 0; i < pointTags.size(); ++i) {
+    if (i) geo << ", ";
+    geo << pointTags[i];
+  }
+  geo << "};\nWire(1001) = {1001};\n"
+      << "Disk(1000) = {" << start[0] << ", " << start[1] << ", " << start[2]
+      << ", " << radius << ", " << radius << "};\n"
+      << "Rotate {{0, 1, 0}, {" << start[0] << ", " << start[1] << ", "
+      << start[2] << "}, Pi/2} { Surface{1000}; }\n"
+      << "pipe[] = Extrude { Surface{1000}; } Using Wire {1001};\n"
+      << "fluid[] = Volume{:};\n"
+      << "boundary[] = Abs(Boundary{ Volume{fluid[]}; });\n"
+      << "Delete { Surface{1000}; }\n"
+      << "boundary[] = Abs(Boundary{ Volume{fluid[]}; });\n";
+  const double eps = std::max(1.0e-4, radius * 1.0e-2);
+  const double search = 2.5 * radius;
+  geo << "inlet[] = Surface In BoundingBox{" << start[0]-eps << ", "
+      << start[1]-search << ", " << start[2]-search << ", "
+      << start[0]+eps << ", " << start[1]+search << ", " << start[2]+search << "};\n"
+      << "outlet[] = Surface In BoundingBox{" << end[0]-search << ", "
+      << end[1]-eps << ", " << end[2]-search << ", "
+      << end[0]+search << ", " << end[1]+eps << ", " << end[2]+search << "};\n"
+      << "wall[] = boundary[];\nwall[] -= inlet[];\nwall[] -= outlet[];\n"
+      << "Physical Surface(\"wall\", 1) = {wall[]};\n"
+      << "Physical Surface(\"inflow\", 2) = {inlet[]};\n"
+      << "Physical Surface(\"outflow\", 3) = {outlet[]};\n"
+      << "Physical Volume(\"fluid_domain\", 1) = {fluid[]};\n";
+  geo.close();
+  if (!geo) throw std::runtime_error("failed writing OCC GEO description");
+  std::cout << "PASS: wrote inspectable 90-degree OCC geometry " << output << '\n';
+  return 0;
+}
+
 int run_cut(int argc, char** argv) {
   std::filesystem::path input;
   std::filesystem::path outputDirectory;
@@ -404,8 +494,9 @@ int main(int argc,char** argv){
  try{
   int firstOption=1;
   if(argc>1 && std::string(argv[1])=="cut") return run_cut(argc,argv);
+  if(argc>1 && std::string(argv[1])=="pipe-bend-occ-geo") return run_occ_geo(argc,argv);
   if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\ns-bend\ncircular-pipe\n";return 0;}
-  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options]\nGeometries: pipe-bend, s-bend, circular-pipe\nOperations: cut (generic STL plane cut)\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | pipe-bend-occ-geo [options]\nGeometries: pipe-bend, s-bend, circular-pipe\nOperations: cut, pipe-bend-occ-geo (inspectable OpenCASCADE GEO)\n";return 0;}
   Config c;
   if(argc>1 && (std::string(argv[1])=="pipe-bend"||std::string(argv[1])=="s-bend"||std::string(argv[1])=="circular-pipe")){
     c.geometry=argv[1];firstOption=2;
