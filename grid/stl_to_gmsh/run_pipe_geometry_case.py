@@ -45,10 +45,10 @@ def discover_geometry_executable() -> Path:
         resolved = candidate.expanduser().resolve()
         if resolved.is_file():
             return resolved
-    searched = "\\n".join(f"  - {item}" for item in candidates)
+    searched = "\n".join(f"  - {item}" for item in candidates)
     raise RuntimeError(
         "Prebuilt OneFLOWGeometry was not found. Build the OneFLOWGeometry "
-        "CMake target once or set ONEFLOW_GEOMETRY_EXECUTABLE. Searched:\\n" + searched
+        "CMake target once or set ONEFLOW_GEOMETRY_EXECUTABLE. Searched:\n" + searched
     )
 
 
@@ -111,7 +111,7 @@ def main() -> int:
             executable=args.executable, geometry=args.geometry,
         )
     except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
-        parser.exit(2, f"Pipe geometry Case failed: {error}\\n")
+        parser.exit(2, f"Pipe geometry Case failed: {error}\n")
     print(f"PASS: native C++ {args.geometry} Case generated {mesh}")
     return 0
 
