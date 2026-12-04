@@ -454,6 +454,28 @@ def mesh_case_requires_oneflow_executable(
     )
     if entry is None:
         raise ValueError(f"Unknown mesh-generation Case: {mesh_case_id!r}")
+    variants = (entry.get("execution") or {}).get("implementations", [])
+    if implementation_id is None and isinstance(variants, list) and len(variants) > 1:
+        variant_ids = [
+            item.get("id") for item in variants
+            if isinstance(item, dict) and isinstance(item.get("id"), str)
+        ]
+        if len(variant_ids) != len(variants):
+            raise ValueError(
+                f"Case {mesh_case_id!r} has an implementation without a valid ID."
+            )
+        # This is a capability query, not an implementation choice. Evaluate
+        # every variant explicitly and only collapse the result when all agree.
+        requirements = {
+            mesh_case_requires_oneflow_executable(root, mesh_case_id, variant_id)
+            for variant_id in variant_ids
+        }
+        if len(requirements) != 1:
+            raise ValueError(
+                f"Case {mesh_case_id!r} has implementation-dependent OneFLOW "
+                "requirements; select an implementation explicitly."
+            )
+        return requirements.pop()
     steps = build_mesh_validation_cases(
         root, mesh_case_id, "laminar_flat_plate", implementation_id
     )
