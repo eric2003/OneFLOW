@@ -24,7 +24,8 @@ from grid.stl_to_gmsh.run_report import write_run_report
 from .executable_discovery import executable_candidates
 from .mesh_validation import (
     cfd_template_choices, existing_mesh_case_paths, mesh_case_group_categories,
-    mesh_case_implementation_options, mesh_case_lifecycle_summary,
+    mesh_case_implementation_language, mesh_case_implementation_options,
+    mesh_case_lifecycle_summary,
     mesh_case_requires_oneflow_executable, progressive_mesh_case_summaries,
     run_report_stage_rows,
     geometry_lineage_rows,
@@ -292,11 +293,8 @@ class MeshValidationDialog(QDialog):
                             else:
                                 # Older catalog entries predate explicit implementation
                                 # metadata. Preserve their declared language/title.
-                                lower_title = title.lower()
-                                language = (
-                                    "Python" if "(python)" in lower_title
-                                    or "python" in lower_title
-                                    else "C++"
+                                language = mesh_case_implementation_language(
+                                    self._repository_root, case_id
                                 )
                                 producers = [(language, None, "")]
 
