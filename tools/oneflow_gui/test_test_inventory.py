@@ -175,6 +175,18 @@ class TestInventoryDiscoveryTest(unittest.TestCase):
             )
         )
 
+    def test_geometry_audit_is_registered_and_discoverable(self) -> None:
+        repository_root = Path(__file__).resolve().parents[2]
+        records = discover_tests(repository_root)
+        audit_tests = [
+            item for item in records
+            if item["source"] == "tools/verification/test_geometry_audit.py"
+        ]
+        self.assertTrue(audit_tests)
+        registry = audit_python_test_registry(repository_root)
+        self.assertIn("tools/verification/test_geometry_audit.py", registry["registered"])
+        self.assertEqual(registry["unregistered"], ())
+
     def test_discovers_contract_catalog_tests_for_workbench(self) -> None:
         repository_root = Path(__file__).resolve().parents[2]
 

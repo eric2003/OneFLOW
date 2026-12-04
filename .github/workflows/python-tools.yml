@@ -72,6 +72,10 @@ jobs:
         run: python -m pip install -r tools/requirements-gui.txt
       - name: Compile Python tooling
         run: python -m compileall -q tools/mesh_cases.py tools/mesh_contracts tools/mesh_layout grid/stl_import grid/stl_to_gmsh tools/oneflow_gui tools/verification
+      - name: Run deterministic Geometry Audit
+        run: python -m tools.verification.geometry_audit
+      - name: Test Geometry Audit failure detection
+        run: python -m unittest tools.verification.test_geometry_audit
       - name: Run change-aware verification gate
         if: github.event_name != 'workflow_dispatch'
         timeout-minutes: 15

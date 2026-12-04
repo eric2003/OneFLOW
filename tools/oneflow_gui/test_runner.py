@@ -288,6 +288,7 @@ _PYTHON_UNIT_TESTS = (
     ("Numerical verification catalog tests", ("-m", "unittest", "tools.verification.test_curve_catalog")),
     ("Vencat analytic reference tests", ("-m", "unittest", "tools.verification.test_vencat_reference")),
     ("Combined contract catalog tests", ("-m", "unittest", "tools.verification.test_contract_catalog")),
+    ("Geometry audit tests", ("-m", "unittest", "tools.verification.test_geometry_audit")),
     ("Change preflight tests", ("-m", "unittest", "tools.verification.test_preflight")),
     ("Change Gate selection tests", ("-m", "unittest", "tools.verification.test_change_gate")),
     ("Verification execution record tests", ("-m", "unittest", "tools.verification.test_execution_records")),

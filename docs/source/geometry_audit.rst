@@ -1,8 +1,9 @@
 # Geometry Audit
 
-The geometry audit is a deterministic, read-only repository check. It is intended
-to catch broken declarations before a geometry case is launched; it does not
-replace Gmsh, mesh validation, CFD smoke tests, or numerical verification.
+The geometry audit is a deterministic, read-only repository check. It catches
+broken geometry-asset and executable-case declarations before a generator or
+mesher is launched. It does not replace Gmsh, mesh validation, CFD smoke tests,
+or numerical verification.
 
 ## Run
 
@@ -21,22 +22,37 @@ failure uses the normal Python CLI error behavior.
 
 ## First-stage checks
 
-- Geometry asset IDs are present and unique.
-- Asset generator source and documentation references resolve inside the repository.
-- Parametric assets declare a parameter object.
-- Mesh case IDs are present and unique.
-- Case directories and implementation runner paths exist.
-- Python runner files parse successfully.
-- A case cannot declare the same runner path as both its Python and C++ implementation.
+- Geometry asset IDs and executable case IDs are present and unique.
+- Asset generator source and tutorial references resolve inside the repository.
+- Parametric asset definitions declare a parameter object.
+- Cases without an `execution` declaration are treated as non-executable
+  catalog/navigation records and reported separately as skipped.
+- Executable case directories and runner paths resolve inside the repository.
+- Legacy single-runner declarations remain valid without an implementation ID.
+- Explicit `execution.implementations` entries have unique, non-empty IDs.
+- Python runners parse successfully with Python's AST parser.
+- If an implementation entry declares an `implementation` mode, it must agree
+  with its `kind`.
 
-The C++ check deliberately permits a Python orchestration adapter to invoke a
-prebuilt C++ executable. It only rejects a direct duplicate of the Python
-reference runner. CMake target tracing and native command registration are not
-yet claimed by this first stage.
+A shared Python adapter may serve Python and C++ implementation entries only
+when its AST exposes `--implementation` choices for both modes, accepts an
+`implementation` argument, and dispatches the C++ branch through
+`subprocess.run`. A shared runner with a C++ catalog label but no detectable
+C++ dispatch is rejected. This is a source-level check, not proof that the
+native command exists, compiles, or succeeds.
+
+## CI and test inventory
+
+The Python Tooling workflow runs the audit as a required static check and runs
+its failure-detection tests. The tests are also registered in the Workbench's
+explicit Python test command registry, so test discovery and test execution
+remain separate, inspectable facts.
 
 ## Evidence boundary
 
 A static PASS means only that the declarations and paths checked here are
-internally consistent. It does not mean the implementation has been executed,
-that C++ binaries were built, or that a generated mesh is valid. Dynamic
-geometry, Gmsh, CGNS, and CFD checks remain separate evidence.
+internally consistent. It does not mean that a generator or C++ binary has
+executed, that a C++ target is registered in CMake, or that a generated mesh
+is valid. Native command registration, CMake target tracing, Gmsh generation,
+CGNS conversion, CFD smoke, and numerical validation remain separate evidence
+layers.
