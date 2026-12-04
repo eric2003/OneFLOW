@@ -187,6 +187,8 @@ class PipeBendGeometryTest(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        if not gmsh:
+            self.skipTest("Gmsh is not available on PATH in this test process")
         with tempfile.TemporaryDirectory() as temporary:
             mesh = module.run_case(Path(temporary), gmsh=gmsh, mesh_size=0.25)
             from grid.stl_to_gmsh.converter import inspect_msh4
@@ -204,6 +206,8 @@ class PipeBendGeometryTest(unittest.TestCase):
         from grid.stl_to_gmsh.generate_volume_mesh import generate
 
         gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        if not gmsh:
+            self.skipTest("Gmsh is not available on PATH in this test process")
         with tempfile.TemporaryDirectory() as temporary:
             stl = Path(temporary) / "pipe_bend_90_degree.stl"
             MODULE.generate(stl)
