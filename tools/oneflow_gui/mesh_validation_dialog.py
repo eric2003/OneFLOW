@@ -331,8 +331,7 @@ class MeshValidationDialog(QDialog):
                                 item.setToolTip(0, title)
                             self._case_items.setdefault(case_id, []).append(item)
                     for language_item in language_items.values():
-                        language_item.setCheckState(0, Qt.CheckState.Checked)
-                    category_item.setCheckState(0, Qt.CheckState.Checked)
+                        self._refresh_ancestor_states(language_item)
                 if dimension_label == "3D":
                     progressive_cases = progressive_mesh_case_summaries(
                         self._repository_root
@@ -363,7 +362,6 @@ class MeshValidationDialog(QDialog):
                                 & ~Qt.ItemFlag.ItemIsUserCheckable
                             )
                         progressive_category.setExpanded(True)
-                dimension_item.setCheckState(0, Qt.CheckState.Checked)
             self.case_tree.itemChanged.connect(self._update_group_state)
             self.case_tree.expandToDepth(2)
         except (OSError, ValueError, KeyError) as error:
