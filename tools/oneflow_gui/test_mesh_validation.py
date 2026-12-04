@@ -1415,8 +1415,9 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertNotEqual(cpp_workspace, python_workspace)
         self.assertEqual(cpp_workspace.name, "native_cpp_geometry")
         self.assertEqual(python_workspace.name, "python_reference")
-        default_workspace = mesh_validation_workspace(repository_root, case_id)
-        self.assertEqual(default_workspace, cpp_workspace)
+        shared_workspace = mesh_validation_workspace(repository_root, case_id)
+        self.assertEqual(cpp_workspace.parent, shared_workspace)
+        self.assertEqual(python_workspace.parent, shared_workspace)
         with self.assertRaisesRegex(ValueError, "no implementation"):
             build_mesh_validation_cases(
                 repository_root, case_id, "laminar_flat_plate",
