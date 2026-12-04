@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Run the native C++ pipe-bend geometry producer through the shared Gmsh mesher."""
+"""Run the prebuilt OneFLOWGeometry pipe-bend producer and shared Gmsh mesher."""
 from __future__ import annotations
-
 import argparse
 import os
 import shutil
@@ -10,87 +9,54 @@ import sys
 from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[6]
-GEOMETRY_SOURCE = (
-    REPOSITORY_ROOT
-    / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/cpp/generate_pipe_bend.cpp"
-)
 VOLUME_MESHER = REPOSITORY_ROOT / "grid/stl_to_gmsh/generate_volume_mesh.py"
-STL_GEOMETRY_INCLUDE = REPOSITORY_ROOT / "codes/geometry/stl/include"
-STL_SURFACE_SWEEP_SOURCE = REPOSITORY_ROOT / "codes/geometry/stl/src/StlSurfaceSweep.cpp"
 
 
-def discover_cpp_compiler() -> str:
-    """Find a C++17 compiler, honoring the user's explicit CXX selection."""
-    requested = os.environ.get("CXX", "").strip()
-    if requested:
-        compiler = shutil.which(requested)
-        if compiler:
-            return compiler
-        raise RuntimeError(f"CXX compiler was configured but not found: {requested}")
-    for name in ("c++", "g++", "clang++", "cl"):
-        compiler = shutil.which(name)
-        if compiler:
-            return compiler
+def discover_geometry_executable() -> Path:
+    """Locate the CMake-built executable. This module never compiles C++."""
+    configured = os.environ.get("ONEFLOW_GEOMETRY_EXECUTABLE", "").strip()
+    candidates: list[Path] = [Path(configured).expanduser()] if configured else []
+    suffixes = (".exe", "") if os.name == "nt" else ("",)
+    for suffix in suffixes:
+        name = f"OneFLOWGeometry{suffix}"
+        candidates.extend(
+            REPOSITORY_ROOT / relative / name
+            for relative in (
+                "build/bin/Debug", "build/bin/Release",
+                "build/bin/RelWithDebInfo", "build/bin/MinSizeRel",
+                "build/bin", "build/Debug", "build/Release", "build", "bin",
+            )
+        )
+    located = shutil.which("OneFLOWGeometry") or shutil.which("OneFLOWGeometry.exe")
+    if located:
+        candidates.append(Path(located))
+    for candidate in candidates:
+        resolved = candidate.expanduser().resolve()
+        if resolved.is_file():
+            return resolved
+    searched = "\n".join(f"  - {item}" for item in candidates)
     raise RuntimeError(
-        "A C++17 compiler is required for the native pipe-bend implementation. "
-        "Install GCC/Clang, or run from a Visual Studio Developer Command Prompt."
+        "Prebuilt OneFLOWGeometry was not found. Build the OneFLOWGeometry "
+        "CMake target once or set ONEFLOW_GEOMETRY_EXECUTABLE. Searched:\n" + searched
     )
 
 
-def build_cpp_generator(
-    build_directory: Path, *, compiler: str | None = None
-) -> Path:
-    """Compile the checked-in generator into the external Case workspace."""
-    compiler = compiler or discover_cpp_compiler()
-    build_directory = build_directory.expanduser().resolve()
-    build_directory.mkdir(parents=True, exist_ok=True)
-    executable = build_directory / (
-        "pipe_bend_generator.exe" if os.name == "nt" else "pipe_bend_generator"
-    )
-    if Path(compiler).name.lower() in {"cl", "cl.exe"}:
-        command = [
-            compiler, "/nologo", "/std:c++17", "/EHsc", "/O2",
-            f"/I{STL_GEOMETRY_INCLUDE}",
-            str(GEOMETRY_SOURCE), str(STL_SURFACE_SWEEP_SOURCE),
-            f"/Fe:{executable}",
-        ]
-    else:
-        command = [
-            compiler, "-std=c++17", "-O2",
-            "-I", str(STL_GEOMETRY_INCLUDE),
-            str(GEOMETRY_SOURCE), str(STL_SURFACE_SWEEP_SOURCE),
-            "-o", str(executable),
-        ]
-    print("Building native geometry:", subprocess.list2cmdline(command), flush=True)
-    subprocess.run(command, cwd=build_directory, check=True)
-    return executable
-
-
-def run_case(
-    case_directory: Path,
-    *,
-    gmsh: str,
-    mesh_size: float = 0.20,
-    compiler: str | None = None,
-) -> Path:
-    """Generate native C++ geometry, then use the same generic volume mesher."""
+def run_case(case_directory: Path, *, gmsh: str, mesh_size: float = 0.20,
+             executable: Path | None = None) -> Path:
+    """Generate geometry with the prebuilt CLI, then invoke the shared mesher."""
     case_directory = case_directory.expanduser().resolve()
     input_directory = case_directory / "input"
     results_directory = case_directory / "results"
-    build_directory = case_directory / ".build"
     input_directory.mkdir(parents=True, exist_ok=True)
     results_directory.mkdir(parents=True, exist_ok=True)
-
-    executable = build_cpp_generator(build_directory, compiler=compiler)
+    executable = (executable or discover_geometry_executable()).expanduser().resolve()
     stl = input_directory / "pipe_bend_90_degree.stl"
     mesh = results_directory / "pipe_bend_90_degree.msh"
-    geometry_command = [str(executable), "--output", str(stl)]
+    geometry_command = [str(executable), "pipe-bend", "--output", str(stl)]
     print("Running native geometry:", subprocess.list2cmdline(geometry_command), flush=True)
     subprocess.run(geometry_command, cwd=REPOSITORY_ROOT, check=True)
-
     mesh_command = [
-        sys.executable, str(VOLUME_MESHER),
-        "--stl", str(stl), "--output", str(mesh),
+        sys.executable, str(VOLUME_MESHER), "--stl", str(stl), "--output", str(mesh),
         "--gmsh", gmsh, "--mesh-size", str(mesh_size),
         "--boundary-name", "wall", "--volume-name", "fluid_domain",
     ]
@@ -104,13 +70,11 @@ def main() -> int:
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
     parser.add_argument("--mesh-size", type=float, default=0.20)
-    parser.add_argument("--compiler", help="C++17 compiler; defaults to CXX or PATH discovery")
+    parser.add_argument("--executable", type=Path, help="prebuilt OneFLOWGeometry executable")
     args = parser.parse_args()
     try:
-        mesh = run_case(
-            args.case_directory, gmsh=args.gmsh,
-            mesh_size=args.mesh_size, compiler=args.compiler,
-        )
+        mesh = run_case(args.case_directory, gmsh=args.gmsh,
+                        mesh_size=args.mesh_size, executable=args.executable)
     except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
         parser.exit(2, f"Native pipe-bend Case failed: {error}\n")
     print(f"PASS: native C++ pipe-bend Case generated {mesh}")

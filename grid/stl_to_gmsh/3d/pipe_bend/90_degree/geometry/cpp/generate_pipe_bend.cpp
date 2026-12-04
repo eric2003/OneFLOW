@@ -1,4 +1,4 @@
-// C++17 reference generator for the OneFLOW 90-degree circular pipe bend.
+// OneFLOWGeometry pipe-bend producer linked against the shared OneFLOW_Geometry kernel.
 // The closed STL is a fluid-domain shell; inlet/outlet caps are not solid walls.
 #include "StlSurfaceSweep.h"
 #include <array>
@@ -204,11 +204,15 @@ std::filesystem::path find_repository_root(){
 }
 int main(int argc,char** argv){
  try{
+  int firstOption=1;
+  if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options]\\nGeometries: pipe-bend\\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="pipe-bend") firstOption=2;
   Config c;const char* home=std::getenv("USERPROFILE");if(!home)home=std::getenv("HOME");
   std::filesystem::path output;
   if(home) output=std::filesystem::path(home)/".oneflow/mesh-generation/generated_stl/pipe_bend_90_degree/pipe_bend_90_degree.stl";
   else output="pipe_bend_90_degree.stl";
-  for(int i=1;i<argc;++i){std::string a=argv[i];auto val=[&](){if(i+1>=argc)throw std::invalid_argument("missing value for "+a);return std::string(argv[++i]);};
+  for(int i=firstOption;i<argc;++i){std::string a=argv[i];auto val=[&](){if(i+1>=argc)throw std::invalid_argument("missing value for "+a);return std::string(argv[++i]);};
    if(a=="--output")output=val();else if(a=="--radius")c.radius=std::stod(val());else if(a=="--bend-radius")c.bend_radius=std::stod(val());else if(a=="--inlet-length")c.inlet=std::stod(val());else if(a=="--outlet-length")c.outlet=std::stod(val());else if(a=="--angle-degrees")c.angle=std::stod(val());else if(a=="--circumferential-divisions")c.circum=std::stoi(val());else if(a=="--bend-divisions")c.bend=std::stoi(val());else if(a=="--inlet-divisions")c.inlet_div=std::stoi(val());else if(a=="--outlet-divisions")c.outlet_div=std::stoi(val());else if(a=="--units")c.units=val();else throw std::invalid_argument("unknown option: "+a);
   }
   output=std::filesystem::absolute(output);

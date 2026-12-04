@@ -314,7 +314,7 @@ class PipeBendGeometryTest(unittest.TestCase):
         self.assertEqual(implementations["python_reference"]["kind"], "python")
         self.assertEqual(implementations["native_cpp_geometry"]["kind"], "cpp")
         self.assertEqual(
-            implementations["native_cpp_geometry"]["compiler_standard"], "c++17"
+            implementations["native_cpp_geometry"]["compiler_standard"], "c++20"
         )
         self.assertTrue(
             (ROOT / implementations["native_cpp_geometry"]["script"]).is_file()
@@ -339,7 +339,7 @@ class PipeBendGeometryTest(unittest.TestCase):
         runner = importlib.util.module_from_spec(runner_spec)
         runner_spec.loader.exec_module(runner)
         try:
-            compiler = runner.discover_cpp_compiler()
+            executable = runner.discover_geometry_executable()
         except RuntimeError as error:
             self.skipTest(str(error))
         gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
@@ -348,7 +348,7 @@ class PipeBendGeometryTest(unittest.TestCase):
                 Path(temporary) / "case",
                 gmsh=gmsh,
                 mesh_size=0.25,
-                compiler=compiler,
+                executable=executable,
             )
             self.assertTrue(mesh.is_file())
             self.assertGreater(mesh.stat().st_size, 0)
@@ -368,7 +368,7 @@ class PipeBendGeometryTest(unittest.TestCase):
             )
             self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
 
-    def test_cpp_case_runner_builds_the_native_geometry_in_workspace(self):
+    def test_cpp_case_runner_uses_prebuilt_geometry_cli(self):
         runner_path = (
             ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree"
             / "automatic_tetrahedra/run_pipe_bend_cpp_case.py"
@@ -381,19 +381,15 @@ class PipeBendGeometryTest(unittest.TestCase):
         runner = importlib.util.module_from_spec(runner_spec)
         runner_spec.loader.exec_module(runner)
         try:
-            compiler = runner.discover_cpp_compiler()
+            executable = runner.discover_geometry_executable()
         except RuntimeError as error:
             self.skipTest(str(error))
         with tempfile.TemporaryDirectory() as temporary:
             workspace = Path(temporary)
-            executable = runner.build_cpp_generator(
-                workspace / "build", compiler=compiler
-            )
-            self.assertTrue(executable.is_file())
             stl = workspace / "input" / "pipe_bend_90_degree.stl"
             stl.parent.mkdir(parents=True)
             subprocess.run(
-                [str(executable), "--output", str(stl)],
+                [str(executable), "pipe-bend", "--output", str(stl)],
                 cwd=ROOT, check=True, capture_output=True, text=True,
             )
             self.assertTrue(stl.is_file())

@@ -450,6 +450,13 @@ target_compile_features ( OneFLOW_Geometry
         cxx_std_20
 )
 
+# Shared native geometry command-line frontend.
+add_executable ( OneFLOWGeometry
+    ${CMAKE_CURRENT_SOURCE_DIR}/../grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/cpp/generate_pipe_bend.cpp
+)
+target_link_libraries ( OneFLOWGeometry PRIVATE OneFLOW_Geometry )
+target_compile_features ( OneFLOWGeometry PRIVATE cxx_std_20 )
+
 GetGlobalValue ( THIRD_PROPERTY::INCLUDE_DIRS THIRD_INCLUDE_DIRS )
 
 list ( APPEND PRJ_INCLUDE_DIRS ${THIRD_INCLUDE_DIRS} )
@@ -555,7 +562,7 @@ endif()
 set ( PRJ_SYSTEM_DIR ${PRJ_ROOT_DIR}/system/ )
 set ( PRJ_DOCUMENT_DIR ${PRJ_ROOT_DIR}/docs/ )
 
-install ( TARGETS ${PROJECT_NAME} OneFLOW_Geometry ${USER_LIBS} ${THIRD_LIBRARIES}
+install ( TARGETS ${PROJECT_NAME} OneFLOW_Geometry OneFLOWGeometry ${USER_LIBS} ${THIRD_LIBRARIES}
     RUNTIME DESTINATION bin 
     LIBRARY DESTINATION lib
     ARCHIVE DESTINATION lib
