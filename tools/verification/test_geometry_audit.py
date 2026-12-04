@@ -15,7 +15,7 @@ class GeometryAuditTest(unittest.TestCase):
         root = Path(temporary.name)
         (root / "grid/geometry").mkdir(parents=True)
         (root / "cases").mkdir()
-                (root / "cases/python_runner.py").write_text(
+        (root / "cases/python_runner.py").write_text(
             "def main():\n    return 0\n", encoding="utf-8"
         )
         (root / "cases/cpp_runner.py").write_text(
