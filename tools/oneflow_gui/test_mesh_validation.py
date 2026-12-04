@@ -1516,7 +1516,10 @@ class MeshValidationCatalogTest(unittest.TestCase):
         options = mesh_case_implementation_options(repository_root, case_id)
         self.assertEqual(
             options,
-            (("python_reference", "Python Reference", False),),
+            (
+                ("python_reference", "Python Reference", False),
+                ("native_cpp_geometry", "Native C++ (Not Implemented)", False),
+            ),
         )
         paths = SimpleNamespace(mesh_validation=self.root / ".oneflow" / "mesh-validation")
         with mock.patch(
@@ -2733,7 +2736,10 @@ class SBendMeshValidationRegistrationTest(unittest.TestCase):
             for selected_id, _title in cases
         }
         self.assertIn(case_id, grouped)
-        steps = build_mesh_validation_cases(root, case_id, "laminar_flat_plate")
+        steps = build_mesh_validation_cases(
+            root, case_id, "laminar_flat_plate",
+            implementation_id="python_reference",
+        )
         self.assertEqual(
             [step["id"] for step in steps],
             ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
