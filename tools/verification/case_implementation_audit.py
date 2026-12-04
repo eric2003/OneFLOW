@@ -26,10 +26,14 @@ def _catalog_issues(catalog: dict[str, Any]) -> list[str]:
                 for item in implementations
                 if isinstance(item, dict) and item.get("default") is True
             ]
-            if defaults:
+            legacy_default = (entry.get("execution") or {}).get("default_implementation")
+            if defaults or legacy_default is not None:
+                declared = [*defaults]
+                if legacy_default is not None:
+                    declared.append(str(legacy_default))
                 issues.append(
                     f"{entry.get('id', '<unknown>')}: multi-implementation Case "
-                    f"must not declare default implementation(s): {', '.join(defaults)}"
+                    f"must not declare default implementation(s): {', '.join(declared)}"
                 )
     return issues
 
@@ -231,6 +235,7 @@ def audit_repository(repository_root: Path) -> dict[str, Any]:
         root / "tools/oneflow_gui/mesh_validation.py",
         root / "tools/oneflow_gui/test_dialog.py",
         root / "tools/oneflow_gui/mesh_validation_dialog.py",
+        root / "tools/mesh_cases.py",
     )
     source_text: dict[str, str] = {}
     for path in source_paths:

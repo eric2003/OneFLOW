@@ -275,6 +275,12 @@ def validate_case(repository_root: Path, entry: dict[str, Any]) -> list[str]:
                             errors.append(f"{case_id}: implementation runner not found: {variant_path}")
                 default_implementation = execution.get("default_implementation")
                 defaults = [item.get("id") for item in variants if isinstance(item, dict) and item.get("default")]
+                if len(variants) > 1 and (
+                    default_implementation is not None or defaults
+                ):
+                    errors.append(
+                        f"{case_id}: multi-implementation Case must not declare a default implementation"
+                    )
                 if default_implementation is not None and default_implementation not in variant_ids:
                     errors.append(f"{case_id}: default implementation is not registered")
                 if len(defaults) > 1:

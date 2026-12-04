@@ -21,6 +21,19 @@ class CaseImplementationAuditTest(unittest.TestCase):
         issues = _catalog_issues(catalog)
         self.assertTrue(any("must not declare default" in issue for issue in issues))
 
+    def test_legacy_execution_default_implementation_is_detected(self) -> None:
+        catalog = {
+            "cases": [{
+                "id": "pipe-bend",
+                "execution": {
+                    "default_implementation": "python",
+                    "implementations": [{"id": "python"}, {"id": "cpp"}],
+                },
+            }]
+        }
+        issues = _catalog_issues(catalog)
+        self.assertTrue(any("python" in issue and "must not declare default" in issue for issue in issues))
+
     def test_choices_first_fallback_is_detected(self) -> None:
         issues = _selection_source_issues(
             "selector.py", "def choose(choices):\n    return choices[0]\n"
