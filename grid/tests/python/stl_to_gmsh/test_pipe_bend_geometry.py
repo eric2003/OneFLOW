@@ -1,6 +1,7 @@
 """Regression tests for the 90-degree pipe-bend STL geometry asset."""
 from __future__ import annotations
 
+import importlib
 import importlib.util
 import hashlib
 import json
@@ -437,14 +438,10 @@ class PipeBendGeometryTest(unittest.TestCase):
 
 
     def test_native_pipe_geometry_runner_is_shared_by_legacy_entry_point(self):
-        shared_path = ROOT / "grid/stl_to_gmsh/run_pipe_geometry_case.py"
-        shared_spec = importlib.util.spec_from_file_location(
-            "oneflow_shared_pipe_geometry_runner", shared_path
-        )
-        self.assertIsNotNone(shared_spec)
-        self.assertIsNotNone(shared_spec.loader)
-        shared = importlib.util.module_from_spec(shared_spec)
-        shared_spec.loader.exec_module(shared)
+        # Import the shared runner through its canonical package name. The legacy
+        # shim imports this same module; loading the file under an ad-hoc spec name
+        # would create a second module object and make function identity differ.
+        shared = importlib.import_module("grid.stl_to_gmsh.run_pipe_geometry_case")
 
         legacy_path = (
             ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree"
