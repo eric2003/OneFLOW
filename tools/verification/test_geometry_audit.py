@@ -80,6 +80,62 @@ class GeometryAuditTest(unittest.TestCase):
         self.assertTrue(any("referenced file does not exist" in item
                             for item in report["issues"]))
 
+    def test_not_implemented_entry_without_runner_is_a_valid_declaration(self) -> None:
+        root = self._repository(cpp_script="cases/cpp_runner.py")
+        catalog_path = root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        implementations = catalog["cases"][0]["execution"]["implementations"]
+        implementations.append({
+            "id": "cpp_reserved",
+            "kind": "cpp",
+            "status": "Not Implemented",
+            "reason": "Native implementation is planned but not available yet.",
+        })
+        catalog["cases"][0]["required_implementation_kinds"] = ["python", "cpp"]
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_repository(root)
+        self.assertEqual(report["summary"]["status"], "PASS", report["issues"])
+
+    def test_required_implementation_kind_cannot_be_silently_omitted(self) -> None:
+        root = self._repository(cpp_script="cases/cpp_runner.py")
+        catalog_path = root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["required_implementation_kinds"] = ["python", "cpp"]
+        catalog["cases"][0]["execution"]["implementations"] = [
+            catalog["cases"][0]["execution"]["implementations"][0]
+        ]
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_repository(root)
+        self.assertTrue(
+            any("missing required implementation kinds: cpp" in issue
+                for issue in report["issues"]),
+            report["issues"],
+        )
+
+    def test_not_implemented_entry_requires_reason_and_no_script(self) -> None:
+        root = self._repository(cpp_script="cases/cpp_runner.py")
+        catalog_path = root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        implementations = catalog["cases"][0]["execution"]["implementations"]
+        implementations.append({
+            "id": "cpp_reserved",
+            "kind": "cpp",
+            "status": "Not Implemented",
+            "script": "cases/cpp_runner.py",
+        })
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_repository(root)
+        self.assertTrue(
+            any("must not declare an executable script" in issue
+                for issue in report["issues"]),
+            report["issues"],
+        )
+        self.assertTrue(
+            any("must explain why it is unavailable" in issue
+                for issue in report["issues"]),
+            report["issues"],
+        )
+
     def test_duplicate_asset_id_fails(self) -> None:
         root = self._repository(cpp_script="cases/cpp_runner.py")
         catalog_path = root / "grid/geometry/catalog.json"
