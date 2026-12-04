@@ -387,8 +387,36 @@ Each new validation execution is stored in its own timestamped run directory bel
 The history list is a filesystem view, not a second source of truth. It is rebuilt by scanning run directories, so deleting or corrupting an optional index cannot orphan a run. A completed report determines its recorded status; a directory with metadata or stage logs but no readable report is labelled ``RECOVERABLE`` until opened and reconstructed. Older runs stored directly in the validation workspace remain discoverable. Run directories are retained until the user explicitly removes them outside the application; automatic cleanup is intentionally not performed.
 
 
-Native C++ geometry producer selection
---------------------------------------
+Separate C++ and Python producer trees
+----------------------------------------
 
-Cases may declare multiple geometry producer implementations in `grid/case_catalog.json`. The GUI populates the **Geometry Producer** selector from the focused Case's `execution.implementations` metadata, including its declared default; it is hidden for Cases with no alternative. This is not a pipe-bend-specific control: the same mechanism supports native C++ and Python producer variants for other geometries, including T-junction routes. A selected producer changes only the `stl_to_gmsh` geometry-generation command. MSH4 validation, Gmsh-to-CGNS conversion, CGNS-to-OneFLOW ingestion, and bounded CFD smoke stages remain shared. Native C++ producers are launched through thin workflow adapters and reuse the shared C++ geometry kernels. The Case tree uses concise names: redundant category prefixes and long mesh-element/milestone annotations are not repeated in the GUI. Cases with multiple producer implementations show their available languages in the title (for example, `Python / Native C++`), while the **Geometry Producer** selector uses the short labels `Python` and `Native C++`. Distinct reference geometries retain identifying names in the Case tree: the OECD/NEA–Vattenfall circular-duct T-junction is explicitly named, so it is not confused with the general circular-duct T-junction cases. T-junction entries follow the same naming pattern as Variable-Section Pipe and Straight Rectangular Duct: `T-Junction: [geometry family]: [producer route] with Automatic TETRA_4 Volume Mesh`, followed by the producer suffix supplied by the catalog (for example, `Python` or `Python / Native C++`). The OECD/NEA–Vattenfall identity remains part of the geometry-family name. Verification milestone scope and lifecycle-stage details belong in the case documentation and structured run reports, not in the Case tree.
+The Mesh-to-CFD Validation Case tree groups geometry producers by implementation
+language. Under each mesh dimension and geometry category, **C++** and
+**Python** are independent branches. Each leaf is one registered Case and one
+producer implementation; a Case that declares both implementations therefore
+appears once under each language branch, rather than showing two checkboxes in
+a shared row. Cases with only one implementation appear only under that
+language. Legacy single-producer Cases are classified using their catalog
+execution kind and, where needed, their explicit title metadata.
+
+The **C++ only**, **Python only**, and **C++ + Python** shortcuts select the
+corresponding language branches without changing the independent Case tree
+structure. Multi-implementation Cases remain opt-in until a producer is
+selected; single-implementation Cases retain their normal initial selection.
+Existing Gmsh meshes remain in their own **Existing Gmsh Mesh** category and
+are not mislabeled as a geometry producer language. The two producer branches
+invoke independent geometry-generation workflows and write independent
+validation evidence. MSH4 inspection, Gmsh-to-CGNS conversion,
+CGNS-to-OneFLOW ingestion, and bounded CFD smoke stages continue to use the
+shared downstream validation pipeline.
+
+Native C++ producers are launched through thin workflow adapters and reuse the
+shared C++ geometry kernels; Python producers remain independent reference
+implementations. The Case tree uses concise names without redundant category
+prefixes or long mesh-element/milestone annotations. Distinct reference
+geometries retain identifying names: the OECD/NEA–Vattenfall circular-duct
+T-junction remains explicitly distinguishable from general circular-duct
+T-junction cases. Verification milestone scope and lifecycle-stage details
+belong in case documentation and structured run reports, not in the Case
+tree.
 
