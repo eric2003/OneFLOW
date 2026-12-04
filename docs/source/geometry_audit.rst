@@ -34,6 +34,21 @@ failure uses the normal Python CLI error behavior.
 - If an implementation entry declares an `implementation` mode, it must agree
   with its `kind`.
 
+Implementation entries may declare one of the lifecycle statuses
+`Not Implemented`, `Implemented`, `Not Verified`, `Blocked`, `Ready`,
+or `Not Applicable`. A `Not Implemented` or `Not Applicable` entry must
+not provide an executable script and must include a non-empty `reason`.
+Other statuses require a real runner. The GUI displays these states; entries
+marked `Not Implemented`, `Blocked`, or `Not Applicable` are visible but
+cannot be selected for execution.
+
+A case may declare `required_implementation_kinds`, for example
+`["python", "cpp"]`. The audit verifies that every required language has an
+explicit implementation entry, including entries that are not implemented
+yet. This distinguishes catalog completeness from implementation readiness:
+a reserved C++ entry can satisfy the form-completeness contract without being
+treated as runnable code.
+
 A shared Python adapter may serve Python and C++ implementation entries only
 when its AST exposes `--implementation` choices for both modes, accepts an
 `implementation` argument, and dispatches the C++ branch through
