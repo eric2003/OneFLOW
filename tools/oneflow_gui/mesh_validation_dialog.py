@@ -316,21 +316,28 @@ class MeshValidationDialog(QDialog):
                             if implementation_id is not None:
                                 item_title = f"{item_title} ({language})"
                             item = QTreeWidgetItem(language_item, [item_title])
-                            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                            not_implemented = "(not implemented)" in implementation_label.lower()
+                            if not_implemented:
+                                item.setDisabled(True)
+                            else:
+                                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
                             item.setData(0, Qt.ItemDataRole.UserRole, case_id)
                             item.setData(0, Qt.ItemDataRole.UserRole + 1, implementation_id)
                             item.setCheckState(
                                 0,
-                                Qt.CheckState.Checked
-                                if len(options) <= 1 else Qt.CheckState.Unchecked,
+                                Qt.CheckState.Unchecked
+                                if not_implemented or len(options) > 1
+                                else Qt.CheckState.Checked,
                             )
                             lifecycle = mesh_case_lifecycle_summary(
                                 self._repository_root, case_id
                             )
+                            tooltip = title
+                            if not_implemented:
+                                tooltip += "\nStatus: Not Implemented. This entry is reserved for catalog completeness and cannot be selected."
                             if lifecycle:
-                                item.setToolTip(0, title + "\n" + str(lifecycle))
-                            else:
-                                item.setToolTip(0, title)
+                                tooltip += "\n" + str(lifecycle)
+                            item.setToolTip(0, tooltip)
                             self._case_items.setdefault(case_id, []).append(item)
                     for language_item in language_items.values():
                         self._refresh_ancestor_states(language_item)
