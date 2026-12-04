@@ -646,7 +646,7 @@
     },
     {
       "id": "stl_to_gmsh_pipe_bend_90_degree",
-      "title": "90-Degree Pipe Bend (Python / Native C++)",
+      "title": "90-Degree Pipe Bend",
       "directory": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra",
       "group": "STL to Gmsh",
       "execution": {
@@ -657,17 +657,17 @@
         "implementations": [
           {
             "id": "python_reference",
-            "label": "Python",
+            "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_case.py",
-            "default": true
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_case.py"
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++",
+            "label": "Native C++ (Production)",
             "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_cpp_case.py",
-            "compiler_standard": "c++17"
+            "compiler_standard": "c++17",
+            "default": true
           }
         ]
       },
