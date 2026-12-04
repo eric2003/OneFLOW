@@ -666,7 +666,7 @@
             "label": "Native C++ (Production)",
             "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_cpp_case.py",
-            "compiler_standard": "c++17"
+            "compiler_standard": "c++20"
           }
         ]
       },

@@ -74,19 +74,16 @@ Python (binary STL plus checksum-bound JSON manifest with definition and generat
 python grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/python/generate_pipe_bend.py --output "$env:USERPROFILE/.oneflow/mesh-generation/generated_stl/pipe_bend_90_degree/pipe_bend_90_degree.stl"
 ```
 
-C++17 on Windows (run from a Visual Studio Developer PowerShell):
+Native C++ geometry is built once with the project CMake build. From the repository root:
 
 ```powershell
-cl /std:c++17 /EHsc /O2 /Z7 /Icodes/geometry/stl/include /Fo"$env:USERPROFILE/.oneflow/mesh-generation/pipe_bend_generator.obj" /Fe"$env:USERPROFILE/.oneflow/mesh-generation/pipe_bend_generator.exe" grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/cpp/generate_pipe_bend.cpp codes/geometry/stl/src/StlSurfaceSweep.cpp
-& "$env:USERPROFILE/.oneflow/mesh-generation/pipe_bend_generator.exe" --output "$env:USERPROFILE/.oneflow/mesh-generation/generated_stl/pipe_bend_90_degree/pipe_bend_90_degree_cpp.stl"
+cmake --build build --config Debug --target OneFLOWGeometry
+& ".\\build\\bin\\Debug\\OneFLOWGeometry.exe" pipe-bend --output "$env:USERPROFILE/.oneflow/mesh-generation/generated_stl/pipe_bend_90_degree/pipe_bend_90_degree_cpp.stl"
 ```
 
-C++17 on Linux:
+The Python Runner only locates and invokes this prebuilt executable. It never invokes a compiler. Set `ONEFLOW_GEOMETRY_EXECUTABLE` when the executable is outside the standard CMake build locations.
 
-```bash
-c++ -std=c++17 -O2 -I codes/geometry/stl/include grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/cpp/generate_pipe_bend.cpp codes/geometry/stl/src/StlSurfaceSweep.cpp -o "$HOME/.oneflow/mesh-generation/pipe_bend_generator"
-"$HOME/.oneflow/mesh-generation/pipe_bend_generator" --output "$HOME/.oneflow/mesh-generation/generated_stl/pipe_bend_90_degree/pipe_bend_90_degree_cpp.stl"
-```
+`OneFLOWGeometry list` reports registered geometry commands and `OneFLOWGeometry --help` displays command usage.
 
 Both generators accept the same parameter names: `--radius`,
 `--bend-radius`, `--inlet-length`, `--outlet-length`,
@@ -149,4 +146,4 @@ generator.
 
 ## Mesh-to-CFD validation implementations
 
-The shared Mesh-to-CFD Validation GUI exposes both the Python reference and native C++17 geometry producer for this Case. Select **Native C++ geometry** to compile `generate_pipe_bend.cpp` together with the shared `StlSurfaceSweep.cpp`, then continue through the same Gmsh MSH4 checks, CGNS conversion, OneFLOW ingestion and bounded CFD smoke workflow. The Python script is only the process/workflow adapter; it does not duplicate the C++ geometry algorithm.
+The shared Mesh-to-CFD Validation GUI exposes both the Python reference and native C++ geometry producer for this Case. Select **Native C++ geometry** to invoke the CMake-built `OneFLOWGeometry` executable, then continue through the same Gmsh MSH4 checks, CGNS conversion, OneFLOW ingestion and bounded CFD smoke workflow. The Python script is only the process/workflow adapter; it does not compile C++ or duplicate the geometry algorithm.
