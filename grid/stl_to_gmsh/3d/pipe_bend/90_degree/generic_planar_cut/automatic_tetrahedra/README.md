@@ -1,4 +1,4 @@
-# 90-degree pipe bend — Generic Circular Cut
+# 90-degree pipe bend — Generic Planar Cut
 
 This route generates an independent closed source surface with 0.2 m of
 sacrificial straight extension beyond the intended inlet and outlet planes.
