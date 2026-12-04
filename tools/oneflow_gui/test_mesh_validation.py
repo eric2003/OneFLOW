@@ -1545,6 +1545,42 @@ class MeshValidationCatalogTest(unittest.TestCase):
         implementation_index = cpp_command.index("--implementation")
         self.assertEqual(cpp_command[implementation_index + 1], "cpp")
 
+    def test_90_degree_occ_routes_have_python_workspaces(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        catalog = json.loads(
+            (repository_root / "grid/case_catalog.json").read_text(encoding="utf-8")
+        )
+        paths = SimpleNamespace(
+            mesh_validation=self.root / ".oneflow" / "mesh-validation"
+        )
+        for route in ("occ_native", "occ_to_stl"):
+            case_id = f"stl_to_gmsh_pipe_bend_90_degree_{route}"
+            entry = next(item for item in catalog["cases"] if item["id"] == case_id)
+            self.assertEqual(
+                mesh_case_implementation_options(repository_root, case_id),
+                (("python_reference", "Python Reference", False),),
+            )
+            with mock.patch(
+                "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
+                return_value=paths,
+            ):
+                workspace = mesh_validation_workspace(
+                    repository_root, case_id, implementation_id="python_reference"
+                )
+            self.assertEqual(
+                workspace,
+                paths.mesh_validation / "pipe_bend" / "90_degree"
+                / route / "automatic_tetrahedra" / "inlet_outlet" / "python",
+            )
+            command = _mesh_case_command(
+                repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
+                Path("stage"), implementation_id="python_reference",
+            )
+            self.assertEqual(
+                Path(command[1]).resolve(),
+                (repository_root / entry["execution"]["script"]).resolve(),
+            )
+
     def test_90_degree_manual_stl_uses_symmetric_cpp_python_workspaces(self):
         repository_root = Path(__file__).resolve().parents[2]
         catalog = json.loads(

@@ -102,6 +102,32 @@ serialization differs (binary Python reference, ASCII native C++), so byte
 equality is not expected. Geometry, triangle counts, boundary-patch counts
 and analytic dimensions are the comparison contract.
 
+## OCC generation routes
+
+The 90-degree bend now has two independent OpenCASCADE routes, matching the
+S-bend route taxonomy:
+
+- **OCC Native** writes an inspectable `.geo` file, asks Gmsh's OpenCASCADE
+  kernel to sweep the circular profile, and meshes the volume directly to
+  MSH4. It does not create or consume an STL file.
+- **OCC → STL** builds the same OCC solid, creates a classified MSH2 surface
+  mesh, exports `closed_surface.stl` plus the `wall`, `inflow` and
+  `outflow` patch files and checksum-bound region manifest, then invokes
+  the shared region-aware STL volume mesher.
+
+Both routes use the canonical 90-degree parameters above and preserve the
+same four Physical Groups. Their project artifacts are written under the
+selected Case workspace's `input/` and `results/` directories. The route
+runner is shared at
+`grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_route.py`;
+the route-specific Python entry points are thin adapters.
+
+The current OCC routes use Gmsh's OpenCASCADE implementation through the
+Python workflow adapter. They are not registered as C++ implementations:
+the existing `OneFLOWGeometry` C++ STL constructor does not itself provide
+an OCC-native volume route. This distinction is intentional; no placeholder
+C++ option is exposed in the GUI.
+
 ## Mesh-to-CFD Validation registration
 
 The generated-MSH profile is registered separately at

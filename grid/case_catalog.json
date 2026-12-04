@@ -765,6 +765,108 @@
       "operating_mode": "inlet_outlet"
     },
     {
+      "id": "stl_to_gmsh_pipe_bend_90_degree_occ_native",
+      "title": "90-Degree Pipe Bend (OCC Native)",
+      "directory": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_native/automatic_tetrahedra",
+      "group": "STL to Gmsh",
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_native/automatic_tetrahedra/python/run_case.py",
+        "generates_input": true,
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_native/automatic_tetrahedra/python/run_case.py",
+            "workspace_component": "python"
+          }
+        ]
+      },
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "geometry_provenance": {
+        "kind": "occ",
+        "generator": "gmsh_opencascade_sweep",
+        "notes": "Construct the 90-degree pipe bend as an OpenCASCADE swept solid and mesh its volume directly; no STL intermediate."
+      },
+      "benchmark_family": "pipe_bend",
+      "geometry_variant": "90_degree",
+      "geometry_source": "occ_native",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "operating_mode": "inlet_outlet"
+    },
+    {
+      "id": "stl_to_gmsh_pipe_bend_90_degree_occ_to_stl",
+      "title": "90-Degree Pipe Bend (OCC → STL)",
+      "directory": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_to_stl/automatic_tetrahedra",
+      "group": "STL to Gmsh",
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_to_stl/automatic_tetrahedra/python/run_case.py",
+        "generates_input": true,
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_to_stl/automatic_tetrahedra/python/run_case.py",
+            "workspace_component": "python"
+          }
+        ]
+      },
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "geometry_provenance": {
+        "kind": "occ",
+        "generator": "gmsh_opencascade_sweep",
+        "notes": "Construct the same OpenCASCADE swept solid, export its classified triangulated boundary, then use the shared region-aware STL volume mesher."
+      },
+      "benchmark_family": "pipe_bend",
+      "geometry_variant": "90_degree",
+      "geometry_source": "occ_to_stl",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "operating_mode": "inlet_outlet"
+    },
+    {
       "id": "stl_to_gmsh_pipe_bend_90_degree_generic_circular_cut",
       "title": "90-Degree Pipe Bend: Generic Circular Cut with Automatic TETRA_4 Volume Mesh",
       "directory": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/generic_circular_cut/automatic_tetrahedra",

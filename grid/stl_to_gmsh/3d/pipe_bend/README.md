@@ -54,7 +54,7 @@ The four generation methods have distinct meanings:
 
 | Geometry variant | Generic Circular Cut | Manual STL | OCC Native | OCC → STL |
 |---|---|---|---|---|
-| `90_degree` | C++ and Python | C++ and Python | Not yet registered | Not yet registered |
+| `90_degree` | C++ and Python | C++ and Python | Python (Gmsh OCC) | Python (Gmsh OCC) |
 | `s_bend` | Python | C++ and Python | Python | Python |
 
 This is an implementation-status table, not a target limitation. C++ options
@@ -80,6 +80,11 @@ Cases are migrated.
 - A route or language implementation is selectable only when its executable
   implementation exists. Planned combinations must not be represented by
   placeholder scripts or reported as passing.
+
+The 90-degree OCC routes currently expose the Python/Gmsh OpenCASCADE
+implementation only. A C++ implementation is not advertised until a native
+Gmsh OCC production path exists; the shared C++ STL constructor is not
+mislabelled as an OCC route.
 
 Legacy source paths and historical result directories are retained during
 migration. New registrations and workspaces should follow this contract;
