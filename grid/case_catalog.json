@@ -611,7 +611,25 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra/run_s_bend_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra/run_s_bend_case.py",
+            "workspace_component": "python",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++ (Not Implemented)",
+            "kind": "cpp",
+            "status": "Not Implemented",
+            "reason": "The S-bend geometry producer has no native C++ implementation for this route yet.",
+            "workspace_component": "cpp"
+          }
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -642,7 +660,11 @@
         "kind": "generated",
         "generator": "oneflow_s_bend_geometry",
         "notes": "The parametric S-bend generator emits a closed fluid-domain STL and checksum-bound named regions; the shared region-aware Gmsh mesher produces the MSH4 volume mesh."
-      }
+      },
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_bend_90_degree",
@@ -1476,7 +1498,16 @@
             "label": "Python Reference",
             "kind": "python",
             "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_native/automatic_tetrahedra/run_case.py",
-            "workspace_component": "python"
+            "workspace_component": "python",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++ (Not Implemented)",
+            "kind": "cpp",
+            "status": "Not Implemented",
+            "reason": "The S-bend geometry producer has no native C++ implementation for this route yet.",
+            "workspace_component": "cpp"
           }
         ]
       },
@@ -1509,7 +1540,11 @@
         "kind": "occ",
         "generator": "gmsh_opencascade_sweep",
         "notes": "Construct the S-bend as an OpenCASCADE swept solid and mesh the volume directly; no STL intermediate."
-      }
+      },
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_bend_s_bend_occ_to_stl",
@@ -1527,7 +1562,16 @@
             "label": "Python Reference",
             "kind": "python",
             "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_to_stl/automatic_tetrahedra/run_case.py",
-            "workspace_component": "python"
+            "workspace_component": "python",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++ (Not Implemented)",
+            "kind": "cpp",
+            "status": "Not Implemented",
+            "reason": "The S-bend geometry producer has no native C++ implementation for this route yet.",
+            "workspace_component": "cpp"
           }
         ]
       },
@@ -1560,7 +1604,11 @@
         "kind": "occ",
         "generator": "gmsh_opencascade_sweep",
         "notes": "Sweep the same OpenCASCADE S-bend solid, export its triangulated boundary and use the shared STL volume mesher."
-      }
+      },
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_bend_s_bend_manual_stl",
@@ -1578,7 +1626,8 @@
             "label": "Python Reference",
             "kind": "python",
             "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/manual_stl/automatic_tetrahedra/run_case.py",
-            "workspace_component": "python"
+            "workspace_component": "python",
+            "status": "Implemented"
           },
           {
             "id": "native_cpp_geometry",
@@ -1586,7 +1635,8 @@
             "kind": "cpp",
             "script": "grid/stl_to_gmsh/run_pipe_geometry_case.py",
             "geometry": "s-bend",
-            "workspace_component": "cpp"
+            "workspace_component": "cpp",
+            "status": "Implemented"
           }
         ]
       },
@@ -1619,7 +1669,11 @@
         "kind": "generated",
         "generator": "oneflow_s_bend_geometry",
         "notes": "Generate an independent parameterized triangle surface without OCC and use the shared region-aware STL volume mesher."
-      }
+      },
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_bend_s_bend_generic_planar_cut",
@@ -1637,7 +1691,16 @@
             "label": "Python Reference",
             "kind": "python",
             "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/generic_planar_cut/automatic_tetrahedra/run_case.py",
-            "workspace_component": "python"
+            "workspace_component": "python",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++ (Not Implemented)",
+            "kind": "cpp",
+            "status": "Not Implemented",
+            "reason": "The S-bend geometry producer has no native C++ implementation for this route yet.",
+            "workspace_component": "cpp"
           }
         ]
       },
@@ -1670,7 +1733,11 @@
         "kind": "generated",
         "generator": "oneflow_s_bend_geometry",
         "notes": "Cut an independent closed S-bend STL with the generic plane-cut algorithm, then use the shared region-aware STL volume mesher."
-      }
+      },
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_variable_section_diffuser_occ_native",
