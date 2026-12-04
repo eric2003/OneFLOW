@@ -1026,8 +1026,7 @@
             "id": "python_reference",
             "label": "Python",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_native/run_case.py",
-            "default": true
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_native/run_case.py"
           },
           {
             "id": "native_cpp_geometry",
@@ -1094,8 +1093,7 @@
             "id": "python_stl_regions",
             "label": "Python",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_to_stl/run_case.py",
-            "default": true
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_to_stl/run_case.py"
           },
           {
             "id": "native_cpp_stl_regions",

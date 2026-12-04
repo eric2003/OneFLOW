@@ -8,6 +8,7 @@ from pathlib import Path
 from tools.mesh_cases import load_catalog, validate_case
 
 from .models import CaseDefinition, CaseImplementation
+from .implementation_selection import resolve_case_implementation
 
 
 def _case_dimension(entry: dict, case_directory: Path) -> int | None:
@@ -195,20 +196,11 @@ def build_case_command(
     implementation_id: str | None = None,
 ) -> tuple[str, ...]:
     """Build the selected implementation's runner command for one staged Case."""
-    selected_id = implementation_id or case.default_implementation
-    if case.implementations:
-        if selected_id is None and len(case.implementations) > 1:
-            raise ValueError(
-                f"{case.case_id}: select a C++ or Python implementation before running."
-            )
-        implementation = next(
-            (item for item in case.implementations if item.implementation_id == selected_id),
-            None,
-        )
-        if implementation is None:
-            raise ValueError(
-                f"{case.case_id}: unknown implementation {selected_id!r}"
-            )
+    selection = resolve_case_implementation(
+        case.case_id, case.implementations, implementation_id
+    )
+    if selection.implementation is not None:
+        implementation = selection.implementation
         if case.requires_gmsh and not gmsh_executable:
             raise ValueError(
                 f"{case.case_id}: Gmsh is required. Install Gmsh, add it to PATH, "

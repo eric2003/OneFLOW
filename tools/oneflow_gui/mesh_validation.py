@@ -26,6 +26,7 @@ from tools.oneflow_gui.workflow_plan import build_case_graph_plan
 from tools.oneflow_gui.workflow_process import run_process
 from tools.oneflow_gui.workflow_runtime_overrides import apply_runtime_overrides
 from tools.case_lifecycle import validate_lifecycle_contract
+from tools.oneflow_gui.implementation_selection import resolve_case_implementation
 
 _CFD_TEMPLATES = (
     {"id": "laminar_flat_plate", "title": "Laminar Flat Plate",
@@ -139,45 +140,17 @@ def _resolve_mesh_execution(
     """Resolve a catalog producer variant while keeping downstream stages untouched."""
     execution = dict(mesh_entry.get("execution") or {})
     variants = execution.get("implementations", [])
-    if implementation_id is None and isinstance(variants, list) and variants:
-        default_variants = [
-            item for item in variants
-            if isinstance(item, dict) and item.get("default") is True
-        ]
-        if len(variants) == 1 and isinstance(variants[0], dict):
-            implementation_id = variants[0].get("id")
-        elif len(default_variants) == 1:
-            # Retain explicit defaults only for backwards-compatible catalogs;
-            # newly registered multi-producer Cases should not declare one.
-            implementation_id = default_variants[0].get("id")
-        else:
-            raise ValueError(
-                f"Case {mesh_entry.get('id')!r} provides multiple geometry "
-                "implementations; select C++ or Python explicitly."
-            )
-    if implementation_id is None:
-        return execution
-    selected = next(
-        (item for item in variants
-         if isinstance(item, dict) and item.get("id") == implementation_id),
-        None,
+    if not isinstance(variants, list):
+        raise ValueError(
+            f"Case {mesh_entry.get('id')!r} execution.implementations must be a list."
+        )
+    selection = resolve_case_implementation(
+        str(mesh_entry.get("id", "<unknown>")), variants, implementation_id
     )
-    if selected is None:
-        raise ValueError(
-            f"Case {mesh_entry.get('id')!r} has no implementation {implementation_id!r}."
-        )
-    status = selected.get("status", "Implemented")
-    if status in {"Not Implemented", "Blocked", "Not Applicable"}:
-        raise ValueError(
-            f"Case {mesh_entry.get('id')!r} implementation {implementation_id!r} "
-            f"has status {status!r} and cannot be executed."
-        )
+    if selection.implementation is None:
+        return execution
+    selected = selection.implementation
     script = selected.get("script")
-    if not isinstance(script, str) or not script.strip():
-        raise ValueError(
-            f"Case {mesh_entry.get('id')!r} implementation {implementation_id!r} "
-            "must declare a script."
-        )
     # Native geometry producers are launched through thin Python workflow
     # adapters. Optional geometry selection is passed to the shared native CLI
     # runner; downstream Gmsh and OneFLOW stages remain unchanged.
@@ -762,31 +735,27 @@ def mesh_validation_workspace(
         raise ValueError(f"Unknown mesh-generation Case: {mesh_case_id!r}")
     implementations = (entry.get("execution") or {}).get("implementations", [])
     implementation_component = None
-    if isinstance(implementations, list) and implementations:
-        selected_id = implementation_id or (
-            implementations[0].get("id")
-            if len(implementations) == 1 and isinstance(implementations[0], dict)
-            else next(
-                (
-                    item.get("id") for item in implementations
-                    if isinstance(item, dict) and item.get("default") is True
-                ),
-                None,
-            )
+    if not isinstance(implementations, list):
+        raise ValueError(
+            f"Mesh Case {mesh_case_id!r} execution.implementations must be a list."
         )
-        if selected_id is not None:
-            selected = next(
-                (
-                    item for item in implementations
-                    if isinstance(item, dict) and item.get("id") == selected_id
-                ),
-                None,
-            )
-            if selected is None:
-                raise ValueError(
-                    f"Case {mesh_case_id!r} has no implementation {selected_id!r}."
-                )
-            workspace_component = selected.get("workspace_component", selected_id)
+    selection = None
+    # A shared workspace lookup is not an execution choice. For multi-variant
+    # Cases, return the common parent until the caller supplies an ID.
+    if implementations and (implementation_id is not None or len(implementations) == 1):
+        selection = resolve_case_implementation(
+            mesh_case_id, implementations, implementation_id,
+            require_executable=False,
+        )
+    elif implementation_id is not None:
+        resolve_case_implementation(
+            mesh_case_id, implementations, implementation_id,
+            require_executable=False,
+        )
+    selected = selection.implementation if selection is not None else None
+    if selected is not None:
+        selected_id = selection.implementation_id
+        workspace_component = selected.get("workspace_component", selected_id)
             if (
                 not isinstance(workspace_component, str)
                 or not workspace_component

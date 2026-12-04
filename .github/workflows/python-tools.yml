@@ -74,6 +74,12 @@ jobs:
         run: python -m compileall -q tools/mesh_cases.py tools/mesh_contracts tools/mesh_layout grid/stl_import grid/stl_to_gmsh tools/oneflow_gui tools/verification
       - name: Run deterministic Geometry Audit
         run: python -m tools.verification.geometry_audit
+      - name: Run deterministic Case Implementation Audit
+        run: python -m tools.verification.case_implementation_audit
+      - name: Test Case Implementation Audit failure detection
+        run: python -m unittest tools.verification.test_case_implementation_audit tools.oneflow_gui.test_implementation_selection
+      - name: Test Development Case implementation selector
+        run: python -m unittest tools.oneflow_gui.test_case_database_selection_dialog
       - name: Test Geometry Audit failure detection
         run: python -m unittest tools.verification.test_geometry_audit
       - name: Run change-aware verification gate

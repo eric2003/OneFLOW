@@ -1,0 +1,50 @@
+"""Positive and negative tests for the Case implementation audit."""
+from __future__ import annotations
+
+import unittest
+
+from tools.verification.case_implementation_audit import (
+    _catalog_issues, _selection_source_issues, _function_uses_resolver,
+)
+
+
+class CaseImplementationAuditTest(unittest.TestCase):
+    def test_multi_implementation_default_is_detected(self) -> None:
+        catalog = {
+            "cases": [{
+                "id": "pipe-bend",
+                "execution": {"implementations": [
+                    {"id": "python", "default": True}, {"id": "cpp"},
+                ]},
+            }]
+        }
+        issues = _catalog_issues(catalog)
+        self.assertTrue(any("must not declare default" in issue for issue in issues))
+
+    def test_choices_first_fallback_is_detected(self) -> None:
+        issues = _selection_source_issues(
+            "selector.py", "def choose(choices):\n    return choices[0]\n"
+        )
+        self.assertTrue(any("choices[0]" in issue for issue in issues))
+
+    def test_default_implementation_fallback_is_detected(self) -> None:
+        source = (
+            "def choose(implementation_id, case):\n"
+            "    selected = implementation_id or case.default_implementation\n"
+            "    return selected\n"
+        )
+        issues = _selection_source_issues("selector.py", source)
+        self.assertTrue(any("default_implementation" in issue for issue in issues))
+
+    def test_resolver_must_be_called_inside_the_execution_helper(self) -> None:
+        bad = "def build_case_command(case):\n    return case.implementations\n"
+        good = (
+            "def build_case_command(case, implementation_id=None):\n"
+            "    return resolve_case_implementation(case.case_id, case.implementations, implementation_id)\n"
+        )
+        self.assertFalse(_function_uses_resolver(bad, "build_case_command"))
+        self.assertTrue(_function_uses_resolver(good, "build_case_command"))
+
+
+if __name__ == "__main__":
+    unittest.main()
