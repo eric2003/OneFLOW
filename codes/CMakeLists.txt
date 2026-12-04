@@ -450,6 +450,15 @@ target_compile_features ( OneFLOW_Geometry
         cxx_std_20
 )
 
+# Reusable analytic pipe constructors are part of the geometry kernel.
+target_sources ( OneFLOW_Geometry PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/src/PipeGeometryConstructors.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/include/PipeGeometryConstructors.h
+)
+target_include_directories ( OneFLOW_Geometry PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/include
+)
+
 # Shared native geometry command-line frontend.
 add_executable ( OneFLOWGeometry
     ${CMAKE_CURRENT_SOURCE_DIR}/../grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/cpp/generate_pipe_bend.cpp
