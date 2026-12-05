@@ -36,7 +36,7 @@ class RectangularDiffuserCppTests(unittest.TestCase):
         }
         cases = [
             item for item in catalog["cases"]
-            if item.get("geometry_variant") == "rectangular_straight_diffuser"
+            if item.get("geometry_variant") == "straight_rectangular_diffuser"
         ]
         self.assertEqual({item.get("geometry_source") for item in cases}, expected)
         for item in cases:
