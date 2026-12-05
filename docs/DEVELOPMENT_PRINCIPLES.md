@@ -22,6 +22,32 @@ deviate, explain why, keep the exception narrow, and add evidence for the behavi
   Keep chronological handoff notes concise; do not turn them into the only place where
   permanent rules live.
 
+### Turn solved workflows into deterministic software
+
+- Once a workflow, rule, or integration pattern has been understood and repeated, make
+  that knowledge executable: encode it in schemas, declarative configuration, stable
+  interfaces, runtime discovery, generators, validators, and regression tests.
+- Do not make routine development depend on an AI agent or a human repeatedly scanning
+  source files, rediscovering conventions, interpreting prose contracts, or manually
+  registering the same capability in multiple layers. Those are deterministic software
+  responsibilities once the rules are known.
+- Prefer **declaration of differences, automatic derivation of common behavior**. A new
+  case should supply only its domain-specific parameters and genuinely new algorithmic
+  behavior. The runtime should derive supported implementations, execution routes,
+  catalog entries, GUI choices, and standard verification from shared metadata and
+  capabilities wherever those concepts are already supported.
+- Keep one authoritative definition for each fact. Avoid maintaining parallel hand-written
+  lists of cases, routes, implementations, or test registrations when they can be
+  discovered or generated reliably from that definition.
+- When an existing framework cannot express a genuinely new requirement, evolve the
+  shared framework once. After the extension is established, add deterministic tests and
+  tooling so later instances do not require rediscovery or another bespoke integration.
+- Measure architectural progress by the declining marginal effort of adding the next
+  similar feature—not by the number of abstractions, files, or lines added. A useful
+  regression check is whether a new instance in an already-supported family can be
+  introduced without editing shared runners, CLIs, catalogs, GUI registration, CI
+  workflows, or duplicate test scaffolding.
+
 ## 2. Keep the source tree clean and read-only during execution
 
 - Treat checked-in source and case-definition directories as immutable inputs during
@@ -163,10 +189,19 @@ solver loop so the rules can be tested without a mesh, a solver, or a device.
 
 ## 7. Make each change a complete, reviewable slice
 
-- Prefer a coherent functional slice: implementation, discriminating tests, directly
-  related documentation, test inventory/CI registration, and evidence as applicable.
-- Do not split one behavior change into arbitrary file-by-file commits. Do not combine
-  unrelated changes merely to reduce commit count.
+- Prefer a coherent delivery batch: include implementation, discriminating tests,
+  directly related documentation, test inventory/CI registration, and evidence as
+  applicable.
+- Do not split work into arbitrary file-by-file or one-fix-per-commit submissions.
+  Batch mutually independent, low-risk changes that are ready together into one commit
+  when they do not require separate review, release, or rollback boundaries. This
+  reduces redundant CI runs and queue time.
+- Keep changes together when they form one behavior or architecture slice, even if they
+  touch many files. Split commits only when the changes have a meaningful independent
+  review/revert boundary, materially different risk, or dependency/order requirement.
+  Do not combine changes whose interaction would make validation or rollback ambiguous.
+- Prefer fewer, logically organized commits over many tiny commits; commit count is an
+  engineering cost because each pushed commit may trigger another CI cycle.
 - Preserve existing behavior unless an intentional change is documented and tested.
 - Avoid hard-coded build or test file lists when the project intentionally uses a
   discovery or glob mechanism; follow the established convention for that subsystem.
