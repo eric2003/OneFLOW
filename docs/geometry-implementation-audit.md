@@ -40,11 +40,11 @@ checked-in mesh inputs and OneFLOW runtime scripts is classified separately as
 create a false geometry-producer omission.
 
 The audit checks the shared `OneFLOW_Geometry` kernel and its CMake target.
-Kernel source registration is discovered from the shared geometry source
+Kernel and CLI source registration is discovered from their shared source
 directories. Public `Build...` and `Cut...` algorithms are discovered from
-the shared geometry headers and checked against implementation sources.
-Public geometry builders are also checked against the unified
-`OneFLOWGeometry` CLI. Adding a new public builder therefore extends the
+all shared geometry headers and checked against implementation sources.
+Public geometry builders are checked against the unified
+`OneFLOWGeometry` command sources. Adding a new public builder therefore extends the
 audit without another geometry-specific rule. Per-case C++ runners are checked
 for a recognizable dispatch to the native geometry entry. New Case contracts
 may optionally set `runner_directory` to make runner placement machine-checkable.
@@ -77,6 +77,15 @@ the inlet/outlet cut planes from the C++-generated manifest and checks their
 locations against the same parameter set. The test runs in the existing
 cross-platform geometry integration job; it does not create a separate build
 or compile a case-specific executable.
+
+The Straight Rectangular Duct is the first variable-section sweep-kernel
+consumer with a complete Python/C++ implementation matrix. Both languages
+read the same `stage.json` geometry parameters and units. Its C++ Builder
+calls `BuildStlSweptSurface`; the unified CLI exposes STL and OCC GEO
+operations, while Generic Planar Cut reuses the existing native `cut`
+operation. Runtime tests compare parameter documents, definition hashes,
+triangle/region counts and analytic volume, then run all four C++ routes
+through Gmsh volume-mesh validation on Linux and Windows.
 
 
 ## Catalog-driven GUI runtime options

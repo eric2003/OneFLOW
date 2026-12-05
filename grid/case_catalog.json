@@ -2019,7 +2019,26 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_native/automatic_tetrahedra/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_native/automatic_tetrahedra/run_case.py",
+            "workspace_component": "python",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_native/automatic_tetrahedra/cpp/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
+            "workspace_component": "cpp",
+            "status": "Implemented"
+          }
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -2049,8 +2068,12 @@
       "geometry_provenance": {
         "kind": "occ",
         "generator": "gmsh_opencascade_box",
-        "notes": "Independent occ_native route for the shared straight rectangular duct geometry."
-      }
+        "notes": "Build the rectangular OCC solid from the shared stage.json parameters and mesh the volume directly; the native C++ route emits an inspectable GEO description."
+      },
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_rectangular_duct_occ_to_stl",
@@ -2061,7 +2084,26 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_to_stl/automatic_tetrahedra/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_to_stl/automatic_tetrahedra/run_case.py",
+            "workspace_component": "python",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_to_stl/automatic_tetrahedra/cpp/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
+            "workspace_component": "cpp",
+            "status": "Implemented"
+          }
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -2091,8 +2133,12 @@
       "geometry_provenance": {
         "kind": "occ",
         "generator": "gmsh_opencascade_box",
-        "notes": "Independent occ_to_stl route for the shared straight rectangular duct geometry."
-      }
+        "notes": "Build the same OCC solid from the shared stage.json parameters, export its surface mesh to named STL regions, and use the shared region-aware volume mesher."
+      },
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_rectangular_duct_manual_stl",
@@ -2103,7 +2149,26 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/manual_stl/automatic_tetrahedra/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/manual_stl/automatic_tetrahedra/run_case.py",
+            "workspace_component": "python",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/manual_stl/automatic_tetrahedra/cpp/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
+            "workspace_component": "cpp",
+            "status": "Implemented"
+          }
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -2133,8 +2198,12 @@
       "geometry_provenance": {
         "kind": "generated",
         "generator": "oneflow_polygonal_swept_surface",
-        "notes": "Independent manual_stl route for the shared straight rectangular duct geometry."
-      }
+        "notes": "Generate the rectangular swept surface through the shared C++/Python sweep kernel and retain checksum-bound wall, inflow and outflow regions."
+      },
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_rectangular_duct_generic_planar_cut",
@@ -2145,7 +2214,26 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/generic_planar_cut/automatic_tetrahedra/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/generic_planar_cut/automatic_tetrahedra/run_case.py",
+            "workspace_component": "python",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/generic_planar_cut/automatic_tetrahedra/cpp/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
+            "workspace_component": "cpp",
+            "status": "Implemented"
+          }
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -2175,8 +2263,12 @@
       "geometry_provenance": {
         "kind": "generated",
         "generator": "oneflow_polygonal_swept_surface",
-        "notes": "Blind-input two-plane cut of the independent Manual STL generated by oneflow_polygonal_swept_surface, followed by shared region-aware volume meshing."
-      }
+        "notes": "Generate an independent rectangular swept STL and apply the shared native C++ planar surface cutter before region-aware volume meshing."
+      },
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_rectangular_straight_diffuser_occ_native",

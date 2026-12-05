@@ -46,10 +46,15 @@ def _native_kernel_status(root: Path) -> dict[str, Any]:
     missing = [item for item in required_files if not (root / item).is_file()]
     cmake_path = root / "codes/CMakeLists.txt"
     cmake_text = cmake_path.read_text(encoding="utf-8-sig") if cmake_path.is_file() else ""
-    cli_path = root / "tools/geometry_cli/OneFLOWGeometry.cpp"
-    cli_text = cli_path.read_text(encoding="utf-8", errors="replace") if cli_path.is_file() else ""
+    cli_directory = root / "tools/geometry_cli"
+    cli_sources = sorted(cli_directory.glob("*.cpp")) if cli_directory.is_dir() else []
+    cli_text = "\n".join(
+        path.read_text(encoding="utf-8", errors="replace")
+        for path in cli_sources
+    )
 
     source_directories = (
+        root / "codes/geometry/src",
         root / "codes/geometry/stl/src",
         root / "codes/geometry/constructors/src",
     )
@@ -58,7 +63,8 @@ def _native_kernel_status(root: Path) -> dict[str, Any]:
         for source in directory.rglob("*.cpp")
     )
     unregistered_sources = [
-        source.relative_to(root).as_posix() for source in kernel_sources
+        source.relative_to(root).as_posix()
+        for source in [*kernel_sources, *cli_sources]
         if source.name not in cmake_text
     ]
     target_requirements = (
@@ -74,6 +80,7 @@ def _native_kernel_status(root: Path) -> dict[str, Any]:
     public_algorithms: set[str] = set()
     missing_definitions: list[str] = []
     for include_root, source_root in (
+        (root / "codes/geometry/include", root / "codes/geometry/src"),
         (root / "codes/geometry/stl/include", root / "codes/geometry/stl/src"),
         (root / "codes/geometry/constructors/include", root / "codes/geometry/constructors/src"),
     ):
@@ -88,8 +95,11 @@ def _native_kernel_status(root: Path) -> dict[str, Any]:
                 if not any(name in source_text for source_text in source_texts):
                     missing_definitions.append(name)
 
-    constructor_header = root / "codes/geometry/constructors/include/PipeGeometryConstructors.h"
-    constructor_text = constructor_header.read_text(encoding="utf-8", errors="replace") if constructor_header.is_file() else ""
+    constructor_include = root / "codes/geometry/constructors/include"
+    constructor_text = "\n".join(
+        header.read_text(encoding="utf-8", errors="replace")
+        for header in constructor_include.rglob("*.h")
+    ) if constructor_include.is_dir() else ""
     public_builders = sorted(set(re.findall(r"\b(Build[A-Za-z0-9_]+)\s*\(", constructor_text)))
     missing_cli_dispatch = [name for name in public_builders if name not in cli_text]
     if "occ-geo" not in cli_text:

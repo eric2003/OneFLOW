@@ -4,7 +4,28 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[7]
 if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
 from grid.stl_to_gmsh.swept_surface import build_swept_section_surface,inspect_swept_surface,write_binary_stl
-DEFAULT={"length":4.0,"width":1.0,"height":0.8,"axial_divisions":16,"units":"m"}
+CONFIG_PATH = ROOT / "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/stage.json"
+
+
+def load_geometry_config(config_path: Path = CONFIG_PATH) -> dict:
+    """Load the shared geometry parameters from the Case stage contract."""
+    document = json.loads(Path(config_path).read_text(encoding="utf-8"))
+    if document.get("schema") != "oneflow.mesh-stage-case":
+        raise ValueError("Unsupported rectangular duct stage configuration")
+    if document.get("id") != "straight_duct_rectangular_duct":
+        raise ValueError("Configuration is not the Straight Rectangular Duct Case")
+    generator = document.get("generator", {})
+    parameters = generator.get("parameters", {})
+    required = {"length", "width", "height", "axial_divisions"}
+    if not required.issubset(parameters):
+        raise ValueError(
+            "Rectangular duct stage configuration is missing parameters: "
+            + ", ".join(sorted(required - set(parameters)))
+        )
+    return {**parameters, "units": generator.get("units", "m")}
+
+
+DEFAULT = load_geometry_config()
 def build_stations(**kw):
  p={**DEFAULT,**kw}
  for k in ("length","width","height"):
@@ -37,7 +58,7 @@ def generate(output,**kw):
 def main():
  a=argparse.ArgumentParser();a.add_argument("--output",type=Path,required=True)
  for k in ("length","width","height"):a.add_argument("--"+k,type=float,default=DEFAULT[k])
- a.add_argument("--axial-divisions",type=int,default=16);a.add_argument("--units",default="m");x=a.parse_args()
+ a.add_argument("--axial-divisions",type=int,default=DEFAULT["axial_divisions"]);a.add_argument("--units",default=DEFAULT["units"]);x=a.parse_args()
  try:r=generate(x.output,length=x.length,width=x.width,height=x.height,axial_divisions=x.axial_divisions,units=x.units)
  except (ValueError,OSError) as e:a.exit(2,str(e)+"\n")
  print(json.dumps({k:str(v) if isinstance(v,Path) else v for k,v in r.items()},indent=2))

@@ -54,5 +54,9 @@
     "density_preset": "coarse",
     "target_size": 0.25,
     "scope": "debug_smoke"
+  },
+  "surface_cut": {
+    "inlet_offset_fraction": 0.0125,
+    "outlet_offset_fraction": 0.0125
   }
 }

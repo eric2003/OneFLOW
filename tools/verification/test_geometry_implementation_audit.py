@@ -11,7 +11,8 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         root = Path(temporary.name)
         (root / "grid").mkdir()
-        for directory in ("codes/geometry/stl/include", "codes/geometry/stl/src",
+        for directory in ("codes/geometry/include", "codes/geometry/src",
+                          "codes/geometry/stl/include", "codes/geometry/stl/src",
                           "codes/geometry/constructors/include", "codes/geometry/constructors/src",
                           "tools/geometry_cli",
                           "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/python",
@@ -21,7 +22,13 @@ class GeometryImplementationAuditTest(unittest.TestCase):
             "codes/geometry/stl/include/StlSurfaceSweep.h", "codes/geometry/stl/src/StlSurfaceSweep.cpp",
             "codes/geometry/stl/include/StlSurfaceCut.h", "codes/geometry/stl/src/StlSurfaceCut.cpp",
             "codes/geometry/constructors/include/PipeGeometryConstructors.h",
-            "codes/geometry/constructors/src/PipeGeometryConstructors.cpp"):
+            "codes/geometry/constructors/src/PipeGeometryConstructors.cpp",
+            "codes/geometry/constructors/include/RectangularDuctGeometryConstructors.h",
+            "codes/geometry/constructors/src/RectangularDuctGeometryConstructors.cpp",
+            "codes/geometry/include/GeometryHash.h",
+            "codes/geometry/src/GeometryHash.cpp",
+            "tools/geometry_cli/RectangularDuctGeometryCLI.h",
+            "tools/geometry_cli/RectangularDuctGeometryCLI.cpp"):
             (root / relative).write_text("// fixture\n", encoding="utf-8")
         (root / "codes/geometry/constructors/include/PipeGeometryConstructors.h").write_text(
             "BuildPipeBendSurface() BuildSBendCenterline() BuildSBendSurface() BuildCircularPipeSurface()\n",
@@ -29,11 +36,18 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         (root / "codes/geometry/constructors/src/PipeGeometryConstructors.cpp").write_text(
             "BuildPipeBendSurface() BuildSBendCenterline() BuildSBendSurface() BuildCircularPipeSurface()\n",
             encoding="utf-8")
+        (root / "codes/geometry/constructors/include/RectangularDuctGeometryConstructors.h").write_text(
+            "BuildRectangularDuctSurface()\\n", encoding="utf-8")
+        (root / "codes/geometry/constructors/src/RectangularDuctGeometryConstructors.cpp").write_text(
+            "BuildRectangularDuctSurface()\\n", encoding="utf-8")
         (root / "tools/geometry_cli/OneFLOWGeometry.cpp").write_text(
             "BuildPipeBendSurface BuildSBendCenterline BuildSBendSurface "
-            "BuildCircularPipeSurface occ-geo\n", encoding="utf-8")
+            "BuildCircularPipeSurface occ-geo\\n", encoding="utf-8")
+        (root / "tools/geometry_cli/RectangularDuctGeometryCLI.cpp").write_text(
+            "BuildRectangularDuctSurface\\n", encoding="utf-8")
         (root / "codes/CMakeLists.txt").write_text(
-            "StlSurfaceSweep.cpp StlSurfaceCut.cpp PipeGeometryConstructors.cpp\n"
+            "GeometryHash.cpp RectangularDuctGeometryConstructors.cpp "
+            "RectangularDuctGeometryCLI.cpp OneFLOWGeometry.cpp StlSurfaceSweep.cpp StlSurfaceCut.cpp PipeGeometryConstructors.cpp\\n"
             "add_library ( OneFLOW_Geometry\nadd_executable ( OneFLOWGeometry\n"
             "target_link_libraries ( OneFLOWGeometry PRIVATE OneFLOW_Geometry )\n", encoding="utf-8")
         py = "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/python/run_case.py"
@@ -58,6 +72,10 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         self.assertEqual(report["summary"]["formal_missing_declarations"], 0)
         self.assertEqual(report["summary"]["explicitly_unimplemented"], 0)
         self.assertEqual(report["native_kernel"]["status"], "CONNECTED")
+        self.assertIn(
+            "BuildRectangularDuctSurface",
+            report["native_kernel"]["public_geometry_builders"],
+        )
 
     def test_missing_cpp_declaration_is_formal_omission(self):
         root = self._repository()
@@ -231,6 +249,22 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         path.write_text(json.dumps(catalog), encoding="utf-8")
         report = audit_geometry_implementations(root)
         self.assertTrue(any("declared geometry" in item for item in report["structural_issues"]))
+
+    def test_unregistered_cli_command_source_is_detected(self):
+        root = self._repository()
+        path = root / "codes/CMakeLists.txt"
+        path.write_text(
+            path.read_text(encoding="utf-8").replace(
+                "RectangularDuctGeometryCLI.cpp", ""
+            ),
+            encoding="utf-8",
+        )
+        report = audit_geometry_implementations(root)
+        self.assertIn(
+            "tools/geometry_cli/RectangularDuctGeometryCLI.cpp",
+            report["native_kernel"]["unregistered_kernel_sources"],
+        )
+        self.assertEqual(report["native_kernel"]["status"], "INCOMPLETE")
 
     def test_missing_cmake_registration_is_detected(self):
         root = self._repository()

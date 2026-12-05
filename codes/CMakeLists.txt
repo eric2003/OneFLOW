@@ -422,12 +422,14 @@ endif()
 # and future geometry frontends link this library instead of compiling the
 # same implementation files into separate executables.
 set ( ONEFLOW_STL_GEOMETRY_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/src/GeometryHash.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlMeshIO.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceCut.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceSweep.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceTopology.cpp
 )
 set ( ONEFLOW_STL_GEOMETRY_HEADERS
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/include/GeometryHash.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlMeshIO.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceCut.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceSweep.h
@@ -443,6 +445,7 @@ add_library ( OneFLOW_Geometry STATIC
 )
 target_include_directories ( OneFLOW_Geometry
     PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/geometry/include
         ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include
 )
 target_compile_features ( OneFLOW_Geometry
@@ -450,10 +453,12 @@ target_compile_features ( OneFLOW_Geometry
         cxx_std_20
 )
 
-# Reusable analytic pipe constructors are part of the geometry kernel.
+# Reusable analytic geometry constructors are part of the geometry kernel.
 target_sources ( OneFLOW_Geometry PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/src/PipeGeometryConstructors.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/include/PipeGeometryConstructors.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/src/RectangularDuctGeometryConstructors.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/include/RectangularDuctGeometryConstructors.h
 )
 target_include_directories ( OneFLOW_Geometry PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/include
@@ -462,8 +467,11 @@ target_include_directories ( OneFLOW_Geometry PUBLIC
 # Shared native geometry command-line frontend.
 add_executable ( OneFLOWGeometry
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/OneFLOWGeometry.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularDuctGeometryCLI.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularDuctGeometryCLI.h
 )
 target_link_libraries ( OneFLOWGeometry PRIVATE OneFLOW_Geometry )
+target_link_libraries ( OneFLOWGeometry PRIVATE nlohmann_json::nlohmann_json )
 target_compile_features ( OneFLOWGeometry PRIVATE cxx_std_20 )
 
 GetGlobalValue ( THIRD_PROPERTY::INCLUDE_DIRS THIRD_INCLUDE_DIRS )
