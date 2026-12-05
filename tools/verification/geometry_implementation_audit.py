@@ -19,8 +19,7 @@ NATIVE_KERNEL_FILES = (
 )
 NATIVE_DISPATCH_MARKERS = (
     "OneFLOWGeometry", "run_pipe_geometry_case", "ONEFLOW_GEOMETRY_EXECUTABLE",
-    "geometry_cli", "run_pipe_bend_route", "run_pipe_bend_cpp_case",
-    "discover_geometry_executable", "use_cpp_geometry=True",
+    "geometry_cli", "discover_geometry_executable", "use_cpp_geometry=True",
 )
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -56,7 +55,7 @@ def _native_kernel_status(root: Path) -> dict[str, Any]:
     unregistered = [item for item in registrations if item not in cmake_text]
     algorithms = (
         "BuildPipeBendSurface", "BuildSBendCenterline", "BuildSBendSurface",
-        "BuildCircularPipeSurface", "s-bend-occ-geo",
+        "BuildCircularPipeSurface", "occ-geo",
     )
     missing_algorithms = [item for item in algorithms if item not in cli_text]
     return {

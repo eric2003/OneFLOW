@@ -31,6 +31,7 @@ struct SBendParameters {
     int outletDivisions{12};
 };
 
+// Shared geometric frame used by STL sweeps and native OCC route construction.
 struct PipeCenterlineStation {
     std::array<double, 3> center{};
     std::array<double, 3> tangent{};

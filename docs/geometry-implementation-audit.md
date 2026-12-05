@@ -44,3 +44,23 @@ without treating explicitly recorded work as a broken repository. Use
 `--strict` for a release gate that rejects incomplete implementations.
 Negative tests verify that missing declarations, missing runners, broken native
 dispatch, and missing CMake registration are detected.
+
+
+## Catalog-driven GUI runtime options
+
+Optional command-line arguments belong in `execution.runtime_arguments`.
+Each item declares a `value_key`, CLI `flag`, and optional allowed `choices`.
+The validation GUI passes values through `mesh_case_runtime_arguments`; it
+does not branch on Case IDs to decide which arguments to append. A Case that
+does not declare an option receives no such argument.
+
+## S-bend native C++ routes
+
+The S-bend route Cases expose native C++ implementations for OCC Native,
+OCC → STL, and Generic Planar Cut. Their thin adapters call the shared
+`run_s_bend_route.py` orchestration layer and the prebuilt
+`OneFLOWGeometry` executable. `BuildSBendCenterline` is the public C++
+centerline algorithm shared by the STL sweep and the generic
+`OneFLOWGeometry occ-geo --geometry s-bend` operation. The native generic
+planar-cut route uses the shared C++ `cut` operation rather than compiling a
+case-local source file at runtime.
