@@ -316,9 +316,11 @@ int RunHexagonalDuctOccGeoCommand(int argc, char** argv)
             << "fluid[] = {extruded[1]};\n"
             << "boundary[] = Abs(Boundary{Volume{fluid[]};});\n"
             << "inlet[] = Surface In BoundingBox {-" << epsilon
-            << ",-1,-1," << epsilon << ",1,1};\n"
+            << "," << -1.1 * radius << "," << -1.1 * radius << "," << epsilon
+            << "," << 1.1 * radius << "," << 1.1 * radius << "};\n"
             << "outlet[] = Surface In BoundingBox {" << p.length - epsilon
-            << ",-1,-1," << p.length + epsilon << ",1,1};\n"
+            << "," << -1.1 * radius << "," << -1.1 * radius << ","
+            << p.length + epsilon << "," << 1.1 * radius << "," << 1.1 * radius << "};\n"
             << "wall[] = boundary[]; wall[] -= inlet[]; wall[] -= outlet[];\n"
             << "Physical Surface(\"wall\",1) = {wall[]};\n"
             << "Physical Surface(\"inflow\",2) = {inlet[]};\n"
