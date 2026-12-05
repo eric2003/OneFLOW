@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate and validate the OCC Native rectangular straight diffuser mesh."""
+"""Generate and validate the OCC Native straight rectangular diffuser mesh."""
 from __future__ import annotations
 
 import argparse
@@ -97,7 +97,7 @@ def run_case(
         "validated": True,
     }
     report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    print(f"PASS: rectangular straight diffuser OCC Native mesh validated: {mesh}", flush=True)
+    print(f"PASS: straight rectangular diffuser OCC Native mesh validated: {mesh}", flush=True)
     return mesh
 
 
