@@ -467,7 +467,7 @@ target_include_directories ( OneFLOW_Geometry PUBLIC
 
 # Shared native geometry command-line frontend.
 add_executable ( OneFLOW_Geometry_CLI
-    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/OneFLOWGeometry.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/OneFLOW_Geometry_CLI.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularDuctGeometryCLI.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularDuctGeometryCLI.h
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularDiffuserGeometryCLI.cpp
