@@ -224,7 +224,7 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
             "cases_scanned": len(inventory), "catalog_records_without_execution": skipped,
             "formal_missing_declarations": len(formal_omissions), "explicitly_unimplemented": len(unimplemented),
             "structural_issue_count": len(set(structural_issues)), "native_build_registration_gaps": len(build_registration_gaps), "native_kernel_status": kernel["status"],
-            "status": "FAIL" if structural_issues else ("INCOMPLETE" if formal_omissions or unimplemented else "PASS"),
+            "status": "FAIL" if structural_issues else ("INCOMPLETE" if formal_omissions or unimplemented or build_registration_gaps else "PASS"),
         },
         "cases": inventory, "formal_omissions": formal_omissions, "unimplemented": unimplemented,
         "native_kernel": kernel, "build_registration_gaps": build_registration_gaps, "structural_issues": sorted(set(structural_issues)),

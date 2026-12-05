@@ -19,6 +19,10 @@ python -m unittest tools.verification.test_geometry_implementation_audit
   declared runner-directory contract is inconsistent, a C++ runner has no
   recognizable native dispatch, or the shared native kernel/build registration
   is broken.
+- **Build-registration gap**: the C++ adapter is present but compiles a per-case
+  source at runtime instead of using a registered shared CMake target. This is
+  reported separately from a missing declaration and should be removed from
+  production runners.
 - **Statically connected**: the runner and native entry are discoverable and
   the shared C++ geometry kernel is registered in CMake. This does not prove
   numerical correctness or successful execution.
