@@ -130,6 +130,25 @@ python grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/o
   --config grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/configs/generic.json
 ```
 
+## Native C++ route execution
+
+Build the shared `OneFLOWGeometry` target once, then select the corresponding
+route adapter. The adapters reuse that executable and accept the same
+configuration profile as the Python reference:
+
+```bash
+python grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_native/automatic_tetrahedra/cpp/run_case.py \
+  --case-directory "$HOME/.oneflow/mesh-validation/rectangular_straight_diffuser/occ_native" \
+  --gmsh gmsh \
+  --config grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/configs/generic.json
+```
+
+The same shared runner is used by the `occ_to_stl`, `manual_stl` and
+`generic_planar_cut` C++ adapters. Generated inputs and route reports are
+kept under `$ONEFLOW_HOME/mesh-validation/rectangular_straight_diffuser`
+(or `~/.oneflow/mesh-validation/rectangular_straight_diffuser` when
+`ONEFLOW_HOME` is unset).
+
 ## Experimental configurations
 
 `cherry_2008_diffuser_1.json` records a provisional interpretation of the
