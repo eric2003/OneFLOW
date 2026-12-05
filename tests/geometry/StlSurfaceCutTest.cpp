@@ -124,6 +124,31 @@ TEST(StlSurfaceCutTest, ClipsAndCapsBetweenTwoPlanes)
     EXPECT_GT(result.topology.signedVolume, 0.0);
 }
 
+TEST(StlSurfaceCutTest, ReusesCompleteOutwardCoplanarSourceCap)
+{
+    const auto source = MakeOutwardTetrahedron();
+    ONEFLOW::StlSurfaceCutOptions options;
+    // The tetrahedron's x=0 face is a complete, outward-oriented source cap.
+    // The retained half-space is x>=0, so this face must be classified as the
+    // inlet region rather than left in the wall and hiding the cut perimeter.
+    options.inlet.point = {0.0, 0.0, 0.0};
+    options.inlet.normal = {1.0, 0.0, 0.0};
+    options.inlet.keepPositive = true;
+    options.outlet.point = {0.6, 0.0, 0.0};
+    options.outlet.normal = {1.0, 0.0, 0.0};
+    options.outlet.keepPositive = false;
+
+    const auto result = ONEFLOW::CutStlSurfaceBetweenPlanes(source, options);
+    ASSERT_EQ(result.inletCap.triangles.size(), 1u);
+    EXPECT_EQ(result.outletCap.triangles.size(), 1u);
+    EXPECT_EQ(result.inletLoop.size(), 3u);
+    EXPECT_EQ(result.outletLoop.size(), 3u);
+    EXPECT_EQ(result.wall.triangles.size(), 3u);
+    EXPECT_TRUE(result.topology.IsClosedTwoManifold());
+    EXPECT_EQ(result.topology.connectedComponentCount, 1u);
+    EXPECT_GT(result.topology.signedVolume, 0.0);
+}
+
 TEST(StlSurfaceCutTest, CutsSBendWhenPlanesCoincideWithAxialMeshStations)
 {
     ONEFLOW::SBendParameters parameters;
