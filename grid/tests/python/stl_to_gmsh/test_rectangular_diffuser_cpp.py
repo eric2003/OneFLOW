@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -166,7 +167,20 @@ class RectangularDiffuserCppTests(unittest.TestCase):
             source = geo.read_text(encoding="utf-8")
             self.assertEqual(source.count("Point("), 164)
             self.assertIn("ThruSections(1)", source)
-            self.assertIn("Mesh.MeshSizeMin = 0.0125;", source)
+            mesh_size_min = re.search(
+                r"^\s*Mesh\.MeshSizeMin\s*=\s*([+0-9.eE-]+)\s*;",
+                source,
+                re.MULTILINE,
+            )
+            mesh_size_max = re.search(
+                r"^\s*Mesh\.MeshSizeMax\s*=\s*([+0-9.eE-]+)\s*;",
+                source,
+                re.MULTILINE,
+            )
+            self.assertIsNotNone(mesh_size_min, "GEO must declare Mesh.MeshSizeMin")
+            self.assertIsNotNone(mesh_size_max, "GEO must declare Mesh.MeshSizeMax")
+            self.assertAlmostEqual(float(mesh_size_min.group(1)), 0.0125)
+            self.assertAlmostEqual(float(mesh_size_max.group(1)), 0.0125)
             self.assertIn("};\noutlet[]", source)
             self.assertNotIn("\\n", source)
             self.assertIn('Physical Surface("wall", 1)', source)
