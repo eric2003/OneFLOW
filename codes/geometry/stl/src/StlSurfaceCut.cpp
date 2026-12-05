@@ -94,10 +94,17 @@ std::vector<Point> ClipPolygon(
             if(std::abs(denominator)>std::numeric_limits<double>::epsilon())
             {
                 const double t=std::clamp(previousDistance/denominator,0.0,1.0);
-                output.push_back(Add(previous,Mul(Sub(current,previous),t)));
+                const Point intersection=Add(previous,Mul(Sub(current,previous),t));
+                const double signedDistance=SignedDistance(intersection,plane,normal);
+                output.push_back(Sub(intersection,Mul(normal,signedDistance)));
             }
         }
-        if(currentInside) output.push_back(current);
+        if(currentInside)
+        {
+            const double signedDistance=SignedDistance(current,plane,normal);
+            output.push_back(std::abs(signedDistance)<=tolerance
+                ? Sub(current,Mul(normal,signedDistance)) : current);
+        }
         previous=current;
         previousDistance=currentDistance;
         previousInside=currentInside;
@@ -111,7 +118,8 @@ std::vector<Point> ClipPolygon(
     return clean;
 }
 
-void AddPolygon(StlMesh& mesh,const std::vector<Point>& polygon)
+void AddPolygon(
+    StlMesh& mesh,const std::vector<Point>& polygon,double tolerance)
 {
     if(polygon.size()<3) return;
     for(std::size_t i=1;i+1<polygon.size();++i)
@@ -120,7 +128,8 @@ void AddPolygon(StlMesh& mesh,const std::vector<Point>& polygon)
         tri.vertices={polygon[0],polygon[i],polygon[i+1]};
         const Point n=Cross(Sub(tri.vertices[1],tri.vertices[0]),Sub(tri.vertices[2],tri.vertices[0]));
         const double length=Norm(n);
-        if(length>0.0) tri.normal=Mul(n,1.0/length);
+        if(!std::isfinite(length)||length<=tolerance*tolerance) continue;
+        tri.normal=Mul(n,1.0/length);
         mesh.triangles.push_back(tri);
     }
 }
@@ -260,17 +269,44 @@ StlSurfaceCutResult CutStlSurfaceBetweenPlanes(
         std::vector<Point> polygon(triangle.vertices.begin(),triangle.vertices.end());
         polygon=ClipPolygon(polygon,options.inlet,inletNormal,options.tolerance);
         polygon=ClipPolygon(polygon,options.outlet,outletNormal,options.tolerance);
-        AddPolygon(result.wall,polygon);
+        AddPolygon(result.wall,polygon,options.tolerance);
     }
     if(result.wall.triangles.empty())
         throw std::runtime_error("Cutting planes removed the complete STL surface");
 
+    // Canonicalize clipped vertices and discard triangles that collapsed at
+    // a plane-coincident source edge. Counting edges before this step can hide
+    // the true cut perimeter behind duplicate/degenerate triangle edges.
     StlVertexWelder welded(options.tolerance);
-    std::map<Edge,std::size_t> edgeUses;
-    for(const StlTriangle& tri:result.wall.triangles)
+    std::vector<std::array<std::size_t,3>> canonicalIds;
+    std::vector<StlTriangle> canonicalTriangles;
+    canonicalIds.reserve(result.wall.triangles.size());
+    canonicalTriangles.reserve(result.wall.triangles.size());
+    for(const StlTriangle& triangle:result.wall.triangles)
     {
         std::array<std::size_t,3> ids{};
-        for(std::size_t i=0;i<3;++i) ids[i]=welded.Insert(tri.vertices[i]);
+        for(std::size_t i=0;i<3;++i) ids[i]=welded.Insert(triangle.vertices[i]);
+        if(ids[0]==ids[1]||ids[1]==ids[2]||ids[2]==ids[0]) continue;
+        const auto& points=welded.Points();
+        const Point normal=Cross(
+            Sub(points[ids[1]],points[ids[0]]),
+            Sub(points[ids[2]],points[ids[0]]));
+        const double areaTwice=Norm(normal);
+        if(!std::isfinite(areaTwice)||areaTwice<=options.tolerance*options.tolerance)
+            continue;
+        StlTriangle canonical=triangle;
+        canonical.vertices={points[ids[0]],points[ids[1]],points[ids[2]]};
+        canonical.normal=Mul(normal,1.0/areaTwice);
+        canonicalTriangles.push_back(canonical);
+        canonicalIds.push_back(ids);
+    }
+    result.wall.triangles=std::move(canonicalTriangles);
+    if(result.wall.triangles.empty())
+        throw std::runtime_error("Cutting planes produced no non-degenerate wall triangles");
+
+    std::map<Edge,std::size_t> edgeUses;
+    for(const auto& ids:canonicalIds)
+    {
         for(std::size_t i=0;i<3;++i)
         {
             const std::size_t a=ids[i],b=ids[(i+1)%3];
@@ -278,17 +314,32 @@ StlSurfaceCutResult CutStlSurfaceBetweenPlanes(
         }
     }
     std::vector<Edge> inletEdges,outletEdges;
+    std::size_t boundaryEdgeCount=0,unclassifiedBoundaryEdgeCount=0;
     for(const auto& [edge,count]:edgeUses)
     {
-        if(count!=1) continue;
-        const Point midpoint=Mul(Add(welded.Points()[edge.first],welded.Points()[edge.second]),0.5);
-        if(std::abs(SignedDistance(midpoint,options.inlet,inletNormal))<=options.tolerance*4.0)
-            inletEdges.push_back(edge);
-        else if(std::abs(SignedDistance(midpoint,options.outlet,outletNormal))<=options.tolerance*4.0)
-            outletEdges.push_back(edge);
-        else
-            throw std::runtime_error("Clipped STL contains an unclassified boundary edge");
+        if(count==2) continue;
+        if(count!=1)
+            throw std::runtime_error("Clipped STL contains a non-manifold edge");
+        ++boundaryEdgeCount;
+        const Point& a=welded.Points()[edge.first];
+        const Point& b=welded.Points()[edge.second];
+        const auto onPlane=[&](const Point& point,const StlCutPlane& plane,const Point& normal)
+        {
+            return std::abs(SignedDistance(point,plane,normal))<=options.tolerance*2.0;
+        };
+        const bool onInlet=onPlane(a,options.inlet,inletNormal)&&
+                           onPlane(b,options.inlet,inletNormal);
+        const bool onOutlet=onPlane(a,options.outlet,outletNormal)&&
+                            onPlane(b,options.outlet,outletNormal);
+        if(onInlet&&!onOutlet) inletEdges.push_back(edge);
+        else if(onOutlet&&!onInlet) outletEdges.push_back(edge);
+        else ++unclassifiedBoundaryEdgeCount;
     }
+    if(unclassifiedBoundaryEdgeCount!=0)
+        throw std::runtime_error(
+            "Clipped STL has "+std::to_string(unclassifiedBoundaryEdgeCount)+
+            " open boundary edges not lying on exactly one cutting plane "+
+            "(total boundary edges="+std::to_string(boundaryEdgeCount)+")");
     result.inletLoop=ExtractLoop(inletEdges,welded.Points(),"Inlet");
     result.outletLoop=ExtractLoop(outletEdges,welded.Points(),"Outlet");
 
