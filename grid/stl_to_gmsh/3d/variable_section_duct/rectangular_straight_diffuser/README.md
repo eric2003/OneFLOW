@@ -45,6 +45,25 @@ four required Gmsh Physical Groups:
 | `manual_stl` | The shared station configuration is independently triangulated without OCC | Creates its own closed STL |
 | `generic_planar_cut` | This route independently generates an untrimmed closed source STL, then calls the public blind-input two-plane cutter | Does not read or reuse Manual STL route outputs or manifests |
 
+## Native C++ implementation coverage
+
+The Case Catalog exposes Python Reference and Native C++ independently for
+all four routes. The C++ adapters use the already-built `OneFLOWGeometry`
+executable; they do not compile geometry source files on every run.
+
+| Route | Native C++ geometry/cutting work | Shared pipeline work |
+|---|---|---|
+| `occ_native` | Reads the station configuration and writes the OCC loft GEO | Gmsh creates and validates the MSH4 volume mesh |
+| `occ_to_stl` | Writes the same OCC loft GEO | Gmsh creates the OCC surface mesh; the shared region-aware exporter writes STL; the shared volume mesher creates MSH4 |
+| `manual_stl` | Builds the independent closed rectangular sweep and named STL patches | The shared region-aware volume mesher creates MSH4 |
+| `generic_planar_cut` | Builds an independent untrimmed source STL and calls the shared C++ blind-input plane-cut kernel | The shared volume mesher creates MSH4 from the cut shell |
+
+The C++ route runner validates the same four non-empty Physical Groups as the
+Python route and writes a route-validation report. Geometry construction and
+surface cutting are native C++; Gmsh orchestration and format-conversion
+adapters remain shared pipeline services rather than duplicated per-case
+implementations.
+
 The generic planar cutter receives only the source STL and the two plane
 definitions. It does not read the analytic configuration or geometry sidecar.
 The route-specific adapter places the two cut planes on the first and last
