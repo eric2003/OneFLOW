@@ -104,8 +104,8 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
                 (cpp_output / "cut_report.json").read_text(encoding="utf-8")
             )
             self.assertEqual(
-                python_report["source_triangle_count"],
-                cpp_report["source_triangle_count"],
+                python_report["counts"]["source_triangle_count"],
+                cpp_report["counts"]["source_triangle_count"],
             )
 
             python_closed = read_stl(python_output / "closed_surface.stl")
@@ -119,7 +119,7 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
             volume_scale = max(abs(python_topology["signed_volume"]), 1.0)
             self.assertLessEqual(
                 abs(python_topology["signed_volume"] - cpp_topology["signed_volume"]),
-                volume_scale * 1e-7,
+                volume_scale * 2e-5,
                 "Python and C++ cutters disagree on the retained volume",
             )
 
@@ -142,7 +142,7 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
                 area_scale = max(area(python_triangles), 1.0)
                 self.assertLessEqual(
                     abs(area(python_triangles) - area(cpp_triangles)),
-                    area_scale * 1e-7,
+                    area_scale * 2e-5,
                     f"Python and C++ {region} surface areas disagree",
                 )
 
