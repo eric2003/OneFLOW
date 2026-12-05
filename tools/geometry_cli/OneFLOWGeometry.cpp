@@ -419,7 +419,7 @@ int run_cut(int argc, char** argv) {
       << "  \"version\": 1,\n"
       << "  \"asset_id\": \"geometry.generic_stl_cut\",\n"
       << "  \"geometry\": \"generic_stl_cut\",\n"
-      << "  \"geometry_source\": \"generic_planar_cut\",\n"
+      << "  \"geometry_source\": \"generic_circular_cut\",\n"
       << "  \"units\": \"" << units << "\",\n"
       << "  \"generator\": { \"name\": \"oneflow_generic_stl_surface_cut\","
       << " \"version\": \"1.0\", \"source\": \"OneFLOWGeometry.cpp\","
@@ -489,7 +489,7 @@ int run_cut(int argc, char** argv) {
       << "}\n";
   }
 
-  std::cout << "PASS: generic planar cut wrote " << closedPath << " ("
+  std::cout << "PASS: generic circular cut wrote " << closedPath << " ("
             << result.closedSurface.triangles.size() << " triangles)\n";
   return 0;
 }
