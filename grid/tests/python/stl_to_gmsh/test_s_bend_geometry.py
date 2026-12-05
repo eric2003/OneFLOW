@@ -601,6 +601,7 @@ class SBendGeometryTest(unittest.TestCase):
             self.assertEqual(manifest["asset_id"], "geometry.pipe_bend.s_bend.constant_diameter")
             self.assertEqual(manifest["generator"]["name"], "oneflow_s_bend_geometry")
             self.assertEqual(manifest["geometry"], "pipe_bend_s_bend_constant_diameter")
+            self.assertEqual(manifest["parameters"], DEFAULT_PARAMETERS)
             self.assertEqual(set(regions["regions"]), {"wall", "inflow", "outflow"})
             self.assertEqual(
                 sum(item["triangle_count"] for item in regions["regions"].values()),
