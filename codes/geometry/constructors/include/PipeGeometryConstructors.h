@@ -1,5 +1,8 @@
 #pragma once
 
+#include <array>
+#include <vector>
+
 #include "StlSurfaceSweep.h"
 
 namespace ONEFLOW {
@@ -28,6 +31,12 @@ struct SBendParameters {
     int outletDivisions{12};
 };
 
+struct PipeCenterlineStation {
+    std::array<double, 3> center{};
+    std::array<double, 3> tangent{};
+    std::array<double, 3> normal{};
+};
+
 struct CircularPipeParameters {
     double radius{0.5};
     double length{3.0};
@@ -36,6 +45,7 @@ struct CircularPipeParameters {
 };
 
 StlSurfaceSweepResult BuildPipeBendSurface(const PipeBendParameters& parameters);
+std::vector<PipeCenterlineStation> BuildSBendCenterline(const SBendParameters& parameters);
 StlSurfaceSweepResult BuildSBendSurface(const SBendParameters& parameters);
 StlSurfaceSweepResult BuildCircularPipeSurface(const CircularPipeParameters& parameters);
 

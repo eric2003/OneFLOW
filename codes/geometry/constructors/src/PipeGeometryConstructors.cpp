@@ -112,7 +112,7 @@ StlSurfaceSweepResult BuildPipeBendSurface(const PipeBendParameters& p)
     return BuildStlSweptSurface(stations, PipeOptions());
 }
 
-StlSurfaceSweepResult BuildSBendSurface(const SBendParameters& p)
+std::vector<PipeCenterlineStation> BuildSBendCenterline(const SBendParameters& p)
 {
     ValidateCircle(p.radius, p.circumferentialDivisions);
     if (!std::isfinite(p.centerlineRadius) || p.centerlineRadius <= p.radius ||
@@ -134,60 +134,64 @@ StlSurfaceSweepResult BuildSBendSurface(const SBendParameters& p)
     const double finalX = 2.0 * firstEndX;
     const double finalY = 2.0 * firstEndY;
 
-    std::vector<StlSweepStation> stations;
+    std::vector<PipeCenterlineStation> stations;
     stations.reserve(static_cast<std::size_t>(
         p.inletDivisions + 2 * p.arcDivisions + p.outletDivisions + 1));
 
-    // Straight inlet, ending at the start of the first circular arc.
     for (int i = 0; i <= p.inletDivisions; ++i)
     {
         const double x = -p.inletLength +
             p.inletLength * static_cast<double>(i) / p.inletDivisions;
-        stations.push_back(MakeStation(
-            {x, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0},
-            p.radius, p.circumferentialDivisions));
+        stations.push_back({
+            {x, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}});
     }
 
-    // First arc turns the centerline by +angle.
     for (int i = 1; i <= p.arcDivisions; ++i)
     {
         const double localAngle = angle * static_cast<double>(i) / p.arcDivisions;
-        stations.push_back(MakeStation(
+        stations.push_back({
             {p.centerlineRadius * std::sin(localAngle),
              p.centerlineRadius * (1.0 - std::cos(localAngle)), 0.0},
             {std::cos(localAngle), std::sin(localAngle), 0.0},
-            {-std::sin(localAngle), std::cos(localAngle), 0.0},
-            p.radius, p.circumferentialDivisions));
+            {-std::sin(localAngle), std::cos(localAngle), 0.0}});
     }
 
-    // Second arc has the opposite curvature and returns the outlet tangent
-    // to +X. Its first station coincides with the end of the first arc.
     for (int i = 1; i <= p.arcDivisions; ++i)
     {
         const double localAngle = angle * static_cast<double>(i) / p.arcDivisions;
         const double heading = angle - localAngle;
-        stations.push_back(MakeStation(
+        stations.push_back({
             {firstEndX + p.centerlineRadius *
                  (std::sin(angle) - std::sin(heading)),
              firstEndY + p.centerlineRadius *
                  (std::cos(heading) - std::cos(angle)),
              0.0},
             {std::cos(heading), std::sin(heading), 0.0},
-            {-std::sin(heading), std::cos(heading), 0.0},
-            p.radius, p.circumferentialDivisions));
+            {-std::sin(heading), std::cos(heading), 0.0}});
     }
 
-    // Parallel outlet extension.
     for (int i = 1; i <= p.outletDivisions; ++i)
     {
         const double distance =
             p.outletLength * static_cast<double>(i) / p.outletDivisions;
-        stations.push_back(MakeStation(
+        stations.push_back({
             {finalX + distance, finalY, 0.0},
-            {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0},
+            {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}});
+    }
+    return stations;
+}
+
+StlSurfaceSweepResult BuildSBendSurface(const SBendParameters& p)
+{
+    const auto centerline = BuildSBendCenterline(p);
+    std::vector<StlSweepStation> stations;
+    stations.reserve(centerline.size());
+    for (const auto& station : centerline)
+    {
+        stations.push_back(MakeStation(
+            station.center, station.tangent, station.normal,
             p.radius, p.circumferentialDivisions));
     }
-
     return BuildStlSweptSurface(stations, PipeOptions());
 }
 
