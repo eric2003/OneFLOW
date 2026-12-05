@@ -1159,6 +1159,36 @@ class MeshValidationCatalogTest(unittest.TestCase):
             "OneFLOW", "r", str(self.root / ".oneflow/staged/native_case")
         ])
 
+    def test_native_geometry_command_passes_repository_resolved_cli_executable(self):
+        entry = {
+            "execution": {
+                "kind": "python",
+                "script": "grid/stl_to_gmsh/route/run_case.py",
+                "implementations": [{
+                    "id": "native_cpp_geometry",
+                    "kind": "cpp",
+                    "script": "grid/stl_to_gmsh/route/cpp/run_case.py",
+                    "geometry": "s-bend",
+                    "geometry_executable_argument": "--geometry-executable",
+                }],
+            }
+        }
+        expected_executable = (self.root / "build/bin/Debug/OneFLOWGeometry.exe").resolve()
+        with mock.patch(
+            "tools.oneflow_gui.mesh_validation.discover_geometry_executable",
+            return_value=expected_executable,
+        ) as discover:
+            command = _mesh_case_command(
+                self.root, entry, Path("OneFLOW.exe"), Path("gmsh"),
+                self.root / ".oneflow/staged/s_bend",
+                implementation_id="native_cpp_geometry",
+            )
+        discover.assert_called_once_with(self.root.resolve())
+        index = command.index("--geometry-executable")
+        self.assertEqual(command[index + 1], str(expected_executable))
+        self.assertEqual(Path(command[1]).resolve(),
+            (self.root / "grid/stl_to_gmsh/route/cpp/run_case.py").resolve())
+
     def test_python_mesh_producer_script_cannot_escape_repository(self):
         with self.assertRaisesRegex(ValueError, "inside the repository"):
             _mesh_case_command(

@@ -79,3 +79,51 @@ def executable_candidates(
             unique_candidates.append(candidate.resolve())
 
     return unique_candidates
+
+
+def discover_geometry_executable(
+    repository_root: Path,
+    environ: Mapping[str, str] | None = None,
+    *,
+    platform_name: str | None = None,
+    path_lookup: Callable[[str, str | None], str | None] | None = None,
+) -> Path:
+    """Resolve the prebuilt shared OneFLOWGeometry CLI from the repository root."""
+    environment = os.environ if environ is None else environ
+    root = repository_root.expanduser().resolve()
+    is_windows = (platform_name or os.name).lower() in {"nt", "windows"}
+    suffixes = (".exe", "") if is_windows else ("",)
+    candidates: list[Path] = []
+    configured = environment.get("ONEFLOW_GEOMETRY_EXECUTABLE", "").strip()
+    if configured:
+        candidates.append(Path(configured).expanduser())
+    directories = (
+        "build/bin/Debug", "build/bin/Release", "build/bin/RelWithDebInfo",
+        "build/bin/MinSizeRel", "build/bin", "build/Debug", "build/Release",
+        "build", "bin",
+    )
+    for suffix in suffixes:
+        name = f"OneFLOWGeometry{suffix}"
+        candidates.extend(root / directory / name for directory in directories)
+    lookup = path_lookup or shutil.which
+    for suffix in suffixes:
+        name = f"OneFLOWGeometry{suffix}"
+        found = lookup(name, environment.get("PATH"))
+        if found:
+            candidates.append(Path(found))
+    searched: list[str] = []
+    seen: set[str] = set()
+    for candidate in candidates:
+        resolved = candidate.expanduser().resolve()
+        key = os.path.normcase(str(resolved))
+        if key in seen:
+            continue
+        seen.add(key)
+        searched.append(str(resolved))
+        if resolved.is_file():
+            return resolved
+    raise FileNotFoundError(
+        "Prebuilt OneFLOWGeometry executable was not found. Build the "
+        "OneFLOWGeometry CMake target once or set ONEFLOW_GEOMETRY_EXECUTABLE. "
+        "Searched:\n" + "\n".join(f"  - {item}" for item in searched)
+    )

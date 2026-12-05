@@ -20,6 +20,7 @@ if str(REPOSITORY_ROOT) not in sys.path:
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.run_report import build_run_report, format_run_summary, stage_result, write_run_report
 from tools.oneflow_gui.user_data_paths import UserDataPaths
+from tools.oneflow_gui.executable_discovery import discover_geometry_executable
 from tools.oneflow_gui.mesh_stage_registry import discover_mesh_stage_cases
 from tools.oneflow_gui.workflow_graph_runner import run_case_graph
 from tools.oneflow_gui.workflow_plan import build_case_graph_plan
@@ -207,6 +208,8 @@ def _resolve_mesh_execution(
         execution["geometry"] = selected["geometry"]
     if "implementation" in selected:
         execution["implementation"] = selected["implementation"]
+    if "geometry_executable_argument" in selected:
+        execution["geometry_executable_argument"] = selected["geometry_executable_argument"]
     return execution
 
 
@@ -1725,6 +1728,12 @@ def _mesh_case_command(
         if not isinstance(native_geometry, str) or not native_geometry.strip():
             raise ValueError("Native geometry selection must be a non-empty string.")
         command.extend(["--geometry", native_geometry])
+    geometry_executable_argument = execution.get("geometry_executable_argument")
+    if geometry_executable_argument is not None:
+        if not isinstance(geometry_executable_argument, str) or not geometry_executable_argument.startswith("--"):
+            raise ValueError("Native geometry executable argument must be a CLI option.")
+        geometry_executable = discover_geometry_executable(root)
+        command.extend([geometry_executable_argument, str(geometry_executable)])
     geometry = _mesh_geometry_contract(mesh_entry)
     if geometry.get("benchmark_family") == "pipe_tee":
         selected_mode = operating_mode or DEFAULT_PIPE_TEE_OPERATING_MODE

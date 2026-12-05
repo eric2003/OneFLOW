@@ -1605,7 +1605,8 @@
             "status": "Implemented",
             "workspace_component": "cpp",
             "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_native/automatic_tetrahedra/cpp/run_case.py",
-            "geometry": "s-bend"
+            "geometry": "s-bend",
+            "geometry_executable_argument": "--geometry-executable"
           }
         ]
       },
@@ -1670,7 +1671,8 @@
             "status": "Implemented",
             "workspace_component": "cpp",
             "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_to_stl/automatic_tetrahedra/cpp/run_case.py",
-            "geometry": "s-bend"
+            "geometry": "s-bend",
+            "geometry_executable_argument": "--geometry-executable"
           }
         ]
       },
@@ -1800,7 +1802,8 @@
             "status": "Implemented",
             "workspace_component": "cpp",
             "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/generic_planar_cut/automatic_tetrahedra/cpp/run_case.py",
-            "geometry": "s-bend"
+            "geometry": "s-bend",
+            "geometry_executable_argument": "--geometry-executable"
           }
         ]
       },
