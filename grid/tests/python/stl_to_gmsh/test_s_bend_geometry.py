@@ -607,6 +607,54 @@ class SBendGeometryTest(unittest.TestCase):
                 manifest["surface"]["triangle_count"],
             )
 
+    def test_cpp_s_bend_parameters_match_python_contract_for_defaults_and_overrides(self):
+        from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
+
+        try:
+            executable = discover_geometry_executable()
+        except RuntimeError as error:
+            self.skipTest(str(error))
+
+        overrides = {
+            "radius": 0.4,
+            "centerline_radius": 7.0,
+            "inlet_length": 4.2,
+            "outlet_length": 5.1,
+            "arc_angle_degrees": 22.0,
+            "circumferential_divisions": 36,
+            "arc_divisions": 18,
+            "inlet_divisions": 9,
+            "outlet_divisions": 11,
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "s_bend_custom.stl"
+            arguments = [str(executable), "s-bend", "--output", str(output)]
+            for name, value in overrides.items():
+                arguments.extend(("--" + name.replace("_", "-"), str(value)))
+            result = subprocess.run(arguments, check=True, capture_output=True, text=True)
+            self.assertIn("PASS:", result.stdout)
+            manifest = json.loads(output.with_suffix(".geometry.json").read_text(encoding="utf-8"))
+            expected = {**DEFAULT_PARAMETERS, **overrides}
+            self.assertEqual(manifest["parameters"], expected)
+
+            # The same parameter document must drive the Python surface and
+            # cut-plane adapter; this prevents a C++ default/CLI drift from
+            # silently moving the inlet or outlet away from the generated shell.
+            from cut_planes import build_s_bend_cut_planes
+            planes = build_s_bend_cut_planes(manifest["parameters"])
+            inlet = planes["inlet"]["point"]
+            outlet = planes["outlet"]["point"]
+            self.assertAlmostEqual(inlet[0], -expected["inlet_length"] +
+                                   expected["inlet_length"] / expected["inlet_divisions"])
+            self.assertAlmostEqual(outlet[0],
+                                   2.0 * expected["centerline_radius"] *
+                                   math.sin(math.radians(expected["arc_angle_degrees"])) +
+                                   expected["outlet_length"] -
+                                   expected["outlet_length"] / expected["outlet_divisions"])
+            self.assertAlmostEqual(outlet[1],
+                                   2.0 * expected["centerline_radius"] *
+                                   (1.0 - math.cos(math.radians(expected["arc_angle_degrees"]))))
+
     def test_cpp_s_bend_occ_geo_cli_uses_the_shared_centerline(self):
         from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
 
