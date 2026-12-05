@@ -623,10 +623,10 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++ (Not Implemented)",
+            "label": "Native C++ (Not Applicable)",
             "kind": "cpp",
-            "status": "Not Implemented",
-            "reason": "The S-bend geometry producer has no native C++ implementation for this route yet.",
+            "status": "Not Applicable",
+            "reason": "This top-level entry is the Python reference baseline; native C++ producers are exposed by the route-specific S-bend Cases.",
             "workspace_component": "cpp"
           }
         ]

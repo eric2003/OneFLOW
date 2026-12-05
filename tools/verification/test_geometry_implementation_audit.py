@@ -91,6 +91,20 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         self.assertEqual(report["summary"]["explicitly_unimplemented"], 1)
         self.assertEqual(report["summary"]["status"], "INCOMPLETE")
 
+    def test_not_applicable_is_not_counted_as_unimplemented(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["execution"]["implementations"][1] = {
+            "id": "cpp", "kind": "cpp", "status": "Not Applicable",
+            "reason": "This case is a Python-only reference entry.",
+        }
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["summary"]["explicitly_unimplemented"], 0)
+        self.assertEqual(report["summary"]["not_applicable"], 1)
+        self.assertEqual(report["summary"]["status"], "PASS")
+
     def test_missing_runner_is_structural_failure(self):
         root = self._repository()
         path = root / "grid/case_catalog.json"

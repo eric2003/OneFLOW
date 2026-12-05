@@ -54,7 +54,10 @@ def _native_kernel_status(root: Path) -> dict[str, Any]:
         "target_link_libraries ( OneFLOWGeometry PRIVATE OneFLOW_Geometry )",
     )
     unregistered = [item for item in registrations if item not in cmake_text]
-    algorithms = ("BuildPipeBendSurface", "BuildSBendSurface", "BuildCircularPipeSurface")
+    algorithms = (
+        "BuildPipeBendSurface", "BuildSBendCenterline", "BuildSBendSurface",
+        "BuildCircularPipeSurface", "s-bend-occ-geo",
+    )
     missing_algorithms = [item for item in algorithms if item not in cli_text]
     return {
         "status": "CONNECTED" if not (missing or unregistered or missing_algorithms) else "INCOMPLETE",
@@ -202,7 +205,7 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
     cases = catalog.get("cases")
     if not isinstance(cases, list):
         raise ValueError("grid/case_catalog.json: 'cases' must be an array")
-    inventory, formal_omissions, unimplemented, structural_issues = [], [], [], []
+    inventory, formal_omissions, unimplemented, not_applicable, structural_issues = [], [], [], [], []
     build_registration_gaps: list[dict[str, str]] = []
     kernel = _native_kernel_status(root)
     skipped = 0
@@ -247,8 +250,15 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
                 reason = implementation.get("reason")
                 if not isinstance(reason, str) or not reason.strip():
                     structural_issues.append(f"{case_id}/{implementation_id}: unavailable implementation requires a reason")
-                unimplemented.append({"case_id": case_id, "implementation_id": implementation_id, "kind": kind, "status": status})
-                implementation_results.append({"id": implementation_id, "kind": kind, "status": "NOT_IMPLEMENTED",
+                record = {"case_id": case_id, "implementation_id": implementation_id,
+                          "kind": kind, "status": status, "reason": reason}
+                if status == "Not Applicable":
+                    not_applicable.append(record)
+                    result_status = "NOT_APPLICABLE"
+                else:
+                    unimplemented.append(record)
+                    result_status = "NOT_IMPLEMENTED"
+                implementation_results.append({"id": implementation_id, "kind": kind, "status": result_status,
                                                 "runner": None, "layout": "NOT_APPLICABLE", "native_dispatch": "NOT_APPLICABLE"})
                 continue
             runner = _repo_file(root, script)
@@ -306,11 +316,11 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
         "scope": GEOMETRY_CASE_PREFIX, "audit_type": "static",
         "summary": {
             "cases_scanned": len(inventory), "catalog_records_without_execution": skipped,
-            "formal_missing_declarations": len(formal_omissions), "explicitly_unimplemented": len(unimplemented),
+            "formal_missing_declarations": len(formal_omissions), "explicitly_unimplemented": len(unimplemented), "not_applicable": len(not_applicable),
             "structural_issue_count": len(set(structural_issues)), "native_build_registration_gaps": len(build_registration_gaps), "native_kernel_status": kernel["status"],
             "status": "FAIL" if structural_issues else ("INCOMPLETE" if formal_omissions or unimplemented or build_registration_gaps else "PASS"),
         },
-        "cases": inventory, "formal_omissions": formal_omissions, "unimplemented": unimplemented,
+        "cases": inventory, "formal_omissions": formal_omissions, "unimplemented": unimplemented, "not_applicable": not_applicable,
         "native_kernel": kernel, "build_registration_gaps": build_registration_gaps, "structural_issues": sorted(set(structural_issues)),
         "interpretation": {
             "formal_omission": "A discovered implementation kind has no catalog declaration.",
@@ -346,6 +356,7 @@ def main(argv: list[str] | None = None) -> int:
         ]
         lines.extend(f"  MISSING DECLARATION: {item['case_id']} [{item['kind']}]" for item in report["formal_omissions"])
         lines.extend(f"  NOT IMPLEMENTED: {item['case_id']} [{item['kind']}]" for item in report["unimplemented"])
+        lines.extend(f"  NOT APPLICABLE: {item['case_id']} [{item['kind']}]" for item in report["not_applicable"])
         lines.extend(
             f"  BUILD NOT REGISTERED: {item['case_id']}/{item['implementation_id']}: {item['reason']}"
             for item in report["build_registration_gaps"]

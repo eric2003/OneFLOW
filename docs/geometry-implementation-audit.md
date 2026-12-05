@@ -15,6 +15,8 @@ python -m unittest tools.verification.test_geometry_implementation_audit
 - **Explicitly not implemented**: the catalog declares the language and records
   `status: Not Implemented` with a reason. This is a real implementation gap,
   not a missing declaration.
+- **Not applicable**: the implementation kind is intentionally outside this
+  Case's contract. It is reported separately and does not count as missing work.
 - **Structural failure**: a case directory or declared runner is missing, a
   declared runner-directory contract is inconsistent, a C++ runner has no
   recognizable native dispatch, or the shared native kernel/build registration
