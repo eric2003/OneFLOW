@@ -120,7 +120,7 @@ def run_case(
     }
     route_report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n",
                                  encoding="utf-8")
-    print(f"PASS: rectangular straight diffuser OCC-to-STL route validated: {volume_mesh}", flush=True)
+    print(f"PASS: straight rectangular diffuser OCC-to-STL route validated: {volume_mesh}", flush=True)
     return volume_mesh
 
 
