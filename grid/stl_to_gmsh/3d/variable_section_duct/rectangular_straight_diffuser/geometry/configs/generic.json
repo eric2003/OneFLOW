@@ -2,7 +2,7 @@
   "schema": "oneflow.rectangular-diffuser",
   "version": 1,
   "id": "rectangular_straight_diffuser_generic",
-  "title": "Generic Rectangular Straight Diffuser",
+  "title": "Generic Straight Rectangular Diffuser",
   "units": "m",
   "geometry": {
     "kind": "straight_rectangular_diffuser",
