@@ -389,7 +389,7 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
                 skipped += 1
                 inventory.append({
                     "case_id": case_id, "directory": directory.replace("\\", "/"),
-                    "classification": case_classification,
+                    "classification": "NATIVE_ONEFLOW_CASE_NO_GEOMETRY_RUNNER",
                     "directory_exists": directory_exists,
                     "expected_kinds": [], "declared_kinds": [],
                     "missing_declarations": [], "implementations": [],
