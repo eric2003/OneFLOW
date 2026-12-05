@@ -7,6 +7,7 @@ ROOT=Path(__file__).resolve().parents[4]
 sys.path.insert(0,str(ROOT/"grid/stl_to_gmsh/3d/pipe_bend/s_bend/geometry/python"))
 from generate_s_bend import DEFAULT_PARAMETERS,build_centerline,build_surface,generate,inspect_surface
 from grid.stl_import.cut_surface_cli import main as cut_surface_main
+from grid.stl_to_gmsh.converter import inspect_msh4
 
 PATCH_EXPERIMENT_PATH = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/parametrization/run_gmsh_patch_experiment.py"
 PATCH_EXPERIMENT_SPEC = importlib.util.spec_from_file_location("s_bend_gmsh_patch_experiment", PATCH_EXPERIMENT_PATH)
@@ -507,7 +508,6 @@ class SBendGeometryTest(unittest.TestCase):
                         self.assertEqual(mesh_report["region_surface_topology"], "reparametrize")
                         self.assertIn("CreateTopology;", generated_geo)
                         self.assertIn("CreateGeometry;", generated_geo)
-                    from grid.stl_to_gmsh.converter import inspect_msh4
                     summary = inspect_msh4(mesh_path)
                     self.assertGreater(summary["tetrahedron_elements"], 0)
                     groups = {
