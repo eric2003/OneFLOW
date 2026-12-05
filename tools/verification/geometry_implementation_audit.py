@@ -152,12 +152,13 @@ def _discovered_runner_kinds(case_directory: Path) -> list[str]:
     kinds: set[str] = set()
     if not case_directory.is_dir():
         return []
+    case_parts = {part.lower() for part in case_directory.parts}
     for runner in case_directory.rglob("*.py"):
         if runner.name != "run_case.py" and not (
             runner.name.startswith("run_") and runner.name.endswith("_case.py")
         ):
             continue
-        parts = {part.lower() for part in runner.relative_to(case_directory).parts}
+        parts = case_parts | {part.lower() for part in runner.relative_to(case_directory).parts}
         if "cpp" in parts:
             kinds.add("cpp")
         elif "python" in parts:
