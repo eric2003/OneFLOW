@@ -26,6 +26,38 @@ def geometry_executable() -> Path | None:
 
 
 class RectangularDiffuserCppTests(unittest.TestCase):
+    def test_all_four_routes_declare_native_cpp_adapters(self):
+        catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
+        expected = {
+            "occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"
+        }
+        cases = [
+            item for item in catalog["cases"]
+            if item.get("geometry_variant") == "rectangular_straight_diffuser"
+        ]
+        self.assertEqual({item.get("geometry_source") for item in cases}, expected)
+        for item in cases:
+            implementations = item["execution"]["implementations"]
+            cpp = next(entry for entry in implementations if entry["kind"] == "cpp")
+            self.assertEqual(cpp["status"], "Implemented", item["id"])
+            self.assertEqual(cpp["label"], "Native C++", item["id"])
+            self.assertTrue((ROOT / cpp["script"]).is_file(), item["id"])
+            self.assertTrue(cpp.get("compiler_standard"), item["id"])
+            self.assertIn("Straight Rectangular Diffuser:", item["title"])
+            self.assertNotIn("Rectangular Straight Diffuser", item["title"])
+
+    def test_cpp_route_runner_supports_all_registered_routes(self):
+        runner = (ROOT / "grid/stl_to_gmsh/run_rectangular_diffuser_cpp_case.py").read_text(
+            encoding="utf-8"
+        )
+        for route in ("manual_stl", "occ_native", "occ_to_stl", "generic_planar_cut"):
+            with self.subTest(route=route):
+                self.assertIn(f'"{route}"', runner)
+        self.assertIn('"rectangular-diffuser-occ-geo"', runner)
+        self.assertIn('"cut"', runner)
+        self.assertIn("export_msh2_surface", runner)
+        self.assertIn("native_cpp_geometry_and_cut_kernel", runner)
+
     def test_native_cpp_sweep_writes_closed_shell_and_named_patches(self):
         executable = geometry_executable()
         if executable is None:
