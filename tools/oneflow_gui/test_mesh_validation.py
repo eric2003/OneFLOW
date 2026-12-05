@@ -2904,7 +2904,10 @@ class RectangularStraightDiffuserMeshValidationRegistrationTest(unittest.TestCas
                 self.assertEqual(entry["mesh_validation"], "cfd_smoke")
                 expected = json.loads((root / entry["directory"] / "expected.json").read_text())
                 self.assertEqual(expected["artifact"]["mesh_file"], "rectangular_straight_diffuser.msh")
-                steps = build_mesh_validation_cases(root, case_id, "laminar_flat_plate")
+                steps = build_mesh_validation_cases(
+                    root, case_id, "laminar_flat_plate",
+                    implementation_id="python_reference",
+                )
                 self.assertEqual(
                     [step["id"] for step in steps],
                     ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
