@@ -71,6 +71,8 @@ Python. A first version can expose:
 * StlMesh: source header and ordered facet records;
 * StlMeshReader::Read(path, format);
 * StlMeshWriter::WriteASCII(path, mesh) and WriteBinary(path, mesh).
+  Both writers create missing parent directories before opening the output file,
+  so callers can write directly into nested case/workspace output layouts.
 
 Exact names may be adjusted to match existing OneFLOW naming conventions, but
 the ownership and data-preservation rules below are architectural invariants.
