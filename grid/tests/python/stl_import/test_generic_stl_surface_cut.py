@@ -1,5 +1,6 @@
 """Generic plane cutting tests using the canonical cylinder STL as blind input."""
 import contextlib
+import importlib.util
 import io
 import json
 import math
@@ -145,6 +146,141 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
                     area_scale * 2e-5,
                     f"Python and C++ {region} surface areas disagree",
                 )
+
+    def test_s_bend_cutters_are_cross_checked_on_both_generator_outputs(self):
+        """Separate source-mesher differences from Python/C++ cutter differences."""
+        from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
+
+        try:
+            executable = discover_geometry_executable()
+        except RuntimeError as error:
+            self.skipTest(f"Prebuilt OneFLOWGeometry is unavailable: {error}")
+
+        root = Path(__file__).resolve().parents[4]
+        geometry_directory = (
+            root / "grid" / "stl_to_gmsh" / "3d" / "pipe_bend" / "s_bend"
+            / "geometry" / "python"
+        )
+
+        def load_module(module_name, path):
+            spec = importlib.util.spec_from_file_location(module_name, path)
+            self.assertIsNotNone(spec)
+            self.assertIsNotNone(spec.loader)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module
+
+        generator = load_module(
+            "oneflow_test_s_bend_generator",
+            geometry_directory / "generate_s_bend.py",
+        )
+        plane_builder = load_module(
+            "oneflow_test_s_bend_cut_planes",
+            geometry_directory / "cut_planes.py",
+        )
+        planes = plane_builder.build_s_bend_cut_planes(generator.DEFAULT_PARAMETERS)
+
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            python_source = work / "python_source.stl"
+            cpp_source = work / "cpp_source.stl"
+            generator.generate(python_source)
+            native_geometry = subprocess.run(
+                [str(executable), "s-bend", "--output", str(cpp_source)],
+                check=False, capture_output=True, text=True,
+            )
+            self.assertEqual(
+                native_geometry.returncode, 0,
+                "Native S-bend source generation failed: "
+                f"stdout={native_geometry.stdout[-3000:]}; "
+                f"stderr={native_geometry.stderr[-3000:]}",
+            )
+            self.assertTrue(cpp_source.is_file())
+
+            source_files = {
+                "python_generator": python_source,
+                "cpp_generator": cpp_source,
+            }
+            for source_name, source_path in source_files.items():
+                outputs = {}
+                for cutter_name in ("python", "cpp"):
+                    output = work / f"{source_name}_{cutter_name}"
+                    arguments = [
+                        "--input", str(source_path),
+                        "--output-directory", str(output),
+                        "--inlet-point", *(str(value) for value in planes["inlet"]["point"]),
+                        "--inlet-normal", *(str(value) for value in planes["inlet"]["normal"]),
+                        "--outlet-point", *(str(value) for value in planes["outlet"]["point"]),
+                        "--outlet-normal", *(str(value) for value in planes["outlet"]["normal"]),
+                        "--inlet-keep", "positive",
+                        "--outlet-keep", "negative",
+                        "--tolerance", "1e-8",
+                    ]
+                    if cutter_name == "python":
+                        with contextlib.redirect_stdout(io.StringIO()):
+                            self.assertEqual(cut_surface_main(arguments), 0)
+                    else:
+                        native_cut = subprocess.run(
+                            [str(executable), "cut", *arguments],
+                            check=False, capture_output=True, text=True,
+                        )
+                        self.assertEqual(
+                            native_cut.returncode, 0,
+                            f"C++ cutter failed for {source_name}: "
+                            f"stdout={native_cut.stdout[-3000:]}; "
+                            f"stderr={native_cut.stderr[-3000:]}",
+                        )
+                    outputs[cutter_name] = output
+
+                python_report = json.loads(
+                    (outputs["python"] / "cut_report.json").read_text(encoding="utf-8")
+                )
+                cpp_report = json.loads(
+                    (outputs["cpp"] / "cut_report.json").read_text(encoding="utf-8")
+                )
+                self.assertEqual(
+                    python_report["counts"]["source_triangle_count"],
+                    cpp_report["counts"]["source_triangle_count"],
+                    f"{source_name}: cutters did not receive the same triangle count",
+                )
+
+                python_closed = read_stl(outputs["python"] / "closed_surface.stl")
+                cpp_closed = read_stl(outputs["cpp"] / "closed_surface.stl")
+                python_topology = validate_closed_genus_zero_surface(python_closed, 1e-8)
+                cpp_topology = validate_closed_genus_zero_surface(cpp_closed, 1e-8)
+                for topology in (python_topology, cpp_topology):
+                    self.assertEqual(topology["euler_characteristic"], 2)
+                    self.assertGreater(topology["signed_volume"], 0.0)
+
+                volume_scale = max(abs(python_topology["signed_volume"]), 1.0)
+                self.assertLessEqual(
+                    abs(python_topology["signed_volume"] - cpp_topology["signed_volume"]),
+                    volume_scale * 2e-5,
+                    f"{source_name}: Python and C++ retained volumes disagree",
+                )
+
+                def surface_area(triangles):
+                    total = 0.0
+                    for a, b, c in triangles:
+                        ab = tuple(b[i] - a[i] for i in range(3))
+                        ac = tuple(c[i] - a[i] for i in range(3))
+                        cross = (
+                            ab[1] * ac[2] - ab[2] * ac[1],
+                            ab[2] * ac[0] - ab[0] * ac[2],
+                            ab[0] * ac[1] - ab[1] * ac[0],
+                        )
+                        total += 0.5 * math.sqrt(sum(value * value for value in cross))
+                    return total
+
+                for region in ("wall", "inlet", "outlet"):
+                    python_region = read_stl(outputs["python"] / f"{region}.stl")
+                    cpp_region = read_stl(outputs["cpp"] / f"{region}.stl")
+                    scale = max(surface_area(python_region), 1.0)
+                    self.assertLessEqual(
+                        abs(surface_area(python_region) - surface_area(cpp_region)),
+                        scale * 2e-5,
+                        f"{source_name}: Python and C++ {region} areas disagree",
+                    )
 
     def test_cli_can_export_open_surface_when_cap_generation_is_disabled(self):
         with tempfile.TemporaryDirectory() as directory:
