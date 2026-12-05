@@ -165,7 +165,7 @@ def generate_stl(config_path: str | Path, output: str | Path) -> dict[str, Any]:
     if not math.isfinite(tolerance) or tolerance <= 0 or surface["relative_volume_error"] > tolerance:
         raise ValueError(f"Triangulated shell volume differs from analytic volume: {surface}")
     target.parent.mkdir(parents=True, exist_ok=True)
-    write_binary_stl(target, vertices, faces, "OneFLOW rectangular straight diffuser")
+    write_binary_stl(target, vertices, faces, "OneFLOW straight rectangular diffuser")
     regions = {}
     for name in ("wall", "inflow", "outflow"):
         patch_labels = WALL_PATCHES if name == "wall" else (name,)
