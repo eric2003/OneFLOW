@@ -202,7 +202,7 @@ std::string json_escape(const std::string& value) {
   return out.str();
 }
 
-int run_occ_geo(int argc, char** argv, const std::string& geometry) {
+int run_occ_geo(int argc, char** argv, std::string geometry) {
   std::filesystem::path output;
   double meshSize = 0.25;
   double mshVersion = 4.1;

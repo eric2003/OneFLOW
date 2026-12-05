@@ -29,21 +29,33 @@ python -m unittest tools.verification.test_geometry_implementation_audit
   the shared C++ geometry kernel is registered in CMake. This does not prove
   numerical correctness or successful execution.
 
-The audit also scans geometry runner directories under `grid/stl_to_gmsh/3d`
-and reports route runners that have no corresponding catalog directory. This
-catches new geometry routes that were added to the filesystem but never
-registered for GUI/Runner discovery.
+The audit scans every Python runner below `grid/stl_to_gmsh/3d` that belongs
+to an `automatic_tetrahedra` route. A runner is considered registered only
+when some catalog Case directory is its ancestor; route names and geometry
+names are not enumerated. Catalog records whose directory ends in `python`
+or `cpp` are audited even when their `execution` declaration is absent, so
+missing declarations cannot disappear into the skipped-record count.
 
-The audit checks the shared `OneFLOW_Geometry` kernel, its CMake registration,
-and the `OneFLOWGeometry` command-line target. Per-case C++ runners are checked
-for a recognizable dispatch to the native geometry entry. New case contracts
+The audit checks the shared `OneFLOW_Geometry` kernel and its CMake target.
+Kernel source registration is discovered from the shared geometry source
+directories. Public `Build...` and `Cut...` algorithms are discovered from
+the shared geometry headers and checked against implementation sources.
+Public geometry builders are also checked against the unified
+`OneFLOWGeometry` CLI. Adding a new public builder therefore extends the
+audit without another geometry-specific rule. Per-case C++ runners are checked
+for a recognizable dispatch to the native geometry entry. New Case contracts
 may optionally set `runner_directory` to make runner placement machine-checkable.
+Optional `geometry`, `generation_method`, and `route` metadata are normalized
+and checked against the Case directory, so declared shape/route identity cannot
+silently drift from its filesystem layout.
 
 The default CI invocation reports incomplete declarations and implementations
 without treating explicitly recorded work as a broken repository. Use
 `--strict` for a release gate that rejects incomplete implementations.
-Negative tests verify that missing declarations, missing runners, broken native
-dispatch, and missing CMake registration are detected.
+Negative tests verify that missing declarations (including records without an
+execution object), unregistered nested routes, missing runners, broken native
+dispatch, newly declared public builders, mismatched geometry metadata, and
+missing CMake registration are detected.
 
 
 ## Catalog-driven GUI runtime options

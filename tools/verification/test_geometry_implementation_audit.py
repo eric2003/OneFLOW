@@ -23,8 +23,15 @@ class GeometryImplementationAuditTest(unittest.TestCase):
             "codes/geometry/constructors/include/PipeGeometryConstructors.h",
             "codes/geometry/constructors/src/PipeGeometryConstructors.cpp"):
             (root / relative).write_text("// fixture\n", encoding="utf-8")
+        (root / "codes/geometry/constructors/include/PipeGeometryConstructors.h").write_text(
+            "BuildPipeBendSurface() BuildSBendCenterline() BuildSBendSurface() BuildCircularPipeSurface()\\n",
+            encoding="utf-8")
+        (root / "codes/geometry/constructors/src/PipeGeometryConstructors.cpp").write_text(
+            "BuildPipeBendSurface() BuildSBendCenterline() BuildSBendSurface() BuildCircularPipeSurface()\\n",
+            encoding="utf-8")
         (root / "tools/geometry_cli/OneFLOWGeometry.cpp").write_text(
-            "BuildPipeBendSurface BuildSBendSurface BuildCircularPipeSurface\n", encoding="utf-8")
+            "BuildPipeBendSurface BuildSBendCenterline BuildSBendSurface "
+            "BuildCircularPipeSurface occ-geo\\n", encoding="utf-8")
         (root / "codes/CMakeLists.txt").write_text(
             "StlSurfaceSweep.cpp StlSurfaceCut.cpp PipeGeometryConstructors.cpp\n"
             "add_library ( OneFLOW_Geometry\nadd_executable ( OneFLOWGeometry\n"
@@ -91,6 +98,20 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         self.assertEqual(report["summary"]["explicitly_unimplemented"], 1)
         self.assertEqual(report["summary"]["status"], "INCOMPLETE")
 
+    def test_case_without_execution_but_language_directory_is_a_formal_omission(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        catalog["cases"][0] = {
+            "id": "fixture_cpp_without_execution",
+            "directory": "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp",
+        }
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["formal_omissions"], [
+            {"case_id": "fixture_cpp_without_execution", "kind": "cpp"}
+        ])
+
     def test_unregistered_geometry_runner_directory_is_discovered(self):
         root = self._repository()
         unregistered = root / "grid/stl_to_gmsh/3d/unregistered/automatic_tetrahedra"
@@ -141,6 +162,27 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         report = audit_geometry_implementations(root)
         self.assertTrue(any("no recognizable native dispatch" in item
                             for item in report["structural_issues"]))
+
+    def test_public_builder_added_to_header_is_audited_without_geometry_name_rules(self):
+        root = self._repository()
+        header = root / "codes/geometry/constructors/include/PipeGeometryConstructors.h"
+        header.write_text(header.read_text(encoding="utf-8") + "BuildFixtureDuctSurface()\\n", encoding="utf-8")
+        source = root / "codes/geometry/constructors/src/PipeGeometryConstructors.cpp"
+        source.write_text(source.read_text(encoding="utf-8") + "BuildFixtureDuctSurface()\\n", encoding="utf-8")
+        cli = root / "tools/geometry_cli/OneFLOWGeometry.cpp"
+        cli.write_text(cli.read_text(encoding="utf-8") + "BuildFixtureDuctSurface\\n", encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertIn("BuildFixtureDuctSurface", report["native_kernel"]["public_geometry_builders"])
+        self.assertEqual(report["native_kernel"]["status"], "CONNECTED")
+
+    def test_declared_geometry_must_match_case_directory(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["execution"]["implementations"][1]["geometry"] = "another-shape"
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertTrue(any("declared geometry" in item for item in report["structural_issues"]))
 
     def test_missing_cmake_registration_is_detected(self):
         root = self._repository()

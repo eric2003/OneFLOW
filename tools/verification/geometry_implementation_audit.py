@@ -42,27 +42,80 @@ def _repo_file(root: Path, relative: Any) -> Path | None:
     return candidate if candidate.is_file() else None
 
 def _native_kernel_status(root: Path) -> dict[str, Any]:
-    missing = [item for item in NATIVE_KERNEL_FILES if not (root / item).is_file()]
+    """Inspect the shared geometry kernel without naming individual geometries."""
+    required_files = (
+        "codes/geometry/stl/include/StlSurfaceSweep.h",
+        "codes/geometry/stl/src/StlSurfaceSweep.cpp",
+        "codes/geometry/stl/include/StlSurfaceCut.h",
+        "codes/geometry/stl/src/StlSurfaceCut.cpp",
+        "codes/geometry/constructors/include/PipeGeometryConstructors.h",
+        "codes/geometry/constructors/src/PipeGeometryConstructors.cpp",
+        "tools/geometry_cli/OneFLOWGeometry.cpp",
+    )
+    missing = [item for item in required_files if not (root / item).is_file()]
     cmake_path = root / "codes/CMakeLists.txt"
     cmake_text = cmake_path.read_text(encoding="utf-8-sig") if cmake_path.is_file() else ""
     cli_path = root / "tools/geometry_cli/OneFLOWGeometry.cpp"
-    cli_text = cli_path.read_text(encoding="utf-8") if cli_path.is_file() else ""
-    registrations = (
-        "StlSurfaceSweep.cpp", "StlSurfaceCut.cpp", "PipeGeometryConstructors.cpp",
-        "add_library ( OneFLOW_Geometry", "add_executable ( OneFLOWGeometry",
+    cli_text = cli_path.read_text(encoding="utf-8", errors="replace") if cli_path.is_file() else ""
+
+    source_directories = (
+        root / "codes/geometry/stl/src",
+        root / "codes/geometry/constructors/src",
+    )
+    kernel_sources = sorted(
+        source for directory in source_directories if directory.is_dir()
+        for source in directory.rglob("*.cpp")
+    )
+    unregistered_sources = [
+        source.relative_to(root).as_posix() for source in kernel_sources
+        if source.name not in cmake_text
+    ]
+    target_requirements = (
+        "add_library ( OneFLOW_Geometry",
+        "add_executable ( OneFLOWGeometry",
         "target_link_libraries ( OneFLOWGeometry PRIVATE OneFLOW_Geometry )",
     )
-    unregistered = [item for item in registrations if item not in cmake_text]
-    algorithms = (
-        "BuildPipeBendSurface", "BuildSBendCenterline", "BuildSBendSurface",
-        "BuildCircularPipeSurface", "occ-geo",
-    )
-    missing_algorithms = [item for item in algorithms if item not in cli_text]
+    missing_targets = [item for item in target_requirements if item not in cmake_text]
+
+    # Discover public algorithm declarations from the shared geometry headers.
+    # New APIs are automatically included; no per-geometry symbol list exists.
+    import re
+    public_algorithms: set[str] = set()
+    missing_definitions: list[str] = []
+    for include_root, source_root in (
+        (root / "codes/geometry/stl/include", root / "codes/geometry/stl/src"),
+        (root / "codes/geometry/constructors/include", root / "codes/geometry/constructors/src"),
+    ):
+        source_texts = [
+            source.read_text(encoding="utf-8", errors="replace")
+            for source in source_root.rglob("*.cpp")
+        ] if source_root.is_dir() else []
+        for header in include_root.rglob("*.h") if include_root.is_dir() else ():
+            header_text = header.read_text(encoding="utf-8", errors="replace")
+            for name in re.findall(r"\b((?:Build|Cut)[A-Za-z0-9_]+)\s*\(", header_text):
+                public_algorithms.add(name)
+                if not any(name in source_text for source_text in source_texts):
+                    missing_definitions.append(name)
+
+    constructor_header = root / "codes/geometry/constructors/include/PipeGeometryConstructors.h"
+    constructor_text = constructor_header.read_text(encoding="utf-8", errors="replace") if constructor_header.is_file() else ""
+    public_builders = sorted(set(re.findall(r"\b(Build[A-Za-z0-9_]+)\s*\(", constructor_text)))
+    missing_cli_dispatch = [name for name in public_builders if name not in cli_text]
+    if "occ-geo" not in cli_text:
+        missing_cli_dispatch.append("geometry CLI operation: occ-geo")
+
+    missing_build_registration = unregistered_sources + missing_targets
     return {
-        "status": "CONNECTED" if not (missing or unregistered or missing_algorithms) else "INCOMPLETE",
+        "status": "CONNECTED" if not (
+            missing or missing_build_registration or missing_definitions or missing_cli_dispatch
+        ) else "INCOMPLETE",
         "missing_files": missing,
-        "missing_build_registrations": unregistered,
-        "missing_cli_algorithm_dispatch": missing_algorithms,
+        "missing_build_registrations": missing_build_registration,
+        "unregistered_kernel_sources": unregistered_sources,
+        "missing_public_algorithm_definitions": sorted(set(missing_definitions)),
+        "missing_cli_algorithm_dispatch": missing_cli_dispatch,
+        "public_geometry_algorithms": sorted(public_algorithms),
+        "public_geometry_builders": public_builders,
         "build_target": "OneFLOWGeometry", "kernel_target": "OneFLOW_Geometry",
     }
 
@@ -102,7 +155,7 @@ def _runner_layout(root: Path, case: dict[str, Any], implementation: dict[str, A
                    script_path: str, script_file: Path) -> str:
     declared_directory = implementation.get("runner_directory")
     if isinstance(declared_directory, str) and declared_directory.strip():
-        expected = (root / declared_directory.replace("\\\\", "/")).resolve()
+        expected = (root / declared_directory.replace("\\", "/")).resolve()
         try:
             script_file.relative_to(expected)
         except ValueError:
@@ -110,7 +163,7 @@ def _runner_layout(root: Path, case: dict[str, Any], implementation: dict[str, A
 
     case_directory = case.get("directory")
     if isinstance(case_directory, str):
-        case_root = (root / case_directory.replace("\\\\", "/")).resolve()
+        case_root = (root / case_directory.replace("\\", "/")).resolve()
         try:
             script_file.relative_to(case_root)
         except ValueError:
@@ -200,42 +253,38 @@ def _uses_per_case_compiler(sources: list[str]) -> bool:
 
 
 def _discover_geometry_runner_directories(root: Path, catalog: dict[str, Any]) -> list[str]:
-    """Find geometry route runners that have no matching catalog directory."""
+    """Find route runners not covered by any geometry Case directory."""
     geometry_root = root / GEOMETRY_CASE_PREFIX
     if not geometry_root.is_dir():
         return []
     catalog_directories = {
-        (root / str(case.get("directory", "")).replace("\\\\", "/")).resolve()
+        (root / str(case.get("directory", "")).replace("\\", "/")).resolve()
         for case in catalog.get("cases", [])
         if isinstance(case, dict) and isinstance(case.get("directory"), str)
-        and case["directory"].replace("\\\\", "/").startswith(GEOMETRY_CASE_PREFIX)
+        and case["directory"].replace("\\", "/").startswith(GEOMETRY_CASE_PREFIX)
     }
-    route_names = {"occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"}
     discovered: set[Path] = set()
+    geometry_root_resolved = geometry_root.resolve()
     for runner in geometry_root.rglob("*.py"):
         if runner.name != "run_case.py" and not (
             runner.name.startswith("run_") and runner.name.endswith("_case.py")
         ):
             continue
-        parts = runner.relative_to(root).parts
-        if "automatic_tetrahedra" not in parts:
+        if "automatic_tetrahedra" not in runner.relative_to(root).parts:
             continue
-        parent = runner.parent
-        if parent.name in {"python", "cpp"}:
-            parent = parent.parent
-        if parent.name not in route_names | {"automatic_tetrahedra"}:
-            continue
-        discovered.add(parent.resolve())
-
-    missing = []
-    for directory in sorted(discovered):
-        covered = directory in catalog_directories or any(
-            item.parent == directory and item.name in {"python", "cpp"}
-            for item in catalog_directories
-        )
+        current = runner.parent.resolve()
+        covered = False
+        while current != geometry_root_resolved and geometry_root_resolved in current.parents:
+            if current in catalog_directories:
+                covered = True
+                break
+            current = current.parent
         if not covered:
-            missing.append(directory.relative_to(root).as_posix())
-    return missing
+            candidate = runner.parent.resolve()
+            if candidate.name in {"python", "cpp"}:
+                candidate = candidate.parent
+            discovered.add(candidate)
+    return sorted(item.relative_to(root).as_posix() for item in discovered)
 
 
 def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
@@ -255,9 +304,6 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
         directory = case.get("directory")
         if not isinstance(directory, str) or not directory.replace("\\", "/").startswith(GEOMETRY_CASE_PREFIX):
             continue
-        if not isinstance(case.get("execution"), dict):
-            skipped += 1
-            continue
         case_id = str(case.get("id", "<missing-id>"))
         case_dir = (root / directory.replace("\\", "/")).resolve()
         try:
@@ -268,6 +314,21 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
         directory_exists = case_dir.is_dir()
         if not directory_exists:
             structural_issues.append(f"{case_id}: case directory does not exist: {directory}")
+        execution_value = case.get("execution")
+        if not isinstance(execution_value, dict):
+            expected_without_execution = _expected_kinds(case, root)
+            if expected_without_execution:
+                for kind in expected_without_execution:
+                    formal_omissions.append({"case_id": case_id, "kind": kind})
+                inventory.append({
+                    "case_id": case_id, "directory": directory.replace("\\", "/"),
+                    "directory_exists": directory_exists,
+                    "expected_kinds": expected_without_execution, "declared_kinds": [],
+                    "missing_declarations": expected_without_execution, "implementations": [],
+                })
+            else:
+                skipped += 1
+            continue
         implementations = _implementation_records(case)
         declared_kinds = {item.get("kind") for item in implementations}
         expected_kinds = _expected_kinds(case, root)
@@ -309,6 +370,26 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
                 continue
             normalized_script = str(script).replace("\\", "/")
             layout = _runner_layout(root, case, implementation, normalized_script, runner)
+            case_components = {
+                part.lower().replace("-", "_")
+                for part in Path(str(case.get("directory", ""))).parts
+            }
+            declared_geometry = implementation.get("geometry")
+            if isinstance(declared_geometry, str) and declared_geometry.strip():
+                geometry_component = declared_geometry.strip().lower().replace("-", "_")
+                if geometry_component not in case_components:
+                    structural_issues.append(
+                        f"{case_id}/{implementation_id}: declared geometry {declared_geometry!r} "
+                        "does not match the Case directory"
+                    )
+            declared_method = implementation.get("generation_method") or implementation.get("route")
+            if isinstance(declared_method, str) and declared_method.strip():
+                method_component = declared_method.strip().lower().replace("-", "_")
+                if method_component not in case_components:
+                    structural_issues.append(
+                        f"{case_id}/{implementation_id}: declared generation method/route "
+                        f"{declared_method!r} does not match the Case directory"
+                    )
             if layout == "MISMATCH":
                 structural_issues.append(f"{case_id}/{implementation_id}: runner does not match runner_directory: {script}")
             source = runner.read_text(encoding="utf-8", errors="replace")
