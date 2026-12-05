@@ -2,7 +2,7 @@
   "schema": "oneflow.mesh-stage-case",
   "version": 1,
   "id": "variable_section_duct_rectangular_straight_diffuser",
-  "title": "Variable-Section Rectangular Straight Diffuser",
+  "title": "Straight Rectangular Diffuser",
   "dimension": 3,
   "group": "Variable-Section Duct",
   "description": "A straight duct with independently parameterized rectangular width and height growth. The generic profile is linear and retains four separately identified wall patches plus inflow and outflow.",
