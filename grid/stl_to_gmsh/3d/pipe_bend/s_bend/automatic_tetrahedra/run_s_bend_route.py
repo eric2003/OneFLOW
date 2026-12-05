@@ -495,7 +495,7 @@ def run_case(
         else:
             subprocess.run(
                 [
-                    str(geometry_executable), "s-bend-occ-geo",
+                    str(geometry_executable), "occ-geo", "--geometry", "s-bend",
                     "--output", str(geo), "--mesh-size", str(mesh_size),
                     "--msh-version", str(msh_version),
                 ],

@@ -617,7 +617,7 @@ class SBendGeometryTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "s_bend_occ.geo"
             result = subprocess.run(
-                [str(executable), "s-bend-occ-geo", "--output", str(output),
+                [str(executable), "occ-geo", "--geometry", "s-bend", "--output", str(output),
                  "--mesh-size", "0.30", "--msh-version", "4.1"],
                 check=True, capture_output=True, text=True,
             )

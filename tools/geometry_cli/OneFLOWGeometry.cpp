@@ -213,6 +213,7 @@ int run_occ_geo(int argc, char** argv, const std::string& geometry) {
     if (option == "--output") output = value;
     else if (option == "--mesh-size") meshSize = std::stod(value);
     else if (option == "--msh-version") mshVersion = std::stod(value);
+    else if (option == "--geometry") geometry = value;
     else throw std::invalid_argument("unknown OCC GEO option: " + option);
   }
   if (output.empty()) throw std::invalid_argument("OCC GEO operation requires --output");
@@ -519,8 +520,9 @@ int main(int argc,char** argv){
   if(argc>1 && std::string(argv[1])=="cut") return run_cut(argc,argv);
   if(argc>1 && std::string(argv[1])=="pipe-bend-occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
    if(argc>1 && std::string(argv[1])=="s-bend-occ-geo") return run_occ_geo(argc,argv,"s-bend");
+   if(argc>1 && std::string(argv[1])=="occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
   if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\ns-bend\ncircular-pipe\n";return 0;}
-  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | pipe-bend-occ-geo [options] | s-bend-occ-geo [options]\nGeometries: pipe-bend, s-bend, circular-pipe\nOperations: cut, pipe-bend-occ-geo, s-bend-occ-geo (inspectable OpenCASCADE GEO)\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe\nOperations: cut, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
   Config c;
   if(argc>1 && (std::string(argv[1])=="pipe-bend"||std::string(argv[1])=="s-bend"||std::string(argv[1])=="circular-pipe")){
     c.geometry=argv[1];firstOption=2;
