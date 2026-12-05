@@ -71,6 +71,14 @@ class StraightHexagonalDuctTest(unittest.TestCase):
         workspaces = set()
         for entry in entries:
             self.assertEqual(entry["mesh_validation"], "cfd_smoke")
+            implementations = entry["execution"]["implementations"]
+            self.assertEqual({item["id"] for item in implementations},
+                             {"python_reference", "native_cpp_geometry"})
+            cpp = next(item for item in implementations if item["id"] == "native_cpp_geometry")
+            self.assertEqual(cpp["kind"], "cpp")
+            self.assertEqual(cpp["geometry_executable_argument"], "--geometry-executable")
+            self.assertTrue((ROOT / cpp["script"]).is_file())
+            self.assertEqual(entry["required_implementation_kinds"], ["python", "cpp"])
             self.assertEqual(entry["required_physical_groups"], [
                 {"name": "wall", "dimension": 2}, {"name": "inflow", "dimension": 2},
                 {"name": "outflow", "dimension": 2}, {"name": "fluid_domain", "dimension": 3},
@@ -81,8 +89,12 @@ class StraightHexagonalDuctTest(unittest.TestCase):
             steps = build_mesh_validation_cases(ROOT, entry["id"], "laminar_flat_plate")
             self.assertEqual(steps[0]["outputs"][0]["path"], "results/hexagonal_duct.msh")
             self.assertEqual(steps[-1]["id"], "oneflow_cfd_solve")
-            workspaces.add(str(mesh_validation_workspace(ROOT, entry["id"])))
-        self.assertEqual(len(workspaces), 4)
+            for implementation_id in ("python_reference", "native_cpp_geometry"):
+                build_mesh_validation_cases(ROOT, entry["id"], "laminar_flat_plate", implementation_id)
+                workspaces.add(str(mesh_validation_workspace(
+                    ROOT, entry["id"], implementation_id=implementation_id
+                )))
+        self.assertEqual(len(workspaces), 8)
 
     @unittest.skipUnless(__import__("shutil").which("gmsh"), "Gmsh integration requires Gmsh")
     def test_all_four_routes_generate_valid_tetrahedral_volume_meshes(self):
@@ -101,5 +113,85 @@ class StraightHexagonalDuctTest(unittest.TestCase):
                 self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
                 groups = {(item["dimension"], item["name"]) for item in report["mesh_summary"]["physical_groups"] if item.get("element_count", 0) > 0}
                 self.assertEqual(groups, {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")})
+
+    def test_cpp_builder_reads_stage_parameters_and_matches_python_geometry(self):
+        import subprocess
+        from tools.oneflow_gui.executable_discovery import discover_geometry_executable
+        try:
+            executable = discover_geometry_executable(ROOT)
+        except FileNotFoundError:
+            self.skipTest("Unified OneFLOWGeometry executable is not built")
+        stage = json.loads((ROOT / "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/stage.json").read_text(encoding="utf-8"))
+        parameters = {"length": 1.7, "across_flats": 0.6, "axial_divisions": 5}
+        stage["generator"]["parameters"] = parameters
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            config = directory / "stage.json"
+            config.write_text(json.dumps(stage, indent=2) + "\\n", encoding="utf-8")
+            cpp_output = directory / "cpp" / "hexagonal.stl"
+            python_output = directory / "python" / "hexagonal.stl"
+            subprocess.run([str(executable), "hexagonal-duct", "--config", str(config),
+                            "--output", str(cpp_output)], cwd=ROOT, check=True,
+                           capture_output=True, text=True, timeout=30.0)
+            python_result = module.generate(python_output, **parameters)
+            cpp_manifest = json.loads(cpp_output.with_suffix(".geometry.json").read_text(encoding="utf-8"))
+            python_manifest = json.loads(python_result["manifest"].read_text(encoding="utf-8"))
+            expected_parameters = {**parameters, "units": stage["generator"]["units"]}
+            self.assertEqual(cpp_manifest["parameters"], expected_parameters)
+            self.assertEqual(cpp_manifest["definition_sha256"], python_manifest["definition_sha256"])
+            expected_volume = parameters["length"] * math.sqrt(3.0) * parameters["across_flats"] ** 2 / 2.0
+            self.assertAlmostEqual(cpp_manifest["surface"]["signed_volume"], expected_volume, places=9)
+            self.assertAlmostEqual(cpp_manifest["surface"]["signed_volume"],
+                                   python_manifest["surface"]["signed_volume"], places=9)
+            self.assertTrue(cpp_manifest["surface"]["watertight"])
+            cpp_regions = json.loads((cpp_output.parent / "region_manifest.json").read_text(encoding="utf-8"))
+            python_regions = json.loads((python_output.parent / "region_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(
+                {name: item["triangle_count"] for name, item in cpp_regions["regions"].items()},
+                {name: item["triangle_count"] for name, item in python_regions["regions"].items()},
+            )
+
+    def test_cpp_occ_geo_command_writes_named_physical_groups(self):
+        import subprocess
+        from tools.oneflow_gui.executable_discovery import discover_geometry_executable
+        try:
+            executable = discover_geometry_executable(ROOT)
+        except FileNotFoundError:
+            self.skipTest("Unified OneFLOWGeometry executable is not built")
+        stage = ROOT / "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/stage.json"
+        with tempfile.TemporaryDirectory() as temporary:
+            geo = Path(temporary) / "hexagonal.geo"
+            subprocess.run([str(executable), "hexagonal-duct-occ-geo", "--config", str(stage),
+                            "--output", str(geo), "--mesh-size", "0.25", "--msh-version", "4.1"],
+                           cwd=ROOT, check=True, capture_output=True, text=True, timeout=30.0)
+            geo_text = geo.read_text(encoding="utf-8")
+            for token in ('Physical Surface("wall"', 'Physical Surface("inflow"',
+                          'Physical Surface("outflow"', 'Physical Volume("fluid_domain"'):
+                self.assertIn(token, geo_text)
+
+    @unittest.skipUnless(__import__("shutil").which("gmsh"), "Gmsh integration requires Gmsh")
+    def test_all_four_native_cpp_routes_generate_valid_tetrahedral_volume_meshes(self):
+        import shutil
+        import subprocess
+        import sys
+        from tools.oneflow_gui.executable_discovery import discover_geometry_executable
+        try:
+            executable = discover_geometry_executable(ROOT)
+        except FileNotFoundError:
+            self.skipTest("Unified OneFLOWGeometry executable is not built")
+        case_root = ROOT / "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct"
+        for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"):
+            with self.subTest(route=route), tempfile.TemporaryDirectory() as temporary:
+                runner = case_root / route / "automatic_tetrahedra" / "cpp" / "run_case.py"
+                subprocess.run([sys.executable, str(runner), "--case-directory", temporary,
+                                "--gmsh", shutil.which("gmsh"), "--geometry-executable", str(executable)],
+                               cwd=ROOT, check=True, capture_output=True, text=True, timeout=300.0)
+                mesh = Path(temporary) / "results" / "hexagonal_duct.msh"
+                self.assertTrue(mesh.is_file())
+                report = json.loads((mesh.parent / "hexagonal_duct.route-report.json").read_text(encoding="utf-8"))
+                self.assertTrue(report["validated"])
+                self.assertEqual(report["geometry_implementation"], "cpp")
+                self.assertEqual(report["route"], route)
+                self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
 
 if __name__ == "__main__": unittest.main()
