@@ -133,6 +133,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
             "id": "fixture_native_solver_case",
             "directory": "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp",
         }
+        (root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/run_case.py").unlink()
         path.write_text(json.dumps(catalog), encoding="utf-8")
         report = audit_geometry_implementations(root)
         self.assertEqual(report["formal_omissions"], [])
