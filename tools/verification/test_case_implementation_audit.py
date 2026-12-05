@@ -51,7 +51,7 @@ class CaseImplementationAuditTest(unittest.TestCase):
 
     def test_implementation_order_indexing_is_detected(self) -> None:
         issues = _selection_source_issues(
-            "selector.py", "def choose(implementations):\\n    return implementations[0]\\n"
+            "selector.py", "def choose(implementations):\n    return implementations[0]\n"
         )
         self.assertTrue(any("implementations[0]" in issue for issue in issues))
 
@@ -59,12 +59,12 @@ class CaseImplementationAuditTest(unittest.TestCase):
         from tools.verification.case_implementation_audit import _function_forwards_parameter
 
         bad = (
-            "def run_mesh_validation(implementation_id):\\n"
-            "    return _resolve_mesh_execution(entry)\\n"
+            "def run_mesh_validation(implementation_id):\n"
+            "    return _resolve_mesh_execution(entry)\n"
         )
         good = (
-            "def run_mesh_validation(implementation_id):\\n"
-            "    return _resolve_mesh_execution(entry, implementation_id)\\n"
+            "def run_mesh_validation(implementation_id):\n"
+            "    return _resolve_mesh_execution(entry, implementation_id)\n"
         )
         self.assertFalse(
             _function_forwards_parameter(
@@ -81,9 +81,9 @@ class CaseImplementationAuditTest(unittest.TestCase):
 
     def test_report_time_catalog_default_reselection_is_detected(self) -> None:
         source = (
-            "def write_report(implementation_id, mesh_execution):\\n"
+            "def write_report(implementation_id, mesh_execution):\n"
             "    value = implementation_id or next((item.get('id') for item in "
-            "mesh_execution.get('implementations', []) if item.get('default') is True), None)\\n"
+            "mesh_execution.get('implementations', []) if item.get('default') is True), None)\n"
         )
         issues = _selection_source_issues("report.py", source)
         self.assertTrue(any("catalog default" in issue for issue in issues))
@@ -92,12 +92,12 @@ class CaseImplementationAuditTest(unittest.TestCase):
     def test_missing_mesh_validation_cli_id_is_detected(self) -> None:
         from tools.verification.case_implementation_audit import _function_passes_cli_option
 
-        bad = "def _start(implementation_id):\\n    arguments = []\\n    return arguments\\n"
+        bad = "def _start(implementation_id):\n    arguments = []\n    return arguments\n"
         good = (
-            "def _start(implementation_id):\\n"
-            "    arguments = []\\n"
-            "    arguments.extend(['--implementation-id', implementation_id])\\n"
-            "    return arguments\\n"
+            "def _start(implementation_id):\n"
+            "    arguments = []\n"
+            "    arguments.extend(['--implementation-id', implementation_id])\n"
+            "    return arguments\n"
         )
         self.assertFalse(
             _function_passes_cli_option(
@@ -114,8 +114,8 @@ class CaseImplementationAuditTest(unittest.TestCase):
         from tools.verification.case_implementation_audit import _function_forwards_parameter
 
         source = (
-            "def main(args):\\n"
-            "    return run_mesh_validation(args.implementation_id)\\n"
+            "def main(args):\n"
+            "    return run_mesh_validation(args.implementation_id)\n"
         )
         self.assertTrue(
             _function_forwards_parameter(
@@ -129,13 +129,13 @@ class CaseImplementationAuditTest(unittest.TestCase):
         )
 
         good = (
-            "def run_mesh_validation(mesh_execution):\\n"
+            "def run_mesh_validation(mesh_execution):\n"
             "    write_run_report({'geometry_implementation_id': "
-            "mesh_execution.get('_resolved_implementation_id')})\\n"
+            "mesh_execution.get('_resolved_implementation_id')})\n"
         )
         bad = (
-            "def run_mesh_validation(implementation_id, mesh_execution):\\n"
-            "    write_run_report({'geometry_implementation_id': implementation_id})\\n"
+            "def run_mesh_validation(implementation_id, mesh_execution):\n"
+            "    write_run_report({'geometry_implementation_id': implementation_id})\n"
         )
         self.assertTrue(_function_reports_resolved_implementation_id(good))
         self.assertFalse(_function_reports_resolved_implementation_id(bad))
