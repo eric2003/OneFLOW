@@ -90,7 +90,9 @@ jobs:
         with:
           name: geometry-implementation-audit-${{ runner.os }}
           path: ${{ runner.temp }}/geometry-implementation-audit-${{ runner.os }}.json
-          if-no-files-found: ignore tools.oneflow_gui.test_implementation_selection
+          if-no-files-found: ignore
+      - name: Test implementation selection policy
+        run: python -m unittest tools.oneflow_gui.test_implementation_selection
       - name: Test Development Case implementation selector
         run: python -m unittest tools.oneflow_gui.test_case_database_selection_dialog
       - name: Test Geometry Audit failure detection
