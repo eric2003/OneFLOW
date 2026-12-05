@@ -61,6 +61,24 @@ dispatch, newly declared public builders, mismatched geometry metadata, and
 missing CMake registration are detected.
 
 
+## Cross-language geometry parameter contracts
+
+Static implementation discovery is complemented by runtime contract tests. For
+each geometry implemented in both Python and C++, the generated
+`.geometry.json` parameter document is compared with the Python contract,
+including both defaults and explicit CLI overrides. Geometry-dependent
+adapters (for example, S-bend cut-plane construction) must consume that
+generated parameter document rather than repeat dimensions or infer defaults.
+This catches drift that a static Runner/CMake audit cannot prove.
+
+The S-bend parity test exercises non-default radius, centerline radius, inlet
+and outlet lengths, arc angle, and all surface division counts. It then derives
+the inlet/outlet cut planes from the C++-generated manifest and checks their
+locations against the same parameter set. The test runs in the existing
+cross-platform geometry integration job; it does not create a separate build
+or compile a case-specific executable.
+
+
 ## Catalog-driven GUI runtime options
 
 Optional command-line arguments belong in `execution.runtime_arguments`.
