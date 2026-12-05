@@ -134,7 +134,7 @@ jobs:
       - name: Run generic STL to Gmsh to CGNS to OneFLOW handoff
         timeout-minutes: 45
         env:
-          ONEFLOW_RUN_EXTENDED_MESH_VALIDATION: ${{ inputs.run_extended_mesh_validation || false }}
+          ONEFLOW_RUN_EXTENDED_MESH_VALIDATION: ${{ inputs.run_extended_mesh_validation || contains(github.event.head_commit.message, '[run-sbend-cpp-validation]') }}
           ONEFLOW_ROOT: ${{ github.workspace }}/install
           HDF5_ROOT: ${{ github.workspace }}/_deps/hdf5/${{ env.HDF5_VERSION }}
           CGNS_ROOT: ${{ github.workspace }}/_deps/cgns/${{ env.CGNS_VERSION }}
@@ -417,6 +417,9 @@ jobs:
 
 
           # Validate each S-bend route with both declared producer implementations.
+          $geometryExecutable = Get-ChildItem -Path (Join-Path $env:GITHUB_WORKSPACE "build") -Filter "OneFLOWGeometry.exe" -Recurse | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $geometryExecutable) { throw "CMake-built OneFLOWGeometry.exe is required for native S-bend route validation." }
+          $env:ONEFLOW_GEOMETRY_EXECUTABLE = $geometryExecutable
           $sbendBaseHome = Join-Path $env:RUNNER_TEMP "oneflow-s-bend-route-home"
           $sbendImplementations = @("python_reference", "native_cpp_geometry")
           $sbendRoutes = @("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")

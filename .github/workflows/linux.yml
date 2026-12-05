@@ -206,6 +206,9 @@ jobs:
           test -x "$ONEFLOW_EXE"
           test -x "$GMSH_EXECUTABLE"
           export LD_LIBRARY_PATH="${{ github.workspace }}/Run/bin:/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
+          geometry_executable="$(find "$GITHUB_WORKSPACE/build" -type f -name OneFLOWGeometry -perm -u+x -print -quit)"
+          test -n "$geometry_executable"
+          export ONEFLOW_GEOMETRY_EXECUTABLE="$geometry_executable"
           for implementation in python_reference native_cpp_geometry; do
             export ONEFLOW_HOME="$RUNNER_TEMP/oneflow-s-bend-route-home/$implementation"
             for route in occ_native occ_to_stl manual_stl generic_planar_cut; do

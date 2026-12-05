@@ -74,6 +74,8 @@ jobs:
         run: python -m compileall -q tools/mesh_cases.py tools/mesh_contracts tools/mesh_layout grid/stl_import grid/stl_to_gmsh tools/oneflow_gui tools/verification
       - name: Run deterministic Geometry Audit
         run: python -m tools.verification.geometry_audit
+      - name: Generate geometry implementation completeness report
+        run: python -m tools.verification.geometry_implementation_audit --format json --output "${{ runner.temp }}/geometry-implementation-audit-${{ runner.os }}.json"
       - name: Run geometry implementation completeness audit
         run: python -m tools.verification.geometry_implementation_audit
       - name: Test geometry implementation completeness audit
@@ -81,7 +83,14 @@ jobs:
       - name: Run deterministic Case Implementation Audit
         run: python -m tools.verification.case_implementation_audit
       - name: Test Case Implementation Audit failure detection
-        run: python -m unittest tools.verification.test_case_implementation_audit tools.oneflow_gui.test_implementation_selection
+        run: python -m unittest tools.verification.test_case_implementation_audit
+      - name: Upload geometry implementation completeness report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: geometry-implementation-audit-${{ runner.os }}
+          path: ${{ runner.temp }}/geometry-implementation-audit-${{ runner.os }}.json
+          if-no-files-found: ignore tools.oneflow_gui.test_implementation_selection
       - name: Test Development Case implementation selector
         run: python -m unittest tools.oneflow_gui.test_case_database_selection_dialog
       - name: Test Geometry Audit failure detection
