@@ -94,20 +94,20 @@ def _expected_kinds(case: dict[str, Any], root: Path) -> list[str]:
     parts = normalized.lower().split("/")
     return [kind for kind in ("python", "cpp") if kind in parts]
 
-def _runner_layout(case: dict[str, Any], implementation: dict[str, Any],
+def _runner_layout(root: Path, case: dict[str, Any], implementation: dict[str, Any],
                    script_path: str, script_file: Path) -> str:
     declared_directory = implementation.get("runner_directory")
     if isinstance(declared_directory, str) and declared_directory.strip():
-        expected = Path(declared_directory.replace("\\", "/"))
+        expected = (root / declared_directory.replace("\\\\", "/")).resolve()
         try:
             script_file.relative_to(expected)
         except ValueError:
             return "MISMATCH"
     case_directory = case.get("directory")
     if isinstance(case_directory, str):
-        case_root = Path(case_directory.replace("\\", "/"))
+        case_root = Path(case_directory.replace("\\\\", "/"))
         try:
-            Path(script_path.replace("\\", "/")).relative_to(case_root)
+            Path(script_path.replace("\\\\", "/")).relative_to(case_root)
             return "LOCAL"
         except ValueError:
             pass
