@@ -1,4 +1,4 @@
-# Rectangular straight diffuser
+# Straight Rectangular Diffuser
 
 This case models a straight duct with a rectangular cross-section that expands
 along X. Width and height are independent parameters and either may remain
