@@ -1035,6 +1035,17 @@
             "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_native/run_cpp_case.py",
             "compiler_standard": "c++17"
           }
+        ],
+        "runtime_arguments": [
+          {
+            "value_key": "operating_mode",
+            "flag": "--operating-mode",
+            "choices": [
+              "main_left_branch_inlets",
+              "main_inlets",
+              "branch_inlet"
+            ]
+          }
         ]
       },
       "dimension": 3,
@@ -1102,6 +1113,17 @@
             "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_stl_case.py",
             "compiler_standard": "c++17"
           }
+        ],
+        "runtime_arguments": [
+          {
+            "value_key": "operating_mode",
+            "flag": "--operating-mode",
+            "choices": [
+              "main_left_branch_inlets",
+              "main_inlets",
+              "branch_inlet"
+            ]
+          }
         ]
       },
       "dimension": 3,
@@ -1150,7 +1172,18 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/manual_stl/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "runtime_arguments": [
+          {
+            "value_key": "operating_mode",
+            "flag": "--operating-mode",
+            "choices": [
+              "main_left_branch_inlets",
+              "main_inlets",
+              "branch_inlet"
+            ]
+          }
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -1198,7 +1231,18 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/manual_stl/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "runtime_arguments": [
+          {
+            "value_key": "operating_mode",
+            "flag": "--operating-mode",
+            "choices": [
+              "main_left_branch_inlets",
+              "main_inlets",
+              "branch_inlet"
+            ]
+          }
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -1256,7 +1300,18 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/occ_native/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "runtime_arguments": [
+          {
+            "value_key": "operating_mode",
+            "flag": "--operating-mode",
+            "choices": [
+              "main_left_branch_inlets",
+              "main_inlets",
+              "branch_inlet"
+            ]
+          }
+        ]
       },
       "geometry_source": "occ_native",
       "required_physical_groups": [
@@ -1306,7 +1361,18 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/occ_to_stl/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "runtime_arguments": [
+          {
+            "value_key": "operating_mode",
+            "flag": "--operating-mode",
+            "choices": [
+              "main_left_branch_inlets",
+              "main_inlets",
+              "branch_inlet"
+            ]
+          }
+        ]
       },
       "geometry_source": "occ_to_stl",
       "required_physical_groups": [
@@ -1342,7 +1408,18 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_native/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "runtime_arguments": [
+          {
+            "value_key": "operating_mode",
+            "flag": "--operating-mode",
+            "choices": [
+              "main_left_branch_inlets",
+              "main_inlets",
+              "branch_inlet"
+            ]
+          }
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -1393,7 +1470,18 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_to_stl/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "runtime_arguments": [
+          {
+            "value_key": "operating_mode",
+            "flag": "--operating-mode",
+            "choices": [
+              "main_left_branch_inlets",
+              "main_inlets",
+              "branch_inlet"
+            ]
+          }
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -1441,7 +1529,18 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/manual_stl/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "runtime_arguments": [
+          {
+            "value_key": "operating_mode",
+            "flag": "--operating-mode",
+            "choices": [
+              "main_left_branch_inlets",
+              "main_inlets",
+              "branch_inlet"
+            ]
+          }
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",

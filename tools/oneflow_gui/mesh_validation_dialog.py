@@ -25,7 +25,7 @@ from .executable_discovery import executable_candidates
 from .mesh_validation import (
     cfd_template_choices, existing_mesh_case_paths, mesh_case_group_categories,
     mesh_case_implementation_language, mesh_case_implementation_options,
-    mesh_case_lifecycle_summary,
+    mesh_case_runtime_arguments, mesh_case_lifecycle_summary,
     mesh_case_requires_oneflow_executable, progressive_mesh_case_summaries,
     run_report_stage_rows,
     geometry_lineage_rows,
@@ -465,8 +465,8 @@ class MeshValidationDialog(QDialog):
             "Branch inlet -> two main-pipe outlets", "branch_inlet"
         )
         self.operating_mode_combo.setToolTip(
-            "Applied only when a T-junction Case is selected. "
-            "Each of the three named ports keeps its own boundary identity."
+            "Optional geometry runtime setting. A Case receives this value "
+            "only when its catalog contract declares the corresponding argument."
         )
         selected_mode_index = self.operating_mode_combo.findData(operating_mode)
         if selected_mode_index >= 0:
@@ -491,7 +491,7 @@ class MeshValidationDialog(QDialog):
             "For 3D meshes, the runtime dimension is overridden from mesh metadata."
         )
         form.addRow(template_label, self.template_combo)
-        form.addRow("T-junction port assignment", self.operating_mode_combo)
+        form.addRow("Geometry operating mode", self.operating_mode_combo)
         form.addRow("CFD smoke-test steps", self.steps_spin)
         content_layout.addLayout(form)
 
@@ -713,11 +713,10 @@ class MeshValidationDialog(QDialog):
                 "--cfd-template-id", str(self.template_combo.currentData()),
                 "--max-steps", str(self.steps_spin.value()),
             ]
-            if case_id.startswith("stl_to_gmsh_pipe_tee"):
-                arguments.extend([
-                    "--operating-mode",
-                    str(self.operating_mode_combo.currentData()),
-                ])
+            arguments.extend(mesh_case_runtime_arguments(
+                self._repository_root, case_id,
+                {"operating_mode": self.operating_mode_combo.currentData()},
+            ))
             if implementation_id is not None:
                 arguments.extend([
                     "--implementation-id", implementation_id,

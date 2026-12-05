@@ -14,7 +14,7 @@ from pathlib import Path
 from tools.oneflow_gui.mesh_validation import (
     build_mesh_validation_cases, cfd_template_choices, mesh_case_choices, mesh_case_groups,
     mesh_case_implementation_language, mesh_case_implementation_options,
-    mesh_case_lifecycle_summary,
+    mesh_case_runtime_arguments, mesh_case_lifecycle_summary,
     mesh_case_requires_oneflow_executable,
     mesh_case_group_categories,
     mesh_validation_workspace, project_mesh_validation_workspace,
@@ -738,6 +738,31 @@ class MeshValidationCatalogTest(unittest.TestCase):
             _project_required_physical_groups({"boundary_regions": ["wall", "wall"]})
         with self.assertRaisesRegex(ValueError, "unsupported"):
             _project_required_physical_groups({"boundary_regions": ["farfield"]})
+
+    def test_runtime_arguments_are_driven_by_case_catalog_metadata(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        tee_id = "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
+        self.assertEqual(
+            mesh_case_runtime_arguments(
+                repository_root, tee_id, {"operating_mode": "branch_inlet"}
+            ),
+            ("--operating-mode", "branch_inlet"),
+        )
+        self.assertEqual(
+            mesh_case_runtime_arguments(
+                repository_root, "stl_to_gmsh_pipe_bend_90_degree",
+                {"operating_mode": "branch_inlet"},
+            ),
+            (),
+        )
+
+    def test_runtime_argument_choices_are_validated_from_catalog(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        with self.assertRaisesRegex(ValueError, "does not accept"):
+            mesh_case_runtime_arguments(
+                repository_root, "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
+                {"operating_mode": "unsupported_mode"},
+            )
 
     def test_repository_catalog_routes_generic_3d_mesh_through_cfd_smoke(self):
         repository_root = Path(__file__).resolve().parents[2]

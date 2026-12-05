@@ -110,6 +110,53 @@ def mesh_case_implementation_options(
     return tuple(options)
 
 
+
+def mesh_case_runtime_arguments(
+    repository_root: Path, mesh_case_id: str, values: dict[str, Any],
+) -> tuple[str, ...]:
+    """Build optional runner arguments from catalog-declared runtime options."""
+    catalog = _catalog(Path(repository_root).resolve())
+    entry = next(
+        (item for item in _mesh_validation_entries(catalog)
+         if item.get("id") == mesh_case_id),
+        None,
+    )
+    if entry is None:
+        raise ValueError(f"Unknown mesh-generation Case: {mesh_case_id!r}")
+    runtime_arguments = (entry.get("execution") or {}).get("runtime_arguments", [])
+    if not isinstance(runtime_arguments, list):
+        raise ValueError(
+            f"Mesh Case {mesh_case_id!r} execution.runtime_arguments must be a list."
+        )
+    arguments: list[str] = []
+    for option in runtime_arguments:
+        if not isinstance(option, dict):
+            raise ValueError(f"Mesh Case {mesh_case_id!r} has an invalid runtime argument.")
+        value_key, flag = option.get("value_key"), option.get("flag")
+        if not isinstance(value_key, str) or not value_key.strip():
+            raise ValueError(f"Mesh Case {mesh_case_id!r} runtime argument has no value_key.")
+        if not isinstance(flag, str) or not flag.startswith("--"):
+            raise ValueError(
+                f"Mesh Case {mesh_case_id!r} runtime argument {value_key!r} has an invalid flag."
+            )
+        if value_key not in values or values[value_key] is None:
+            continue
+        value = values[value_key]
+        choices = option.get("choices")
+        if choices is not None:
+            if not isinstance(choices, list) or value not in choices:
+                raise ValueError(
+                    f"Mesh Case {mesh_case_id!r} runtime option {value_key!r} "
+                    f"does not accept {value!r}."
+                )
+        if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+            raise ValueError(
+                f"Mesh Case {mesh_case_id!r} runtime option {value_key!r} must be scalar."
+            )
+        arguments.extend((flag, str(value)))
+    return tuple(arguments)
+
+
 def mesh_case_implementation_language(
     repository_root: Path, mesh_case_id: str,
 ) -> str:
