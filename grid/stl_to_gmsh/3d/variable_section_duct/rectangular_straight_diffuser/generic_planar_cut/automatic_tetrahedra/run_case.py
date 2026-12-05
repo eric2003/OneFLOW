@@ -213,7 +213,7 @@ def run_case(
     }
     route_report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n",
                                  encoding="utf-8")
-    print(f"PASS: rectangular straight diffuser Generic Planar Cut route validated: {volume_mesh}",
+    print(f"PASS: straight rectangular diffuser Generic Planar Cut route validated: {volume_mesh}",
           flush=True)
     return volume_mesh
 
