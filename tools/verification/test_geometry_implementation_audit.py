@@ -64,6 +64,19 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         self.assertEqual(report["formal_omissions"][0]["kind"], "cpp")
         self.assertEqual(report["summary"]["status"], "INCOMPLETE")
 
+    def test_language_directories_discover_missing_declaration_without_catalog_policy(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        catalog["cases"][0].pop("required_implementation_kinds")
+        catalog["cases"][0]["execution"]["implementations"].pop()
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["formal_omissions"], [
+            {"case_id": "fixture_geometry", "kind": "cpp"}
+        ])
+        self.assertEqual(report["summary"]["status"], "INCOMPLETE")
+
     def test_explicit_not_implemented_is_separate_from_missing_declaration(self):
         root = self._repository()
         path = root / "grid/case_catalog.json"
