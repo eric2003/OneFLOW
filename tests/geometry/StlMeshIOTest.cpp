@@ -195,7 +195,7 @@ TEST(StlMeshIOTest, WritesBinaryAndRoundTripsAttributeAndFacetData)
     triangle.attribute = 0xabcd;
     mesh.triangles.push_back(triangle);
 
-    const auto path = temp.File("round_trip_binary.stl");
+    const auto path = temp.File("nested/binary/round_trip_binary.stl");
     ONEFLOW::StlMeshWriter::WriteBinary(path.string(), mesh);
     const auto bytes = ReadBytes(path);
     ASSERT_EQ(bytes.size(), 134u);
@@ -221,7 +221,7 @@ TEST(StlMeshIOTest, WritesAsciiAndRoundTripsFacetGeometry)
                           {0.0, 2.5, 0.0}}};
     mesh.triangles.push_back(triangle);
 
-    const auto path = temp.File("round_trip_ascii.stl");
+    const auto path = temp.File("nested/ascii/round_trip_ascii.stl");
     ONEFLOW::StlMeshWriter::WriteASCII(path.string(), mesh);
     const auto readBack = ONEFLOW::StlMeshReader::Read(path.string());
     ASSERT_EQ(readBack.triangles.size(), 1u);
