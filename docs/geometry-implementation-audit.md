@@ -33,8 +33,11 @@ The audit scans every Python runner below `grid/stl_to_gmsh/3d` that belongs
 for a geometry Case. A runner is considered registered only
 when some catalog Case directory is its ancestor; route names and geometry
 names are not enumerated. Catalog records whose directory ends in `python`
-or `cpp` are audited even when their `execution` declaration is absent, so
-missing declarations cannot disappear into the skipped-record count.
+or `cpp` are audited when an actual route runner is present even if their
+`execution` declaration is absent. A solver Case directory containing only
+checked-in mesh inputs and OneFLOW runtime scripts is classified separately as
+`NATIVE_ONEFLOW_CASE_NO_GEOMETRY_RUNNER`; its `cpp` folder name alone does not
+create a false geometry-producer omission.
 
 The audit checks the shared `OneFLOW_Geometry` kernel and its CMake target.
 Kernel source registration is discovered from the shared geometry source

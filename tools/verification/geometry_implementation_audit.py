@@ -142,6 +142,33 @@ def _expected_kinds(case: dict[str, Any], root: Path) -> list[str]:
     parts = normalized.lower().split("/")
     return [kind for kind in ("python", "cpp") if kind in parts]
 
+def _discovered_runner_kinds(case_directory: Path) -> list[str]:
+    """Infer producer languages only from actual route runner files.
+
+    A directory named cpp can also be a native OneFLOW solver case with
+    checked-in mesh inputs and no geometry producer. Such a directory alone
+    must not be mistaken for a missing geometry-generation declaration.
+    """
+    kinds: set[str] = set()
+    if not case_directory.is_dir():
+        return []
+    for runner in case_directory.rglob("*.py"):
+        if runner.name != "run_case.py" and not (
+            runner.name.startswith("run_") and runner.name.endswith("_case.py")
+        ):
+            continue
+        parts = {part.lower() for part in runner.relative_to(case_directory).parts}
+        if "cpp" in parts:
+            kinds.add("cpp")
+        elif "python" in parts:
+            kinds.add("python")
+        elif "_cpp_" in runner.name or runner.name.endswith("_cpp_case.py"):
+            kinds.add("cpp")
+        else:
+            kinds.add("python")
+    return sorted(kinds)
+
+
 def _runner_layout(root: Path, case: dict[str, Any], implementation: dict[str, Any],
                    script_path: str, script_file: Path) -> str:
     declared_directory = implementation.get("runner_directory")
@@ -305,18 +332,27 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
             structural_issues.append(f"{case_id}: case directory does not exist: {directory}")
         execution_value = case.get("execution")
         if not isinstance(execution_value, dict):
-            expected_without_execution = _expected_kinds(case, root)
-            if expected_without_execution:
-                for kind in expected_without_execution:
+            discovered_kinds = _discovered_runner_kinds(case_dir)
+            if discovered_kinds:
+                for kind in discovered_kinds:
                     formal_omissions.append({"case_id": case_id, "kind": kind})
                 inventory.append({
                     "case_id": case_id, "directory": directory.replace("\\", "/"),
                     "directory_exists": directory_exists,
-                    "expected_kinds": expected_without_execution, "declared_kinds": [],
-                    "missing_declarations": expected_without_execution, "implementations": [],
+                    "expected_kinds": discovered_kinds, "declared_kinds": [],
+                    "missing_declarations": discovered_kinds, "implementations": [],
                 })
             else:
+                # No producer runner exists: this is a native OneFLOW solver
+                # Case, not an undeclared Python/C++ geometry generator.
                 skipped += 1
+                inventory.append({
+                    "case_id": case_id, "directory": directory.replace("\\", "/"),
+                    "directory_exists": directory_exists,
+                    "expected_kinds": [], "declared_kinds": [],
+                    "missing_declarations": [], "implementations": [],
+                    "classification": "NATIVE_ONEFLOW_CASE_NO_GEOMETRY_RUNNER",
+                })
             continue
         implementations = _implementation_records(case)
         declared_kinds = {item.get("kind") for item in implementations}

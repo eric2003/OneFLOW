@@ -117,11 +117,30 @@ class GeometryImplementationAuditTest(unittest.TestCase):
             "id": "fixture_cpp_without_execution",
             "directory": "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp",
         }
+        (root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/run_case.py").write_text(
+            "import subprocess\\nsubprocess.run(['OneFLOWGeometry'])\\n", encoding="utf-8")
         path.write_text(json.dumps(catalog), encoding="utf-8")
         report = audit_geometry_implementations(root)
         self.assertEqual(report["formal_omissions"], [
             {"case_id": "fixture_cpp_without_execution", "kind": "cpp"}
         ])
+
+    def test_native_solver_case_without_geometry_runner_is_not_a_missing_producer(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        catalog["cases"][0] = {
+            "id": "fixture_native_solver_case",
+            "directory": "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp",
+        }
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["formal_omissions"], [])
+        self.assertEqual(report["summary"]["catalog_records_without_execution"], 1)
+        self.assertEqual(
+            report["cases"][0]["classification"],
+            "NATIVE_ONEFLOW_CASE_NO_GEOMETRY_RUNNER",
+        )
 
     def test_unregistered_geometry_runner_directory_is_discovered(self):
         root = self._repository()
