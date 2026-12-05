@@ -255,7 +255,9 @@ add_oneflow_gtest(UnsGridBoundaryTopologyRoundTripTest UnsGridBoundaryTopologyRo
 add_oneflow_gtest(GridSummaryAdapterTest GridSummaryAdapterTest.cpp)
 add_oneflow_gtest(GmshMeshReaderTest GmshMeshReaderTest.cpp)
 add_oneflow_gtest(StlMeshIOTest StlMeshIOTest.cpp)
-add_oneflow_gtest(StlSurfaceCutTest StlSurfaceCutTest.cpp)
+add_executable(StlSurfaceCutTest StlSurfaceCutTest.cpp)
+target_link_libraries(StlSurfaceCutTest PRIVATE OneFLOW_Geometry GTest::gtest_main)
+gtest_discover_tests(StlSurfaceCutTest DISCOVERY_MODE PRE_TEST)
 target_compile_definitions(StlSurfaceCutTest PRIVATE ONEFLOW_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 
 if (ONEFLOW_ENABLE_GMSH_INTEGRATION_TESTS)
