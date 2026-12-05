@@ -566,6 +566,41 @@ class SBendGeometryTest(unittest.TestCase):
                 manifest["surface"]["triangle_count"],
             )
 
+    def test_cpp_s_bend_occ_geo_cli_uses_the_shared_centerline(self):
+        from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
+
+        try:
+            executable = discover_geometry_executable()
+        except RuntimeError as error:
+            self.skipTest(str(error))
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "s_bend_occ.geo"
+            result = subprocess.run(
+                [str(executable), "s-bend-occ-geo", "--output", str(output),
+                 "--mesh-size", "0.30", "--msh-version", "4.1"],
+                check=True, capture_output=True, text=True,
+            )
+            self.assertIn("s-bend OCC geometry", result.stdout)
+            geo = output.read_text(encoding="ascii")
+            self.assertIn('SetFactory("OpenCASCADE")', geo)
+            self.assertIn('Physical Surface("wall", 1)', geo)
+            self.assertIn('Physical Surface("inflow", 2)', geo)
+            self.assertIn('Physical Surface("outflow", 3)', geo)
+            self.assertIn('Physical Volume("fluid_domain", 1)', geo)
+
+    def test_s_bend_native_cpp_routes_are_registered_without_per_case_builders(self):
+        catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
+        for route in ("occ_native", "occ_to_stl", "generic_planar_cut"):
+            case_id = f"stl_to_gmsh_pipe_bend_s_bend_{route}"
+            entry = next(item for item in catalog["cases"] if item["id"] == case_id)
+            implementation = next(
+                item for item in entry["execution"]["implementations"]
+                if item["id"] == "native_cpp_geometry"
+            )
+            self.assertEqual(implementation["status"], "Implemented")
+            self.assertTrue(implementation["script"].endswith("/cpp/run_case.py"))
+            self.assertTrue((ROOT / implementation["script"]).is_file())
+
     def test_invalid_parameters_are_rejected(self):
         with self.assertRaisesRegex(ValueError,"centerline_radius must exceed"): build_surface(centerline_radius=.4)
         with self.assertRaisesRegex(ValueError,"arc_angle_degrees"): build_centerline(arc_angle_degrees=90)

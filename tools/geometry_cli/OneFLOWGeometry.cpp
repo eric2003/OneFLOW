@@ -520,7 +520,7 @@ int main(int argc,char** argv){
   if(argc>1 && std::string(argv[1])=="pipe-bend-occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
    if(argc>1 && std::string(argv[1])=="s-bend-occ-geo") return run_occ_geo(argc,argv,"s-bend");
   if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\ns-bend\ncircular-pipe\n";return 0;}
-  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | pipe-bend-occ-geo [options]\nGeometries: pipe-bend, s-bend, circular-pipe\nOperations: cut, pipe-bend-occ-geo (inspectable OpenCASCADE GEO)\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | pipe-bend-occ-geo [options] | s-bend-occ-geo [options]\nGeometries: pipe-bend, s-bend, circular-pipe\nOperations: cut, pipe-bend-occ-geo, s-bend-occ-geo (inspectable OpenCASCADE GEO)\n";return 0;}
   Config c;
   if(argc>1 && (std::string(argv[1])=="pipe-bend"||std::string(argv[1])=="s-bend"||std::string(argv[1])=="circular-pipe")){
     c.geometry=argv[1];firstOption=2;
