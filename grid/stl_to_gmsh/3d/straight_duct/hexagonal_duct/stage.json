@@ -31,7 +31,7 @@
       "id": "gmsh",
       "label": "Gmsh tetrahedral volume mesh",
       "status": "READY",
-      "note": "Four independent routes generate Gmsh MSH 4.1 tetrahedral meshes with wall/inflow/outflow and fluid_domain Physical Groups."
+      "note": "Four routes provide Python Reference and Native C++ implementations through the shared OneFLOWGeometry executable; all validate MSH 4.1 TETRA_4 and named Physical Groups."
     },
     {
       "id": "cgns",
