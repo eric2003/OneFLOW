@@ -148,6 +148,46 @@ class SurfaceCutTopologyCoincidenceTest(unittest.TestCase):
         self.assertGreater(topology["signed_volume"], 0.0)
         self.assertGreater(result["inlet_cap_triangle_count"], 0)
 
+    def test_outlet_plane_through_an_existing_vertex(self):
+        point, normal = (2.0, 0.0, 0.0), (1.0, 0.7, 0.3)
+        result = cut_closed_surface_between_planes(
+            self.source,
+            (0.5, 0.0, 0.0),
+            (1.0, 0.0, 0.0),
+            point,
+            normal,
+            tolerance=TOLERANCE,
+            inlet_keep_positive=True,
+            outlet_keep_positive=False,
+        )
+        topology = validate_closed_genus_zero_surface(
+            result["closed_triangles"], TOLERANCE
+        )
+        self.assertEqual(topology["euler_characteristic"], 2)
+        self.assertGreater(topology["signed_volume"], 0.0)
+        self.assert_loop_on_plane(result["outlet_loop"], point, normal)
+        self.assertGreater(result["outlet_cap_triangle_count"], 0)
+
+    def test_outlet_plane_coincident_with_an_existing_mesh_edge(self):
+        point, normal = (2.0, 0.0, 0.0), (1.0, 0.7, 0.0)
+        result = cut_closed_surface_between_planes(
+            self.source,
+            (0.5, 0.0, 0.0),
+            (1.0, 0.0, 0.0),
+            point,
+            normal,
+            tolerance=TOLERANCE,
+            inlet_keep_positive=True,
+            outlet_keep_positive=False,
+        )
+        topology = validate_closed_genus_zero_surface(
+            result["closed_triangles"], TOLERANCE
+        )
+        self.assertEqual(topology["euler_characteristic"], 2)
+        self.assertGreater(topology["signed_volume"], 0.0)
+        self.assert_loop_on_plane(result["outlet_loop"], point, normal)
+        self.assertGreater(result["outlet_cap_triangle_count"], 0)
+
     def test_existing_terminal_caps_are_reused_without_duplicate_caps(self):
         result = cut_closed_surface_between_planes(
             self.source,
