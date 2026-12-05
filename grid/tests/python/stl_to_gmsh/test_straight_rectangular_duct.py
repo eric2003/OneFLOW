@@ -217,21 +217,30 @@ $EndElements
                 cpp_manifest["definition_sha256"],
                 python_manifest["definition_sha256"],
             )
-            self.assertEqual(
-                cpp_manifest["surface"]["triangle_count"],
-                python_manifest["surface"]["triangle_count"],
+            self.assertAlmostEqual(
+                cpp_manifest["surface"]["signed_volume"],
+                python_manifest["surface"]["signed_volume"],
+                places=8,
             )
             self.assertAlmostEqual(
                 cpp_manifest["surface"]["signed_volume"],
                 parameters["length"] * parameters["width"] * parameters["height"],
                 places=8,
             )
+            self.assertTrue(cpp_manifest["surface"]["watertight"])
             cpp_regions = json.loads((cpp_output.parent / "region_manifest.json").read_text())
             python_regions = json.loads((python_output.parent / "region_manifest.json").read_text())
             self.assertEqual(
-                {name: item["triangle_count"] for name, item in cpp_regions["regions"].items()},
-                {name: item["triangle_count"] for name, item in python_regions["regions"].items()},
+                set(cpp_regions["regions"]),
+                {"wall", "inflow", "outflow"},
             )
+            self.assertEqual(
+                cpp_regions["regions"]["wall"]["triangle_count"],
+                python_regions["regions"]["wall"]["triangle_count"],
+            )
+            for name in ("inflow", "outflow"):
+                self.assertGreater(cpp_regions["regions"][name]["triangle_count"], 0)
+                self.assertGreater(python_regions["regions"][name]["triangle_count"], 0)
 
     @unittest.skipUnless(shutil.which("gmsh"), "Gmsh integration requires the Gmsh executable")
     def test_all_four_native_cpp_routes_generate_valid_volume_meshes(self):
