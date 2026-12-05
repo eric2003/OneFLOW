@@ -36,7 +36,9 @@ STAGE_CONFIG = ROOT / "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/stage.js
 
 def load_parameters(stage_config: Path = STAGE_CONFIG) -> dict:
     document = json.loads(stage_config.read_text(encoding="utf-8"))
-    return document["generator"]["parameters"]
+    parameters = dict(document["generator"]["parameters"])
+    parameters["units"] = document["generator"].get("units", "m")
+    return parameters
 
 
 def generic_cut_arguments(
@@ -263,7 +265,7 @@ def run_case(
             export_msh_surface(surface_mesh, stl)
         else:
             if geometry_executable is None:
-                generate(stl)
+                generate(stl, **load_parameters())
             else:
                 subprocess.run(
                     [str(geometry_executable), "hexagonal-duct",
