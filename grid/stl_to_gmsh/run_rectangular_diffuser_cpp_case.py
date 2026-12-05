@@ -78,6 +78,11 @@ def _clean(paths: list[Path]) -> None:
             path.unlink(missing_ok=True)
 
 
+def _clean_stl_family(stl: Path) -> None:
+    for artifact in stl.parent.glob(f"{stl.stem}.*.stl"):
+        artifact.unlink(missing_ok=True)
+
+
 def run_case(case_directory: Path, *, route: str, gmsh: str,
              config_path: Path = CONFIG, mesh_size: float | None = None,
              executable: Path | None = None) -> Path:
@@ -117,6 +122,7 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         stl = input_dir / "rectangular_straight_diffuser_manual.stl"
         _clean([stl, stl.with_suffix(".geometry.json"),
                 input_dir / "region_manifest.json", input_dir / "surface_patch_manifest.json"])
+        _clean_stl_family(stl)
         command = [str(executable), "rectangular-diffuser",
                    "--config", str(config_path), "--output", str(stl)]
         _run(command, label="C++ Manual STL geometry generation")
@@ -144,6 +150,7 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         stl = input_dir / "rectangular_straight_diffuser_occ.stl"
         _clean([surface_mesh, stl, stl.with_suffix(".geometry.json"),
                 input_dir / "region_manifest.json"])
+        _clean_stl_family(stl)
         command = [str(executable), "rectangular-diffuser-occ-geo",
                    "--config", str(config_path), "--output", str(geo),
                    "--mesh-size", str(effective_mesh_size)]
@@ -220,6 +227,7 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         "route": route,
         "implementation": "native_cpp_geometry_and_cut_kernel",
         "geometry_executable": str(executable),
+        "case_directory": str(case_directory),
         "configuration_file": str(config_path),
         "configuration_id": config.get("id"),
         "configuration_sha256": hashlib.sha256(config_path.read_bytes()).hexdigest(),
