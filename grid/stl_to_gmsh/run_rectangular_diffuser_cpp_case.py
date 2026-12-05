@@ -83,6 +83,21 @@ def _clean_stl_family(stl: Path) -> None:
         artifact.unlink(missing_ok=True)
 
 
+def _write_runtime_config(config: dict, input_directory: Path, mesh_size: float) -> Path:
+    """Persist the selected meshing size without mutating the source geometry config."""
+    runtime_config = input_directory / "rectangular_diffuser_runtime.json"
+    runtime_data = dict(config)
+    discretization = dict(runtime_data.get("discretization", {}))
+    discretization["mesh_size"] = float(mesh_size)
+    runtime_data["discretization"] = discretization
+    runtime_config.write_text(
+        json.dumps(runtime_data, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    return runtime_config
+
+
 def run_case(case_directory: Path, *, route: str, gmsh: str,
              config_path: Path = CONFIG, mesh_size: float | None = None,
              executable: Path | None = None) -> Path:
@@ -103,11 +118,13 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
             not math.isfinite(effective_mesh_size) or effective_mesh_size <= 0):
         raise ValueError("mesh_size must be finite and positive")
 
-    data_root = Path(os.environ.get("ONEFLOW_HOME", str(Path.home() / ".oneflow"))).expanduser()
-    workspace = data_root / "mesh-validation" / "rectangular_straight_diffuser" / route
+    # The workflow engine owns the run directory and passes its stage directory
+    # here. Never create a second, route-specific workspace behind its back.
+    workspace = case_directory
     input_dir, results_dir = workspace / "input", workspace / "results"
     input_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
+    runtime_config = _write_runtime_config(config, input_dir, float(effective_mesh_size))
     executable = (executable or discover_geometry_executable()).expanduser().resolve()
     if not executable.is_file():
         raise FileNotFoundError(executable)
@@ -136,8 +153,7 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
     elif route == "occ_native":
         geo = input_dir / "rectangular_straight_diffuser_occ_native.geo"
         command = [str(executable), "rectangular-diffuser-occ-geo",
-                   "--config", str(config_path), "--output", str(geo),
-                   "--mesh-size", str(effective_mesh_size)]
+                   "--config", str(runtime_config), "--output", str(geo)]
         _run(command, label="C++ OCC Native GEO generation")
         gmsh_command = [gmsh, str(geo), "-3", "-format", "msh4", "-o", str(mesh)]
         _run(gmsh_command, label="Gmsh OCC Native volume meshing")
@@ -152,8 +168,7 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
                 input_dir / "region_manifest.json"])
         _clean_stl_family(stl)
         command = [str(executable), "rectangular-diffuser-occ-geo",
-                   "--config", str(config_path), "--output", str(geo),
-                   "--mesh-size", str(effective_mesh_size)]
+                   "--config", str(runtime_config), "--output", str(geo)]
         _run(command, label="C++ OCC-to-STL geometry generation")
         gmsh_command = [gmsh, str(geo), "-2", "-format", "msh2", "-o", str(surface_mesh)]
         _run(gmsh_command, label="Gmsh OCC surface meshing")
@@ -231,6 +246,9 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         "configuration_file": str(config_path),
         "configuration_id": config.get("id"),
         "configuration_sha256": hashlib.sha256(config_path.read_bytes()).hexdigest(),
+        "runtime_configuration_file": str(runtime_config),
+        "runtime_configuration_sha256": hashlib.sha256(runtime_config.read_bytes()).hexdigest(),
+        "mesh_size": float(effective_mesh_size),
         "commands": command_records,
         "artifacts": artifacts,
         "mesh_file": str(mesh),
