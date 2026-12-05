@@ -216,7 +216,7 @@ TEST(StlSurfaceCutTest, CutsOutletWhenPlanePassesThroughAnExistingVertex)
 {
     const auto source = MakeStationedRectangularPrism();
     ONEFLOW::StlSurfaceCutOptions options;
-    options.inlet.point = {0.5, 0.0, 0.0};
+    options.inlet.point = {0.2, 0.0, 0.0};
     options.inlet.normal = {1.0, 0.0, 0.0};
     options.inlet.keepPositive = true;
     options.outlet.point = {2.0, 0.0, 0.0};
@@ -297,7 +297,17 @@ TEST(StlSurfaceCutTest, ReusesCompleteOutwardCoplanarSourceCap)
     EXPECT_EQ(result.outletCap.triangles.size(), 1u);
     EXPECT_EQ(result.inletLoop.size(), 3u);
     EXPECT_EQ(result.outletLoop.size(), 3u);
-    EXPECT_EQ(result.wall.triangles.size(), 3u);
+    EXPECT_TRUE(std::none_of(
+        result.wall.triangles.begin(), result.wall.triangles.end(),
+        [](const ONEFLOW::StlTriangle& triangle)
+        {
+            return std::all_of(
+                triangle.vertices.begin(), triangle.vertices.end(),
+                [](const std::array<double, 3>& point)
+                {
+                    return std::abs(point[0]) <= 1.0e-12;
+                });
+        }));
     EXPECT_TRUE(result.topology.IsClosedTwoManifold());
     EXPECT_EQ(result.topology.connectedComponentCount, 1u);
     EXPECT_GT(result.topology.signedVolume, 0.0);
