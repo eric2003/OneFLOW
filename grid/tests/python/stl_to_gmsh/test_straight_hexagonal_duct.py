@@ -114,6 +114,23 @@ class StraightHexagonalDuctTest(unittest.TestCase):
                 groups = {(item["dimension"], item["name"]) for item in report["mesh_summary"]["physical_groups"] if item.get("element_count", 0) > 0}
                 self.assertEqual(groups, {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")})
 
+    def test_generic_cut_planes_follow_stage_length(self):
+        import importlib.util
+        shared = ROOT / "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/run_case.py"
+        route_spec = importlib.util.spec_from_file_location("hexagonal_duct_cut_contract", shared)
+        route_module = importlib.util.module_from_spec(route_spec)
+        route_spec.loader.exec_module(route_module)
+        stage = json.loads((ROOT / "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/stage.json").read_text(encoding="utf-8"))
+        stage["generator"]["parameters"]["length"] = 5.2
+        with tempfile.TemporaryDirectory() as temporary:
+            config = Path(temporary) / "stage.json"
+            config.write_text(json.dumps(stage), encoding="utf-8")
+            arguments = route_module.generic_cut_arguments(
+                Path(temporary) / "source.stl", Path(temporary) / "cut", config
+            )
+        self.assertEqual(arguments[arguments.index("--inlet-point") + 1], "0.065")
+        self.assertEqual(arguments[arguments.index("--outlet-point") + 1], "5.135")
+
     def test_cpp_builder_reads_stage_parameters_and_matches_python_geometry(self):
         import subprocess
         from tools.oneflow_gui.executable_discovery import discover_geometry_executable
