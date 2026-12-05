@@ -328,12 +328,12 @@ int RunRectangularDiffuserOccGeoCommand(int argc, char** argv)
             << sampledStations.front().x - xEpsilon << ", " << minY - clearance
             << ", " << minZ - clearance << ", "
             << sampledStations.front().x + xEpsilon << ", " << maxY + clearance
-            << ", " << maxZ + clearance << "};\\n"
+            << ", " << maxZ + clearance << "};\n"
             << "outlet[] = Surface In BoundingBox{"
             << sampledStations.back().x - xEpsilon << ", " << minY - clearance
             << ", " << minZ - clearance << ", "
             << sampledStations.back().x + xEpsilon << ", " << maxY + clearance
-            << ", " << maxZ + clearance << "};\\n"
+            << ", " << maxZ + clearance << "};\n"
             << "wall[] = boundary[]; wall[] -= inlet[]; wall[] -= outlet[];\n"
             << "Physical Surface(\"wall\", 1) = {wall[]};\n"
             << "Physical Surface(\"inflow\", 2) = {inlet[]};\n"
