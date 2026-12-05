@@ -8,15 +8,6 @@ from pathlib import Path
 from typing import Any
 
 GEOMETRY_CASE_PREFIX = "grid/stl_to_gmsh/3d/"
-NATIVE_KERNEL_FILES = (
-    "codes/geometry/stl/include/StlSurfaceSweep.h",
-    "codes/geometry/stl/src/StlSurfaceSweep.cpp",
-    "codes/geometry/stl/include/StlSurfaceCut.h",
-    "codes/geometry/stl/src/StlSurfaceCut.cpp",
-    "codes/geometry/constructors/include/PipeGeometryConstructors.h",
-    "codes/geometry/constructors/src/PipeGeometryConstructors.cpp",
-    "tools/geometry_cli/OneFLOWGeometry.cpp",
-)
 NATIVE_DISPATCH_MARKERS = (
     "OneFLOWGeometry", "run_pipe_geometry_case", "ONEFLOW_GEOMETRY_EXECUTABLE",
     "geometry_cli", "discover_geometry_executable", "use_cpp_geometry=True",
@@ -269,8 +260,6 @@ def _discover_geometry_runner_directories(root: Path, catalog: dict[str, Any]) -
         if runner.name != "run_case.py" and not (
             runner.name.startswith("run_") and runner.name.endswith("_case.py")
         ):
-            continue
-        if "automatic_tetrahedra" not in runner.relative_to(root).parts:
             continue
         current = runner.parent.resolve()
         covered = False

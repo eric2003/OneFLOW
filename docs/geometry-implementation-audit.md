@@ -30,7 +30,7 @@ python -m unittest tools.verification.test_geometry_implementation_audit
   numerical correctness or successful execution.
 
 The audit scans every Python runner below `grid/stl_to_gmsh/3d` that belongs
-to an `automatic_tetrahedra` route. A runner is considered registered only
+for a geometry Case. A runner is considered registered only
 when some catalog Case directory is its ancestor; route names and geometry
 names are not enumerated. Catalog records whose directory ends in `python`
 or `cpp` are audited even when their `execution` declaration is absent, so

@@ -98,6 +98,17 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         self.assertEqual(report["summary"]["explicitly_unimplemented"], 1)
         self.assertEqual(report["summary"]["status"], "INCOMPLETE")
 
+    def test_nested_runner_is_discovered_without_known_route_or_stage_names(self):
+        root = self._repository()
+        unregistered = root / "grid/stl_to_gmsh/3d/new_shape/new_generation_method/run_case.py"
+        unregistered.parent.mkdir(parents=True)
+        unregistered.write_text("def main(): return 0\\n", encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertIn(
+            "grid/stl_to_gmsh/3d/new_shape/new_generation_method",
+            report["unregistered_geometry_directories"],
+        )
+
     def test_case_without_execution_but_language_directory_is_a_formal_omission(self):
         root = self._repository()
         path = root / "grid/case_catalog.json"
