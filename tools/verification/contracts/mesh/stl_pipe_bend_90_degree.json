@@ -19,7 +19,7 @@
   "implementation": {
     "source_paths": [
       "grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/python/generate_pipe_bend.py",
-      "tools/geometry_cli/OneFLOWGeometry.cpp",
+      "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp",
       "codes/geometry/stl/include/StlSurfaceSweep.h",
       "codes/geometry/stl/src/StlSurfaceSweep.cpp",
       "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_cpp_case.py",
@@ -188,7 +188,7 @@
   },
   "implementation_paths": [
     "grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/python/generate_pipe_bend.py",
-    "tools/geometry_cli/OneFLOWGeometry.cpp",
+    "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp",
     "grid/tests/python/stl_to_gmsh/test_pipe_bend_geometry.py",
     "codes/geometry/constructors/include/PipeGeometryConstructors.h",
     "codes/geometry/constructors/src/PipeGeometryConstructors.cpp",
