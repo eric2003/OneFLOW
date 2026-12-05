@@ -144,10 +144,20 @@ python grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/o
 ```
 
 The same shared runner is used by the `occ_to_stl`, `manual_stl` and
-`generic_planar_cut` C++ adapters. Generated inputs and route reports are
-kept under `$ONEFLOW_HOME/mesh-validation/rectangular_straight_diffuser`
-(or `~/.oneflow/mesh-validation/rectangular_straight_diffuser` when
-`ONEFLOW_HOME` is unset).
+`generic_planar_cut` C++ adapters. The runner writes directly beneath the
+`--case-directory` supplied by its caller: intermediate files go to
+`input/` and the volume mesh plus route report go to `results/`. During
+Mesh-to-CFD validation this is the orchestrator-owned `stl_to_gmsh` stage
+directory, so the producer and the next validation stage consume the same
+declared artifact path. The runner does not create a second hidden workspace.
+
+The selected mesh size is stored in an execution-only
+`input/rectangular_diffuser_runtime.json` overlay. The original geometry
+profile remains unchanged and its checksum is recorded separately from the
+runtime configuration checksum. OCC GEO generation reads the mesh size from
+that overlay, so the runner also remains compatible with an already-built
+`OneFLOWGeometry` executable whose CLI predates the optional
+`--mesh-size` argument.
 
 ## Experimental configurations
 
