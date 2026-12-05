@@ -272,21 +272,41 @@ def _uses_per_case_compiler(sources: list[str]) -> bool:
 
 
 def _discover_geometry_runner_directories(root: Path, catalog: dict[str, Any]) -> list[str]:
-    """Find route runners not covered by any geometry Case directory."""
+    """Find route runners not covered by Case directories or declared runner paths."""
     geometry_root = root / GEOMETRY_CASE_PREFIX
     if not geometry_root.is_dir():
         return []
-    catalog_directories = {
-        (root / str(case.get("directory", "")).replace("\\", "/")).resolve()
-        for case in catalog.get("cases", [])
-        if isinstance(case, dict) and isinstance(case.get("directory"), str)
-        and case["directory"].replace("\\", "/").startswith(GEOMETRY_CASE_PREFIX)
-    }
+    catalog_directories: set[Path] = set()
+    declared_runner_files: set[Path] = set()
+    declared_runner_directories: set[Path] = set()
+    for case in catalog.get("cases", []):
+        if not isinstance(case, dict):
+            continue
+        directory = case.get("directory")
+        if isinstance(directory, str) and directory.replace("\\", "/").startswith(GEOMETRY_CASE_PREFIX):
+            catalog_directories.add((root / directory.replace("\\", "/")).resolve())
+        for implementation in _implementation_records(case):
+            script = _repo_file(root, implementation.get("script"))
+            if script is not None:
+                declared_runner_files.add(script.resolve())
+            runner_directory = implementation.get("runner_directory")
+            if isinstance(runner_directory, str) and runner_directory.strip():
+                declared_runner_directories.add(
+                    (root / runner_directory.replace("\\", "/")).resolve()
+                )
+
     discovered: set[Path] = set()
     geometry_root_resolved = geometry_root.resolve()
     for runner in geometry_root.rglob("*.py"):
         if runner.name != "run_case.py" and not (
             runner.name.startswith("run_") and runner.name.endswith("_case.py")
+        ):
+            continue
+        if runner.resolve() in declared_runner_files:
+            continue
+        if any(
+            runner.resolve() == directory or directory in runner.resolve().parents
+            for directory in declared_runner_directories
         ):
             continue
         current = runner.parent.resolve()

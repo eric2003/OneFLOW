@@ -98,6 +98,23 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         self.assertEqual(report["summary"]["explicitly_unimplemented"], 1)
         self.assertEqual(report["summary"]["status"], "INCOMPLETE")
 
+    def test_declared_shared_runner_is_not_reported_as_unregistered(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        shared = root / "grid/stl_to_gmsh/3d/shared_runner/run_shared_case.py"
+        shared.parent.mkdir(parents=True)
+        shared.write_text("def main(): return 0\\n", encoding="utf-8")
+        catalog["cases"][0]["execution"]["implementations"][0]["script"] = (
+            "grid/stl_to_gmsh/3d/shared_runner/run_shared_case.py"
+        )
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertNotIn(
+            "grid/stl_to_gmsh/3d/shared_runner",
+            report["unregistered_geometry_directories"],
+        )
+
     def test_nested_runner_is_discovered_without_known_route_or_stage_names(self):
         root = self._repository()
         unregistered = root / "grid/stl_to_gmsh/3d/new_shape/new_generation_method/run_case.py"
