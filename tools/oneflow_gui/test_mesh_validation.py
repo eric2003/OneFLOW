@@ -2898,7 +2898,7 @@ class RectangularStraightDiffuserMeshValidationRegistrationTest(unittest.TestCas
                 self.assertIn(case_id, grouped)
                 entry = next(item for item in catalog["cases"] if item["id"] == case_id)
                 self.assertEqual(entry["benchmark_family"], "variable_section_duct")
-                self.assertEqual(entry["geometry_variant"], "rectangular_straight_diffuser")
+                self.assertEqual(entry["geometry_variant"], "straight_rectangular_diffuser")
                 self.assertEqual(entry["geometry_source"], route)
                 self.assertEqual(entry["required_physical_groups"], expected_groups)
                 self.assertEqual(entry["mesh_validation"], "cfd_smoke")
