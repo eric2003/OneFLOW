@@ -190,12 +190,15 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         command_records.update(geometry=command, surface_gmsh=gmsh_command)
 
     else:  # generic_planar_cut: C++ source generator + shared C++ blind-input cutter
-        source_dir = input_dir / "generic_planar_cut_source"
+        # Keep this intermediate path short for Windows runners that may
+        # still enforce the legacy MAX_PATH limit. The C++ writer emits
+        # sibling patch files whose names are derived from the STL stem.
+        source_dir = input_dir / "source"
         cut_dir = input_dir / "generic_planar_cut"
         _clean([source_dir, cut_dir])
         source_dir.mkdir(parents=True, exist_ok=True)
         cut_dir.mkdir(parents=True, exist_ok=True)
-        source_stl = source_dir / "rectangular_straight_diffuser_untrimmed_source.stl"
+        source_stl = source_dir / "source.stl"
         source_command = [str(executable), "rectangular-diffuser",
                           "--config", str(config_path), "--output", str(source_stl)]
         _run(source_command, label="C++ untrimmed source STL generation")
