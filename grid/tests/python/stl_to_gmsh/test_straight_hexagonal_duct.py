@@ -144,7 +144,7 @@ class StraightHexagonalDuctTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             config = directory / "stage.json"
-            config.write_text(json.dumps(stage, indent=2) + "\\n", encoding="utf-8")
+            config.write_text(json.dumps(stage, indent=2) + "\n", encoding="utf-8")
             cpp_output = directory / "cpp" / "hexagonal.stl"
             python_output = directory / "python" / "hexagonal.stl"
             subprocess.run([str(executable), "hexagonal-duct", "--config", str(config),
