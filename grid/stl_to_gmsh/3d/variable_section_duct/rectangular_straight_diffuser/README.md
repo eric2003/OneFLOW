@@ -71,7 +71,7 @@ binary-float32 representation from shared canonical vertices.
 
 ## Mesh Generation and Mesh-to-CFD Validation
 
-Open **Mesh Generation & Conversion → Rectangular Straight Diffuser (Four
+Open **Mesh Generation & Conversion → Straight Rectangular Diffuser (Four
 Routes)** to select the geometry profile and one of the four independent
 routes. The generated mesh and intermediate files are written to the selected
 case directory; the GUI default is under the user's `.oneflow/mesh-generation`
