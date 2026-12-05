@@ -170,6 +170,8 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
                           "--config", str(CONFIG), "--output", str(source_stl)]
         _run(source_command, label="C++ untrimmed source STL generation")
 
+        geometry_dir = CASE / "geometry/python"
+        sys.path.insert(0, str(geometry_dir))
         from cut_planes import build_cut_planes
         planes = build_cut_planes(config)
         cut_command = [
