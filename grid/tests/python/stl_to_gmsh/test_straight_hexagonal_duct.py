@@ -63,7 +63,10 @@ class StraightHexagonalDuctTest(unittest.TestCase):
 
 
     def test_all_four_gmsh_routes_are_registered_for_mesh_validation(self):
-        from tools.oneflow_gui.mesh_validation import build_mesh_validation_cases, mesh_validation_workspace
+        from tools.oneflow_gui.mesh_validation import (
+            build_mesh_validation_cases, mesh_validation_workspace,
+            mesh_case_implementation_options,
+        )
         catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
         routes = {"occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"}
         entries = [item for item in catalog["cases"] if item.get("geometry_variant") == "hexagonal_duct"]
@@ -89,6 +92,10 @@ class StraightHexagonalDuctTest(unittest.TestCase):
             steps = build_mesh_validation_cases(ROOT, entry["id"], "laminar_flat_plate")
             self.assertEqual(steps[0]["outputs"][0]["path"], "results/hexagonal_duct.msh")
             self.assertEqual(steps[-1]["id"], "oneflow_cfd_solve")
+            self.assertEqual(
+                {item[0] for item in mesh_case_implementation_options(ROOT, entry["id"])},
+                {"python_reference", "native_cpp_geometry"},
+            )
             for implementation_id in ("python_reference", "native_cpp_geometry"):
                 build_mesh_validation_cases(ROOT, entry["id"], "laminar_flat_plate", implementation_id)
                 workspaces.add(str(mesh_validation_workspace(
