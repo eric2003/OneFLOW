@@ -190,7 +190,7 @@ void WriteArtifacts(
             subset.triangles.push_back(swept.mesh.triangles.at(first + 1));
         }
         const auto patchPath = output.parent_path() /
-            (output.stem().string() + "." + wallNames[edge] + ".stl");
+            (output.stem().string() + ".surface_patch." + wallNames[edge] + ".stl");
         StlMeshWriter::WriteASCII(patchPath.string(), subset);
         patches["patches"][wallNames[edge]] = {
             {"file", patchPath.filename().string()},
@@ -206,7 +206,7 @@ void WriteArtifacts(
         for (std::size_t i = 0; i < 4; ++i)
             subset.triangles.push_back(swept.mesh.triangles.at(first + i));
         const auto patchPath = output.parent_path() /
-            (output.stem().string() + "." + cap + ".stl");
+            (output.stem().string() + ".surface_patch." + cap + ".stl");
         StlMeshWriter::WriteASCII(patchPath.string(), subset);
         patches["patches"][cap] = {
             {"file", patchPath.filename().string()},
