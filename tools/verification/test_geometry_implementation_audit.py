@@ -95,6 +95,14 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         report = audit_geometry_implementations(root)
         self.assertTrue(any("no recognizable native dispatch" in item for item in report["structural_issues"]))
 
+    def test_cpp_source_filename_mention_is_not_native_dispatch(self):
+        root = self._repository()
+        runner = root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/run_case.py"
+        runner.write_text("# implementation is planned in generate_case.cpp\\n", encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertTrue(any("no recognizable native dispatch" in item
+                            for item in report["structural_issues"]))
+
     def test_missing_cmake_registration_is_detected(self):
         root = self._repository()
         (root / "codes/CMakeLists.txt").write_text("add_executable ( OneFLOWGeometry )\n", encoding="utf-8")

@@ -18,8 +18,7 @@ NATIVE_KERNEL_FILES = (
 )
 NATIVE_DISPATCH_MARKERS = (
     "OneFLOWGeometry", "run_pipe_geometry_case", "ONEFLOW_GEOMETRY_EXECUTABLE",
-    "geometry_cli", "generate_pipe_tee.cpp", ".cpp", "g++", "cmake",
-    "run_pipe_bend_route", "run_pipe_bend_cpp_case",
+    "geometry_cli", "run_pipe_bend_route", "run_pipe_bend_cpp_case",
     "run_pipe_tee_cpp_case", "discover_geometry_executable",
     "use_cpp_geometry=True",
 )
