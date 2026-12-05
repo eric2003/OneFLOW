@@ -199,6 +199,46 @@ def _uses_per_case_compiler(sources: list[str]) -> bool:
     )
 
 
+
+def _discover_geometry_runner_directories(root: Path, catalog: dict[str, Any]) -> list[str]:
+    """Find geometry route runners that have no matching catalog directory."""
+    geometry_root = root / GEOMETRY_CASE_PREFIX
+    if not geometry_root.is_dir():
+        return []
+    catalog_directories = {
+        (root / str(case.get("directory", "")).replace("\\\\", "/")).resolve()
+        for case in catalog.get("cases", [])
+        if isinstance(case, dict) and isinstance(case.get("directory"), str)
+        and case["directory"].replace("\\\\", "/").startswith(GEOMETRY_CASE_PREFIX)
+    }
+    route_names = {"occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"}
+    discovered: set[Path] = set()
+    for runner in geometry_root.rglob("*.py"):
+        if runner.name != "run_case.py" and not (
+            runner.name.startswith("run_") and runner.name.endswith("_case.py")
+        ):
+            continue
+        parts = runner.relative_to(root).parts
+        if "automatic_tetrahedra" not in parts:
+            continue
+        parent = runner.parent
+        if parent.name in {"python", "cpp"}:
+            parent = parent.parent
+        if parent.name not in route_names | {"automatic_tetrahedra"}:
+            continue
+        discovered.add(parent.resolve())
+
+    missing = []
+    for directory in sorted(discovered):
+        covered = directory in catalog_directories or any(
+            item.parent == directory and item.name in {"python", "cpp"}
+            for item in catalog_directories
+        )
+        if not covered:
+            missing.append(directory.relative_to(root).as_posix())
+    return missing
+
+
 def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
     root = Path(repository_root).resolve()
     catalog = _read_json(root / "grid/case_catalog.json")
@@ -208,6 +248,7 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
     inventory, formal_omissions, unimplemented, not_applicable, structural_issues = [], [], [], [], []
     build_registration_gaps: list[dict[str, str]] = []
     kernel = _native_kernel_status(root)
+    unregistered_directories = _discover_geometry_runner_directories(root, catalog)
     skipped = 0
     for case in cases:
         if not isinstance(case, dict):
@@ -318,10 +359,13 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
             "cases_scanned": len(inventory), "catalog_records_without_execution": skipped,
             "formal_missing_declarations": len(formal_omissions), "explicitly_unimplemented": len(unimplemented), "not_applicable": len(not_applicable),
             "structural_issue_count": len(set(structural_issues)), "native_build_registration_gaps": len(build_registration_gaps), "native_kernel_status": kernel["status"],
-            "status": "FAIL" if structural_issues else ("INCOMPLETE" if formal_omissions or unimplemented or build_registration_gaps else "PASS"),
+            "unregistered_geometry_directories": len(unregistered_directories),
+            "status": "FAIL" if structural_issues else ("INCOMPLETE" if formal_omissions or unimplemented or build_registration_gaps or unregistered_directories else "PASS"),
         },
         "cases": inventory, "formal_omissions": formal_omissions, "unimplemented": unimplemented, "not_applicable": not_applicable,
-        "native_kernel": kernel, "build_registration_gaps": build_registration_gaps, "structural_issues": sorted(set(structural_issues)),
+        "native_kernel": kernel, "build_registration_gaps": build_registration_gaps,
+        "unregistered_geometry_directories": unregistered_directories,
+        "structural_issues": sorted(set(structural_issues)),
         "interpretation": {
             "formal_omission": "A discovered implementation kind has no catalog declaration.",
             "not_implemented": "The catalog explicitly declares the implementation unavailable; this is not a missing declaration.",
@@ -352,6 +396,7 @@ def main(argv: list[str] | None = None) -> int:
             f"Explicitly not implemented: {summary['explicitly_unimplemented']}",
             f"Structural issues: {summary['structural_issue_count']}",
             f"Native build-registration gaps: {summary['native_build_registration_gaps']}",
+            f"Unregistered geometry directories: {summary['unregistered_geometry_directories']}",
             f"Native kernel: {summary['native_kernel_status']}",
         ]
         lines.extend(f"  MISSING DECLARATION: {item['case_id']} [{item['kind']}]" for item in report["formal_omissions"])
@@ -360,6 +405,10 @@ def main(argv: list[str] | None = None) -> int:
         lines.extend(
             f"  BUILD NOT REGISTERED: {item['case_id']}/{item['implementation_id']}: {item['reason']}"
             for item in report["build_registration_gaps"]
+        )
+        lines.extend(
+            f"  UNREGISTERED GEOMETRY DIRECTORY: {item}"
+            for item in report["unregistered_geometry_directories"]
         )
         lines.extend(f"  FAIL: {item}" for item in report["structural_issues"])
         rendered = "\n".join(lines) + "\n"

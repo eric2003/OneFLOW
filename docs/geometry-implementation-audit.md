@@ -29,6 +29,11 @@ python -m unittest tools.verification.test_geometry_implementation_audit
   the shared C++ geometry kernel is registered in CMake. This does not prove
   numerical correctness or successful execution.
 
+The audit also scans geometry runner directories under `grid/stl_to_gmsh/3d`
+and reports route runners that have no corresponding catalog directory. This
+catches new geometry routes that were added to the filesystem but never
+registered for GUI/Runner discovery.
+
 The audit checks the shared `OneFLOW_Geometry` kernel, its CMake registration,
 and the `OneFLOWGeometry` command-line target. Per-case C++ runners are checked
 for a recognizable dispatch to the native geometry entry. New case contracts

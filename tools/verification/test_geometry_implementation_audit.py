@@ -91,6 +91,18 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         self.assertEqual(report["summary"]["explicitly_unimplemented"], 1)
         self.assertEqual(report["summary"]["status"], "INCOMPLETE")
 
+    def test_unregistered_geometry_runner_directory_is_discovered(self):
+        root = self._repository()
+        unregistered = root / "grid/stl_to_gmsh/3d/unregistered/automatic_tetrahedra"
+        unregistered.mkdir(parents=True)
+        (unregistered / "run_case.py").write_text("def main(): return 0\\n", encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertEqual(
+            report["unregistered_geometry_directories"],
+            ["grid/stl_to_gmsh/3d/unregistered/automatic_tetrahedra"],
+        )
+        self.assertEqual(report["summary"]["status"], "INCOMPLETE")
+
     def test_not_applicable_is_not_counted_as_unimplemented(self):
         root = self._repository()
         path = root / "grid/case_catalog.json"
