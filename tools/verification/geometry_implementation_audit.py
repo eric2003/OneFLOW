@@ -175,7 +175,7 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
                                                 "runner": script, "layout": "INVALID", "native_dispatch": "NOT_CHECKED"})
                 continue
             normalized_script = str(script).replace("\\", "/")
-            layout = _runner_layout(case, implementation, normalized_script, runner)
+            layout = _runner_layout(root, case, implementation, normalized_script, runner)
             if layout == "MISMATCH":
                 structural_issues.append(f"{case_id}/{implementation_id}: runner does not match runner_directory: {script}")
             source = runner.read_text(encoding="utf-8", errors="replace")
