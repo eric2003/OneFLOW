@@ -32,3 +32,40 @@ Historical fixtures with unknown original authorship or generator must remain ma
 - Runtime artifacts belong in the user's OneFLOW workspace, not in this source-controlled registry.
 
 The repository catalog is read-only reference metadata. User-imported assets are stored separately under ``~/.oneflow/geometry-library/assets/`` (or ``ONEFLOW_HOME``), with content-derived IDs and SHA-256 checksums. The current non-STL importer registers STEP/STP, IGES/IGS, BREP, OBJ, PLY, XYZ, PTS, PCD and OneFLOW ``.implicit.json`` files without parsing them. A successful registration is not proof of geometric validity, preview support, or meshing support. Those capabilities require explicit format adapters and per-format verification.
+
+
+## Native C++ build targets
+
+The native geometry implementation has one library boundary and one command-line frontend:
+
+| CMake target | Artifact | Responsibility |
+| --- | --- | --- |
+| `OneFLOW_Geometry` | Static library (`OneFLOW_Geometry.lib` / `libOneFLOW_Geometry.a`) | Reusable geometry algorithms: STL I/O, topology, cutting, sweeping and analytic constructors |
+| `OneFLOW_Geometry_CLI` | Executable (`OneFLOW_Geometry_CLI.exe` / `OneFLOW_Geometry_CLI`) | Shared command-line frontend that dispatches geometry-generation and cutting commands |
+
+The CFD application remains `OneFLOW`. Its internal object collection remains
+`OneFLOW_RuntimeObjects`; it is a build implementation detail, not another
+geometry application.
+
+All geometry cases must reuse the same `OneFLOW_Geometry` library and
+`OneFLOW_Geometry_CLI` executable. Adding a geometry case should add or
+register an algorithm/command adapter, not create a case-specific executable.
+Python runners locate the prebuilt CLI through
+`ONEFLOW_GEOMETRY_EXECUTABLE` or the standard CMake output directories.
+They must never compile geometry sources during a case run.
+
+Build the shared geometry frontend with:
+
+```powershell
+cmake --build build --config Debug --target OneFLOW_Geometry_CLI
+```
+
+Build only the reusable algorithm library with:
+
+```powershell
+cmake --build build --config Debug --target OneFLOW_Geometry
+```
+
+The former target name `OneFLOWGeometry` is retired. CMake target names,
+binary names, runner discovery and tests use the same `OneFLOW_Geometry_CLI`
+name.

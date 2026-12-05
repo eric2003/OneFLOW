@@ -26,8 +26,8 @@ def discover_geometry_executable() -> Path:
     suffix = ".exe" if os.name == "nt" else ""
     for folder in ("build/bin/Debug", "build/bin/Release", "build/bin",
                    "build/Debug", "build/Release", "build", "bin"):
-        candidates.append(ROOT / folder / f"OneFLOWGeometry{suffix}")
-    located = shutil.which("OneFLOWGeometry") or shutil.which("OneFLOWGeometry.exe")
+        candidates.append(ROOT / folder / f"OneFLOW_Geometry_CLI{suffix}")
+    located = shutil.which("OneFLOW_Geometry_CLI") or shutil.which("OneFLOW_Geometry_CLI.exe")
     if located:
         candidates.append(Path(located))
     for candidate in candidates:
@@ -35,7 +35,7 @@ def discover_geometry_executable() -> Path:
         if resolved.is_file():
             return resolved
     raise RuntimeError(
-        "Prebuilt OneFLOWGeometry was not found. Build the shared CMake target "
+        "Prebuilt OneFLOW_Geometry_CLI was not found. Build the shared CMake target "
         "once or set ONEFLOW_GEOMETRY_EXECUTABLE."
     )
 

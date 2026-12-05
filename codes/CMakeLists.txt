@@ -466,16 +466,16 @@ target_include_directories ( OneFLOW_Geometry PUBLIC
 )
 
 # Shared native geometry command-line frontend.
-add_executable ( OneFLOWGeometry
+add_executable ( OneFLOW_Geometry_CLI
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/OneFLOWGeometry.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularDuctGeometryCLI.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularDuctGeometryCLI.h
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularDiffuserGeometryCLI.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularDiffuserGeometryCLI.h
 )
-target_link_libraries ( OneFLOWGeometry PRIVATE OneFLOW_Geometry )
-target_link_libraries ( OneFLOWGeometry PRIVATE nlohmann_json::nlohmann_json )
-target_compile_features ( OneFLOWGeometry PRIVATE cxx_std_20 )
+target_link_libraries ( OneFLOW_Geometry_CLI PRIVATE OneFLOW_Geometry )
+target_link_libraries ( OneFLOW_Geometry_CLI PRIVATE nlohmann_json::nlohmann_json )
+target_compile_features ( OneFLOW_Geometry_CLI PRIVATE cxx_std_20 )
 
 GetGlobalValue ( THIRD_PROPERTY::INCLUDE_DIRS THIRD_INCLUDE_DIRS )
 
@@ -582,7 +582,7 @@ endif()
 set ( PRJ_SYSTEM_DIR ${PRJ_ROOT_DIR}/system/ )
 set ( PRJ_DOCUMENT_DIR ${PRJ_ROOT_DIR}/docs/ )
 
-install ( TARGETS ${PROJECT_NAME} OneFLOW_Geometry OneFLOWGeometry ${USER_LIBS} ${THIRD_LIBRARIES}
+install ( TARGETS ${PROJECT_NAME} OneFLOW_Geometry OneFLOW_Geometry_CLI ${USER_LIBS} ${THIRD_LIBRARIES}
     RUNTIME DESTINATION bin 
     LIBRARY DESTINATION lib
     ARCHIVE DESTINATION lib

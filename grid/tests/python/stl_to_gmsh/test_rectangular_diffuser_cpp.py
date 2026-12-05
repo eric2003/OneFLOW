@@ -21,8 +21,8 @@ def geometry_executable() -> Path | None:
     suffix = ".exe" if os.name == "nt" else ""
     for relative in ("build/bin/Debug", "build/bin/Release", "build/bin",
                      "build/Debug", "build/Release", "build", "bin"):
-        candidates.append(ROOT / relative / f"OneFLOWGeometry{suffix}")
-    located = shutil.which("OneFLOWGeometry") or shutil.which("OneFLOWGeometry.exe")
+        candidates.append(ROOT / relative / f"OneFLOW_Geometry_CLI{suffix}")
+    located = shutil.which("OneFLOW_Geometry_CLI") or shutil.which("OneFLOW_Geometry_CLI.exe")
     if located:
         candidates.append(Path(located))
     return next((p.resolve() for p in candidates if p.expanduser().is_file()), None)
@@ -49,6 +49,13 @@ class RectangularDiffuserCppTests(unittest.TestCase):
             self.assertIn("Straight Rectangular Diffuser:", item["title"])
             self.assertNotIn("Rectangular Straight Diffuser", item["title"])
 
+    def test_cmake_geometry_targets_follow_layered_names(self):
+        cmake = (ROOT / "codes/CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertIn("add_library ( OneFLOW_Geometry STATIC", cmake)
+        self.assertIn("add_executable ( OneFLOW_Geometry_CLI", cmake)
+        self.assertIn("target_link_libraries ( OneFLOW_Geometry_CLI PRIVATE OneFLOW_Geometry )", cmake)
+        self.assertNotIn("add_executable ( OneFLOWGeometry", cmake)
+
     def test_cpp_route_runner_supports_all_registered_routes(self):
         runner = (ROOT / "grid/stl_to_gmsh/run_rectangular_diffuser_cpp_case.py").read_text(
             encoding="utf-8"
@@ -64,7 +71,7 @@ class RectangularDiffuserCppTests(unittest.TestCase):
     def test_native_cpp_sweep_writes_closed_shell_and_named_patches(self):
         executable = geometry_executable()
         if executable is None:
-            self.skipTest("OneFLOWGeometry has not been built in this test environment")
+            self.skipTest("OneFLOW_Geometry_CLI has not been built in this test environment")
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "diffuser.stl"
             subprocess.run([
@@ -101,7 +108,7 @@ class RectangularDiffuserCppTests(unittest.TestCase):
         executable = geometry_executable()
         gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
         if executable is None:
-            self.skipTest("OneFLOWGeometry has not been built in this test environment")
+            self.skipTest("OneFLOW_Geometry_CLI has not been built in this test environment")
         if gmsh is None:
             self.skipTest("Gmsh is not installed in this test environment")
         runner = ROOT / "grid/stl_to_gmsh/run_rectangular_diffuser_cpp_case.py"
@@ -140,7 +147,7 @@ class RectangularDiffuserCppTests(unittest.TestCase):
     def test_native_cpp_generic_planar_cut_uses_shared_cut_kernel(self):
         executable = geometry_executable()
         if executable is None:
-            self.skipTest("OneFLOWGeometry has not been built in this test environment")
+            self.skipTest("OneFLOW_Geometry_CLI has not been built in this test environment")
         import sys
         geometry_dir = CONFIG.parent.parent / "python"
         sys.path.insert(0, str(geometry_dir))
@@ -177,7 +184,7 @@ class RectangularDiffuserCppTests(unittest.TestCase):
     def test_occ_native_cli_uses_the_same_interpolated_sections(self):
         executable = geometry_executable()
         if executable is None:
-            self.skipTest("OneFLOWGeometry has not been built in this test environment")
+            self.skipTest("OneFLOW_Geometry_CLI has not been built in this test environment")
         with tempfile.TemporaryDirectory() as temporary:
             geo = Path(temporary) / "rectangular_diffuser.geo"
             subprocess.run([
