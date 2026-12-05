@@ -2913,12 +2913,17 @@ class RectangularStraightDiffuserMeshValidationRegistrationTest(unittest.TestCas
                     ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
                 )
                 command = _mesh_case_command(
-                    root, entry, Path("OneFLOW"), Path("gmsh"), Path("case-run")
+                    root, entry, Path("OneFLOW"), Path("gmsh"), Path("case-run"),
+                    implementation_id="python_reference",
                 )
                 self.assertEqual(Path(command[1]).resolve(), (root / entry["execution"]["script"]).resolve())
                 self.assertIn("--case-directory", command)
                 self.assertIn("--gmsh", command)
-                workspaces.append(mesh_validation_workspace(root, case_id))
+                workspaces.append(
+                    mesh_validation_workspace(
+                        root, case_id, implementation_id="python_reference"
+                    )
+                )
         self.assertEqual(len(workspaces), len(set(workspaces)))
 
 
