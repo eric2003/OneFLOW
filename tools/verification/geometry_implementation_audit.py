@@ -19,6 +19,9 @@ NATIVE_KERNEL_FILES = (
 NATIVE_DISPATCH_MARKERS = (
     "OneFLOWGeometry", "run_pipe_geometry_case", "ONEFLOW_GEOMETRY_EXECUTABLE",
     "geometry_cli", "generate_pipe_tee.cpp", ".cpp", "g++", "cmake",
+    "run_pipe_bend_route", "run_pipe_bend_cpp_case",
+    "run_pipe_tee_cpp_case", "discover_geometry_executable",
+    "use_cpp_geometry=True",
 )
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -122,6 +125,8 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
     if not isinstance(cases, list):
         raise ValueError("grid/case_catalog.json: 'cases' must be an array")
     inventory, formal_omissions, unimplemented, structural_issues = [], [], [], []
+    build_registration_gaps: list[dict[str, str]] = []
+    kernel = _native_kernel_status(root)
     skipped = 0
     for case in cases:
         if not isinstance(case, dict):
@@ -180,14 +185,25 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
                 structural_issues.append(f"{case_id}/{implementation_id}: runner does not match runner_directory: {script}")
             source = runner.read_text(encoding="utf-8", errors="replace")
             native_dispatch = "NOT_REQUIRED"
+            native_build_status = "NOT_REQUIRED"
             if kind == "cpp":
                 native_dispatch = "CONNECTED" if any(marker in source for marker in NATIVE_DISPATCH_MARKERS) else "UNCONFIRMED"
                 if native_dispatch == "UNCONFIRMED":
                     structural_issues.append(f"{case_id}/{implementation_id}: C++ runner has no recognizable native dispatch to the shared geometry entry")
+                elif "run_pipe_tee_cpp_case" in source:
+                    native_build_status = "COMPILED_AT_RUNTIME"
+                    build_registration_gaps.append({
+                        "case_id": case_id,
+                        "implementation_id": implementation_id,
+                        "reason": "The T-junction adapter invokes a per-case compiler build instead of a registered shared CMake target.",
+                    })
+                else:
+                    native_build_status = "REGISTERED_SHARED_KERNEL" if kernel["status"] == "CONNECTED" else "SHARED_KERNEL_REGISTRATION_INCOMPLETE"
             implementation_results.append({
                 "id": implementation_id, "kind": kind,
                 "status": "IMPLEMENTED_STATICALLY_CONNECTED" if kind == "python" or native_dispatch == "CONNECTED" else "IMPLEMENTED_RUNNER_ONLY",
-                "runner": normalized_script, "layout": layout, "native_dispatch": native_dispatch,
+                "runner": normalized_script, "layout": layout,
+                "native_dispatch": native_dispatch, "native_build_status": native_build_status,
             })
         inventory.append({
             "case_id": case_id, "directory": directory.replace("\\", "/"),
@@ -195,7 +211,6 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
             "declared_kinds": sorted(kind for kind in declared_kinds if kind in {"python", "cpp"}),
             "missing_declarations": missing_kinds, "implementations": implementation_results,
         })
-    kernel = _native_kernel_status(root)
     if kernel["status"] != "CONNECTED":
         structural_issues.extend(
             [f"native kernel source missing: {item}" for item in kernel["missing_files"]]
@@ -208,11 +223,11 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
         "summary": {
             "cases_scanned": len(inventory), "catalog_records_without_execution": skipped,
             "formal_missing_declarations": len(formal_omissions), "explicitly_unimplemented": len(unimplemented),
-            "structural_issue_count": len(set(structural_issues)), "native_kernel_status": kernel["status"],
+            "structural_issue_count": len(set(structural_issues)), "native_build_registration_gaps": len(build_registration_gaps), "native_kernel_status": kernel["status"],
             "status": "FAIL" if structural_issues else ("INCOMPLETE" if formal_omissions or unimplemented else "PASS"),
         },
         "cases": inventory, "formal_omissions": formal_omissions, "unimplemented": unimplemented,
-        "native_kernel": kernel, "structural_issues": sorted(set(structural_issues)),
+        "native_kernel": kernel, "build_registration_gaps": build_registration_gaps, "structural_issues": sorted(set(structural_issues)),
         "interpretation": {
             "formal_omission": "A discovered implementation kind has no catalog declaration.",
             "not_implemented": "The catalog explicitly declares the implementation unavailable; this is not a missing declaration.",
@@ -242,10 +257,15 @@ def main(argv: list[str] | None = None) -> int:
             f"Formal missing declarations: {summary['formal_missing_declarations']}",
             f"Explicitly not implemented: {summary['explicitly_unimplemented']}",
             f"Structural issues: {summary['structural_issue_count']}",
+            f"Native build-registration gaps: {summary['native_build_registration_gaps']}",
             f"Native kernel: {summary['native_kernel_status']}",
         ]
         lines.extend(f"  MISSING DECLARATION: {item['case_id']} [{item['kind']}]" for item in report["formal_omissions"])
         lines.extend(f"  NOT IMPLEMENTED: {item['case_id']} [{item['kind']}]" for item in report["unimplemented"])
+        lines.extend(
+            f"  BUILD NOT REGISTERED: {item['case_id']}/{item['implementation_id']}: {item['reason']}"
+            for item in report["build_registration_gaps"]
+        )
         lines.extend(f"  FAIL: {item}" for item in report["structural_issues"])
         rendered = "\n".join(lines) + "\n"
     if args.output:
