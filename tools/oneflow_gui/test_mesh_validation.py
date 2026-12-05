@@ -2919,11 +2919,17 @@ class RectangularStraightDiffuserMeshValidationRegistrationTest(unittest.TestCas
                 self.assertEqual(Path(command[1]).resolve(), (root / entry["execution"]["script"]).resolve())
                 self.assertIn("--case-directory", command)
                 self.assertIn("--gmsh", command)
-                workspaces.append(
-                    mesh_validation_workspace(
-                        root, case_id, implementation_id="python_reference"
-                    )
+                workspace = mesh_validation_workspace(
+                    root, case_id, implementation_id="native_cpp_geometry"
                 )
+                self.assertEqual(
+                    workspace.parts[-6:],
+                    (
+                        "variable_section_duct", "straight_rectangular_diffuser",
+                        route, "automatic_tetrahedra", "inlet_outlet", "cpp",
+                    ),
+                )
+                workspaces.append(workspace)
         self.assertEqual(len(workspaces), len(set(workspaces)))
 
 
