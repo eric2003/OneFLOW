@@ -149,10 +149,12 @@ class SurfaceCutTopologyCoincidenceTest(unittest.TestCase):
         self.assertGreater(result["inlet_cap_triangle_count"], 0)
 
     def test_outlet_plane_through_an_existing_vertex(self):
+        # Keep the inlet and outlet planes disjoint inside the source shell;
+        # the outlet still passes exactly through an existing source vertex.
         point, normal = (2.0, 0.0, 0.0), (1.0, 0.7, 0.3)
         result = cut_closed_surface_between_planes(
             self.source,
-            (0.5, 0.0, 0.0),
+            (0.2, 0.0, 0.0),
             (1.0, 0.0, 0.0),
             point,
             normal,
