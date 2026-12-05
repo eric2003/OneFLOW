@@ -151,7 +151,7 @@ jobs:
         shell: bash
         run: |
           build_dir="$RUNNER_TEMP/oneflow-geometry-build"
-          mkdir -p "$RUNNER_TEMP/pipe-bend" "$RUNNER_TEMP/s-bend" "$RUNNER_TEMP/circular-pipe" "$RUNNER_TEMP/rectangular-duct" "$RUNNER_TEMP/rectangular-diffuser"
+          mkdir -p "$RUNNER_TEMP/pipe-bend" "$RUNNER_TEMP/s-bend" "$RUNNER_TEMP/circular-pipe" "$RUNNER_TEMP/rectangular-duct" "$RUNNER_TEMP/rectangular-diffuser" "$RUNNER_TEMP/hexagonal-duct"
           cmake -S . -B "$build_dir" \
             -DMPI_ENABLE=OFF -DMETIS_ENABLE=OFF -DCGNS_ENABLE=OFF \
             -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF -DONEFLOW_BUILD_HIP=OFF
@@ -185,6 +185,16 @@ jobs:
           test -s "$RUNNER_TEMP/rectangular-duct/rectangular_duct.geometry.json"
           test -s "$RUNNER_TEMP/rectangular-duct/region_manifest.json"
           python -m unittest grid.tests.python.stl_to_gmsh.test_straight_rectangular_duct.StraightRectangularDuctTest.test_cpp_builder_reads_shared_stage_parameters_and_matches_python_contract
+          hexagonal_stl="$RUNNER_TEMP/hexagonal-duct/hexagonal_duct.stl"
+          hexagonal_geo="$RUNNER_TEMP/hexagonal-duct/hexagonal_duct.geo"
+          "$executable" hexagonal-duct --config grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/stage.json --output "$hexagonal_stl"
+          test -s "$hexagonal_stl"
+          test -s "$RUNNER_TEMP/hexagonal-duct/hexagonal_duct.geometry.json"
+          test -s "$RUNNER_TEMP/hexagonal-duct/region_manifest.json"
+          "$executable" hexagonal-duct-occ-geo --config grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/stage.json --output "$hexagonal_geo" --mesh-size 0.25 --msh-version 4.1
+          test -s "$hexagonal_geo"
+          python -m unittest grid.tests.python.stl_to_gmsh.test_straight_hexagonal_duct.StraightHexagonalDuctTest.test_cpp_builder_reads_stage_parameters_and_matches_python_geometry
+          python -m unittest grid.tests.python.stl_to_gmsh.test_straight_hexagonal_duct.StraightHexagonalDuctTest.test_cpp_occ_geo_command_writes_named_physical_groups
           "$executable" rectangular-diffuser --config grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/configs/generic.json --output "$RUNNER_TEMP/rectangular-diffuser/rectangular_straight_diffuser.stl"
           test -s "$RUNNER_TEMP/rectangular-diffuser/rectangular_straight_diffuser.stl"
           test -s "$RUNNER_TEMP/rectangular-diffuser/rectangular_straight_diffuser.geometry.json"
@@ -209,7 +219,8 @@ jobs:
           $sBendDir = Join-Path $env:RUNNER_TEMP "s-bend"
           $circularDir = Join-Path $env:RUNNER_TEMP "circular-pipe"
           $rectangularDuctDir = Join-Path $env:RUNNER_TEMP "rectangular-duct"
-          New-Item -ItemType Directory -Force -Path $bendDir, $sBendDir, $circularDir, $rectangularDuctDir | Out-Null
+          $hexagonalDuctDir = Join-Path $env:RUNNER_TEMP "hexagonal-duct"
+          New-Item -ItemType Directory -Force -Path $bendDir, $sBendDir, $circularDir, $rectangularDuctDir, $hexagonalDuctDir | Out-Null
           $bendStl = Join-Path $bendDir "pipe_bend_90_degree.stl"
           $sBendStl = Join-Path $sBendDir "pipe_bend_s_bend_constant_diameter.stl"
           $circularStl = Join-Path $circularDir "circular_pipe.stl"
@@ -240,6 +251,20 @@ jobs:
               if (!(Test-Path $asset)) { throw "Rectangular duct C++ asset was not generated: $asset" }
           }
           python -m unittest grid.tests.python.stl_to_gmsh.test_straight_rectangular_duct.StraightRectangularDuctTest.test_cpp_builder_reads_shared_stage_parameters_and_matches_python_contract
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $hexagonalStl = Join-Path $hexagonalDuctDir "hexagonal_duct.stl"
+          $hexagonalGeo = Join-Path $hexagonalDuctDir "hexagonal_duct.geo"
+          & $executable hexagonal-duct --config "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/stage.json" --output $hexagonalStl
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($asset in @($hexagonalStl, (Join-Path $hexagonalDuctDir "hexagonal_duct.geometry.json"), (Join-Path $hexagonalDuctDir "region_manifest.json"))) {
+              if (!(Test-Path $asset)) { throw "Hexagonal duct C++ asset was not generated: $asset" }
+          }
+          & $executable hexagonal-duct-occ-geo --config "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/stage.json" --output $hexagonalGeo --mesh-size 0.25 --msh-version 4.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path $hexagonalGeo)) { throw "Hexagonal duct OCC GEO was not generated: $hexagonalGeo" }
+          python -m unittest grid.tests.python.stl_to_gmsh.test_straight_hexagonal_duct.StraightHexagonalDuctTest.test_cpp_builder_reads_stage_parameters_and_matches_python_geometry
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest grid.tests.python.stl_to_gmsh.test_straight_hexagonal_duct.StraightHexagonalDuctTest.test_cpp_occ_geo_command_writes_named_physical_groups
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $diffuserDir = Join-Path $env:RUNNER_TEMP "rectangular-diffuser"
           New-Item -ItemType Directory -Force -Path $diffuserDir | Out-Null
@@ -548,6 +573,11 @@ jobs:
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_rectangular_duct.StraightRectangularDuctTest.test_all_four_native_cpp_routes_generate_valid_volume_meshes
+      - name: Test all native C++ straight hexagonal duct routes
+        timeout-minutes: 15
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_hexagonal_duct.StraightHexagonalDuctTest.test_all_four_native_cpp_routes_generate_valid_tetrahedral_volume_meshes
       - name: Test diffuser OCC Native volume mesh
         timeout-minutes: 8
         env:
