@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <limits>
 #include <stdexcept>
+#include <set>
 
 namespace {
 
@@ -33,6 +34,53 @@ ONEFLOW::StlMesh MakeOutwardTetrahedron()
         mesh.triangles.push_back(triangle);
     }
     return mesh;
+}
+
+ONEFLOW::StlMesh MakeStationedRectangularPrism()
+{
+    using Point = std::array<double, 3>;
+    const std::array<double, 4> xs{0.0, 1.0, 2.0, 3.0};
+    std::array<std::array<Point, 4>, 4> rings{};
+    for (std::size_t station = 0; station < xs.size(); ++station)
+    {
+        const double x = xs[station];
+        rings[station] = {{
+            Point{x, 0.0, 0.0}, Point{x, 2.0, 0.0},
+            Point{x, 2.0, 1.0}, Point{x, 0.0, 1.0}}};
+    }
+
+    ONEFLOW::StlMesh mesh;
+    mesh.header = "stationed_rectangular_prism";
+    auto add = [&](const Point& a, const Point& b, const Point& c)
+    {
+        ONEFLOW::StlTriangle triangle;
+        triangle.vertices = {a, b, c};
+        mesh.triangles.push_back(triangle);
+    };
+    for (std::size_t station = 0; station + 1 < rings.size(); ++station)
+    {
+        const auto& left = rings[station];
+        const auto& right = rings[station + 1];
+        for (std::size_t edge = 0; edge < 4; ++edge)
+        {
+            const std::size_t next = (edge + 1) % 4;
+            add(left[edge], left[next], right[next]);
+            add(left[edge], right[next], right[edge]);
+        }
+    }
+    const auto& inlet = rings.front();
+    add(inlet[0], inlet[2], inlet[1]);
+    add(inlet[0], inlet[3], inlet[2]);
+    const auto& outlet = rings.back();
+    add(outlet[0], outlet[1], outlet[2]);
+    add(outlet[0], outlet[2], outlet[3]);
+    return mesh;
+}
+
+std::set<std::array<double, 3>> PointSet(
+    const std::vector<std::array<double, 3>>& points)
+{
+    return {points.begin(), points.end()};
 }
 
 } // namespace
@@ -122,6 +170,72 @@ TEST(StlSurfaceCutTest, ClipsAndCapsBetweenTwoPlanes)
     EXPECT_TRUE(result.topology.IsClosedTwoManifold());
     EXPECT_EQ(result.topology.connectedComponentCount, 1u);
     EXPECT_GT(result.topology.signedVolume, 0.0);
+}
+
+TEST(StlSurfaceCutTest, CutsWhenPlanePassesThroughAnExistingVertex)
+{
+    const auto source = MakeStationedRectangularPrism();
+    ONEFLOW::StlSurfaceCutOptions options;
+    options.inlet.point = {1.0, 0.0, 0.0};
+    options.inlet.normal = {1.0, 0.7, 0.3};
+    options.inlet.keepPositive = true;
+    options.outlet.point = {2.5, 0.0, 0.0};
+    options.outlet.normal = {1.0, 0.0, 0.0};
+    options.outlet.keepPositive = false;
+
+    const auto result = ONEFLOW::CutStlSurfaceBetweenPlanes(source, options);
+    EXPECT_GE(result.inletLoop.size(), 3u);
+    EXPECT_GE(result.outletLoop.size(), 3u);
+    EXPECT_TRUE(result.topology.IsClosedTwoManifold());
+    EXPECT_EQ(result.topology.eulerCharacteristic, 2);
+    EXPECT_EQ(result.topology.connectedComponentCount, 1u);
+    EXPECT_GT(result.topology.signedVolume, 0.0);
+}
+
+TEST(StlSurfaceCutTest, CutsWhenPlaneCoincidesWithAnExistingMeshEdge)
+{
+    const auto source = MakeStationedRectangularPrism();
+    ONEFLOW::StlSurfaceCutOptions options;
+    options.inlet.point = {1.0, 0.0, 0.0};
+    options.inlet.normal = {1.0, 0.7, 0.0};
+    options.inlet.keepPositive = true;
+    options.outlet.point = {2.5, 0.0, 0.0};
+    options.outlet.normal = {1.0, 0.0, 0.0};
+    options.outlet.keepPositive = false;
+
+    const auto result = ONEFLOW::CutStlSurfaceBetweenPlanes(source, options);
+    EXPECT_GE(result.inletLoop.size(), 3u);
+    EXPECT_GE(result.outletLoop.size(), 3u);
+    EXPECT_TRUE(result.topology.IsClosedTwoManifold());
+    EXPECT_EQ(result.topology.eulerCharacteristic, 2);
+    EXPECT_EQ(result.topology.connectedComponentCount, 1u);
+    EXPECT_GT(result.topology.signedVolume, 0.0);
+}
+
+TEST(StlSurfaceCutTest, CutsBothPlanesExactlyOnExistingStationRings)
+{
+    const auto source = MakeStationedRectangularPrism();
+    ONEFLOW::StlSurfaceCutOptions options;
+    options.inlet.point = {1.0, 0.0, 0.0};
+    options.inlet.normal = {1.0, 0.0, 0.0};
+    options.inlet.keepPositive = true;
+    options.outlet.point = {2.0, 0.0, 0.0};
+    options.outlet.normal = {1.0, 0.0, 0.0};
+    options.outlet.keepPositive = false;
+
+    const auto result = ONEFLOW::CutStlSurfaceBetweenPlanes(source, options);
+    const std::set<std::array<double, 3>> expectedInlet{
+        {1.0, 0.0, 0.0}, {1.0, 2.0, 0.0},
+        {1.0, 2.0, 1.0}, {1.0, 0.0, 1.0}};
+    const std::set<std::array<double, 3>> expectedOutlet{
+        {2.0, 0.0, 0.0}, {2.0, 2.0, 0.0},
+        {2.0, 2.0, 1.0}, {2.0, 0.0, 1.0}};
+    EXPECT_EQ(PointSet(result.inletLoop), expectedInlet);
+    EXPECT_EQ(PointSet(result.outletLoop), expectedOutlet);
+    EXPECT_TRUE(result.topology.IsClosedTwoManifold());
+    EXPECT_EQ(result.topology.eulerCharacteristic, 2);
+    EXPECT_EQ(result.topology.connectedComponentCount, 1u);
+    EXPECT_NEAR(result.topology.signedVolume, 2.0, 1.0e-10);
 }
 
 TEST(StlSurfaceCutTest, ReusesCompleteOutwardCoplanarSourceCap)
