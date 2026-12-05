@@ -124,7 +124,8 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
     elif route == "occ_native":
         geo = input_dir / "straight_rectangular_diffuser_occ_native.geo"
         command = [str(executable), "rectangular-diffuser-occ-geo",
-                   "--config", str(CONFIG), "--output", str(geo)]
+                   "--config", str(CONFIG), "--output", str(geo),
+                   "--mesh-size", str(effective_mesh_size)]
         _run(command, label="C++ OCC Native GEO generation")
         gmsh_command = [gmsh, str(geo), "-3", "-format", "msh4", "-o", str(mesh)]
         _run(gmsh_command, label="Gmsh OCC Native volume meshing")
@@ -138,7 +139,8 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         _clean([surface_mesh, stl, stl.with_suffix(".geometry.json"),
                 input_dir / "region_manifest.json"])
         command = [str(executable), "rectangular-diffuser-occ-geo",
-                   "--config", str(CONFIG), "--output", str(geo)]
+                   "--config", str(CONFIG), "--output", str(geo),
+                   "--mesh-size", str(effective_mesh_size)]
         _run(command, label="C++ OCC-to-STL geometry generation")
         gmsh_command = [gmsh, str(geo), "-2", "-format", "msh2", "-o", str(surface_mesh)]
         _run(gmsh_command, label="Gmsh OCC surface meshing")
