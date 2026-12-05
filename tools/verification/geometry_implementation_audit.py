@@ -105,17 +105,44 @@ def _runner_layout(root: Path, case: dict[str, Any], implementation: dict[str, A
             script_file.relative_to(expected)
         except ValueError:
             return "MISMATCH"
+
     case_directory = case.get("directory")
     if isinstance(case_directory, str):
-        case_root = Path(case_directory.replace("\\\\", "/"))
+        case_root = (root / case_directory.replace("\\\\", "/")).resolve()
         try:
-            Path(script_path.replace("\\\\", "/")).relative_to(case_root)
-            return "LOCAL"
+            script_file.relative_to(case_root)
         except ValueError:
             pass
+        else:
+            kind = implementation.get("kind")
+            python_directory, cpp_directory = case_root / "python", case_root / "cpp"
+            if python_directory.is_dir() and cpp_directory.is_dir() and kind in {"python", "cpp"}:
+                expected = case_root / kind
+                try:
+                    script_file.relative_to(expected)
+                    return "LOCAL"
+                except ValueError:
+                    source = script_file.read_text(encoding="utf-8", errors="replace")
+                    # A single Python adapter may intentionally dispatch both
+                    # languages, but only when the C++ branch is explicit.
+                    if kind == "cpp" and _supports_shared_cpp_mode(source):
+                        return "SHARED_LANGUAGE_DISPATCH"
+                    return "MISMATCH"
+            return "LOCAL"
+
     if implementation.get("shared_runner") is True or script_path.startswith("grid/stl_to_gmsh/"):
         return "SHARED"
     return "EXTERNAL"
+
+
+def _supports_shared_cpp_mode(source: str) -> bool:
+    return (
+        "--implementation" in source
+        and "implementation" in source
+        and "cpp" in source
+        and "subprocess.run" in source
+    )
+
 
 def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
     root = Path(repository_root).resolve()

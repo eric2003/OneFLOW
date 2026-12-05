@@ -110,6 +110,34 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         self.assertEqual(report["native_kernel"]["status"], "INCOMPLETE")
         self.assertTrue(any("CMake build registration missing" in item for item in report["structural_issues"]))
 
+    def test_language_subdirectory_mismatch_is_detected_automatically(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["execution"]["implementations"][1]["script"] = (
+            "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/python/run_case.py")
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertTrue(any("runner does not match" in item
+                            for item in report["structural_issues"]))
+
+    def test_shared_python_cpp_dispatch_is_valid_language_layout(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        shared_script = "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/python/run_case.py"
+        (root / shared_script).write_text(
+            "import argparse\\nimport subprocess\\n"
+            "parser.add_argument('--implementation', choices=('python', 'cpp'))\\n"
+            "if implementation == 'cpp': subprocess.run(['OneFLOWGeometry'])\\n",
+            encoding="utf-8",
+        )
+        catalog["cases"][0]["execution"]["implementations"][1]["script"] = shared_script
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertFalse(any("runner does not match" in item
+                             for item in report["structural_issues"]))
+
     def test_runner_directory_contract_is_checked_when_declared(self):
         root = self._repository()
         path = root / "grid/case_catalog.json"
