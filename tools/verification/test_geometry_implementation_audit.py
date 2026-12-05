@@ -134,6 +134,23 @@ class GeometryImplementationAuditTest(unittest.TestCase):
             report["unregistered_geometry_directories"],
         )
 
+    def test_execution_shared_runner_scripts_are_registered_explicitly(self):
+        root = self._repository()
+        shared = root / "grid/stl_to_gmsh/3d/shared_runner/run_shared_case.py"
+        shared.parent.mkdir(parents=True)
+        shared.write_text("def main(): return 0\\n", encoding="utf-8")
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["execution"]["shared_runner_scripts"] = [
+            "grid/stl_to_gmsh/3d/shared_runner/run_shared_case.py"
+        ]
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertNotIn(
+            "grid/stl_to_gmsh/3d/shared_runner",
+            report["unregistered_geometry_directories"],
+        )
+
     def test_nested_runner_is_discovered_without_known_route_or_stage_names(self):
         root = self._repository()
         unregistered = root / "grid/stl_to_gmsh/3d/new_shape/new_generation_method/run_case.py"

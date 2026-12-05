@@ -1046,6 +1046,12 @@
               "branch_inlet"
             ]
           }
+        ],
+        "shared_runner_scripts": [
+          "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_case.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_manual_stl_case.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_stl_case.py"
         ]
       },
       "dimension": 3,
@@ -1242,6 +1248,11 @@
               "branch_inlet"
             ]
           }
+        ],
+        "shared_runner_scripts": [
+          "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_case.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_occ_case.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_occ_to_stl_case.py"
         ]
       },
       "dimension": 3,
@@ -1419,6 +1430,11 @@
               "branch_inlet"
             ]
           }
+        ],
+        "shared_runner_scripts": [
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_circular_tee_manual_stl_case.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_circular_tee_occ_case.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_circular_tee_occ_to_stl_case.py"
         ]
       },
       "dimension": 3,
@@ -2038,6 +2054,9 @@
             "workspace_component": "cpp",
             "status": "Implemented"
           }
+        ],
+        "shared_runner_scripts": [
+          "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/run_case.py"
         ]
       },
       "dimension": 3,
@@ -2707,7 +2726,10 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/occ_native/automatic_tetrahedra/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "shared_runner_scripts": [
+          "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/run_case.py"
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",

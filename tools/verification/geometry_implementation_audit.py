@@ -302,6 +302,14 @@ def _discover_geometry_runner_directories(root: Path, catalog: dict[str, Any]) -
         directory = case.get("directory")
         if isinstance(directory, str) and directory.replace("\\", "/").startswith(GEOMETRY_CASE_PREFIX):
             catalog_directories.add((root / directory.replace("\\", "/")).resolve())
+        execution = case.get("execution")
+        if isinstance(execution, dict):
+            shared_scripts = execution.get("shared_runner_scripts", [])
+            if isinstance(shared_scripts, list):
+                for shared_script in shared_scripts:
+                    script = _repo_file(root, shared_script)
+                    if script is not None:
+                        declared_runner_files.add(script.resolve())
         for implementation in _implementation_records(case):
             script = _repo_file(root, implementation.get("script"))
             if script is not None:
