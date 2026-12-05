@@ -88,7 +88,7 @@ def discover_geometry_executable(
     platform_name: str | None = None,
     path_lookup: Callable[[str, str | None], str | None] | None = None,
 ) -> Path:
-    """Resolve the prebuilt shared OneFLOWGeometry CLI from the repository root."""
+    """Resolve the prebuilt shared OneFLOW_Geometry_CLI CLI from the repository root."""
     environment = os.environ if environ is None else environ
     root = repository_root.expanduser().resolve()
     is_windows = (platform_name or os.name).lower() in {"nt", "windows"}
@@ -103,10 +103,10 @@ def discover_geometry_executable(
         "build", "bin",
     )
     for suffix in suffixes:
-        name = f"OneFLOWGeometry{suffix}"
+        name = f"OneFLOW_Geometry_CLI{suffix}"
         candidates.extend(root / directory / name for directory in directories)
     for suffix in suffixes:
-        name = f"OneFLOWGeometry{suffix}"
+        name = f"OneFLOW_Geometry_CLI{suffix}"
         if path_lookup is None:
             # shutil.which's second positional parameter is mode (an int),
             # not PATH. Always pass PATH by keyword.
@@ -127,7 +127,7 @@ def discover_geometry_executable(
         if resolved.is_file():
             return resolved
     raise FileNotFoundError(
-        "Prebuilt OneFLOWGeometry executable was not found. Build the "
-        "OneFLOWGeometry CMake target once or set ONEFLOW_GEOMETRY_EXECUTABLE. "
+        "Prebuilt OneFLOW_Geometry_CLI executable was not found. Build the "
+        "OneFLOW_Geometry_CLI CMake target once or set ONEFLOW_GEOMETRY_EXECUTABLE. "
         "Searched:\n" + "\n".join(f"  - {item}" for item in searched)
     )

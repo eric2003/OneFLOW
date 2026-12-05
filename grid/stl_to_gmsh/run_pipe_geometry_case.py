@@ -2,7 +2,7 @@
 """Run any registered OneFLOW pipe geometry through the shared STL-to-Gmsh pipeline.
 
 This is an orchestration adapter only: geometry is produced by the prebuilt
-OneFLOWGeometry executable and volume meshing is delegated to generate_volume_mesh.py.
+OneFLOW_Geometry_CLI executable and volume meshing is delegated to generate_volume_mesh.py.
 No compiler is invoked from this module.
 """
 from __future__ import annotations
@@ -30,7 +30,7 @@ def discover_geometry_executable() -> Path:
     candidates: list[Path] = [Path(configured).expanduser()] if configured else []
     suffixes = (".exe", "") if os.name == "nt" else ("",)
     for suffix in suffixes:
-        name = f"OneFLOWGeometry{suffix}"
+        name = f"OneFLOW_Geometry_CLI{suffix}"
         candidates.extend(
             REPOSITORY_ROOT / relative / name
             for relative in (
@@ -39,7 +39,7 @@ def discover_geometry_executable() -> Path:
                 "build/bin", "build/Debug", "build/Release", "build", "bin",
             )
         )
-    located = shutil.which("OneFLOWGeometry") or shutil.which("OneFLOWGeometry.exe")
+    located = shutil.which("OneFLOW_Geometry_CLI") or shutil.which("OneFLOW_Geometry_CLI.exe")
     if located:
         candidates.append(Path(located))
     for candidate in candidates:
@@ -48,7 +48,7 @@ def discover_geometry_executable() -> Path:
             return resolved
     searched = "\n".join(f"  - {item}" for item in candidates)
     raise RuntimeError(
-        "Prebuilt OneFLOWGeometry was not found. Build the OneFLOWGeometry "
+        "Prebuilt OneFLOW_Geometry_CLI was not found. Build the OneFLOW_Geometry_CLI "
         "CMake target once or set ONEFLOW_GEOMETRY_EXECUTABLE. Searched:\n" + searched
     )
 
@@ -80,7 +80,7 @@ def run_case(
 
     executable = (executable or discover_geometry_executable()).expanduser().resolve()
     if not executable.is_file():
-        raise FileNotFoundError(f"OneFLOWGeometry executable does not exist: {executable}")
+        raise FileNotFoundError(f"OneFLOW_Geometry_CLI executable does not exist: {executable}")
     stl = input_directory / f"{geometry_name}.stl"
     mesh = results_directory / f"{geometry_name}.msh"
 
@@ -104,7 +104,7 @@ def main() -> int:
     parser.add_argument("--gmsh", required=True)
     parser.add_argument("--mesh-size", type=float, default=0.20)
     parser.add_argument("--geometry", choices=tuple(GEOMETRY_ASSETS), default="pipe-bend")
-    parser.add_argument("--executable", type=Path, help="prebuilt OneFLOWGeometry executable")
+    parser.add_argument("--executable", type=Path, help="prebuilt OneFLOW_Geometry_CLI executable")
     args = parser.parse_args()
     try:
         mesh = run_case(

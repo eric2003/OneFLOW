@@ -91,7 +91,7 @@ class ExecutableDiscoveryTest(unittest.TestCase):
             root = Path(directory) / "repo"
             binary_directory = Path(directory) / "bin"
             binary_directory.mkdir()
-            executable = binary_directory / "OneFLOWGeometry"
+            executable = binary_directory / "OneFLOW_Geometry_CLI"
             executable.write_text("", encoding="utf-8")
             executable.chmod(0o755)
 
@@ -107,7 +107,7 @@ class ExecutableDiscoveryTest(unittest.TestCase):
 
             self.assertEqual(found, executable.resolve())
             which.assert_called_once_with(
-                "OneFLOWGeometry",
+                "OneFLOW_Geometry_CLI",
                 path=str(binary_directory),
             )
 

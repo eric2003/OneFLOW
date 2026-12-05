@@ -470,7 +470,7 @@ def _run_cpp_s_bend(executable: Path, output: Path) -> None:
         cwd=ROOT, check=True, capture_output=True, text=True,
     )
     if not output.is_file() or output.stat().st_size == 0:
-        raise RuntimeError("Native OneFLOWGeometry did not create the S-bend STL")
+        raise RuntimeError("Native OneFLOW_Geometry_CLI did not create the S-bend STL")
 
 
 def run_case(
@@ -515,7 +515,7 @@ def run_case(
                 cwd=ROOT, check=True, capture_output=True, text=True,
             )
             if not geo.is_file() or geo.stat().st_size == 0:
-                raise RuntimeError("Native OneFLOWGeometry did not create the S-bend OCC GEO description")
+                raise RuntimeError("Native OneFLOW_Geometry_CLI did not create the S-bend OCC GEO description")
         if route == "occ_native":
             measured_occ_native_seconds = _run_gmsh(
                 executable, geo, mesh_path, 3, "msh4",
@@ -617,7 +617,7 @@ def main(route: str, *, use_cpp_geometry: bool = False) -> int:
         if executable is not None:
             executable = executable.expanduser().resolve()
             if not executable.is_file():
-                raise FileNotFoundError(f"OneFLOWGeometry executable does not exist: {executable}")
+                raise FileNotFoundError(f"OneFLOW_Geometry_CLI executable does not exist: {executable}")
         run_case(
             args.case_directory, args.gmsh, route, args.mesh_size,
             geometry_executable=executable,
