@@ -287,7 +287,9 @@ def _validate_native_mesh(mesh_path: Path) -> dict:
     return summary
 
 
-def _cut_planes(output: Path, source: Path) -> dict:
+def _cut_planes(
+    output: Path, source: Path, geometry_executable: Path | None = None,
+) -> dict:
     planes = build_s_bend_cut_planes(DEFAULT_PARAMETERS)
     arguments = [
         "--input", str(source), "--output-directory", str(output),
@@ -298,10 +300,16 @@ def _cut_planes(output: Path, source: Path) -> dict:
         "--inlet-keep", "positive" if planes["inlet"]["keep_positive"] else "negative",
         "--outlet-keep", "positive" if planes["outlet"]["keep_positive"] else "negative",
     ]
-    with contextlib.redirect_stdout(io.StringIO()):
-        result = cut_surface_main(arguments)
-    if result != 0:
-        raise RuntimeError(f"Generic planar cutting returned {result}")
+    if geometry_executable is None:
+        with contextlib.redirect_stdout(io.StringIO()):
+            result = cut_surface_main(arguments)
+        if result != 0:
+            raise RuntimeError(f"Generic planar cutting returned {result}")
+    else:
+        subprocess.run(
+            [str(geometry_executable), "cut", *arguments],
+            cwd=ROOT, check=True, capture_output=True, text=True,
+        )
     report_path = output / "cut_report.json"
     report = json.loads(report_path.read_text(encoding="utf-8"))
     if report.get("analytic_geometry_metadata_read") is not False:
@@ -548,7 +556,7 @@ def run_case(
         cut_dir = input_dir / "generic_planar_cut"
         if cut_dir.exists():
             shutil.rmtree(cut_dir)
-        _cut_planes(cut_dir, source)
+        _cut_planes(cut_dir, source, geometry_executable)
         stl = cut_dir / "closed_surface.stl"
         unified_manifest = _write_unified_cut_manifest(cut_dir)
         report = _generate_classified_patch_mesh(
