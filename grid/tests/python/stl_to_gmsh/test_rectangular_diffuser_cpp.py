@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -78,12 +79,23 @@ class RectangularDiffuserCppTests(unittest.TestCase):
             self.assertEqual(manifest["surface"]["triangle_count"], 328)
             regions = json.loads((output.parent / "region_manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(set(regions["regions"]), {"wall", "inflow", "outflow"})
+            region_files = set()
+            for region in regions["regions"].values():
+                region_path = output.parent / region["file"]
+                self.assertTrue(region_path.is_file())
+                self.assertEqual(hashlib.sha256(region_path.read_bytes()).hexdigest(), region["sha256"])
+                region_files.add(region_path.name)
             patches = json.loads((output.parent / "surface_patch_manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(set(patches["patches"]),
                              {"wall_bottom", "wall_right", "wall_top", "wall_left", "inflow", "outflow"})
+            patch_files = set()
             for patch in patches["patches"].values():
+                patch_path = output.parent / patch["file"]
                 self.assertGreater(patch["triangle_count"], 0)
-                self.assertTrue((output.parent / patch["file"]).is_file())
+                self.assertTrue(patch_path.is_file())
+                self.assertEqual(hashlib.sha256(patch_path.read_bytes()).hexdigest(), patch["sha256"])
+                patch_files.add(patch_path.name)
+            self.assertTrue(region_files.isdisjoint(patch_files))
 
     def test_all_native_cpp_routes_complete_gmsh_volume_mesh_when_available(self):
         executable = geometry_executable()
@@ -108,11 +120,11 @@ class RectangularDiffuserCppTests(unittest.TestCase):
                         "--executable", str(executable),
                     ], cwd=ROOT, env=environment, check=True, capture_output=True, text=True)
                     report_path = (
-                        workspace / "oneflow" / "mesh-validation" /
-                        "rectangular_straight_diffuser" / route / "results" /
+                        workspace / route / "results" /
                         "rectangular_straight_diffuser.cpp-route-report.json"
                     )
                     report = json.loads(report_path.read_text(encoding="utf-8"))
+                    self.assertTrue((workspace / route / "results" / "rectangular_straight_diffuser.msh").is_file())
                     self.assertTrue(report["validated"])
                     self.assertEqual(report["route"], route)
                     self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
