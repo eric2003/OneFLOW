@@ -2272,7 +2272,7 @@
     },
     {
       "id": "stl_to_gmsh_rectangular_straight_diffuser_occ_native",
-      "title": "Rectangular Straight Diffuser: OCC Native with Automatic TETRA_4 Volume Mesh",
+      "title": "Straight Rectangular Diffuser: OCC Native with Automatic TETRA_4 Volume Mesh",
       "directory": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_native/automatic_tetrahedra",
       "group": "STL to Gmsh",
       "execution": {
@@ -2337,7 +2337,7 @@
     },
     {
       "id": "stl_to_gmsh_rectangular_straight_diffuser_occ_to_stl",
-      "title": "Rectangular Straight Diffuser: OCC → STL with Automatic TETRA_4 Volume Mesh",
+      "title": "Straight Rectangular Diffuser: OCC → STL with Automatic TETRA_4 Volume Mesh",
       "directory": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_to_stl/automatic_tetrahedra",
       "group": "STL to Gmsh",
       "execution": {
@@ -2356,11 +2356,12 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++ (Not Implemented)",
+            "label": "Native C++",
             "kind": "cpp",
-            "status": "Not Implemented",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_to_stl/automatic_tetrahedra/cpp/run_case.py",
+            "compiler_standard": "c++20",
             "workspace_component": "cpp",
-            "reason": "The native C++ OCC-to-STL export adapter must preserve wall/inflow/outflow physical-region identity; that route-specific adapter is not implemented yet."
+            "status": "Implemented"
           }
         ]
       },
@@ -2401,7 +2402,7 @@
     },
     {
       "id": "stl_to_gmsh_rectangular_straight_diffuser_manual_stl",
-      "title": "Rectangular Straight Diffuser: Manual STL with Automatic TETRA_4 Volume Mesh",
+      "title": "Straight Rectangular Diffuser: Manual STL with Automatic TETRA_4 Volume Mesh",
       "directory": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/manual_stl/automatic_tetrahedra",
       "group": "STL to Gmsh",
       "execution": {
@@ -2466,7 +2467,7 @@
     },
     {
       "id": "stl_to_gmsh_rectangular_straight_diffuser_generic_planar_cut",
-      "title": "Rectangular Straight Diffuser: Generic Planar Cut with Automatic TETRA_4 Volume Mesh",
+      "title": "Straight Rectangular Diffuser: Generic Planar Cut with Automatic TETRA_4 Volume Mesh",
       "directory": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/generic_planar_cut/automatic_tetrahedra",
       "group": "STL to Gmsh",
       "execution": {
@@ -2485,11 +2486,12 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++ (Not Implemented)",
+            "label": "Native C++",
             "kind": "cpp",
-            "status": "Not Implemented",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/generic_planar_cut/automatic_tetrahedra/cpp/run_case.py",
+            "compiler_standard": "c++20",
             "workspace_component": "cpp",
-            "reason": "The native C++ extended-source and generic planar-cut adapter is not implemented yet. The shared sweep and STL cutting kernels remain reusable."
+            "status": "Implemented"
           }
         ]
       },
