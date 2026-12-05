@@ -369,7 +369,7 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          curl -fsSL https://gmsh.info/bin/Linux/gmsh-4.15.2-Linux64.tgz -o "$RUNNER_TEMP/gmsh.tgz"
+          curl --fail --show-error --location --retry 3 --retry-all-errors --retry-delay 5 --connect-timeout 30 --max-time 180 https://gmsh.info/bin/Linux/gmsh-4.15.2-Linux64.tgz -o "$RUNNER_TEMP/gmsh.tgz"
           mkdir -p "$RUNNER_TEMP/gmsh"
           tar -xzf "$RUNNER_TEMP/gmsh.tgz" -C "$RUNNER_TEMP/gmsh"
           gmsh_bin="$(find "$RUNNER_TEMP/gmsh" -type f -name gmsh | head -n 1)"
@@ -381,7 +381,20 @@ jobs:
         run: |
           $archive = Join-Path $env:RUNNER_TEMP "gmsh-windows.zip"
           $destination = Join-Path $env:RUNNER_TEMP "gmsh-windows"
-          Invoke-WebRequest "https://gmsh.info/bin/Windows/gmsh-4.15.2-Windows64.zip" -OutFile $archive
+          $downloaded = $false
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+              try {
+                  Invoke-WebRequest "https://gmsh.info/bin/Windows/gmsh-4.15.2-Windows64.zip" -OutFile $archive -TimeoutSec 180
+                  $downloaded = $true
+                  break
+              }
+              catch {
+                  if ($attempt -eq 3) { throw }
+                  Write-Warning "Gmsh download attempt $attempt failed: $($_.Exception.Message)"
+                  Start-Sleep -Seconds (5 * $attempt)
+              }
+          }
+          if (!$downloaded -or !(Test-Path $archive)) { throw "Gmsh archive download failed after three attempts." }
           Expand-Archive -Path $archive -DestinationPath $destination -Force
           $gmsh = Get-ChildItem -Path $destination -Filter gmsh.exe -Recurse | Select-Object -First 1
           if ($null -eq $gmsh) { throw "Gmsh executable was not found in the downloaded archive." }
