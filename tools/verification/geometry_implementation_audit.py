@@ -1,6 +1,7 @@
 """Repository-wide static inventory of geometry implementation completeness."""
 from __future__ import annotations
 import argparse
+import ast
 import json
 import sys
 from pathlib import Path
@@ -19,8 +20,7 @@ NATIVE_KERNEL_FILES = (
 NATIVE_DISPATCH_MARKERS = (
     "OneFLOWGeometry", "run_pipe_geometry_case", "ONEFLOW_GEOMETRY_EXECUTABLE",
     "geometry_cli", "run_pipe_bend_route", "run_pipe_bend_cpp_case",
-    "run_pipe_tee_cpp_case", "discover_geometry_executable",
-    "use_cpp_geometry=True",
+    "discover_geometry_executable", "use_cpp_geometry=True",
 )
 
 def _read_json(path: Path) -> dict[str, Any]:
@@ -144,6 +144,58 @@ def _supports_shared_cpp_mode(source: str) -> bool:
     )
 
 
+
+def _imported_python_sources(root: Path, entry: Path) -> list[str]:
+    """Resolve local Python imports to inspect shared runner call chains."""
+    pending = [entry.resolve()]
+    visited: set[Path] = set()
+    sources: list[str] = []
+    while pending:
+        path = pending.pop()
+        if path in visited or not path.is_file():
+            continue
+        visited.add(path)
+        source = path.read_text(encoding="utf-8", errors="replace")
+        sources.append(source)
+        try:
+            tree = ast.parse(source)
+        except SyntaxError:
+            continue
+        modules: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                modules.update(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                modules.add(node.module)
+        for module in modules:
+            module_path = Path(*module.split("."))
+            for base in (path.parent, *path.parents):
+                try:
+                    base.relative_to(root)
+                except ValueError:
+                    continue
+                candidates = (
+                    base / module_path.with_suffix(".py"),
+                    base / module_path / "__init__.py",
+                )
+                match = next((item.resolve() for item in candidates if item.is_file()), None)
+                if match is not None and match not in visited:
+                    pending.append(match)
+                    break
+    return sources
+
+
+def _uses_per_case_compiler(sources: list[str]) -> bool:
+    """Detect adapters that compile a case-specific C++ source at run time."""
+    return any(
+        ("def build(" in source or "def build_" in source)
+        and ("discover_compiler" in source or "CXX" in source or "compiler" in source)
+        and ".cpp" in source
+        and ("-std=c++" in source or "/std:c++" in source)
+        for source in sources
+    )
+
+
 def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
     root = Path(repository_root).resolve()
     catalog = _read_json(root / "grid/case_catalog.json")
@@ -213,15 +265,21 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
             native_dispatch = "NOT_REQUIRED"
             native_build_status = "NOT_REQUIRED"
             if kind == "cpp":
-                native_dispatch = "CONNECTED" if any(marker in source for marker in NATIVE_DISPATCH_MARKERS) else "UNCONFIRMED"
+                call_chain = _imported_python_sources(root, runner)
+                runtime_compile = _uses_per_case_compiler(call_chain)
+                native_dispatch = "CONNECTED" if (
+                    runtime_compile or any(
+                        marker in text for text in call_chain for marker in NATIVE_DISPATCH_MARKERS
+                    )
+                ) else "UNCONFIRMED"
                 if native_dispatch == "UNCONFIRMED":
-                    structural_issues.append(f"{case_id}/{implementation_id}: C++ runner has no recognizable native dispatch to the shared geometry entry")
-                elif "run_pipe_tee_cpp_case" in source:
+                    structural_issues.append(f"{case_id}/{implementation_id}: C++ runner has no recognizable native dispatch to a C++ geometry entry")
+                elif runtime_compile:
                     native_build_status = "COMPILED_AT_RUNTIME"
                     build_registration_gaps.append({
                         "case_id": case_id,
                         "implementation_id": implementation_id,
-                        "reason": "The T-junction adapter invokes a per-case compiler build instead of a registered shared CMake target.",
+                        "reason": "The native adapter compiles a case-specific C++ source at runtime instead of using a registered shared CMake target.",
                     })
                 else:
                     native_build_status = "REGISTERED_SHARED_KERNEL" if kernel["status"] == "CONNECTED" else "SHARED_KERNEL_REGISTRATION_INCOMPLETE"

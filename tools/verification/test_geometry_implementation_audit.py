@@ -179,7 +179,16 @@ class GeometryImplementationAuditTest(unittest.TestCase):
     def test_per_case_cpp_compile_is_reported_as_build_registration_gap(self):
         root = self._repository()
         runner = root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/run_case.py"
-        runner.write_text("from run_pipe_tee_cpp_case import run_case\\n", encoding="utf-8")
+        runner.write_text("from native_builder import run_case\\n", encoding="utf-8")
+        (root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/native_builder.py").write_text(
+            "from pathlib import Path\\nimport subprocess\\n"
+            "SOURCE = Path('fixture.cpp')\\n"
+            "def discover_compiler(): return 'c++'\\n"
+            "def build():\\n"
+            "    compiler = discover_compiler()\\n"
+            "    subprocess.run([compiler, '-std=c++17', str(SOURCE)])\\n",
+            encoding="utf-8",
+        )
         report = audit_geometry_implementations(root)
         self.assertEqual(report["summary"]["status"], "INCOMPLETE")
         self.assertEqual(report["summary"]["native_build_registration_gaps"], 1)
