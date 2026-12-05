@@ -2729,6 +2729,25 @@
         "requires_gmsh": true,
         "shared_runner_scripts": [
           "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/run_case.py"
+        ],
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/occ_native/automatic_tetrahedra/run_case.py",
+            "workspace_component": "python",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/occ_native/automatic_tetrahedra/cpp/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
+            "workspace_component": "cpp",
+            "status": "Implemented"
+          }
         ]
       },
       "dimension": 3,
@@ -2761,7 +2780,11 @@
         "generator": "gmsh_opencascade_extruded_hexagon",
         "notes": "OCC Native: extruded regular-hexagon fluid volume."
       },
-      "geometry_stl_filename": "hexagonal_duct.stl"
+      "geometry_stl_filename": "hexagonal_duct.stl",
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_hexagonal_duct_occ_to_stl",
@@ -2772,7 +2795,29 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/occ_to_stl/automatic_tetrahedra/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/occ_to_stl/automatic_tetrahedra/run_case.py",
+            "workspace_component": "python",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/occ_to_stl/automatic_tetrahedra/cpp/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
+            "workspace_component": "cpp",
+            "status": "Implemented"
+          }
+        ],
+        "shared_runner_scripts": [
+          "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/run_case.py"
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -2804,7 +2849,11 @@
         "generator": "gmsh_opencascade_extruded_hexagon",
         "notes": "OCC surface mesh exported with named boundary patches, then region-aware STL remeshing."
       },
-      "geometry_stl_filename": "hexagonal_duct.stl"
+      "geometry_stl_filename": "hexagonal_duct.stl",
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_hexagonal_duct_manual_stl",
@@ -2815,7 +2864,29 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/manual_stl/automatic_tetrahedra/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/manual_stl/automatic_tetrahedra/run_case.py",
+            "workspace_component": "python",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/manual_stl/automatic_tetrahedra/cpp/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
+            "workspace_component": "cpp",
+            "status": "Implemented"
+          }
+        ],
+        "shared_runner_scripts": [
+          "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/run_case.py"
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -2847,7 +2918,11 @@
         "generator": "oneflow_polygonal_swept_surface",
         "notes": "Independent regular-hexagon surface generated from across-flats dimensions."
       },
-      "geometry_stl_filename": "hexagonal_duct.stl"
+      "geometry_stl_filename": "hexagonal_duct.stl",
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_hexagonal_duct_generic_planar_cut",
@@ -2858,7 +2933,29 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/generic_planar_cut/automatic_tetrahedra/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/generic_planar_cut/automatic_tetrahedra/run_case.py",
+            "workspace_component": "python",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/generic_planar_cut/automatic_tetrahedra/cpp/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
+            "workspace_component": "cpp",
+            "status": "Implemented"
+          }
+        ],
+        "shared_runner_scripts": [
+          "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/run_case.py"
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -2890,7 +2987,11 @@
         "generator": "oneflow_polygonal_swept_surface",
         "notes": "Planar cuts applied to a fresh, independently generated uncut hexagonal STL."
       },
-      "geometry_stl_filename": "hexagonal_duct.stl"
+      "geometry_stl_filename": "hexagonal_duct.stl",
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     }
   ],
   "mesh_validation_inputs": [
