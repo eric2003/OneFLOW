@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <filesystem>
 #include <iomanip>
 #include <iterator>
 #include <limits>
@@ -248,6 +249,12 @@ void CheckOutput(std::ofstream& output, const std::string& fileName)
     if (!output) throw std::runtime_error("Failed writing STL output: " + fileName);
 }
 
+void EnsureOutputParentDirectory(const std::string& fileName)
+{
+    const std::filesystem::path parent = std::filesystem::path(fileName).parent_path();
+    if (!parent.empty()) std::filesystem::create_directories(parent);
+}
+
 } // namespace
 
 StlMesh StlMeshReader::Read(const std::string& fileName, StlFormat format)
@@ -449,6 +456,7 @@ void StlMeshWriter::WriteASCII(
                 "ASCII STL cannot preserve nonzero binary facet attributes");
     }
 
+    EnsureOutputParentDirectory(fileName);
     std::ofstream output(fileName, std::ios::binary);
     if (!output) throw std::runtime_error("Cannot open STL output: " + fileName);
     const std::string name = AsciiSolidName(mesh.header);
@@ -494,6 +502,7 @@ void StlMeshWriter::WriteBinary(
         AppendU16(bytes, triangle.attribute);
     }
 
+    EnsureOutputParentDirectory(fileName);
     std::ofstream output(fileName, std::ios::binary);
     if (!output) throw std::runtime_error("Cannot open STL output: " + fileName);
     output.write(
