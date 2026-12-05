@@ -2340,7 +2340,7 @@
         }
       ],
       "benchmark_family": "variable_section_duct",
-      "geometry_variant": "rectangular_straight_diffuser",
+      "geometry_variant": "straight_rectangular_diffuser",
       "geometry_source": "occ_native",
       "volume_mesh_method": "automatic_tetrahedra",
       "operating_mode": "inlet_outlet",
@@ -2405,7 +2405,7 @@
         }
       ],
       "benchmark_family": "variable_section_duct",
-      "geometry_variant": "rectangular_straight_diffuser",
+      "geometry_variant": "straight_rectangular_diffuser",
       "geometry_source": "occ_to_stl",
       "volume_mesh_method": "automatic_tetrahedra",
       "operating_mode": "inlet_outlet",
@@ -2470,7 +2470,7 @@
         }
       ],
       "benchmark_family": "variable_section_duct",
-      "geometry_variant": "rectangular_straight_diffuser",
+      "geometry_variant": "straight_rectangular_diffuser",
       "geometry_source": "manual_stl",
       "volume_mesh_method": "automatic_tetrahedra",
       "operating_mode": "inlet_outlet",
@@ -2535,7 +2535,7 @@
         }
       ],
       "benchmark_family": "variable_section_duct",
-      "geometry_variant": "rectangular_straight_diffuser",
+      "geometry_variant": "straight_rectangular_diffuser",
       "geometry_source": "generic_planar_cut",
       "volume_mesh_method": "automatic_tetrahedra",
       "operating_mode": "inlet_outlet",
