@@ -22,7 +22,7 @@ This case is deliberately the simplest useful geometry: a constant regular hexag
 
 The generator writes a source STL, a .geometry.json provenance manifest, and separate wall, inflow, and outflow region STL files plus a checksum-bound region_manifest.json. The regular-hexagon area is checked analytically as sqrt(3) * across_flats^2 / 2; the closed-shell volume is checked against area times length.
 
-The initial geometry preset is a neutral smoke-test geometry, not a paper-specific benchmark: length 4 m and across-flats 1 m. No published dimensions are claimed. Four independent Gmsh routes are implemented: OCC Native, OCC → STL, Manual STL, and Generic Planar Cut. Each route validates the four Physical Groups and non-empty TETRA_4 volume elements. CGNS conversion and OneFLOW ingestion remain separate follow-up stages.
+The initial geometry preset is a neutral smoke-test geometry, not a paper-specific benchmark: length 4 m and across-flats 1 m. No published dimensions are claimed. Four independent Gmsh routes are implemented: OCC Native, OCC → STL, Manual STL, and Generic Planar Cut. Each route has separate Python Reference and Native C++ implementation choices. The C++ implementation uses the shared OneFLOWGeometry executable and the common polygonal swept-surface kernel; it does not compile a case-specific executable at run time. Both implementations read the same stage.json parameter contract, and the OCC and planar-cut paths derive their geometry from those parameters. Each route validates the four Physical Groups and non-empty TETRA_4 volume elements. CGNS conversion and OneFLOW ingestion remain separate follow-up stages.
 
 ## Scope boundary
 
