@@ -54,7 +54,6 @@ def _native_kernel_status(root: Path) -> dict[str, Any]:
     )
 
     source_directories = (
-        root / "codes/geometry/src",
         root / "codes/geometry/stl/src",
         root / "codes/geometry/constructors/src",
     )
@@ -80,7 +79,6 @@ def _native_kernel_status(root: Path) -> dict[str, Any]:
     public_algorithms: set[str] = set()
     missing_definitions: list[str] = []
     for include_root, source_root in (
-        (root / "codes/geometry/include", root / "codes/geometry/src"),
         (root / "codes/geometry/stl/include", root / "codes/geometry/stl/src"),
         (root / "codes/geometry/constructors/include", root / "codes/geometry/constructors/src"),
     ):

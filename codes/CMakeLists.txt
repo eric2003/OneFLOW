@@ -422,14 +422,14 @@ endif()
 # and future geometry frontends link this library instead of compiling the
 # same implementation files into separate executables.
 set ( ONEFLOW_STL_GEOMETRY_SOURCES
-    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/src/GeometryHash.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/GeometryHash.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlMeshIO.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceCut.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceSweep.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceTopology.cpp
 )
 set ( ONEFLOW_STL_GEOMETRY_HEADERS
-    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/include/GeometryHash.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/GeometryHash.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlMeshIO.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceCut.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceSweep.h
@@ -445,7 +445,6 @@ add_library ( OneFLOW_Geometry STATIC
 )
 target_include_directories ( OneFLOW_Geometry
     PUBLIC
-        ${CMAKE_CURRENT_SOURCE_DIR}/geometry/include
         ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include
 )
 target_compile_features ( OneFLOW_Geometry

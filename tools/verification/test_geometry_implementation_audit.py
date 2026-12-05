@@ -11,8 +11,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         root = Path(temporary.name)
         (root / "grid").mkdir()
-        for directory in ("codes/geometry/include", "codes/geometry/src",
-                          "codes/geometry/stl/include", "codes/geometry/stl/src",
+        for directory in ("codes/geometry/stl/include", "codes/geometry/stl/src",
                           "codes/geometry/constructors/include", "codes/geometry/constructors/src",
                           "tools/geometry_cli",
                           "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/python",
@@ -25,11 +24,13 @@ class GeometryImplementationAuditTest(unittest.TestCase):
             "codes/geometry/constructors/src/PipeGeometryConstructors.cpp",
             "codes/geometry/constructors/include/RectangularDuctGeometryConstructors.h",
             "codes/geometry/constructors/src/RectangularDuctGeometryConstructors.cpp",
-            "codes/geometry/include/GeometryHash.h",
-            "codes/geometry/src/GeometryHash.cpp",
             "tools/geometry_cli/RectangularDuctGeometryCLI.h",
             "tools/geometry_cli/RectangularDuctGeometryCLI.cpp"):
             (root / relative).write_text("// fixture\n", encoding="utf-8")
+        (root / "codes/geometry/stl/include/GeometryHash.h").write_text(
+            "ComputeSha256()\\n", encoding="utf-8")
+        (root / "codes/geometry/stl/src/GeometryHash.cpp").write_text(
+            "ComputeSha256()\\n", encoding="utf-8")
         (root / "codes/geometry/constructors/include/PipeGeometryConstructors.h").write_text(
             "BuildPipeBendSurface() BuildSBendCenterline() BuildSBendSurface() BuildCircularPipeSurface()\n",
             encoding="utf-8")
