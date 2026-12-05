@@ -105,10 +105,14 @@ def discover_geometry_executable(
     for suffix in suffixes:
         name = f"OneFLOWGeometry{suffix}"
         candidates.extend(root / directory / name for directory in directories)
-    lookup = path_lookup or shutil.which
     for suffix in suffixes:
         name = f"OneFLOWGeometry{suffix}"
-        found = lookup(name, environment.get("PATH"))
+        if path_lookup is None:
+            # shutil.which's second positional parameter is mode (an int),
+            # not PATH. Always pass PATH by keyword.
+            found = shutil.which(name, path=environment.get("PATH"))
+        else:
+            found = path_lookup(name, environment.get("PATH"))
         if found:
             candidates.append(Path(found))
     searched: list[str] = []
