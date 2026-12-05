@@ -93,7 +93,7 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         raise ValueError("mesh_size must be finite and positive")
 
     data_root = Path(os.environ.get("ONEFLOW_HOME", str(Path.home() / ".oneflow"))).expanduser()
-    workspace = data_root / "mesh-validation" / "straight_rectangular_diffuser" / route
+    workspace = data_root / "mesh-validation" / "rectangular_straight_diffuser" / route
     input_dir, results_dir = workspace / "input", workspace / "results"
     input_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
@@ -101,14 +101,14 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
     if not executable.is_file():
         raise FileNotFoundError(executable)
 
-    mesh = results_dir / "straight_rectangular_diffuser.msh"
-    report_path = results_dir / "straight_rectangular_diffuser.cpp-route-report.json"
+    mesh = results_dir / "rectangular_straight_diffuser.msh"
+    report_path = results_dir / "rectangular_straight_diffuser.cpp-route-report.json"
     artifacts: dict[str, str] = {}
     command_records: dict[str, list[str]] = {}
     _clean([mesh, report_path, mesh.with_suffix(".geo"), mesh.with_suffix(".report.json")])
 
     if route == "manual_stl":
-        stl = input_dir / "straight_rectangular_diffuser_manual.stl"
+        stl = input_dir / "rectangular_straight_diffuser_manual.stl"
         _clean([stl, stl.with_suffix(".geometry.json"),
                 input_dir / "region_manifest.json", input_dir / "surface_patch_manifest.json"])
         command = [str(executable), "rectangular-diffuser",
@@ -122,7 +122,7 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         command_records["geometry"] = command
 
     elif route == "occ_native":
-        geo = input_dir / "straight_rectangular_diffuser_occ_native.geo"
+        geo = input_dir / "rectangular_straight_diffuser_occ_native.geo"
         command = [str(executable), "rectangular-diffuser-occ-geo",
                    "--config", str(CONFIG), "--output", str(geo),
                    "--mesh-size", str(effective_mesh_size)]
@@ -133,9 +133,9 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         command_records.update(geometry=command, gmsh=gmsh_command)
 
     elif route == "occ_to_stl":
-        geo = input_dir / "straight_rectangular_diffuser_occ_to_stl.geo"
-        surface_mesh = input_dir / "straight_rectangular_diffuser_occ_surface.msh"
-        stl = input_dir / "straight_rectangular_diffuser_occ.stl"
+        geo = input_dir / "rectangular_straight_diffuser_occ_to_stl.geo"
+        surface_mesh = input_dir / "rectangular_straight_diffuser_occ_surface.msh"
+        stl = input_dir / "rectangular_straight_diffuser_occ.stl"
         _clean([surface_mesh, stl, stl.with_suffix(".geometry.json"),
                 input_dir / "region_manifest.json"])
         command = [str(executable), "rectangular-diffuser-occ-geo",
@@ -167,7 +167,7 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         _clean([source_dir, cut_dir])
         source_dir.mkdir(parents=True, exist_ok=True)
         cut_dir.mkdir(parents=True, exist_ok=True)
-        source_stl = source_dir / "straight_rectangular_diffuser_untrimmed_source.stl"
+        source_stl = source_dir / "rectangular_straight_diffuser_untrimmed_source.stl"
         source_command = [str(executable), "rectangular-diffuser",
                           "--config", str(CONFIG), "--output", str(source_stl)]
         _run(source_command, label="C++ untrimmed source STL generation")
