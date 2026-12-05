@@ -18,7 +18,7 @@ except ImportError:  # Direct script execution from tools/verification.
 
 GEOMETRY_CASE_PREFIX = "grid/stl_to_gmsh/3d/"
 NATIVE_DISPATCH_MARKERS = (
-    "OneFLOWGeometry", "run_pipe_geometry_case", "ONEFLOW_GEOMETRY_EXECUTABLE",
+    "OneFLOW_Geometry_CLI", "run_pipe_geometry_case", "ONEFLOW_GEOMETRY_EXECUTABLE",
     "geometry_cli", "discover_geometry_executable", "use_cpp_geometry=True",
 )
 
@@ -50,7 +50,7 @@ def _native_kernel_status(root: Path) -> dict[str, Any]:
         "codes/geometry/stl/src/StlSurfaceCut.cpp",
         "codes/geometry/constructors/include/PipeGeometryConstructors.h",
         "codes/geometry/constructors/src/PipeGeometryConstructors.cpp",
-        "tools/geometry_cli/OneFLOWGeometry.cpp",
+        "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp",
     )
     missing = [item for item in required_files if not (root / item).is_file()]
     cmake_path = root / "codes/CMakeLists.txt"
@@ -77,8 +77,8 @@ def _native_kernel_status(root: Path) -> dict[str, Any]:
     ]
     target_requirements = (
         "add_library ( OneFLOW_Geometry",
-        "add_executable ( OneFLOWGeometry",
-        "target_link_libraries ( OneFLOWGeometry PRIVATE OneFLOW_Geometry )",
+        "add_executable ( OneFLOW_Geometry_CLI",
+        "target_link_libraries ( OneFLOW_Geometry_CLI PRIVATE OneFLOW_Geometry )",
     )
     missing_targets = [item for item in target_requirements if item not in cmake_text]
 
@@ -124,7 +124,7 @@ def _native_kernel_status(root: Path) -> dict[str, Any]:
         "missing_cli_algorithm_dispatch": missing_cli_dispatch,
         "public_geometry_algorithms": sorted(public_algorithms),
         "public_geometry_builders": public_builders,
-        "build_target": "OneFLOWGeometry", "kernel_target": "OneFLOW_Geometry",
+        "build_target": "OneFLOW_Geometry_CLI", "kernel_target": "OneFLOW_Geometry",
     }
 
 def _implementation_records(case: dict[str, Any]) -> list[dict[str, Any]]:

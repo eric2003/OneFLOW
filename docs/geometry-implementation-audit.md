@@ -44,7 +44,7 @@ Kernel and CLI source registration is discovered from their shared source
 directories. Public `Build...` and `Cut...` algorithms are discovered from
 all shared geometry headers and checked against implementation sources.
 Public geometry builders are checked against the unified
-`OneFLOWGeometry` command sources. Adding a new public builder therefore extends the
+`OneFLOW_Geometry_CLI` command sources. Adding a new public builder therefore extends the
 audit without another geometry-specific rule. Per-case C++ runners are checked
 for a recognizable dispatch to the native geometry entry. New Case contracts
 may optionally set `runner_directory` to make runner placement machine-checkable.
@@ -101,8 +101,8 @@ does not declare an option receives no such argument.
 The S-bend route Cases expose native C++ implementations for OCC Native,
 OCC → STL, and Generic Planar Cut. Their thin adapters call the shared
 `run_s_bend_route.py` orchestration layer and the prebuilt
-`OneFLOWGeometry` executable. `BuildSBendCenterline` is the public C++
+`OneFLOW_Geometry_CLI` executable. `BuildSBendCenterline` is the public C++
 centerline algorithm shared by the STL sweep and the generic
-`OneFLOWGeometry occ-geo --geometry s-bend` operation. The native generic
+`OneFLOW_Geometry_CLI occ-geo --geometry s-bend` operation. The native generic
 planar-cut route uses the shared C++ `cut` operation rather than compiling a
 case-local source file at runtime.

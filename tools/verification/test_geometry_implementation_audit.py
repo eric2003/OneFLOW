@@ -41,20 +41,20 @@ class GeometryImplementationAuditTest(unittest.TestCase):
             "BuildRectangularDuctSurface()\\n", encoding="utf-8")
         (root / "codes/geometry/constructors/src/RectangularDuctGeometryConstructors.cpp").write_text(
             "BuildRectangularDuctSurface()\\n", encoding="utf-8")
-        (root / "tools/geometry_cli/OneFLOWGeometry.cpp").write_text(
+        (root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").write_text(
             "BuildPipeBendSurface BuildSBendCenterline BuildSBendSurface "
             "BuildCircularPipeSurface occ-geo\\n", encoding="utf-8")
         (root / "tools/geometry_cli/RectangularDuctGeometryCLI.cpp").write_text(
             "BuildRectangularDuctSurface\\n", encoding="utf-8")
         (root / "codes/CMakeLists.txt").write_text(
             "GeometryHash.cpp RectangularDuctGeometryConstructors.cpp "
-            "RectangularDuctGeometryCLI.cpp OneFLOWGeometry.cpp StlSurfaceSweep.cpp StlSurfaceCut.cpp PipeGeometryConstructors.cpp\\n"
-            "add_library ( OneFLOW_Geometry\nadd_executable ( OneFLOWGeometry\n"
-            "target_link_libraries ( OneFLOWGeometry PRIVATE OneFLOW_Geometry )\n", encoding="utf-8")
+            "RectangularDuctGeometryCLI.cpp OneFLOW_Geometry_CLI.cpp StlSurfaceSweep.cpp StlSurfaceCut.cpp PipeGeometryConstructors.cpp\\n"
+            "add_library ( OneFLOW_Geometry\nadd_executable ( OneFLOW_Geometry_CLI\n"
+            "target_link_libraries ( OneFLOW_Geometry_CLI PRIVATE OneFLOW_Geometry )\n", encoding="utf-8")
         py = "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/python/run_case.py"
         cpp = "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/run_case.py"
         (root / py).write_text("def main(): return 0\n", encoding="utf-8")
-        (root / cpp).write_text("import subprocess\nsubprocess.run(['OneFLOWGeometry', 's-bend'])\n", encoding="utf-8")
+        (root / cpp).write_text("import subprocess\nsubprocess.run(['OneFLOW_Geometry_CLI', 's-bend'])\n", encoding="utf-8")
         catalog = {"cases": [{
             "id": "fixture_geometry",
             "directory": "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra",
@@ -154,7 +154,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
             "directory": "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp",
         }
         (root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/run_case.py").write_text(
-            "import subprocess\\nsubprocess.run(['OneFLOWGeometry'])\\n", encoding="utf-8")
+            "import subprocess\\nsubprocess.run(['OneFLOW_Geometry_CLI'])\\n", encoding="utf-8")
         path.write_text(json.dumps(catalog), encoding="utf-8")
         report = audit_geometry_implementations(root)
         self.assertEqual(report["formal_omissions"], [
@@ -236,7 +236,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         header.write_text(header.read_text(encoding="utf-8") + "BuildFixtureDuctSurface()\n", encoding="utf-8")
         source = root / "codes/geometry/constructors/src/PipeGeometryConstructors.cpp"
         source.write_text(source.read_text(encoding="utf-8") + "BuildFixtureDuctSurface()\n", encoding="utf-8")
-        cli = root / "tools/geometry_cli/OneFLOWGeometry.cpp"
+        cli = root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
         cli.write_text(cli.read_text(encoding="utf-8") + "BuildFixtureDuctSurface\n", encoding="utf-8")
         report = audit_geometry_implementations(root)
         self.assertIn("BuildFixtureDuctSurface", report["native_kernel"]["public_geometry_builders"])
@@ -269,7 +269,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
 
     def test_missing_cmake_registration_is_detected(self):
         root = self._repository()
-        (root / "codes/CMakeLists.txt").write_text("add_executable ( OneFLOWGeometry )\n", encoding="utf-8")
+        (root / "codes/CMakeLists.txt").write_text("add_executable ( OneFLOW_Geometry_CLI )\n", encoding="utf-8")
         report = audit_geometry_implementations(root)
         self.assertEqual(report["native_kernel"]["status"], "INCOMPLETE")
         self.assertTrue(any("CMake build registration missing" in item for item in report["structural_issues"]))
@@ -293,7 +293,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         (root / shared_script).write_text(
             "import argparse\nimport subprocess\n"
             "parser.add_argument('--implementation', choices=('python', 'cpp'))\n"
-            "if implementation == 'cpp': subprocess.run(['OneFLOWGeometry'])\n",
+            "if implementation == 'cpp': subprocess.run(['OneFLOW_Geometry_CLI'])\n",
             encoding="utf-8",
         )
         catalog["cases"][0]["execution"]["implementations"][1]["script"] = shared_script
