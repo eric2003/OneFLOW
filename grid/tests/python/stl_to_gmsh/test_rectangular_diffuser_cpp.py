@@ -83,6 +83,43 @@ class RectangularDiffuserCppTests(unittest.TestCase):
                 self.assertGreater(patch["triangle_count"], 0)
                 self.assertTrue((output.parent / patch["file"]).is_file())
 
+    def test_native_cpp_generic_planar_cut_uses_shared_cut_kernel(self):
+        executable = geometry_executable()
+        if executable is None:
+            self.skipTest("OneFLOWGeometry has not been built in this test environment")
+        import sys
+        geometry_dir = CONFIG.parent.parent / "python"
+        sys.path.insert(0, str(geometry_dir))
+        from cut_planes import build_cut_planes
+
+        config = json.loads(CONFIG.read_text(encoding="utf-8"))
+        planes = build_cut_planes(config)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "untrimmed_source.stl"
+            cut_dir = root / "cut"
+            subprocess.run([
+                str(executable), "rectangular-diffuser",
+                "--config", str(CONFIG), "--output", str(source),
+            ], cwd=ROOT, check=True, capture_output=True, text=True)
+            command = [
+                str(executable), "cut", "--input", str(source),
+                "--output-directory", str(cut_dir),
+                "--inlet-point", *(str(value) for value in planes["inlet"]["point"]),
+                "--inlet-normal", *(str(value) for value in planes["inlet"]["normal"]),
+                "--outlet-point", *(str(value) for value in planes["outlet"]["point"]),
+                "--outlet-normal", *(str(value) for value in planes["outlet"]["normal"]),
+                "--inlet-keep", "positive", "--outlet-keep", "negative",
+                "--units", config.get("units", "m"),
+            ]
+            subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True)
+            report = json.loads((cut_dir / "cut_report.json").read_text(encoding="utf-8"))
+            self.assertFalse(report["analytic_geometry_metadata_read"])
+            self.assertTrue(report["closed_surface_is_closed"])
+            self.assertTrue((cut_dir / "closed_surface.stl").is_file())
+            regions = json.loads((cut_dir / "region_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(set(regions["regions"]), {"wall", "inflow", "outflow"})
+
     def test_occ_native_cli_uses_the_same_interpolated_sections(self):
         executable = geometry_executable()
         if executable is None:
@@ -91,11 +128,12 @@ class RectangularDiffuserCppTests(unittest.TestCase):
             geo = Path(temporary) / "rectangular_diffuser.geo"
             subprocess.run([
                 str(executable), "rectangular-diffuser-occ-geo",
-                "--config", str(CONFIG), "--output", str(geo),
+                "--config", str(CONFIG), "--output", str(geo), "--mesh-size", "0.0125",
             ], cwd=ROOT, check=True, capture_output=True, text=True)
             source = geo.read_text(encoding="utf-8")
             self.assertEqual(source.count("Point("), 164)
             self.assertIn("ThruSections(1)", source)
+            self.assertIn("Mesh.MeshSizeMin = 0.0125;", source)
             self.assertIn("};\noutlet[]", source)
             self.assertNotIn("\\n", source)
             self.assertIn('Physical Surface("wall", 1)', source)
