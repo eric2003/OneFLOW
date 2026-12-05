@@ -1,4 +1,5 @@
 #include "StlSurfaceCut.h"
+#include "PipeGeometryConstructors.h"
 #include "StlVertexWelding.h"
 
 #include <limits>
@@ -118,6 +119,30 @@ TEST(StlSurfaceCutTest, ClipsAndCapsBetweenTwoPlanes)
     EXPECT_EQ(result.outletLoop.size(), 3u);
     EXPECT_EQ(result.inletCap.triangles.size(), 1u);
     EXPECT_EQ(result.outletCap.triangles.size(), 1u);
+    EXPECT_TRUE(result.topology.IsClosedTwoManifold());
+    EXPECT_EQ(result.topology.connectedComponentCount, 1u);
+    EXPECT_GT(result.topology.signedVolume, 0.0);
+}
+
+TEST(StlSurfaceCutTest, CutsSBendWhenPlanesCoincideWithAxialMeshStations)
+{
+    ONEFLOW::SBendParameters parameters;
+    const auto source = ONEFLOW::BuildSBendSurface(parameters).mesh;
+
+    // The default S-bend cut planes coincide with existing straight-section
+    // stations. This is a common degeneracy for triangle-plane clipping and
+    // must still produce one complete loop at each end.
+    ONEFLOW::StlSurfaceCutOptions options;
+    options.inlet.point = {-2.75, 0.0, 0.0};
+    options.inlet.normal = {1.0, 0.0, 0.0};
+    options.inlet.keepPositive = true;
+    options.outlet.point = {7.75, 2.0 * 5.0 * (1.0 - std::cos(3.14159265358979323846 / 6.0)), 0.0};
+    options.outlet.normal = {1.0, 0.0, 0.0};
+    options.outlet.keepPositive = false;
+
+    const auto result = ONEFLOW::CutStlSurfaceBetweenPlanes(source, options);
+    EXPECT_GT(result.inletLoop.size(), 8u);
+    EXPECT_GT(result.outletLoop.size(), 8u);
     EXPECT_TRUE(result.topology.IsClosedTwoManifold());
     EXPECT_EQ(result.topology.connectedComponentCount, 1u);
     EXPECT_GT(result.topology.signedVolume, 0.0);
