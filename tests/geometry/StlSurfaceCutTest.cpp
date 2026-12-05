@@ -212,6 +212,46 @@ TEST(StlSurfaceCutTest, CutsWhenPlaneCoincidesWithAnExistingMeshEdge)
     EXPECT_GT(result.topology.signedVolume, 0.0);
 }
 
+TEST(StlSurfaceCutTest, CutsOutletWhenPlanePassesThroughAnExistingVertex)
+{
+    const auto source = MakeStationedRectangularPrism();
+    ONEFLOW::StlSurfaceCutOptions options;
+    options.inlet.point = {0.5, 0.0, 0.0};
+    options.inlet.normal = {1.0, 0.0, 0.0};
+    options.inlet.keepPositive = true;
+    options.outlet.point = {2.0, 0.0, 0.0};
+    options.outlet.normal = {1.0, 0.7, 0.3};
+    options.outlet.keepPositive = false;
+
+    const auto result = ONEFLOW::CutStlSurfaceBetweenPlanes(source, options);
+    EXPECT_GE(result.inletLoop.size(), 3u);
+    EXPECT_GE(result.outletLoop.size(), 3u);
+    EXPECT_TRUE(result.topology.IsClosedTwoManifold());
+    EXPECT_EQ(result.topology.eulerCharacteristic, 2);
+    EXPECT_EQ(result.topology.connectedComponentCount, 1u);
+    EXPECT_GT(result.topology.signedVolume, 0.0);
+}
+
+TEST(StlSurfaceCutTest, CutsOutletWhenPlaneCoincidesWithAnExistingMeshEdge)
+{
+    const auto source = MakeStationedRectangularPrism();
+    ONEFLOW::StlSurfaceCutOptions options;
+    options.inlet.point = {0.5, 0.0, 0.0};
+    options.inlet.normal = {1.0, 0.0, 0.0};
+    options.inlet.keepPositive = true;
+    options.outlet.point = {2.0, 0.0, 0.0};
+    options.outlet.normal = {1.0, 0.7, 0.0};
+    options.outlet.keepPositive = false;
+
+    const auto result = ONEFLOW::CutStlSurfaceBetweenPlanes(source, options);
+    EXPECT_GE(result.inletLoop.size(), 3u);
+    EXPECT_GE(result.outletLoop.size(), 3u);
+    EXPECT_TRUE(result.topology.IsClosedTwoManifold());
+    EXPECT_EQ(result.topology.eulerCharacteristic, 2);
+    EXPECT_EQ(result.topology.connectedComponentCount, 1u);
+    EXPECT_GT(result.topology.signedVolume, 0.0);
+}
+
 TEST(StlSurfaceCutTest, CutsBothPlanesExactlyOnExistingStationRings)
 {
     const auto source = MakeStationedRectangularPrism();
