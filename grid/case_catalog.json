@@ -2279,7 +2279,26 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_native/automatic_tetrahedra/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_native/automatic_tetrahedra/run_case.py",
+            "workspace_component": "python",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_native/automatic_tetrahedra/cpp/run_case.py",
+            "compiler_standard": "c++20",
+            "workspace_component": "cpp",
+            "status": "Implemented"
+          }
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -2310,7 +2329,11 @@
         "kind": "occ",
         "generator": "gmsh_opencascade_thru_sections",
         "notes": "OpenCASCADE loft directly volume-meshed without an STL intermediary."
-      }
+      },
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_rectangular_straight_diffuser_occ_to_stl",
@@ -2321,7 +2344,25 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_to_stl/automatic_tetrahedra/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_to_stl/automatic_tetrahedra/run_case.py",
+            "workspace_component": "python",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++ (Not Implemented)",
+            "kind": "cpp",
+            "status": "Not Implemented",
+            "workspace_component": "cpp",
+            "reason": "The native C++ OCC-to-STL export adapter must preserve wall/inflow/outflow physical-region identity; that route-specific adapter is not implemented yet."
+          }
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -2352,7 +2393,11 @@
         "kind": "occ",
         "generator": "gmsh_opencascade_thru_sections",
         "notes": "OpenCASCADE boundary exported as named-region STL, then remeshed as a volume."
-      }
+      },
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_rectangular_straight_diffuser_manual_stl",
@@ -2363,7 +2408,26 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/manual_stl/automatic_tetrahedra/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/manual_stl/automatic_tetrahedra/run_case.py",
+            "workspace_component": "python",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/manual_stl/automatic_tetrahedra/cpp/run_case.py",
+            "compiler_standard": "c++20",
+            "workspace_component": "cpp",
+            "status": "Implemented"
+          }
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -2394,7 +2458,11 @@
         "kind": "generated",
         "generator": "oneflow_rectangular_diffuser_configuration",
         "notes": "Independent configuration-driven polygonal sweep generated without OCC."
-      }
+      },
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_rectangular_straight_diffuser_generic_planar_cut",
@@ -2405,7 +2473,25 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/generic_planar_cut/automatic_tetrahedra/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/generic_planar_cut/automatic_tetrahedra/run_case.py",
+            "workspace_component": "python",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++ (Not Implemented)",
+            "kind": "cpp",
+            "status": "Not Implemented",
+            "workspace_component": "cpp",
+            "reason": "The native C++ extended-source and generic planar-cut adapter is not implemented yet. The shared sweep and STL cutting kernels remain reusable."
+          }
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -2436,7 +2522,11 @@
         "kind": "generated",
         "generator": "oneflow_rectangular_diffuser_configuration",
         "notes": "Independently generated untrimmed source STL, blind-input two-plane cut, then shared volume meshing."
-      }
+      },
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_rectangular_c_bend_diffuser_occ_native",

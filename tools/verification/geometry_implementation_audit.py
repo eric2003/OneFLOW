@@ -7,6 +7,15 @@ import sys
 from pathlib import Path
 from typing import Any
 
+try:
+    from .geometry_compatibility_policy import (
+        implementation_is_legacy, is_exempt, load_geometry_compatibility_policy,
+    )
+except ImportError:  # Direct script execution from tools/verification.
+    from geometry_compatibility_policy import (
+        implementation_is_legacy, is_exempt, load_geometry_compatibility_policy,
+    )
+
 GEOMETRY_CASE_PREFIX = "grid/stl_to_gmsh/3d/"
 NATIVE_DISPATCH_MARKERS = (
     "OneFLOWGeometry", "run_pipe_geometry_case", "ONEFLOW_GEOMETRY_EXECUTABLE",
@@ -335,6 +344,7 @@ def _discover_geometry_runner_directories(root: Path, catalog: dict[str, Any]) -
 def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
     root = Path(repository_root).resolve()
     catalog = _read_json(root / "grid/case_catalog.json")
+    compatibility = load_geometry_compatibility_policy(root)
     cases = catalog.get("cases")
     if not isinstance(cases, list):
         raise ValueError("grid/case_catalog.json: 'cases' must be an array")
@@ -350,6 +360,7 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
         if not isinstance(directory, str) or not directory.replace("\\", "/").startswith(GEOMETRY_CASE_PREFIX):
             continue
         case_id = str(case.get("id", "<missing-id>"))
+        case_classification = "LEGACY" if case_id in compatibility["_baseline_case_ids"] else "STRICT_NEW"
         case_dir = (root / directory.replace("\\", "/")).resolve()
         try:
             case_dir.relative_to(root)
@@ -367,6 +378,7 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
                     formal_omissions.append({"case_id": case_id, "kind": kind})
                 inventory.append({
                     "case_id": case_id, "directory": directory.replace("\\", "/"),
+                    "classification": case_classification,
                     "directory_exists": directory_exists,
                     "expected_kinds": discovered_kinds, "declared_kinds": [],
                     "missing_declarations": discovered_kinds, "implementations": [],
@@ -377,10 +389,11 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
                 skipped += 1
                 inventory.append({
                     "case_id": case_id, "directory": directory.replace("\\", "/"),
+                    "classification": case_classification,
                     "directory_exists": directory_exists,
                     "expected_kinds": [], "declared_kinds": [],
                     "missing_declarations": [], "implementations": [],
-                    "classification": "NATIVE_ONEFLOW_CASE_NO_GEOMETRY_RUNNER",
+                    "case_type": "NATIVE_ONEFLOW_CASE_NO_GEOMETRY_RUNNER",
                 })
             continue
         implementations = _implementation_records(case)
@@ -388,7 +401,8 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
         expected_kinds = _expected_kinds(case, root)
         missing_kinds = sorted(set(expected_kinds) - declared_kinds)
         for kind in missing_kinds:
-            formal_omissions.append({"case_id": case_id, "kind": kind})
+            if not is_exempt(compatibility, case_id, "*", "IMPLEMENTATION_DECLARATION", kind=kind):
+                formal_omissions.append({"case_id": case_id, "kind": kind})
         implementation_results = []
         for implementation in implementations:
             implementation_id = str(implementation.get("id", "<missing-id>"))
@@ -414,12 +428,14 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
                     unimplemented.append(record)
                     result_status = "NOT_IMPLEMENTED"
                 implementation_results.append({"id": implementation_id, "kind": kind, "status": result_status,
+                                                "classification": "LEGACY" if implementation_is_legacy(compatibility, case_id, implementation) else "STRICT_NEW",
                                                 "runner": None, "layout": "NOT_APPLICABLE", "native_dispatch": "NOT_APPLICABLE"})
                 continue
             runner = _repo_file(root, script)
             if runner is None:
                 structural_issues.append(f"{case_id}/{implementation_id}: declared runner is missing or escapes repository: {script!r}")
                 implementation_results.append({"id": implementation_id, "kind": kind, "status": "RUNNER_MISSING",
+                                                "classification": "LEGACY" if implementation_is_legacy(compatibility, case_id, implementation) else "STRICT_NEW",
                                                 "runner": script, "layout": "INVALID", "native_dispatch": "NOT_CHECKED"})
                 continue
             normalized_script = str(script).replace("\\", "/")
@@ -431,7 +447,10 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
             declared_geometry = implementation.get("geometry")
             if isinstance(declared_geometry, str) and declared_geometry.strip():
                 geometry_component = declared_geometry.strip().lower().replace("-", "_")
-                if geometry_component not in case_components:
+                if geometry_component not in case_components and not is_exempt(
+                    compatibility, case_id, implementation_id, "CASE_ROUTE_DECLARATION",
+                    kind=kind, script=normalized_script
+                ):
                     structural_issues.append(
                         f"{case_id}/{implementation_id}: declared geometry {declared_geometry!r} "
                         "does not match the Case directory"
@@ -439,12 +458,15 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
             declared_method = implementation.get("generation_method") or implementation.get("route")
             if isinstance(declared_method, str) and declared_method.strip():
                 method_component = declared_method.strip().lower().replace("-", "_")
-                if method_component not in case_components:
+                if method_component not in case_components and not is_exempt(
+                    compatibility, case_id, implementation_id, "CASE_ROUTE_DECLARATION",
+                    kind=kind, script=normalized_script
+                ):
                     structural_issues.append(
                         f"{case_id}/{implementation_id}: declared generation method/route "
                         f"{declared_method!r} does not match the Case directory"
                     )
-            if layout == "MISMATCH":
+            if layout == "MISMATCH" and not is_exempt(compatibility, case_id, implementation_id, "RUNNER_LAYOUT", kind=kind, script=normalized_script):
                 structural_issues.append(f"{case_id}/{implementation_id}: runner does not match runner_directory: {script}")
             source = runner.read_text(encoding="utf-8", errors="replace")
             native_dispatch = "NOT_REQUIRED"
@@ -457,7 +479,7 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
                         marker in text for text in call_chain for marker in NATIVE_DISPATCH_MARKERS
                     )
                 ) else "UNCONFIRMED"
-                if native_dispatch == "UNCONFIRMED":
+                if native_dispatch == "UNCONFIRMED" and not is_exempt(compatibility, case_id, implementation_id, "CPP_NATIVE_DISPATCH", kind=kind, script=normalized_script):
                     structural_issues.append(f"{case_id}/{implementation_id}: C++ runner has no recognizable native dispatch to a C++ geometry entry")
                 elif runtime_compile:
                     native_build_status = "COMPILED_AT_RUNTIME"
@@ -471,11 +493,13 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
             implementation_results.append({
                 "id": implementation_id, "kind": kind,
                 "status": "IMPLEMENTED_STATICALLY_CONNECTED" if kind == "python" or native_dispatch == "CONNECTED" else "IMPLEMENTED_RUNNER_ONLY",
+                "classification": "LEGACY" if implementation_is_legacy(compatibility, case_id, implementation) else "STRICT_NEW",
                 "runner": normalized_script, "layout": layout,
                 "native_dispatch": native_dispatch, "native_build_status": native_build_status,
             })
         inventory.append({
             "case_id": case_id, "directory": directory.replace("\\", "/"),
+            "classification": case_classification,
             "directory_exists": directory_exists, "expected_kinds": expected_kinds,
             "declared_kinds": sorted(kind for kind in declared_kinds if kind in {"python", "cpp"}),
             "missing_declarations": missing_kinds, "implementations": implementation_results,
@@ -489,6 +513,16 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
     return {
         "schema": "oneflow.geometry-implementation-audit", "version": 1,
         "scope": GEOMETRY_CASE_PREFIX, "audit_type": "static",
+        "compatibility_policy": {
+            "baseline_ref": compatibility.get("baseline_ref"),
+            "allowlist_missing": compatibility.get("allowlist_missing", False),
+            "allowlist_entries": len(compatibility.get("entries", [])),
+            "active_exemptions": sum(len(item.get("exemptions", [])) for item in compatibility.get("entries", [])),
+            "legacy_cases": sum(item.get("classification") == "LEGACY" for item in inventory),
+            "strict_new_cases": sum(item.get("classification") == "STRICT_NEW" for item in inventory),
+            "legacy_implementations": sum(impl.get("classification") == "LEGACY" for item in inventory for impl in item.get("implementations", [])),
+            "strict_new_implementations": sum(impl.get("classification") == "STRICT_NEW" for item in inventory for impl in item.get("implementations", [])),
+        },
         "summary": {
             "cases_scanned": len(inventory), "catalog_records_without_execution": skipped,
             "formal_missing_declarations": len(formal_omissions), "explicitly_unimplemented": len(unimplemented), "not_applicable": len(not_applicable),
@@ -532,6 +566,9 @@ def main(argv: list[str] | None = None) -> int:
             f"Native build-registration gaps: {summary['native_build_registration_gaps']}",
             f"Unregistered geometry directories: {summary['unregistered_geometry_directories']}",
             f"Native kernel: {summary['native_kernel_status']}",
+            f"Legacy cases: {report['compatibility_policy']['legacy_cases']}",
+            f"Strict new cases: {report['compatibility_policy']['strict_new_cases']}",
+            f"Allowlist entries / configured exemptions: {report['compatibility_policy']['allowlist_entries']} / {report['compatibility_policy']['active_exemptions']}",
         ]
         lines.extend(f"  MISSING DECLARATION: {item['case_id']} [{item['kind']}]" for item in report["formal_omissions"])
         lines.extend(f"  NOT IMPLEMENTED: {item['case_id']} [{item['kind']}]" for item in report["unimplemented"])

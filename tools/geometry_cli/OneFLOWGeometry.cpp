@@ -4,6 +4,7 @@
 #include "StlSurfaceCut.h"
 #include "GeometryHash.h"
 #include "RectangularDuctGeometryCLI.h"
+#include "RectangularDiffuserGeometryCLI.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -499,12 +500,16 @@ int main(int argc,char** argv){
     return RunRectangularDuctCommand(argc,argv);
   if(argc>1 && std::string(argv[1])=="rectangular-duct-occ-geo")
     return RunRectangularDuctOccGeoCommand(argc,argv);
+  if(argc>1 && std::string(argv[1])=="rectangular-diffuser")
+    return RunRectangularDiffuserCommand(argc,argv);
+  if(argc>1 && std::string(argv[1])=="rectangular-diffuser-occ-geo")
+    return RunRectangularDiffuserOccGeoCommand(argc,argv);
   if(argc>1 && std::string(argv[1])=="cut") return run_cut(argc,argv);
   if(argc>1 && std::string(argv[1])=="pipe-bend-occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
    if(argc>1 && std::string(argv[1])=="s-bend-occ-geo") return run_occ_geo(argc,argv,"s-bend");
    if(argc>1 && std::string(argv[1])=="occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
-  if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\ns-bend\ncircular-pipe\nrectangular-duct\n";return 0;}
-  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct\nOperations: rectangular-duct-occ-geo, cut, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\ns-bend\ncircular-pipe\nrectangular-duct\nrectangular-diffuser\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, rectangular-diffuser\nOperations: rectangular-duct-occ-geo, rectangular-diffuser-occ-geo, cut, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
   Config c;
   if(argc>1 && (std::string(argv[1])=="pipe-bend"||std::string(argv[1])=="s-bend"||std::string(argv[1])=="circular-pipe")){
     c.geometry=argv[1];firstOption=2;

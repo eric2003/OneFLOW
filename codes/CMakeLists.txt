@@ -458,6 +458,8 @@ target_sources ( OneFLOW_Geometry PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/include/PipeGeometryConstructors.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/src/RectangularDuctGeometryConstructors.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/include/RectangularDuctGeometryConstructors.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/src/RectangularDiffuserGeometryConstructors.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/include/RectangularDiffuserGeometryConstructors.h
 )
 target_include_directories ( OneFLOW_Geometry PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/include
@@ -468,6 +470,8 @@ add_executable ( OneFLOWGeometry
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/OneFLOWGeometry.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularDuctGeometryCLI.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularDuctGeometryCLI.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularDiffuserGeometryCLI.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularDiffuserGeometryCLI.h
 )
 target_link_libraries ( OneFLOWGeometry PRIVATE OneFLOW_Geometry )
 target_link_libraries ( OneFLOWGeometry PRIVATE nlohmann_json::nlohmann_json )

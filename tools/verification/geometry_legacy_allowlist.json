@@ -1,0 +1,436 @@
+{
+  "schema": "oneflow.geometry-legacy-allowlist",
+  "version": 1,
+  "baseline_ref": "hexin@9453c9eea2bd596e81f29822cd6a7345b0d91e12",
+  "baseline_case_ids": [
+    "stl_to_gmsh_circular_pipe",
+    "stl_to_gmsh_cube_automatic_tetrahedra",
+    "stl_to_gmsh_cube_single_hex",
+    "stl_to_gmsh_cube_six_tetrahedra",
+    "stl_to_gmsh_cylinder_internal_flow_automatic_tetrahedra",
+    "stl_to_gmsh_cylinder_internal_flow_oblique_cut",
+    "stl_to_gmsh_hexagonal_duct_generic_planar_cut",
+    "stl_to_gmsh_hexagonal_duct_manual_stl",
+    "stl_to_gmsh_hexagonal_duct_occ_native",
+    "stl_to_gmsh_hexagonal_duct_occ_to_stl",
+    "stl_to_gmsh_pipe_bend_90_degree",
+    "stl_to_gmsh_pipe_bend_90_degree_generic_planar_cut",
+    "stl_to_gmsh_pipe_bend_90_degree_manual_stl",
+    "stl_to_gmsh_pipe_bend_90_degree_occ_native",
+    "stl_to_gmsh_pipe_bend_90_degree_occ_to_stl",
+    "stl_to_gmsh_pipe_bend_s_bend",
+    "stl_to_gmsh_pipe_bend_s_bend_generic_planar_cut",
+    "stl_to_gmsh_pipe_bend_s_bend_manual_stl",
+    "stl_to_gmsh_pipe_bend_s_bend_occ_native",
+    "stl_to_gmsh_pipe_bend_s_bend_occ_to_stl",
+    "stl_to_gmsh_pipe_tee_circular_duct_manual_stl",
+    "stl_to_gmsh_pipe_tee_circular_duct_occ_native",
+    "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
+    "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
+    "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl",
+    "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
+    "stl_to_gmsh_pipe_tee_square_duct",
+    "stl_to_gmsh_pipe_tee_square_duct_occ_native",
+    "stl_to_gmsh_pipe_tee_square_duct_occ_to_stl",
+    "stl_to_gmsh_prolate_spheroid_automatic_tetrahedra",
+    "stl_to_gmsh_python_cube_automatic_tetrahedra",
+    "stl_to_gmsh_python_cube_single_hex",
+    "stl_to_gmsh_python_cube_six_tetrahedra",
+    "stl_to_gmsh_python_cylinder_internal_flow_automatic_tetrahedra",
+    "stl_to_gmsh_python_cylinder_internal_flow_oblique_cut",
+    "stl_to_gmsh_python_prolate_spheroid_automatic_tetrahedra",
+    "stl_to_gmsh_python_sphere_automatic_tetrahedra",
+    "stl_to_gmsh_rectangular_c_bend_diffuser_generic_planar_cut",
+    "stl_to_gmsh_rectangular_c_bend_diffuser_manual_stl",
+    "stl_to_gmsh_rectangular_c_bend_diffuser_occ_native",
+    "stl_to_gmsh_rectangular_c_bend_diffuser_occ_to_stl",
+    "stl_to_gmsh_rectangular_duct_generic_planar_cut",
+    "stl_to_gmsh_rectangular_duct_manual_stl",
+    "stl_to_gmsh_rectangular_duct_occ_native",
+    "stl_to_gmsh_rectangular_duct_occ_to_stl",
+    "stl_to_gmsh_rectangular_straight_diffuser_generic_planar_cut",
+    "stl_to_gmsh_rectangular_straight_diffuser_manual_stl",
+    "stl_to_gmsh_rectangular_straight_diffuser_occ_native",
+    "stl_to_gmsh_rectangular_straight_diffuser_occ_to_stl",
+    "stl_to_gmsh_sphere_automatic_tetrahedra",
+    "stl_to_gmsh_variable_section_diffuser_generic_planar_cut",
+    "stl_to_gmsh_variable_section_diffuser_manual_stl",
+    "stl_to_gmsh_variable_section_diffuser_occ_native",
+    "stl_to_gmsh_variable_section_diffuser_occ_to_stl"
+  ],
+  "entries": [],
+  "baseline_implementations": [
+    {
+      "case_id": "stl_to_gmsh_circular_pipe",
+      "implementation_id": "native_cpp_geometry",
+      "kind": "cpp",
+      "script": "grid/stl_to_gmsh/3d/circular_pipe/automatic_tetrahedra/run_circular_pipe_cpp_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_hexagonal_duct_generic_planar_cut",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/generic_planar_cut/automatic_tetrahedra/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_hexagonal_duct_manual_stl",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/manual_stl/automatic_tetrahedra/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_hexagonal_duct_occ_native",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/occ_native/automatic_tetrahedra/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_hexagonal_duct_occ_to_stl",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/occ_to_stl/automatic_tetrahedra/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_bend_90_degree",
+      "implementation_id": "native_cpp_geometry",
+      "kind": "cpp",
+      "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_cpp_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_bend_90_degree",
+      "implementation_id": "python_reference",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_bend_90_degree_generic_planar_cut",
+      "implementation_id": "native_cpp_geometry",
+      "kind": "cpp",
+      "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/generic_planar_cut/automatic_tetrahedra/python/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_bend_90_degree_generic_planar_cut",
+      "implementation_id": "python_reference",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/generic_planar_cut/automatic_tetrahedra/python/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_bend_90_degree_manual_stl",
+      "implementation_id": "native_cpp_geometry",
+      "kind": "cpp",
+      "script": "grid/stl_to_gmsh/run_pipe_geometry_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_bend_90_degree_manual_stl",
+      "implementation_id": "python_reference",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/manual_stl/automatic_tetrahedra/python/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_bend_90_degree_occ_native",
+      "implementation_id": "native_cpp_geometry",
+      "kind": "cpp",
+      "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_native/automatic_tetrahedra/cpp/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_bend_90_degree_occ_native",
+      "implementation_id": "python_reference",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_native/automatic_tetrahedra/python/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_bend_90_degree_occ_to_stl",
+      "implementation_id": "native_cpp_geometry",
+      "kind": "cpp",
+      "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_to_stl/automatic_tetrahedra/cpp/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_bend_90_degree_occ_to_stl",
+      "implementation_id": "python_reference",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_to_stl/automatic_tetrahedra/python/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_bend_s_bend",
+      "implementation_id": "python_reference",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra/run_s_bend_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_bend_s_bend_generic_planar_cut",
+      "implementation_id": "native_cpp_geometry",
+      "kind": "cpp",
+      "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/generic_planar_cut/automatic_tetrahedra/cpp/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_bend_s_bend_generic_planar_cut",
+      "implementation_id": "python_reference",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/generic_planar_cut/automatic_tetrahedra/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_bend_s_bend_manual_stl",
+      "implementation_id": "native_cpp_geometry",
+      "kind": "cpp",
+      "script": "grid/stl_to_gmsh/run_pipe_geometry_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_bend_s_bend_manual_stl",
+      "implementation_id": "python_reference",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/manual_stl/automatic_tetrahedra/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_bend_s_bend_occ_native",
+      "implementation_id": "native_cpp_geometry",
+      "kind": "cpp",
+      "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_native/automatic_tetrahedra/cpp/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_bend_s_bend_occ_native",
+      "implementation_id": "python_reference",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_native/automatic_tetrahedra/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_bend_s_bend_occ_to_stl",
+      "implementation_id": "native_cpp_geometry",
+      "kind": "cpp",
+      "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_to_stl/automatic_tetrahedra/cpp/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_bend_s_bend_occ_to_stl",
+      "implementation_id": "python_reference",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_to_stl/automatic_tetrahedra/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_tee_circular_duct_manual_stl",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/manual_stl/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_tee_circular_duct_occ_native",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_native/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_to_stl/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
+      "implementation_id": "native_cpp_geometry",
+      "kind": "cpp",
+      "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_native/run_cpp_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
+      "implementation_id": "python_reference",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_native/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/manual_stl/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
+      "implementation_id": "native_cpp_stl_regions",
+      "kind": "cpp",
+      "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_stl_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
+      "implementation_id": "python_stl_regions",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_to_stl/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_tee_square_duct",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/manual_stl/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_tee_square_duct_occ_native",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/occ_native/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_pipe_tee_square_duct_occ_to_stl",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/occ_to_stl/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_python_cube_automatic_tetrahedra",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/run_python_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_python_cube_single_hex",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/run_python_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_python_cube_six_tetrahedra",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/run_python_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_python_cylinder_internal_flow_automatic_tetrahedra",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/run_python_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_python_cylinder_internal_flow_oblique_cut",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python/run_cylinder_oblique_cut.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_python_prolate_spheroid_automatic_tetrahedra",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/run_python_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_python_sphere_automatic_tetrahedra",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/run_python_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_rectangular_c_bend_diffuser_generic_planar_cut",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/generic_planar_cut/automatic_tetrahedra/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_rectangular_c_bend_diffuser_manual_stl",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/manual_stl/automatic_tetrahedra/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_rectangular_c_bend_diffuser_occ_native",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/occ_native/automatic_tetrahedra/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_rectangular_c_bend_diffuser_occ_to_stl",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/occ_to_stl/automatic_tetrahedra/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_rectangular_duct_generic_planar_cut",
+      "implementation_id": "native_cpp_geometry",
+      "kind": "cpp",
+      "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/generic_planar_cut/automatic_tetrahedra/cpp/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_rectangular_duct_generic_planar_cut",
+      "implementation_id": "python_reference",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/generic_planar_cut/automatic_tetrahedra/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_rectangular_duct_manual_stl",
+      "implementation_id": "native_cpp_geometry",
+      "kind": "cpp",
+      "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/manual_stl/automatic_tetrahedra/cpp/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_rectangular_duct_manual_stl",
+      "implementation_id": "python_reference",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/manual_stl/automatic_tetrahedra/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_rectangular_duct_occ_native",
+      "implementation_id": "native_cpp_geometry",
+      "kind": "cpp",
+      "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_native/automatic_tetrahedra/cpp/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_rectangular_duct_occ_native",
+      "implementation_id": "python_reference",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_native/automatic_tetrahedra/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_rectangular_duct_occ_to_stl",
+      "implementation_id": "native_cpp_geometry",
+      "kind": "cpp",
+      "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_to_stl/automatic_tetrahedra/cpp/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_rectangular_duct_occ_to_stl",
+      "implementation_id": "python_reference",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_to_stl/automatic_tetrahedra/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_rectangular_straight_diffuser_generic_planar_cut",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/generic_planar_cut/automatic_tetrahedra/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_rectangular_straight_diffuser_manual_stl",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/manual_stl/automatic_tetrahedra/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_rectangular_straight_diffuser_occ_native",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_native/automatic_tetrahedra/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_rectangular_straight_diffuser_occ_to_stl",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_to_stl/automatic_tetrahedra/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_variable_section_diffuser_generic_planar_cut",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/generic_planar_cut/automatic_tetrahedra/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_variable_section_diffuser_manual_stl",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/manual_stl/automatic_tetrahedra/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_variable_section_diffuser_occ_native",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_native/automatic_tetrahedra/run_case.py"
+    },
+    {
+      "case_id": "stl_to_gmsh_variable_section_diffuser_occ_to_stl",
+      "implementation_id": "legacy_python",
+      "kind": "python",
+      "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_to_stl/automatic_tetrahedra/run_case.py"
+    }
+  ]
+}
