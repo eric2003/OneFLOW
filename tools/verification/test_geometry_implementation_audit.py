@@ -24,14 +24,14 @@ class GeometryImplementationAuditTest(unittest.TestCase):
             "codes/geometry/constructors/src/PipeGeometryConstructors.cpp"):
             (root / relative).write_text("// fixture\n", encoding="utf-8")
         (root / "codes/geometry/constructors/include/PipeGeometryConstructors.h").write_text(
-            "BuildPipeBendSurface() BuildSBendCenterline() BuildSBendSurface() BuildCircularPipeSurface()\\n",
+            "BuildPipeBendSurface() BuildSBendCenterline() BuildSBendSurface() BuildCircularPipeSurface()\n",
             encoding="utf-8")
         (root / "codes/geometry/constructors/src/PipeGeometryConstructors.cpp").write_text(
-            "BuildPipeBendSurface() BuildSBendCenterline() BuildSBendSurface() BuildCircularPipeSurface()\\n",
+            "BuildPipeBendSurface() BuildSBendCenterline() BuildSBendSurface() BuildCircularPipeSurface()\n",
             encoding="utf-8")
         (root / "tools/geometry_cli/OneFLOWGeometry.cpp").write_text(
             "BuildPipeBendSurface BuildSBendCenterline BuildSBendSurface "
-            "BuildCircularPipeSurface occ-geo\\n", encoding="utf-8")
+            "BuildCircularPipeSurface occ-geo\n", encoding="utf-8")
         (root / "codes/CMakeLists.txt").write_text(
             "StlSurfaceSweep.cpp StlSurfaceCut.cpp PipeGeometryConstructors.cpp\n"
             "add_library ( OneFLOW_Geometry\nadd_executable ( OneFLOWGeometry\n"
@@ -102,7 +102,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         root = self._repository()
         unregistered = root / "grid/stl_to_gmsh/3d/new_shape/new_generation_method/run_case.py"
         unregistered.parent.mkdir(parents=True)
-        unregistered.write_text("def main(): return 0\\n", encoding="utf-8")
+        unregistered.write_text("def main(): return 0\n", encoding="utf-8")
         report = audit_geometry_implementations(root)
         self.assertIn(
             "grid/stl_to_gmsh/3d/new_shape/new_generation_method",
@@ -127,7 +127,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         root = self._repository()
         unregistered = root / "grid/stl_to_gmsh/3d/unregistered/automatic_tetrahedra"
         unregistered.mkdir(parents=True)
-        (unregistered / "run_case.py").write_text("def main(): return 0\\n", encoding="utf-8")
+        (unregistered / "run_case.py").write_text("def main(): return 0\n", encoding="utf-8")
         report = audit_geometry_implementations(root)
         self.assertEqual(
             report["unregistered_geometry_directories"],
@@ -169,7 +169,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
     def test_cpp_source_filename_mention_is_not_native_dispatch(self):
         root = self._repository()
         runner = root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/run_case.py"
-        runner.write_text("# implementation is planned in generate_case.cpp\\n", encoding="utf-8")
+        runner.write_text("# implementation is planned in generate_case.cpp\n", encoding="utf-8")
         report = audit_geometry_implementations(root)
         self.assertTrue(any("no recognizable native dispatch" in item
                             for item in report["structural_issues"]))
@@ -177,11 +177,11 @@ class GeometryImplementationAuditTest(unittest.TestCase):
     def test_public_builder_added_to_header_is_audited_without_geometry_name_rules(self):
         root = self._repository()
         header = root / "codes/geometry/constructors/include/PipeGeometryConstructors.h"
-        header.write_text(header.read_text(encoding="utf-8") + "BuildFixtureDuctSurface()\\n", encoding="utf-8")
+        header.write_text(header.read_text(encoding="utf-8") + "BuildFixtureDuctSurface()\n", encoding="utf-8")
         source = root / "codes/geometry/constructors/src/PipeGeometryConstructors.cpp"
-        source.write_text(source.read_text(encoding="utf-8") + "BuildFixtureDuctSurface()\\n", encoding="utf-8")
+        source.write_text(source.read_text(encoding="utf-8") + "BuildFixtureDuctSurface()\n", encoding="utf-8")
         cli = root / "tools/geometry_cli/OneFLOWGeometry.cpp"
-        cli.write_text(cli.read_text(encoding="utf-8") + "BuildFixtureDuctSurface\\n", encoding="utf-8")
+        cli.write_text(cli.read_text(encoding="utf-8") + "BuildFixtureDuctSurface\n", encoding="utf-8")
         report = audit_geometry_implementations(root)
         self.assertIn("BuildFixtureDuctSurface", report["native_kernel"]["public_geometry_builders"])
         self.assertEqual(report["native_kernel"]["status"], "CONNECTED")
@@ -219,9 +219,9 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         catalog = json.loads(path.read_text(encoding="utf-8"))
         shared_script = "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/python/run_case.py"
         (root / shared_script).write_text(
-            "import argparse\\nimport subprocess\\n"
-            "parser.add_argument('--implementation', choices=('python', 'cpp'))\\n"
-            "if implementation == 'cpp': subprocess.run(['OneFLOWGeometry'])\\n",
+            "import argparse\nimport subprocess\n"
+            "parser.add_argument('--implementation', choices=('python', 'cpp'))\n"
+            "if implementation == 'cpp': subprocess.run(['OneFLOWGeometry'])\n",
             encoding="utf-8",
         )
         catalog["cases"][0]["execution"]["implementations"][1]["script"] = shared_script
@@ -244,8 +244,8 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         root = self._repository()
         runner = root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/run_case.py"
         runner.write_text(
-            "from run_pipe_bend_route import main\\n"
-            "raise SystemExit(main('occ_native', use_cpp_geometry=True))\\n",
+            "from run_pipe_bend_route import main\n"
+            "raise SystemExit(main('occ_native', use_cpp_geometry=True))\n",
             encoding="utf-8",
         )
         report = audit_geometry_implementations(root)
@@ -258,14 +258,14 @@ class GeometryImplementationAuditTest(unittest.TestCase):
     def test_per_case_cpp_compile_is_reported_as_build_registration_gap(self):
         root = self._repository()
         runner = root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/run_case.py"
-        runner.write_text("from native_builder import run_case\\n", encoding="utf-8")
+        runner.write_text("from native_builder import run_case\n", encoding="utf-8")
         (root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/native_builder.py").write_text(
-            "from pathlib import Path\\nimport subprocess\\n"
-            "SOURCE = Path('fixture.cpp')\\n"
-            "def discover_compiler(): return 'c++'\\n"
-            "def build():\\n"
-            "    compiler = discover_compiler()\\n"
-            "    subprocess.run([compiler, '-std=c++17', str(SOURCE)])\\n",
+            "from pathlib import Path\nimport subprocess\n"
+            "SOURCE = Path('fixture.cpp')\n"
+            "def discover_compiler(): return 'c++'\n"
+            "def build():\n"
+            "    compiler = discover_compiler()\n"
+            "    subprocess.run([compiler, '-std=c++17', str(SOURCE)])\n",
             encoding="utf-8",
         )
         report = audit_geometry_implementations(root)
