@@ -64,6 +64,8 @@ class RectangularDiffuserCppTests(unittest.TestCase):
             source = geo.read_text(encoding="utf-8")
             self.assertEqual(source.count("Point("), 164)
             self.assertIn("ThruSections(1)", source)
+            self.assertIn("};\\noutlet[]", source)
+            self.assertNotIn("\\\\n", source)
             self.assertIn('Physical Surface("wall", 1)', source)
             self.assertIn('Physical Surface("inflow", 2)', source)
             self.assertIn('Physical Surface("outflow", 3)', source)
