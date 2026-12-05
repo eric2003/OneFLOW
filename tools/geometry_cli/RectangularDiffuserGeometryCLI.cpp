@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <iterator>
 #include <set>
 #include <stdexcept>
@@ -47,13 +48,26 @@ double ReadVolumeTolerance(const std::filesystem::path& path)
     return value;
 }
 
-double ReadMeshSize(const std::filesystem::path& path)
+double ReadMeshSize(const std::filesystem::path& path, int argc, char** argv)
 {
-    std::ifstream input(path);
-    if (!input) throw std::runtime_error("Cannot open diffuser configuration: " + path.string());
-    Json config;
-    input >> config;
-    const double value = config.at("discretization").value("mesh_size", 0.005);
+    std::optional<double> overrideValue;
+    for (int i = 2; i < argc; ++i) {
+        if (std::string(argv[i]) == "--mesh-size") {
+            if (i + 1 >= argc)
+                throw std::invalid_argument("Missing value for --mesh-size");
+            overrideValue = std::stod(argv[++i]);
+        }
+    }
+    double value = 0.005;
+    if (overrideValue) {
+        value = *overrideValue;
+    } else {
+        std::ifstream input(path);
+        if (!input) throw std::runtime_error("Cannot open diffuser configuration: " + path.string());
+        Json config;
+        input >> config;
+        value = config.at("discretization").value("mesh_size", 0.005);
+    }
     if (!std::isfinite(value) || value <= 0.0)
         throw std::invalid_argument("Diffuser mesh_size must be finite and positive");
     return value;
@@ -236,6 +250,7 @@ std::pair<std::filesystem::path, std::filesystem::path> ParsePaths(
         const std::string value = argv[++i];
         if (option == "--config") config = value;
         else if (option == "--output") output = value;
+        else if (option == "--mesh-size") { /* parsed by ReadMeshSize */ }
         else throw std::invalid_argument("Unknown " + command + " option: " + option);
     }
     if (config.empty() || output.empty())
@@ -273,7 +288,7 @@ int RunRectangularDiffuserOccGeoCommand(int argc, char** argv)
     try {
         const auto [config, output] = ParsePaths(argc, argv, "rectangular-diffuser-occ-geo");
         const auto parameters = ReadParameters(config);
-        const double meshSize = ReadMeshSize(config);
+        const double meshSize = ReadMeshSize(config, argc, argv);
         const auto target = std::filesystem::absolute(output);
         CheckOutputOutsideSource(target);
         std::filesystem::create_directories(target.parent_path());
