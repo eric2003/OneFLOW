@@ -706,3 +706,46 @@ python -m unittest tools.verification.test_contract_verification
 The Contract Workbench Verification / Evidence view displays the computed
 execution status and per-context evidence coverage alongside the unchanged
 declared status and the detailed execution history.
+
+
+## Geometry implementation compatibility policy
+
+\`geometry_implementation_audit.py\` is strict for newly introduced geometry cases
+and newly introduced backend implementations. The baseline snapshot in
+\`geometry_legacy_allowlist.json\` records the geometry cases and implementation
+(kind + runner path) that existed at the migration boundary. A backend added
+later to an old case is therefore classified \`STRICT_NEW\`; the case's legacy
+classification does not flow down to new implementations.
+
+The \`entries\` array is the exception allowlist. Each entry must identify a
+\`case_id\`, optionally an \`implementation_id\` (\`*\` is reserved for a
+case-level declaration gap), a non-empty reason, an introduction date, and
+one or more explicit rule IDs, `review_required: true`, and a concrete
+`migration_target`. Supported exemptions are deliberately narrow:
+
+- \`IMPLEMENTATION_DECLARATION\`
+- \`RUNNER_LAYOUT\`
+- \`CPP_NATIVE_DISPATCH\`
+- \`CASE_ROUTE_DECLARATION\`
+
+An allowlist entry never suppresses path safety, missing files, CMake source
+registration, shared-kernel definition checks, runtime failures, or mesh
+topology/physical-group validation. Do not add a broad "skip all" rule.
+New backends on legacy cases must pass strict checks unless separately reviewed
+and explicitly allowlisted. Even an allowlist entry can only apply to an
+implementation identity present in the baseline; it cannot grant an exemption
+to a newly added backend.
+
+Run the audit and policy tests from the repository root:
+
+\`\`\`powershell
+python -m tools.verification.geometry_implementation_audit --format text
+python -m tools.verification.geometry_implementation_audit --strict
+python -m unittest tools.verification.test_geometry_compatibility_policy
+\`\`\`
+
+The report separates legacy and strict-new cases and implementations, and
+prints allowlist entry and configured-exemption counts. If a synthetic or standalone
+repository has no baseline file, the audit fails closed into strict mode with
+zero exemptions. Legacy compatibility is a migration aid, not a correctness
+claim; functional checks remain mandatory.

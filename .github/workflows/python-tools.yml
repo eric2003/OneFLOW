@@ -78,6 +78,8 @@ jobs:
         run: python -m tools.verification.geometry_implementation_audit
       - name: Test geometry implementation completeness audit
         run: python -m unittest tools.verification.test_geometry_implementation_audit
+      - name: Test geometry legacy compatibility policy
+        run: python -m unittest tools.verification.test_geometry_compatibility_policy
       - name: Run deterministic Case Implementation Audit
         run: python -m tools.verification.case_implementation_audit
       - name: Test Case Implementation Audit failure detection
@@ -149,7 +151,7 @@ jobs:
         shell: bash
         run: |
           build_dir="$RUNNER_TEMP/oneflow-geometry-build"
-          mkdir -p "$RUNNER_TEMP/pipe-bend" "$RUNNER_TEMP/s-bend" "$RUNNER_TEMP/circular-pipe" "$RUNNER_TEMP/rectangular-duct"
+          mkdir -p "$RUNNER_TEMP/pipe-bend" "$RUNNER_TEMP/s-bend" "$RUNNER_TEMP/circular-pipe" "$RUNNER_TEMP/rectangular-duct" "$RUNNER_TEMP/rectangular-diffuser"
           cmake -S . -B "$build_dir" \
             -DMPI_ENABLE=OFF -DMETIS_ENABLE=OFF -DCGNS_ENABLE=OFF \
             -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF -DONEFLOW_BUILD_HIP=OFF
@@ -183,6 +185,12 @@ jobs:
           test -s "$RUNNER_TEMP/rectangular-duct/rectangular_duct.geometry.json"
           test -s "$RUNNER_TEMP/rectangular-duct/region_manifest.json"
           python -m unittest grid.tests.python.stl_to_gmsh.test_straight_rectangular_duct.StraightRectangularDuctTest.test_cpp_builder_reads_shared_stage_parameters_and_matches_python_contract
+          "$executable" rectangular-diffuser --config grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/configs/generic.json --output "$RUNNER_TEMP/rectangular-diffuser/rectangular_straight_diffuser.stl"
+          test -s "$RUNNER_TEMP/rectangular-diffuser/rectangular_straight_diffuser.stl"
+          test -s "$RUNNER_TEMP/rectangular-diffuser/rectangular_straight_diffuser.geometry.json"
+          test -s "$RUNNER_TEMP/rectangular-diffuser/region_manifest.json"
+          test -s "$RUNNER_TEMP/rectangular-diffuser/surface_patch_manifest.json"
+          python -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_diffuser_cpp
       - name: Build and smoke-test unified OneFLOWGeometry (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -232,6 +240,16 @@ jobs:
               if (!(Test-Path $asset)) { throw "Rectangular duct C++ asset was not generated: $asset" }
           }
           python -m unittest grid.tests.python.stl_to_gmsh.test_straight_rectangular_duct.StraightRectangularDuctTest.test_cpp_builder_reads_shared_stage_parameters_and_matches_python_contract
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $diffuserDir = Join-Path $env:RUNNER_TEMP "rectangular-diffuser"
+          New-Item -ItemType Directory -Force -Path $diffuserDir | Out-Null
+          $diffuserStl = Join-Path $diffuserDir "rectangular_straight_diffuser.stl"
+          & $executable rectangular-diffuser --config "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/configs/generic.json" --output $diffuserStl
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($asset in @($diffuserStl, (Join-Path $diffuserDir "rectangular_straight_diffuser.geometry.json"), (Join-Path $diffuserDir "region_manifest.json"), (Join-Path $diffuserDir "surface_patch_manifest.json"))) {
+              if (!(Test-Path $asset)) { throw "Rectangular diffuser C++ asset was not generated: $asset" }
+          }
+          python -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_diffuser_cpp
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Test native and Python STL-to-Gmsh Cases
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_stl_to_gmsh_cases
