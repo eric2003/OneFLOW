@@ -259,34 +259,34 @@ int run_occ_geo(int argc, char** argv, const std::string& geometry) {
   std::ofstream geo(output);
   if (!geo) throw std::runtime_error("cannot open OCC GEO output");
   geo << std::setprecision(17)
-      << "SetFactory(\\"OpenCASCADE\\");\\n"
-      << "Mesh.MeshSizeMin = " << meshSize << ";\\n"
-      << "Mesh.MeshSizeMax = " << meshSize << ";\\n"
-      << "Mesh.MeshSizeFromCurvature = 20;\\n"
-      << "Mesh.MshFileVersion = " << mshVersion << ";\\n";
+      << "SetFactory(\"OpenCASCADE\");\n"
+      << "Mesh.MeshSizeMin = " << meshSize << ";\n"
+      << "Mesh.MeshSizeMax = " << meshSize << ";\n"
+      << "Mesh.MeshSizeFromCurvature = 20;\n"
+      << "Mesh.MshFileVersion = " << mshVersion << ";\n";
   std::vector<int> pointTags;
   for (std::size_t i = 0; i < stations.size(); ++i) {
     const int tag = 1001 + static_cast<int>(i);
     pointTags.push_back(tag);
     const V p = stations[i].center;
     geo << "Point(" << tag << ") = {" << p[0] << ", " << p[1] << ", " << p[2]
-        << ", " << meshSize << "};\\n";
+        << ", " << meshSize << "};\n";
   }
   geo << "Spline(1001) = {";
   for (std::size_t i = 0; i < pointTags.size(); ++i) {
     if (i) geo << ", ";
     geo << pointTags[i];
   }
-  geo << "};\\nWire(1001) = {1001};\\n"
+  geo << "};\nWire(1001) = {1001};\n"
       << "Disk(1000) = {" << start[0] << ", " << start[1] << ", " << start[2]
-      << ", " << radius << ", " << radius << "};\\n"
+      << ", " << radius << ", " << radius << "};\n"
       << "Rotate {{0, 1, 0}, {" << start[0] << ", " << start[1] << ", "
-      << start[2] << "}, Pi/2} { Surface{1000}; }\\n"
-      << "pipe[] = Extrude { Surface{1000}; } Using Wire {1001};\\n"
-      << "fluid[] = Volume{:};\\n"
-      << "boundary[] = Abs(Boundary{ Volume{fluid[]}; });\\n"
-      << "Delete { Surface{1000}; }\\n"
-      << "boundary[] = Abs(Boundary{ Volume{fluid[]}; });\\n";
+      << start[2] << "}, Pi/2} { Surface{1000}; }\n"
+      << "pipe[] = Extrude { Surface{1000}; } Using Wire {1001};\n"
+      << "fluid[] = Volume{:};\n"
+      << "boundary[] = Abs(Boundary{ Volume{fluid[]}; });\n"
+      << "Delete { Surface{1000}; }\n"
+      << "boundary[] = Abs(Boundary{ Volume{fluid[]}; });\n";
   const double eps = std::max(1.0e-4, radius * 1.0e-2);
   const double search = 2.5 * radius;
   auto writeEndSelector = [&](const char* name, const V& center, const V& tangent) {
@@ -299,18 +299,18 @@ int run_occ_geo(int argc, char** argv, const std::string& geometry) {
     }
     geo << name << "[] = Surface In BoundingBox{"
         << lower[0] << ", " << lower[1] << ", " << lower[2] << ", "
-        << upper[0] << ", " << upper[1] << ", " << upper[2] << "};\\n";
+        << upper[0] << ", " << upper[1] << ", " << upper[2] << "};\n";
   };
   writeEndSelector("inlet", start, startTangent);
   writeEndSelector("outlet", end, endTangent);
-  geo << "wall[] = boundary[];\\nwall[] -= inlet[];\\nwall[] -= outlet[];\\n"
-      << "Physical Surface(\\"wall\\", 1) = {wall[]};\\n"
-      << "Physical Surface(\\"inflow\\", 2) = {inlet[]};\\n"
-      << "Physical Surface(\\"outflow\\", 3) = {outlet[]};\\n"
-      << "Physical Volume(\\"fluid_domain\\", 1) = {fluid[]};\\n";
+  geo << "wall[] = boundary[];\nwall[] -= inlet[];\nwall[] -= outlet[];\n"
+      << "Physical Surface(\"wall\", 1) = {wall[]};\n"
+      << "Physical Surface(\"inflow\", 2) = {inlet[]};\n"
+      << "Physical Surface(\"outflow\", 3) = {outlet[]};\n"
+      << "Physical Volume(\"fluid_domain\", 1) = {fluid[]};\n";
   geo.close();
   if (!geo) throw std::runtime_error("failed writing OCC GEO description");
-  std::cout << "PASS: wrote inspectable " << geometry << " OCC geometry " << output << '\\n';
+  std::cout << "PASS: wrote inspectable " << geometry << " OCC geometry " << output << '\n';
   return 0;
 }
 
