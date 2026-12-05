@@ -68,6 +68,15 @@ class RectangularDiffuserCppTests(unittest.TestCase):
         self.assertIn("export_msh2_surface", runner)
         self.assertIn("native_cpp_geometry_and_cut_kernel", runner)
 
+    def test_generic_planar_cut_uses_compact_windows_safe_source_paths(self):
+        runner = (ROOT / "grid/stl_to_gmsh/run_rectangular_diffuser_cpp_case.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('source_dir = input_dir / "source"', runner)
+        self.assertIn('source_stl = source_dir / "source.stl"', runner)
+        self.assertNotIn("generic_planar_cut_source", runner)
+        self.assertNotIn("rectangular_straight_diffuser_untrimmed_source.stl", runner)
+
     def test_native_cpp_sweep_writes_closed_shell_and_named_patches(self):
         executable = geometry_executable()
         if executable is None:
