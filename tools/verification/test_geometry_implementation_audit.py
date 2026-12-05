@@ -112,5 +112,31 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         report = audit_geometry_implementations(root)
         self.assertTrue(any("does not match runner_directory" in item for item in report["structural_issues"]))
 
+    def test_shared_route_adapter_to_cpp_geometry_is_recognized(self):
+        root = self._repository()
+        runner = root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/run_case.py"
+        runner.write_text(
+            "from run_pipe_bend_route import main\\n"
+            "raise SystemExit(main('occ_native', use_cpp_geometry=True))\\n",
+            encoding="utf-8",
+        )
+        report = audit_geometry_implementations(root)
+        self.assertFalse(any("no recognizable native dispatch" in item
+                             for item in report["structural_issues"]))
+        cpp = report["cases"][0]["implementations"][1]
+        self.assertEqual(cpp["native_dispatch"], "CONNECTED")
+        self.assertEqual(cpp["native_build_status"], "REGISTERED_SHARED_KERNEL")
+
+    def test_per_case_cpp_compile_is_reported_as_build_registration_gap(self):
+        root = self._repository()
+        runner = root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/run_case.py"
+        runner.write_text("from run_pipe_tee_cpp_case import run_case\\n", encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["summary"]["status"], "INCOMPLETE")
+        self.assertEqual(report["summary"]["native_build_registration_gaps"], 1)
+        self.assertEqual(report["build_registration_gaps"][0]["case_id"], "fixture_geometry")
+        self.assertEqual(report["cases"][0]["implementations"][1]["native_build_status"],
+                         "COMPILED_AT_RUNTIME")
+
 if __name__ == "__main__":
     unittest.main()
