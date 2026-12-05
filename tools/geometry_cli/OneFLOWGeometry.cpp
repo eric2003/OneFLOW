@@ -526,6 +526,14 @@ int main(int argc,char** argv){
   Config c;
   if(argc>1 && (std::string(argv[1])=="pipe-bend"||std::string(argv[1])=="s-bend"||std::string(argv[1])=="circular-pipe")){
     c.geometry=argv[1];firstOption=2;
+    // Match SBendParameters and the Python geometry contract. The shorter
+    // pipe-bend defaults are not valid for the S-bend cut-plane stations.
+    // Apply geometry defaults before parsing options so explicit CLI overrides
+    // remain authoritative.
+    if(c.geometry=="s-bend"){
+      c.inlet=3.0;
+      c.outlet=3.0;
+    }
   }
   const char* home=std::getenv("USERPROFILE");if(!home)home=std::getenv("HOME");
   const std::string defaultName = c.geometry=="pipe-bend" ? "pipe_bend_90_degree" :
