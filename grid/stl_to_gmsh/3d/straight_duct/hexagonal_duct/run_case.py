@@ -39,6 +39,33 @@ def load_parameters(stage_config: Path = STAGE_CONFIG) -> dict:
     return document["generator"]["parameters"]
 
 
+def generic_cut_arguments(
+    source_stl: Path, output_directory: Path, stage_config: Path = STAGE_CONFIG,
+) -> list[str]:
+    document = json.loads(stage_config.read_text(encoding="utf-8"))
+    parameters = document["generator"]["parameters"]
+    length = float(parameters["length"])
+    cut = document.get("surface_cut", {})
+    inlet_fraction = float(cut.get("inlet_offset_fraction", 0.0125))
+    outlet_fraction = float(cut.get("outlet_offset_fraction", 0.0125))
+    if (not math.isfinite(length) or length <= 0.0
+            or not 0.0 < inlet_fraction < 0.5
+            or not 0.0 < outlet_fraction < 0.5):
+        raise ValueError("Hexagonal duct planar-cut fractions must lie in (0, 0.5)")
+    inlet_x = length * inlet_fraction
+    outlet_x = length * (1.0 - outlet_fraction)
+    if inlet_x >= outlet_x:
+        raise ValueError("Hexagonal duct inlet/outlet cut planes overlap")
+    return [
+        "--input", str(source_stl), "--output-directory", str(output_directory),
+        "--inlet-point", format(inlet_x, ".12g"), "0", "0",
+        "--inlet-normal", "1", "0", "0",
+        "--outlet-point", format(outlet_x, ".12g"), "0", "0",
+        "--outlet-normal", "1", "0", "0",
+        "--inlet-keep", "positive", "--outlet-keep", "negative",
+    ]
+
+
 def geo_text(mesh_size: float) -> str:
     parameters = load_parameters()
     length = float(parameters["length"])
@@ -55,8 +82,8 @@ def geo_text(mesh_size: float) -> str:
         "Curve Loop(1)={1,2,3,4,5,6};", "Plane Surface(1)={1};",
         f"extruded[]=Extrude{{{length},0,0}}{{Surface{{1}};}};",
         "fluid[]={extruded[1]};", "boundary[]=Abs(Boundary{Volume{fluid[]};});",
-        f"inlet[]=Surface In BoundingBox{{{-epsilon},-1,-1,{epsilon},1,1}};",
-        f"outlet[]=Surface In BoundingBox{{{length-epsilon},-1,-1,{length+epsilon},1,1}};",
+        f"inlet[]=Surface In BoundingBox{{{-epsilon},{-1.1*radius},{-1.1*radius},{epsilon},{1.1*radius},{1.1*radius}}};",
+        f"outlet[]=Surface In BoundingBox{{{length-epsilon},{-1.1*radius},{-1.1*radius},{length+epsilon},{1.1*radius},{1.1*radius}}};",
         "wall[]=boundary[]; wall[]-=inlet[]; wall[]-=outlet[];",
         'Physical Surface("wall",1)={wall[]};',
         'Physical Surface("inflow",2)={inlet[]};',
@@ -249,12 +276,7 @@ def run_case(
         if route == "generic_planar_cut":
             cut_dir = input_dir / "generic_planar_cut"
             shutil.rmtree(cut_dir, ignore_errors=True)
-            arguments = [
-                "--input", str(stl), "--output-directory", str(cut_dir),
-                "--inlet-point", "0.05", "0", "0", "--inlet-normal", "1", "0", "0",
-                "--outlet-point", "3.95", "0", "0", "--outlet-normal", "1", "0", "0",
-                "--inlet-keep", "positive", "--outlet-keep", "negative",
-            ]
+            arguments = generic_cut_arguments(stl, cut_dir)
             if geometry_executable is None:
                 with contextlib.redirect_stdout(io.StringIO()):
                     code = cut_main(arguments)
