@@ -1398,9 +1398,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         for route in s_bend_routes:
             expected_cpp_label = (
-                "Native C++ (Production)"
-                if route == "manual_stl"
-                else "Native C++ (Not Implemented)"
+                "Native C++ (Production)" if route == "manual_stl" else "Native C++"
             )
             expected = (
                 ("python_reference", "Python Reference", False),
@@ -1418,7 +1416,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             ),
             (
                 ("python_reference", "Python Reference", False),
-                ("native_cpp_geometry", "Native C++ (Not Implemented)", False),
+                ("native_cpp_geometry", "Native C++ (Not Applicable)", False),
             ),
         )
 
@@ -1558,7 +1556,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             options,
             (
                 ("python_reference", "Python Reference", False),
-                ("native_cpp_geometry", "Native C++ (Not Implemented)", False),
+                ("native_cpp_geometry", "Native C++", False),
             ),
         )
         paths = SimpleNamespace(mesh_validation=self.root / ".oneflow" / "mesh-validation")
