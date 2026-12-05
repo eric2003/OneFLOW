@@ -56,6 +56,43 @@ it must not shift the plane to a nearby interval midpoint. The cap perimeter
 must match the original station ring, and the resulting shell must remain a
 closed, consistently oriented two-manifold with no duplicate facets.
 
+Mandatory cutter qualification
+--------------------------------
+
+Plane/topology coincidence tests are a permanent qualification requirement for
+the shared STL cutting algorithm. They are not optional examples, temporary
+debug tests, or tests that may be omitted when a particular geometry case does
+not currently exercise the condition.
+
+Every change to the Python cutter, native C++ cutter, shared vertex welding,
+STL serialization used by cutting, or cut-result topology validation must
+preserve this qualification suite. The required cases include:
+
+* a plane crossing triangle interiors;
+* a plane passing through an existing mesh vertex;
+* a plane coinciding with an existing mesh edge;
+* a plane coinciding with a complete sampled station ring;
+* each of the vertex and edge cases at both inlet and outlet;
+* original terminal-cap reuse, generated caps, and mixed reuse/generation;
+* exact cut-plane coordinates, closed two-manifold topology, orientation,
+  non-duplicate facets, and expected geometric measures.
+
+The Python qualification suite is
+``grid.tests.python.stl_import.test_surface_cut_topology_cases``. It is
+registered in the repository Python test inventory and runs as a named
+cross-platform Python Tooling CI step. The native qualification suite is
+``StlSurfaceCutTest`` in ``tests/geometry/StlSurfaceCutTest.cpp`` and is built
+and discovered through CMake/CTest in the native test workflow. A test source
+file that is not registered in its normal test runner is not considered
+qualified.
+
+Passing only the cap-reuse cases is insufficient: the tests that generate a
+new cap from an exact vertex-, edge-, or station-coincident cut must also pass.
+Moving a configured plane away from an existing mesh feature is not an
+acceptable way to satisfy this requirement. Any new degeneracy discovered in
+production geometry must be added to this permanent suite before its fix is
+considered complete.
+
 The source STL is an immutable input: cutting writes derived artifacts to the
 output directory and never edits or relocates the source end caps. A cut at
 ``x = 0.1`` therefore remains at ``x = 0.1`` even when the original inlet cap
