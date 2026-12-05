@@ -306,10 +306,23 @@ def _cut_planes(
         if result != 0:
             raise RuntimeError(f"Generic planar cutting returned {result}")
     else:
-        subprocess.run(
-            [str(geometry_executable), "cut", *arguments],
-            cwd=ROOT, check=True, capture_output=True, text=True,
+        command = [str(geometry_executable), "cut", *arguments]
+        result = subprocess.run(
+            command, cwd=ROOT, check=False, capture_output=True, text=True,
         )
+        if result.returncode != 0:
+            command_text = subprocess.list2cmdline(command)
+            stdout = (result.stdout or "").strip()
+            stderr = (result.stderr or "").strip()
+            details = "\\n".join(
+                part for part in (
+                    f"command: {command_text}",
+                    f"exit code: {result.returncode}",
+                    f"stdout:\\n{stdout}" if stdout else "",
+                    f"stderr:\\n{stderr}" if stderr else "",
+                ) if part
+            )
+            raise RuntimeError(f"Native generic planar cut failed:\\n{details}")
     report_path = output / "cut_report.json"
     report = json.loads(report_path.read_text(encoding="utf-8"))
     if report.get("analytic_geometry_metadata_read") is not False:
