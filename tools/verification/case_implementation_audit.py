@@ -69,7 +69,7 @@ def _selection_source_issues(path: str, source: str) -> list[str]:
                 and ("default_implementation" in attributes or "default" in constants)
             ):
                 issues.append(
-                    f"{path}:{node.lineno}: implementation_id must not fall back to a catalog default"
+                    f"{path}:{node.lineno}: implementation_id must not fall back to default_implementation (catalog default)"
                 )
         if isinstance(node, ast.Compare) and any(
             isinstance(value, ast.Constant) and value.value is True
