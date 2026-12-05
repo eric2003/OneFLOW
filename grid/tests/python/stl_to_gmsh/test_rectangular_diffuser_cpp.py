@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -82,6 +83,38 @@ class RectangularDiffuserCppTests(unittest.TestCase):
             for patch in patches["patches"].values():
                 self.assertGreater(patch["triangle_count"], 0)
                 self.assertTrue((output.parent / patch["file"]).is_file())
+
+    def test_all_native_cpp_routes_complete_gmsh_volume_mesh_when_available(self):
+        executable = geometry_executable()
+        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        if executable is None:
+            self.skipTest("OneFLOWGeometry has not been built in this test environment")
+        if gmsh is None:
+            self.skipTest("Gmsh is not installed in this test environment")
+        runner = ROOT / "grid/stl_to_gmsh/run_rectangular_diffuser_cpp_case.py"
+        routes = ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary)
+            environment = os.environ.copy()
+            environment["ONEFLOW_HOME"] = str(workspace / "oneflow")
+            for route in routes:
+                with self.subTest(route=route):
+                    subprocess.run([
+                        sys.executable, str(runner),
+                        "--case-directory", str(workspace / route),
+                        "--route", route, "--gmsh", gmsh,
+                        "--config", str(CONFIG), "--mesh-size", "0.02",
+                        "--executable", str(executable),
+                    ], cwd=ROOT, env=environment, check=True, capture_output=True, text=True)
+                    report_path = (
+                        workspace / "oneflow" / "mesh-validation" /
+                        "rectangular_straight_diffuser" / route / "results" /
+                        "rectangular_straight_diffuser.cpp-route-report.json"
+                    )
+                    report = json.loads(report_path.read_text(encoding="utf-8"))
+                    self.assertTrue(report["validated"])
+                    self.assertEqual(report["route"], route)
+                    self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
 
     def test_native_cpp_generic_planar_cut_uses_shared_cut_kernel(self):
         executable = geometry_executable()
