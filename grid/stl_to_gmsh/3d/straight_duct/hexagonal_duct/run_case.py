@@ -320,25 +320,33 @@ def run_case(
     return mesh
 
 
-def main() -> None:
+def main(route: str | None = None, *, use_cpp_geometry: bool = False) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
     parser.add_argument("--mesh-size", type=float, default=0.25)
-    parser.add_argument("--route", required=True)
+    parser.add_argument("--route", choices=("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"),
+                        required=route is None)
     parser.add_argument("--geometry-executable", type=Path)
     args = parser.parse_args()
+    selected_route = route or args.route
     try:
         geometry_executable = args.geometry_executable
+        if use_cpp_geometry and geometry_executable is None:
+            from tools.oneflow_gui.executable_discovery import discover_geometry_executable
+            geometry_executable = discover_geometry_executable(ROOT)
         if geometry_executable is not None:
             geometry_executable = geometry_executable.expanduser().resolve()
             if not geometry_executable.is_file():
-                raise FileNotFoundError(f"OneFLOWGeometry executable does not exist: {geometry_executable}")
-        run_case(args.case_directory, args.gmsh, args.mesh_size, args.route,
+                raise FileNotFoundError(
+                    f"OneFLOWGeometry executable does not exist: {geometry_executable}"
+                )
+        run_case(args.case_directory, args.gmsh, args.mesh_size, selected_route,
                  geometry_executable=geometry_executable)
     except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError) as exc:
-        parser.exit(2, f"Hexagonal duct route failed: {exc}\n")
+        parser.exit(2, f"Hexagonal duct route failed: {exc}\\n")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
