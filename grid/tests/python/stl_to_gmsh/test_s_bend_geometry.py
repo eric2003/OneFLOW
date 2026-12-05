@@ -526,6 +526,47 @@ class SBendGeometryTest(unittest.TestCase):
         if failures:
             self.fail("S-bend route failures (remaining routes were still attempted): " + "; ".join(failures))
 
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
+        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh to run native S-bend routes",
+    )
+    def test_all_s_bend_native_cpp_routes_generate_valid_volume_meshes(self):
+        from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
+        route_directory = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra"
+        sys.path.insert(0, str(route_directory))
+        from run_s_bend_route import run_case
+        try:
+            geometry_executable = discover_geometry_executable()
+        except RuntimeError as error:
+            self.skipTest(str(error))
+        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"):
+            with self.subTest(route=route), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                mesh_path = run_case(
+                    root / route, gmsh, route, 0.30,
+                    geometry_executable=geometry_executable,
+                )
+                self.assertTrue(mesh_path.is_file())
+                summary = inspect_msh4(mesh_path)
+                self.assertGreater(summary["tetrahedron_elements"], 0)
+                groups = {
+                    (item["dimension"], item["name"]): item.get("element_count", 0)
+                    for item in summary["physical_groups"]
+                }
+                self.assertEqual(set(groups), {
+                    (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")
+                })
+                self.assertTrue(all(value > 0 for value in groups.values()))
+                if route == "generic_planar_cut":
+                    cut_report = json.loads(
+                        (root / route / "input/generic_planar_cut/cut_report.json").read_text(
+                            encoding="utf-8"
+                        )
+                    )
+                    self.assertFalse(cut_report["analytic_geometry_metadata_read"])
+
     def test_s_bend_timeout_scales_from_occ_native_with_two_minute_floor(self):
         route_directory = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra"
         sys.path.insert(0, str(route_directory))
