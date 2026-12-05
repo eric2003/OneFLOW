@@ -2263,7 +2263,7 @@
       "geometry_provenance": {
         "kind": "generated",
         "generator": "oneflow_polygonal_swept_surface",
-        "notes": "Generate an independent rectangular swept STL and apply the shared native C++ planar surface cutter before region-aware volume meshing."
+        "notes": "Start from an independent Manual STL surface, then apply the shared native C++ planar surface cutter before region-aware volume meshing."
       },
       "required_implementation_kinds": [
         "python",
