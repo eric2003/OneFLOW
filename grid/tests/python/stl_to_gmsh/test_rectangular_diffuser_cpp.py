@@ -127,7 +127,15 @@ class RectangularDiffuserCppTests(unittest.TestCase):
                     self.assertTrue((workspace / route / "results" / "rectangular_straight_diffuser.msh").is_file())
                     self.assertTrue(report["validated"])
                     self.assertEqual(report["route"], route)
+                    self.assertAlmostEqual(report["mesh_size"], 0.02)
+                    runtime_config = Path(report["runtime_configuration_file"])
+                    self.assertTrue(runtime_config.is_file())
+                    runtime_data = json.loads(runtime_config.read_text(encoding="utf-8"))
+                    self.assertAlmostEqual(runtime_data["discretization"]["mesh_size"], 0.02)
+                    if route in {"occ_native", "occ_to_stl"}:
+                        self.assertNotIn("--mesh-size", report["commands"]["geometry"])
                     self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+            self.assertFalse((workspace / "oneflow" / "mesh-validation").exists())
 
     def test_native_cpp_generic_planar_cut_uses_shared_cut_kernel(self):
         executable = geometry_executable()
