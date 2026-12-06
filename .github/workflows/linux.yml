@@ -306,6 +306,13 @@ jobs:
           print("PASS: Gmsh-classified S-bend wall patches completed CGNS, OneFLOW and two-step CFD smoke")
           PY
 
+          # Isolate the intersecting-cylinder wall from the full CFD pipeline.
+          cylinder_parametrization_root="$ONEFLOW_HOME/mesh-validation/pipe_tee/circular_duct/parametrization"
+          python grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/compare_cylinder_intersection.py \
+            --output-directory "$cylinder_parametrization_root" \
+            --source-edge-lengths 0.12 0.06 --target-mesh-size 0.03
+          test -s "$cylinder_parametrization_root/comparison.report.json"
+
       - name: Upload S-bend route Mesh-to-CFD evidence
         if: always() && github.event_name == 'workflow_dispatch' && inputs.run_extended_mesh_validation
         uses: actions/upload-artifact@v4
