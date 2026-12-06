@@ -54,7 +54,7 @@ class CylinderIntersectionParametrizationTest(unittest.TestCase):
     def _assert_remesh_report(self, report):
         self.assertEqual(report["status"], "PASS", report)
         experiment = report["experiments"][0]
-        refined = experiment["routes"]["make_simply_connected_topology"]
+        refined = experiment["routes"]["force_parametrizable_patches"]
         self.assertEqual(refined["status"], "PASS", refined)
         metrics = refined["mesh_metrics"]
         self.assertGreaterEqual(metrics["surface_patch_count"], 2, metrics)
