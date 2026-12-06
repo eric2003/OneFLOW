@@ -156,7 +156,7 @@ def run_route(
     route: str,
     case_directory: Path,
     gmsh: str,
-    mesh_size: float = 0.75,
+    mesh_size: float = 3.0,
     operating_mode: str = "main_left_branch_inlets",
 ) -> Path:
     if route not in ROUTES:
@@ -201,7 +201,7 @@ def run_route(
         )
     elif route == "occ_to_stl":
         geometry_file = inputs / "circular_tee_occ_to_stl.geo"
-        surface_mesh_size = min(mesh_size, 0.25)
+        surface_mesh_size = mesh_size
         geometry_file.write_text(
             geo_text(surface_mesh_size, operating_mode, preserve_ports=True),
             encoding="ascii",
@@ -222,7 +222,7 @@ def run_route(
             "surface": exported["surface"],
         }
         volume_report = generate_volume_mesh(
-            surface_file, mesh, executable, mesh_size, mesh_size,
+            surface_file, mesh, executable, mesh_size * 0.5, mesh_size,
             region_surface_topology="reparametrize", gmsh_timeout_seconds=600,
         )
         if volume_report.get("validated") is not True:
@@ -305,7 +305,7 @@ def build_parser(route: str):
     parser = argparse.ArgumentParser(description=f"Run the circular T-junction {route} route.")
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
-    parser.add_argument("--mesh-size", type=float, default=0.75)
+    parser.add_argument("--mesh-size", type=float, default=3.0)
     parser.add_argument(
         "--operating-mode", choices=tuple(OPERATING_MODES),
         default="main_left_branch_inlets",
