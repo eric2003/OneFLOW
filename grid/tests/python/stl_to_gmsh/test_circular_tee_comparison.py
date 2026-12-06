@@ -47,8 +47,8 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
     def test_occ_geometry_matches_square_reference_envelope_and_uses_cylinders(self):
         module = load_module("oneflow_circular_tee_occ", OCC_PATH)
         geo = module.geo_text(0.75, "main_left_branch_inlets", preserve_ports=False)
-        self.assertIn("Cylinder(1) = {-2, 0, 0, 4, 0, 0, 0.5};", geo)
-        self.assertIn("Cylinder(2) = {0, 0, 0.0, 0, 0, 2.5, 0.5};", geo)
+        self.assertIn("Cylinder(1) = {-30, 0, 0, 60, 0, 0, 10};", geo)
+        self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 40, 8};", geo)
         self.assertIn('Physical Surface("main_left_inflow"', geo)
         self.assertIn('Physical Surface("branch_inflow"', geo)
         self.assertIn('Physical Surface("main_right_outflow"', geo)
@@ -57,9 +57,13 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             0.25, "main_left_branch_inlets", preserve_ports=True,
             terminal_extension=0.12, mesh_size_from_curvature=False,
         )
-        self.assertIn("Cylinder(1) = {-2.12, 0, 0, 4.24, 0, 0, 0.5};", generic_geo)
-        self.assertIn("Cylinder(2) = {0, 0, 0.0, 0, 0, 2.62, 0.5};", generic_geo)
+        self.assertIn("Cylinder(1) = {-30.12, 0, 0, 60.24, 0, 0, 10};", generic_geo)
+        self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 40.12, 8};", generic_geo)
         self.assertIn("Mesh.MeshSizeFromCurvature = 0;", generic_geo)
+        self.assertIn("Mesh.MeshSizeMin = 0.125;", geo)
+        self.assertIn("Mesh.MeshSizeMax = 0.25;", geo)
+        self.assertIn("Mesh.Algorithm = 6;", geo)
+        self.assertIn("Mesh.Algorithm3D = 10;", geo)
 
     def test_manual_surface_uses_same_scale_dimensions_and_is_closed(self):
         module = load_module("oneflow_circular_tee_manual", MANUAL_PATH)
@@ -77,9 +81,9 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             self.assertEqual(
                 manifest["parameters"]["branch_pipe_diameter"], 1.0
             )
-            self.assertEqual(manifest["parameters"]["main_length"], 4.0)
+            self.assertEqual(manifest["parameters"]["main_length"], 60.0)
             self.assertEqual(
-                manifest["parameters"]["branch_extension_above_main"], 2.0
+                manifest["parameters"]["branch_length_from_main_axis"], 40.0
             )
             self.assertEqual(manifest["generator"]["surface_topology"]["euler_characteristic"], 2)
             self.assertEqual(
@@ -101,9 +105,9 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             from grid.stl_import.reader import read_stl
             triangles = read_stl(result["stl"])
             coordinates = [point for triangle in triangles for point in triangle]
-            self.assertAlmostEqual(min(point[0] for point in coordinates), -2.0, places=6)
-            self.assertAlmostEqual(max(point[0] for point in coordinates), 2.0, places=6)
-            self.assertAlmostEqual(max(point[2] for point in coordinates), 2.5, places=6)
+            self.assertAlmostEqual(min(point[0] for point in coordinates), -30.0, places=6)
+            self.assertAlmostEqual(max(point[0] for point in coordinates), 30.0, places=6)
+            self.assertAlmostEqual(max(point[2] for point in coordinates), 40.0, places=6)
             self.assertEqual(manifest["parameters"]["source_terminal_extension"], 0.0)
 
 
@@ -139,9 +143,9 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
                 self.assertEqual(topology["euler_characteristic"], 2)
                 self.assertGreater(topology["signed_volume"], 0.0)
                 coordinates = [point for triangle in result["closed_triangles"] for point in triangle]
-                self.assertAlmostEqual(min(point[0] for point in coordinates), -2.0, delta=1.0e-7)
-                self.assertAlmostEqual(max(point[0] for point in coordinates), 2.0, delta=1.0e-7)
-                self.assertAlmostEqual(max(point[2] for point in coordinates), 2.5, delta=1.0e-7)
+                self.assertAlmostEqual(min(point[0] for point in coordinates), -30.0, delta=1.0e-7)
+                self.assertAlmostEqual(max(point[0] for point in coordinates), 30.0, delta=1.0e-7)
+                self.assertAlmostEqual(max(point[2] for point in coordinates), 40.0, delta=1.0e-7)
                 port_subregions = {
                     mapping[port][1]: result["cap_triangles"][port]
                     for port in ("main_left", "main_right", "branch")
