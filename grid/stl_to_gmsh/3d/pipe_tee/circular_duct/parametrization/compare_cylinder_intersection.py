@@ -232,6 +232,128 @@ def _run_route(stl: Path, output: Path, target_size: float,
     return report
 
 
+
+def _run_simply_connected_route(stl: Path, output: Path, target_size: float) -> dict:
+    """Build Gmsh's simply-connected discrete topology before parametrization.
+
+    Unlike ClassifySurfaces, this route starts from the imported wall mesh and
+    asks Gmsh to split multiply-connected discrete surfaces into simply
+    connected patches. Gmsh remains responsible for topology construction,
+    parametrization and remeshing; OneFLOW only records the resulting entities.
+    """
+    import gmsh
+
+    started = time.monotonic()
+    output_stl = output.with_suffix(".stl")
+    report = {
+        "route": "make_simply_connected_topology",
+        "status": "FAIL",
+        "input_stl": str(stl),
+        "target_mesh_size": target_size,
+        "topology_options": {
+            "make_simply_connected": True,
+            "export_discrete": True,
+        },
+    }
+    initialized = False
+    logging = False
+    try:
+        gmsh.initialize()
+        initialized = True
+        gmsh.logger.start()
+        logging = True
+        gmsh.option.setNumber("General.Terminal", 0)
+        gmsh.option.setNumber("Mesh.MshFileVersion", 4.1)
+        gmsh.option.setNumber("Mesh.Binary", 0)
+        gmsh.option.setNumber("Mesh.ElementOrder", 1)
+        gmsh.option.setNumber("Mesh.MeshSizeMin", target_size)
+        gmsh.option.setNumber("Mesh.MeshSizeMax", target_size)
+        gmsh.option.setNumber("Mesh.MeshSizeFromPoints", 0)
+        gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 0)
+        gmsh.option.setNumber("Mesh.MeshSizeExtendFromBoundary", 0)
+        gmsh.open(str(stl))
+
+        imported_surfaces = [int(tag) for dim, tag in gmsh.model.getEntities(2)]
+        imported_curves = [int(tag) for dim, tag in gmsh.model.getEntities(1)]
+        gmsh.model.mesh.createTopology(
+            makeSimplyConnected=True,
+            exportDiscrete=True,
+        )
+        topology_surfaces = [int(tag) for dim, tag in gmsh.model.getEntities(2)]
+        topology_curves = [int(tag) for dim, tag in gmsh.model.getEntities(1)]
+        if not topology_surfaces:
+            raise ValueError("Gmsh createTopology produced no discrete surfaces")
+
+        gmsh.model.mesh.createGeometry()
+        geometry_surfaces = [int(tag) for dim, tag in gmsh.model.getEntities(2)]
+        if not geometry_surfaces:
+            raise ValueError("Gmsh createGeometry produced no parametrizable surfaces")
+
+        gmsh.model.mesh.generate(2)
+        metrics = _triangle_metrics(gmsh)
+        if metrics["surface_triangle_count"] <= 0:
+            raise ValueError("Gmsh generated no remeshed wall triangles")
+
+        output.parent.mkdir(parents=True, exist_ok=True)
+        gmsh.write(str(output))
+        gmsh.write(str(output_stl))
+
+        from grid.stl_to_gmsh.remesh_sparse_surface import audit_stl_surface_topology
+        topology_audit = audit_stl_surface_topology(output_stl)
+        if topology_audit["nonmanifold_edge_count"] != 0:
+            raise ValueError(
+                "Remeshed wall contains non-manifold edges: "
+                f"{topology_audit['nonmanifold_edge_count']}"
+            )
+        if topology_audit["face_component_count"] != 1:
+            raise ValueError(
+                "Remeshed wall is disconnected: "
+                f"{topology_audit['face_component_count']} face components"
+            )
+        if topology_audit["boundary_component_count"] != 3:
+            raise ValueError(
+                "Remeshed wall must retain exactly three open port loops; "
+                f"found {topology_audit['boundary_component_count']}"
+            )
+        if not topology_audit["boundary_is_closed_loops"]:
+            raise ValueError("Remeshed wall has branched or open boundary chains")
+
+        report.update({
+            "status": "PASS",
+            "mesh": str(output),
+            "surface_stl": str(output_stl),
+            "imported_surface_count": len(imported_surfaces),
+            "imported_curve_count": len(imported_curves),
+            "simply_connected_surface_count": len(topology_surfaces),
+            "topology_curve_count": len(topology_curves),
+            "geometry_surface_count": len(geometry_surfaces),
+            "mesh_metrics": metrics,
+            "wall_topology": topology_audit,
+        })
+    except Exception as error:
+        report["error"] = {
+            "type": type(error).__name__,
+            "message": str(error),
+        }
+    finally:
+        if logging:
+            try:
+                report["gmsh_log"] = gmsh.logger.get()[-200:]
+            except Exception:
+                pass
+            try:
+                gmsh.logger.stop()
+            except Exception:
+                pass
+        if initialized:
+            try:
+                gmsh.finalize()
+            except Exception:
+                pass
+    report["elapsed_seconds"] = time.monotonic() - started
+    return report
+
+
 def run_comparison(output_directory: Path, source_edge_lengths=(0.12, 0.06),
                    target_mesh_size: float = 0.03, angle_degrees: float = 40.0,
                    curve_angle_degrees: float = 180.0) -> dict:
@@ -286,14 +408,20 @@ def run_comparison(output_directory: Path, source_edge_lengths=(0.12, 0.06),
                 angle_degrees, curve_angle_degrees,
             )
             source_record["routes"][route] = route_report
+
+        topology_mesh_path = case_root / "results" / "make_simply_connected_topology" / "wall.msh"
+        source_record["routes"]["make_simply_connected_topology"] = (
+            _run_simply_connected_route(wall_stl, topology_mesh_path, target_mesh_size)
+        )
         report["experiments"].append(source_record)
 
     report["status"] = (
         "PASS"
         if all(
-            item["routes"]["force_parametrizable_patches"]["status"] == "PASS"
-            and item["routes"]["force_parametrizable_patches"]["mesh_metrics"]["surface_patch_count"] >= 2
-            and item["routes"]["force_parametrizable_patches"]["mesh_metrics"]["analytic_intersection_curve"]["node_count"] > 0
+            item["routes"]["make_simply_connected_topology"]["status"] == "PASS"
+            and item["routes"]["make_simply_connected_topology"]["mesh_metrics"]["surface_patch_count"] >= 2
+            and item["routes"]["make_simply_connected_topology"]["mesh_metrics"]["analytic_intersection_curve"]["node_count"] > 0
+            and item["routes"]["make_simply_connected_topology"]["wall_topology"]["boundary_component_count"] == 3
             for item in report["experiments"]
         )
         else "FAIL"
@@ -328,10 +456,13 @@ def main() -> int:
             {
                 "source_edge_length": item["source_edge_length"],
                 "source_wall_triangle_count": item["source_wall_triangle_count"],
-                "automatic_patch_count": item["routes"]["force_parametrizable_patches"].get(
+                "classifier_patch_count": item["routes"]["force_parametrizable_patches"].get(
                     "mesh_metrics", {}
                 ).get("surface_patch_count"),
-                "status": item["routes"]["force_parametrizable_patches"]["status"],
+                "simply_connected_patch_count": item["routes"]["make_simply_connected_topology"].get(
+                    "simply_connected_surface_count"
+                ),
+                "status": item["routes"]["make_simply_connected_topology"]["status"],
             }
             for item in report["experiments"]
         ],
