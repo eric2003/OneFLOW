@@ -1,4 +1,4 @@
-"""Execution and validation for the two supported circular T-junction routes."""
+"""Execution and validation for circular T-junction geometry and STL routes."""
 from __future__ import annotations
 
 import hashlib
