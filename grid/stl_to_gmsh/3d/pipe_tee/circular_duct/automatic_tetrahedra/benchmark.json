@@ -1,15 +1,15 @@
 {
   "schema": "oneflow.reference-benchmark",
   "version": 1,
-  "id": "circular_duct_comparison_pipe_tee",
+  "id": "circular_duct_t_junction",
   "title": "Circular T-junction from two intersecting cylinders",
   "status": {
     "occ_native": "implemented",
     "occ_to_stl": "implemented",
-    "manual_stl": "implemented",
+    "manual_stl": "deferred_new_geometry_contract",
     "cfd_smoke": "pending_coarse_route_validation",
     "physical_validation": "not_applicable_comparison_geometry",
-    "generic_planar_cut": "implemented"
+    "generic_planar_cut": "deferred_new_geometry_contract"
   },
   "geometry": {
     "units": "mm",
