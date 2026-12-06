@@ -199,7 +199,7 @@ wall remesher. It imports only the wall STL, calls
 surface geometry, and remeshes the wall in 2-D. The route then reattaches the
 original named port caps and requires the resulting closed shell to have no
 boundary edges, non-manifold edges, duplicate triangles or disconnected
-components. The wall remeshing report records surface-patch count, triangle
+components, and its Euler characteristic must remain 2. The wall remeshing report records surface-patch count, triangle
 quality, edge-length statistics, analytic wall deviation and the three
 remaining port loops.
 
