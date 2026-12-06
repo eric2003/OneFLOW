@@ -593,6 +593,11 @@ jobs:
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry.StraightCircularDiffuserGeometryTest.test_manual_stl_route_generates_valid_gmsh_volume_mesh
+      - name: Test diffuser Manual STL native C++ volume mesh and Python parity
+        timeout-minutes: 10
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry.StraightCircularDiffuserGeometryTest.test_cpp_manual_stl_route_matches_python_and_generates_valid_gmsh_volume_mesh
       - name: Test diffuser Generic Planar Cut volume mesh
         timeout-minutes: 8
         env:
