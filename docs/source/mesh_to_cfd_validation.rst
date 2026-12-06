@@ -203,7 +203,7 @@ components. The wall remeshing report records surface-patch count, triangle
 quality, edge-length statistics, analytic wall deviation and the three
 remaining port loops.
 
-The three circular-duct routes therefore have distinct geometry pipelines:
+The three primary circular-duct geometry routes therefore have distinct pipelines:
 
 * **OCC Native** constructs and meshes the Boolean-unioned OCC fluid volume
   directly; there is no STL surface-remeshing stage.
@@ -211,9 +211,13 @@ The three circular-duct routes therefore have distinct geometry pipelines:
   its named surface patches, then reimports and remeshes those patches through
   the shared region-aware STL volume-mesh pipeline.
 * **Manual STL** builds the source wall independently from the analytic
-  cylinder intersection, explicitly forces Gmsh parametrizable patches on
-  the wall-only STL, remeshes that wall, and rejoins the three original port
-  caps before the shared region-aware volume-mesh pipeline.
+  unequal-radius cylinder intersection, explicitly forces Gmsh parametrizable
+  patches on the wall-only STL, remeshes that wall, and rejoins the three
+  original port caps before the shared region-aware volume-mesh pipeline.
+
+Generic Planar Cut is the fourth, geometry-neutral route: it creates a source
+shell and applies the shared three-plane cutter without using analytic
+cylinder metadata.
 
 The Manual STL route uses a 1.5 mm source-wall maximum edge length and a
 0.75 mm target edge length for the dedicated wall reparametrization. Its
