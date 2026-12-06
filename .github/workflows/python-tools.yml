@@ -497,6 +497,11 @@ jobs:
       - name: Test sparse STL boundary remeshing baseline
         timeout-minutes: 5
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_generic_stl_remeshing
+      - name: Test circular T-junction STL reparameterization and wall remeshing
+        timeout-minutes: 8
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_cylinder_intersection_parametrization
       - name: Test generic STL planar surface-cut volume mesh
         timeout-minutes: 5
         env:
