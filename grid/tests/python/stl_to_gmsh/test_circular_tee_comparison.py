@@ -190,8 +190,11 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
                         self.assertTrue(
                             all(item["cap_generated"] for item in cut["cutting_planes"].values())
                         )
-                        self.assertEqual(cut["source_shell_terminal_extension"], 0.12)\n                        self.assertEqual(cut["source_geometry_method"], "Gmsh OpenCASCADE BooleanUnion")\n                        self.assertEqual(cut["source_surface_refinement_levels"], 0)
-                        self.assertFalse(cut["source_mesh_size_from_curvature"])\n                        self.assertLessEqual(cut["source_surface_mesh_size"], 0.25)
+                        self.assertEqual(cut["source_shell_terminal_extension"], 0.12)
+                        self.assertEqual(cut["source_geometry_method"], "Gmsh OpenCASCADE BooleanUnion")
+                        self.assertEqual(cut["source_surface_refinement_levels"], 0)
+                        self.assertFalse(cut["source_mesh_size_from_curvature"])
+                        self.assertLessEqual(cut["source_surface_mesh_size"], 0.25)
                         self.assertTrue(Path(cut["planes_file"]).is_file())
                         self.assertTrue(Path(cut["input_stl"]).is_file())
                 self.assertEqual(set(summaries), set(ROUTES))
