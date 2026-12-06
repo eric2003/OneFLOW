@@ -163,9 +163,16 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             stats = read_stl_surface_statistics(source)
             metadata = json.loads(source.with_suffix(".fixture.json").read_text(encoding="utf-8"))
             self.assertGreater(stats["triangle_count"], 1000)
+            self.assertLess(stats["triangle_count"], 20000)
             self.assertGreater(stats["surface_area"], 0.0)
             self.assertEqual(metadata["case"], "circular_tee_intersection_wall")
-            self.assertEqual(metadata["source_edge_length"], 0.06)
+            self.assertEqual(metadata["source_edge_length"], 0.12)
+            self.assertEqual(
+                metadata["source_discretization"]["requested_max_edge_length"], 0.12
+            )
+            self.assertLessEqual(
+                metadata["source_discretization"]["actual_max_edge_length"], 0.12 * 1.05
+            )
             self.assertEqual(metadata["scope"], "wall_only_surface_remeshing; three port boundaries remain open")
             self.assertTrue(Path(metadata["source_geometry_manifest"]).is_file())
             self.assertTrue(Path(metadata["source_region_manifest"]).is_file())
