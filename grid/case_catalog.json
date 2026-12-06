@@ -1589,7 +1589,7 @@
       "geometry_provenance": {
         "kind": "generated",
         "generator": "Analytic cylinder-intersection parametric triangulation with Gmsh parametrizable-patch wall remeshing",
-        "notes": "Same-scale 4 m main duct and 2 m branch extension, both 1 m diameter. The source wall is generated independently of OCC, remeshed with classifySurfaces(forReparametrization=True), then rejoined to the original named port caps."
+        "notes": "Uses the canonical OCC dimensions: 20 mm main diameter x 60 mm and 16 mm branch diameter from z=0 to 40 mm. The source wall is generated independently of OCC, remeshed with classifySurfaces(forReparametrization=True), then rejoined to the original named port caps."
       },
       "geometry_stl_filename": "circular_tee_manual.stl",
       "port_identities": [
