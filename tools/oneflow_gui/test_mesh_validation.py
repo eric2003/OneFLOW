@@ -2881,7 +2881,7 @@ class VariableSectionDiffuserMeshValidationRegistrationTest(unittest.TestCase):
                 entry = next(item for item in catalog["cases"] if item["id"] == case_id)
                 self.assertEqual(entry["required_physical_groups"], expected_groups)
                 self.assertEqual(entry["mesh_validation"], "cfd_smoke")
-                implementations = {item["kind"]: item for item in entry["implementations"]}
+                implementations = {item["kind"]: item for item in entry["execution"]["implementations"]}
                 self.assertEqual(set(implementations), {"python", "cpp"})
                 self.assertEqual(entry["required_implementation_kinds"], ["python", "cpp"])
                 cpp_runner = root / implementations["cpp"]["script"]

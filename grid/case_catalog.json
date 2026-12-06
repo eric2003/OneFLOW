@@ -1867,7 +1867,26 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_native/automatic_tetrahedra/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_native/automatic_tetrahedra/run_case.py",
+            "workspace_component": "python",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_native/automatic_tetrahedra/cpp/run_case.py",
+            "compiler_standard": "c++20",
+            "workspace_component": "cpp",
+            "status": "Implemented"
+          }
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -1899,25 +1918,6 @@
         "generator": "gmsh_opencascade_thru_sections",
         "notes": "OpenCASCADE ThruSections solid; direct volume mesh without an STL intermediary. Native C++ route uses the shared prebuilt OneFLOW_Geometry_CLI and route runner."
       },
-      "implementations": [
-        {
-          "id": "python_reference",
-          "label": "Python Reference",
-          "kind": "python",
-          "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_native/automatic_tetrahedra/run_case.py",
-          "workspace_component": "python",
-          "status": "Implemented"
-        },
-        {
-          "id": "native_cpp_geometry",
-          "label": "Native C++",
-          "kind": "cpp",
-          "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_native/automatic_tetrahedra/cpp/run_case.py",
-          "compiler_standard": "c++20",
-          "workspace_component": "cpp",
-          "status": "Implemented"
-        }
-      ],
       "required_implementation_kinds": [
         "python",
         "cpp"
@@ -1932,7 +1932,26 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_to_stl/automatic_tetrahedra/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_to_stl/automatic_tetrahedra/run_case.py",
+            "workspace_component": "python",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_to_stl/automatic_tetrahedra/cpp/run_case.py",
+            "compiler_standard": "c++20",
+            "workspace_component": "cpp",
+            "status": "Implemented"
+          }
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -1964,25 +1983,6 @@
         "generator": "gmsh_opencascade_thru_sections",
         "notes": "OpenCASCADE solid boundary exported as named-region STL, then remeshed as a volume. Native C++ route uses the shared prebuilt OneFLOW_Geometry_CLI and route runner."
       },
-      "implementations": [
-        {
-          "id": "python_reference",
-          "label": "Python Reference",
-          "kind": "python",
-          "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_to_stl/automatic_tetrahedra/run_case.py",
-          "workspace_component": "python",
-          "status": "Implemented"
-        },
-        {
-          "id": "native_cpp_geometry",
-          "label": "Native C++",
-          "kind": "cpp",
-          "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_to_stl/automatic_tetrahedra/cpp/run_case.py",
-          "compiler_standard": "c++20",
-          "workspace_component": "cpp",
-          "status": "Implemented"
-        }
-      ],
       "required_implementation_kinds": [
         "python",
         "cpp"
@@ -2062,7 +2062,26 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/generic_planar_cut/automatic_tetrahedra/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/generic_planar_cut/automatic_tetrahedra/run_case.py",
+            "workspace_component": "python",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/generic_planar_cut/automatic_tetrahedra/cpp/run_case.py",
+            "compiler_standard": "c++20",
+            "workspace_component": "cpp",
+            "status": "Implemented"
+          }
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -2094,25 +2113,6 @@
         "generator": "oneflow_straight_circular_diffuser",
         "notes": "Blind-input two-plane cut of the independent closed Manual STL, followed by shared region-aware volume meshing. Native C++ route uses the shared prebuilt OneFLOW_Geometry_CLI and route runner."
       },
-      "implementations": [
-        {
-          "id": "python_reference",
-          "label": "Python Reference",
-          "kind": "python",
-          "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/generic_planar_cut/automatic_tetrahedra/run_case.py",
-          "workspace_component": "python",
-          "status": "Implemented"
-        },
-        {
-          "id": "native_cpp_geometry",
-          "label": "Native C++",
-          "kind": "cpp",
-          "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/generic_planar_cut/automatic_tetrahedra/cpp/run_case.py",
-          "compiler_standard": "c++20",
-          "workspace_component": "cpp",
-          "status": "Implemented"
-        }
-      ],
       "required_implementation_kinds": [
         "python",
         "cpp"
