@@ -2,13 +2,16 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 from pathlib import Path
 
 from grid.stl_import.reader import read_stl
-from grid.stl_import.surface_cut import cut_closed_surface_between_planes
-from grid.stl_import.surface_regions import write_cut_artifacts
+from grid.stl_import.surface_cut import (
+    cut_closed_surface_between_planes, cut_closed_surface_by_planes,
+)
+from grid.stl_import.surface_regions import write_cut_artifacts, write_multi_cut_artifacts
 
 
 def _vector(values: list[float], label: str) -> tuple[float, float, float]:
@@ -21,10 +24,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", required=True, type=Path)
     parser.add_argument("--output-directory", required=True, type=Path)
-    parser.add_argument("--inlet-point", nargs=3, required=True, type=float)
-    parser.add_argument("--inlet-normal", nargs=3, required=True, type=float)
-    parser.add_argument("--outlet-point", nargs=3, required=True, type=float)
-    parser.add_argument("--outlet-normal", nargs=3, required=True, type=float)
+    parser.add_argument("--planes-json", type=Path, help="JSON file containing an arbitrary named plane list.")
+    parser.add_argument("--inlet-point", nargs=3, type=float)
+    parser.add_argument("--inlet-normal", nargs=3, type=float)
+    parser.add_argument("--outlet-point", nargs=3, type=float)
+    parser.add_argument("--outlet-normal", nargs=3, type=float)
     parser.add_argument("--inlet-keep", choices=("positive", "negative"), default="positive")
     parser.add_argument("--outlet-keep", choices=("positive", "negative"), default="negative")
     parser.add_argument("--tolerance", type=float, default=1.0e-8)
@@ -32,13 +36,93 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
-    source_path = args.input.expanduser().resolve()
-    output = args.output_directory.expanduser().resolve()
-    if not source_path.is_file():
-        raise SystemExit(f"Input STL does not exist: {source_path}")
-    output.mkdir(parents=True, exist_ok=True)
+def _write_report(output: Path, report: dict) -> None:
+    report_path = output / "cut_report.json"
+    report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(report, indent=2))
+
+
+def _run_multi_plane(args, source_path: Path, output: Path) -> dict:
+    planes_path = args.planes_json.expanduser().resolve()
+    if not planes_path.is_file():
+        raise ValueError(f"Cutting-plane JSON does not exist: {planes_path}")
+    document = json.loads(planes_path.read_text(encoding="utf-8"))
+    if (
+        not isinstance(document, dict)
+        or document.get("schema") != "oneflow.generic-multi-plane-cut-request"
+        or document.get("version") != 1
+        or not isinstance(document.get("planes"), list)
+    ):
+        raise ValueError("planes-json must use the oneflow.generic-multi-plane-cut-request v1 schema")
+    planes = document["planes"]
+    if any(not isinstance(plane, dict) for plane in planes):
+        raise ValueError("every cutting-plane record must be an object")
+    source = read_stl(source_path)
+    result = cut_closed_surface_by_planes(
+        source, planes, tolerance=args.tolerance, generate_caps=args.generate_caps,
+    )
+    if not result["closed_surface_is_closed"]:
+        raise ValueError(
+            "multi-plane volume-mesh input must be closed; enable cap generation "
+            "or supply a complete set of reusable source caps"
+        )
+    cap_triangles = {}
+    cap_regions = {}
+    for plane in planes:
+        name = plane["name"]
+        subregion = plane.get("subregion", name)
+        parent = plane.get("parent_region")
+        if not isinstance(parent, str):
+            raise ValueError(f"{name} must declare parent_region as 'inflow' or 'outflow'")
+        if subregion in cap_triangles:
+            raise ValueError(f"duplicate multi-plane subregion name: {subregion}")
+        cap_triangles[subregion] = result["cap_triangles"][name]
+        cap_regions[subregion] = parent
+    paths = write_multi_cut_artifacts(
+        output, result["side_triangles"], cap_triangles, cap_regions,
+    )
+    report = {
+        "operation": "generic_multi_plane_stl_surface_cut",
+        "input_stl": str(source_path),
+        "input_stl_sha256": hashlib.sha256(source_path.read_bytes()).hexdigest(),
+        "planes_json": str(planes_path),
+        "analytic_geometry_metadata_read": False,
+        "source_region_manifest_read": False,
+        "generate_caps": args.generate_caps,
+        "closed_surface_is_closed": result["closed_surface_is_closed"],
+        "open_boundary_edge_count": result["open_boundary_edge_count"],
+        "cutting_planes": result["planes"],
+        "port_parent_regions": cap_regions,
+        "tolerance": args.tolerance,
+        "counts": {
+            key: result[key] for key in (
+                "source_triangle_count", "side_triangle_count",
+                "removed_degenerate_triangle_count", "welded_vertex_count",
+            )
+        },
+        "caps": {
+            name: {
+                "reused_from_source": result["planes"][plane["name"]]["cap_reused"],
+                "generated": result["planes"][plane["name"]]["cap_generated"],
+                "omitted": result["planes"][plane["name"]]["cap_omitted"],
+                "region": cap_regions[plane.get("subregion", plane["name"])],
+            }
+            for plane in planes for name in (plane.get("subregion", plane["name"]),)
+        },
+        "artifacts": paths,
+        "next_step": "Open closed_surface.stl in STL to Gmsh; region_manifest.json preserves wall/inflow/outflow groups and named port subregions.",
+    }
+    return report
+
+
+def _run_two_plane(args, source_path: Path, output: Path) -> dict:
+    if any(value is None for value in (
+        args.inlet_point, args.inlet_normal, args.outlet_point, args.outlet_normal,
+    )):
+        raise ValueError(
+            "the two-plane mode requires --inlet-point, --inlet-normal, "
+            "--outlet-point and --outlet-normal"
+        )
     source = read_stl(source_path)
     result = cut_closed_surface_between_planes(
         source,
@@ -51,7 +135,6 @@ def main(argv: list[str] | None = None) -> int:
         outlet_keep_positive=args.outlet_keep == "positive",
         generate_caps=args.generate_caps,
     )
-    output.mkdir(parents=True, exist_ok=True)
     if result["closed_surface_is_closed"]:
         (output / "cut_surface.stl").unlink(missing_ok=True)
         artifacts = {
@@ -76,7 +159,7 @@ def main(argv: list[str] | None = None) -> int:
             paths["outlet"] = str(output / "outlet.stl")
             write_ascii_stl(Path(paths["outlet"]), result["outlet_cap_triangles"], "outlet")
     region_manifest_path = Path(paths["region_manifest"]) if "region_manifest" in paths else None
-    report = {
+    return {
         "operation": "generic_stl_surface_cut",
         "input_stl": str(source_path),
         "analytic_geometry_metadata_read": False,
@@ -109,9 +192,24 @@ def main(argv: list[str] | None = None) -> int:
         "artifacts": {**paths, **({"region_manifest": str(region_manifest_path)} if region_manifest_path else {})},
         "next_step": ("Open closed_surface.stl in STL to Gmsh; region_manifest.json preserves wall/inflow/outflow Physical Groups." if result["closed_surface_is_closed"] else "Open cut_surface.stl is intentionally not volume-meshable until the missing end caps are reconstructed."),
     }
-    report_path = output / "cut_report.json"
-    report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps(report, indent=2))
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    source_path = args.input.expanduser().resolve()
+    output = args.output_directory.expanduser().resolve()
+    if not source_path.is_file():
+        raise SystemExit(f"Input STL does not exist: {source_path}")
+    output.mkdir(parents=True, exist_ok=True)
+    if args.planes_json is not None:
+        if any(value is not None for value in (
+            args.inlet_point, args.inlet_normal, args.outlet_point, args.outlet_normal,
+        )):
+            raise SystemExit("Do not mix --planes-json with the two-plane inlet/outlet options.")
+        report = _run_multi_plane(args, source_path, output)
+    else:
+        report = _run_two_plane(args, source_path, output)
+    _write_report(output, report)
     return 0
 
 

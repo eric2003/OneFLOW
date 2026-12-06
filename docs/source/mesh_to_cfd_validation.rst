@@ -174,8 +174,11 @@ Each operating mode has its own validation output directory under
 ``<geometry_variant>/<geometry_source>/<volume_mesh_method>/<operating_mode>/``;
 for example, ``circular_duct/occ_native/automatic_tetrahedra/main_left_branch_inlets/``.
 The Case ID remains report metadata and does not create another directory
-level. The three geometry-source routes (``occ_native``, ``occ_to_stl`` and
-``manual_stl``) therefore have parallel, independently isolated workspaces.
+level. The four circular-comparison geometry-source routes (``occ_native``,
+``occ_to_stl``, ``manual_stl`` and ``generic_planar_cut``) therefore have
+parallel, independently isolated workspaces. All STL routes use the shared
+region-aware ``reparametrize`` remeshing policy; Generic Planar Cut is a blind-
+input three-plane operation and retains the three named port subregions.
 Changing either the route or port assignment therefore cannot silently reuse
 or overwrite another run's generated mesh and CFD evidence.
 The current solver stage remains a short smoke test. Successful generation,

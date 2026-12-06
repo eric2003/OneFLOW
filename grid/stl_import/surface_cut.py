@@ -1,9 +1,10 @@
 """Generic plane cutting for closed STL triangle surfaces.
 
 This module deliberately knows nothing about cylinders, radii, centerlines or
-analytic surface equations. It clips an input triangle shell against two
-user-supplied planes, extracts the resulting boundary loops and triangulates
-the planar end caps.
+analytic surface equations. It clips an input triangle shell against one or
+more user-supplied planes, extracts the resulting boundary loops and
+triangulates planar end caps. The two-plane API remains available for simple
+inlet/outlet geometries; the multi-plane API supports branching multi-port shells.
 """
 from __future__ import annotations
 
@@ -448,4 +449,171 @@ def cut_closed_surface_between_planes(
         "outlet_cap_triangle_count": len(outlet_cap),
         "inlet_cap_reused": bool(inlet_existing),
         "outlet_cap_reused": bool(outlet_existing),
+    }
+
+
+def cut_closed_surface_by_planes(
+    triangles: Iterable[Triangle],
+    planes: list[dict],
+    tolerance: float = 1.0e-8,
+    generate_caps: bool = True,
+) -> dict:
+    """Clip one closed shell by any number of named planes and cap each port.
+
+    The operation is geometry-agnostic: each plane supplies only a stable name,
+    point, normal and retained half-space. All cap loops are extracted from the
+    clipped shell and validated independently before the complete shell is
+    accepted. Plane intersections at shared cut edges are rejected explicitly.
+    """
+    source = list(triangles)
+    if not math.isfinite(tolerance) or tolerance <= 0.0:
+        raise StlGeometryError("tolerance must be positive and finite")
+    if not isinstance(planes, list) or len(planes) < 2:
+        raise StlGeometryError("generic multi-plane cutting requires at least two planes")
+    normalized = []
+    names = set()
+    for index, record in enumerate(planes):
+        if not isinstance(record, dict):
+            raise StlGeometryError(f"cutting plane {index} must be an object")
+        name = record.get("name")
+        point = record.get("point")
+        normal = record.get("normal")
+        keep_positive = record.get("keep_positive")
+        if not isinstance(name, str) or not name.strip() or name in names:
+            raise StlGeometryError("cutting plane names must be non-empty and unique")
+        if not isinstance(point, (list, tuple)) or len(point) != 3:
+            raise StlGeometryError(f"{name} point requires three coordinates")
+        if not all(math.isfinite(float(value)) for value in point):
+            raise StlGeometryError(f"{name} point must contain finite coordinates")
+        if not isinstance(normal, (list, tuple)) or len(normal) != 3:
+            raise StlGeometryError(f"{name} normal requires three coordinates")
+        if not isinstance(keep_positive, bool):
+            raise StlGeometryError(f"{name} keep_positive must be boolean")
+        origin = tuple(float(value) for value in point)
+        unit_normal = _unit(tuple(float(value) for value in normal), f"{name} normal")
+        normalized.append({
+            "name": name, "point": origin, "normal": unit_normal,
+            "keep_positive": keep_positive,
+        })
+        names.add(name)
+    _validate_shell(source, tolerance)
+
+    clipped = []
+    for triangle in source:
+        polygon = list(triangle)
+        for plane in normalized:
+            polygon = _clip_polygon(
+                polygon, plane["point"], plane["normal"],
+                plane["keep_positive"], tolerance,
+            )
+            if not polygon:
+                break
+        polygon = _clean(polygon, tolerance)
+        for index in range(1, len(polygon) - 1):
+            candidate = (polygon[0], polygon[index], polygon[index + 1])
+            if _norm(_cross(_sub(candidate[1], candidate[0]),
+                            _sub(candidate[2], candidate[0]))) > tolerance * tolerance:
+                clipped.append(candidate)
+    if not clipped:
+        raise StlGeometryError("cutting planes removed the complete STL surface")
+
+    # Preserve a complete source cap if a requested plane coincides with it.
+    # Previously extracted caps are removed before checking the next plane.
+    remaining = list(clipped)
+    reused_caps = {}
+    for plane in normalized:
+        normal = plane["normal"]
+        outward = tuple(-value for value in normal) if plane["keep_positive"] else normal
+        candidates = _find_existing_cap(
+            remaining, plane["point"], normal, outward, tolerance, plane["name"]
+        )
+        reused_caps[plane["name"]] = [
+            triangle for index, triangle in enumerate(remaining) if index in candidates
+        ]
+        remaining = [
+            triangle for index, triangle in enumerate(remaining) if index not in candidates
+        ]
+
+    if not remaining:
+        raise StlGeometryError("cutting planes removed all side-wall triangles")
+    raw = [point for triangle in remaining for point in triangle]
+    points, triangle_ids = _weld_vertices(raw, tolerance)
+    side_triangles = []
+    side_ids = []
+    removed_degenerate = 0
+    for triangle, ids in zip(remaining, triangle_ids):
+        if len(set(ids)) != 3:
+            removed_degenerate += 1
+            continue
+        canonical = tuple(points[index] for index in ids)
+        if _norm(_cross(_sub(canonical[1], canonical[0]),
+                        _sub(canonical[2], canonical[0]))) <= tolerance * tolerance:
+            removed_degenerate += 1
+            continue
+        side_triangles.append(canonical)
+        side_ids.append(ids)
+    if not side_triangles:
+        raise StlGeometryError("multi-plane cutting produced no non-degenerate side surface")
+
+    edge_counts = Counter()
+    for ids in side_ids:
+        for index in range(3):
+            edge_counts[tuple(sorted((ids[index], ids[(index + 1) % 3])))] += 1
+    edges_by_plane = {plane["name"]: [] for plane in normalized}
+    for edge, count in edge_counts.items():
+        if count == 2:
+            continue
+        if count != 1:
+            raise StlGeometryError("multi-plane cut contains a non-manifold edge")
+        a, b = (points[index] for index in edge)
+        matches = [
+            plane for plane in normalized
+            if all(abs(_plane_distance(point, plane["point"], plane["normal"]))
+                   <= 2.0 * tolerance for point in (a, b))
+        ]
+        if len(matches) != 1:
+            raise StlGeometryError(
+                "multi-plane cut has an open edge that is not on exactly one unique cutting plane"
+            )
+        edges_by_plane[matches[0]["name"]].append(edge)
+
+    caps = {}
+    plane_reports = {}
+    for plane in normalized:
+        name = plane["name"]
+        loop = _extract_loop(edges_by_plane[name], points, name)
+        normal = plane["normal"]
+        outward = tuple(-value for value in normal) if plane["keep_positive"] else normal
+        cap = reused_caps[name] or (
+            _triangulate_cap(loop, normal, outward, tolerance) if generate_caps else []
+        )
+        caps[name] = cap
+        plane_reports[name] = {
+            "point": list(plane["point"]),
+            "normal": list(normal),
+            "keep_positive": plane["keep_positive"],
+            "loop_vertex_count": len(loop),
+            "cap_triangle_count": len(cap),
+            "cap_reused": bool(reused_caps[name]),
+            "cap_generated": bool(cap and not reused_caps[name]),
+            "cap_omitted": not bool(cap),
+        }
+
+    closed = [*side_triangles, *(triangle for cap in caps.values() for triangle in cap)]
+    is_closed = all(caps.values())
+    if is_closed:
+        _validate_shell(closed, tolerance)
+    return {
+        "side_triangles": side_triangles,
+        "cap_triangles": caps,
+        "closed_triangles": closed,
+        "closed_surface_is_closed": bool(is_closed),
+        "open_boundary_edge_count": (
+            0 if is_closed else sum(len(edges_by_plane[name]) for name, cap in caps.items() if not cap)
+        ),
+        "source_triangle_count": len(source),
+        "side_triangle_count": len(side_triangles),
+        "removed_degenerate_triangle_count": removed_degenerate,
+        "welded_vertex_count": len(points),
+        "planes": plane_reports,
     }

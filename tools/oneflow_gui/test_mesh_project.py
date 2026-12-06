@@ -218,6 +218,26 @@ class MeshProjectTest(unittest.TestCase):
             "explicit_planar_facets_no_boolean_intersection",
         )
 
+    def test_circular_tee_generic_planar_cut_project_identity(self) -> None:
+        from tools.oneflow_gui.mesh_project import (
+            _mesh_case_id_for_geometry, _pipe_tee_geometry_identity,
+        )
+        geometry = {
+            "geometry": "circular_duct_comparison_pipe_tee",
+            "geometry_source": "manual_stl",
+        }
+        self.assertEqual(
+            _mesh_case_id_for_geometry(geometry, "generic_planar_cut"),
+            "stl_to_gmsh_pipe_tee_circular_duct_generic_planar_cut",
+        )
+        identity = _pipe_tee_geometry_identity(geometry, "generic_planar_cut")
+        self.assertEqual(identity["benchmark_family"], "pipe_tee")
+        self.assertEqual(identity["geometry_variant"], "circular_duct")
+        self.assertEqual(identity["geometry_source"], "generic_planar_cut")
+        self.assertEqual(
+            identity["port_identities"], ["main_left", "main_right", "branch"]
+        )
+
     def test_pipe_tee_region_manifest_preserves_distinct_inlet_subregions(self) -> None:
         source_directory = self.home / "generated_pipe_tee"
         source_directory.mkdir()

@@ -43,13 +43,14 @@ def _capped_cylinder_sdf(radial, axial, radius: float, half_length: float):
     return outside + inside
 
 
-def _union_sdf(x, y, z):
+def _union_sdf(x, y, z, main_half_length=MAIN_HALF_LENGTH, branch_length=BRANCH_LENGTH):
     main = _capped_cylinder_sdf(
-        np.sqrt(y * y + z * z), x, MAIN_RADIUS, MAIN_HALF_LENGTH
+        np.sqrt(y * y + z * z), x, MAIN_RADIUS, main_half_length
     )
+    branch_half_length = 0.5 * branch_length
     branch = _capped_cylinder_sdf(
-        np.sqrt(x * x + y * y), z - 1.25,
-        BRANCH_RADIUS, 1.25,
+        np.sqrt(x * x + y * y), z - branch_half_length,
+        BRANCH_RADIUS, branch_half_length,
     )
     return np.minimum(main, branch)
 
@@ -120,13 +121,15 @@ def _orient_closed_surface(vertices, faces):
     }
 
 
-def _marching_tetrahedra(mesh_size: float):
+def _marching_tetrahedra(mesh_size: float, terminal_extension: float = 0.0):
     step = min(max(mesh_size, 0.04), 0.08)
+    source_main_half_length = MAIN_HALF_LENGTH + terminal_extension
+    source_branch_length = BRANCH_LENGTH + terminal_extension
     # Keep at least one full grid layer outside each closed cap and radial extent.
     # Asymmetric fractional offsets avoid placing exact zero-level nodes on the caps.
     x_values = np.arange(
-        -MAIN_HALF_LENGTH - step * 1.1,
-        MAIN_HALF_LENGTH + step * 1.1 + step * 0.5, step,
+        -source_main_half_length - step * 1.1,
+        source_main_half_length + step * 1.1 + step * 0.5, step,
     )
     y_values = np.arange(
         -MAIN_RADIUS - step * 1.1,
@@ -134,12 +137,12 @@ def _marching_tetrahedra(mesh_size: float):
     )
     z_values = np.arange(
         -MAIN_RADIUS - step * 1.1,
-        BRANCH_LENGTH + step * 1.1 + step * 0.5, step,
+        source_branch_length + step * 1.1 + step * 0.5, step,
     )
     x_grid, y_grid, z_grid = np.meshgrid(
         x_values, y_values, z_values, indexing="ij"
     )
-    scalar = _union_sdf(x_grid, y_grid, z_grid)
+    scalar = _union_sdf(x_grid, y_grid, z_grid, source_main_half_length, source_branch_length)
     nx, ny, nz = scalar.shape
     vertices = []
     faces = []
@@ -260,28 +263,35 @@ def _write_stl(path: Path, vertices, faces, label: str):
             ))
 
 
-def generate_surface(case_directory: Path, mesh_size: float, operating_mode: str):
+def generate_surface(
+    case_directory: Path, mesh_size: float, operating_mode: str,
+    *, terminal_extension: float = 0.0,
+):
     if operating_mode not in OPERATING_MODES:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
     if not math.isfinite(mesh_size) or mesh_size <= 0.0:
         raise ValueError("Mesh size must be positive and finite.")
+    if not math.isfinite(terminal_extension) or terminal_extension < 0.0:
+        raise ValueError("Terminal extension must be finite and non-negative.")
     case_directory = case_directory.expanduser().resolve()
     repository_root = Path(__file__).resolve().parents[6]
     if case_directory == repository_root or repository_root in case_directory.parents:
         raise ValueError("Generated T-junction assets must stay outside the OneFLOW source tree.")
     input_dir = case_directory / "input"
     input_dir.mkdir(parents=True, exist_ok=True)
-    vertices, faces, step, mesh_report = _marching_tetrahedra(mesh_size)
+    vertices, faces, step, mesh_report = _marching_tetrahedra(mesh_size, terminal_extension)
+    source_main_half_length = MAIN_HALF_LENGTH + terminal_extension
+    source_branch_length = BRANCH_LENGTH + terminal_extension
     tolerance = max(step * 1.0e-5, 1.0e-9)
     port_faces = {"main_left": [], "main_right": [], "branch": []}
     wall_faces = []
     for face in faces:
         points = [vertices[index] for index in face]
-        if all(abs(float(point[0]) + MAIN_HALF_LENGTH) <= tolerance for point in points):
+        if all(abs(float(point[0]) + source_main_half_length) <= tolerance for point in points):
             port_faces["main_left"].append(face)
-        elif all(abs(float(point[0]) - MAIN_HALF_LENGTH) <= tolerance for point in points):
+        elif all(abs(float(point[0]) - source_main_half_length) <= tolerance for point in points):
             port_faces["main_right"].append(face)
-        elif all(abs(float(point[2]) - BRANCH_LENGTH) <= tolerance for point in points):
+        elif all(abs(float(point[2]) - source_branch_length) <= tolerance for point in points):
             port_faces["branch"].append(face)
         else:
             wall_faces.append(face)
@@ -328,10 +338,11 @@ def generate_surface(case_directory: Path, mesh_size: float, operating_mode: str
         "operating_mode": operating_mode, "units": "m",
         "parameters": {
             "main_pipe_diameter": 1.0,
-            "main_length": 4.0,
-            "branch_pipe_diameter": 1.0, "branch_start_plane_z": 0.0, "branch_extension_above_main": 2.0, "branch_end_plane_z": 2.5,
+            "main_length": 4.0 + 2.0 * terminal_extension,
+            "source_terminal_extension": terminal_extension,
+            "branch_pipe_diameter": 1.0, "branch_start_plane_z": 0.0, "branch_extension_above_main": 2.0 + terminal_extension, "branch_end_plane_z": 2.5 + terminal_extension,
             "main_axis": "+X", "branch_axis": "+Z",
-            "junction": "Union of perpendicular circular fluid bores; branch extends from z=0.0 to z=2.5",
+            "junction": "Union of perpendicular circular fluid bores; source branch extends from z=0.0 to z=2.5 plus terminal extension",
         },
         "generator": {
             "kind": "python_signed_distance_marching_tetrahedra",

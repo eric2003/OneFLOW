@@ -1759,7 +1759,7 @@ def _effective_required_physical_groups(mesh_entry: dict, project_data: dict) ->
     # regions, but that manifest must never rewrite the native MSH contract.
     if (
         geometry.get("benchmark_family") == "pipe_tee"
-        and geometry.get("geometry_source") in {"occ_to_stl", "manual_stl"}
+        and geometry.get("geometry_source") in {"occ_to_stl", "manual_stl", "generic_planar_cut"}
         and set(project_data.get("boundary_regions") or []) == {"wall", "inflow", "outflow"}
     ):
         subregions = set(project_data.get("boundary_subregions") or [])

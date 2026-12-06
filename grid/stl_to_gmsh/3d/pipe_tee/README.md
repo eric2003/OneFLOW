@@ -1,8 +1,8 @@
 # Pipe Tee Mesh Benchmarks
 
 The pipe-tee suite separates geometry family, geometry-generation route, and
-validation scope. It contains **nine independent mesh-generation Cases**:
-three geometry families, each with three geometry-source routes.
+validation scope. It contains **ten independent mesh-generation Cases**:
+three geometry families; circular duct has four routes and the other two families have three each.
 
 ## Directory structure
 
@@ -19,7 +19,8 @@ grid/stl_to_gmsh/3d/pipe_tee/
 │   └── automatic_tetrahedra/
 │       ├── occ_native/
 │       ├── occ_to_stl/
-│       └── manual_stl/
+│       ├── manual_stl/
+│       └── generic_planar_cut/
 └── oecd_nea_vattenfall/
     ├── geometry/
     └── automatic_tetrahedra/
@@ -28,11 +29,12 @@ grid/stl_to_gmsh/3d/pipe_tee/
         └── manual_stl/
 ```
 
-The three routes have distinct meanings:
+The geometry-source routes have distinct meanings:
 
 - **OCC Native**: construct the fluid volume with OpenCASCADE and mesh it directly.
 - **OCC → STL**: construct the geometry with OCC, export a closed faceted surface, then re-import it through the generic STL mesher.
 - **Manual STL**: construct an independent surface without using OCC geometry construction, then use the same generic STL mesher.
+- **Generic Planar Cut** (circular comparison only): start from a separate blind-input STL shell extended 0.12 m beyond its terminals, cut the three ports at the exact benchmark end planes with the shared geometry-agnostic multi-plane cutter, then use the same region-aware STL mesher.
 
 ## Geometry families
 
@@ -100,7 +102,7 @@ manifest.
 
 ## Validation and refinement policy
 
-Each geometry family has three independent Case IDs and separate workspaces.
+Each geometry family has independent Case IDs and separate workspaces: three for square duct, four for circular duct and three for OECD/NEA–Vattenfall.
 The validation sequence is:
 
 1. Surface closure, connectedness, orientation, and port-plane checks.
@@ -111,7 +113,7 @@ The validation sequence is:
 
 The first circular comparison target is the same coarse **0.75 m volume mesh
 size** as the square reference. Do not refine the circular mesh to conceal a
-surface or topology defect. Once all three circular routes pass at coarse
+surface or topology defect. Once all four circular routes pass at coarse
 resolution, medium/fine refinement can be introduced as a separate study.
 
 A two-step CFD smoke test checks execution and data handoff only; it does not

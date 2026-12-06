@@ -893,6 +893,8 @@ class PipeTeeMeshDialog(QDialog):
         self.geometry_source.addItem("OCC Native", "occ_native")
         self.geometry_source.addItem("OCC → STL", "occ_to_stl")
         self.geometry_source.addItem("Manual STL", "manual_stl")
+        if variant == "circular_duct":
+            self.geometry_source.addItem("Generic Planar Cut", "generic_planar_cut")
         index = self.geometry_source.findData(current_source)
         self.geometry_source.setCurrentIndex(index if index >= 0 else 0)
         self.geometry_source.blockSignals(False)
@@ -903,7 +905,7 @@ class PipeTeeMeshDialog(QDialog):
             self.case_directory.setText(str(self._default_case_directory()))
         if self._mesh_size_is_default:
             self.mesh_size.setText(
-                "0.75" if self.geometry_variant_selector.currentData() == "square_duct" else "0.03"
+                "0.75"
             )
         self._mode_changed()
 
@@ -931,6 +933,7 @@ class PipeTeeMeshDialog(QDialog):
             ("circular_duct", "occ_native"): "Direct circular OCC Boolean geometry and volume meshing; no STL re-import.",
             ("circular_duct", "occ_to_stl"): "Export the circular OCC surface to STL, then use the generic STL volume mesher.",
             ("circular_duct", "manual_stl"): "Independent analytic circular-duct surface sampled and triangulated in Python; a faceted approximation, not an OCC export.",
+            ("circular_duct", "generic_planar_cut"): "Independent source STL treated as blind input; the shared geometry-agnostic cutter reconstructs the three port planes before region-aware remeshing.",
             ("square_duct", "occ_native"): "Boolean-union square-duct boxes and mesh the OCC fluid volume directly.",
             ("square_duct", "occ_to_stl"): "Export the square OCC surface to STL, then use the generic STL volume mesher.",
             ("square_duct", "manual_stl"): "Hand-authored planar-facet square-duct STL passed through the generic STL volume mesher.",
@@ -948,9 +951,10 @@ class PipeTeeMeshDialog(QDialog):
         variant = str(self.geometry_variant_selector.currentData())
         source = str(self.geometry_source.currentData())
         return {
-            ("circular_duct", "occ_native"): "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
+            ("circular_duct", "occ_native"): "stl_to_gmsh_pipe_tee_circular_duct_occ_native",
             ("circular_duct", "occ_to_stl"): "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
             ("circular_duct", "manual_stl"): "stl_to_gmsh_pipe_tee_circular_duct_manual_stl",
+            ("circular_duct", "generic_planar_cut"): "stl_to_gmsh_pipe_tee_circular_duct_generic_planar_cut",
             ("square_duct", "manual_stl"): "stl_to_gmsh_pipe_tee_square_duct",
             ("square_duct", "occ_native"): "stl_to_gmsh_pipe_tee_square_duct_occ_native",
             ("square_duct", "occ_to_stl"): "stl_to_gmsh_pipe_tee_square_duct_occ_to_stl",
@@ -960,7 +964,7 @@ class PipeTeeMeshDialog(QDialog):
         mesh_name = (
             "square_tee.msh"
             if self.geometry_variant_selector.currentData() == "square_duct"
-            else "pipe_tee_oecd_nea_vattenfall.msh"
+            else "circular_tee.msh"
         )
         return Path(self.case_directory.text()).expanduser() / "results" / mesh_name
 
@@ -1010,16 +1014,20 @@ class PipeTeeMeshDialog(QDialog):
         variant = str(self.geometry_variant_selector.currentData())
         scripts = {
             ("circular_duct", "occ_native"): (
-                "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
-                "automatic_tetrahedra/run_pipe_tee_case.py"
+                "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/"
+                "automatic_tetrahedra/occ_native/run_case.py"
             ),
             ("circular_duct", "occ_to_stl"): (
-                "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
-                "automatic_tetrahedra/run_pipe_tee_stl_case.py"
+                "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/"
+                "automatic_tetrahedra/occ_to_stl/run_case.py"
             ),
             ("circular_duct", "manual_stl"): (
-                "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
-                "automatic_tetrahedra/run_pipe_tee_manual_stl_case.py"
+                "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/"
+                "automatic_tetrahedra/manual_stl/run_case.py"
+            ),
+            ("circular_duct", "generic_planar_cut"): (
+                "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/"
+                "automatic_tetrahedra/generic_planar_cut/run_case.py"
             ),
             ("square_duct", "manual_stl"): (
                 "grid/stl_to_gmsh/3d/pipe_tee/square_duct/"

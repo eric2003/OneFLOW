@@ -255,6 +255,8 @@ class MeshGenerationDialogTest(unittest.TestCase):
                 self.assertEqual(tee.operating_mode.currentData(), "main_left_branch_inlets")
                 self.assertIn("--operating-mode main_left_branch_inlets", tee.command_view.toPlainText())
                 self.assertEqual(tee.geometry_variant.text(), "Circular duct")
+                self.assertEqual(tee._case_id(), "stl_to_gmsh_pipe_tee_circular_duct_occ_native")
+                self.assertEqual(tee.mesh_size.text(), "0.75")
                 self.assertIn("occ_native", tee.mode_description.text())
                 self.assertIn("Main left port: INLET", tee.mode_description.text())
                 self.assertIn("Main right port: OUTLET", tee.mode_description.text())
@@ -273,8 +275,13 @@ class MeshGenerationDialogTest(unittest.TestCase):
                 self.assertEqual(
                     tee._case_id(), "stl_to_gmsh_pipe_tee_circular_duct_manual_stl"
                 )
-                self.assertIn("run_pipe_tee_manual_stl_case.py", tee.command_view.toPlainText())
+                self.assertIn("manual_stl/run_case.py", tee.command_view.toPlainText())
                 self.assertIn("faceted approximation", tee.mode_description.text())
+                tee.geometry_source.setCurrentIndex(tee.geometry_source.findData("generic_planar_cut"))
+                self.assertEqual(tee._case_id(), "stl_to_gmsh_pipe_tee_circular_duct_generic_planar_cut")
+                self.assertIn("generic_planar_cut/run_case.py", tee.command_view.toPlainText())
+                self.assertIn("blind input", tee.mode_description.text())
+                self.assertEqual(tee._generated_mesh_path().name, "circular_tee.msh")
                 tee.geometry_source.setCurrentIndex(tee.geometry_source.findData("occ_to_stl"))
                 self.assertEqual(tee.geometry_variant.text(), "Circular duct")
                 self.assertIn("occ_to_stl", tee.mode_description.text())

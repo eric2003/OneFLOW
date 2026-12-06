@@ -19,14 +19,20 @@ The main and branch bores are a Boolean union. The branch end plane at z=2.5 m
 matches the square reference's upper extent. The comparison changes cross-
 section shape while retaining the same outer envelope and port positions.
 
-## Independent geometry-source routes
+## Four peer geometry-source routes
 
 - `occ_native`: Gmsh/OpenCASCADE constructs and directly meshes the union of
-  the two circular cylinders.
+  the two circular cylinders; MSH retains mode-specific port Physical Groups.
 - `occ_to_stl`: the same OCC construction exports a closed, named-port STL
-  surface, which is then re-imported through the generic STL volume mesher.
+  surface, which is re-imported through the shared region-aware STL volume mesher.
 - `manual_stl`: an independent signed-distance/marching-tetrahedra surface
   generator constructs the circular fluid domain without OCC.
+- `generic_planar_cut`: an independent source shell is passed as blind STL input
+  to the geometry-agnostic multi-plane cutter. Three cutting planes reconstruct
+  the main-left, main-right and branch ports; the cutter does not read geometry
+  manifests or analytic geometry metadata. Its independent source shell is
+  extended by 0.12 m beyond each terminal, then cut at the exact nominal
+  x=±2.0 m and z=2.5 m planes, preserving the same benchmark envelope.
 
 The Manual STL surface approximation target (0.08 m) is intentionally
 independent of the 0.75 m volume mesh target. It provides enough geometric
@@ -41,15 +47,17 @@ All routes use the shared modes:
 - `main_inlets`
 - `branch_inlet`
 
-STL routes retain three named port subregions in the checksum-bound region
-manifest while the volume mesh uses aggregate `wall`, `inflow`, and
-`outflow` Physical Groups. OCC Native retains mode-specific port Physical
-Groups directly in MSH.
+All STL-reimport routes use the same `reparametrize` region-aware surface
+remeshing policy and preserve three named port subregions in the checksum-bound
+region manifest. Their MSH uses aggregate `wall`, `inflow`, and `outflow`
+Physical Groups. OCC Native remains CAD-native and retains mode-specific port
+Physical Groups directly in MSH. All four routes emit the same route-validation
+report schema and require non-empty boundary and TETRA_4 volume elements.
 
 ## Current scope
 
 This is a debugging and method-comparison geometry, not a physical experiment.
 First compare topology, port groups, mesh counts, degenerate surface elements,
 TETRA_4 quality diagnostics, CGNS conversion, and OneFLOW ingestion at coarse
-resolution. Only after all three routes pass should medium/fine mesh refinement
+resolution. Only after all four routes pass should medium/fine mesh refinement
 be introduced. A bounded CFD smoke test does not establish physical accuracy.

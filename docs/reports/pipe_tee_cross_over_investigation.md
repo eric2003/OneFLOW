@@ -41,20 +41,35 @@ A result is not a pass merely because Gmsh exits with code zero or tetrahedra ex
 
 ## Source inspection: facts established so far
 
-### Circular OCC-to-STL route
+### Circular four-route implementation
 
-The Circular route is implemented in:
-- `circular_duct/automatic_tetrahedra/run_circular_tee_occ_case.py`
+The Circular comparison now uses one shared route orchestrator:
+- `circular_duct/automatic_tetrahedra/run_routes.py`
 - `circular_duct/geometry/python/circular_tee_occ.py`
+- `circular_duct/geometry/python/generate_circular_tee_manual.py`
+- `circular_duct/geometry/python/cut_planes.py`
 
-For the STL route, its runner:
-1. chooses a surface-mesh size of `min(volume_mesh_size, 0.25)`;
-2. creates the OCC surface mesh;
-3. exports the surface through `export_surface()`;
-4. subdivides every surface triangle by two levels while sharing edge midpoints;
-5. orients the triangles consistently and checks a single closed shell with positive signed volume;
-6. maps port faces into aggregate wall/inflow/outflow regions and checksum-bound port subregions;
-7. calls the generic `generate_volume_mesh()`.
+Each route has a thin `<route>/run_case.py` adapter. The historical
+`run_circular_tee_*.py` entry points remain compatibility shims and delegate
+to the shared orchestrator.
+
+- `occ_native`: direct OCC volume meshing, retaining mode-specific port
+  Physical Groups in MSH4.
+- `occ_to_stl`: OCC surface mesh at `min(volume_mesh_size, 0.25)`, two
+  consistent triangle-subdivision levels, closed-shell orientation checks,
+  named-port region export, then the shared STL volume mesher.
+- `manual_stl`: independent signed-distance/marching-tetrahedra surface,
+  followed by the same `reparametrize` STL volume-meshing policy.
+- `generic_planar_cut`: an independently generated source STL is extended
+  beyond its terminals, then passed as blind input to the shared multi-plane
+  cutter. Three planes cut at the nominal main-left, main-right and branch
+  port planes. The cutter reads neither geometry sidecars nor source region
+  manifests, and the output preserves mode-specific port subregions.
+
+All four routes emit a common route-validation report. The three STL routes
+use `reparametrize` and require aggregate `wall`, `inflow`, `outflow` and
+`fluid_domain` groups; the OCC-native route keeps its explicit per-port MSH
+groups.
 
 ### OECD/NEA OCC-to-STL route
 

@@ -18,7 +18,7 @@ This contract records the architectural boundaries for parameterized duct and pi
 
 The current version supports one pipe geometry with one centerline and one cross-section definition. Contract-level sections are circular and rectangular; profiles may be constant or piecewise linear where documented. The swept-surface kernel accepts simple polygon perimeters, but requires the same perimeter vertex count and consistent winding at every station. It rejects self-intersections and collapsed sections. It supports one boundary ring only; holes and multiple rings are not represented.
 
-Current geometry-source routes are `occ_native`, `occ_to_stl`, and `manual_stl`. `generic_planar_cut` is a surface operation, not a geometry source route. Backends must consume the same geometry intent where their capabilities overlap; backend-specific restrictions must be reported at the adapter boundary rather than silently promoted into global geometry rules.
+Base geometry-construction methods are `occ_native`, `occ_to_stl`, and `manual_stl`. `generic_planar_cut` is a reusable blind-input surface operation; a geometry case may register it as a peer route when it supplies an independent source shell and its own route workspace, runner and validation report. The cutter remains geometry-agnostic and never claims the source shell's geometry provenance. Backends must consume the same geometry intent where their capabilities overlap; backend-specific restrictions must be reported at the adapter boundary rather than silently promoted into global geometry rules.
 
 ## Explicitly deferred capabilities
 

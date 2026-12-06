@@ -80,6 +80,7 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
             "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
             "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
             "stl_to_gmsh_pipe_tee_circular_duct_manual_stl",
+            "stl_to_gmsh_pipe_tee_circular_duct_generic_planar_cut",
         )
         valid_subregion_sets = (
             ["main_inflow", "branch_inflow", "main_outflow"],
@@ -169,6 +170,7 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
             "stl_to_gmsh_pipe_tee_circular_duct_occ_native",
             "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
             "stl_to_gmsh_pipe_tee_circular_duct_manual_stl",
+            "stl_to_gmsh_pipe_tee_circular_duct_generic_planar_cut",
         }
         oecd = {
             "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",

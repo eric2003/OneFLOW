@@ -1,0 +1,284 @@
+"""Shared four-route execution and validation for circular-duct T-junctions."""
+from __future__ import annotations
+
+import json
+import math
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from grid.stl_to_gmsh.converter import inspect_msh4
+from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
+
+from circular_tee_occ import OPERATING_MODES, export_surface, geo_text
+from generate_circular_tee_manual import generate_surface
+from cut_planes import build_circular_tee_cut_planes
+
+EXPECTED_STL_GROUPS = {
+    (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain"),
+}
+ROUTES = ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
+GENERIC_SOURCE_TERMINAL_EXTENSION = 0.12
+
+
+def _run(command: list[str], label: str, cwd: Path) -> dict:
+    try:
+        result = subprocess.run(
+            command, check=True, capture_output=True, text=True,
+            cwd=cwd, timeout=600,
+        )
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        detail = getattr(error, "stderr", None) or getattr(error, "stdout", None) or str(error)
+        raise RuntimeError(f"{label} failed: {str(detail)[-8000:]}") from error
+    return {"stdout_tail": result.stdout[-4000:], "stderr_tail": result.stderr[-4000:]}
+
+
+def _expected_native_groups(mode: str) -> set[tuple[int, str]]:
+    groups = {(2, "wall"), (3, "fluid_domain")}
+    groups.update((2, subregion) for _region, subregion in OPERATING_MODES[mode].values())
+    return groups
+
+
+def _validate_mesh(mesh: Path, route: str, mode: str) -> dict:
+    if not mesh.is_file():
+        raise RuntimeError(f"{route} did not produce the expected mesh: {mesh}")
+    summary = inspect_msh4(mesh)
+    actual = {
+        (item["dimension"], item["name"])
+        for item in summary["physical_groups"]
+    }
+    expected = _expected_native_groups(mode) if route == "occ_native" else EXPECTED_STL_GROUPS
+    if actual != expected:
+        raise RuntimeError(
+            f"{route} Physical Groups {sorted(actual)} do not match {sorted(expected)}"
+        )
+    counts = {
+        (item["dimension"], item["name"]): item.get("element_count", 0)
+        for item in summary["physical_groups"]
+    }
+    empty = sorted(
+        f"{dimension}:{name}" for dimension, name in expected
+        if counts.get((dimension, name), 0) <= 0
+    )
+    if empty:
+        raise RuntimeError(f"{route} has empty Physical Groups: {empty}")
+    if summary["tetrahedron_elements"] <= 0 or summary["triangle_elements"] <= 0:
+        raise RuntimeError(f"{route} must contain TETRA_4 volume and TRI_3 boundary elements")
+    return summary
+
+
+def _run_generic_planar_cut(inputs: Path, mode: str) -> tuple[Path, dict, dict]:
+    # This route owns a separate source shell; it never consumes Manual STL
+    # route output from another case directory.
+    source_surface = inputs / "generic_planar_cut_source.stl"
+    source_surface.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="generic-planar-cut-source-", dir=inputs) as temporary:
+        generated = generate_surface(
+            Path(temporary), 0.08, mode,
+            terminal_extension=GENERIC_SOURCE_TERMINAL_EXTENSION,
+        )
+        shutil.copyfile(generated["stl"], source_surface)
+
+    mapping = OPERATING_MODES[mode]
+    planes = []
+    for plane in build_circular_tee_cut_planes():
+        parent_region, subregion = mapping[plane["name"]]
+        planes.append({
+            **plane,
+            "subregion": subregion,
+            "parent_region": parent_region,
+        })
+    planes_file = inputs / "generic_planar_cut_planes.json"
+    planes_file.write_text(json.dumps({
+        "schema": "oneflow.generic-multi-plane-cut-request",
+        "version": 1,
+        "planes": planes,
+        "tolerance": 1.0e-8,
+    }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    cut_directory = inputs / "generic_planar_cut"
+    if cut_directory.exists():
+        shutil.rmtree(cut_directory)
+    repository_root = Path(__file__).resolve().parents[6]
+    execution = _run(
+        [
+            sys.executable, "-B", "-m", "grid.stl_import.cut_surface_cli",
+            "--input", str(source_surface),
+            "--output-directory", str(cut_directory),
+            "--planes-json", str(planes_file),
+            "--tolerance", "1e-8",
+        ],
+        "Generic multi-plane STL surface cutting",
+        repository_root,
+    )
+    report_path = cut_directory / "cut_report.json"
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    report["source_shell_terminal_extension"] = GENERIC_SOURCE_TERMINAL_EXTENSION
+    report["planes_file"] = str(planes_file)
+    report["execution"] = execution
+    report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    artifacts = report["artifacts"]
+    return Path(artifacts["closed_surface"]), report, {
+        "source_surface_file": str(source_surface),
+        "surface_file": artifacts["closed_surface"],
+        "region_manifest": artifacts["region_manifest"],
+    }
+
+
+def run_route(
+    route: str,
+    case_directory: Path,
+    gmsh: str,
+    mesh_size: float = 0.75,
+    operating_mode: str = "main_left_branch_inlets",
+) -> Path:
+    if route not in ROUTES:
+        raise ValueError(f"Unsupported circular T-junction route: {route}")
+    if operating_mode not in OPERATING_MODES:
+        raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
+    if not math.isfinite(mesh_size) or mesh_size <= 0.0:
+        raise ValueError("mesh_size must be positive and finite")
+    executable = shutil.which(gmsh) or gmsh
+    root = Path(case_directory).expanduser().resolve()
+    repository_root = Path(__file__).resolve().parents[6]
+    if root == repository_root or repository_root in root.parents:
+        raise ValueError("Generated T-junction assets must stay outside the OneFLOW source tree.")
+    inputs, results = root / "input", root / "results"
+    inputs.mkdir(parents=True, exist_ok=True)
+    results.mkdir(parents=True, exist_ok=True)
+    mesh = results / "circular_tee.msh"
+    route_report_path = results / "circular_tee.route-report.json"
+    mesh.unlink(missing_ok=True)
+    route_report_path.unlink(missing_ok=True)
+    mesh.with_suffix(".report.json").unlink(missing_ok=True)
+
+    geometry_file = None
+    surface_file = None
+    source_surface_file = None
+    surface_export = None
+    geometry_report = None
+    cut_report = None
+    gmsh_report = {}
+    volume_report = None
+
+    if route == "occ_native":
+        geometry_file = inputs / "circular_tee_occ_native.geo"
+        geometry_file.write_text(
+            geo_text(mesh_size, operating_mode, preserve_ports=False)
+            + "\nMesh.MshFileVersion = 4.1;\n",
+            encoding="ascii",
+        )
+        gmsh_report = _run(
+            [executable, str(geometry_file), "-3", "-format", "msh4", "-o", str(mesh)],
+            "OCC Native circular T-junction volume meshing", root,
+        )
+    elif route == "occ_to_stl":
+        geometry_file = inputs / "circular_tee_occ_to_stl.geo"
+        surface_mesh_size = min(mesh_size, 0.25)
+        geometry_file.write_text(
+            geo_text(surface_mesh_size, operating_mode, preserve_ports=True),
+            encoding="ascii",
+        )
+        surface_msh = inputs / "circular_tee_occ_surface.msh"
+        surface_file = inputs / "circular_tee_occ.stl"
+        surface_msh.unlink(missing_ok=True)
+        surface_file.unlink(missing_ok=True)
+        gmsh_report = _run(
+            [executable, str(geometry_file), "-2", "-format", "msh2", "-o", str(surface_msh)],
+            "OCC surface meshing", root,
+        )
+        exported = export_surface(surface_msh, surface_file, operating_mode)
+        surface_export = {
+            "stl": str(exported["stl"]),
+            "geometry_manifest": str(exported["geometry_manifest"]),
+            "region_manifest": str(exported["region_manifest"]),
+            "surface": exported["surface"],
+        }
+        volume_report = generate_volume_mesh(
+            surface_file, mesh, executable, mesh_size, mesh_size,
+            region_surface_topology="reparametrize", gmsh_timeout_seconds=600,
+        )
+        if volume_report.get("validated") is not True:
+            raise RuntimeError("OCC-to-STL circular T-junction failed the shared volume-mesh contract")
+    elif route == "manual_stl":
+        generated = generate_surface(root, 0.08, operating_mode)
+        surface_file = generated["stl"]
+        geometry_report = json.loads(
+            generated["geometry_manifest"].read_text(encoding="utf-8")
+        )
+        volume_report = generate_volume_mesh(
+            surface_file, mesh, executable, mesh_size, mesh_size,
+            region_surface_topology="reparametrize", gmsh_timeout_seconds=600,
+        )
+        if volume_report.get("validated") is not True:
+            raise RuntimeError("Manual STL circular T-junction failed the shared volume-mesh contract")
+    elif route == "generic_planar_cut":
+        surface_file, cut_report, cut_artifacts = _run_generic_planar_cut(inputs, operating_mode)
+        source_surface_file = cut_artifacts["source_surface_file"]
+        volume_report = generate_volume_mesh(
+            surface_file, mesh, executable, mesh_size, mesh_size,
+            region_surface_topology="reparametrize", gmsh_timeout_seconds=600,
+        )
+        if volume_report.get("validated") is not True:
+            raise RuntimeError("Generic Planar Cut circular T-junction failed the shared volume-mesh contract")
+
+    summary = _validate_mesh(mesh, route, operating_mode)
+    report = {
+        "schema": "oneflow.circular-tee.route-validation",
+        "version": 1,
+        "route": route,
+        "geometry_source": route,
+        "geometry_input_policy": "blind_input_no_geometry_metadata" if route == "generic_planar_cut" else "route_native_geometry",
+        "geometry_variant": "circular_duct",
+        "operating_mode": operating_mode,
+        "geometry_file": str(geometry_file) if geometry_file else None,
+        "surface_file": str(surface_file) if surface_file else None,
+        "source_surface_file": str(source_surface_file) if source_surface_file else None,
+        "surface_export": surface_export,
+        "geometry_metrics": geometry_report.get("surface") if geometry_report else None,
+        "cut_report": cut_report,
+        "mesh_file": str(mesh),
+        "mesh_summary": summary,
+        "volume_mesh_report": str(mesh.with_suffix(".report.json")) if route != "occ_native" else None,
+        "surface_remeshing": {
+            "applies": route != "occ_native",
+            "method": (
+                "OCC native surface discretization" if route == "occ_native"
+                else "Gmsh Coherence Mesh + CreateTopology + CreateGeometry (shared region-aware STL remesher)"
+            ),
+            "target_mesh_size": mesh_size if route != "occ_native" else None,
+            "region_surface_topology": "native" if route == "occ_native" else "reparametrize",
+        },
+        "gmsh_diagnostics": gmsh_report,
+        "validated": True,
+    }
+    route_report_path.write_text(
+        json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    print(f"PASS: circular T-junction {route} mesh validated: {mesh}", flush=True)
+    return mesh
+
+
+def build_parser(route: str):
+    import argparse
+    parser = argparse.ArgumentParser(description=f"Run the circular T-junction {route} route.")
+    parser.add_argument("--case-directory", type=Path, required=True)
+    parser.add_argument("--gmsh", required=True)
+    parser.add_argument("--mesh-size", type=float, default=0.75)
+    parser.add_argument(
+        "--operating-mode", choices=tuple(OPERATING_MODES),
+        default="main_left_branch_inlets",
+    )
+    return parser
+
+
+def main(route: str) -> int:
+    parser = build_parser(route)
+    args = parser.parse_args()
+    try:
+        run_route(route, args.case_directory, args.gmsh, args.mesh_size, args.operating_mode)
+    except (OSError, ValueError, RuntimeError) as error:
+        parser.exit(2, f"{route} circular T-junction failed: {error}\n")
+    return 0

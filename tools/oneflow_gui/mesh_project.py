@@ -194,9 +194,17 @@ def _copy_region_manifest(source_stl: Path, destination_stl: Path) -> dict | Non
     return manifest
 
 
-def _mesh_case_id_for_geometry(geometry_manifest: dict | None) -> str:
+def _mesh_case_id_for_geometry(geometry_manifest: dict | None, geometry_source: str | None = None) -> str:
     """Resolve generated geometry to its registered mesh-validation case."""
     geometry = geometry_manifest.get("geometry") if geometry_manifest else None
+    if geometry == "circular_duct_comparison_pipe_tee":
+        source = geometry_source or (geometry_manifest or {}).get("geometry_source") or "manual_stl"
+        return {
+            "occ_native": "stl_to_gmsh_pipe_tee_circular_duct_occ_native",
+            "occ_to_stl": "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
+            "manual_stl": "stl_to_gmsh_pipe_tee_circular_duct_manual_stl",
+            "generic_planar_cut": "stl_to_gmsh_pipe_tee_circular_duct_generic_planar_cut",
+        }.get(source, _GENERIC_3D_VALIDATION_CASE)
     return {
         "pipe_bend_90_degree": "stl_to_gmsh_pipe_bend_90_degree",
         "pipe_tee_oecd_nea_vattenfall": "stl_to_gmsh_pipe_tee_stl_regions",
@@ -211,6 +219,7 @@ def _pipe_tee_geometry_identity(
     geometry = geometry_manifest.get("geometry") if geometry_manifest else None
     variants = {
         "pipe_tee_oecd_nea_vattenfall": "circular_duct",
+        "circular_duct_comparison_pipe_tee": "circular_duct",
         "square_duct_pipe_tee": "square_duct",
     }
     variant = variants.get(geometry)
@@ -224,7 +233,7 @@ def _pipe_tee_geometry_identity(
     source = geometry_source or (
         "manual_stl" if variant == "square_duct" else "occ_to_stl"
     )
-    if source not in {"occ_native", "occ_to_stl", "manual_stl"}:
+    if source not in {"occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"}:
         raise ValueError(f"Unsupported T-junction geometry source: {source!r}")
     return {
         "benchmark_family": "pipe_tee",
@@ -261,7 +270,7 @@ def create_mesh_project_from_stl(
         "version": 1,
         "name": directory.name,
         "template_case_id": None,
-        "mesh_case_id": _mesh_case_id_for_geometry(geometry_manifest),
+        "mesh_case_id": _mesh_case_id_for_geometry(geometry_manifest, geometry_source),
         "input_stl": "input/model.stl",
         "output_mesh": f"results/{directory.name}.msh",
         "mesh_size": 0.20,
@@ -341,7 +350,7 @@ def import_mesh_project_directory(repository_root: Path, source_directory: Path)
         "version": 1,
         "name": directory.name,
         "template_case_id": None,
-        "mesh_case_id": _mesh_case_id_for_geometry(geometry_manifest),
+        "mesh_case_id": _mesh_case_id_for_geometry(geometry_manifest, source_identity.get("geometry_source")),
         "input_stl": (Path("source_project") / relative_stl).as_posix(),
         "output_mesh": f"results/{directory.name}.msh",
         "mesh_size": float(layout.get("mesh_size", 0.20)),
@@ -595,13 +604,14 @@ def replace_project_stl(project: dict, stl_file: Path) -> dict:
     manifest["geometry"] = geometry_manifest.get("geometry") if geometry_manifest else None
     manifest["source_stl"] = str(source)
     manifest["template_case_id"] = None
-    manifest["mesh_case_id"] = _mesh_case_id_for_geometry(geometry_manifest)
+    geometry_source = manifest.get("geometry_source")
+    manifest["mesh_case_id"] = _mesh_case_id_for_geometry(geometry_manifest, geometry_source)
     for key in (
         "benchmark_family", "geometry_variant", "geometry_source",
         "volume_mesh_method", "port_identities",
     ):
         manifest.pop(key, None)
-    manifest.update(_pipe_tee_geometry_identity(geometry_manifest))
+    manifest.update(_pipe_tee_geometry_identity(geometry_manifest, geometry_source))
     return _write_manifest(root, manifest)
 
 

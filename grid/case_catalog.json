@@ -1432,9 +1432,7 @@
           }
         ],
         "shared_runner_scripts": [
-          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_circular_tee_manual_stl_case.py",
-          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_circular_tee_occ_case.py",
-          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_circular_tee_occ_to_stl_case.py"
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_routes.py"
         ]
       },
       "dimension": 3,
@@ -1497,6 +1495,9 @@
               "branch_inlet"
             ]
           }
+        ],
+        "shared_runner_scripts": [
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_routes.py"
         ]
       },
       "dimension": 3,
@@ -1556,6 +1557,9 @@
               "branch_inlet"
             ]
           }
+        ],
+        "shared_runner_scripts": [
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_routes.py"
         ]
       },
       "dimension": 3,
@@ -1588,6 +1592,68 @@
         "notes": "Same-scale 4 m main duct and 2 m branch extension, both 1 m diameter. Surface approximation is independently generated and is not an OCC export."
       },
       "geometry_stl_filename": "circular_tee_manual.stl",
+      "port_identities": [
+        "main_left",
+        "main_right",
+        "branch"
+      ],
+      "geometry_shape": "circular_duct"
+    },
+    {
+      "id": "stl_to_gmsh_pipe_tee_circular_duct_generic_planar_cut",
+      "title": "T-Junction: Circular Duct: Generic Planar Cut with Automatic TETRA_4 Volume Mesh",
+      "directory": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/generic_planar_cut",
+      "group": "STL to Gmsh",
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/generic_planar_cut/run_case.py",
+        "generates_input": true,
+        "requires_gmsh": true,
+        "runtime_arguments": [
+          {
+            "value_key": "operating_mode",
+            "flag": "--operating-mode",
+            "choices": [
+              "main_left_branch_inlets",
+              "main_inlets",
+              "branch_inlet"
+            ]
+          }
+        ],
+        "shared_runner_scripts": [
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_routes.py"
+        ]
+      },
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "benchmark_family": "pipe_tee",
+      "geometry_variant": "circular_duct",
+      "geometry_source": "generic_planar_cut",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "geometry_provenance": {
+        "kind": "generated",
+        "generator": "Independent closed circular-tee source STL followed by geometry-agnostic three-plane cutting",
+        "notes": "The cutter reads only the source STL and three plane definitions; it does not read the source geometry manifest or analytic geometry metadata. Named main-left, main-right and branch caps are retained as checksum-bound subregions."
+      },
+      "geometry_stl_filename": "generic_planar_cut_source.stl",
       "port_identities": [
         "main_left",
         "main_right",

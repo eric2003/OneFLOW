@@ -6,6 +6,7 @@ import json
 import tempfile
 import unittest
 import sys
+sys.dont_write_bytecode = True
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -59,12 +60,148 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             self.assertGreater(manifest["surface"]["triangle_count"], 0)
             self.assertTrue(result["region_manifest"].is_file())
 
-    def test_three_circular_comparison_routes_use_coarse_volume_mesh_size(self):
+
+    def test_generic_multi_plane_cut_preserves_three_named_ports_for_all_modes(self):
+        from grid.stl_import.reader import read_stl
+        from grid.stl_import.surface_cut import cut_closed_surface_by_planes
+        from grid.stl_import.surface_regions import write_multi_cut_artifacts
+        from grid.stl_to_gmsh.converter import validate_closed_genus_zero_surface
+        occ = load_module("oneflow_circular_tee_occ_multi_cut", OCC_PATH)
+        plane_module = load_module("oneflow_circular_tee_cut_planes", GEOMETRY / "cut_planes.py")
+        OPERATING_MODES = occ.OPERATING_MODES
+        build_circular_tee_cut_planes = plane_module.build_circular_tee_cut_planes
+
+        manual = load_module("oneflow_circular_tee_manual_multi_cut", MANUAL_PATH)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            generated = manual.generate_surface(
+                root / "source", 0.08, "main_left_branch_inlets", terminal_extension=0.12
+            )
+            source_manifest = json.loads(
+                generated["geometry_manifest"].read_text(encoding="utf-8")
+            )
+            self.assertEqual(source_manifest["parameters"]["source_terminal_extension"], 0.12)
+            source = read_stl(generated["stl"])
+            planes = build_circular_tee_cut_planes()
+            self.assertEqual({plane["name"] for plane in planes}, {"main_left", "main_right", "branch"})
+            for mode, mapping in OPERATING_MODES.items():
+                result = cut_closed_surface_by_planes(source, planes, tolerance=1.0e-8)
+                self.assertTrue(result["closed_surface_is_closed"], mode)
+                self.assertEqual(set(result["cap_triangles"]), {"main_left", "main_right", "branch"})
+                self.assertTrue(all(result["planes"][name]["cap_generated"] for name in result["planes"]))
+                topology = validate_closed_genus_zero_surface(result["closed_triangles"], 1.0e-8)
+                self.assertEqual(topology["euler_characteristic"], 2)
+                self.assertGreater(topology["signed_volume"], 0.0)
+                coordinates = [point for triangle in result["closed_triangles"] for point in triangle]
+                self.assertAlmostEqual(min(point[0] for point in coordinates), -2.0, delta=1.0e-7)
+                self.assertAlmostEqual(max(point[0] for point in coordinates), 2.0, delta=1.0e-7)
+                self.assertAlmostEqual(max(point[2] for point in coordinates), 2.5, delta=1.0e-7)
+                port_subregions = {
+                    mapping[port][1]: result["cap_triangles"][port]
+                    for port in ("main_left", "main_right", "branch")
+                }
+                parents = {
+                    mapping[port][1]: mapping[port][0]
+                    for port in ("main_left", "main_right", "branch")
+                }
+                artifacts = write_multi_cut_artifacts(
+                    root / mode, result["side_triangles"], port_subregions, parents
+                )
+                manifest = json.loads(Path(artifacts["region_manifest"]).read_text(encoding="utf-8"))
+                self.assertEqual(set(manifest["regions"]), {"wall", "inflow", "outflow"})
+                self.assertEqual(set(manifest["subregions"]), set(parents))
+                for port, parent in parents.items():
+                    self.assertEqual(manifest["subregions"][port]["parent_region"], parent)
+                self.assertEqual(
+                    len(read_stl(Path(artifacts["closed_surface"]))),
+                    len(result["closed_triangles"]),
+                )
+
+    def test_all_four_routes_generate_consistent_coarse_volume_meshes(self):
+        import os
+        import shutil
+
+        original_path = sys.path[:]
+        try:
+            automatic = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra"
+            sys.path[:0] = [str(GEOMETRY), str(automatic)]
+            from run_routes import ROUTES, run_route
+            if os.environ.get("ONEFLOW_RUN_GMSH_TESTS") != "1" or not shutil.which("gmsh"):
+                self.skipTest("Circular T-junction Gmsh integration runs in the dedicated geometry CI job")
+            with tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                summaries = {}
+                for route in ROUTES:
+                    mesh = run_route(
+                        route, root / route, shutil.which("gmsh"), 0.75,
+                        "main_left_branch_inlets",
+                    )
+                    self.assertTrue(mesh.is_file(), route)
+                    report = json.loads(
+                        mesh.with_name("circular_tee.route-report.json").read_text(encoding="utf-8")
+                    )
+                    self.assertTrue(report["validated"], route)
+                    self.assertEqual(report["route"], route)
+                    self.assertEqual(report["geometry_source"], route)
+                    if route == "generic_planar_cut":
+                        self.assertEqual(report["geometry_input_policy"], "blind_input_no_geometry_metadata")
+                    self.assertEqual(report["geometry_variant"], "circular_duct")
+                    self.assertEqual(report["operating_mode"], "main_left_branch_inlets")
+                    summary = report["mesh_summary"]
+                    self.assertGreater(summary["tetrahedron_elements"], 0, route)
+                    self.assertGreater(summary["triangle_elements"], 0, route)
+                    if route == "occ_native":
+                        expected = {
+                            (2, "wall"), (2, "main_left_inflow"),
+                            (2, "branch_inflow"), (2, "main_right_outflow"),
+                            (3, "fluid_domain"),
+                        }
+                        self.assertEqual(
+                            report["surface_remeshing"]["region_surface_topology"], "native"
+                        )
+                    else:
+                        expected = {
+                            (2, "wall"), (2, "inflow"), (2, "outflow"),
+                            (3, "fluid_domain"),
+                        }
+                        self.assertEqual(
+                            report["surface_remeshing"]["region_surface_topology"], "reparametrize"
+                        )
+                    actual = {
+                        (item["dimension"], item["name"])
+                        for item in summary["physical_groups"]
+                    }
+                    self.assertEqual(actual, expected, route)
+                    summaries[route] = summary
+                    if route == "generic_planar_cut":
+                        cut = report["cut_report"]
+                        self.assertFalse(cut["analytic_geometry_metadata_read"])
+                        self.assertFalse(cut["source_region_manifest_read"])
+                        self.assertEqual(
+                            set(cut["cutting_planes"]), {"main_left", "main_right", "branch"}
+                        )
+                        self.assertTrue(
+                            all(item["cap_generated"] for item in cut["cutting_planes"].values())
+                        )
+                        self.assertEqual(cut["source_shell_terminal_extension"], 0.12)
+                        self.assertTrue(Path(cut["planes_file"]).is_file())
+                        self.assertTrue(Path(cut["input_stl"]).is_file())
+                self.assertEqual(set(summaries), set(ROUTES))
+        finally:
+            sys.path[:] = original_path
+
+    def test_four_circular_comparison_routes_use_coarse_volume_mesh_size(self):
         benchmark = json.loads(
             (ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/benchmark.json")
             .read_text(encoding="utf-8")
         )
         self.assertEqual(benchmark["meshing"]["initial_volume_mesh_size"], 0.75)
+        self.assertEqual(benchmark["status"]["generic_planar_cut"], "implemented")
+        self.assertEqual(benchmark["meshing"]["generic_planar_cut_source_terminal_extension"], 0.12)
+        self.assertEqual(
+            benchmark["meshing"]["generic_planar_cut_plane_locations"],
+            {"main_left_x": -2.0, "main_right_x": 2.0, "branch_z": 2.5},
+        )
         self.assertEqual(benchmark["geometry"]["main_duct"]["length"], 4.0)
         self.assertEqual(benchmark["geometry"]["main_duct"]["diameter"], 1.0)
         self.assertEqual(
