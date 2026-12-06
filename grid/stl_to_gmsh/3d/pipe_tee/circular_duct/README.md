@@ -40,7 +40,7 @@ The dedicated wall remesher records patch count, triangle quality, edge-length
 statistics, analytic wall deviation, intersection-curve nodes and the three
 open port loops. After the original port caps are reattached, the combined
 shell must have zero boundary edges, zero non-manifold edges, no duplicate
-triangles and exactly one connected face component. The final volume-mesh
+triangles, exactly one connected face component and Euler characteristic 2. The final volume-mesh
 conversion uses the preserve policy so it does not reparameterize this wall a
 second time.
 
