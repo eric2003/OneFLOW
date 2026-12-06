@@ -160,8 +160,8 @@ def _run_simply_connected_route(
     return report
 
 
-def run_comparison(output_directory: Path, source_edge_lengths=(0.12, 0.06),
-                   target_mesh_size: float = 0.03, angle_degrees: float = 40.0,
+def run_comparison(output_directory: Path, source_edge_lengths=(2.4, 1.5),
+                   target_mesh_size: float = 0.75, angle_degrees: float = 40.0,
                    curve_angle_degrees: float = 180.0) -> dict:
     if target_mesh_size <= 0.0 or not math.isfinite(target_mesh_size):
         raise ValueError("target mesh size must be positive and finite")
