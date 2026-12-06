@@ -181,6 +181,46 @@ region-aware ``reparametrize`` remeshing policy; Generic Planar Cut is a blind-
 input three-plane operation and retains the three named port subregions.
 Changing either the route or port assignment therefore cannot silently reuse
 or overwrite another run's generated mesh and CFD evidence.
+
+The circular-duct **Manual STL** route uses the same comparison geometry as
+its OCC peers: a 1.0 m diameter, 4.0 m long main duct and a perpendicular
+1.0 m diameter branch extending 2.0 m above the main duct. It does not use
+OCC to construct or discretize the source wall. The Python geometry generator
+samples the analytic cylinder surfaces and shares the exact cylinder-
+intersection nodes, producing a connected wall patch and three named port
+caps.
+
+Before volume meshing, Manual STL runs the dedicated Gmsh parametrizable-patch
+wall remesher. It imports only the wall STL, calls
+``classifySurfaces(..., forReparametrization=True)``, creates the discrete
+surface geometry, and remeshes the wall in 2-D. The route then reattaches the
+original named port caps and requires the resulting closed shell to have no
+boundary edges, non-manifold edges, duplicate triangles or disconnected
+components. The wall remeshing report records surface-patch count, triangle
+quality, edge-length statistics, analytic wall deviation and the three
+remaining port loops.
+
+The three circular-duct routes therefore have distinct geometry pipelines:
+
+* **OCC Native** constructs and meshes the Boolean-unioned OCC fluid volume
+  directly; there is no STL surface-remeshing stage.
+* **OCC → STL** constructs the same OCC fluid volume, discretizes and exports
+  its named surface patches, then reimports and remeshes those patches through
+  the shared region-aware STL volume-mesh pipeline.
+* **Manual STL** builds the source wall independently from the analytic
+  cylinder intersection, explicitly forces Gmsh parametrizable patches on
+  the wall-only STL, remeshes that wall, and rejoins the three original port
+  caps before the shared region-aware volume-mesh pipeline.
+
+The Manual STL route uses a 0.06 m source-wall maximum edge length and a
+0.03 m target edge length for the dedicated wall reparametrization. Its
+tetrahedral volume-mesh size remains capped at 0.5 m, while the other routes
+use the selected Case mesh-size control. These are deliberately recorded as
+separate surface and volume controls: the same physical geometry and port
+assignment do not imply identical surface discretization strategies. All
+three routes retain the same operating-mode choices, named port identities,
+Physical Group contract, and downstream CFD smoke lifecycle.
+
 The current solver stage remains a short smoke test. Successful generation,
 CGNS conversion, OneFLOW ingestion or a few solver steps do not establish
 T-junction flow accuracy or reproduce the experimental benchmark.
