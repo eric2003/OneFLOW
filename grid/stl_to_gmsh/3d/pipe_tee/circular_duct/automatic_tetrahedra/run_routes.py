@@ -6,14 +6,12 @@ import math
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 
 from circular_tee_occ import OPERATING_MODES, export_surface, geo_text
-from generate_circular_tee_manual import generate_surface
 from cut_planes import build_circular_tee_cut_planes
 
 EXPECTED_STL_GROUPS = {
