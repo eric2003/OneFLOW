@@ -36,7 +36,10 @@ def _load_generator():
     return module
 
 
-def _run_simply_connected_route(stl: Path, output: Path, target_size: float) -> dict:
+def _run_simply_connected_route(
+    stl: Path, output: Path, target_size: float,
+    main_radius: float, branch_radius: float,
+) -> dict:
     """Build Gmsh's simply-connected discrete topology before parametrization.
 
     Unlike ClassifySurfaces, this route starts from the imported wall mesh and
@@ -93,7 +96,7 @@ def _run_simply_connected_route(stl: Path, output: Path, target_size: float) -> 
             raise ValueError("Gmsh createGeometry produced no parametrizable surfaces")
 
         gmsh.model.mesh.generate(2)
-        metrics = triangle_metrics(gmsh)
+        metrics = triangle_metrics(gmsh, main_radius, branch_radius)
         if metrics["surface_triangle_count"] <= 0:
             raise ValueError("Gmsh generated no remeshed wall triangles")
 
@@ -173,7 +176,7 @@ def run_comparison(output_directory: Path, source_edge_lengths=(0.12, 0.06),
     report = {
         "schema": "oneflow.cylinder-intersection-reparametrization",
         "version": 1,
-        "geometry": "perpendicular_equal-radius_cylinder_union",
+        "geometry": "perpendicular_unequal-radius_cylinder_union",
         "analytic_geometry": {
             "main_cylinder_axis": "X",
             "branch_cylinder_axis": "Z",
@@ -217,7 +220,10 @@ def run_comparison(output_directory: Path, source_edge_lengths=(0.12, 0.06),
 
         topology_mesh_path = case_root / "results" / "make_simply_connected_topology" / "wall.msh"
         source_record["routes"]["make_simply_connected_topology"] = (
-            _run_simply_connected_route(wall_stl, topology_mesh_path, target_mesh_size)
+            _run_simply_connected_route(
+                wall_stl, topology_mesh_path, target_mesh_size,
+                generator.MAIN_RADIUS, generator.BRANCH_RADIUS,
+            )
         )
         report["experiments"].append(source_record)
 
