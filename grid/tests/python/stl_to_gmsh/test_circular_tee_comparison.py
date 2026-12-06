@@ -163,6 +163,73 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
                     len(result["closed_triangles"]),
                 )
 
+    def test_occ_native_and_occ_to_stl_routes_generate_valid_volume_meshes(self):
+        original_path = sys.path[:]
+        try:
+            automatic = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra"
+            sys.path[:0] = [str(GEOMETRY), str(automatic)]
+            from run_routes import run_route
+            gmsh = shutil.which("gmsh")
+            if os.environ.get("ONEFLOW_RUN_GMSH_TESTS") != "1" or not gmsh:
+                self.skipTest("Circular T-junction OCC routes run in the dedicated geometry CI job")
+            routes = ("occ_native", "occ_to_stl")
+            with _test_output_directory("circular-tee-occ-routes") as root:
+                for route in routes:
+                    with self.subTest(route=route):
+                        mesh = run_route(
+                            route, root / route, gmsh, 0.75,
+                            "main_left_branch_inlets",
+                        )
+                        self.assertTrue(mesh.is_file(), route)
+                        report_path = mesh.with_name("circular_tee.route-report.json")
+                        report = json.loads(report_path.read_text(encoding="utf-8"))
+                        self.assertTrue(report["validated"], route)
+                        self.assertEqual(report["route"], route)
+                        self.assertEqual(report["geometry_variant"], "circular_duct")
+                        self.assertEqual(report["operating_mode"], "main_left_branch_inlets")
+                        summary = report["mesh_summary"]
+                        self.assertGreater(summary["tetrahedron_elements"], 0, route)
+                        self.assertGreater(summary["triangle_elements"], 0, route)
+                        actual = {
+                            (item["dimension"], item["name"])
+                            for item in summary["physical_groups"]
+                        }
+                        if route == "occ_native":
+                            self.assertEqual(
+                                actual,
+                                {
+                                    (2, "wall"), (2, "main_left_inflow"),
+                                    (2, "branch_inflow"), (2, "main_right_outflow"),
+                                    (3, "fluid_domain"),
+                                },
+                            )
+                            self.assertEqual(
+                                report["surface_remeshing"]["region_surface_topology"], "native"
+                            )
+                            self.assertIsNone(report["surface_file"])
+                        else:
+                            self.assertEqual(
+                                actual,
+                                {
+                                    (2, "wall"), (2, "inflow"),
+                                    (2, "outflow"), (3, "fluid_domain"),
+                                },
+                            )
+                            self.assertEqual(
+                                report["surface_remeshing"]["region_surface_topology"],
+                                "reparametrize",
+                            )
+                            exported = report["surface_export"]
+                            self.assertTrue(Path(exported["stl"]).is_file())
+                            self.assertTrue(Path(exported["geometry_manifest"]).is_file())
+                            self.assertTrue(Path(exported["region_manifest"]).is_file())
+                            self.assertEqual(
+                                report["surface_remeshing"]["region_surface_topology"],
+                                "reparametrize",
+                            )
+        finally:
+            sys.path[:] = original_path
+
     def test_all_four_routes_generate_consistent_coarse_volume_meshes(self):
         import os
         import shutil
