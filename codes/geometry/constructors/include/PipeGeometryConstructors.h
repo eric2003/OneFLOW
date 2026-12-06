@@ -45,6 +45,28 @@ struct CircularPipeParameters {
     int axialDivisions{24};
 };
 
+// A circular cross-section station for a straight variable-section pipe.
+// divisionsToNext controls axial sampling between this station and the next.
+struct VariableSectionPipeStation {
+    double x{0.0};
+    double radius{0.5};
+    int divisionsToNext{1};
+};
+
+struct VariableSectionPipeParameters {
+    std::vector<VariableSectionPipeStation> stations;
+    int circumferentialDivisions{48};
+};
+
+void ValidateVariableSectionPipeParameters(
+    const VariableSectionPipeParameters& parameters);
+std::vector<VariableSectionPipeStation> InterpolateVariableSectionPipeStations(
+    const VariableSectionPipeParameters& parameters);
+double ComputeVariableSectionPipeAnalyticVolume(
+    const VariableSectionPipeParameters& parameters);
+StlSurfaceSweepResult BuildVariableSectionPipeSurface(
+    const VariableSectionPipeParameters& parameters);
+
 StlSurfaceSweepResult BuildPipeBendSurface(const PipeBendParameters& parameters);
 std::vector<PipeCenterlineStation> BuildSBendCenterline(const SBendParameters& parameters);
 StlSurfaceSweepResult BuildSBendSurface(const SBendParameters& parameters);

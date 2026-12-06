@@ -195,6 +195,95 @@ StlSurfaceSweepResult BuildSBendSurface(const SBendParameters& p)
     return BuildStlSweptSurface(stations, PipeOptions());
 }
 
+void ValidateVariableSectionPipeParameters(
+    const VariableSectionPipeParameters& p)
+{
+    if (p.circumferentialDivisions < 8)
+        throw std::invalid_argument(
+            "A variable-section pipe requires at least 8 circumferential divisions");
+    if (p.stations.size() < 2)
+        throw std::invalid_argument(
+            "A variable-section pipe requires at least two stations");
+
+    for (std::size_t i = 0; i < p.stations.size(); ++i)
+    {
+        const auto& station = p.stations[i];
+        if (!std::isfinite(station.x) ||
+            !std::isfinite(station.radius) || station.radius <= 0.0)
+            throw std::invalid_argument(
+                "Variable-section pipe station coordinates and radii must be finite; radii must be positive");
+        if (i > 0 && station.x <= p.stations[i - 1].x)
+            throw std::invalid_argument(
+                "Variable-section pipe station x coordinates must be strictly increasing");
+        if (i + 1 < p.stations.size() && station.divisionsToNext < 1)
+            throw std::invalid_argument(
+                "Variable-section pipe divisions_to_next must be positive");
+    }
+}
+
+std::vector<VariableSectionPipeStation>
+InterpolateVariableSectionPipeStations(
+    const VariableSectionPipeParameters& p)
+{
+    ValidateVariableSectionPipeParameters(p);
+    std::vector<VariableSectionPipeStation> result;
+    std::size_t sampleCount = 1;
+    for (std::size_t i = 0; i + 1 < p.stations.size(); ++i)
+        sampleCount += static_cast<std::size_t>(p.stations[i].divisionsToNext);
+    result.reserve(sampleCount);
+
+    for (std::size_t i = 0; i + 1 < p.stations.size(); ++i)
+    {
+        const auto& a = p.stations[i];
+        const auto& b = p.stations[i + 1];
+        for (int step = 0; step < a.divisionsToNext; ++step)
+        {
+            const double fraction = static_cast<double>(step) /
+                static_cast<double>(a.divisionsToNext);
+            result.push_back({
+                a.x + fraction * (b.x - a.x),
+                a.radius + fraction * (b.radius - a.radius),
+                1});
+        }
+    }
+    auto last = p.stations.back();
+    last.divisionsToNext = 1;
+    result.push_back(last);
+    return result;
+}
+
+double ComputeVariableSectionPipeAnalyticVolume(
+    const VariableSectionPipeParameters& p)
+{
+    ValidateVariableSectionPipeParameters(p);
+    double volume = 0.0;
+    for (std::size_t i = 0; i + 1 < p.stations.size(); ++i)
+    {
+        const auto& a = p.stations[i];
+        const auto& b = p.stations[i + 1];
+        const double dx = b.x - a.x;
+        const double r0 = a.radius;
+        const double r1 = b.radius;
+        volume += Pi * dx * (r0 * r0 + r0 * r1 + r1 * r1) / 3.0;
+    }
+    return volume;
+}
+
+StlSurfaceSweepResult BuildVariableSectionPipeSurface(
+    const VariableSectionPipeParameters& p)
+{
+    const auto sections = InterpolateVariableSectionPipeStations(p);
+    std::vector<StlSweepStation> stations;
+    stations.reserve(sections.size());
+    for (const auto& section : sections)
+    {
+        stations.push_back(MakeStation(
+            {section.x, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0},
+            section.radius, p.circumferentialDivisions));
+    }
+    return BuildStlSweptSurface(stations, PipeOptions());
+}
+
 StlSurfaceSweepResult BuildCircularPipeSurface(const CircularPipeParameters& p)
 {
     ValidateCircle(p.radius, p.circumferentialDivisions);
