@@ -199,6 +199,17 @@ def remesh_wall_surface(
         metrics = triangle_metrics(gmsh, main_radius, branch_radius)
         if metrics["surface_triangle_count"] <= 0:
             raise ValueError("Gmsh generated no wall triangles")
+        if force_parametrizable_patches and metrics["surface_patch_count"] < 2:
+            raise ValueError(
+                "Forced parametrizable-patch route produced fewer than two wall patches"
+            )
+        if (
+            force_parametrizable_patches
+            and metrics["analytic_intersection_curve"]["node_count"] <= 0
+        ):
+            raise ValueError(
+                "Forced parametrizable-patch route did not expose analytic intersection-curve nodes"
+            )
         output.parent.mkdir(parents=True, exist_ok=True)
         gmsh.write(str(output))
         report.update({
