@@ -1,6 +1,7 @@
 """Contract tests for selectable Gmsh-driven STL surface remeshing."""
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 import unittest
