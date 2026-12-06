@@ -422,7 +422,7 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
             )],
             "main_axial_segments_per_half": n_half_x,
             "junction_curve_segments_per_half": n_curve_half,
-            "branch_half_circumference_segments": n_half_circle,
+            "branch_half_circumference_segments": n_branch_circumference // 2,
             "branch_axial_segments_above_intersection": n_branch_top,
             "cap_radial_segments": 7,
         },
