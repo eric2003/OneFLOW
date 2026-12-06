@@ -12,6 +12,7 @@ import json
 import math
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 
@@ -121,8 +122,22 @@ def write_circular_tee_intersection_wall(path: Path) -> None:
     )
     if spec is None or spec.loader is None:
         raise RuntimeError(f"Cannot load circular T-junction STL generator: {generator_path}")
-    generator = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(generator)
+
+    # Direct script execution adds grid/stl_to_gmsh, not the repository root,
+    # to sys.path. The generator imports shared modules through grid.*.
+    repository_root_text = str(Path(__file__).resolve().parents[2])
+    inserted_repository_root = repository_root_text not in sys.path
+    if inserted_repository_root:
+        sys.path.insert(0, repository_root_text)
+    try:
+        generator = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(generator)
+    finally:
+        if inserted_repository_root:
+            try:
+                sys.path.remove(repository_root_text)
+            except ValueError:
+                pass
 
     source_case = path.parent / "circular_tee_source_geometry"
     generated = generator.generate_surface(
