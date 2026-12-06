@@ -231,7 +231,7 @@ def remesh_wall_surface(stl: Path, output: Path, target_size: float,
     report["elapsed_seconds"] = time.monotonic() - started
     report_path = output.with_suffix(".report.json")
     report_path.write_text(
-        __import__("json").dumps(report, indent=2, sort_keys=True) + "\\n",
+        __import__("json").dumps(report, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     report["report"] = str(report_path)
