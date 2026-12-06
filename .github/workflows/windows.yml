@@ -547,7 +547,7 @@ jobs:
 
           # Isolate the intersecting-cylinder wall from the full CFD pipeline.
           $cylinderParametrizationRoot = Join-Path $sbendHome "mesh-validation/pipe_tee/circular_duct/parametrization"
-          python grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/compare_cylinder_intersection.py --output-directory $cylinderParametrizationRoot --source-edge-lengths 0.12 0.06 --target-mesh-size 0.03
+          python grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/compare_cylinder_intersection.py --output-directory $cylinderParametrizationRoot --source-edge-lengths 2.4 1.5 --target-mesh-size 0.75
           if ($LASTEXITCODE -ne 0) { throw "Gmsh cylinder-intersection wall reparametrization experiment failed." }
           $cylinderComparisonReport = Join-Path $cylinderParametrizationRoot "comparison.report.json"
           if (-not (Test-Path $cylinderComparisonReport)) { throw "Cylinder-intersection parametrization report is missing." }
