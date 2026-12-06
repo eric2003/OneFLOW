@@ -674,6 +674,12 @@ jobs:
       - name: Run circular-duct manual STL T-junction Gmsh integration
         timeout-minutes: 12
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_circular_manual
+      - name: Run circular-duct OCC Native and OCC-to-STL T-junction Gmsh integration
+        timeout-minutes: 15
+        env:
+          ONEFLOW_RUN_GMSH_TESTS: "1"
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_occ_native_and_occ_to_stl_routes_generate_valid_volume_meshes
       - name: Compare intersecting-cylinder wall reparametrization
         timeout-minutes: 12
         continue-on-error: true
