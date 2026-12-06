@@ -246,20 +246,12 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
     beta_uniform = np.linspace(
         0.0, 2.0 * math.pi, n_branch_circumference, endpoint=False
     )
-    theta_uniform = np.linspace(0.0, math.pi, n_main_half_circle + 1)
-    beta_samples = {round(float(value), 12) for value in beta_uniform}
-    beta_samples.update((round(math.pi / 2.0, 12), round(3.0 * math.pi / 2.0, 12)))
-    # Every main-wall row that crosses the branch footprint must have matching
-    # vertices on the branch-wall intersection loop. Add both beta solutions
-    # for each such row before constructing either surface.
-    for theta in theta_uniform:
-        y = main_radius * math.cos(float(theta))
-        if abs(y) <= branch_radius + branch_radius * 1.0e-12:
-            sine = max(-1.0, min(1.0, y / branch_radius))
-            beta = math.asin(sine)
-            beta_samples.add(round(beta % (2.0 * math.pi), 12))
-            beta_samples.add(round((math.pi - beta) % (2.0 * math.pi), 12))
-    beta_values = sorted(beta_samples)
+    beta_values = sorted({
+        round(float(value), 12)
+        for value in (
+            *beta_uniform, math.pi / 2.0, 3.0 * math.pi / 2.0
+        )
+    })
     n_branch_circumference = len(beta_values)
     intersection_thetas = [
         math.acos(max(
@@ -268,9 +260,18 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
         ))
         for beta in beta_values
     ]
+    theta_uniform = np.linspace(0.0, math.pi, n_main_half_circle + 1)
+    # Keep uniform main-cylinder rows outside the branch footprint. Inside
+    # the footprint, use only theta values mapped from the branch-loop nodes,
+    # so every wall-boundary edge has an exactly matching branch-wall edge.
+    theta_uniform_outside = [
+        float(theta) for theta in theta_uniform
+        if abs(main_radius * math.cos(float(theta)))
+        >= branch_radius * (1.0 - 1.0e-12)
+    ]
     theta_upper = sorted({
         round(float(value), 12)
-        for value in (*theta_uniform, *intersection_thetas, 0.0, math.pi)
+        for value in (*theta_uniform_outside, *intersection_thetas, 0.0, math.pi)
     })
     theta_lower = [value + math.pi for value in theta_upper]
     theta_full = theta_upper + theta_lower[1:-1]
