@@ -32,7 +32,7 @@ def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def geo_text(mesh_size: float, operating_mode: str, *, preserve_ports: bool) -> str:
+def geo_text(\n    mesh_size: float, operating_mode: str, *, preserve_ports: bool,\n    terminal_extension: float = 0.0,\n) -> str:
     if operating_mode not in OPERATING_MODES:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
     if not math.isfinite(mesh_size) or mesh_size <= 0:
@@ -235,13 +235,13 @@ def _orient_surface_groups(nodes: dict, groups: dict):
     return oriented
 
 
-def export_surface(msh: Path, output: Path, operating_mode: str) -> dict:
+def export_surface(\n    msh: Path, output: Path, operating_mode: str, *, refinement_levels: int = 2,\n) -> dict:
     if operating_mode not in OPERATING_MODES:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
     output = output.expanduser().resolve()
     nodes, ports = _parse_msh2(msh)
     original_node_count = len(nodes)
-    nodes, ports = _subdivide_surface(nodes, ports, levels=2)
+    if isinstance(refinement_levels, bool) or not isinstance(refinement_levels, int) or refinement_levels < 0:\n        raise ValueError("refinement_levels must be a non-negative integer")\n    nodes, ports = _subdivide_surface(nodes, ports, levels=refinement_levels)
     ports = _orient_surface_groups(nodes, ports)
     mapping = OPERATING_MODES[operating_mode]
     regions = {"wall": list(ports["wall"]), "inflow": [], "outflow": []}
@@ -283,7 +283,7 @@ def export_surface(msh: Path, output: Path, operating_mode: str) -> dict:
             "file": msh.name, "sha256": _sha(msh),
             "gmsh_node_count": original_node_count,
             "refined_node_count": len(nodes),
-            "uniform_refinement_levels": 2,
+            "uniform_refinement_levels": refinement_levels,
         },
         "region_manifest": manifest_path.name, "stl_file": output.name,
         "stl_sha256": _sha(output),

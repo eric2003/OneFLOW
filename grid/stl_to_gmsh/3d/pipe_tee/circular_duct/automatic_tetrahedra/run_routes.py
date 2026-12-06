@@ -69,17 +69,31 @@ def _validate_mesh(mesh: Path, route: str, mode: str) -> dict:
     return summary
 
 
-def _run_generic_planar_cut(inputs: Path, mode: str) -> tuple[Path, dict, dict]:
-    # This route owns a separate source shell; it never consumes Manual STL
-    # route output from another case directory.
+def _run_generic_planar_cut(
+    inputs: Path, mode: str, gmsh: str, mesh_size: float,
+) -> tuple[Path, dict, dict]:
+    # Generate a clean OCC shell, extend its terminals, then let the
+    # geometry-agnostic multi-plane cutter construct the three end caps.
+    # This avoids the legacy T-junction SDF/marching-tetrahedra surface generator.
     source_surface = inputs / "generic_planar_cut_source.stl"
-    source_surface.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="generic-planar-cut-source-", dir=inputs) as temporary:
-        generated = generate_surface(
-            Path(temporary), 0.08, mode,
+    geometry_file = inputs / "generic_planar_cut_source.geo"
+    surface_msh = inputs / "generic_planar_cut_source.msh"
+    source_mesh_size = min(mesh_size, GENERIC_SOURCE_SURFACE_SIZE_CAP)
+    geometry_file.write_text(
+        geo_text(
+            source_mesh_size, mode, preserve_ports=True,
             terminal_extension=GENERIC_SOURCE_TERMINAL_EXTENSION,
-        )
-        shutil.copyfile(generated["stl"], source_surface)
+        ),
+        encoding="ascii",
+    )
+    surface_msh.unlink(missing_ok=True)
+    source_surface.unlink(missing_ok=True)
+    source_meshing = _run(
+        [gmsh, str(geometry_file), "-2", "-format", "msh2", "-o", str(surface_msh)],
+        "Generic Planar Cut OCC source-surface meshing",
+        inputs,
+    )
+    exported = export_surface(surface_msh, source_surface, mode, refinement_levels=0)
 
     mapping = OPERATING_MODES[mode]
     planes = []
@@ -96,7 +110,7 @@ def _run_generic_planar_cut(inputs: Path, mode: str) -> tuple[Path, dict, dict]:
         "version": 1,
         "planes": planes,
         "tolerance": 1.0e-8,
-    }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    }, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
 
     cut_directory = inputs / "generic_planar_cut"
     if cut_directory.exists():
@@ -116,17 +130,24 @@ def _run_generic_planar_cut(inputs: Path, mode: str) -> tuple[Path, dict, dict]:
     report_path = cut_directory / "cut_report.json"
     report = json.loads(report_path.read_text(encoding="utf-8"))
     report["source_shell_terminal_extension"] = GENERIC_SOURCE_TERMINAL_EXTENSION
+    report["source_surface_mesh_size"] = source_mesh_size
+    report["source_surface_refinement_levels"] = 0
+    report["source_geometry_method"] = "Gmsh OpenCASCADE BooleanUnion"
+    report["source_meshing"] = source_meshing
+    report["source_surface_export"] = exported["surface"]
     report["planes_file"] = str(planes_file)
     report["execution"] = execution
-    report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
     artifacts = report["artifacts"]
     return Path(artifacts["closed_surface"]), report, {
         "source_surface_file": str(source_surface),
         "surface_file": artifacts["closed_surface"],
         "region_manifest": artifacts["region_manifest"],
+        "source_geometry_file": str(geometry_file),
+        "source_surface_mesh": str(surface_msh),
+        "source_surface_export": exported,
     }
-
-
+    
 def run_route(
     route: str,
     case_directory: Path,
@@ -215,8 +236,8 @@ def run_route(
         if volume_report.get("validated") is not True:
             raise RuntimeError("Manual STL circular T-junction failed the shared volume-mesh contract")
     elif route == "generic_planar_cut":
-        surface_file, cut_report, cut_artifacts = _run_generic_planar_cut(inputs, operating_mode)
-        source_surface_file = cut_artifacts["source_surface_file"]
+        surface_file, cut_report, cut_artifacts = _run_generic_planar_cut(\n            inputs, operating_mode, executable, mesh_size,\n        )
+        source_surface_file = cut_artifacts["source_surface_file"]\n        geometry_file = Path(cut_artifacts["source_geometry_file"])\n        surface_export = {\n            "stl": source_surface_file,\n            "surface_msh": cut_artifacts["source_surface_mesh"],\n            "surface": cut_artifacts["source_surface_export"]["surface"],\n            "refinement_levels": 0,\n        }
         volume_report = generate_volume_mesh(
             surface_file, mesh, executable, mesh_size, mesh_size,
             region_surface_topology="reparametrize", gmsh_timeout_seconds=600,
@@ -248,7 +269,7 @@ def run_route(
                 "OCC native surface discretization" if route == "occ_native"
                 else "Gmsh Coherence Mesh + CreateTopology + CreateGeometry (shared region-aware STL remesher)"
             ),
-            "target_mesh_size": mesh_size if route != "occ_native" else None,
+            "target_mesh_size": mesh_size if route != "occ_native" else None,\n            "generic_source_surface_mesh_size": cut_report.get("source_surface_mesh_size") if route == "generic_planar_cut" else None,
             "region_surface_topology": "native" if route == "occ_native" else "reparametrize",
         },
         "gmsh_diagnostics": gmsh_report,
