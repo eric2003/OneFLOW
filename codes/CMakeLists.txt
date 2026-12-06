@@ -456,7 +456,6 @@ target_compile_features ( OneFLOW_Geometry
 target_sources ( OneFLOW_Geometry PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/src/PipeGeometryConstructors.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/include/PipeGeometryConstructors.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/src/PipeGeometryConstructors.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/src/RectangularDuctGeometryConstructors.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/include/RectangularDuctGeometryConstructors.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/src/HexagonalDuctGeometryConstructors.cpp
