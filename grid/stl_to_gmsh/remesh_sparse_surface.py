@@ -220,38 +220,67 @@ def _percentile(values: list[float], fraction: float) -> float:
 
 
 def _spatial_edge_diagnostics(triangles, reference_length: float | None = None) -> dict:
-    """Locate short-edge concentrations using deterministic 4x4x4 bbox bins."""
+    """Locate short-edge concentrations in deterministic 4x4x4 bbox bins.
+
+    Edges are deduplicated by endpoint coordinates. Bins are diagnostic
+    locations, not geometric patches or intersection-curve classifications.
+    """
     points = [point for triangle in triangles for point in triangle]
     if not points:
         raise ValueError("Cannot diagnose an empty triangle surface.")
-    bounds = [(min(p[a] for p in points), max(p[a] for p in points)) for a in range(3)]
+    bounds = [(min(point[axis] for point in points), max(point[axis] for point in points))
+              for axis in range(3)]
     spans = [high - low for low, high in bounds]
     divisions = 4
     cells = {}
     edges = []
+    seen_edges = set()
     for triangle in triangles:
-        for start, end in ((triangle[0], triangle[1]), (triangle[1], triangle[2]), (triangle[2], triangle[0])):
+        for start, end in ((triangle[0], triangle[1]), (triangle[1], triangle[2]),
+                           (triangle[2], triangle[0])):
+            key = tuple(sorted((tuple(start), tuple(end))))
+            if key in seen_edges:
+                continue
+            seen_edges.add(key)
             length = math.dist(start, end)
-            midpoint = tuple((start[a] + end[a]) * 0.5 for a in range(3))
-            cell = tuple(min(divisions - 1, max(0, int((midpoint[a] - bounds[a][0]) / spans[a] * divisions))) if spans[a] > 0 else 0 for a in range(3))
+            midpoint = tuple((start[axis] + end[axis]) * 0.5 for axis in range(3))
+            cell = tuple(
+                min(divisions - 1, max(0, int((midpoint[axis] - bounds[axis][0])
+                    / spans[axis] * divisions))) if spans[axis] > 0 else 0
+                for axis in range(3)
+            )
             cells.setdefault(cell, []).append(length)
             edges.append((length, midpoint))
     reports = []
     for cell, lengths in cells.items():
-        reports.append({"cell": list(cell), "edge_count": len(lengths), "min": min(lengths),
-                        "p05": _percentile(lengths, 0.05), "median": _percentile(lengths, 0.50),
-                        "mean": sum(lengths) / len(lengths), "max": max(lengths)})
+        cell_bounds = [[
+            bounds[axis][0] + spans[axis] * cell[axis] / divisions,
+            bounds[axis][0] + spans[axis] * (cell[axis] + 1) / divisions,
+        ] for axis in range(3)]
+        reports.append({
+            "cell": list(cell), "bounds": cell_bounds, "edge_count": len(lengths),
+            "min": min(lengths), "p05": _percentile(lengths, 0.05),
+            "median": _percentile(lengths, 0.50),
+            "mean": sum(lengths) / len(lengths), "max": max(lengths),
+        })
     reports.sort(key=lambda item: (item["mean"], item["min"]))
     ordered = sorted(edges, key=lambda item: item[0])
     factors = (0.5, 0.75, 1.0, 1.25)
     return {
-        "method": "edge-midpoint 4x4x4 bounding-box bins",
+        "method": "unique-edge-midpoint 4x4x4 bounding-box bins",
         "reference_length": reference_length,
-        "edge_length_bands": {("below_%g_reference" % factor): {
-            "count": sum(length < factor * reference_length for length, _ in edges),
-            "fraction": sum(length < factor * reference_length for length, _ in edges) / len(edges)
-        } for factor in factors} if reference_length else None,
-        "shortest_edges": [{"length": length, "midpoint": list(midpoint)} for length, midpoint in ordered[:10]],
+        "unique_edge_count": len(edges),
+        "edge_length_bands": {
+            "below_%g_reference" % factor: {
+                "count": sum(length < factor * reference_length for length, _ in edges),
+                "fraction": sum(length < factor * reference_length for length, _ in edges)
+                / len(edges),
+            } for factor in factors
+        } if reference_length else None,
+        "shortest_edges": [
+            {"length": length, "midpoint": list(midpoint)}
+            for length, midpoint in ordered[:10]
+        ],
         "densest_spatial_cells": reports[:8],
         "occupied_spatial_cell_count": len(reports),
     }
