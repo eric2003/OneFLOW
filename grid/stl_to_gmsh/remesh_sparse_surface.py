@@ -103,7 +103,7 @@ def write_skewed_rectangle(path: Path, width: float = 10.0, height: float = 4.0)
 
 
 
-CIRCULAR_TEE_WALL_SOURCE_EDGE_LENGTH = 0.12
+CIRCULAR_TEE_WALL_SOURCE_EDGE_LENGTH = 0.20
 
 
 def write_circular_tee_intersection_wall(path: Path) -> None:
