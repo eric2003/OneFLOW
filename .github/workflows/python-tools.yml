@@ -674,6 +674,18 @@ jobs:
       - name: Run circular-duct manual STL T-junction Gmsh integration
         timeout-minutes: 12
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_circular_manual
+      - name: Compare intersecting-cylinder wall reparametrization
+        timeout-minutes: 12
+        continue-on-error: true
+        run: |
+          python -c "import json, os; from pathlib import Path; import runpy; m=runpy.run_path('grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/compare_cylinder_intersection.py'); r=m['run_comparison'](Path(os.environ['RUNNER_TEMP']) / 'cylinder-intersection-parametrization', source_edge_lengths=(0.12, 0.06), target_mesh_size=0.03); print(json.dumps(r, indent=2)); raise SystemExit(0 if r['status'] == 'PASS' else 1)"
+      - name: Upload cylinder-intersection parametrization diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cylinder-intersection-parametrization-${{ matrix.os }}
+          path: ${{ runner.temp }}/cylinder-intersection-parametrization
+          if-no-files-found: ignore
       - name: Test circular T-junction three-plane cutter and port-region mapping
         timeout-minutes: 8
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_generic_multi_plane_cut_preserves_three_named_ports_for_all_modes
