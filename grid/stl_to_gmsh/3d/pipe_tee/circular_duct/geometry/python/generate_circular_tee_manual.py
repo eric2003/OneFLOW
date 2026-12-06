@@ -386,6 +386,7 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
     report = {
         "surface_method": "analytic_unequal_cylinder_intersection_parametric_triangulation",
         "intersection": {
+            "units": "mm",
             "equations": [
                 "x = +/-sqrt(R_branch^2-y^2)",
                 "z = sqrt(R_main^2-y^2)",
