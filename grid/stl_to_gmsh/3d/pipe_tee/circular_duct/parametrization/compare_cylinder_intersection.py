@@ -208,6 +208,30 @@ def _run_route(stl: Path, output: Path, target_size: float,
             "mesh": str(output),
             "mesh_metrics": metrics,
         })
+        if force_parametrizable_patches:
+            output_stl = output.with_suffix(".stl")
+            gmsh.write(str(output_stl))
+            from grid.stl_to_gmsh.remesh_sparse_surface import audit_stl_surface_topology
+            topology_audit = audit_stl_surface_topology(output_stl)
+            if topology_audit["nonmanifold_edge_count"] != 0:
+                raise ValueError(
+                    "Reparametrized wall contains non-manifold edges: "
+                    f"{topology_audit['nonmanifold_edge_count']}"
+                )
+            if topology_audit["face_component_count"] != 1:
+                raise ValueError(
+                    "Reparametrized wall is disconnected: "
+                    f"{topology_audit['face_component_count']} face components"
+                )
+            if topology_audit["boundary_component_count"] != 3:
+                raise ValueError(
+                    "Reparametrized wall must retain exactly three open port loops; "
+                    f"found {topology_audit['boundary_component_count']}"
+                )
+            if not topology_audit["boundary_is_closed_loops"]:
+                raise ValueError("Reparametrized wall has branched or open boundary chains")
+            report["surface_stl"] = str(output_stl)
+            report["wall_topology"] = topology_audit
     except Exception as error:
         report["error"] = {
             "type": type(error).__name__,
@@ -418,10 +442,10 @@ def run_comparison(output_directory: Path, source_edge_lengths=(0.12, 0.06),
     report["status"] = (
         "PASS"
         if all(
-            item["routes"]["make_simply_connected_topology"]["status"] == "PASS"
-            and item["routes"]["make_simply_connected_topology"]["mesh_metrics"]["surface_patch_count"] >= 2
-            and item["routes"]["make_simply_connected_topology"]["mesh_metrics"]["analytic_intersection_curve"]["node_count"] > 0
-            and item["routes"]["make_simply_connected_topology"]["wall_topology"]["boundary_component_count"] == 3
+            item["routes"]["force_parametrizable_patches"]["status"] == "PASS"
+            and item["routes"]["force_parametrizable_patches"]["mesh_metrics"]["surface_patch_count"] >= 2
+            and item["routes"]["force_parametrizable_patches"]["mesh_metrics"]["analytic_intersection_curve"]["node_count"] > 0
+            and item["routes"]["force_parametrizable_patches"]["wall_topology"]["boundary_component_count"] == 3
             for item in report["experiments"]
         )
         else "FAIL"
