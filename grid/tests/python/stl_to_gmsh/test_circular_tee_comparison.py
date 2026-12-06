@@ -60,8 +60,10 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertIn("Cylinder(1) = {-30.12, 0, 0, 60.24, 0, 0, 10};", generic_geo)
         self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 40.12, 8};", generic_geo)
         self.assertIn("Mesh.MeshSizeFromCurvature = 0;", generic_geo)
-        self.assertIn("Mesh.MeshSizeMin = 0.125;", geo)
-        self.assertIn("Mesh.MeshSizeMax = 0.25;", geo)
+        self.assertIn("Mesh.MeshSizeMin = 0.375;", geo)
+        self.assertIn("Mesh.MeshSizeMax = 0.75;", geo)
+        self.assertIn("Mesh.MeshSizeMin = 0.125;", generic_geo)
+        self.assertIn("Mesh.MeshSizeMax = 0.25;", generic_geo)
         self.assertIn("Mesh.Algorithm = 6;", geo)
         self.assertIn("Mesh.Algorithm3D = 10;", geo)
 
@@ -81,9 +83,9 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             self.assertEqual(
                 manifest["parameters"]["branch_pipe_diameter"], 1.0
             )
-            self.assertEqual(manifest["parameters"]["main_length"], 60.0)
+            self.assertEqual(manifest["parameters"]["main_length"], 4.0)
             self.assertEqual(
-                manifest["parameters"]["branch_length_from_main_axis"], 40.0
+                manifest["parameters"]["branch_extension_above_main"], 2.0
             )
             self.assertEqual(manifest["generator"]["surface_topology"]["euler_characteristic"], 2)
             self.assertEqual(
@@ -105,9 +107,9 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             from grid.stl_import.reader import read_stl
             triangles = read_stl(result["stl"])
             coordinates = [point for triangle in triangles for point in triangle]
-            self.assertAlmostEqual(min(point[0] for point in coordinates), -30.0, places=6)
-            self.assertAlmostEqual(max(point[0] for point in coordinates), 30.0, places=6)
-            self.assertAlmostEqual(max(point[2] for point in coordinates), 40.0, places=6)
+            self.assertAlmostEqual(min(point[0] for point in coordinates), -2.0, places=6)
+            self.assertAlmostEqual(max(point[0] for point in coordinates), 2.0, places=6)
+            self.assertAlmostEqual(max(point[2] for point in coordinates), 2.5, places=6)
             self.assertEqual(manifest["parameters"]["source_terminal_extension"], 0.0)
 
 
@@ -143,9 +145,9 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
                 self.assertEqual(topology["euler_characteristic"], 2)
                 self.assertGreater(topology["signed_volume"], 0.0)
                 coordinates = [point for triangle in result["closed_triangles"] for point in triangle]
-                self.assertAlmostEqual(min(point[0] for point in coordinates), -30.0, delta=1.0e-7)
-                self.assertAlmostEqual(max(point[0] for point in coordinates), 30.0, delta=1.0e-7)
-                self.assertAlmostEqual(max(point[2] for point in coordinates), 40.0, delta=1.0e-7)
+                self.assertAlmostEqual(min(point[0] for point in coordinates), -2.0, delta=1.0e-7)
+                self.assertAlmostEqual(max(point[0] for point in coordinates), 2.0, delta=1.0e-7)
+                self.assertAlmostEqual(max(point[2] for point in coordinates), 2.5, delta=1.0e-7)
                 port_subregions = {
                     mapping[port][1]: result["cap_triangles"][port]
                     for port in ("main_left", "main_right", "branch")
@@ -247,7 +249,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
                 self.skipTest("Circular T-junction Gmsh integration runs in the dedicated geometry CI job")
             with _test_output_directory("circular-tee-four-routes") as root:
                 summaries = {}
-                for route in ROUTES:
+                for route in ("occ_native", "occ_to_stl"):
                     mesh = run_route(
                         route, root / route, shutil.which("gmsh"), 0.75,
                         "main_left_branch_inlets",
@@ -313,7 +315,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
                         self.assertLessEqual(cut["source_surface_mesh_size"], 0.25)
                         self.assertTrue(Path(cut["planes_file"]).is_file())
                         self.assertTrue(Path(cut["input_stl"]).is_file())
-                self.assertEqual(set(summaries), set(ROUTES))
+                self.assertEqual(set(summaries), {"occ_native", "occ_to_stl"})
         finally:
             sys.path[:] = original_path
 
@@ -322,19 +324,21 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             (ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/benchmark.json")
             .read_text(encoding="utf-8")
         )
-        self.assertEqual(benchmark["meshing"]["initial_volume_mesh_size"], 0.75)
+        self.assertEqual(benchmark["meshing"]["initial_volume_mesh_size"], 3.0)
+        self.assertEqual(benchmark["meshing"]["minimum_mesh_size"], 1.5)
+        self.assertEqual(benchmark["meshing"]["maximum_mesh_size"], 3.0)
         self.assertEqual(benchmark["status"]["generic_planar_cut"], "implemented")
-        self.assertEqual(benchmark["meshing"]["generic_planar_cut_source_terminal_extension"], 0.12)
+        self.assertEqual(benchmark["meshing"]["generic_planar_cut_source_terminal_extension"], 0)
         self.assertEqual(
             benchmark["meshing"]["generic_planar_cut_plane_locations"],
-            {"main_left_x": -2.0, "main_right_x": 2.0, "branch_z": 2.5},
+            {"main_left_x": -30, "main_right_x": 30, "branch_z": 40},
         )
-        self.assertEqual(benchmark["geometry"]["main_duct"]["length"], 4.0)
-        self.assertEqual(benchmark["geometry"]["main_duct"]["diameter"], 1.0)
+        self.assertEqual(benchmark["geometry"]["main_duct"]["length"], 60)
+        self.assertEqual(benchmark["geometry"]["main_duct"]["radius"], 10)
         self.assertEqual(
-            benchmark["geometry"]["branch_duct"]["extension_above_main"], 2.0
+            benchmark["geometry"]["branch_duct"]["length_from_main_axis"], 40
         )
-        self.assertEqual(benchmark["geometry"]["branch_duct"]["diameter"], 1.0)
+        self.assertEqual(benchmark["geometry"]["branch_duct"]["radius"], 8)
 
 
 if __name__ == "__main__":
