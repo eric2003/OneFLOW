@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Run the prebuilt C++ Variable-Section Pipe producer and validate it against Python."""
+"""Run all native C++ Variable-Section Pipe geometry routes with one prebuilt CLI."""
 from __future__ import annotations
 
 import argparse
 import json
 import math
+import os
 import shutil
 import subprocess
 import sys
@@ -14,17 +15,38 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-
 CASE = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser"
 GEOMETRY = CASE / "geometry/python"
 if str(GEOMETRY) not in sys.path:
     sys.path.insert(0, str(GEOMETRY))
 
 from generate_diffuser import DEFAULT_PARAMETERS, analytic_volume, generate as generate_python_reference
+from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
-from grid.stl_to_gmsh.run_rectangular_diffuser_cpp_case import (
-    _validate_mesh, discover_geometry_executable,
-)
+
+EXPECTED_GROUPS = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")}
+ROUTES = ("manual_stl", "occ_native", "occ_to_stl", "generic_planar_cut")
+
+
+def discover_geometry_executable() -> Path:
+    configured = os.environ.get("ONEFLOW_GEOMETRY_EXECUTABLE", "").strip()
+    candidates = [Path(configured)] if configured else []
+    suffix = ".exe" if os.name == "nt" else ""
+    for folder in ("build/bin/Debug", "build/bin/Release", "build/bin",
+                   "build/Debug", "build/Release", "build", "bin"):
+        candidates.append(ROOT / folder / f"OneFLOW_Geometry_CLI{suffix}")
+    located = shutil.which("OneFLOW_Geometry_CLI") or shutil.which("OneFLOW_Geometry_CLI.exe")
+    if located:
+        candidates.append(Path(located))
+    for candidate in candidates:
+        resolved = candidate.expanduser().resolve()
+        if resolved.is_file():
+            return resolved
+    raise RuntimeError(
+        "Prebuilt OneFLOW_Geometry_CLI was not found. Build the shared CMake target "
+        "once or set ONEFLOW_GEOMETRY_EXECUTABLE."
+    )
+
 
 def _run(command: list[str], *, label: str) -> subprocess.CompletedProcess:
     try:
@@ -34,56 +56,79 @@ def _run(command: list[str], *, label: str) -> subprocess.CompletedProcess:
         raise RuntimeError(f"{label} failed: {detail[-5000:]}") from error
 
 
+def _clean(paths: list[Path]) -> None:
+    for path in paths:
+        if path.is_dir():
+            shutil.rmtree(path)
+        else:
+            path.unlink(missing_ok=True)
+
+
 def _clean_stl_family(stl: Path) -> None:
     for artifact in stl.parent.glob(f"{stl.stem}.*.stl"):
         artifact.unlink(missing_ok=True)
 
 
-def _compare_with_python(cpp_manifest: dict, python_report: dict, parameters: dict) -> dict:
-    cpp_surface = cpp_manifest["surface"]
-    python_surface = python_report["surface"]
-    analytic = analytic_volume(parameters)
-    if not math.isclose(cpp_surface["analytic_volume"], analytic, rel_tol=1.0e-12):
-        raise RuntimeError("C++ analytic volume does not match the Python cosine-profile reference")
-    cpp_counts = cpp_manifest["region_triangle_counts"]
-    python_counts = python_report["region_triangle_counts"]
-    if set(cpp_counts) != set(python_counts):
-        raise RuntimeError("C++ and Python boundary-region names differ")
-    if cpp_counts["wall"] != python_counts["wall"]:
-        raise RuntimeError("C++ and Python lateral-wall triangulations differ")
-    circumferential = int(parameters["circumferential_divisions"])
-    # The C++ sweep uses a centroid fan (N cap triangles); the Python
-    # reference uses polygon triangulation (N-2). Both describe the same
-    # planar circular-polygon caps, so compare their geometry and not counts.
-    if (cpp_counts["inflow"], cpp_counts["outflow"]) != (circumferential, circumferential):
-        raise RuntimeError("Unexpected C++ inlet/outlet cap triangulation")
-    if (python_counts["inflow"], python_counts["outflow"]) != (
-        circumferential - 2, circumferential - 2
-    ):
-        raise RuntimeError("Unexpected Python inlet/outlet cap triangulation")
+def _validate_mesh(mesh: Path) -> dict:
+    if not mesh.is_file() or mesh.stat().st_size == 0:
+        raise RuntimeError(f"Mesh was not created: {mesh}")
+    summary = inspect_msh4(mesh)
+    actual = {(item["dimension"], item["name"]) for item in summary["physical_groups"]}
+    if actual != EXPECTED_GROUPS:
+        raise RuntimeError(f"Invalid Physical Groups: {sorted(actual)}")
+    counts = {(item["dimension"], item["name"]): item.get("element_count", 0)
+              for item in summary["physical_groups"]}
+    empty = sorted(f"{dim}:{name}" for dim, name in EXPECTED_GROUPS
+                   if counts.get((dim, name), 0) <= 0)
+    if empty:
+        raise RuntimeError(f"Empty Physical Groups: {empty}")
+    if summary["tetrahedron_elements"] <= 0 or summary["triangle_elements"] <= 0:
+        raise RuntimeError(f"Mesh has no tetrahedra or boundary triangles: {summary}")
+    return summary
+
+
+def _geometry_arguments(parameters: dict) -> list[str]:
+    arguments: list[str] = []
+    for key in DEFAULT_PARAMETERS:
+        arguments.extend(("--" + key.replace("_", "-"), str(parameters[key])))
+    return arguments
+
+
+def _compare_manual_cpp_with_python(manifest: dict, python_report: dict, parameters: dict) -> dict:
+    cpp_surface, python_surface = manifest["surface"], python_report["surface"]
+    expected = analytic_volume(parameters)
+    if not math.isclose(cpp_surface["analytic_volume"], expected, rel_tol=1e-12):
+        raise RuntimeError("C++ analytic volume differs from Python reference")
+    cpp_counts, python_counts = manifest["region_triangle_counts"], python_report["region_triangle_counts"]
+    if set(cpp_counts) != set(python_counts) or cpp_counts["wall"] != python_counts["wall"]:
+        raise RuntimeError("C++ and Python wall or boundary-region tessellations differ")
+    circum = parameters["circumferential_divisions"]
+    if (cpp_counts["inflow"], cpp_counts["outflow"]) != (circum, circum):
+        raise RuntimeError("Unexpected C++ centroid-fan cap triangulation")
+    if (python_counts["inflow"], python_counts["outflow"]) != (circum - 2, circum - 2):
+        raise RuntimeError("Unexpected Python polygon cap triangulation")
     if cpp_surface["triangle_count"] - python_surface["triangle_count"] != 4:
-        raise RuntimeError("C++ and Python cap triangulation difference is not the expected four triangles")
+        raise RuntimeError("Unexpected total cap triangulation difference")
     if not math.isclose(cpp_surface["signed_volume"], python_surface["signed_volume"],
-                        rel_tol=1.0e-8, abs_tol=1.0e-12):
-        raise RuntimeError("C++ and Python swept-surface volumes differ")
-    if cpp_surface["relative_volume_error"] > 0.01 or python_surface["relative_volume_error"] > 0.01:
-        raise RuntimeError("C++ or Python surface differs from analytic volume by more than 1%")
+                        rel_tol=1e-8, abs_tol=1e-12):
+        raise RuntimeError("C++ and Python signed volumes differ")
+    if max(cpp_surface["relative_volume_error"], python_surface["relative_volume_error"]) > 0.01:
+        raise RuntimeError("C++ or Python surface volume differs from analytic volume by more than 1%")
     return {
-        "analytic_volume": analytic,
+        "matched": True, "analytic_volume": expected,
         "cpp_signed_volume": cpp_surface["signed_volume"],
         "python_signed_volume": python_surface["signed_volume"],
-        "cpp_triangle_count": cpp_surface["triangle_count"],
-        "python_triangle_count": python_surface["triangle_count"],
         "cpp_region_triangle_counts": cpp_counts,
         "python_region_triangle_counts": python_counts,
         "cap_triangulation_difference": "C++ centroid fan N; Python polygon triangulation N-2 per end",
-        "matched": True,
     }
 
 
-def run_case(case_directory: Path, *, gmsh: str, mesh_size: float = 0.15,
+def run_case(case_directory: Path, *, route: str, gmsh: str, mesh_size: float = 0.15,
              parameters: dict | None = None, units: str = "m",
              executable: Path | None = None) -> Path:
+    if route not in ROUTES:
+        raise ValueError(f"Unsupported route {route!r}; expected one of {ROUTES}")
     if not gmsh:
         raise ValueError("Gmsh executable is required")
     if not math.isfinite(mesh_size) or mesh_size <= 0:
@@ -91,92 +136,163 @@ def run_case(case_directory: Path, *, gmsh: str, mesh_size: float = 0.15,
     if units not in {"m", "mm", "cm", "in"}:
         raise ValueError("units must be one of m, mm, cm, in")
     selected = {**DEFAULT_PARAMETERS, **(parameters or {})}
-    # Let the Python reference validate all user-facing parameter ranges/types.
+    from generate_diffuser import build_stations
+    build_stations(**selected)
     analytic_volume(selected)
-    case_root = case_directory.expanduser().resolve()
-    input_dir, results_dir = case_root / "input", case_root / "results"
+
+    workspace = case_directory.expanduser().resolve()
+    input_dir, results_dir = workspace / "input", workspace / "results"
     input_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
-
-    stl = input_dir / "diffuser_manual.stl"
-    mesh = results_dir / "diffuser.msh"
-    report_path = results_dir / "diffuser.route-report.json"
-    for stale in (stl, stl.with_suffix(".geometry.json"),
-                  input_dir / "region_manifest.json", mesh,
-                  mesh.with_suffix(".geo"), mesh.with_suffix(".report.json"), report_path):
-        stale.unlink(missing_ok=True)
-    _clean_stl_family(stl)
-
     executable = (executable or discover_geometry_executable()).expanduser().resolve()
     if not executable.is_file():
         raise FileNotFoundError(executable)
-    command = [str(executable), "variable-section-pipe", "--output", str(stl), "--units", units]
-    for key, flag in (
-        ("inlet_diameter", "--inlet-diameter"),
-        ("outlet_diameter", "--outlet-diameter"),
-        ("inlet_length", "--inlet-length"),
-        ("diffuser_length", "--diffuser-length"),
-        ("outlet_length", "--outlet-length"),
-        ("inlet_divisions", "--inlet-divisions"),
-        ("diffuser_divisions", "--diffuser-divisions"),
-        ("outlet_divisions", "--outlet-divisions"),
-        ("circumferential_divisions", "--circumferential-divisions"),
-    ):
-        command.extend((flag, str(selected[key])))
-    _run(command, label="Native C++ Variable-Section Pipe generation")
+    gmsh_executable = shutil.which(gmsh) or gmsh
 
-    cpp_manifest_path = stl.with_suffix(".geometry.json")
-    cpp_manifest = json.loads(cpp_manifest_path.read_text(encoding="utf-8"))
-    with tempfile.TemporaryDirectory(prefix="variable-section-pipe-python-reference-",
-                                     dir=input_dir) as temporary:
-        reference_stl = Path(temporary) / "reference.stl"
-        python_report = generate_python_reference(reference_stl, units=units, **selected)
-        parity = _compare_with_python(cpp_manifest, python_report, selected)
+    mesh = results_dir / "diffuser.msh"
+    report_path = results_dir / "diffuser.cpp-route-report.json"
+    _clean([mesh, mesh.with_suffix(".geo"), mesh.with_suffix(".report.json"), report_path])
+    artifacts: dict[str, str] = {}
+    commands: dict[str, list[str]] = {}
+    parity: dict | None = None
+    volume_report: dict | None = None
 
-    volume_report = generate_volume_mesh(
-        stl, mesh, shutil.which(gmsh) or gmsh, mesh_size, mesh_size)
-    if volume_report.get("validated") is not True:
-        raise RuntimeError("C++ Variable-Section Pipe failed the shared volume-mesh contract")
-    mesh_summary = _validate_mesh(mesh)
+    if route == "manual_stl":
+        stl = input_dir / "diffuser_manual_cpp.stl"
+        _clean([stl, stl.with_suffix(".geometry.json"), input_dir / "region_manifest.json"])
+        _clean_stl_family(stl)
+        command = [str(executable), "variable-section-pipe", "--output", str(stl),
+                   "--units", units, *_geometry_arguments(selected)]
+        _run(command, label="C++ Manual STL geometry generation")
+        cpp_manifest = json.loads(stl.with_suffix(".geometry.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory(
+            prefix="variable-section-pipe-python-reference-", dir=input_dir
+        ) as temporary:
+            reference = Path(temporary) / "reference.stl"
+            python_report = generate_python_reference(reference, units=units, **selected)
+            parity = _compare_manual_cpp_with_python(cpp_manifest, python_report, selected)
+        volume_report = generate_volume_mesh(stl, mesh, gmsh_executable, mesh_size, mesh_size)
+        if volume_report.get("validated") is not True:
+            raise RuntimeError("C++ Manual STL failed the shared volume-mesh contract")
+        artifacts.update(source_stl=str(stl), geometry_manifest=str(stl.with_suffix(".geometry.json")))
+        commands["geometry"] = command
+
+    elif route in {"occ_native", "occ_to_stl"}:
+        geo = input_dir / f"diffuser_{route}.geo"
+        msh_version = "4.1" if route == "occ_native" else "2.2"
+        command = [str(executable), "variable-section-pipe-occ-geo",
+                   "--output", str(geo), "--mesh-size", str(mesh_size),
+                   "--msh-version", msh_version, *_geometry_arguments(selected)]
+        _run(command, label=f"C++ {route} OCC GEO generation")
+        mesh_format = "msh4" if route == "occ_native" else "msh2"
+        surface_mesh = input_dir / "diffuser_occ_surface.msh"
+        gmsh_command = [gmsh_executable, str(geo),
+                        "-3" if route == "occ_native" else "-2",
+                        "-format", mesh_format, "-o",
+                        str(mesh if route == "occ_native" else surface_mesh)]
+        _run(gmsh_command, label=f"Gmsh {route} meshing")
+        artifacts["geometry_file"] = str(geo)
+        commands.update(geometry=command, gmsh=gmsh_command)
+        if route == "occ_native":
+            artifacts["mesh_file"] = str(mesh)
+        else:
+            stl = input_dir / "diffuser_occ.stl"
+            _clean([surface_mesh, stl, stl.with_suffix(".geometry.json"),
+                    input_dir / "region_manifest.json"])
+            _clean_stl_family(stl)
+            from occ_to_stl import export_msh2_surface
+            export_report = export_msh2_surface(surface_mesh, stl)
+            volume_report = generate_volume_mesh(stl, mesh, gmsh_executable, mesh_size, mesh_size)
+            if volume_report.get("validated") is not True:
+                raise RuntimeError("C++ OCC-to-STL failed the shared volume-mesh contract")
+            artifacts.update(surface_mesh=str(surface_mesh), surface_stl=str(stl),
+                             surface_export_report=export_report)
+            commands["surface_gmsh"] = gmsh_command
+
+    else:
+        source_dir = input_dir / "source"
+        cut_dir = input_dir / "generic_planar_cut"
+        _clean([source_dir, cut_dir])
+        source_dir.mkdir(parents=True, exist_ok=True)
+        source_stl = source_dir / "source.stl"
+        source_command = [str(executable), "variable-section-pipe", "--output", str(source_stl),
+                          "--units", units, *_geometry_arguments(selected)]
+        _run(source_command, label="C++ untrimmed source surface generation")
+        from cut_planes import build_diffuser_cut_planes
+        planes = build_diffuser_cut_planes(selected)
+        cut_command = [
+            str(executable), "cut", "--input", str(source_stl),
+            "--output-directory", str(cut_dir),
+            "--inlet-point", *(str(value) for value in planes["inlet"]["point"]),
+            "--inlet-normal", *(str(value) for value in planes["inlet"]["normal"]),
+            "--outlet-point", *(str(value) for value in planes["outlet"]["point"]),
+            "--outlet-normal", *(str(value) for value in planes["outlet"]["normal"]),
+            "--inlet-keep", "positive" if planes["inlet"]["keep_positive"] else "negative",
+            "--outlet-keep", "positive" if planes["outlet"]["keep_positive"] else "negative",
+            "--units", units,
+        ]
+        _run(cut_command, label="Shared C++ Generic Planar Cut")
+        cut_report = json.loads((cut_dir / "cut_report.json").read_text(encoding="utf-8"))
+        if cut_report.get("analytic_geometry_metadata_read") is not False:
+            raise RuntimeError("Generic C++ cutter must remain blind to analytic geometry metadata")
+        if cut_report.get("closed_surface_is_closed") is not True:
+            raise RuntimeError("Generic C++ cutter did not produce a closed surface")
+        cut_stl = cut_dir / "closed_surface.stl"
+        volume_report = generate_volume_mesh(
+            cut_stl, mesh, gmsh_executable, mesh_size, mesh_size,
+            gmsh_num_threads=1, gmsh_algorithm_3d=4,
+            gmsh_random_factor_3d=0.0, gmsh_random_seed=1,
+        )
+        if volume_report.get("validated") is not True:
+            raise RuntimeError("C++ Generic Planar Cut failed the shared volume-mesh contract")
+        artifacts.update(source_stl=str(source_stl), cut_surface_stl=str(cut_stl),
+                         cut_report=str(cut_dir / "cut_report.json"),
+                         region_manifest=str(cut_dir / "region_manifest.json"))
+        commands.update(source_geometry=source_command, cutter=cut_command)
+        parity = {"blind_input_contract": True, "cut_planes": planes,
+                  "cut_counts": cut_report.get("counts")}
+
+    summary = _validate_mesh(mesh)
     report = {
         "schema": "oneflow.variable-section-pipe.cpp-route-validation",
         "version": 1,
-        "route": "manual_stl",
-        "implementation": "native_cpp_geometry_kernel",
+        "route": route,
+        "implementation": "native_cpp_geometry_kernel_and_shared_cpp_cut_kernel",
         "geometry_executable": str(executable),
-        "geometry_command": command,
-        "case_directory": str(case_root),
+        "case_directory": str(workspace),
         "units": units,
         "parameters": selected,
+        "mesh_size": mesh_size,
+        "commands": commands,
+        "artifacts": artifacts,
         "python_reference_parity": parity,
-        "surface_stl_file": str(stl),
-        "geometry_manifest": str(cpp_manifest_path),
-        "region_manifest": str(input_dir / "region_manifest.json"),
-        "volume_mesh_report": str(mesh.with_suffix(".report.json")),
+        "volume_mesh_report": str(mesh.with_suffix(".report.json")) if volume_report else None,
         "mesh_file": str(mesh),
-        "mesh_summary": mesh_summary,
+        "mesh_summary": summary,
         "validated": True,
     }
     report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    print(f"PASS: Native C++ Variable-Section Pipe route validated: {mesh}", flush=True)
+    print(f"PASS: Native C++ Variable-Section Pipe ({route}) validated: {mesh}", flush=True)
     return mesh
 
 
-def main() -> int:
+def main(route: str | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case-directory", type=Path, required=True)
+    parser.add_argument("--route", choices=ROUTES, default=route or "manual_stl")
     parser.add_argument("--gmsh", required=True)
     parser.add_argument("--mesh-size", type=float, default=0.15)
     parser.add_argument("--executable", type=Path)
     parser.add_argument("--units", default="m")
     for key, default in DEFAULT_PARAMETERS.items():
-        parser.add_argument("--" + key.replace("_", "-"), type=int if "divisions" in key else float,
-                            default=default)
+        parser.add_argument("--" + key.replace("_", "-"),
+                            type=int if "divisions" in key else float, default=default)
     args = parser.parse_args()
-    selected = {key: getattr(args, key) for key in DEFAULT_PARAMETERS}
+    parameters = {key: getattr(args, key) for key in DEFAULT_PARAMETERS}
     try:
-        run_case(args.case_directory, gmsh=args.gmsh, mesh_size=args.mesh_size,
-                 parameters=selected, units=args.units, executable=args.executable)
+        run_case(args.case_directory, route=args.route, gmsh=args.gmsh,
+                 mesh_size=args.mesh_size, parameters=parameters, units=args.units,
+                 executable=args.executable)
     except (OSError, RuntimeError, ValueError, KeyError, TypeError, ImportError) as error:
         parser.exit(2, f"Native C++ Variable-Section Pipe failed: {error}\n")
     return 0

@@ -508,6 +508,8 @@ int main(int argc,char** argv){
     return RunRectangularDuctOccGeoCommand(argc,argv);
   if(argc>1 && std::string(argv[1])=="variable-section-pipe")
     return RunVariableSectionPipeCommand(argc,argv);
+  if(argc>1 && std::string(argv[1])=="variable-section-pipe-occ-geo")
+    return RunVariableSectionPipeOccGeoCommand(argc,argv);
   if(argc>1 && std::string(argv[1])=="rectangular-diffuser")
     return RunRectangularDiffuserCommand(argc,argv);
   if(argc>1 && std::string(argv[1])=="rectangular-diffuser-occ-geo")

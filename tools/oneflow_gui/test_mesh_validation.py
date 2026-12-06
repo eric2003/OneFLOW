@@ -2881,6 +2881,19 @@ class VariableSectionDiffuserMeshValidationRegistrationTest(unittest.TestCase):
                 entry = next(item for item in catalog["cases"] if item["id"] == case_id)
                 self.assertEqual(entry["required_physical_groups"], expected_groups)
                 self.assertEqual(entry["mesh_validation"], "cfd_smoke")
+                implementations = {item["kind"]: item for item in entry["implementations"]}
+                self.assertEqual(set(implementations), {"python", "cpp"})
+                self.assertEqual(entry["required_implementation_kinds"], ["python", "cpp"])
+                cpp_runner = root / implementations["cpp"]["script"]
+                self.assertTrue(cpp_runner.is_file(), f"Missing C++ route adapter: {cpp_runner}")
+                cpp_steps = build_mesh_validation_cases(
+                    root, case_id, "laminar_flat_plate",
+                    implementation_id="native_cpp_geometry",
+                )
+                self.assertEqual(
+                    [step["id"] for step in cpp_steps],
+                    ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
+                )
 
 
 

@@ -51,3 +51,27 @@ their total triangle counts are expected to differ by four without changing
 the represented geometry. It then uses the shared
 region-aware Gmsh volume mesher. It does not compile geometry sources at run
 time or create a case-specific executable.
+
+
+## Native C++ route coverage
+
+The prebuilt `OneFLOW_Geometry_CLI` now supports all four routes through one
+shared runner:
+
+- **OCC Native**: C++ writes an inspectable OpenCASCADE `.geo` model from the
+  shared cosine-profile station contract; Gmsh directly generates MSH4.
+- **OCC → STL**: the same C++ OCC model is surface-meshed as MSH2, exported to
+  named-region STL, then passed through the shared region-aware volume mesher.
+- **Manual STL**: C++ writes the independently swept shell and provenance;
+  wall tessellation, analytic/signed volumes and boundary regions are checked
+  against the Python reference.
+- **Generic Planar Cut**: C++ generates the untrimmed source shell and invokes
+  the shared blind-input C++ plane cutter. The cutter receives only plane
+  geometry and half-space choices, never the analytic geometry manifest.
+
+Each route has a thin case-local C++ adapter and uses the same prebuilt CLI;
+no route compiles geometry sources at runtime or creates a case-specific
+executable. Every result is checked for non-empty wall, inflow, outflow and
+fluid-domain Physical Groups, boundary triangles and tetrahedra. This is
+mesh-pipeline evidence; CGNS conversion, OneFLOW ingestion and CFD smoke
+remain separate milestones.
