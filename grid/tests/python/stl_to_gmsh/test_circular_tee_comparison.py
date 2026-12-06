@@ -66,12 +66,15 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertIn("Mesh.Algorithm = 6;", geo)
         self.assertIn("Mesh.Algorithm3D = 10;", geo)
 
-    def test_manual_stl_route_is_explicitly_deferred(self):
+    def test_manual_stl_route_uses_canonical_geometry_and_remeshing_contract(self):
         benchmark = json.loads(
             (ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/benchmark.json")
             .read_text(encoding="utf-8")
         )
-        self.assertEqual(benchmark["status"]["manual_stl"], "deferred_new_geometry_contract")
+        self.assertEqual(benchmark["status"]["manual_stl"], "implemented")
+        self.assertEqual(benchmark["meshing"]["manual_stl_surface_mesh_size"], 1.5)
+        self.assertEqual(benchmark["meshing"]["manual_stl_wall_remesh_target_size"], 0.75)
+        self.assertEqual(benchmark["meshing"]["manual_stl_volume_mesh_size_cap"], 3.0)
 
     def test_generic_planar_cut_route_is_explicitly_deferred(self):
         benchmark = json.loads(
@@ -160,7 +163,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             sys.path[:] = original_path
 
 
-    def test_two_route_contract_uses_reference_mesh_size_and_defers_others(self):
+    def test_route_contract_uses_reference_mesh_size_and_only_defers_generic_cut(self):
         benchmark = json.loads(
             (ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/benchmark.json")
             .read_text(encoding="utf-8")
@@ -170,7 +173,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertEqual(benchmark["meshing"]["maximum_mesh_size"], 3.0)
         self.assertEqual(benchmark["status"]["occ_native"], "implemented")
         self.assertEqual(benchmark["status"]["occ_to_stl"], "implemented")
-        self.assertEqual(benchmark["status"]["manual_stl"], "deferred_new_geometry_contract")
+        self.assertEqual(benchmark["status"]["manual_stl"], "implemented")
         self.assertEqual(benchmark["status"]["generic_planar_cut"], "deferred_new_geometry_contract")
         self.assertEqual(benchmark["meshing"]["generic_planar_cut_source_terminal_extension"], 0)
         self.assertEqual(
