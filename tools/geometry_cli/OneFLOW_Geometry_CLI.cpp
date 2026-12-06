@@ -6,6 +6,7 @@
 #include "RectangularDuctGeometryCLI.h"
 #include "HexagonalDuctGeometryCLI.h"
 #include "RectangularDiffuserGeometryCLI.h"
+#include "VariableSectionPipeGeometryCLI.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -505,6 +506,8 @@ int main(int argc,char** argv){
     return RunRectangularDuctCommand(argc,argv);
   if(argc>1 && std::string(argv[1])=="rectangular-duct-occ-geo")
     return RunRectangularDuctOccGeoCommand(argc,argv);
+  if(argc>1 && std::string(argv[1])=="variable-section-pipe")
+    return RunVariableSectionPipeCommand(argc,argv);
   if(argc>1 && std::string(argv[1])=="rectangular-diffuser")
     return RunRectangularDiffuserCommand(argc,argv);
   if(argc>1 && std::string(argv[1])=="rectangular-diffuser-occ-geo")
@@ -513,8 +516,8 @@ int main(int argc,char** argv){
   if(argc>1 && std::string(argv[1])=="pipe-bend-occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
    if(argc>1 && std::string(argv[1])=="s-bend-occ-geo") return run_occ_geo(argc,argv,"s-bend");
    if(argc>1 && std::string(argv[1])=="occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
-  if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\ns-bend\ncircular-pipe\nrectangular-duct\nhexagonal-duct\nrectangular-diffuser\n";return 0;}
-  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser\nOperations: rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, cut, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\ns-bend\ncircular-pipe\nrectangular-duct\nhexagonal-duct\nrectangular-diffuser\nvariable-section-pipe\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, variable-section-pipe\nOperations: rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, cut, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
   Config c;
   if(argc>1 && (std::string(argv[1])=="pipe-bend"||std::string(argv[1])=="s-bend"||std::string(argv[1])=="circular-pipe")){
     c.geometry=argv[1];firstOption=2;

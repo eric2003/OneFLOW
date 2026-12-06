@@ -476,6 +476,8 @@ add_executable ( OneFLOW_Geometry_CLI
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/HexagonalDuctGeometryCLI.h
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularDiffuserGeometryCLI.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularDiffuserGeometryCLI.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/VariableSectionPipeGeometryCLI.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/VariableSectionPipeGeometryCLI.h
 )
 target_link_libraries ( OneFLOW_Geometry_CLI PRIVATE OneFLOW_Geometry )
 target_link_libraries ( OneFLOW_Geometry_CLI PRIVATE nlohmann_json::nlohmann_json )
