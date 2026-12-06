@@ -92,6 +92,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             # Its circumferential row count must shrink with physical arc
             # length instead of retaining many nearly coincident vertices.
             self.assertGreater(discretization["minimum_edge_length"], 0.06 * 0.10)
+            self.assertEqual(discretization["edge_count_below_10_percent_target"], 0)
             self.assertGreater(discretization["median_edge_length"], 0.0)
             self.assertGreaterEqual(discretization["p95_edge_length"], discretization["median_edge_length"])
             self.assertGreater(discretization["junction_curve_segments_per_half"], 8)
