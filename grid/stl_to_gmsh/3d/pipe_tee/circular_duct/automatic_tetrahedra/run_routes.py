@@ -459,6 +459,7 @@ def run_route(
             "target_mesh_size": (
                 MANUAL_STL_REMESH_TARGET_SIZE if route == "manual_stl" else mesh_size
             ) if route != "occ_native" else None,
+            "length_units": geometry_report.get("units") if geometry_report else "mm",
             "generic_source_surface_mesh_size": cut_report.get("source_surface_mesh_size") if route == "generic_planar_cut" else None,
             "manual_stl_source_wall_actual_max_edge_length": (
                 geometry_report.get("generator", {}).get("discretization", {}).get("actual_max_edge_length")
