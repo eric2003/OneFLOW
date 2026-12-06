@@ -33,7 +33,7 @@ class CylinderIntersectionParametrizationTest(unittest.TestCase):
             report = RUNNER.run_comparison(
                 Path(temporary),
                 source_edge_lengths=(0.12,),
-                target_mesh_size=0.06,
+                target_mesh_size=0.03,
             )
             self.assertEqual(report["status"], "PASS", report)
             experiment = report["experiments"][0]
