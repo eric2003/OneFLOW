@@ -129,10 +129,15 @@ def _integrate_remeshed_wall(
     geometry_manifest_path = surface_file.with_suffix(".geometry.json")
     geometry = json.loads(geometry_manifest_path.read_text(encoding="utf-8"))
     geometry["stl_sha256"] = _sha256_file(surface_file)
+    case_root = surface_file.parent.parent
     geometry["generator"]["surface_remeshing"] = {
         "algorithm": "gmsh_classify_surfaces_for_reparametrization",
-        "source_wall_stl": str(remeshing_report["input_stl"]),
-        "remeshed_wall_stl": str(remeshed_wall_stl),
+        "source_wall_stl": str(
+            Path(remeshing_report["input_stl"]).resolve().relative_to(case_root)
+        ).replace("\\\\", "/"),
+        "remeshed_wall_stl": str(
+            remeshed_wall_stl.resolve().relative_to(case_root)
+        ).replace("\\\\", "/"),
         "target_mesh_size": remeshing_report["target_mesh_size"],
         "mesh_metrics": remeshing_report["mesh_metrics"],
         "wall_topology": remeshing_report["wall_topology"],
