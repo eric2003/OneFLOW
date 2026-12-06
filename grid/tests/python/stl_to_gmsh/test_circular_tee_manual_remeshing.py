@@ -7,6 +7,7 @@ import os
 import shutil
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -20,6 +21,20 @@ SPEC = importlib.util.spec_from_file_location(
 RUNNER = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
 SPEC.loader.exec_module(RUNNER)
+
+
+@contextmanager
+def _case_directory():
+    diagnostics = os.environ.get("ONEFLOW_GMSH_DIAGNOSTICS_DIR")
+    if diagnostics:
+        path = Path(diagnostics) / "circular-tee-manual-stl-route"
+        if path.exists():
+            shutil.rmtree(path)
+        path.mkdir(parents=True, exist_ok=True)
+        yield path
+        return
+    with tempfile.TemporaryDirectory() as temporary:
+        yield Path(temporary)
 
 
 class CircularTeeManualRemeshingTest(unittest.TestCase):
@@ -39,8 +54,7 @@ class CircularTeeManualRemeshingTest(unittest.TestCase):
         from grid.stl_to_gmsh.converter import inspect_msh4
         from grid.stl_to_gmsh.remesh_sparse_surface import audit_stl_surface_topology
 
-        with tempfile.TemporaryDirectory() as temporary:
-            case_root = Path(temporary)
+        with _case_directory() as case_root:
             mesh = RUNNER.run_case(
                 case_root, gmsh, mesh_size=3.0, operating_mode="main_inlets"
             )
