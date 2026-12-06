@@ -218,9 +218,10 @@ The three circular-duct routes therefore have distinct geometry pipelines:
 The Manual STL route uses a 1.5 mm source-wall maximum edge length and a
 0.75 mm target edge length for the dedicated wall reparametrization. Its
 tetrahedral volume-mesh size follows the selected Case mesh-size control and
-is capped at 3 mm, matching the canonical OCC Case scale. These are deliberately recorded as
-separate surface and volume controls: the same physical geometry and port
-assignment do not imply identical surface discretization strategies. All
+is capped at 3 mm, matching the canonical OCC Case scale. These are
+deliberately recorded as separate surface and volume controls: the same
+physical geometry and port assignment do not imply identical surface
+discretization strategies. All
 three routes retain the same operating-mode choices, named port identities,
 Physical Group contract, and downstream CFD smoke lifecycle.
 
