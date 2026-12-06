@@ -38,7 +38,7 @@ class StlSurfaceRemeshDialog(QDialog):
         heading.setStyleSheet("font-size: 20px; font-weight: 650;")
         root.addWidget(heading)
         intro = QLabel(
-            "Choose built-in planar STL test cases (multiple selection is supported), "
+            "Choose built-in planar and 3-D STL test cases (multiple selection is supported), "
             "or provide your own STL. Each selected case is generated independently "
             "and remeshed by Gmsh; the application does not subdivide triangles."
         )
@@ -50,10 +50,13 @@ class StlSurfaceRemeshDialog(QDialog):
         self.case_tree.setHeaderLabels(["Built-in STL test cases"])
         self.case_tree.setAlternatingRowColors(True)
         self.case_tree.setMinimumHeight(190)
-        group = QTreeWidgetItem(self.case_tree)
-        group.setText(0, "Planar rectangle stress tests")
+        planar_group = QTreeWidgetItem(self.case_tree)
+        planar_group.setText(0, "Planar rectangle stress tests")
+        tee_group = QTreeWidgetItem(self.case_tree)
+        tee_group.setText(0, "3-D intersecting-cylinder wall cases")
         self.case_items: dict[str, QTreeWidgetItem] = {}
         for case_id, title, description in CASE_CHOICES:
+            group = tee_group if case_id == "circular_tee_intersection_wall" else planar_group
             item = QTreeWidgetItem(group)
             item.setText(0, title)
             item.setToolTip(0, description)
@@ -61,7 +64,8 @@ class StlSurfaceRemeshDialog(QDialog):
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(0, Qt.CheckState.Checked)
             self.case_items[case_id] = item
-        group.setExpanded(True)
+        planar_group.setExpanded(True)
+        tee_group.setExpanded(True)
         root.addWidget(self.case_tree)
 
         selection_row = QHBoxLayout()
