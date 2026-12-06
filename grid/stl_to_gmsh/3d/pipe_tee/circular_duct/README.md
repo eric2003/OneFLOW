@@ -27,17 +27,21 @@ section shape while retaining the same outer envelope and port positions.
   surface, which is re-imported through the shared region-aware STL volume mesher.
 - `manual_stl`: an independent signed-distance/marching-tetrahedra surface
   generator constructs the circular fluid domain without OCC.
-- `generic_planar_cut`: an independent source shell is passed as blind STL input
-  to the geometry-agnostic multi-plane cutter. Three cutting planes reconstruct
-  the main-left, main-right and branch ports; the cutter does not read geometry
-  manifests or analytic geometry metadata. Its independent source shell is
-  extended by 0.12 m beyond each terminal, then cut at the exact nominal
-  x=±2.0 m and z=2.5 m planes, preserving the same benchmark envelope.
+- `generic_planar_cut`: a separate Gmsh/OpenCASCADE BooleanUnion source shell is
+  meshed at a uniform surface target (capped at 0.25 m), with curvature-driven
+  sizing disabled to avoid a dense junction patch beside coarse straight runs.
+  The shell is extended by 0.12 m beyond each terminal, exported without extra
+  triangle subdivision, and passed as blind STL input to the geometry-agnostic
+  multi-plane cutter. Three planes reconstruct the ports at the exact nominal
+  x=±2.0 m and z=2.5 m locations. The cutter does not read geometry manifests
+  or analytic geometry metadata.
 
 The Manual STL surface approximation target (0.08 m) is intentionally
-independent of the 0.75 m volume mesh target. It provides enough geometric
-resolution to represent the curved wall while keeping the volume mesh coarse.
-It must not silently change the requested volume mesh size.
+independent of the 0.75 m volume mesh target. The Generic Planar Cut route uses
+an OCC-generated, uniformly sized source shell instead; this source sizing is
+recorded in the cut report. Both STL routes then use the shared
+`reparametrize` volume-mesh pipeline. Source-surface sizing does not override
+the caller-specified volume mesh target.
 
 ## Operating modes
 

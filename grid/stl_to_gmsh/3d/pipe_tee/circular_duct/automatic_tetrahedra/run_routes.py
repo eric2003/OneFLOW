@@ -130,6 +130,7 @@ def _run_generic_planar_cut(
     report = json.loads(report_path.read_text(encoding="utf-8"))
     report["source_shell_terminal_extension"] = GENERIC_SOURCE_TERMINAL_EXTENSION
     report["source_surface_mesh_size"] = source_mesh_size
+    report["source_mesh_size_from_curvature"] = False
     report["source_surface_refinement_levels"] = 0
     report["source_geometry_method"] = "Gmsh OpenCASCADE BooleanUnion"
     report["source_meshing"] = source_meshing
