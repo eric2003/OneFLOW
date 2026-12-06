@@ -9,8 +9,14 @@ and does not modify the production Manual STL or volume-meshing routes.
 
 Does Gmsh's automatic parametrizable-patch classification preserve the
 cylinder-intersection geometry and produce a useful refined surface mesh?
-The experiment deliberately compares the classifier default with
-forReparametrization=True; it does not assume that either route is correct.
+The experiment compares three Gmsh-native strategies:
+1. the default surface classifier;
+2. `ClassifySurfaces(..., forReparametrization=True)`;
+3. `createTopology(makeSimplyConnected=True)` followed by `createGeometry()`.
+
+The third route directly tests whether Gmsh can split the multiply-connected
+wall into simply-connected discrete patches before computing parametrizations.
+No application-side patch construction or surface parameter mapping is used.
 
 ## Run
 
@@ -25,9 +31,11 @@ python grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/compare_cylind
 
 The runner generates two analytic-intersection STL resolutions. For each input
 it runs both Gmsh classifier modes on the same wall-only STL and target size.
-The baseline is allowed to fail; the experiment passes only when the
-forReparametrization=True route completes and creates at least two
-parameterizable surface patches.
+The classifier routes are retained as comparison evidence. The
+experiment's required route is the Gmsh simply-connected-topology route: it
+must create at least two parametrizable patches, remesh the wall, retain one
+connected manifold surface, and preserve exactly three closed open-port
+boundary loops.
 
 ## Evidence
 
@@ -61,3 +69,26 @@ A subsequent experiment can compare this automatic route with explicitly
 separated main-cylinder and branch-cylinder wall patches. Do not introduce
 manual splitting into the production path until the comparison demonstrates
 a repeatable benefit.
+
+
+## Simply-connected topology route
+
+The required route calls the Gmsh 4.15 API:
+
+```python
+gmsh.model.mesh.createTopology(
+    makeSimplyConnected=True,
+    exportDiscrete=True,
+)
+gmsh.model.mesh.createGeometry()
+gmsh.model.mesh.generate(2)
+```
+
+This is specifically intended for discrete surfaces whose boundary topology
+prevents a single-map parametrization. Gmsh performs the topology splitting
+and parametrization. OneFLOW records the number of resulting surfaces and
+curves, remeshed triangle quality, analytic cylinder residuals, intersection
+curve nodes, and an STL topology audit. The wall-only output must remain one
+connected manifold with three closed boundary loops corresponding to the two
+main-pipe ports and the branch port. No volume mesh is generated in this
+experiment.
