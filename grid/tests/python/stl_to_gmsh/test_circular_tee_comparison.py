@@ -40,7 +40,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             terminal_extension=0.12, mesh_size_from_curvature=False,
         )
         self.assertIn("Cylinder(1) = {-2.12, 0, 0, 4.24, 0, 0, 0.5};", generic_geo)
-        self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 2.62, 0.5};", generic_geo)
+        self.assertIn("Cylinder(2) = {0, 0, 0.0, 0, 0, 2.62, 0.5};", generic_geo)
         self.assertIn("Mesh.MeshSizeFromCurvature = 0;", generic_geo)
 
     def test_manual_surface_uses_same_scale_dimensions_and_is_closed(self):

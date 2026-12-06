@@ -105,7 +105,7 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
     radius = MAIN_RADIUS
     main_half = MAIN_HALF_LENGTH + terminal_extension
     branch_top = BRANCH_LENGTH + terminal_extension
-    step = max_edge_length / math.sqrt(2.0)
+    step = max_edge_length / 2.2
     n_half_x = max(1, math.ceil(main_half / step))
     n_curve_half = max(4, math.ceil((math.pi * radius / 2.0) / step))
     n_curve_half += n_curve_half % 2
@@ -289,6 +289,10 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
             "requested_max_edge_length": max_edge_length,
             "actual_max_edge_length": max(edge_lengths),
             "minimum_triangle_area": min(areas),
+            "maximum_edge_endpoints": [list(vertices[index]) for index in max(
+                ((a_id, b_id) for face in oriented for a_id, b_id in ((face[0], face[1]), (face[1], face[2]), (face[2], face[0]))),
+                key=lambda edge: float(np.linalg.norm(vertices[edge[1]] - vertices[edge[0]])),
+            )],
             "main_axial_segments_per_half": n_half_x,
             "junction_curve_segments_per_half": n_curve_half,
             "branch_half_circumference_segments": n_half_circle,
