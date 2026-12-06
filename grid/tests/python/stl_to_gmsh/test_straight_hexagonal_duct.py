@@ -173,10 +173,25 @@ class StraightHexagonalDuctTest(unittest.TestCase):
             self.assertTrue(cpp_manifest["surface"]["watertight"])
             cpp_regions = json.loads((cpp_output.parent / "region_manifest.json").read_text(encoding="utf-8"))
             python_regions = json.loads((python_output.parent / "region_manifest.json").read_text(encoding="utf-8"))
-            self.assertEqual(
-                {name: item["triangle_count"] for name, item in cpp_regions["regions"].items()},
-                {name: item["triangle_count"] for name, item in python_regions["regions"].items()},
-            )
+            # Both builders describe the same closed hexagonal solid, but
+            # their valid cap triangulations differ: the C++ sweep kernel uses
+            # a centroid fan (6 triangles per hexagonal cap), while the Python
+            # reference uses ear clipping (4 triangles per cap). Compare the
+            # shared wall tessellation and assert each cap contract explicitly;
+            # volume, definition hash, and watertightness above establish the
+            # geometric equivalence without requiring identical triangulations.
+            cpp_counts = {
+                name: item["triangle_count"]
+                for name, item in cpp_regions["regions"].items()
+            }
+            python_counts = {
+                name: item["triangle_count"]
+                for name, item in python_regions["regions"].items()
+            }
+            self.assertEqual(cpp_counts["wall"], 12 * parameters["axial_divisions"])
+            self.assertEqual(python_counts["wall"], cpp_counts["wall"])
+            self.assertEqual((cpp_counts["inflow"], cpp_counts["outflow"]), (6, 6))
+            self.assertEqual((python_counts["inflow"], python_counts["outflow"]), (4, 4))
 
     def test_cpp_occ_geo_command_writes_named_physical_groups(self):
         import subprocess
