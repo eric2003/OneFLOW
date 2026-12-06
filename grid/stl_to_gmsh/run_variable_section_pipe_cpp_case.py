@@ -45,10 +45,24 @@ def _compare_with_python(cpp_manifest: dict, python_report: dict, parameters: di
     analytic = analytic_volume(parameters)
     if not math.isclose(cpp_surface["analytic_volume"], analytic, rel_tol=1.0e-12):
         raise RuntimeError("C++ analytic volume does not match the Python cosine-profile reference")
-    if cpp_surface["triangle_count"] != python_surface["triangle_count"]:
-        raise RuntimeError("C++ and Python surface triangle counts differ")
-    if cpp_manifest["region_triangle_counts"] != python_report["region_triangle_counts"]:
-        raise RuntimeError("C++ and Python boundary-region triangle counts differ")
+    cpp_counts = cpp_manifest["region_triangle_counts"]
+    python_counts = python_report["region_triangle_counts"]
+    if set(cpp_counts) != set(python_counts):
+        raise RuntimeError("C++ and Python boundary-region names differ")
+    if cpp_counts["wall"] != python_counts["wall"]:
+        raise RuntimeError("C++ and Python lateral-wall triangulations differ")
+    circumferential = int(parameters["circumferential_divisions"])
+    # The C++ sweep uses a centroid fan (N cap triangles); the Python
+    # reference uses polygon triangulation (N-2). Both describe the same
+    # planar circular-polygon caps, so compare their geometry and not counts.
+    if (cpp_counts["inflow"], cpp_counts["outflow"]) != (circumferential, circumferential):
+        raise RuntimeError("Unexpected C++ inlet/outlet cap triangulation")
+    if (python_counts["inflow"], python_counts["outflow"]) != (
+        circumferential - 2, circumferential - 2
+    ):
+        raise RuntimeError("Unexpected Python inlet/outlet cap triangulation")
+    if cpp_surface["triangle_count"] - python_surface["triangle_count"] != 4:
+        raise RuntimeError("C++ and Python cap triangulation difference is not the expected four triangles")
     if not math.isclose(cpp_surface["signed_volume"], python_surface["signed_volume"],
                         rel_tol=1.0e-8, abs_tol=1.0e-12):
         raise RuntimeError("C++ and Python swept-surface volumes differ")
@@ -58,8 +72,11 @@ def _compare_with_python(cpp_manifest: dict, python_report: dict, parameters: di
         "analytic_volume": analytic,
         "cpp_signed_volume": cpp_surface["signed_volume"],
         "python_signed_volume": python_surface["signed_volume"],
-        "triangle_count": cpp_surface["triangle_count"],
-        "region_triangle_counts": cpp_manifest["region_triangle_counts"],
+        "cpp_triangle_count": cpp_surface["triangle_count"],
+        "python_triangle_count": python_surface["triangle_count"],
+        "cpp_region_triangle_counts": cpp_counts,
+        "python_region_triangle_counts": python_counts,
+        "cap_triangulation_difference": "C++ centroid fan N; Python polygon triangulation N-2 per end",
         "matched": True,
     }
 

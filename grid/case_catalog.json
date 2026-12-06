@@ -2023,7 +2023,7 @@
       "geometry_provenance": {
         "kind": "generated",
         "generator": "oneflow_variable_section_pipe_cpp",
-        "notes": "Native C++ cosine-profile swept shell; station locations, boundary-region counts and surface volume are checked against the Python reference before volume meshing."
+        "notes": "Native C++ cosine-profile swept shell; station coordinates, lateral-wall tessellation, signed volume and named boundary groups are checked against the Python reference. End-cap triangulation differs by method but represents the same planar sections."
       }
     },
     {

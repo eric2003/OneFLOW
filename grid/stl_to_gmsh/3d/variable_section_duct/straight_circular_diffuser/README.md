@@ -44,7 +44,10 @@ target and uses the shared `PipeGeometryConstructors` and STL sweep kernel.
 Its `variable-section-pipe` command implements the same cosine radius law,
 station counts, straight-section lengths and analytic volume as
 `geometry/python/generate_diffuser.py`. The C++ route runner generates the
-surface with the prebuilt executable, compares its surface metrics and
-boundary-region counts with a temporary Python reference, then uses the shared
+surface with the prebuilt executable, compares its wall tessellation, analytic and signed volumes, and named boundary
+groups with a temporary Python reference. The two sweep kernels triangulate
+planar end caps differently (centroid fan versus polygon triangulation), so
+their total triangle counts are expected to differ by four without changing
+the represented geometry. It then uses the shared
 region-aware Gmsh volume mesher. It does not compile geometry sources at run
 time or create a case-specific executable.

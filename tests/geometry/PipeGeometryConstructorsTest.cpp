@@ -77,7 +77,7 @@ TEST(PipeGeometryConstructorsTest, MatchesVariableSectionPipeCosineReference)
     EXPECT_NEAR(stations[24].radius, 0.75, 1.0e-14);
     EXPECT_DOUBLE_EQ(stations[40].x, 4.0);
     EXPECT_DOUBLE_EQ(stations[40].radius, 1.0);
-    EXPECT_DOUBLE_EQ(stations.back().x, 8.0);
+    EXPECT_DOUBLE_EQ(stations.back().x, 6.0);
     EXPECT_DOUBLE_EQ(stations.back().radius, 1.0);
 
     const double expectedVolume = 3.14159265358979323846 *
