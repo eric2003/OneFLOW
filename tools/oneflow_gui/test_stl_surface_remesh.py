@@ -134,13 +134,15 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             )
             stats = read_stl_surface_statistics(source, reference_length=1.0)
             spatial = stats["spatial_distribution"]
-            self.assertEqual(spatial["method"], "edge-midpoint 4x4x4 bounding-box bins")
+            self.assertEqual(spatial["method"], "unique-edge-midpoint 4x4x4 bounding-box bins")
             self.assertEqual(len(spatial["shortest_edges"]), 6)
             self.assertAlmostEqual(spatial["shortest_edges"][0]["length"], 0.1)
             self.assertGreater(spatial["edge_length_bands"]["below_0.5_reference"]["count"], 0)
             self.assertGreater(spatial["occupied_spatial_cell_count"], 1)
             self.assertLessEqual(len(spatial["densest_spatial_cells"]), 8)
             self.assertEqual(len(spatial["shortest_edges"][0]["midpoint"]), 3)
+            self.assertEqual(len(spatial["densest_spatial_cells"][0]["bounds"]), 3)
+            self.assertEqual(spatial["unique_edge_count"], 6)
 
     def test_msh41_reader_parses_ascii_node_and_element_blocks(self):
         with tempfile.TemporaryDirectory() as temp:
