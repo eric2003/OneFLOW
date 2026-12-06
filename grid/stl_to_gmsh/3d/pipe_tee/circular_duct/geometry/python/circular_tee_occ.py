@@ -297,7 +297,7 @@ def export_surface(
     }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     geometry = {
         "schema": "oneflow.generated-geometry", "version": 1,
-        "geometry": "circular_duct_comparison_pipe_tee", "geometry_source": "occ_to_stl",
+        "geometry": "circular_duct_t_junction", "geometry_source": "occ_to_stl",
         "operating_mode": operating_mode, "units": "mm",
         "parameters": {
             "main_radius": 10.0, "branch_radius": 8.0,
