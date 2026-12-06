@@ -19,6 +19,7 @@ EXPECTED_STL_GROUPS = {
 }
 ROUTES = ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
 GENERIC_SOURCE_TERMINAL_EXTENSION = 0.12
+GENERIC_SOURCE_SURFACE_SIZE_CAP = 0.25
 
 
 def _run(command: list[str], label: str, cwd: Path) -> dict:
