@@ -1,9 +1,11 @@
 """Execution and validation for the two supported circular T-junction routes."""
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import shutil
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -15,6 +17,11 @@ from circular_tee_occ import OPERATING_MODES, export_surface, geo_text
 from generate_circular_tee_manual import generate_surface
 from cut_planes import build_circular_tee_cut_planes
 
+PARAMETRIZATION = Path(__file__).resolve().parents[1] / "parametrization"
+if str(PARAMETRIZATION) not in sys.path:
+    sys.path.insert(0, str(PARAMETRIZATION))
+from remesh_circular_tee_wall import remesh_wall_surface
+
 EXPECTED_STL_GROUPS = {
     (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain"),
 }
@@ -22,7 +29,140 @@ ROUTES = ("occ_native", "occ_to_stl")
 GENERIC_SOURCE_TERMINAL_EXTENSION = 0.12
 GENERIC_SOURCE_SURFACE_SIZE_CAP = 0.25
 MANUAL_STL_SURFACE_MAX_EDGE_LENGTH = 0.06
+MANUAL_STL_REMESH_TARGET_SIZE = 0.03
 MANUAL_STL_VOLUME_MAX_EDGE_LENGTH = 0.5
+
+
+def _read_stl_triangles(path: Path) -> list[tuple[tuple[float, float, float], ...]]:
+    raw = path.read_bytes()
+    triangles = []
+    if len(raw) >= 84:
+        count = struct.unpack_from("<I", raw, 80)[0]
+        if 84 + count * 50 == len(raw):
+            for index in range(count):
+                values = struct.unpack_from("<12fH", raw, 84 + index * 50)[3:12]
+                triangles.append((
+                    tuple(values[0:3]), tuple(values[3:6]), tuple(values[6:9]),
+                ))
+    if not triangles:
+        vertices = []
+        for line in raw.decode("utf-8-sig").splitlines():
+            fields = line.strip().split()
+            if fields and fields[0].lower() == "vertex" and len(fields) == 4:
+                vertices.append(tuple(float(value) for value in fields[1:4]))
+        if not vertices or len(vertices) % 3:
+            raise ValueError(f"Cannot read STL triangles from {path}")
+        triangles = [
+            tuple(vertices[index:index + 3])
+            for index in range(0, len(vertices), 3)
+        ]
+    return triangles
+
+
+def _write_binary_stl(path: Path, triangles, label: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    header = f"OneFLOW circular T-junction {label}".encode("ascii")[:80]
+    with path.open("wb") as stream:
+        stream.write(header + bytes(80 - len(header)))
+        stream.write(struct.pack("<I", len(triangles)))
+        for triangle in triangles:
+            a, b, c = triangle
+            ux, uy, uz = (b[i] - a[i] for i in range(3))
+            vx, vy, vz = (c[i] - a[i] for i in range(3))
+            normal = (
+                uy * vz - uz * vy,
+                uz * vx - ux * vz,
+                ux * vy - uy * vx,
+            )
+            length = math.sqrt(sum(value * value for value in normal))
+            if length:
+                normal = tuple(value / length for value in normal)
+            stream.write(struct.pack(
+                "<12fH", *normal, *a, *b, *c, 0,
+            ))
+
+
+def _sha256_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _integrate_remeshed_wall(
+    surface_file: Path, remeshed_wall_stl: Path, remeshing_report: dict,
+) -> dict:
+    """Replace only the wall patch, retain port caps, and rebuild region evidence."""
+    from grid.stl_to_gmsh.remesh_sparse_surface import audit_stl_surface_topology
+
+    region_manifest_path = surface_file.parent / "region_manifest.json"
+    manifest = json.loads(region_manifest_path.read_text(encoding="utf-8"))
+    regions = manifest.get("regions", {})
+    if not {"wall", "inflow", "outflow"}.issubset(regions):
+        raise ValueError("Circular Manual STL region manifest must contain wall/inflow/outflow")
+
+    wall_path = surface_file.parent / regions["wall"]["file"]
+    inflow_path = surface_file.parent / regions["inflow"]["file"]
+    outflow_path = surface_file.parent / regions["outflow"]["file"]
+    wall_triangles = _read_stl_triangles(remeshed_wall_stl)
+    inflow_triangles = _read_stl_triangles(inflow_path)
+    outflow_triangles = _read_stl_triangles(outflow_path)
+    if not wall_triangles or not inflow_triangles or not outflow_triangles:
+        raise ValueError("Remeshed wall and all three port caps must contain triangles")
+
+    _write_binary_stl(wall_path, wall_triangles, "reparametrized wall patch")
+    combined = wall_triangles + inflow_triangles + outflow_triangles
+    _write_binary_stl(surface_file, combined, "reparametrized closed fluid-domain shell")
+
+    for name, path, triangles in (
+        ("wall", wall_path, wall_triangles),
+        ("inflow", inflow_path, inflow_triangles),
+        ("outflow", outflow_path, outflow_triangles),
+    ):
+        regions[name]["sha256"] = _sha256_file(path)
+        regions[name]["triangle_count"] = len(triangles)
+    manifest["closed_surface_sha256"] = _sha256_file(surface_file)
+    region_manifest_path.write_text(
+        json.dumps(manifest, indent=2, sort_keys=True) + "\\n",
+        encoding="utf-8",
+    )
+
+    geometry_manifest_path = surface_file.with_suffix(".geometry.json")
+    geometry = json.loads(geometry_manifest_path.read_text(encoding="utf-8"))
+    geometry["stl_sha256"] = _sha256_file(surface_file)
+    geometry["generator"]["surface_remeshing"] = {
+        "algorithm": "gmsh_classify_surfaces_for_reparametrization",
+        "source_wall_stl": str(remeshing_report["input_stl"]),
+        "remeshed_wall_stl": str(remeshed_wall_stl),
+        "target_mesh_size": remeshing_report["target_mesh_size"],
+        "mesh_metrics": remeshing_report["mesh_metrics"],
+        "wall_topology": remeshing_report["wall_topology"],
+    }
+    geometry["surface"]["triangle_count"] = len(combined)
+    geometry["surface"]["region_triangle_counts"] = {
+        name: regions[name]["triangle_count"] for name in ("wall", "inflow", "outflow")
+    }
+    geometry_manifest_path.write_text(
+        json.dumps(geometry, indent=2, sort_keys=True) + "\\n",
+        encoding="utf-8",
+    )
+
+    shell_topology = audit_stl_surface_topology(surface_file)
+    if shell_topology["boundary_edge_count"] != 0:
+        raise RuntimeError(
+            "Reparametrized wall does not stitch to the original port caps: "
+            f"{shell_topology['boundary_edge_count']} boundary edges remain"
+        )
+    if shell_topology["nonmanifold_edge_count"] != 0:
+        raise RuntimeError("Reparametrized closed shell contains non-manifold edges")
+    if shell_topology["duplicate_triangle_count"] != 0:
+        raise RuntimeError("Reparametrized closed shell contains duplicate triangles")
+    if shell_topology["face_component_count"] != 1:
+        raise RuntimeError("Reparametrized closed shell is disconnected")
+    return {
+        "region_manifest": str(region_manifest_path),
+        "geometry_manifest": str(geometry_manifest_path),
+        "wall_stl": str(wall_path),
+        "closed_shell_topology": shell_topology,
+        "region_triangle_counts": geometry["surface"]["region_triangle_counts"],
+    }
 
 
 def _run(command: list[str], label: str, cwd: Path) -> dict:
@@ -182,6 +322,8 @@ def run_route(
     geometry_file = None
     surface_file = None
     source_surface_file = None
+    wall_remeshing_report = None
+    wall_remeshing_artifacts = None
     surface_export = None
     geometry_report = None
     cut_report = None
@@ -230,6 +372,21 @@ def run_route(
     elif route == "manual_stl":
         generated = generate_surface(root, MANUAL_STL_SURFACE_MAX_EDGE_LENGTH, operating_mode)
         surface_file = generated["stl"]
+        source_wall_stl = surface_file.with_name(f"{surface_file.stem}.wall.stl")
+        wall_mesh = results / "surface-remeshing" / "circular_tee_wall.msh"
+        wall_remeshing_report = remesh_wall_surface(
+            source_wall_stl, wall_mesh, MANUAL_STL_REMESH_TARGET_SIZE,
+            True, 40.0, 180.0,
+        )
+        if wall_remeshing_report.get("status") != "PASS":
+            raise RuntimeError(
+                "Circular Manual STL parametrizable-patch wall remeshing failed: "
+                f"{wall_remeshing_report.get('error', wall_remeshing_report)}"
+            )
+        wall_remeshing_artifacts = _integrate_remeshed_wall(
+            surface_file, Path(wall_remeshing_report["surface_stl"]),
+            wall_remeshing_report,
+        )
         geometry_report = json.loads(
             generated["geometry_manifest"].read_text(encoding="utf-8")
         )
@@ -281,14 +438,27 @@ def run_route(
             "applies": route != "occ_native",
             "method": (
                 "OCC native surface discretization" if route == "occ_native"
-                else "Gmsh Coherence Mesh + CreateTopology + CreateGeometry (shared region-aware STL remesher)"
+                else (
+                    "Gmsh ClassifySurfaces(forReparametrization=True) + CreateGeometry + "
+                    "wall-only 2-D remesh + original named port-cap reattachment"
+                    if route == "manual_stl" else
+                    "OCC surface discretization/export + shared region-aware STL remesher"
+                )
             ),
-            "target_mesh_size": (min(mesh_size, MANUAL_STL_VOLUME_MAX_EDGE_LENGTH) if route == "manual_stl" else mesh_size) if route != "occ_native" else None,
+            "target_mesh_size": (
+                MANUAL_STL_REMESH_TARGET_SIZE if route == "manual_stl" else mesh_size
+            ) if route != "occ_native" else None,
             "generic_source_surface_mesh_size": cut_report.get("source_surface_mesh_size") if route == "generic_planar_cut" else None,
             "manual_stl_actual_max_surface_edge_length": geometry_report.get("generator", {}).get("discretization", {}).get("actual_max_edge_length") if route == "manual_stl" else None,
             "requested_volume_mesh_size": mesh_size if route != "occ_native" else None,
             "effective_volume_mesh_size": (min(mesh_size, MANUAL_STL_VOLUME_MAX_EDGE_LENGTH) if route == "manual_stl" else mesh_size) if route != "occ_native" else None,
-            "region_surface_topology": "native" if route == "occ_native" else "reparametrize",
+            "region_surface_topology": (
+                "native" if route == "occ_native" else
+                "force_parametrizable_patches" if route == "manual_stl" else
+                "reparametrize"
+            ),
+            "wall_remeshing": wall_remeshing_report,
+            "wall_remeshing_artifacts": wall_remeshing_artifacts,
         },
         "gmsh_diagnostics": gmsh_report,
         "validated": True,
