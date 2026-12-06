@@ -265,16 +265,14 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
     # shared with the main-cylinder patches.
     alpha_values = np.linspace(0.0, math.pi / 2.0, n_curve_half + 1)
 
-    def add_transition_rows(rows, alphas):
+    def add_transition_rows(rows, row_parameters):
         row_ids = [[vertex(point) for point in row] for row in rows]
         if len(row_ids[0]) == 1:
             for j in range(len(row_ids[1]) - 1):
                 faces.append((row_ids[0][0], row_ids[1][j], row_ids[1][j + 1]))
-        for row_index, (lower, upper) in enumerate(zip(row_ids[1:], row_ids[2:]), start=1):
-            lower_alpha = alphas[row_index]
-            upper_alpha = alphas[row_index + 1]
-            lower_q = np.linspace(-lower_alpha, lower_alpha, len(lower))
-            upper_q = np.linspace(-upper_alpha, upper_alpha, len(upper))
+        for lower, upper, lower_q, upper_q in zip(
+            row_ids[1:], row_ids[2:], row_parameters[1:], row_parameters[2:]
+        ):
             i = j = 0
             while i < len(lower) - 1 or j < len(upper) - 1:
                 next_lower = lower_q[i + 1] if i < len(lower) - 1 else math.inf
@@ -295,25 +293,35 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
 
     for center_angle in (math.pi / 2.0, 3.0 * math.pi / 2.0):
         arc_rows = []
-        row_alphas = []
+        row_parameters = []
         for row_index, alpha in enumerate(alpha_values):
             alpha = float(alpha)
-            segment_count = 1 if row_index == 0 else 2 * row_index
-            beta = (
-                np.asarray([0.0]) if row_index == 0
-                else np.linspace(-1.0, 1.0, segment_count + 1)
-            )
+            if row_index == 0:
+                q_values = np.asarray([0.0])
+            elif row_index % 2 == 0:
+                q_values = np.arange(-row_index, row_index + 1, dtype=float) * (
+                    alpha_values[1] - alpha_values[0]
+                )
+            else:
+                delta_alpha = alpha_values[1] - alpha_values[0]
+                interior = (
+                    np.arange(2 * row_index, dtype=float) - row_index + 0.5
+                ) * delta_alpha
+                q_values = np.concatenate((
+                    np.asarray([-alpha]), interior, np.asarray([alpha])
+                ))
+            beta = q_values / alpha if alpha > 1.0e-14 else np.asarray([0.0])
             z = radius * math.sin(alpha)
             arc_rows.append([
                 (
-                    radius * math.cos(center_angle + alpha * float(b)),
-                    radius * math.sin(center_angle + alpha * float(b)),
+                    radius * math.cos(center_angle + float(q)),
+                    radius * math.sin(center_angle + float(q)),
                     z,
                 )
-                for b in beta
+                for q in q_values
             ])
-            row_alphas.append(alpha)
-        add_transition_rows(arc_rows, row_alphas)
+            row_parameters.append(q_values)
+        add_transition_rows(arc_rows, row_parameters)
 
     full_angles = np.linspace(0.0, 2.0 * math.pi, 2 * n_half_circle, endpoint=False)
     branch_z = np.linspace(radius, branch_top, n_branch_top + 1)
