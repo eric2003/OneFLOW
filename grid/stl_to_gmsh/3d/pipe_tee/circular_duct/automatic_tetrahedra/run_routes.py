@@ -236,8 +236,17 @@ def run_route(
         if volume_report.get("validated") is not True:
             raise RuntimeError("Manual STL circular T-junction failed the shared volume-mesh contract")
     elif route == "generic_planar_cut":
-        surface_file, cut_report, cut_artifacts = _run_generic_planar_cut(\n            inputs, operating_mode, executable, mesh_size,\n        )
-        source_surface_file = cut_artifacts["source_surface_file"]\n        geometry_file = Path(cut_artifacts["source_geometry_file"])\n        surface_export = {\n            "stl": source_surface_file,\n            "surface_msh": cut_artifacts["source_surface_mesh"],\n            "surface": cut_artifacts["source_surface_export"]["surface"],\n            "refinement_levels": 0,\n        }
+        surface_file, cut_report, cut_artifacts = _run_generic_planar_cut(
+            inputs, operating_mode, executable, mesh_size,
+        )
+        source_surface_file = cut_artifacts["source_surface_file"]
+        geometry_file = Path(cut_artifacts["source_geometry_file"])
+        surface_export = {
+            "stl": source_surface_file,
+            "surface_msh": cut_artifacts["source_surface_mesh"],
+            "surface": cut_artifacts["source_surface_export"]["surface"],
+            "refinement_levels": 0,
+        }
         volume_report = generate_volume_mesh(
             surface_file, mesh, executable, mesh_size, mesh_size,
             region_surface_topology="reparametrize", gmsh_timeout_seconds=600,
@@ -269,7 +278,8 @@ def run_route(
                 "OCC native surface discretization" if route == "occ_native"
                 else "Gmsh Coherence Mesh + CreateTopology + CreateGeometry (shared region-aware STL remesher)"
             ),
-            "target_mesh_size": mesh_size if route != "occ_native" else None,\n            "generic_source_surface_mesh_size": cut_report.get("source_surface_mesh_size") if route == "generic_planar_cut" else None,
+            "target_mesh_size": mesh_size if route != "occ_native" else None,
+            "generic_source_surface_mesh_size": cut_report.get("source_surface_mesh_size") if route == "generic_planar_cut" else None,
             "region_surface_topology": "native" if route == "occ_native" else "reparametrize",
         },
         "gmsh_diagnostics": gmsh_report,
