@@ -44,6 +44,17 @@ class CircularTeeManualRemeshingTest(unittest.TestCase):
             mesh = RUNNER.run_case(
                 case_root, gmsh, mesh_size=0.75, operating_mode="main_inlets"
             )
+            geometry = json.loads(
+                (case_root / "input" / "circular_tee_manual.geometry.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            self.assertEqual(geometry["units"], "mm")
+            self.assertAlmostEqual(geometry["parameters"]["main_pipe_diameter"], 20.0)
+            self.assertAlmostEqual(geometry["parameters"]["main_length"], 60.0)
+            self.assertAlmostEqual(geometry["parameters"]["branch_pipe_diameter"], 16.0)
+            self.assertAlmostEqual(geometry["parameters"]["branch_length_from_main_axis"], 40.0)
+
             route_report = json.loads(
                 (case_root / "results" / "circular_tee.route-report.json").read_text(
                     encoding="utf-8"
@@ -54,6 +65,8 @@ class CircularTeeManualRemeshingTest(unittest.TestCase):
             self.assertEqual(remeshing["wall_remeshing_strategy"], "force_parametrizable_patches")
             wall = remeshing["wall_remeshing"]
             self.assertEqual(wall["status"], "PASS", wall)
+            self.assertAlmostEqual(wall["analytic_geometry"]["main_radius"], 10.0)
+            self.assertAlmostEqual(wall["analytic_geometry"]["branch_radius"], 8.0)
             self.assertGreaterEqual(wall["mesh_metrics"]["surface_patch_count"], 2, wall)
             self.assertGreater(
                 wall["mesh_metrics"]["analytic_intersection_curve"]["node_count"], 0, wall
