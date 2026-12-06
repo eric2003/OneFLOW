@@ -123,5 +123,82 @@ class RectangularCBendGeometryTest(unittest.TestCase):
         finally:
             sys.path[:]=original_path
 
+        # Run the same four route contracts through the native C++ producer.
+        import subprocess
+        from tools.oneflow_gui.executable_discovery import discover_geometry_executable
+        cpp_executable=discover_geometry_executable(ROOT)
+        for route in ("occ_native","occ_to_stl","manual_stl","generic_planar_cut"):
+            cpp_runner=case_root/route/"automatic_tetrahedra"/"cpp"/"run_case.py"
+            with tempfile.TemporaryDirectory() as temp:
+                completed=subprocess.run(
+                    [sys.executable,str(cpp_runner),"--case-directory",temp,"--gmsh",shutil.which("gmsh"),
+                     "--mesh-size","0.08","--geometry-executable",str(cpp_executable)],
+                    cwd=ROOT,capture_output=True,text=True,timeout=600,
+                )
+                self.assertEqual(completed.returncode,0,completed.stdout+"\\n"+completed.stderr)
+                mesh=Path(temp)/"results"/"rectangular_c_bend_diffuser.msh"
+                self.assertTrue(mesh.is_file(),route)
+                report=json.loads(mesh.with_suffix(".route-report.json").read_text(encoding="utf-8"))
+                self.assertTrue(report["validated"],route)
+                self.assertEqual(report["route"],route)
+                groups={(item["dimension"],item["name"]) for item in report["mesh_summary"]["physical_groups"]}
+                self.assertEqual(groups,expected,route)
+                self.assertGreater(report["mesh_summary"]["tetrahedron_elements"],0,route)
+                self.assertGreater(report["mesh_summary"]["triangle_elements"],0,route)
+
+
+    def test_cpp_builder_matches_python_contract_and_analytic_volume(self):
+        import subprocess
+        from tools.oneflow_gui.executable_discovery import discover_geometry_executable
+        try: executable=discover_geometry_executable(ROOT)
+        except FileNotFoundError: self.skipTest("Unified OneFLOW_Geometry_CLI executable is not built")
+        config=ROOT/"tools/mesh_contracts/examples/pipe_c_bend_rectangular_diffuser.json"
+        with tempfile.TemporaryDirectory() as tmp:
+            d=Path(tmp);cpp=d/"cpp"/"rectangular_c_bend_diffuser.stl";py=d/"python"/"rectangular_c_bend_diffuser.stl"
+            subprocess.run([str(executable),"rectangular-c-bend-diffuser","--config",str(config),"--output",str(cpp)],cwd=ROOT,check=True,capture_output=True,text=True,timeout=30)
+            result=module.generate(py);cm=json.loads(cpp.with_suffix(".geometry.json").read_text());pm=json.loads(result["manifest"].read_text());expected=module.analytic_volume()
+            self.assertEqual(cm["asset_id"],"geometry.variable_section_duct.rectangular_c_bend_diffuser");self.assertTrue(cm["surface"]["watertight"])
+            self.assertAlmostEqual(cm["surface"]["analytic_volume"],expected,places=12);self.assertAlmostEqual(cm["surface"]["signed_volume"],expected,delta=expected*.01)
+            self.assertAlmostEqual(cm["surface"]["signed_volume"],pm["surface"]["signed_volume"],delta=expected*.01)
+            self.assertEqual(cm["definition"],pm["definition"])
+            self.assertEqual(cm["definition_sha256"],pm["definition_sha256"])
+            self.assertEqual(cm["generator"]["name"],"oneflow_rectangular_c_bend_cpp")
+            self.assertEqual(len(cm["generator"]["source_sha256"]),64)
+            regions=json.loads((cpp.parent/"region_manifest.json").read_text());self.assertEqual(set(regions["regions"]),{"wall","inflow","outflow"})
+            self.assertEqual(sum(v["triangle_count"] for v in regions["regions"].values()),cm["surface"]["triangle_count"])
+
+
+    def test_cpp_occ_geo_command_emits_inspectable_physical_groups(self):
+        import subprocess
+        from tools.oneflow_gui.executable_discovery import discover_geometry_executable
+        try: executable=discover_geometry_executable(ROOT)
+        except FileNotFoundError: self.skipTest("Unified OneFLOW_Geometry_CLI executable is not built")
+        config=ROOT/"tools/mesh_contracts/examples/pipe_c_bend_rectangular_diffuser.json"
+        with tempfile.TemporaryDirectory() as tmp:
+            geo=Path(tmp)/"rectangular_c_bend_diffuser.geo"
+            subprocess.run([str(executable),"rectangular-c-bend-diffuser-occ-geo","--config",str(config),
+                            "--output",str(geo),"--mesh-size","0.08","--msh-version","4.1"],
+                           cwd=ROOT,check=True,capture_output=True,text=True,timeout=30)
+            source=geo.read_text(encoding="utf-8")
+            self.assertIn('SetFactory("OpenCASCADE")',source)
+            self.assertIn("ThruSections(1)",source)
+            for group in ('Physical Surface("wall"', 'Physical Surface("inflow"',
+                          'Physical Surface("outflow"', 'Physical Volume("fluid_domain"'):
+                self.assertIn(group,source)
+            self.assertGreaterEqual(source.count("Curve Loop("),2)
+
+    def test_cpp_implementations_are_registered_for_all_routes(self):
+        catalog=json.loads((ROOT/"grid/case_catalog.json").read_text(encoding="utf-8"))
+        for route in ("occ_native","occ_to_stl","manual_stl","generic_planar_cut"):
+            entry=next(x for x in catalog["cases"] if x["id"]==f"stl_to_gmsh_rectangular_c_bend_diffuser_{route}")
+            impl=entry["execution"]["implementations"]
+            self.assertEqual({x["id"] for x in impl},{"python_reference","native_cpp_geometry"})
+            cpp=next(x for x in impl if x["id"]=="native_cpp_geometry")
+            self.assertEqual(cpp["kind"],"cpp")
+            self.assertEqual(cpp["geometry_executable_argument"],"--geometry-executable")
+            self.assertTrue((ROOT/cpp["script"]).is_file())
+            self.assertEqual(entry["required_implementation_kinds"],["python","cpp"])
+            from tools.oneflow_gui.mesh_validation import mesh_case_implementation_options
+            self.assertEqual({x[0] for x in mesh_case_implementation_options(ROOT,entry["id"])},{"python_reference","native_cpp_geometry"})
 
 if __name__=="__main__": unittest.main()

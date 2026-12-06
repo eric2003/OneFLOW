@@ -2983,23 +2983,45 @@ class RectangularCBendMeshValidationRegistrationTest(unittest.TestCase):
                 self.assertEqual(entry["mesh_validation"], "cfd_smoke")
                 expected_path = root / entry["directory"] / "expected.json"
                 expected = json.loads(expected_path.read_text(encoding="utf-8"))
-                self.assertEqual(
-                    expected["artifact"]["mesh_file"],
-                    "rectangular_c_bend_diffuser.msh",
-                )
-                steps = build_mesh_validation_cases(root, case_id, "laminar_flat_plate")
-                self.assertEqual(
-                    [step["id"] for step in steps],
-                    ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
-                )
-                command = _mesh_case_command(
-                    root, entry, Path("OneFLOW"), Path("gmsh"), Path("case-run")
-                )
-                script_path = (root / entry["execution"]["script"]).resolve()
-                self.assertEqual(Path(command[1]).resolve(), script_path)
-                self.assertIn("--case-directory", command)
-                self.assertIn("--gmsh", command)
-                workspaces.append(mesh_validation_workspace(root, case_id))
+                self.assertEqual(expected["artifact"]["mesh_file"], "rectangular_c_bend_diffuser.msh")
+
+                declared = entry["execution"].get("implementations", [])
+                implementation_ids = [item["id"] for item in declared] if declared else [None]
+                for implementation_id in implementation_ids:
+                    steps = build_mesh_validation_cases(
+                        root, case_id, "laminar_flat_plate",
+                        implementation_id=implementation_id,
+                    )
+                    self.assertEqual(
+                        [step["id"] for step in steps],
+                        ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
+                    )
+                    if implementation_id == "native_cpp_geometry":
+                        with mock.patch(
+                            "tools.oneflow_gui.mesh_validation.discover_geometry_executable",
+                            return_value=Path("OneFLOW_Geometry_CLI"),
+                        ):
+                            command = _mesh_case_command(
+                                root, entry, Path("OneFLOW"), Path("gmsh"), Path("case-run"),
+                                implementation_id=implementation_id,
+                            )
+                    else:
+                        command = _mesh_case_command(
+                            root, entry, Path("OneFLOW"), Path("gmsh"), Path("case-run"),
+                            implementation_id=implementation_id,
+                        )
+                    if implementation_id == "native_cpp_geometry":
+                        self.assertEqual(Path(command[1]).resolve(),
+                                         (root / declared[1]["script"]).resolve())
+                        self.assertIn("--geometry-executable", command)
+                    else:
+                        script_path = (root / entry["execution"]["script"]).resolve()
+                        self.assertEqual(Path(command[1]).resolve(), script_path)
+                    self.assertIn("--case-directory", command)
+                    self.assertIn("--gmsh", command)
+                    workspaces.append(mesh_validation_workspace(
+                        root, case_id, implementation_id=implementation_id
+                    ))
         self.assertEqual(len(workspaces), len(set(workspaces)))
 
 

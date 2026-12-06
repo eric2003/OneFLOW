@@ -468,6 +468,8 @@ target_sources ( OneFLOW_Geometry PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/include/HexagonalDuctGeometryConstructors.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/src/RectangularDiffuserGeometryConstructors.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/include/RectangularDiffuserGeometryConstructors.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/src/RectangularCBendDiffuserGeometryConstructors.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/include/RectangularCBendDiffuserGeometryConstructors.h
 )
 target_include_directories ( OneFLOW_Geometry PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/include
@@ -482,6 +484,8 @@ add_executable ( OneFLOW_Geometry_CLI
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/HexagonalDuctGeometryCLI.h
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularDiffuserGeometryCLI.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularDiffuserGeometryCLI.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularCBendDiffuserGeometryCLI.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularCBendDiffuserGeometryCLI.h
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/VariableSectionPipeGeometryCLI.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/VariableSectionPipeGeometryCLI.h
 )

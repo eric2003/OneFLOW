@@ -2650,7 +2650,30 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/occ_native/automatic_tetrahedra/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/occ_native/automatic_tetrahedra/run_case.py",
+            "workspace_component": "python",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/occ_native/automatic_tetrahedra/cpp/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
+            "workspace_component": "cpp",
+            "status": "Implemented"
+          }
+        ],
+        "shared_runner_scripts": [
+          "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/geometry/python/run_routes.py",
+          "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/geometry/python/run_cpp_route.py"
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -2681,7 +2704,11 @@
         "kind": "occ",
         "generator": "gmsh_opencascade_thru_sections",
         "notes": "Direct OpenCASCADE solid construction and volume meshing; no STL intermediary."
-      }
+      },
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_rectangular_c_bend_diffuser_occ_to_stl",
@@ -2692,7 +2719,30 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/occ_to_stl/automatic_tetrahedra/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/occ_to_stl/automatic_tetrahedra/run_case.py",
+            "workspace_component": "python",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/occ_to_stl/automatic_tetrahedra/cpp/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
+            "workspace_component": "cpp",
+            "status": "Implemented"
+          }
+        ],
+        "shared_runner_scripts": [
+          "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/geometry/python/run_routes.py",
+          "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/geometry/python/run_cpp_route.py"
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -2723,7 +2773,11 @@
         "kind": "occ",
         "generator": "gmsh_opencascade_thru_sections",
         "notes": "OpenCASCADE solid boundary exported as named-region STL, then processed by the shared STL remeshing and volume-meshing pipeline."
-      }
+      },
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_rectangular_c_bend_diffuser_manual_stl",
@@ -2734,7 +2788,30 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/manual_stl/automatic_tetrahedra/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/manual_stl/automatic_tetrahedra/run_case.py",
+            "workspace_component": "python",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/manual_stl/automatic_tetrahedra/cpp/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
+            "workspace_component": "cpp",
+            "status": "Implemented"
+          }
+        ],
+        "shared_runner_scripts": [
+          "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/geometry/python/run_routes.py",
+          "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/geometry/python/run_cpp_route.py"
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -2765,7 +2842,11 @@
         "kind": "generated",
         "generator": "oneflow_rectangular_c_bend",
         "notes": "Independent parameterized triangulated surface generated without OCC, then processed by the shared STL remeshing and volume-meshing pipeline."
-      }
+      },
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_rectangular_c_bend_diffuser_generic_planar_cut",
@@ -2776,7 +2857,30 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/generic_planar_cut/automatic_tetrahedra/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/generic_planar_cut/automatic_tetrahedra/run_case.py",
+            "workspace_component": "python",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/generic_planar_cut/automatic_tetrahedra/cpp/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
+            "workspace_component": "cpp",
+            "status": "Implemented"
+          }
+        ],
+        "shared_runner_scripts": [
+          "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/geometry/python/run_routes.py",
+          "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/geometry/python/run_cpp_route.py"
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -2807,7 +2911,11 @@
         "kind": "generated",
         "generator": "oneflow_rectangular_c_bend",
         "notes": "Independent blind-input two-plane cut source; the welded cut STL uses the same standard STL remeshing and volume-meshing pipeline as Manual STL."
-      }
+      },
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_hexagonal_duct_occ_native",

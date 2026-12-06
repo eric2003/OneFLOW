@@ -201,6 +201,18 @@ jobs:
           test -s "$RUNNER_TEMP/rectangular-diffuser/region_manifest.json"
           test -s "$RUNNER_TEMP/rectangular-diffuser/surface_patch_manifest.json"
           python -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_diffuser_cpp
+          mkdir -p "$RUNNER_TEMP/rectangular-c-bend"
+          "$executable" rectangular-c-bend-diffuser --config tools/mesh_contracts/examples/pipe_c_bend_rectangular_diffuser.json --output "$RUNNER_TEMP/rectangular-c-bend/rectangular_c_bend_diffuser.stl"
+          test -s "$RUNNER_TEMP/rectangular-c-bend/rectangular_c_bend_diffuser.stl"
+          test -s "$RUNNER_TEMP/rectangular-c-bend/rectangular_c_bend_diffuser.geometry.json"
+          test -s "$RUNNER_TEMP/rectangular-c-bend/region_manifest.json"
+          python -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_c_bend_diffuser_geometry.RectangularCBendGeometryTest.test_cpp_builder_matches_python_contract_and_analytic_volume
+          "$executable" rectangular-c-bend-diffuser-occ-geo --config tools/mesh_contracts/examples/pipe_c_bend_rectangular_diffuser.json --output "$RUNNER_TEMP/rectangular-c-bend/rectangular_c_bend_diffuser.geo" --mesh-size 0.08 --msh-version 4.1
+          test -s "$RUNNER_TEMP/rectangular-c-bend/rectangular_c_bend_diffuser.geo"
+          python -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_c_bend_diffuser_geometry.RectangularCBendGeometryTest.test_cpp_implementations_are_registered_for_all_routes
+          python -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_c_bend_diffuser_geometry.RectangularCBendGeometryTest.test_cpp_occ_geo_command_emits_inspectable_physical_groups
+
+
       - name: Build and smoke-test unified OneFLOW_Geometry_CLI (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -265,6 +277,22 @@ jobs:
           python -m unittest grid.tests.python.stl_to_gmsh.test_straight_hexagonal_duct.StraightHexagonalDuctTest.test_cpp_builder_reads_stage_parameters_and_matches_python_geometry
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m unittest grid.tests.python.stl_to_gmsh.test_straight_hexagonal_duct.StraightHexagonalDuctTest.test_cpp_occ_geo_command_writes_named_physical_groups
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $cBendDir = Join-Path $env:RUNNER_TEMP "rectangular-c-bend"
+          New-Item -ItemType Directory -Force -Path $cBendDir | Out-Null
+          $cBendStl = Join-Path $cBendDir "rectangular_c_bend_diffuser.stl"
+          & $executable rectangular-c-bend-diffuser --config "tools/mesh_contracts/examples/pipe_c_bend_rectangular_diffuser.json" --output $cBendStl
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($asset in @($cBendStl, (Join-Path $cBendDir "rectangular_c_bend_diffuser.geometry.json"), (Join-Path $cBendDir "region_manifest.json"))) { if (!(Test-Path $asset)) { throw "Native C++ C-bend asset missing: $asset" } }
+          python -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_c_bend_diffuser_geometry.RectangularCBendGeometryTest.test_cpp_builder_matches_python_contract_and_analytic_volume
+          $cBendGeo = Join-Path $cBendDir "rectangular_c_bend_diffuser.geo"
+          & $executable rectangular-c-bend-diffuser-occ-geo --config "tools/mesh_contracts/examples/pipe_c_bend_rectangular_diffuser.json" --output $cBendGeo --mesh-size 0.08 --msh-version 4.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path $cBendGeo)) { throw "Native C++ C-bend OCC GEO was not generated: $cBendGeo" }
+          python -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_c_bend_diffuser_geometry.RectangularCBendGeometryTest.test_cpp_implementations_are_registered_for_all_routes
+          python -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_c_bend_diffuser_geometry.RectangularCBendGeometryTest.test_cpp_occ_geo_command_emits_inspectable_physical_groups
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $diffuserDir = Join-Path $env:RUNNER_TEMP "rectangular-diffuser"
           New-Item -ItemType Directory -Force -Path $diffuserDir | Out-Null
