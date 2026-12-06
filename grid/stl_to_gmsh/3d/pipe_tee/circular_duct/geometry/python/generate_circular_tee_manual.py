@@ -248,6 +248,7 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
     )
     theta_uniform = np.linspace(0.0, math.pi, n_main_half_circle + 1)
     beta_samples = {round(float(value), 12) for value in beta_uniform}
+    beta_samples.update((round(math.pi / 2.0, 12), round(3.0 * math.pi / 2.0, 12)))
     # Every main-wall row that crosses the branch footprint must have matching
     # vertices on the branch-wall intersection loop. Add both beta solutions
     # for each such row before constructing either surface.
