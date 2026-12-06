@@ -7,6 +7,7 @@ No application-side triangle subdivision is performed.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import math
 import shutil
@@ -36,6 +37,7 @@ CASE_CHOICES = (
     ("radial_fan_rectangle", "Radial fan / non-uniform boundary", "Centre fan with uneven boundary spacing."),
     ("jittered_rectangle", "Jittered non-uniform rectangle", "Irregular interior nodes, fixed rectangular boundary."),
     ("skewed_rectangle", "Highly skewed / stretched triangles", "Strongly graded rows and columns."),
+    ("circular_tee_intersection_wall", "Circular T-junction intersecting-cylinder wall", "Analytic shared cylinder-intersection curve; wall-only STL with three open port boundaries."),
 )
 
 
@@ -99,11 +101,62 @@ def write_skewed_rectangle(path: Path, width: float = 10.0, height: float = 4.0)
     _write_triangles(path, triangles)
 
 
+
+CIRCULAR_TEE_WALL_SOURCE_EDGE_LENGTH = 0.06
+
+
+def write_circular_tee_intersection_wall(path: Path) -> None:
+    """Generate the analytic T-junction wall STL as a remeshing input fixture.
+
+    Only the cylindrical wall is passed to the standalone surface remesher.
+    The three port caps are deliberately excluded: this is a 2-D wall-mesh
+    exercise, not a closed-shell or volume-meshing workflow.
+    """
+    generator_path = (
+        Path(__file__).resolve().parent / "3d" / "pipe_tee" / "circular_duct"
+        / "geometry" / "python" / "generate_circular_tee_manual.py"
+    )
+    spec = importlib.util.spec_from_file_location(
+        "oneflow_surface_remesh_circular_tee_generator", generator_path
+    )
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Cannot load circular T-junction STL generator: {generator_path}")
+    generator = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(generator)
+
+    source_case = path.parent / "circular_tee_source_geometry"
+    generated = generator.generate_surface(
+        source_case, CIRCULAR_TEE_WALL_SOURCE_EDGE_LENGTH,
+        "main_left_branch_inlets",
+    )
+    wall_stl = generated["stl"].with_name("circular_tee_manual.wall.stl")
+    if not wall_stl.is_file():
+        raise RuntimeError(f"Circular T-junction generator did not create wall STL: {wall_stl}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(wall_stl, path)
+    metadata = {
+        "schema": "oneflow.stl-surface-remesh-fixture",
+        "version": 1,
+        "case": "circular_tee_intersection_wall",
+        "source_edge_length": CIRCULAR_TEE_WALL_SOURCE_EDGE_LENGTH,
+        "source_wall_stl": str(wall_stl.resolve()),
+        "source_geometry_manifest": str(generated["geometry_manifest"].resolve()),
+        "source_region_manifest": str(generated["region_manifest"].resolve()),
+        "source_surface_topology": generated["topology"],
+        "source_discretization": generated["discretization"],
+        "scope": "wall_only_surface_remeshing; three port boundaries remain open",
+    }
+    path.with_suffix(".fixture.json").write_text(
+        json.dumps(metadata, indent=2, sort_keys=True) + "\\n", encoding="utf-8"
+    )
+
+
 CASE_WRITERS = {
     "two_triangle_rectangle": write_two_triangle_rectangle,
     "radial_fan_rectangle": write_radial_fan_rectangle,
     "jittered_rectangle": write_jittered_rectangle,
     "skewed_rectangle": write_skewed_rectangle,
+    "circular_tee_intersection_wall": write_circular_tee_intersection_wall,
 }
 
 def write_geo(input_stl: Path, output_msh: Path, geo_path: Path, mesh_size: float,
