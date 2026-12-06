@@ -205,23 +205,63 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
         add_grid(left_rows)
         add_grid(right_rows)
 
-    # Branch cylinder: two exposed arcs grow from the shared intersection
-    # curve to a full circumference at z=R, then continue to the exact outlet.
-    beta = np.linspace(-1.0, 1.0, n_half_circle + 1)
+    # Branch cylinder: the exposed arc collapses to a point at the
+    # intersection-curve endpoint. A fixed number of beta samples there
+    # creates many near-zero edges. Grow the row resolution with its physical
+    # arc length, then zipper-triangulate adjacent rows. This removes the
+    # artificial tiny elements while keeping the analytic intersection nodes
+    # shared with the main-cylinder patches.
     alpha_values = np.linspace(0.0, math.pi / 2.0, n_curve_half + 1)
+
+    def add_transition_rows(rows):
+        row_ids = [[vertex(point) for point in row] for row in rows]
+        if len(row_ids[0]) == 1:
+            # The first row is the collapsed analytic intersection point.
+            for j in range(len(row_ids[1]) - 1):
+                faces.append((row_ids[0][0], row_ids[1][j], row_ids[1][j + 1]))
+        for lower, upper in zip(row_ids[1:], row_ids[2:]):
+            lower_t = np.linspace(0.0, 1.0, len(lower))
+            upper_t = np.linspace(0.0, 1.0, len(upper))
+            i = j = 0
+            while i < len(lower) - 1 or j < len(upper) - 1:
+                next_lower = lower_t[i + 1] if i < len(lower) - 1 else math.inf
+                next_upper = upper_t[j + 1] if j < len(upper) - 1 else math.inf
+                if abs(next_lower - next_upper) <= 1.0e-12:
+                    faces.extend((
+                        (lower[i], lower[i + 1], upper[j + 1]),
+                        (lower[i], upper[j + 1], upper[j]),
+                    ))
+                    i += 1
+                    j += 1
+                elif next_lower < next_upper:
+                    faces.append((lower[i], lower[i + 1], upper[j]))
+                    i += 1
+                else:
+                    faces.append((lower[i], upper[j + 1], upper[j]))
+                    j += 1
+
+    angular_step = math.pi / n_half_circle
     for center_angle in (math.pi / 2.0, 3.0 * math.pi / 2.0):
         arc_rows = []
         for alpha in alpha_values:
-            z = radius * math.sin(float(alpha))
+            alpha = float(alpha)
+            if alpha <= 1.0e-14:
+                beta = np.asarray([0.0])
+            else:
+                segment_count = max(
+                    1, math.ceil(2.0 * alpha / angular_step - 1.0e-12)
+                )
+                beta = np.linspace(-1.0, 1.0, segment_count + 1)
+            z = radius * math.sin(alpha)
             arc_rows.append([
                 (
-                    radius * math.cos(center_angle + float(alpha) * float(b)),
-                    radius * math.sin(center_angle + float(alpha) * float(b)),
+                    radius * math.cos(center_angle + alpha * float(b)),
+                    radius * math.sin(center_angle + alpha * float(b)),
                     z,
                 )
                 for b in beta
             ])
-        add_grid(arc_rows)
+        add_transition_rows(arc_rows)
 
     full_angles = np.linspace(0.0, 2.0 * math.pi, 2 * n_half_circle, endpoint=False)
     branch_z = np.linspace(radius, branch_top, n_branch_top + 1)
@@ -278,6 +318,7 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
             float(np.linalg.norm(a - c)),
         ))
         areas.append(float(np.linalg.norm(np.cross(b - a, c - a)) * 0.5))
+    sorted_edge_lengths = sorted(edge_lengths)
     report = {
         "surface_method": "analytic_cylinder_intersection_parametric_triangulation",
         "intersection": {
@@ -288,6 +329,9 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
         "discretization": {
             "requested_max_edge_length": max_edge_length,
             "actual_max_edge_length": max(edge_lengths),
+            "minimum_edge_length": min(edge_lengths),
+            "median_edge_length": float(np.median(sorted_edge_lengths)),
+            "p95_edge_length": float(np.percentile(sorted_edge_lengths, 95)),
             "minimum_triangle_area": min(areas),
             "maximum_edge_endpoints": [list(vertices[index]) for index in max(
                 ((a_id, b_id) for face in oriented for a_id, b_id in ((face[0], face[1]), (face[1], face[2]), (face[2], face[0]))),
