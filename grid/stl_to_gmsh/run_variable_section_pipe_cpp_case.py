@@ -186,6 +186,11 @@ def run_case(case_directory: Path, *, route: str, gmsh: str, mesh_size: float = 
         _run(command, label=f"C++ {route} OCC GEO generation")
         mesh_format = "msh4" if route == "occ_native" else "msh2"
         surface_mesh = input_dir / "diffuser_occ_surface.msh"
+        if route == "occ_to_stl":
+            stl = input_dir / "diffuser_occ.stl"
+            _clean([surface_mesh, stl, stl.with_suffix(".geometry.json"),
+                    input_dir / "region_manifest.json"])
+            _clean_stl_family(stl)
         gmsh_command = [gmsh_executable, str(geo),
                         "-3" if route == "occ_native" else "-2",
                         "-format", mesh_format, "-o",
@@ -197,9 +202,6 @@ def run_case(case_directory: Path, *, route: str, gmsh: str, mesh_size: float = 
             artifacts["mesh_file"] = str(mesh)
         else:
             stl = input_dir / "diffuser_occ.stl"
-            _clean([surface_mesh, stl, stl.with_suffix(".geometry.json"),
-                    input_dir / "region_manifest.json"])
-            _clean_stl_family(stl)
             from occ_to_stl import export_msh2_surface
             export_report = export_msh2_surface(surface_mesh, stl)
             volume_report = generate_volume_mesh(stl, mesh, gmsh_executable, mesh_size, mesh_size)
