@@ -327,7 +327,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertEqual(benchmark["meshing"]["initial_volume_mesh_size"], 3.0)
         self.assertEqual(benchmark["meshing"]["minimum_mesh_size"], 1.5)
         self.assertEqual(benchmark["meshing"]["maximum_mesh_size"], 3.0)
-        self.assertEqual(benchmark["status"]["generic_planar_cut"], "implemented")
+        self.assertEqual(benchmark["status"]["generic_planar_cut"], "deferred_new_geometry_contract")
         self.assertEqual(benchmark["meshing"]["generic_planar_cut_source_terminal_extension"], 0)
         self.assertEqual(
             benchmark["meshing"]["generic_planar_cut_plane_locations"],
