@@ -1,0 +1,93 @@
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+import os
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[4]
+RUNNER_PATH = (
+    ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/"
+    "automatic_tetrahedra/run_circular_tee_manual_stl_case.py"
+)
+SPEC = importlib.util.spec_from_file_location(
+    "oneflow_circular_tee_manual_stl_runner", RUNNER_PATH
+)
+RUNNER = importlib.util.module_from_spec(SPEC)
+assert SPEC.loader is not None
+SPEC.loader.exec_module(RUNNER)
+
+
+class CircularTeeManualRemeshingTest(unittest.TestCase):
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1",
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 to run the circular Manual STL volume-mesh route",
+    )
+    def test_manual_stl_uses_parametrizable_wall_remeshing_before_volume_mesh(self):
+        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        if not gmsh:
+            self.skipTest("Gmsh executable is unavailable")
+        try:
+            import gmsh as gmsh_api  # noqa: F401
+        except ImportError:
+            self.skipTest("Gmsh Python module is unavailable")
+
+        from grid.stl_to_gmsh.converter import inspect_msh4
+        from grid.stl_to_gmsh.remesh_sparse_surface import audit_stl_surface_topology
+
+        with tempfile.TemporaryDirectory() as temporary:
+            case_root = Path(temporary)
+            mesh = RUNNER.run_case(
+                case_root, gmsh, mesh_size=0.75, operating_mode="main_inlets"
+            )
+            route_report = json.loads(
+                (case_root / "results" / "circular_tee.route-report.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            remeshing = route_report["surface_remeshing"]
+            self.assertEqual(remeshing["region_surface_topology"], "force_parametrizable_patches")
+            wall = remeshing["wall_remeshing"]
+            self.assertEqual(wall["status"], "PASS", wall)
+            self.assertGreaterEqual(wall["mesh_metrics"]["surface_patch_count"], 2, wall)
+            self.assertGreater(
+                wall["mesh_metrics"]["analytic_intersection_curve"]["node_count"], 0, wall
+            )
+            self.assertEqual(wall["wall_topology"]["boundary_component_count"], 3, wall)
+            self.assertEqual(wall["wall_topology"]["nonmanifold_edge_count"], 0, wall)
+
+            shell = remeshing["wall_remeshing_artifacts"]["closed_shell_topology"]
+            self.assertEqual(shell["boundary_edge_count"], 0, shell)
+            self.assertEqual(shell["nonmanifold_edge_count"], 0, shell)
+            self.assertEqual(shell["face_component_count"], 1, shell)
+
+            final_stl = case_root / "input" / "circular_tee_manual.stl"
+            region_manifest = json.loads(
+                (case_root / "input" / "region_manifest.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            self.assertEqual(
+                region_manifest["closed_surface_sha256"],
+                hashlib.sha256(final_stl.read_bytes()).hexdigest(),
+            )
+            self.assertEqual(audit_stl_surface_topology(final_stl)["boundary_edge_count"], 0)
+
+            summary = inspect_msh4(mesh)
+            groups = {
+                (item["dimension"], item["name"])
+                for item in summary["physical_groups"]
+            }
+            self.assertEqual(groups, {
+                (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain"),
+            })
+            self.assertGreater(summary["tetrahedron_elements"], 0)
+            self.assertGreater(summary["triangle_elements"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
