@@ -308,7 +308,7 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
 def _write_stl(path: Path, vertices, faces, label: str):
     with path.open("wb") as stream:
         header = f"OneFLOW circular T-junction analytic Manual STL {label}".encode("ascii")[:80]
-        stream.write(header.ljust(80, b"\\0"))
+        stream.write(header + bytes(80 - len(header)))
         stream.write(struct.pack("<I", len(faces)))
         for face in faces:
             a, b, c = (vertices[index] for index in face)
