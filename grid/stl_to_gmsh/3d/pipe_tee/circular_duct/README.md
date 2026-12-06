@@ -1,71 +1,41 @@
-# Circular-duct T-junction comparison geometry
+# Circular-duct T-junction
 
-This is a same-scale numerical comparison counterpart to
-[`square_duct`](../square_duct/README.md). It is deliberately separate from
-[`oecd_nea_vattenfall`](../oecd_nea_vattenfall/automatic_tetrahedra/README.md),
-which retains the published experimental benchmark dimensions.
+This case uses the canonical two-cylinder definition from `t_junction.geo`.
+It is independent of the former same-scale square-duct comparison geometry.
 
 ## Geometry contract
 
-- Main duct: 4.0 m long, diameter 1.0 m, axis +X, x=-2.0 to +2.0 m.
-- Branch duct: diameter 1.0 m, axis +Z.
-- Branch starts at z=0.0 m inside the main duct, overlaps it by 0.5 m, and ends at z=+2.5 m.
-- Branch extension above the main duct's upper surface: 2.0 m.
-- Stable ports: `main_left`, `main_right`, and `branch`.
-- Initial TETRA_4 target volume mesh size: **0.75 m**, matching the square
-  reference.
+All dimensions are in **mm**:
 
-The main and branch bores are a Boolean union. The branch end plane at z=2.5 m
-matches the square reference's upper extent. The comparison changes cross-
-section shape while retaining the same outer envelope and port positions.
+- Main cylinder: radius 10, length 60, axis +X, from x=-30 to x=+30.
+- Branch cylinder: radius 8, axis +Z, from z=0 to z=40.
+- The cylinders overlap and are combined into one fluid volume using
+  OpenCASCADE `BooleanUnion`.
+- The three terminal ports are `main_left`, `main_right`, and `branch`.
 
-## Four peer geometry-source routes
+## Initial mesh settings
 
-- `occ_native`: Gmsh/OpenCASCADE constructs and directly meshes the union of
-  the two circular cylinders; MSH retains mode-specific port Physical Groups.
-- `occ_to_stl`: the same OCC construction exports a closed, named-port STL
-  surface, which is re-imported through the shared region-aware STL volume mesher.
-- `manual_stl`: an independent parametric surface generator constructs the
-  exposed portions of both exact cylinders. It evaluates the analytic
-  intersection curves x=+/-z, y=+/-sqrt(R^2-z^2), shares their vertices between
-  both cylindrical patches, and triangulates the three exact terminal caps.
-  The surface maximum edge length is 0.06 m; the route caps the volume-mesh
-  target at 0.5 m (or the smaller user-requested value).
-- `generic_planar_cut`: a separate Gmsh/OpenCASCADE BooleanUnion source shell is
-  meshed at a uniform surface target (capped at 0.25 m), with curvature-driven
-  sizing disabled to avoid a dense junction patch beside coarse straight runs.
-  The shell is extended by 0.12 m beyond each terminal, exported without extra
-  triangle subdivision, and passed as blind STL input to the geometry-agnostic
-  multi-plane cutter. Three planes reconstruct the ports at the exact nominal
-  x=±2.0 m and z=2.5 m locations. The cutter does not read geometry manifests
-  or analytic geometry metadata.
+- Minimum characteristic length: 1.5 mm.
+- Maximum characteristic length: 3.0 mm.
+- Curvature sizing: 12 points per circle.
+- Surface algorithm: Gmsh algorithm 6 (Frontal-Delaunay).
+- Volume algorithm: Gmsh algorithm 10 (HXT).
+- Mesh optimization and Netgen optimization enabled.
 
-The Manual STL surface maximum edge length (0.06 m) is intentionally
-independent of the requested volume mesh target. The Generic Planar Cut route uses
-an OCC-generated, uniformly sized source shell instead; this source sizing is
-recorded in the cut report. Both STL routes then use the shared
-`reparametrize` volume-mesh pipeline. Source-surface sizing does not override
-the caller-specified volume mesh target.
+## Implemented routes in this phase
 
-## Operating modes
+- `occ_native`: construct the Boolean-unioned OCC fluid volume, generate its
+  surface mesh and TETRA_4 volume mesh directly.
+- `occ_to_stl`: construct the same OCC fluid volume, generate and export its
+  initial surface STL, re-import that STL, rebuild/reparametrize the discrete
+  surface, remesh it with the 1.5--3.0 mm size range, and generate TETRA_4.
 
-All routes use the shared modes:
+The OCC-to-STL route must genuinely read the exported STL as its volume-mesh
+input. The original OCC geometry is not used for the subsequent remeshing or
+volume generation.
 
-- `main_left_branch_inlets`
-- `main_inlets`
-- `branch_inlet`
+## Scope
 
-All STL-reimport routes use the same `reparametrize` region-aware surface
-remeshing policy and preserve three named port subregions in the checksum-bound
-region manifest. Their MSH uses aggregate `wall`, `inflow`, and `outflow`
-Physical Groups. OCC Native remains CAD-native and retains mode-specific port
-Physical Groups directly in MSH. All four routes emit the same route-validation
-report schema and require non-empty boundary and TETRA_4 volume elements.
-
-## Current scope
-
-This is a debugging and method-comparison geometry, not a physical experiment.
-First compare topology, port groups, mesh counts, degenerate surface elements,
-TETRA_4 quality diagnostics, CGNS conversion, and OneFLOW ingestion at coarse
-resolution. Only after all four routes pass should medium/fine mesh refinement
-be introduced. A bounded CFD smoke test does not establish physical accuracy.
+This phase validates only OCC Native and OCC-to-STL. Manual STL and Generic
+Planar Cut are not part of this new geometry definition yet; their earlier
+same-scale comparison parameters must not be treated as parameters of this case.
