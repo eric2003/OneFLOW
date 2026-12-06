@@ -42,6 +42,13 @@ command prints a human-readable report. The JSON form writes a machine-readable
 document to standard output. Its schema_version field versions the JSON
 contract independently of the application version.
 
+The build object also records floating_point_mode and
+relaxed_floating_point. Strict builds report STRICT and false; performance-first
+builds report FAST and true. These fields identify the floating-point contract
+selected at configure time and are included in saved Case and Workbench
+environment snapshots. They do not imply bitwise reproducibility across
+compilers or hardware.
+
 To run a normal CFD Case, pass the r command and the Case directory:
 
 .. code-block:: powershell

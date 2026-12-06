@@ -31,6 +31,13 @@ TEST(RuntimeEnvironmentCommandTest, EmitsMachineReadableDependencyInformation)
     EXPECT_EQ(document.at("schema_version"), 1);
     EXPECT_TRUE(document.at("oneflow").at("version").is_string());
     EXPECT_TRUE(document.at("build").at("compiler").is_string());
+#if defined(ONEFLOW_FLOATING_POINT_MODE_FAST)
+    EXPECT_EQ(document.at("build").at("floating_point_mode"), "FAST");
+    EXPECT_TRUE(document.at("build").at("relaxed_floating_point").get<bool>());
+#else
+    EXPECT_EQ(document.at("build").at("floating_point_mode"), "STRICT");
+    EXPECT_FALSE(document.at("build").at("relaxed_floating_point").get<bool>());
+#endif
     ASSERT_TRUE(document.at("dependencies").is_array());
     ASSERT_EQ(document.at("dependencies").size(), 2);
 
@@ -202,6 +209,7 @@ TEST(RuntimeEnvironmentCommandTest, ReportsHdf5RuntimeVersionInText)
     ASSERT_EQ(status, 0) << error.str();
     const std::string report = output.str();
     EXPECT_NE(report.find("HDF5"), std::string::npos);
+    EXPECT_NE(report.find("Floating-point mode :"), std::string::npos);
     EXPECT_NE(report.find("Runtime version :"), std::string::npos);
     EXPECT_NE(report.find("Version consistency:"), std::string::npos);
 }
