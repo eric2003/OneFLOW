@@ -392,14 +392,15 @@ jobs:
               if ($null -eq $stage -or $stage.status -ne "PASS") { throw "Square OCC-to-STL stage '$stageName' did not pass." }
           }
 
-          # Circular-duct manual STL route: independent faceted surface, not an OCC export.
+          # Circular-duct Manual STL route: independent analytic wall surface,
+          # Gmsh parametrizable-patch remeshing, then named port-cap reattachment.
           $circularManualRoot = Join-Path $env:RUNNER_TEMP "oneflow-circular-pipe-tee-manual-stl-case"
           $circularManualHome = Join-Path $env:RUNNER_TEMP "oneflow-circular-pipe-tee-manual-stl-home"
           $env:ONEFLOW_HOME = $circularManualHome
-          python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_manual_stl_case.py --case-directory $circularManualRoot --gmsh $gmsh.Source --mesh-size 0.04 --operating-mode main_inlets
-          if ($LASTEXITCODE -ne 0) { throw "Circular-duct manual STL T-junction mesh generation failed." }
-          $circularManualMesh = Join-Path $circularManualRoot "results/pipe_tee_oecd_nea_vattenfall.msh"
-          $circularManualStl = Join-Path $circularManualRoot "input/pipe_tee_oecd_nea_vattenfall_manual.stl"
+          python grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_circular_tee_manual_stl_case.py --case-directory $circularManualRoot --gmsh $gmsh.Source --mesh-size 0.75 --operating-mode main_inlets
+          if ($LASTEXITCODE -ne 0) { throw "Circular-duct Manual STL T-junction mesh generation failed." }
+          $circularManualMesh = Join-Path $circularManualRoot "results/circular_tee.msh"
+          $circularManualStl = Join-Path $circularManualRoot "input/circular_tee_manual.stl"
           if (-not (Test-Path $circularManualMesh) -or -not (Test-Path $circularManualStl)) { throw "Circular manual STL T-junction artifacts are missing." }
           $circularManualStage = Join-Path $env:RUNNER_TEMP "oneflow-circular-pipe-tee-manual-stl-validation"
           python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_tee_circular_duct_manual_stl --mesh-file $circularManualMesh --project-directory $circularManualRoot --stage-root $circularManualStage --operating-mode main_inlets --cfd-template-id laminar_flat_plate --max-steps 2
