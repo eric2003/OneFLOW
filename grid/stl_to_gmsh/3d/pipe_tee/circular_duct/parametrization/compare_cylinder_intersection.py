@@ -293,6 +293,7 @@ def run_comparison(output_directory: Path, source_edge_lengths=(0.12, 0.06),
         if all(
             item["routes"]["force_parametrizable_patches"]["status"] == "PASS"
             and item["routes"]["force_parametrizable_patches"]["mesh_metrics"]["surface_patch_count"] >= 2
+            and item["routes"]["force_parametrizable_patches"]["mesh_metrics"]["analytic_intersection_curve"]["node_count"] > 0
             for item in report["experiments"]
         )
         else "FAIL"
