@@ -118,6 +118,11 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             self.assertAlmostEqual(stats["surface_area"], 1.0)
             self.assertAlmostEqual(stats["triangle_quality"]["min"], 0.8660254037844386)
             self.assertGreater(stats["edge_length"]["coefficient_of_variation"], 0.0)
+            self.assertEqual(stats["spatial_distribution"]["unique_edge_count"], 5)
+            self.assertEqual(
+                stats["spatial_distribution"]["method"],
+                "unique-edge-midpoint 4x4x4 bounding-box bins",
+            )
 
     def test_spatial_diagnostics_locate_short_edges_and_compare_target_size(self):
         with tempfile.TemporaryDirectory() as temp:
