@@ -46,7 +46,7 @@ second time.
 
 ## Interpretation
 
-All three routes now use the same canonical geometry, port identities and CFD
+All four routes now use the same canonical geometry, port identities and CFD
 operating modes. They differ only in how the wall surface is constructed and
 meshed: direct CAD-volume meshing, OCC-derived STL remeshing, or independent
 analytic STL generation followed by forced parametrizable-patch remeshing.
