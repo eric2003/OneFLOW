@@ -318,7 +318,21 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
             float(np.linalg.norm(a - c)),
         ))
         areas.append(float(np.linalg.norm(np.cross(b - a, c - a)) * 0.5))
-    sorted_edge_lengths = sorted(edge_lengths)
+    edge_records = []
+    for face in oriented:
+        for start, end in ((face[0], face[1]), (face[1], face[2]), (face[2], face[0])):
+            length = float(np.linalg.norm(vertices[end] - vertices[start]))
+            edge_records.append((length, start, end))
+    edge_records.sort(key=lambda item: item[0])
+    sorted_edge_lengths = [item[0] for item in edge_records]
+    shortest_edges = [
+        {
+            "length": length,
+            "start": vertices[start].tolist(),
+            "end": vertices[end].tolist(),
+        }
+        for length, start, end in edge_records[:20]
+    ]
     report = {
         "surface_method": "analytic_cylinder_intersection_parametric_triangulation",
         "intersection": {
@@ -329,7 +343,11 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
         "discretization": {
             "requested_max_edge_length": max_edge_length,
             "actual_max_edge_length": max(edge_lengths),
-            "minimum_edge_length": min(edge_lengths),
+            "minimum_edge_length": sorted_edge_lengths[0],
+            "shortest_edges": shortest_edges,
+            "edge_count_below_10_percent_target": sum(
+                length < max_edge_length * 0.10 for length in sorted_edge_lengths
+            ),
             "median_edge_length": float(np.median(sorted_edge_lengths)),
             "p95_edge_length": float(np.percentile(sorted_edge_lengths, 95)),
             "minimum_triangle_area": min(areas),
