@@ -166,8 +166,8 @@ not claim physical validation against the OECD/NEA–Vattenfall measurements.
 
 ## Geometry-source route organization
 
-The OECD/NEA–Vattenfall geometry is kept separate from the same-scale
-`circular_duct` comparison geometry. Its three producers have independent
+The OECD/NEA–Vattenfall geometry is kept separate from the canonical unequal-
+radius `circular_duct` numerical comparison geometry. Its three producers have independent
 entry points and workspaces under this directory:
 
 - `occ_native/run_case.py`: direct OCC volume meshing.
