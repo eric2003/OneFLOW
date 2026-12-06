@@ -3,9 +3,12 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import shutil
 import tempfile
 import unittest
 import sys
+from contextlib import contextmanager
 sys.dont_write_bytecode = True
 from pathlib import Path
 
@@ -23,6 +26,21 @@ def load_module(name: str, path: Path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+@contextmanager
+def _test_output_directory(name: str):
+    """Keep expensive Gmsh experiment evidence when CI provides an artifact root."""
+    artifact_root = os.environ.get("ONEFLOW_GMSH_DIAGNOSTICS_DIR")
+    if artifact_root:
+        output = Path(artifact_root) / name
+        if output.exists():
+            shutil.rmtree(output)
+        output.mkdir(parents=True, exist_ok=True)
+        yield output
+        return
+    with tempfile.TemporaryDirectory() as temporary:
+        yield Path(temporary)
 
 
 class CircularTeeComparisonGeometryTest(unittest.TestCase):
@@ -149,8 +167,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             from run_routes import ROUTES, run_route
             if os.environ.get("ONEFLOW_RUN_GMSH_TESTS") != "1" or not shutil.which("gmsh"):
                 self.skipTest("Circular T-junction Gmsh integration runs in the dedicated geometry CI job")
-            with tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
+            with _test_output_directory("circular-tee-four-routes") as root:
                 summaries = {}
                 for route in ROUTES:
                     mesh = run_route(

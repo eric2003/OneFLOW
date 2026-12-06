@@ -689,9 +689,24 @@ jobs:
       - name: Test circular T-junction three-plane cutter and port-region mapping
         timeout-minutes: 8
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_generic_multi_plane_cut_preserves_three_named_ports_for_all_modes
-      # T-junction volume generation is intentionally paused until the
-      # intersecting-cylinder wall parametrization/remeshing stage is validated.
-      # The wall-only comparison above remains the active diagnostic gate.
+      # Experimental integration: keep the four-route comparison in CI while
+      # the intersecting-cylinder surface workflow is being stabilized. The
+      # step is non-blocking for now, but its full reports and meshes are kept
+      # as downloadable workflow artifacts so failures are actionable.
+      - name: Experiment all four circular T-junction geometry routes
+        timeout-minutes: 15
+        continue-on-error: true
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_all_four_routes_generate_consistent_coarse_volume_meshes
+      - name: Upload circular T-junction route diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: circular-tee-four-route-diagnostics-${{ matrix.os }}
+          path: ${{ runner.temp }}/oneflow-gmsh-diagnostics/circular-tee-four-routes/
+          if-no-files-found: ignore
+          retention-days: 14
 
   background-task-python-315:
     name: Background task lifecycle (Windows, Python 3.15)
