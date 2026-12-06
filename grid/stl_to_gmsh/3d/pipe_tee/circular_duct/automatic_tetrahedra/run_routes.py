@@ -460,7 +460,22 @@ def run_route(
                 MANUAL_STL_REMESH_TARGET_SIZE if route == "manual_stl" else mesh_size
             ) if route != "occ_native" else None,
             "generic_source_surface_mesh_size": cut_report.get("source_surface_mesh_size") if route == "generic_planar_cut" else None,
-            "manual_stl_actual_max_surface_edge_length": geometry_report.get("generator", {}).get("discretization", {}).get("actual_max_edge_length") if route == "manual_stl" else None,
+            "manual_stl_source_wall_actual_max_edge_length": (
+                geometry_report.get("generator", {}).get("discretization", {}).get("actual_max_edge_length")
+                if route == "manual_stl" else None
+            ),
+            "manual_stl_remeshed_wall_actual_max_edge_length": (
+                wall_remeshing_report.get("mesh_metrics", {}).get("edge_length", {}).get("maximum")
+                if wall_remeshing_report else None
+            ),
+            "manual_stl_source_wall_triangle_count": (
+                wall_remeshing_report.get("source_wall_topology", {}).get("triangle_count")
+                if wall_remeshing_report else None
+            ),
+            "manual_stl_remeshed_wall_triangle_count": (
+                wall_remeshing_report.get("mesh_metrics", {}).get("surface_triangle_count")
+                if wall_remeshing_report else None
+            ),
             "requested_volume_mesh_size": mesh_size if route != "occ_native" else None,
             "effective_volume_mesh_size_min": (
                 min(mesh_size * 0.5, MANUAL_STL_VOLUME_MAX_EDGE_LENGTH)
