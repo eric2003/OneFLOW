@@ -110,7 +110,10 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
     n_curve_half = max(4, math.ceil((math.pi * radius / 2.0) / step))
     n_curve_half += n_curve_half % 2
     n_curve = 2 * n_curve_half
-    n_half_circle = max(12, 6 * math.ceil(math.ceil((math.pi * radius) / step) / 6))
+    # At z=radius the two exposed branch-cylinder arcs span the complete
+    # circumference. Their shared angular increment is pi/(2*n_curve_half),
+    # so the upper cylindrical wall must reuse exactly those seam vertices.
+    n_branch_circumference = 4 * n_curve_half
     n_branch_top = max(1, math.ceil((branch_top - radius) / step))
     n_cap_radial = max(1, math.ceil(radius / step))
     vertices = []
@@ -323,7 +326,9 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
             row_parameters.append(q_values)
         add_transition_rows(arc_rows, row_parameters)
 
-    full_angles = np.linspace(0.0, 2.0 * math.pi, 2 * n_half_circle, endpoint=False)
+    full_angles = np.linspace(
+        0.0, 2.0 * math.pi, n_branch_circumference, endpoint=False
+    )
     branch_z = np.linspace(radius, branch_top, n_branch_top + 1)
     branch_rows = [
         [
