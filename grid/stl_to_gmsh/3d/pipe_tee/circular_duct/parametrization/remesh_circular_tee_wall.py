@@ -2,6 +2,7 @@
 """Shared Gmsh reparametrization pipeline for circular T-junction wall STL."""
 from __future__ import annotations
 
+import json
 import math
 import statistics
 import time
@@ -157,6 +158,7 @@ def remesh_wall_surface(
     }
     initialized = False
     logging = False
+    output.parent.mkdir(parents=True, exist_ok=True)
     try:
         gmsh.initialize()
         initialized = True
@@ -237,9 +239,9 @@ def remesh_wall_surface(
                 pass
     report["elapsed_seconds"] = time.monotonic() - started
     report_path = output.with_suffix(".report.json")
+    report["report"] = str(report_path)
     report_path.write_text(
-        __import__("json").dumps(report, indent=2, sort_keys=True) + "\n",
+        json.dumps(report, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
-    report["report"] = str(report_path)
     return report
