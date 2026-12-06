@@ -150,7 +150,7 @@ def run_case(case_directory: Path, *, route: str, gmsh: str, mesh_size: float = 
     gmsh_executable = shutil.which(gmsh) or gmsh
 
     mesh = results_dir / "diffuser.msh"
-    report_path = results_dir / "diffuser.cpp-route-report.json"
+    report_path = results_dir / "diffuser.route-report.json"
     _clean([mesh, mesh.with_suffix(".geo"), mesh.with_suffix(".report.json"), report_path])
     artifacts: dict[str, str] = {}
     commands: dict[str, list[str]] = {}
