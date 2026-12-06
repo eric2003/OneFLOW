@@ -6,7 +6,7 @@
   "status": {
     "occ_native": "implemented",
     "occ_to_stl": "implemented",
-    "manual_stl": "deferred_new_geometry_contract",
+    "manual_stl": "implemented",
     "cfd_smoke": "pending_coarse_route_validation",
     "physical_validation": "not_applicable_comparison_geometry",
     "generic_planar_cut": "deferred_new_geometry_contract"
@@ -73,7 +73,9 @@
     "generic_planar_cut_source_generator": "Gmsh OpenCASCADE BooleanUnion",
     "manual_stl_surface_max_edge_length": 1.5,
     "manual_stl_volume_mesh_size_cap": 3,
-    "manual_stl_surface_method": "analytic_cylinder_intersection_parametric_triangulation",
+    "manual_stl_surface_method": "analytic_unequal_cylinder_intersection_parametric_triangulation",
+    "manual_stl_wall_remesh_target_size": 0.75,
+    "manual_stl_wall_remesh_method": "Gmsh classifySurfaces(forReparametrization=True) + CreateGeometry",
     "minimum_mesh_size": 1.5,
     "maximum_mesh_size": 3,
     "curvature_points": 12,
