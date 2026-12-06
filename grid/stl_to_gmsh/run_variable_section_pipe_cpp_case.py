@@ -98,9 +98,9 @@ def run_case(case_directory: Path, *, gmsh: str, mesh_size: float = 0.15,
     input_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
 
-    stl = input_dir / "variable_section_pipe_cpp.stl"
-    mesh = results_dir / "variable_section_pipe_cpp.msh"
-    report_path = results_dir / "variable_section_pipe_cpp.route-report.json"
+    stl = input_dir / "diffuser_manual.stl"
+    mesh = results_dir / "diffuser.msh"
+    report_path = results_dir / "diffuser.route-report.json"
     for stale in (stl, stl.with_suffix(".geometry.json"),
                   input_dir / "region_manifest.json", mesh,
                   mesh.with_suffix(".geo"), mesh.with_suffix(".report.json"), report_path):

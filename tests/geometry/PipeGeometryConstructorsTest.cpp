@@ -97,6 +97,48 @@ TEST(PipeGeometryConstructorsTest, MatchesVariableSectionPipeCosineReference)
     EXPECT_EQ(result.mesh.triangles.size(), 2u * 48u * 48u + 2u * 48u);
 }
 
+TEST(PipeGeometryConstructorsTest, BuildsCustomVariableSectionPipeParameters)
+{
+    ONEFLOW::VariableSectionPipeParameters parameters;
+    parameters.inletDiameter = 0.8;
+    parameters.outletDiameter = 1.4;
+    parameters.inletLength = 1.2;
+    parameters.diffuserLength = 3.5;
+    parameters.outletLength = 0.9;
+    parameters.inletDivisions = 4;
+    parameters.diffuserDivisions = 16;
+    parameters.outletDivisions = 4;
+    parameters.circumferentialDivisions = 32;
+
+    const auto stations =
+        ONEFLOW::InterpolateVariableSectionPipeStations(parameters);
+    ASSERT_EQ(stations.size(), 25u);
+    EXPECT_NEAR(stations.front().x, -1.2, 1.0e-14);
+    EXPECT_DOUBLE_EQ(stations[4].x, 0.0);
+    EXPECT_NEAR(stations[12].x, 1.75, 1.0e-14);
+    EXPECT_NEAR(stations[12].radius, 0.55, 1.0e-14);
+    EXPECT_DOUBLE_EQ(stations[20].x, 3.5);
+    EXPECT_DOUBLE_EQ(stations.back().x, 4.4);
+
+    const double r0 = 0.4;
+    const double r1 = 0.7;
+    const double mean = (r0 + r1) / 2.0;
+    const double amplitude = (r1 - r0) / 2.0;
+    const double expectedVolume = 3.14159265358979323846 *
+        (r0 * r0 * 1.2 +
+         3.5 * (mean * mean + amplitude * amplitude / 2.0) +
+         r1 * r1 * 0.9);
+    EXPECT_NEAR(
+        ONEFLOW::ComputeVariableSectionPipeAnalyticVolume(parameters),
+        expectedVolume, expectedVolume * 1.0e-12);
+
+    const auto result = ONEFLOW::BuildVariableSectionPipeSurface(parameters);
+    const auto topology = ONEFLOW::AnalyzeStlSurface(result.mesh);
+    EXPECT_TRUE(topology.IsClosedGenusZeroShell());
+    EXPECT_TRUE(topology.HasConsistentOutwardOrientation());
+    EXPECT_NEAR(topology.signedVolume, expectedVolume, expectedVolume * 0.01);
+}
+
 TEST(PipeGeometryConstructorsTest, RejectsInvalidVariableSectionPipeParameters)
 {
     ONEFLOW::VariableSectionPipeParameters parameters;

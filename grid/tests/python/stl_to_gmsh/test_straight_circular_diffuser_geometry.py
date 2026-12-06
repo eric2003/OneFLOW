@@ -243,6 +243,7 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
                 executable=Path(os.environ["ONEFLOW_GEOMETRY_EXECUTABLE"]),
             )
             self.assertTrue(mesh.is_file())
+            self.assertEqual(mesh.name, "diffuser.msh")
             report = json.loads(
                 mesh.with_suffix(".route-report.json").read_text(encoding="utf-8")
             )

@@ -2857,11 +2857,24 @@ class VariableSectionDiffuserMeshValidationRegistrationTest(unittest.TestCase):
                 self.assertIn(case_id, choices)
                 self.assertIn(case_id, grouped)
                 self.assertTrue(choices[case_id].strip())
-                steps = build_mesh_validation_cases(root, case_id, "laminar_flat_plate")
+                implementation_id = "python_reference" if route == "manual_stl" else None
+                steps = build_mesh_validation_cases(
+                    root, case_id, "laminar_flat_plate",
+                    implementation_id=implementation_id,
+                )
                 self.assertEqual(
                     [step["id"] for step in steps],
                     ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
                 )
+                if route == "manual_stl":
+                    cpp_steps = build_mesh_validation_cases(
+                        root, case_id, "laminar_flat_plate",
+                        implementation_id="native_cpp_geometry",
+                    )
+                    self.assertEqual(
+                        [step["id"] for step in cpp_steps],
+                        ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
+                    )
                 self.assertTrue(mesh_case_requires_oneflow_executable(root, case_id))
                 from tools.oneflow_gui.mesh_validation import _catalog
                 catalog = _catalog(root)
