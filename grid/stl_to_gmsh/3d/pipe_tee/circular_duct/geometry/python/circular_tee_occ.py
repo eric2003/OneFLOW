@@ -32,11 +32,20 @@ def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def geo_text(\n    mesh_size: float, operating_mode: str, *, preserve_ports: bool,\n    terminal_extension: float = 0.0,\n) -> str:
+def geo_text(
+    mesh_size: float, operating_mode: str, *, preserve_ports: bool,\n    terminal_extension: float = 0.0,\n) -> str:
     if operating_mode not in OPERATING_MODES:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
     if not math.isfinite(mesh_size) or mesh_size <= 0:
         raise ValueError("Mesh size must be positive and finite.")
+    if not math.isfinite(terminal_extension) or terminal_extension < 0.0:
+        raise ValueError("Terminal extension must be finite and non-negative.")
+    main_start = -2.0 - terminal_extension
+    main_length = 4.0 + 2.0 * terminal_extension
+    branch_length = 2.5 + terminal_extension
+    left_terminal = -2.0 - terminal_extension
+    right_terminal = 2.0 + terminal_extension
+    branch_terminal = 2.5 + terminal_extension
     groups = []
     if preserve_ports:
         groups = [
@@ -60,14 +69,14 @@ Mesh.MeshSizeFromCurvature = 16;
 Mesh.MeshSizeExtendFromBoundary = 1;
 // Circular main duct: length 4 m, diameter 1 m. Branch diameter 1 m,
 // overlapping the main duct by 0.5 m to form one connected fluid volume.
-Cylinder(1) = {{-2.0, 0, 0, 4.0, 0, 0, 0.5}};
-Cylinder(2) = {{0, 0, 0.0, 0, 0, 2.5, 0.5}};
+Cylinder(1) = {{{main_start:.12g}, 0, 0, {main_length:.12g}, 0, 0, 0.5}};
+Cylinder(2) = {{0, 0, 0.0, 0, 0, {branch_length:.12g}, 0.5}};
 fluid[] = BooleanUnion{{ Volume{{1}}; Delete; }}{{ Volume{{2}}; Delete; }};
 surfaces[] = Boundary{{ Volume{{fluid[]}}; }};
 eps = 1e-7;
-left[] = Surface In BoundingBox{{-2-eps,-0.5-eps,-0.5-eps,-2+eps,0.5+eps,0.5+eps}};
-right[] = Surface In BoundingBox{{2-eps,-0.5-eps,-0.5-eps,2+eps,0.5+eps,0.5+eps}};
-branch[] = Surface In BoundingBox{{-0.5-eps,-0.5-eps,2.5-eps,0.5+eps,0.5+eps,2.5+eps}};
+left[] = Surface In BoundingBox{{{left_terminal:.12g}-eps,-0.5-eps,-0.5-eps,{left_terminal:.12g}+eps,0.5+eps,0.5+eps}};
+right[] = Surface In BoundingBox{{{right_terminal:.12g}-eps,-0.5-eps,-0.5-eps,{right_terminal:.12g}+eps,0.5+eps,0.5+eps}};
+branch[] = Surface In BoundingBox{{-0.5-eps,-0.5-eps,{branch_terminal:.12g}-eps,0.5+eps,0.5+eps,{branch_terminal:.12g}+eps}};
 wall[] = surfaces[];
 wall[] -= left[];
 wall[] -= right[];
