@@ -60,7 +60,7 @@
     "element_type": "TETRA_4",
     "initial_volume_mesh_size": 3,
     "manual_stl_surface_mesh_size": 1.5,
-    "scope": "OCC Native uses the canonical OCC model directly. OCC-to-STL exports the initial OCC surface to STL, imports it, reparametrizes and remeshes the surface, then creates TETRA_4.",
+    "scope": "OCC Native meshes the canonical OCC solid directly. OCC-to-STL exports and reparametrizes the OCC surface. Manual STL independently triangulates the unequal-radius analytic wall, forces Gmsh parametrizable patches, reattaches the named port caps, then preserves that remeshed shell for TETRA_4 generation.",
     "generic_planar_cut_source_terminal_extension": 0,
     "generic_planar_cut_plane_locations": {
       "main_left_x": -30,
