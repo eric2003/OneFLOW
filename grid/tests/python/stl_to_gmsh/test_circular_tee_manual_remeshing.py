@@ -102,6 +102,7 @@ class CircularTeeManualRemeshingTest(unittest.TestCase):
             shell = remeshing["wall_remeshing_artifacts"]["closed_shell_topology"]
             self.assertEqual(shell["boundary_edge_count"], 0, shell)
             self.assertEqual(shell["nonmanifold_edge_count"], 0, shell)
+            self.assertEqual(shell["duplicate_triangle_count"], 0, shell)
             self.assertEqual(shell["face_component_count"], 1, shell)
             self.assertEqual(shell["euler_characteristic"], 2, shell)
 
