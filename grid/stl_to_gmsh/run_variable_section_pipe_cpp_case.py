@@ -124,7 +124,7 @@ def _compare_manual_cpp_with_python(manifest: dict, python_report: dict, paramet
     }
 
 
-def run_case(case_directory: Path, *, route: str, gmsh: str, mesh_size: float = 0.15,
+def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh_size: float = 0.15,
              parameters: dict | None = None, units: str = "m",
              executable: Path | None = None) -> Path:
     if route not in ROUTES:
