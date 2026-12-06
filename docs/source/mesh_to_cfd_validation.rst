@@ -176,19 +176,22 @@ for example, ``circular_duct/occ_native/automatic_tetrahedra/main_left_branch_in
 The Case ID remains report metadata and does not create another directory
 level. The four circular-comparison geometry-source routes (``occ_native``,
 ``occ_to_stl``, ``manual_stl`` and ``generic_planar_cut``) therefore have
-parallel, independently isolated workspaces. All STL routes use the shared
-region-aware ``reparametrize`` remeshing policy; Generic Planar Cut is a blind-
-input three-plane operation and retains the three named port subregions.
+parallel, independently isolated workspaces. OCC-to-STL and Generic Planar Cut
+use the shared region-aware ``reparametrize`` policy. Manual STL performs its
+own wall-only parametrizable-patch remesh first, then uses ``preserve`` during
+volume meshing so that this accepted wall triangulation and its reattached port
+caps are not remeshed a second time. Generic Planar Cut remains a blind-input
+three-plane operation and retains the three named port subregions.
 Changing either the route or port assignment therefore cannot silently reuse
 or overwrite another run's generated mesh and CFD evidence.
 
-The circular-duct **Manual STL** route uses the same comparison geometry as
-its OCC peers: a 1.0 m diameter, 4.0 m long main duct and a perpendicular
-1.0 m diameter branch extending 2.0 m above the main duct. It does not use
-OCC to construct or discretize the source wall. The Python geometry generator
-samples the analytic cylinder surfaces and shares the exact cylinder-
-intersection nodes, producing a connected wall patch and three named port
-caps.
+The circular-duct **Manual STL** route uses the canonical OCC comparison
+geometry: a 20 mm diameter, 60 mm long main duct (radius 10 mm) and a
+perpendicular 16 mm diameter branch (radius 8 mm) extending from the main
+axis to z=40 mm. It does not use OCC to construct or discretize the source
+wall. The Python geometry generator samples both unequal-radius analytic
+cylinder surfaces and shares the exact intersection-loop nodes, producing a
+connected wall patch and three named port caps.
 
 Before volume meshing, Manual STL runs the dedicated Gmsh parametrizable-patch
 wall remesher. It imports only the wall STL, calls
@@ -212,10 +215,10 @@ The three circular-duct routes therefore have distinct geometry pipelines:
   the wall-only STL, remeshes that wall, and rejoins the three original port
   caps before the shared region-aware volume-mesh pipeline.
 
-The Manual STL route uses a 0.06 m source-wall maximum edge length and a
-0.03 m target edge length for the dedicated wall reparametrization. Its
-tetrahedral volume-mesh size remains capped at 0.5 m, while the other routes
-use the selected Case mesh-size control. These are deliberately recorded as
+The Manual STL route uses a 1.5 mm source-wall maximum edge length and a
+0.75 mm target edge length for the dedicated wall reparametrization. Its
+tetrahedral volume-mesh size follows the selected Case mesh-size control and
+is capped at 3 mm, matching the canonical OCC Case scale. These are deliberately recorded as
 separate surface and volume controls: the same physical geometry and port
 assignment do not imply identical surface discretization strategies. All
 three routes retain the same operating-mode choices, named port identities,
