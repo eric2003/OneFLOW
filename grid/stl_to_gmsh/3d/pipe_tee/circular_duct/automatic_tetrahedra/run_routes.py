@@ -155,6 +155,16 @@ def _integrate_remeshed_wall(
     )
 
     shell_topology = audit_stl_surface_topology(surface_file)
+    shell_topology["euler_characteristic"] = (
+        shell_topology["unique_vertex_count"]
+        - shell_topology["edge_count"]
+        + shell_topology["triangle_count"]
+    )
+    if shell_topology["euler_characteristic"] != 2:
+        raise RuntimeError(
+            "Reparametrized closed shell must remain genus-zero (Euler characteristic 2): "
+            f"{shell_topology['euler_characteristic']}"
+        )
     if shell_topology["boundary_edge_count"] != 0:
         raise RuntimeError(
             "Reparametrized wall does not stitch to the original port caps: "
