@@ -219,7 +219,44 @@ def _percentile(values: list[float], fraction: float) -> float:
     return ordered[lower] * (1.0 - weight) + ordered[upper] * weight
 
 
-def read_msh_surface_statistics(path: Path) -> dict:
+def _spatial_edge_diagnostics(triangles, reference_length: float | None = None) -> dict:
+    """Locate short-edge concentrations using deterministic 4x4x4 bbox bins."""
+    points = [point for triangle in triangles for point in triangle]
+    if not points:
+        raise ValueError("Cannot diagnose an empty triangle surface.")
+    bounds = [(min(p[a] for p in points), max(p[a] for p in points)) for a in range(3)]
+    spans = [high - low for low, high in bounds]
+    divisions = 4
+    cells = {}
+    edges = []
+    for triangle in triangles:
+        for start, end in ((triangle[0], triangle[1]), (triangle[1], triangle[2]), (triangle[2], triangle[0])):
+            length = math.dist(start, end)
+            midpoint = tuple((start[a] + end[a]) * 0.5 for a in range(3))
+            cell = tuple(min(divisions - 1, max(0, int((midpoint[a] - bounds[a][0]) / spans[a] * divisions))) if spans[a] > 0 else 0 for a in range(3))
+            cells.setdefault(cell, []).append(length)
+            edges.append((length, midpoint))
+    reports = []
+    for cell, lengths in cells.items():
+        reports.append({"cell": list(cell), "edge_count": len(lengths), "min": min(lengths),
+                        "p05": _percentile(lengths, 0.05), "median": _percentile(lengths, 0.50),
+                        "mean": sum(lengths) / len(lengths), "max": max(lengths)})
+    reports.sort(key=lambda item: (item["mean"], item["min"]))
+    ordered = sorted(edges, key=lambda item: item[0])
+    factors = (0.5, 0.75, 1.0, 1.25)
+    return {
+        "method": "edge-midpoint 4x4x4 bounding-box bins",
+        "reference_length": reference_length,
+        "edge_length_bands": {("below_%g_reference" % factor): {
+            "count": sum(length < factor * reference_length for length, _ in edges),
+            "fraction": sum(length < factor * reference_length for length, _ in edges) / len(edges)
+        } for factor in factors} if reference_length else None,
+        "shortest_edges": [{"length": length, "midpoint": list(midpoint)} for length, midpoint in ordered[:10]],
+        "densest_spatial_cells": reports[:8],
+        "occupied_spatial_cell_count": len(reports),
+    }
+
+def read_msh_surface_statistics(path: Path, reference_length: float | None = None) -> dict:
     """Read first-order surface triangles from ASCII Gmsh MSH 2.x or 4.x."""
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     try:
@@ -290,11 +327,13 @@ def read_msh_surface_statistics(path: Path) -> dict:
 
     edge_lengths: list[float] = []
     qualities: list[float] = []
+    coordinate_triangles = []
     total_area = 0.0
     for vertex_tags in triangles:
         if any(tag not in nodes for tag in vertex_tags):
             continue
         a, b, c = (nodes[tag] for tag in vertex_tags)
+        coordinate_triangles.append((a, b, c))
         lengths = [math.dist(a, b), math.dist(b, c), math.dist(c, a)]
         cross = (
             (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]),
@@ -327,6 +366,7 @@ def read_msh_surface_statistics(path: Path) -> dict:
             "max": max(edge_lengths),
             "coefficient_of_variation": math.sqrt(variance) / mean_length if mean_length else 0.0,
         },
+        "spatial_distribution": _spatial_edge_diagnostics(coordinate_triangles, reference_length),
         "triangle_quality": {
             "min": min(qualities),
             "p05": _percentile(qualities, 0.05),
@@ -341,7 +381,7 @@ def read_msh_surface_statistics(path: Path) -> dict:
 read_msh2_surface_statistics = read_msh_surface_statistics
 
 
-def read_stl_surface_statistics(path: Path) -> dict:
+def read_stl_surface_statistics(path: Path, reference_length: float | None = None) -> dict:
     """Read ASCII or binary STL triangles and summarize input mesh quality."""
     import struct
 
@@ -406,6 +446,7 @@ def read_stl_surface_statistics(path: Path) -> dict:
             "max": max(edge_lengths),
             "coefficient_of_variation": math.sqrt(variance) / mean_length if mean_length else 0.0,
         },
+        "spatial_distribution": _spatial_edge_diagnostics(triangles, reference_length),
         "triangle_quality": {
             "min": min(qualities),
             "p05": _percentile(qualities, 0.05),
@@ -553,9 +594,9 @@ def run(input_stl: Path, output_dir: Path, gmsh: str, mesh_size: float,
         raise RuntimeError(
             f"Gmsh remeshing failed (exit {completed.returncode}). See {log_path}.\n{log[-4000:]}"
         )
-    input_statistics = read_stl_surface_statistics(input_stl)
-    statistics = read_msh_surface_statistics(msh_path)
-    output_stl_statistics = read_stl_surface_statistics(stl_path)
+    input_statistics = read_stl_surface_statistics(input_stl, mesh_size)
+    statistics = read_msh_surface_statistics(msh_path, mesh_size)
+    output_stl_statistics = read_stl_surface_statistics(stl_path, mesh_size)
     input_area = input_statistics["surface_area"]
     output_area = statistics["surface_area"]
     output_stl_area = output_stl_statistics["surface_area"]
