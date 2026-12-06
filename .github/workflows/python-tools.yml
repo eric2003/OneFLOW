@@ -438,6 +438,7 @@ jobs:
     env:
       ONEFLOW_RUN_GMSH_TESTS: "1"
       PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
