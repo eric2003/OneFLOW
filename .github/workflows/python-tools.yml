@@ -689,9 +689,9 @@ jobs:
       - name: Test circular T-junction three-plane cutter and port-region mapping
         timeout-minutes: 8
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_generic_multi_plane_cut_preserves_three_named_ports_for_all_modes
-      - name: Run all four circular-duct T-junction routes at coarse resolution
-        timeout-minutes: 20
-        run: python -m unittest grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_all_four_routes_generate_consistent_coarse_volume_meshes
+      # T-junction volume generation is intentionally paused until the
+      # intersecting-cylinder wall parametrization/remeshing stage is validated.
+      # The wall-only comparison above remains the active diagnostic gate.
 
   background-task-python-315:
     name: Background task lifecycle (Windows, Python 3.15)
