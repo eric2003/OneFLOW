@@ -37,7 +37,7 @@ class CylinderIntersectionParametrizationTest(unittest.TestCase):
             )
             self.assertEqual(report["status"], "PASS", report)
             experiment = report["experiments"][0]
-            refined = experiment["routes"]["force_parametrizable_patches"]
+            refined = experiment["routes"]["make_simply_connected_topology"]
             self.assertEqual(refined["status"], "PASS", refined)
             metrics = refined["mesh_metrics"]
             self.assertGreaterEqual(metrics["surface_patch_count"], 2, metrics)
@@ -46,7 +46,10 @@ class CylinderIntersectionParametrizationTest(unittest.TestCase):
             intersection = metrics["analytic_intersection_curve"]
             self.assertGreater(intersection["node_count"], 0, metrics)
             self.assertIsNotNone(intersection["maximum_deviation"], metrics)
+            self.assertEqual(refined["wall_topology"]["boundary_component_count"], 3, refined)
+            self.assertEqual(refined["wall_topology"]["nonmanifold_edge_count"], 0, refined)
             self.assertTrue(Path(refined["mesh"]).is_file(), refined)
+            self.assertTrue(Path(refined["surface_stl"]).is_file(), refined)
 
 
 if __name__ == "__main__":
