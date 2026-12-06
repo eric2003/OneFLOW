@@ -177,6 +177,9 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
                 metadata["source_discretization"]["actual_max_edge_length"], CIRCULAR_TEE_WALL_SOURCE_EDGE_LENGTH * 1.05
             )
             self.assertEqual(metadata["scope"], "wall_only_surface_remeshing; three port boundaries remain open")
+            topology = validate_wall_remesh_topology(source, source)
+            self.assertEqual(topology["status"], "PASS")
+            self.assertEqual(topology["expected_open_boundaries"], 3)
             self.assertTrue(Path(metadata["source_geometry_manifest"]).is_file())
             self.assertTrue(Path(metadata["source_region_manifest"]).is_file())
 
@@ -200,9 +203,8 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             self.assertTrue(audit["boundary_is_closed_loops"])
             self.assertEqual(audit["nonmanifold_edge_count"], 0)
             self.assertEqual(audit["face_component_count"], 1)
-            report = validate_wall_remesh_topology(square, square)
-            self.assertEqual(report["status"], "PASS")
-            self.assertEqual(report["expected_open_boundaries"], 1)
+            with self.assertRaisesRegex(RuntimeError, "exactly three"):
+                validate_wall_remesh_topology(square, square)
 
             duplicate = root / "duplicate.stl"
             duplicate.write_text(
