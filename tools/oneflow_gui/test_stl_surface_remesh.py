@@ -123,13 +123,13 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             source = Path(temp) / "graded.stl"
             source.write_text(
-                "solid graded\\n"
-                "facet normal 0 0 1\\nouter loop\\n"
-                "vertex 0 0 0\\nvertex 0.1 0 0\\nvertex 0 1 0\\n"
-                "endloop\\nendfacet\\n"
-                "facet normal 0 0 1\\nouter loop\\n"
-                "vertex 10 0 0\\nvertex 12 0 0\\nvertex 10 2 0\\n"
-                "endloop\\nendfacet\\nendsolid graded\\n",
+                "solid graded\n"
+                "facet normal 0 0 1\nouter loop\n"
+                "vertex 0 0 0\nvertex 0.1 0 0\nvertex 0 1 0\n"
+                "endloop\nendfacet\n"
+                "facet normal 0 0 1\nouter loop\n"
+                "vertex 10 0 0\nvertex 12 0 0\nvertex 10 2 0\n"
+                "endloop\nendfacet\nendsolid graded\n",
                 encoding="ascii",
             )
             stats = read_stl_surface_statistics(source, reference_length=1.0)
