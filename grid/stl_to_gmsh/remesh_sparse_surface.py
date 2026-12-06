@@ -502,6 +502,11 @@ def validate_wall_remesh_topology(input_stl: Path, output_stl: Path) -> dict:
     """Require a connected manifold wall and preserve its intended port loops."""
     source = audit_stl_surface_topology(input_stl)
     output = audit_stl_surface_topology(output_stl)
+    if source["boundary_component_count"] != 3:
+        raise RuntimeError(
+            "Circular tee wall input must have exactly three port boundary loops; "
+            f"found {source['boundary_component_count']}"
+        )
     for label, audit in (("input", source), ("output", output)):
         if audit["nonmanifold_edge_count"] or audit["duplicate_triangle_count"]:
             raise RuntimeError(f"{label} STL has non-manifold or duplicate triangles: {audit}")
