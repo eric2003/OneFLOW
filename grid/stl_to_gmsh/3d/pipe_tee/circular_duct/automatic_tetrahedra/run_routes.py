@@ -142,6 +142,7 @@ def _integrate_remeshed_wall(
         ).replace("\\\\", "/"),
         "target_mesh_size": remeshing_report["target_mesh_size"],
         "mesh_metrics": remeshing_report["mesh_metrics"],
+        "source_wall_topology": remeshing_report["source_wall_topology"],
         "wall_topology": remeshing_report["wall_topology"],
     }
     geometry["surface"]["triangle_count"] = len(combined)
