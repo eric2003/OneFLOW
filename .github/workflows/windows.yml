@@ -397,7 +397,7 @@ jobs:
           $circularManualRoot = Join-Path $env:RUNNER_TEMP "oneflow-circular-pipe-tee-manual-stl-case"
           $circularManualHome = Join-Path $env:RUNNER_TEMP "oneflow-circular-pipe-tee-manual-stl-home"
           $env:ONEFLOW_HOME = $circularManualHome
-          python grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_circular_tee_manual_stl_case.py --case-directory $circularManualRoot --gmsh $gmsh.Source --mesh-size 0.75 --operating-mode main_inlets
+          python grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_circular_tee_manual_stl_case.py --case-directory $circularManualRoot --gmsh $gmsh.Source --mesh-size 3.0 --operating-mode main_inlets
           if ($LASTEXITCODE -ne 0) { throw "Circular-duct Manual STL T-junction mesh generation failed." }
           $circularManualMesh = Join-Path $circularManualRoot "results/circular_tee.msh"
           $circularManualStl = Join-Path $circularManualRoot "input/circular_tee_manual.stl"
