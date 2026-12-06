@@ -1,13 +1,14 @@
 # Circular-duct T-junction
 
-This comparison Case represents the union of two perpendicular, equal-diameter
-fluid bores. All dimensions are in metres.
+This comparison Case uses the canonical two-cylinder geometry shared by OCC
+Native and OCC-to-STL. All dimensions and mesh sizes are in millimetres.
 
 ## Geometry contract
 
-- Main duct: diameter 1.0 m, length 4.0 m, axis +X, from x=-2.0 m to x=+2.0 m.
-- Branch duct: diameter 1.0 m, axis +Z, from z=0 m to z=2.5 m.
-- The exposed branch length above the main duct is 2.0 m.
+- Main duct: radius 10 mm, diameter 20 mm, length 60 mm, axis +X, from
+  x=-30 mm to x=+30 mm.
+- Branch duct: radius 8 mm, diameter 16 mm, axis +Z, from z=0 mm to z=40 mm.
+- The branch exposed length above the main cylinder is 30 mm.
 - The three terminal ports are `main_left`, `main_right`, and `branch`.
 - Operating modes preserve each port as a distinct named subregion.
 
@@ -18,20 +19,20 @@ fluid bores. All dimensions are in metres.
 - `occ_to_stl`: construct the same OCC fluid volume, export its named surface
   patches to STL, then reimport and remesh the exported surface before volume
   meshing.
-- `manual_stl`: independently triangulate the analytic cylinder surfaces
-  with shared intersection-curve nodes. Gmsh then classifies the wall-only STL
-  with `forReparametrization=True`, creates parametrizable patches and
-  remeshes the wall. The original three port caps are reattached and the
-  resulting closed shell is audited before volume meshing.
+- `manual_stl`: independently triangulate the unequal-radius analytic
+  cylinder surfaces with a shared intersection loop. Gmsh classifies the
+  wall-only STL with `forReparametrization=True`, creates parametrizable
+  patches and remeshes the wall. The original three port caps are reattached;
+  the closed shell is audited before volume meshing.
 - `generic_planar_cut`: use a geometry-neutral three-plane cutter on an
   independent closed source shell; the cutter itself does not consume analytic
   geometry metadata.
 
 ## Manual STL surface controls
 
-- Source wall maximum edge length: 0.06 m.
-- Gmsh parametrizable-patch wall remesh target: 0.03 m.
-- Tetrahedral volume-mesh edge length: capped at 0.5 m.
+- Source wall maximum edge length: 1.5 mm.
+- Gmsh parametrizable-patch wall remesh target: 0.75 mm.
+- Tetrahedral volume-mesh size: selected Case mesh size, capped at 3 mm.
 - Gmsh surface classification angle: 40 degrees.
 - Gmsh curve angle: 180 degrees.
 
@@ -39,17 +40,18 @@ The dedicated wall remesher records patch count, triangle quality, edge-length
 statistics, analytic wall deviation, intersection-curve nodes and the three
 open port loops. After the original port caps are reattached, the combined
 shell must have zero boundary edges, zero non-manifold edges, no duplicate
-triangles and exactly one connected face component.
+triangles and exactly one connected face component. The final volume-mesh
+conversion uses the preserve policy so it does not reparameterize this wall a
+second time.
 
 ## Interpretation
 
-The routes share the same analytic dimensions, port identities and CFD
-operating modes, but intentionally do not share the same surface construction
-method. OCC Native tests direct CAD-volume meshing; OCC to STL tests an OCC-
-derived discrete surface; Manual STL tests an independently generated and
-explicitly reparameterized wall surface. Their surface-mesh counts should
-therefore be compared together with edge-length and quality statistics, not
-treated as if the input surfaces were identical.
+All three routes now use the same canonical geometry, port identities and CFD
+operating modes. They differ only in how the wall surface is constructed and
+meshed: direct CAD-volume meshing, OCC-derived STL remeshing, or independent
+analytic STL generation followed by forced parametrizable-patch remeshing.
+Compare surface triangle counts together with edge-length and quality
+statistics; do not treat the input surface discretizations as identical.
 
 The Mesh-to-CFD solver run is a bounded software smoke test, not a claim of
 validated T-junction flow accuracy or mesh independence.
