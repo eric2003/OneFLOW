@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -135,6 +137,24 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             self.assertEqual(stats["triangle_count"], 2)
             self.assertAlmostEqual(stats["surface_area"], 1.0)
             self.assertAlmostEqual(stats["triangle_quality"]["min"], 0.8660254037844386)
+
+    def test_circular_tee_fixture_cli_imports_from_outside_repository(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        script = repository_root / "grid" / "stl_to_gmsh" / "remesh_sparse_surface.py"
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "output"
+            result = subprocess.run(
+                [
+                    sys.executable, str(script), "--output-dir", str(output),
+                    "--gmsh", "oneflow-gmsh-executable-that-does-not-exist",
+                    "--case", "circular_tee_intersection_wall",
+                ],
+                cwd=temp, capture_output=True, text=True, timeout=120,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Gmsh executable not found", result.stderr)
+            self.assertTrue((output / "input.stl").is_file())
+            self.assertTrue((output / "input.fixture.json").is_file())
 
     def test_circular_tee_fixture_contains_only_the_intersecting_cylinder_wall(self):
         with tempfile.TemporaryDirectory() as temp:
