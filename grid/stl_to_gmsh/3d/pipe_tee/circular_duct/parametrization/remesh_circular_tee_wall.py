@@ -148,10 +148,12 @@ def remesh_wall_surface(
         "status": "FAIL",
         "input_stl": str(stl),
         "target_mesh_size": target_size,
+        "length_units": "mm",
         "classification_angle_degrees": angle_degrees,
         "curve_angle_degrees": curve_angle_degrees,
         "force_parametrizable_patches": force_parametrizable_patches,
         "analytic_geometry": {
+            "units": "mm",
             "main_radius": main_radius,
             "branch_radius": branch_radius,
         },
