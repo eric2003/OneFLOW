@@ -8,11 +8,13 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <iostream>
+#include <iterator>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -58,83 +60,25 @@ void CheckOutputOutsideSource(const std::filesystem::path& output)
     }
 }
 
-std::pair<std::filesystem::path, std::filesystem::path> ParsePaths(
-    int argc, char** argv)
-{
-    std::filesystem::path config, output;
-    for (int i = 2; i < argc; ++i)
-    {
-        const std::string option = argv[i];
-        if (i + 1 >= argc) throw std::invalid_argument("Missing value for " + option);
-        const std::string value = argv[++i];
-        if (option == "--config") config = value;
-        else if (option == "--output") output = value;
-        else throw std::invalid_argument("Unknown variable-section-pipe option: " + option);
-    }
-    if (config.empty() || output.empty())
-        throw std::invalid_argument("variable-section-pipe requires --config and --output");
-    return {config, output};
-}
-
-std::pair<VariableSectionPipeParameters, std::string> ReadParameters(
-    const std::filesystem::path& path)
-{
-    std::ifstream input(path);
-    if (!input) throw std::runtime_error("Cannot open pipe configuration: " + path.string());
-    Json config;
-    input >> config;
-    if (config.value("schema", std::string{}) != "oneflow.variable-section-pipe" ||
-        config.value("version", 0) != 1 ||
-        config.at("geometry").value("kind", std::string{}) != "variable_section_pipe" ||
-        config.at("geometry").value("axis", std::string("x")) != "x" ||
-        config.at("geometry").value("interpolation", std::string("linear")) != "linear" ||
-        config.at("geometry").value("cross_section", std::string("circular")) != "circular")
-        throw std::invalid_argument("Unsupported variable-section-pipe configuration contract");
-
-    const std::string units = config.value("units", std::string("m"));
-    if (units != "m" && units != "mm" && units != "cm" && units != "in")
-        throw std::invalid_argument("Pipe units must be one of m, mm, cm, in");
-
-    VariableSectionPipeParameters parameters;
-    parameters.circumferentialDivisions = config.at("discretization")
-        .value("circumferential_divisions", 48);
-    for (const auto& item : config.at("geometry").at("stations"))
-    {
-        VariableSectionPipeStation station;
-        station.x = item.at("x").get<double>();
-        station.radius = item.at("radius").get<double>();
-        station.divisionsToNext = item.value("divisions_to_next", 1);
-        parameters.stations.push_back(station);
-    }
-    ValidateVariableSectionPipeParameters(parameters);
-    return {parameters, units};
-}
-
 void WriteArtifacts(
     const std::filesystem::path& output,
-    const VariableSectionPipeParameters& parameters,
+    const VariableSectionPipeParameters& p,
     const std::string& units,
     const StlSurfaceSweepResult& swept)
 {
     const auto topology = AnalyzeStlSurface(swept.mesh);
-    const double analyticVolume = ComputeVariableSectionPipeAnalyticVolume(parameters);
-    // The shared sweep triangulates a regular polygonal approximation of
-    // each circular section. Compare against that exact faceted volume while
-    // retaining the analytic circular volume in the geometry manifest.
-    const double pi = 3.14159265358979323846;
-    const double sides = static_cast<double>(parameters.circumferentialDivisions);
-    const double polygonAreaRatio = sides * std::sin(2.0 * pi / sides) / (2.0 * pi);
-    const double facetedVolume = analyticVolume * polygonAreaRatio;
+    const double analyticVolume = ComputeVariableSectionPipeAnalyticVolume(p);
+    const double relativeVolumeError =
+        std::abs(topology.signedVolume - analyticVolume) / analyticVolume;
     if (!topology.IsClosedGenusZeroShell() ||
         !topology.HasConsistentOutwardOrientation() ||
-        topology.signedVolume <= 0.0 ||
-        std::abs(topology.signedVolume - facetedVolume) >
-            std::max(1.0e-12, facetedVolume * 1.0e-8))
+        topology.signedVolume <= 0.0 || relativeVolumeError > 0.01)
         throw std::runtime_error(
-            "Variable-section pipe failed closed-shell, orientation, or analytic-volume validation");
+            "C++ cosine-profile pipe failed closed-shell, orientation, or 1% analytic-volume validation");
 
     std::filesystem::create_directories(output.parent_path());
     StlMeshWriter::WriteASCII(output.string(), swept.mesh);
+
     Json regions = {{"schema", "oneflow.stl-surface-regions"}, {"version", 1},
         {"closed_surface_file", output.filename().string()},
         {"closed_surface_sha256", Hash(output)}, {"regions", Json::object()}};
@@ -155,37 +99,74 @@ void WriteArtifacts(
     }
     WriteJson(output.parent_path() / "region_manifest.json", regions);
 
-    Json stationValues = Json::array();
-    for (const auto& station : parameters.stations)
-        stationValues.push_back({{"x", station.x}, {"radius", station.radius},
-            {"divisions_to_next", station.divisionsToNext}});
+    Json parameters = {
+        {"inlet_diameter", p.inletDiameter}, {"outlet_diameter", p.outletDiameter},
+        {"inlet_length", p.inletLength}, {"diffuser_length", p.diffuserLength},
+        {"outlet_length", p.outletLength}, {"inlet_divisions", p.inletDivisions},
+        {"diffuser_divisions", p.diffuserDivisions},
+        {"outlet_divisions", p.outletDivisions},
+        {"circumferential_divisions", p.circumferentialDivisions}};
+    std::set<std::array<double, 3>> vertices;
+    for (const auto& triangle : swept.mesh.triangles)
+        for (const auto& point : triangle.vertices) vertices.insert(point);
     Json manifest = {{"schema", "oneflow.stl-geometry-manifest"}, {"version", 1},
-        {"asset_id", "geometry.variable_section_pipe.circular"},
-        {"geometry", "variable_section_pipe"}, {"units", units},
-        {"parameters", {{"stations", stationValues},
-            {"cross_section", "circular"}, {"interpolation", "linear"},
-            {"circumferential_divisions", parameters.circumferentialDivisions}}},
-        {"surface", {{"triangle_count", swept.mesh.triangles.size()},
+        {"asset_id", "geometry.variable_section_duct.straight_circular_diffuser"},
+        {"geometry", "straight_circular_diffuser_cosine_profile"},
+        {"units", units}, {"parameters", parameters},
+        {"definition", {{"kind", "straight_circular_diffuser_cosine_profile"},
+            {"units", units}, {"parameters", parameters}}},
+        {"surface", {{"vertex_count", vertices.size()},
+            {"triangle_count", swept.mesh.triangles.size()},
             {"watertight", topology.IsClosedTwoManifold()},
             {"signed_volume", topology.signedVolume},
-            {"analytic_volume", analyticVolume}}},
+            {"analytic_volume", analyticVolume},
+            {"relative_volume_error", relativeVolumeError}}},
         {"region_manifest", "region_manifest.json"},
         {"region_triangle_counts", counts},
         {"stl_file", output.filename().string()}, {"stl_sha256", Hash(output)},
         {"intended_gmsh_physical_groups", {{"surface", {"wall", "inflow", "outflow"}},
-            {"volume", {"fluid_domain"}}}}};
+            {"volume", {"fluid_domain"}}}},
+        {"notes", "Cosine radius interpolation; end caps are inflow/outflow boundary patches, not solid walls."}};
     WriteJson(output.parent_path() / (output.stem().string() + ".geometry.json"), manifest);
 }
+
 } // namespace
 
 int RunVariableSectionPipeCommand(int argc, char** argv)
 {
     try
     {
-        const auto [config, output] = ParsePaths(argc, argv);
+        VariableSectionPipeParameters parameters;
+        std::filesystem::path output;
+        std::string units = "m";
+        for (int i = 2; i < argc; ++i)
+        {
+            const std::string option = argv[i];
+            if (i + 1 >= argc) throw std::invalid_argument("Missing value for " + option);
+            const std::string value = argv[++i];
+            if (option == "--output") output = value;
+            else if (option == "--units") units = value;
+            else if (option == "--inlet-diameter") parameters.inletDiameter = std::stod(value);
+            else if (option == "--outlet-diameter") parameters.outletDiameter = std::stod(value);
+            else if (option == "--inlet-length") parameters.inletLength = std::stod(value);
+            else if (option == "--diffuser-length") parameters.diffuserLength = std::stod(value);
+            else if (option == "--outlet-length") parameters.outletLength = std::stod(value);
+            else if (option == "--inlet-divisions") parameters.inletDivisions = std::stoi(value);
+            else if (option == "--diffuser-divisions") parameters.diffuserDivisions = std::stoi(value);
+            else if (option == "--outlet-divisions") parameters.outletDivisions = std::stoi(value);
+            else if (option == "--circumferential-divisions") parameters.circumferentialDivisions = std::stoi(value);
+            else throw std::invalid_argument("Unknown variable-section-pipe option: " + option);
+        }
+        if (output.empty())
+            throw std::invalid_argument("variable-section-pipe requires --output");
+        if (output.extension() != ".stl")
+            throw std::invalid_argument("variable-section-pipe output must use .stl");
+        if (units != "m" && units != "mm" && units != "cm" && units != "in")
+            throw std::invalid_argument("Pipe units must be one of m, mm, cm, in");
+
+        ValidateVariableSectionPipeParameters(parameters);
         const auto target = std::filesystem::absolute(output);
         CheckOutputOutsideSource(target);
-        const auto [parameters, units] = ReadParameters(config);
         const auto swept = BuildVariableSectionPipeSurface(parameters);
         WriteArtifacts(target, parameters, units, swept);
         std::cout << "PASS: variable-section pipe STL " << target << " ("

@@ -45,17 +45,24 @@ struct CircularPipeParameters {
     int axialDivisions{24};
 };
 
-// A circular cross-section station for a straight variable-section pipe.
-// divisionsToNext controls axial sampling between this station and the next.
-struct VariableSectionPipeStation {
-    double x{0.0};
-    double radius{0.5};
-    int divisionsToNext{1};
+// Parameter contract shared with the straight circular diffuser Python reference.
+struct VariableSectionPipeParameters
+{
+    double inletDiameter{1.0};
+    double outletDiameter{2.0};
+    double inletLength{2.0};
+    double diffuserLength{4.0};
+    double outletLength{2.0};
+    int inletDivisions{8};
+    int diffuserDivisions{32};
+    int outletDivisions{8};
+    int circumferentialDivisions{48};
 };
 
-struct VariableSectionPipeParameters {
-    std::vector<VariableSectionPipeStation> stations;
-    int circumferentialDivisions{48};
+struct VariableSectionPipeStation
+{
+    double x{0.0};
+    double radius{0.5};
 };
 
 void ValidateVariableSectionPipeParameters(
@@ -66,10 +73,5 @@ double ComputeVariableSectionPipeAnalyticVolume(
     const VariableSectionPipeParameters& parameters);
 StlSurfaceSweepResult BuildVariableSectionPipeSurface(
     const VariableSectionPipeParameters& parameters);
-
-StlSurfaceSweepResult BuildPipeBendSurface(const PipeBendParameters& parameters);
-std::vector<PipeCenterlineStation> BuildSBendCenterline(const SBendParameters& parameters);
-StlSurfaceSweepResult BuildSBendSurface(const SBendParameters& parameters);
-StlSurfaceSweepResult BuildCircularPipeSurface(const CircularPipeParameters& parameters);
 
 } // namespace ONEFLOW

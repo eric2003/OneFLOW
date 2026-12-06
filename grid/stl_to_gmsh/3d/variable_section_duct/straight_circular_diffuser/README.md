@@ -36,3 +36,15 @@ conversion, OneFLOW ingestion and two-step CFD smoke remain separate
 milestones and must be reported independently. Generic Planar Cut is implemented by `generic_planar_cut/automatic_tetrahedra/run_case.py`. Its diffuser-specific adapter supplies two transverse plane definitions to the shared blind-input cutter; the cutter itself does not read the geometry manifest or diffuser formula. The planes are placed one terminal-section division inside each end to avoid cutting exactly on the pre-existing STL end caps.
 
 The four route meshes remain separate evidence. CGNS conversion, OneFLOW ingestion and two-step CFD smoke are still pending for every route.
+
+## Native C++ implementation
+
+The C++ implementation is exposed through the existing `OneFLOW_Geometry_CLI`
+target and uses the shared `PipeGeometryConstructors` and STL sweep kernel.
+Its `variable-section-pipe` command implements the same cosine radius law,
+station counts, straight-section lengths and analytic volume as
+`geometry/python/generate_diffuser.py`. The C++ route runner generates the
+surface with the prebuilt executable, compares its surface metrics and
+boundary-region counts with a temporary Python reference, then uses the shared
+region-aware Gmsh volume mesher. It does not compile geometry sources at run
+time or create a case-specific executable.

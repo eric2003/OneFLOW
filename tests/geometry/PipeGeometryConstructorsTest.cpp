@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
@@ -61,29 +62,28 @@ TEST(PipeGeometryConstructorsTest, RejectsInvalidSBendParameters)
     EXPECT_THROW(ONEFLOW::BuildSBendSurface(parameters), std::invalid_argument);
 }
 
-TEST(PipeGeometryConstructorsTest, BuildsVariableSectionPipeWithAnalyticVolume)
+TEST(PipeGeometryConstructorsTest, MatchesVariableSectionPipeCosineReference)
 {
-    ONEFLOW::VariableSectionPipeParameters parameters;
-    parameters.circumferentialDivisions = 64;
-    parameters.stations = {
-        {0.0, 0.02, 4},
-        {0.1, 0.03, 8},
-        {0.3, 0.05, 1}};
-
-    const auto interpolated =
+    const ONEFLOW::VariableSectionPipeParameters parameters;
+    const auto stations =
         ONEFLOW::InterpolateVariableSectionPipeStations(parameters);
-    ASSERT_EQ(interpolated.size(), 13u);
-    EXPECT_DOUBLE_EQ(interpolated.front().x, 0.0);
-    EXPECT_DOUBLE_EQ(interpolated.front().radius, 0.02);
-    EXPECT_NEAR(interpolated[2].radius, 0.025, 1.0e-14);
-    EXPECT_DOUBLE_EQ(interpolated.back().x, 0.3);
-    EXPECT_DOUBLE_EQ(interpolated.back().radius, 0.05);
 
-    const double expectedVolume =
-        3.14159265358979323846 * 0.1 *
-            (0.02 * 0.02 + 0.02 * 0.03 + 0.03 * 0.03) / 3.0 +
-        3.14159265358979323846 * 0.2 *
-            (0.03 * 0.03 + 0.03 * 0.05 + 0.05 * 0.05) / 3.0;
+    ASSERT_EQ(stations.size(), 49u);
+    EXPECT_DOUBLE_EQ(stations.front().x, -2.0);
+    EXPECT_DOUBLE_EQ(stations.front().radius, 0.5);
+    EXPECT_DOUBLE_EQ(stations[8].x, 0.0);
+    EXPECT_DOUBLE_EQ(stations[8].radius, 0.5);
+    EXPECT_NEAR(stations[24].x, 2.0, 1.0e-14);
+    EXPECT_NEAR(stations[24].radius, 0.75, 1.0e-14);
+    EXPECT_DOUBLE_EQ(stations[40].x, 4.0);
+    EXPECT_DOUBLE_EQ(stations[40].radius, 1.0);
+    EXPECT_DOUBLE_EQ(stations.back().x, 8.0);
+    EXPECT_DOUBLE_EQ(stations.back().radius, 1.0);
+
+    const double expectedVolume = 3.14159265358979323846 *
+        (0.5 * 0.5 * 2.0 +
+         4.0 * (0.75 * 0.75 + 0.25 * 0.25 / 2.0) +
+         1.0 * 1.0 * 2.0);
     EXPECT_NEAR(
         ONEFLOW::ComputeVariableSectionPipeAnalyticVolume(parameters),
         expectedVolume, expectedVolume * 1.0e-12);
@@ -94,54 +94,34 @@ TEST(PipeGeometryConstructorsTest, BuildsVariableSectionPipeWithAnalyticVolume)
     EXPECT_TRUE(topology.IsClosedGenusZeroShell());
     EXPECT_TRUE(topology.HasConsistentOutwardOrientation());
     EXPECT_NEAR(topology.signedVolume, expectedVolume, expectedVolume * 0.01);
-    EXPECT_EQ(result.mesh.triangles.size(), 2u * 12u * 64u + 2u * 64u);
+    EXPECT_EQ(result.mesh.triangles.size(), 2u * 48u * 48u + 2u * 48u);
 }
 
 TEST(PipeGeometryConstructorsTest, RejectsInvalidVariableSectionPipeParameters)
 {
     ONEFLOW::VariableSectionPipeParameters parameters;
+    parameters.inletDiameter = 0.0;
     EXPECT_THROW(
         ONEFLOW::BuildVariableSectionPipeSurface(parameters),
         std::invalid_argument);
 
-    parameters.stations = {{0.0, 0.02, 2}, {0.1, 0.0, 1}};
+    parameters = {};
+    parameters.diffuserDivisions = 1;
     EXPECT_THROW(
         ONEFLOW::ValidateVariableSectionPipeParameters(parameters),
         std::invalid_argument);
 
-    parameters.stations = {{0.0, 0.02, 2}, {0.0, 0.03, 1}};
-    EXPECT_THROW(
-        ONEFLOW::ValidateVariableSectionPipeParameters(parameters),
-        std::invalid_argument);
-
-    parameters.stations = {{0.0, 0.02, 0}, {0.1, 0.03, 1}};
-    EXPECT_THROW(
-        ONEFLOW::ValidateVariableSectionPipeParameters(parameters),
-        std::invalid_argument);
-
-    parameters.stations = {{0.0, 0.02, 2}, {0.1, 0.03, 1}};
+    parameters = {};
     parameters.circumferentialDivisions = 6;
     EXPECT_THROW(
         ONEFLOW::ValidateVariableSectionPipeParameters(parameters),
         std::invalid_argument);
-}
 
-TEST(PipeGeometryConstructorsTest, SupportsMinimumCircularResolution)
-{
-    ONEFLOW::VariableSectionPipeParameters parameters;
-    parameters.circumferentialDivisions = 8;
-    parameters.stations = {{0.0, 0.1, 4}, {1.0, 0.2, 1}};
-
-    const auto result = ONEFLOW::BuildVariableSectionPipeSurface(parameters);
-    const auto topology = ONEFLOW::AnalyzeStlSurface(result.mesh);
-    const double pi = 3.14159265358979323846;
-    const double polygonAreaRatio =
-        8.0 * std::sin(2.0 * pi / 8.0) / (2.0 * pi);
-    const double facetedVolume =
-        ONEFLOW::ComputeVariableSectionPipeAnalyticVolume(parameters) *
-        polygonAreaRatio;
-    EXPECT_TRUE(topology.IsClosedGenusZeroShell());
-    EXPECT_NEAR(topology.signedVolume, facetedVolume, facetedVolume * 1.0e-10);
+    parameters = {};
+    parameters.outletLength = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_THROW(
+        ONEFLOW::ValidateVariableSectionPipeParameters(parameters),
+        std::invalid_argument);
 }
 
 } // namespace

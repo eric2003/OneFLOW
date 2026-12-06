@@ -1985,6 +1985,48 @@
       }
     },
     {
+      "id": "stl_to_gmsh_variable_section_diffuser_manual_stl_cpp",
+      "title": "Variable-Section Pipe: Native C++ Manual STL with Automatic TETRA_4 Volume Mesh",
+      "directory": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/manual_stl/automatic_tetrahedra/cpp",
+      "group": "STL to Gmsh",
+      "execution": {
+        "kind": "cpp",
+        "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/manual_stl/automatic_tetrahedra/cpp/run_case.py",
+        "generates_input": true,
+        "requires_gmsh": true
+      },
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "benchmark_family": "variable_section_duct",
+      "geometry_variant": "straight_circular_diffuser",
+      "geometry_source": "manual_stl",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "operating_mode": "inlet_outlet",
+      "geometry_provenance": {
+        "kind": "generated",
+        "generator": "oneflow_variable_section_pipe_cpp",
+        "notes": "Native C++ cosine-profile swept shell; station locations, boundary-region counts and surface volume are checked against the Python reference before volume meshing."
+      }
+    },
+    {
       "id": "stl_to_gmsh_variable_section_diffuser_generic_planar_cut",
       "title": "Variable-Section Pipe: Generic Planar Cut with Automatic TETRA_4 Volume Mesh",
       "directory": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/generic_planar_cut/automatic_tetrahedra",
