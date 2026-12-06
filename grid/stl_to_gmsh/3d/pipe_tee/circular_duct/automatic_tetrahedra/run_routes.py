@@ -397,9 +397,10 @@ def run_route(
         geometry_report = json.loads(
             generated["geometry_manifest"].read_text(encoding="utf-8")
         )
-        manual_volume_size = min(mesh_size, MANUAL_STL_VOLUME_MAX_EDGE_LENGTH)
+        manual_volume_max = min(mesh_size, MANUAL_STL_VOLUME_MAX_EDGE_LENGTH)
+        manual_volume_min = min(mesh_size * 0.5, manual_volume_max)
         volume_report = generate_volume_mesh(
-            surface_file, mesh, executable, manual_volume_size, manual_volume_size,
+            surface_file, mesh, executable, manual_volume_min, manual_volume_max,
             region_surface_topology="preserve", gmsh_timeout_seconds=600,
         )
         if volume_report.get("validated") is not True:
@@ -458,7 +459,14 @@ def run_route(
             "generic_source_surface_mesh_size": cut_report.get("source_surface_mesh_size") if route == "generic_planar_cut" else None,
             "manual_stl_actual_max_surface_edge_length": geometry_report.get("generator", {}).get("discretization", {}).get("actual_max_edge_length") if route == "manual_stl" else None,
             "requested_volume_mesh_size": mesh_size if route != "occ_native" else None,
-            "effective_volume_mesh_size": (min(mesh_size, MANUAL_STL_VOLUME_MAX_EDGE_LENGTH) if route == "manual_stl" else mesh_size) if route != "occ_native" else None,
+            "effective_volume_mesh_size_min": (
+                min(mesh_size * 0.5, MANUAL_STL_VOLUME_MAX_EDGE_LENGTH)
+                if route == "manual_stl" else mesh_size * 0.5
+            ) if route != "occ_native" else None,
+            "effective_volume_mesh_size": (
+                min(mesh_size, MANUAL_STL_VOLUME_MAX_EDGE_LENGTH)
+                if route == "manual_stl" else mesh_size
+            ) if route != "occ_native" else None,
             "region_surface_topology": (
                 "native" if route == "occ_native" else
                 "preserve" if route == "manual_stl" else
