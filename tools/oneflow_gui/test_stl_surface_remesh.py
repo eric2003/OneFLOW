@@ -185,13 +185,13 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             root = Path(temp)
             square = root / "square.stl"
             square.write_text(
-                "solid square\\n"
-                "facet normal 0 0 1\\nouter loop\\n"
-                "vertex 0 0 0\\nvertex 1 0 0\\nvertex 1 1 0\\n"
-                "endloop\\nendfacet\\n"
-                "facet normal 0 0 1\\nouter loop\\n"
-                "vertex 0 0 0\\nvertex 1 1 0\\nvertex 0 1 0\\n"
-                "endloop\\nendfacet\\nendsolid square\\n",
+                "solid square\n"
+                "facet normal 0 0 1\nouter loop\n"
+                "vertex 0 0 0\nvertex 1 0 0\nvertex 1 1 0\n"
+                "endloop\nendfacet\n"
+                "facet normal 0 0 1\nouter loop\n"
+                "vertex 0 0 0\nvertex 1 1 0\nvertex 0 1 0\n"
+                "endloop\nendfacet\nendsolid square\n",
                 encoding="ascii",
             )
             audit = audit_stl_surface_topology(square)
@@ -208,9 +208,9 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             duplicate.write_text(
                 square.read_text(encoding="ascii").replace(
                     "endsolid square",
-                    "facet normal 0 0 1\\nouter loop\\n"
-                    "vertex 0 0 0\\nvertex 1 0 0\\nvertex 1 1 0\\n"
-                    "endloop\\nendfacet\\nendsolid square",
+                    "facet normal 0 0 1\nouter loop\n"
+                    "vertex 0 0 0\nvertex 1 0 0\nvertex 1 1 0\n"
+                    "endloop\nendfacet\nendsolid square",
                 ),
                 encoding="ascii",
             )
