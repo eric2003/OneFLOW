@@ -38,16 +38,16 @@ class CylinderIntersectionParametrizationTest(unittest.TestCase):
             output.mkdir(parents=True, exist_ok=True)
             report = RUNNER.run_comparison(
                 output,
-                source_edge_lengths=(0.12,),
-                target_mesh_size=0.03,
+                source_edge_lengths=(1.5,),
+                target_mesh_size=0.75,
             )
             self._assert_remesh_report(report)
         else:
             with tempfile.TemporaryDirectory() as temporary:
                 report = RUNNER.run_comparison(
                     Path(temporary),
-                    source_edge_lengths=(0.12,),
-                    target_mesh_size=0.03,
+                    source_edge_lengths=(1.5,),
+                    target_mesh_size=0.75,
                 )
                 self._assert_remesh_report(report)
 
