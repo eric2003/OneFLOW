@@ -65,6 +65,7 @@ class CircularTeeManualRemeshingTest(unittest.TestCase):
             self.assertEqual(remeshing["wall_remeshing_strategy"], "force_parametrizable_patches")
             wall = remeshing["wall_remeshing"]
             self.assertEqual(wall["status"], "PASS", wall)
+            self.assertEqual(wall["source_wall_topology"]["boundary_component_count"], 3, wall)
             self.assertAlmostEqual(wall["analytic_geometry"]["main_radius"], 10.0)
             self.assertAlmostEqual(wall["analytic_geometry"]["branch_radius"], 8.0)
             self.assertGreaterEqual(wall["mesh_metrics"]["surface_patch_count"], 2, wall)
