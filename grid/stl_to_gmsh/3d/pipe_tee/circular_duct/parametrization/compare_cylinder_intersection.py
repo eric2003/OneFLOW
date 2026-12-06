@@ -177,11 +177,13 @@ def run_comparison(output_directory: Path, source_edge_lengths=(0.12, 0.06),
         "analytic_geometry": {
             "main_cylinder_axis": "X",
             "branch_cylinder_axis": "Z",
-            "main_radius": 0.5,
-            "branch_radius": 0.5,
+            "main_radius": generator.MAIN_RADIUS,
+            "branch_radius": generator.BRANCH_RADIUS,
+            "units": "mm",
             "intersection": [
-                "x = +/- z",
-                "y = +/- sqrt(0.5^2 - z^2)",
+                "x = +/-sqrt(R_branch^2 - y^2)",
+                "z = sqrt(R_main^2 - y^2)",
+                "|y| <= R_branch",
             ],
         },
         "target_mesh_size": target_mesh_size,
@@ -209,6 +211,7 @@ def run_comparison(output_directory: Path, source_edge_lengths=(0.12, 0.06),
             route_report = remesh_wall_surface(
                 wall_stl, mesh_path, target_mesh_size, force,
                 angle_degrees, curve_angle_degrees,
+                generator.MAIN_RADIUS, generator.BRANCH_RADIUS,
             )
             source_record["routes"][route] = route_report
 
@@ -240,9 +243,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-directory", type=Path, required=True)
     parser.add_argument(
-        "--source-edge-lengths", type=float, nargs="+", default=(0.12, 0.06)
+        "--source-edge-lengths", type=float, nargs="+", default=(2.4, 1.5)
     )
-    parser.add_argument("--target-mesh-size", type=float, default=0.03)
+    parser.add_argument("--target-mesh-size", type=float, default=0.75)
     parser.add_argument("--angle-degrees", type=float, default=40.0)
     parser.add_argument("--curve-angle-degrees", type=float, default=180.0)
     args = parser.parse_args()
