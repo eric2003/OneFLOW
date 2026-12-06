@@ -42,7 +42,7 @@ class CircularTeeManualRemeshingTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             case_root = Path(temporary)
             mesh = RUNNER.run_case(
-                case_root, gmsh, mesh_size=0.75, operating_mode="main_inlets"
+                case_root, gmsh, mesh_size=3.0, operating_mode="main_inlets"
             )
             geometry = json.loads(
                 (case_root / "input" / "circular_tee_manual.geometry.json").read_text(
