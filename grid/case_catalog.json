@@ -1462,7 +1462,7 @@
       "geometry_provenance": {
         "kind": "generated",
         "generator": "Gmsh OpenCASCADE BooleanUnion of perpendicular cylinders",
-        "notes": "Same-scale numerical comparison geometry: 4 m main duct, 1 m diameter; 2 m branch extension above the main duct, 1 m diameter. Not the OECD/NEA–Vattenfall experimental geometry."
+        "notes": "Canonical unequal-radius numerical geometry: 20 mm main diameter x 60 mm and 16 mm branch diameter from z=0 to 40 mm. Shared by OCC Native, OCC-to-STL and Manual STL; not the OECD/NEA–Vattenfall experimental geometry."
       },
       "benchmark_family": "pipe_tee",
       "geometry_variant": "circular_duct",
@@ -1527,7 +1527,7 @@
       "geometry_provenance": {
         "kind": "generated",
         "generator": "Gmsh OpenCASCADE BooleanUnion exported as STL",
-        "notes": "Same-scale circular comparison geometry, exported from OCC and re-imported through the generic STL mesher; not the OECD/NEA–Vattenfall geometry."
+        "notes": "The canonical 20 mm main / 16 mm branch diameter, 60 mm main length and 40 mm branch-axis length geometry is exported from OCC and re-imported through the region-aware STL mesher; not the OECD/NEA–Vattenfall geometry."
       },
       "geometry_stl_filename": "circular_tee_occ.stl",
       "port_identities": [
