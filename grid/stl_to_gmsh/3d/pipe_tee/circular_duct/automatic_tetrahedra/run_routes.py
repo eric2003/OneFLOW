@@ -120,7 +120,7 @@ def _integrate_remeshed_wall(
         regions[name]["triangle_count"] = len(triangles)
     manifest["closed_surface_sha256"] = _sha256_file(surface_file)
     region_manifest_path.write_text(
-        json.dumps(manifest, indent=2, sort_keys=True) + "\\n",
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
 
@@ -140,7 +140,7 @@ def _integrate_remeshed_wall(
         name: regions[name]["triangle_count"] for name in ("wall", "inflow", "outflow")
     }
     geometry_manifest_path.write_text(
-        json.dumps(geometry, indent=2, sort_keys=True) + "\\n",
+        json.dumps(geometry, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
 
@@ -393,7 +393,7 @@ def run_route(
         manual_volume_size = min(mesh_size, MANUAL_STL_VOLUME_MAX_EDGE_LENGTH)
         volume_report = generate_volume_mesh(
             surface_file, mesh, executable, manual_volume_size, manual_volume_size,
-            region_surface_topology="reparametrize", gmsh_timeout_seconds=600,
+            region_surface_topology="preserve", gmsh_timeout_seconds=600,
         )
         if volume_report.get("validated") is not True:
             raise RuntimeError("Manual STL circular T-junction failed the shared volume-mesh contract")
@@ -454,8 +454,11 @@ def run_route(
             "effective_volume_mesh_size": (min(mesh_size, MANUAL_STL_VOLUME_MAX_EDGE_LENGTH) if route == "manual_stl" else mesh_size) if route != "occ_native" else None,
             "region_surface_topology": (
                 "native" if route == "occ_native" else
-                "force_parametrizable_patches" if route == "manual_stl" else
+                "preserve" if route == "manual_stl" else
                 "reparametrize"
+            ),
+            "wall_remeshing_strategy": (
+                "force_parametrizable_patches" if route == "manual_stl" else None
             ),
             "wall_remeshing": wall_remeshing_report,
             "wall_remeshing_artifacts": wall_remeshing_artifacts,
