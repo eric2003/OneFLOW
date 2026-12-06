@@ -1951,7 +1951,26 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/manual_stl/automatic_tetrahedra/run_case.py",
         "generates_input": true,
-        "requires_gmsh": true
+        "requires_gmsh": true,
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/manual_stl/automatic_tetrahedra/run_case.py",
+            "workspace_component": "python",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/manual_stl/automatic_tetrahedra/cpp/run_case.py",
+            "compiler_standard": "c++20",
+            "workspace_component": "cpp",
+            "status": "Implemented"
+          }
+        ]
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -1981,50 +2000,12 @@
       "geometry_provenance": {
         "kind": "generated",
         "generator": "oneflow_straight_circular_diffuser",
-        "notes": "Independent cosine-profile swept triangulated shell, generated without OCC."
-      }
-    },
-    {
-      "id": "stl_to_gmsh_variable_section_diffuser_manual_stl_cpp",
-      "title": "Variable-Section Pipe: Native C++ Manual STL with Automatic TETRA_4 Volume Mesh",
-      "directory": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/manual_stl/automatic_tetrahedra/cpp",
-      "group": "STL to Gmsh",
-      "execution": {
-        "kind": "cpp",
-        "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/manual_stl/automatic_tetrahedra/cpp/run_case.py",
-        "generates_input": true,
-        "requires_gmsh": true
+        "notes": "Python reference and native C++ implementations generate the same cosine-profile geometry. The C++ route reuses the shared PipeGeometryConstructors and STL sweep kernel; wall tessellation, signed volume and named boundary groups are checked against Python before Gmsh volume meshing."
       },
-      "dimension": 3,
-      "mesh_validation": "cfd_smoke",
-      "required_physical_groups": [
-        {
-          "name": "wall",
-          "dimension": 2
-        },
-        {
-          "name": "inflow",
-          "dimension": 2
-        },
-        {
-          "name": "outflow",
-          "dimension": 2
-        },
-        {
-          "name": "fluid_domain",
-          "dimension": 3
-        }
-      ],
-      "benchmark_family": "variable_section_duct",
-      "geometry_variant": "straight_circular_diffuser",
-      "geometry_source": "manual_stl",
-      "volume_mesh_method": "automatic_tetrahedra",
-      "operating_mode": "inlet_outlet",
-      "geometry_provenance": {
-        "kind": "generated",
-        "generator": "oneflow_variable_section_pipe_cpp",
-        "notes": "Native C++ cosine-profile swept shell; station coordinates, lateral-wall tessellation, signed volume and named boundary groups are checked against the Python reference. End-cap triangulation differs by method but represents the same planar sections."
-      }
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_variable_section_diffuser_generic_planar_cut",
