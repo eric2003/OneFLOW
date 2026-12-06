@@ -103,6 +103,7 @@ class CircularTeeManualRemeshingTest(unittest.TestCase):
             self.assertEqual(shell["boundary_edge_count"], 0, shell)
             self.assertEqual(shell["nonmanifold_edge_count"], 0, shell)
             self.assertEqual(shell["face_component_count"], 1, shell)
+            self.assertEqual(shell["euler_characteristic"], 2, shell)
 
             final_stl = case_root / "input" / "circular_tee_manual.stl"
             region_manifest = json.loads(
