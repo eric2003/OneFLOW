@@ -119,6 +119,29 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             self.assertAlmostEqual(stats["triangle_quality"]["min"], 0.8660254037844386)
             self.assertGreater(stats["edge_length"]["coefficient_of_variation"], 0.0)
 
+    def test_spatial_diagnostics_locate_short_edges_and_compare_target_size(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "graded.stl"
+            source.write_text(
+                "solid graded\\n"
+                "facet normal 0 0 1\\nouter loop\\n"
+                "vertex 0 0 0\\nvertex 0.1 0 0\\nvertex 0 1 0\\n"
+                "endloop\\nendfacet\\n"
+                "facet normal 0 0 1\\nouter loop\\n"
+                "vertex 10 0 0\\nvertex 12 0 0\\nvertex 10 2 0\\n"
+                "endloop\\nendfacet\\nendsolid graded\\n",
+                encoding="ascii",
+            )
+            stats = read_stl_surface_statistics(source, reference_length=1.0)
+            spatial = stats["spatial_distribution"]
+            self.assertEqual(spatial["method"], "edge-midpoint 4x4x4 bounding-box bins")
+            self.assertEqual(len(spatial["shortest_edges"]), 6)
+            self.assertAlmostEqual(spatial["shortest_edges"][0]["length"], 0.1)
+            self.assertGreater(spatial["edge_length_bands"]["below_0.5_reference"]["count"], 0)
+            self.assertGreater(spatial["occupied_spatial_cell_count"], 1)
+            self.assertLessEqual(len(spatial["densest_spatial_cells"]), 8)
+            self.assertEqual(len(spatial["shortest_edges"][0]["midpoint"]), 3)
+
     def test_msh41_reader_parses_ascii_node_and_element_blocks(self):
         with tempfile.TemporaryDirectory() as temp:
             mesh = Path(temp) / "known_v41.msh"
