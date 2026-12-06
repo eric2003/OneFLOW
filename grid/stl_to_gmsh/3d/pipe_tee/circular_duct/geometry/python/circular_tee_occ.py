@@ -34,7 +34,7 @@ def _sha(path: Path) -> str:
 
 def geo_text(
     mesh_size: float, operating_mode: str, *, preserve_ports: bool,
-    terminal_extension: float = 0.0,
+    terminal_extension: float = 0.0, mesh_size_from_curvature: bool = True,
 ) -> str:
     if operating_mode not in OPERATING_MODES:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
@@ -67,7 +67,7 @@ Geometry.OCCBooleanPreserveNumbering = 0;
 Mesh.MshFileVersion = 2.2;
 Mesh.MeshSizeMin = {mesh_size:.12g};
 Mesh.MeshSizeMax = {mesh_size:.12g};
-Mesh.MeshSizeFromCurvature = 16;
+Mesh.MeshSizeFromCurvature = {16 if mesh_size_from_curvature else 0};
 Mesh.MeshSizeExtendFromBoundary = 1;
 // Circular main duct: length 4 m, diameter 1 m. Branch diameter 1 m,
 // overlapping the main duct by 0.5 m to form one connected fluid volume.

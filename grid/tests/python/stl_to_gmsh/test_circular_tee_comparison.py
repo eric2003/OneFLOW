@@ -35,6 +35,13 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertIn('Physical Surface("branch_inflow"', geo)
         self.assertIn('Physical Surface("main_right_outflow"', geo)
         self.assertNotIn("Box(", geo)
+        generic_geo = module.geo_text(
+            0.25, "main_left_branch_inlets", preserve_ports=True,
+            terminal_extension=0.12, mesh_size_from_curvature=False,
+        )
+        self.assertIn("Cylinder(1) = {-2.12, 0, 0, 4.24, 0, 0, 0.5};", generic_geo)
+        self.assertIn("Cylinder(2) = {0, 0, 0.0, 0, 0, 2.62, 0.5};", generic_geo)
+        self.assertIn("Mesh.MeshSizeFromCurvature = 0;", generic_geo)
 
     def test_manual_surface_uses_same_scale_dimensions_and_is_closed(self):
         module = load_module("oneflow_circular_tee_manual", MANUAL_PATH)
