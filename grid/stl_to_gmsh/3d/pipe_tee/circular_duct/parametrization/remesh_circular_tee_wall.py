@@ -173,6 +173,20 @@ def remesh_wall_surface(
         gmsh.option.setNumber("Mesh.MeshSizeFromPoints", 0)
         gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 0)
         gmsh.option.setNumber("Mesh.MeshSizeExtendFromBoundary", 0)
+        from grid.stl_to_gmsh.remesh_sparse_surface import audit_stl_surface_topology
+        source_topology = audit_stl_surface_topology(stl)
+        if source_topology["face_component_count"] != 1:
+            raise ValueError("Source circular tee wall must be one connected component")
+        if source_topology["boundary_component_count"] != 3:
+            raise ValueError(
+                "Source circular tee wall must have exactly three port loops; "
+                f"found {source_topology['boundary_component_count']}"
+            )
+        if not source_topology["boundary_is_closed_loops"]:
+            raise ValueError("Source circular tee wall has branched or open boundary chains")
+        if source_topology["nonmanifold_edge_count"] or source_topology["duplicate_triangle_count"]:
+            raise ValueError(f"Source circular tee wall is not a clean manifold: {source_topology}")
+        report["source_wall_topology"] = source_topology
         gmsh.open(str(stl))
         gmsh.model.mesh.classifySurfaces(
             math.radians(angle_degrees),
