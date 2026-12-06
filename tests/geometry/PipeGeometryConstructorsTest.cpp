@@ -159,11 +159,38 @@ TEST(PipeGeometryConstructorsTest, RejectsInvalidVariableSectionPipeParameters)
         ONEFLOW::ValidateVariableSectionPipeParameters(parameters),
         std::invalid_argument);
 
-    parameters = {};
-    parameters.outletLength = std::numeric_limits<double>::quiet_NaN();
-    EXPECT_THROW(
-        ONEFLOW::ValidateVariableSectionPipeParameters(parameters),
-        std::invalid_argument);
+}
+
+TEST(PipeGeometryConstructorsTest, RejectsNonFiniteValuesInStrictMode)
+{
+#if defined(ONEFLOW_FLOATING_POINT_MODE_FAST)
+    GTEST_SKIP()
+        << "NaN/Inf input rejection is outside the FAST floating-point contract";
+#else
+    using Dimension = double ONEFLOW::VariableSectionPipeParameters::*;
+    const Dimension dimensions[] = {
+        &ONEFLOW::VariableSectionPipeParameters::inletDiameter,
+        &ONEFLOW::VariableSectionPipeParameters::outletDiameter,
+        &ONEFLOW::VariableSectionPipeParameters::inletLength,
+        &ONEFLOW::VariableSectionPipeParameters::diffuserLength,
+        &ONEFLOW::VariableSectionPipeParameters::outletLength};
+    const double invalidValues[] = {
+        std::numeric_limits<double>::quiet_NaN(),
+        std::numeric_limits<double>::infinity(),
+        -std::numeric_limits<double>::infinity()};
+
+    for (Dimension dimension : dimensions)
+    {
+        for (double value : invalidValues)
+        {
+            ONEFLOW::VariableSectionPipeParameters parameters;
+            parameters.*dimension = value;
+            EXPECT_THROW(
+                ONEFLOW::ValidateVariableSectionPipeParameters(parameters),
+                std::invalid_argument);
+        }
+    }
+#endif
 }
 
 } // namespace

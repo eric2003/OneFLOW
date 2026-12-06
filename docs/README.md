@@ -41,6 +41,7 @@ renaming a document requires updating this index and all affected references.
 | Phase A–F roadmap and stable identifiers | [Development plan](plans/oneflow-development-plan.md) |
 | Current work slice, acceptance steps, and evidence | [Development TODO](plans/oneflow-development-todo.md) |
 | Living handoff: environment, fixed paths, startup order, and pitfalls | [Current handoff](handoff/oneflow-current-handoff.md) |
+| Floating-point build semantics and Strict/Fast selection | [Floating-point modes](runbooks/oneflow-floating-point-modes.md) |
 | Fixed Kunshan workspace paths, job rules, and cleanup | [Kunshan workspace runbook](runbooks/oneflow-kunshan-workspace-runbook.md) |
 | DCU porting method: contract → oracle → gate → benchmark | [DCU porting playbook](runbooks/oneflow-dcu-porting-playbook-20260903.md) |
 | S-bend STL/OCC route distinction, Frontal meshing, process timeouts, and CI diagnostics | [S-bend Gmsh runbook](runbooks/s-bend-gmsh-meshing.md) |
