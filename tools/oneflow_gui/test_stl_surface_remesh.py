@@ -17,6 +17,9 @@ from grid.stl_to_gmsh.remesh_sparse_surface import (
     CASE_CHOICES,
     read_msh_surface_statistics,
     read_stl_surface_statistics,
+    audit_stl_surface_topology,
+    validate_wall_remesh_topology,
+    CIRCULAR_TEE_WALL_SOURCE_EDGE_LENGTH,
     write_geo,
     write_jittered_rectangle,
     write_radial_fan_rectangle,
@@ -166,16 +169,52 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             self.assertLess(stats["triangle_count"], 20000)
             self.assertGreater(stats["surface_area"], 0.0)
             self.assertEqual(metadata["case"], "circular_tee_intersection_wall")
-            self.assertEqual(metadata["source_edge_length"], 0.12)
+            self.assertEqual(metadata["source_edge_length"], CIRCULAR_TEE_WALL_SOURCE_EDGE_LENGTH)
             self.assertEqual(
-                metadata["source_discretization"]["requested_max_edge_length"], 0.12
+                metadata["source_discretization"]["requested_max_edge_length"], CIRCULAR_TEE_WALL_SOURCE_EDGE_LENGTH
             )
             self.assertLessEqual(
-                metadata["source_discretization"]["actual_max_edge_length"], 0.12 * 1.05
+                metadata["source_discretization"]["actual_max_edge_length"], CIRCULAR_TEE_WALL_SOURCE_EDGE_LENGTH * 1.05
             )
             self.assertEqual(metadata["scope"], "wall_only_surface_remeshing; three port boundaries remain open")
             self.assertTrue(Path(metadata["source_geometry_manifest"]).is_file())
             self.assertTrue(Path(metadata["source_region_manifest"]).is_file())
+
+    def test_stl_topology_audit_reports_open_loops_and_rejects_duplicate_faces(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            square = root / "square.stl"
+            square.write_text(
+                "solid square\\n"
+                "facet normal 0 0 1\\nouter loop\\n"
+                "vertex 0 0 0\\nvertex 1 0 0\\nvertex 1 1 0\\n"
+                "endloop\\nendfacet\\n"
+                "facet normal 0 0 1\\nouter loop\\n"
+                "vertex 0 0 0\\nvertex 1 1 0\\nvertex 0 1 0\\n"
+                "endloop\\nendfacet\\nendsolid square\\n",
+                encoding="ascii",
+            )
+            audit = audit_stl_surface_topology(square)
+            self.assertEqual(audit["boundary_edge_count"], 4)
+            self.assertEqual(audit["boundary_component_count"], 1)
+            self.assertTrue(audit["boundary_is_closed_loops"])
+            self.assertEqual(audit["nonmanifold_edge_count"], 0)
+            self.assertEqual(audit["face_component_count"], 1)
+            report = validate_wall_remesh_topology(square, square)
+            self.assertEqual(report["status"], "PASS")
+            self.assertEqual(report["expected_open_boundaries"], 1)
+
+            duplicate = root / "duplicate.stl"
+            duplicate.write_text(
+                square.read_text(encoding="ascii").replace(
+                    "endsolid square",
+                    "facet normal 0 0 1\\nouter loop\\n"
+                    "vertex 0 0 0\\nvertex 1 0 0\\nvertex 1 1 0\\n"
+                    "endloop\\nendfacet\\nendsolid square",
+                ),
+                encoding="ascii",
+            )
+            self.assertEqual(audit_stl_surface_topology(duplicate)["duplicate_triangle_count"], 1)
 
     def test_fixture_registry_has_five_selectable_cases(self):
         self.assertEqual(
