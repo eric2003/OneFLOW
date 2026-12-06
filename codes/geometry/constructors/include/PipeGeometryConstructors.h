@@ -65,6 +65,11 @@ struct VariableSectionPipeStation
     double radius{0.5};
 };
 
+StlSurfaceSweepResult BuildPipeBendSurface(const PipeBendParameters& parameters);
+std::vector<PipeCenterlineStation> BuildSBendCenterline(const SBendParameters& parameters);
+StlSurfaceSweepResult BuildSBendSurface(const SBendParameters& parameters);
+StlSurfaceSweepResult BuildCircularPipeSurface(const CircularPipeParameters& parameters);
+
 void ValidateVariableSectionPipeParameters(
     const VariableSectionPipeParameters& parameters);
 std::vector<VariableSectionPipeStation> InterpolateVariableSectionPipeStations(
