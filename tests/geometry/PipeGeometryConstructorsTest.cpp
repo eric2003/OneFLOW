@@ -126,4 +126,22 @@ TEST(PipeGeometryConstructorsTest, RejectsInvalidVariableSectionPipeParameters)
         std::invalid_argument);
 }
 
+TEST(PipeGeometryConstructorsTest, SupportsMinimumCircularResolution)
+{
+    ONEFLOW::VariableSectionPipeParameters parameters;
+    parameters.circumferentialDivisions = 8;
+    parameters.stations = {{0.0, 0.1, 4}, {1.0, 0.2, 1}};
+
+    const auto result = ONEFLOW::BuildVariableSectionPipeSurface(parameters);
+    const auto topology = ONEFLOW::AnalyzeStlSurface(result.mesh);
+    const double pi = 3.14159265358979323846;
+    const double polygonAreaRatio =
+        8.0 * std::sin(2.0 * pi / 8.0) / (2.0 * pi);
+    const double facetedVolume =
+        ONEFLOW::ComputeVariableSectionPipeAnalyticVolume(parameters) *
+        polygonAreaRatio;
+    EXPECT_TRUE(topology.IsClosedGenusZeroShell());
+    EXPECT_NEAR(topology.signedVolume, facetedVolume, facetedVolume * 1.0e-10);
+}
+
 } // namespace

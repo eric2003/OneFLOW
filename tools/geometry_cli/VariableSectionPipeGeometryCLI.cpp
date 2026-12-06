@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <iostream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -117,12 +118,18 @@ void WriteArtifacts(
 {
     const auto topology = AnalyzeStlSurface(swept.mesh);
     const double analyticVolume = ComputeVariableSectionPipeAnalyticVolume(parameters);
-    const double relativeTolerance = 0.01;
+    // The shared sweep triangulates a regular polygonal approximation of
+    // each circular section. Compare against that exact faceted volume while
+    // retaining the analytic circular volume in the geometry manifest.
+    const double pi = 3.14159265358979323846;
+    const double sides = static_cast<double>(parameters.circumferentialDivisions);
+    const double polygonAreaRatio = sides * std::sin(2.0 * pi / sides) / (2.0 * pi);
+    const double facetedVolume = analyticVolume * polygonAreaRatio;
     if (!topology.IsClosedGenusZeroShell() ||
         !topology.HasConsistentOutwardOrientation() ||
         topology.signedVolume <= 0.0 ||
-        std::abs(topology.signedVolume - analyticVolume) >
-            std::max(1.0e-12, analyticVolume * relativeTolerance))
+        std::abs(topology.signedVolume - facetedVolume) >
+            std::max(1.0e-12, facetedVolume * 1.0e-8))
         throw std::runtime_error(
             "Variable-section pipe failed closed-shell, orientation, or analytic-volume validation");
 
