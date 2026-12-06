@@ -1,4 +1,4 @@
-"""Tests for the same-scale circular T-junction comparison geometry."""
+"""Tests for the canonical unequal-radius circular T-junction comparison geometry."""
 from __future__ import annotations
 
 import importlib.util
