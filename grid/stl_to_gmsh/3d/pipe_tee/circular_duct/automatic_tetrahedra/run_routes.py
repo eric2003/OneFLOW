@@ -283,7 +283,7 @@ def run_route(
                 "OCC native surface discretization" if route == "occ_native"
                 else "Gmsh Coherence Mesh + CreateTopology + CreateGeometry (shared region-aware STL remesher)"
             ),
-            "target_mesh_size": mesh_size if route != "occ_native" else None,
+            "target_mesh_size": (min(mesh_size, MANUAL_STL_VOLUME_MAX_EDGE_LENGTH) if route == "manual_stl" else mesh_size) if route != "occ_native" else None,
             "generic_source_surface_mesh_size": cut_report.get("source_surface_mesh_size") if route == "generic_planar_cut" else None,
             "manual_stl_actual_max_surface_edge_length": geometry_report.get("generator", {}).get("discretization", {}).get("actual_max_edge_length") if route == "manual_stl" else None,
             "requested_volume_mesh_size": mesh_size if route != "occ_native" else None,

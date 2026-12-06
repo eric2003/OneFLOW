@@ -73,6 +73,13 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             self.assertGreater(discretization["junction_curve_segments_per_half"], 8)
             self.assertGreater(manifest["surface"]["triangle_count"], 1000)
             self.assertTrue(result["region_manifest"].is_file())
+            from grid.stl_import.reader import read_stl
+            triangles = read_stl(result["stl"])
+            coordinates = [point for triangle in triangles for point in triangle]
+            self.assertAlmostEqual(min(point[0] for point in coordinates), -2.0, places=6)
+            self.assertAlmostEqual(max(point[0] for point in coordinates), 2.0, places=6)
+            self.assertAlmostEqual(max(point[2] for point in coordinates), 2.5, places=6)
+            self.assertEqual(manifest["parameters"]["source_terminal_extension"], 0.0)
 
 
     def test_generic_multi_plane_cut_preserves_three_named_ports_for_all_modes(self):
@@ -157,6 +164,13 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
                     self.assertTrue(report["validated"], route)
                     self.assertEqual(report["route"], route)
                     self.assertEqual(report["geometry_source"], route)
+                    if route == "manual_stl":
+                        self.assertAlmostEqual(
+                            report["surface_remeshing"]["target_mesh_size"], 0.5
+                        )
+                        self.assertAlmostEqual(
+                            report["surface_remeshing"]["effective_volume_mesh_size"], 0.5
+                        )
                     if route == "generic_planar_cut":
                         self.assertEqual(report["geometry_input_policy"], "blind_input_no_geometry_metadata")
                     self.assertEqual(report["geometry_variant"], "circular_duct")
