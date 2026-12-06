@@ -147,7 +147,7 @@ def write_circular_tee_intersection_wall(path: Path) -> None:
         "scope": "wall_only_surface_remeshing; three port boundaries remain open",
     }
     path.with_suffix(".fixture.json").write_text(
-        json.dumps(metadata, indent=2, sort_keys=True) + "\\n", encoding="utf-8"
+        json.dumps(metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
 
 
