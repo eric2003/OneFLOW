@@ -1,41 +1,55 @@
 # Circular-duct T-junction
 
-This case uses the canonical two-cylinder definition from `t_junction.geo`.
-It is independent of the former same-scale square-duct comparison geometry.
+This comparison Case represents the union of two perpendicular, equal-diameter
+fluid bores. All dimensions are in metres.
 
 ## Geometry contract
 
-All dimensions are in **mm**:
-
-- Main cylinder: radius 10, length 60, axis +X, from x=-30 to x=+30.
-- Branch cylinder: radius 8, axis +Z, from z=0 to z=40.
-- The cylinders overlap and are combined into one fluid volume using
-  OpenCASCADE `BooleanUnion`.
+- Main duct: diameter 1.0 m, length 4.0 m, axis +X, from x=-2.0 m to x=+2.0 m.
+- Branch duct: diameter 1.0 m, axis +Z, from z=0 m to z=2.5 m.
+- The exposed branch length above the main duct is 2.0 m.
 - The three terminal ports are `main_left`, `main_right`, and `branch`.
+- Operating modes preserve each port as a distinct named subregion.
 
-## Initial mesh settings
+## Comparison routes
 
-- Minimum characteristic length: 1.5 mm.
-- Maximum characteristic length: 3.0 mm.
-- Curvature sizing: 12 points per circle.
-- Surface algorithm: Gmsh algorithm 6 (Frontal-Delaunay).
-- Volume algorithm: Gmsh algorithm 10 (HXT).
-- Mesh optimization and Netgen optimization enabled.
+- `occ_native`: construct the Boolean-unioned OCC fluid volume and generate
+  the surface and TETRA_4 volume mesh directly from that solid.
+- `occ_to_stl`: construct the same OCC fluid volume, export its named surface
+  patches to STL, then reimport and remesh the exported surface before volume
+  meshing.
+- `manual_stl`: independently triangulate the analytic cylinder surfaces
+  with shared intersection-curve nodes. Gmsh then classifies the wall-only STL
+  with `forReparametrization=True`, creates parametrizable patches and
+  remeshes the wall. The original three port caps are reattached and the
+  resulting closed shell is audited before volume meshing.
+- `generic_planar_cut`: use a geometry-neutral three-plane cutter on an
+  independent closed source shell; the cutter itself does not consume analytic
+  geometry metadata.
 
-## Implemented routes in this phase
+## Manual STL surface controls
 
-- `occ_native`: construct the Boolean-unioned OCC fluid volume, generate its
-  surface mesh and TETRA_4 volume mesh directly.
-- `occ_to_stl`: construct the same OCC fluid volume, generate and export its
-  initial surface STL, re-import that STL, rebuild/reparametrize the discrete
-  surface, remesh it with the 1.5--3.0 mm size range, and generate TETRA_4.
+- Source wall maximum edge length: 0.06 m.
+- Gmsh parametrizable-patch wall remesh target: 0.03 m.
+- Tetrahedral volume-mesh edge length: capped at 0.5 m.
+- Gmsh surface classification angle: 40 degrees.
+- Gmsh curve angle: 180 degrees.
 
-The OCC-to-STL route must genuinely read the exported STL as its volume-mesh
-input. The original OCC geometry is not used for the subsequent remeshing or
-volume generation.
+The dedicated wall remesher records patch count, triangle quality, edge-length
+statistics, analytic wall deviation, intersection-curve nodes and the three
+open port loops. After the original port caps are reattached, the combined
+shell must have zero boundary edges, zero non-manifold edges, no duplicate
+triangles and exactly one connected face component.
 
-## Scope
+## Interpretation
 
-This phase validates only OCC Native and OCC-to-STL. Manual STL and Generic
-Planar Cut are not part of this new geometry definition yet; their earlier
-same-scale comparison parameters must not be treated as parameters of this case.
+The routes share the same analytic dimensions, port identities and CFD
+operating modes, but intentionally do not share the same surface construction
+method. OCC Native tests direct CAD-volume meshing; OCC to STL tests an OCC-
+derived discrete surface; Manual STL tests an independently generated and
+explicitly reparameterized wall surface. Their surface-mesh counts should
+therefore be compared together with edge-length and quality statistics, not
+treated as if the input surfaces were identical.
+
+The Mesh-to-CFD solver run is a bounded software smoke test, not a claim of
+validated T-junction flow accuracy or mesh independence.
