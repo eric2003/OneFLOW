@@ -25,7 +25,7 @@ from remesh_circular_tee_wall import remesh_wall_surface
 EXPECTED_STL_GROUPS = {
     (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain"),
 }
-ROUTES = ("occ_native", "occ_to_stl")
+ROUTES = ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
 GENERIC_SOURCE_TERMINAL_EXTENSION = 0.12
 GENERIC_SOURCE_SURFACE_SIZE_CAP = 0.25
 MANUAL_STL_SURFACE_MAX_EDGE_LENGTH = 0.06
