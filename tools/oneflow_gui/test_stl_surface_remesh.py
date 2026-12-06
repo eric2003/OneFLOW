@@ -19,6 +19,7 @@ from grid.stl_to_gmsh.remesh_sparse_surface import (
     write_radial_fan_rectangle,
     write_skewed_rectangle,
     write_two_triangle_rectangle,
+    write_circular_tee_intersection_wall,
 )
 from tools.oneflow_gui.mesh_generation_dialog import MeshGenerationDialog
 from tools.oneflow_gui.stl_surface_remesh_dialog import StlSurfaceRemeshDialog
@@ -134,7 +135,21 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             self.assertAlmostEqual(stats["surface_area"], 1.0)
             self.assertAlmostEqual(stats["triangle_quality"]["min"], 0.8660254037844386)
 
-    def test_fixture_registry_has_four_selectable_cases(self):
+    def test_circular_tee_fixture_contains_only_the_intersecting_cylinder_wall(self):
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "circular_tee_wall.stl"
+            write_circular_tee_intersection_wall(source)
+            stats = read_stl_surface_statistics(source)
+            metadata = json.loads(source.with_suffix(".fixture.json").read_text(encoding="utf-8"))
+            self.assertGreater(stats["triangle_count"], 1000)
+            self.assertGreater(stats["surface_area"], 0.0)
+            self.assertEqual(metadata["case"], "circular_tee_intersection_wall")
+            self.assertEqual(metadata["source_edge_length"], 0.06)
+            self.assertEqual(metadata["scope"], "wall_only_surface_remeshing; three port boundaries remain open")
+            self.assertTrue(Path(metadata["source_geometry_manifest"]).is_file())
+            self.assertTrue(Path(metadata["source_region_manifest"]).is_file())
+
+    def test_fixture_registry_has_five_selectable_cases(self):
         self.assertEqual(
             [case[0] for case in CASE_CHOICES],
             [
@@ -142,6 +157,7 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
                 "radial_fan_rectangle",
                 "jittered_rectangle",
                 "skewed_rectangle",
+                "circular_tee_intersection_wall",
             ],
         )
 
@@ -158,8 +174,8 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             self.assertIsNotNone(dialog.findChild(QPushButton, "surfaceRemeshCreateDemo"))
             self.assertIsNotNone(dialog.findChild(QPushButton, "surfaceRemeshRun"))
             self.assertIsNotNone(dialog.findChild(QTreeWidget, "surfaceRemeshCaseTree"))
-            self.assertEqual(len(dialog.case_items), 4)
-            self.assertEqual(len(dialog._selected_cases()), 4)
+            self.assertEqual(len(dialog.case_items), 5)
+            self.assertEqual(len(dialog._selected_cases()), 5)
             dialog._set_cases_checked(False)
             self.assertEqual(dialog._selected_cases(), [])
             dialog.case_items["radial_fan_rectangle"].setCheckState(
