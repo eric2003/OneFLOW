@@ -88,6 +88,12 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             )
             discretization = manifest["generator"]["discretization"]
             self.assertLessEqual(discretization["actual_max_edge_length"], 0.06 * 1.05)
+            # The branch-wall patch collapses to a point at the intersection.
+            # Its circumferential row count must shrink with physical arc
+            # length instead of retaining many nearly coincident vertices.
+            self.assertGreater(discretization["minimum_edge_length"], 0.06 * 0.10)
+            self.assertGreater(discretization["median_edge_length"], 0.0)
+            self.assertGreaterEqual(discretization["p95_edge_length"], discretization["median_edge_length"])
             self.assertGreater(discretization["junction_curve_segments_per_half"], 8)
             self.assertGreater(manifest["surface"]["triangle_count"], 1000)
             self.assertTrue(result["region_manifest"].is_file())
