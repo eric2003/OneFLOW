@@ -30,7 +30,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         module = load_module("oneflow_circular_tee_occ", OCC_PATH)
         geo = module.geo_text(0.75, "main_left_branch_inlets", preserve_ports=False)
         self.assertIn("Cylinder(1) = {-2, 0, 0, 4, 0, 0, 0.5};", geo)
-        self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 2.5, 0.5};", geo)
+        self.assertIn("Cylinder(2) = {0, 0, 0.0, 0, 0, 2.5, 0.5};", geo)
         self.assertIn('Physical Surface("main_left_inflow"', geo)
         self.assertIn('Physical Surface("branch_inflow"', geo)
         self.assertIn('Physical Surface("main_right_outflow"', geo)
@@ -47,7 +47,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         module = load_module("oneflow_circular_tee_manual", MANUAL_PATH)
         with tempfile.TemporaryDirectory() as directory:
             result = module.generate_surface(
-                Path(directory), 0.08, "main_left_branch_inlets"
+                Path(directory), 0.06, "main_left_branch_inlets"
             )
             manifest = json.loads(
                 result["geometry_manifest"].read_text(encoding="utf-8")
@@ -64,7 +64,14 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
                 manifest["parameters"]["branch_extension_above_main"], 2.0
             )
             self.assertEqual(manifest["generator"]["surface_topology"]["euler_characteristic"], 2)
-            self.assertGreater(manifest["surface"]["triangle_count"], 0)
+            self.assertEqual(
+                manifest["generator"]["kind"],
+                "analytic_cylinder_intersection_parametric_triangulation",
+            )
+            discretization = manifest["generator"]["discretization"]
+            self.assertLessEqual(discretization["actual_max_edge_length"], 0.06 * 1.05)
+            self.assertGreater(discretization["junction_curve_segments_per_half"], 8)
+            self.assertGreater(manifest["surface"]["triangle_count"], 1000)
             self.assertTrue(result["region_manifest"].is_file())
 
 

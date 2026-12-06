@@ -25,8 +25,12 @@ section shape while retaining the same outer envelope and port positions.
   the two circular cylinders; MSH retains mode-specific port Physical Groups.
 - `occ_to_stl`: the same OCC construction exports a closed, named-port STL
   surface, which is re-imported through the shared region-aware STL volume mesher.
-- `manual_stl`: an independent signed-distance/marching-tetrahedra surface
-  generator constructs the circular fluid domain without OCC.
+- `manual_stl`: an independent parametric surface generator constructs the
+  exposed portions of both exact cylinders. It evaluates the analytic
+  intersection curves x=+/-z, y=+/-sqrt(R^2-z^2), shares their vertices between
+  both cylindrical patches, and triangulates the three exact terminal caps.
+  The surface maximum edge length is 0.06 m; the route caps the volume-mesh
+  target at 0.5 m (or the smaller user-requested value).
 - `generic_planar_cut`: a separate Gmsh/OpenCASCADE BooleanUnion source shell is
   meshed at a uniform surface target (capped at 0.25 m), with curvature-driven
   sizing disabled to avoid a dense junction patch beside coarse straight runs.
@@ -36,8 +40,8 @@ section shape while retaining the same outer envelope and port positions.
   x=±2.0 m and z=2.5 m locations. The cutter does not read geometry manifests
   or analytic geometry metadata.
 
-The Manual STL surface approximation target (0.08 m) is intentionally
-independent of the 0.75 m volume mesh target. The Generic Planar Cut route uses
+The Manual STL surface maximum edge length (0.06 m) is intentionally
+independent of the requested volume mesh target. The Generic Planar Cut route uses
 an OCC-generated, uniformly sized source shell instead; this source sizing is
 recorded in the cut report. Both STL routes then use the shared
 `reparametrize` volume-mesh pipeline. Source-surface sizing does not override

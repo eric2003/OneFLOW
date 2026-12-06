@@ -59,8 +59,8 @@
     "default_route": "occ_native",
     "element_type": "TETRA_4",
     "initial_volume_mesh_size": 0.75,
-    "manual_stl_surface_mesh_size": 0.08,
-    "scope": "Coarse numerical comparison mesh matched to the square-duct reference; no boundary layers or local refinement.",
+    "manual_stl_surface_mesh_size": 0.06,
+    "scope": "Coarse comparison mesh overall; Manual STL uses a conforming analytic-intersection surface (max edge 0.06 m) and caps its volume-mesh target at 0.5 m.",
     "generic_planar_cut_source_terminal_extension": 0.12,
     "generic_planar_cut_plane_locations": {
       "main_left_x": -2,
@@ -70,7 +70,10 @@
     "generic_planar_cut_source_surface_mesh_size_cap": 0.25,
     "generic_planar_cut_mesh_size_from_curvature": false,
     "generic_planar_cut_source_triangle_subdivision_levels": 0,
-    "generic_planar_cut_source_generator": "Gmsh OpenCASCADE BooleanUnion"
+    "generic_planar_cut_source_generator": "Gmsh OpenCASCADE BooleanUnion",
+    "manual_stl_surface_max_edge_length": 0.06,
+    "manual_stl_volume_mesh_size_cap": 0.5,
+    "manual_stl_surface_method": "analytic_cylinder_intersection_parametric_triangulation"
   },
   "comparison_basis": {
     "reference_geometry": "square_duct_pipe_tee",

@@ -21,6 +21,8 @@ EXPECTED_STL_GROUPS = {
 ROUTES = ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
 GENERIC_SOURCE_TERMINAL_EXTENSION = 0.12
 GENERIC_SOURCE_SURFACE_SIZE_CAP = 0.25
+MANUAL_STL_SURFACE_MAX_EDGE_LENGTH = 0.06
+MANUAL_STL_VOLUME_MAX_EDGE_LENGTH = 0.5
 
 
 def _run(command: list[str], label: str, cwd: Path) -> dict:
@@ -226,13 +228,14 @@ def run_route(
         if volume_report.get("validated") is not True:
             raise RuntimeError("OCC-to-STL circular T-junction failed the shared volume-mesh contract")
     elif route == "manual_stl":
-        generated = generate_surface(root, 0.08, operating_mode)
+        generated = generate_surface(root, MANUAL_STL_SURFACE_MAX_EDGE_LENGTH, operating_mode)
         surface_file = generated["stl"]
         geometry_report = json.loads(
             generated["geometry_manifest"].read_text(encoding="utf-8")
         )
+        manual_volume_size = min(mesh_size, MANUAL_STL_VOLUME_MAX_EDGE_LENGTH)
         volume_report = generate_volume_mesh(
-            surface_file, mesh, executable, mesh_size, mesh_size,
+            surface_file, mesh, executable, manual_volume_size, manual_volume_size,
             region_surface_topology="reparametrize", gmsh_timeout_seconds=600,
         )
         if volume_report.get("validated") is not True:
@@ -282,6 +285,9 @@ def run_route(
             ),
             "target_mesh_size": mesh_size if route != "occ_native" else None,
             "generic_source_surface_mesh_size": cut_report.get("source_surface_mesh_size") if route == "generic_planar_cut" else None,
+            "manual_stl_actual_max_surface_edge_length": geometry_report.get("generator", {}).get("discretization", {}).get("actual_max_edge_length") if route == "manual_stl" else None,
+            "requested_volume_mesh_size": mesh_size if route != "occ_native" else None,
+            "effective_volume_mesh_size": (min(mesh_size, MANUAL_STL_VOLUME_MAX_EDGE_LENGTH) if route == "manual_stl" else mesh_size) if route != "occ_native" else None,
             "region_surface_topology": "native" if route == "occ_native" else "reparametrize",
         },
         "gmsh_diagnostics": gmsh_report,
