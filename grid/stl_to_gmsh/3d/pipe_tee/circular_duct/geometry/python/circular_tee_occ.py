@@ -255,7 +255,8 @@ def export_surface(
     nodes, ports = _parse_msh2(msh)
     original_node_count = len(nodes)
     if isinstance(refinement_levels, bool) or not isinstance(refinement_levels, int) or refinement_levels < 0:
-        raise ValueError("refinement_levels must be a non-negative integer")\n    nodes, ports = _subdivide_surface(nodes, ports, levels=refinement_levels)
+        raise ValueError("refinement_levels must be a non-negative integer")
+    nodes, ports = _subdivide_surface(nodes, ports, levels=refinement_levels)
     ports = _orient_surface_groups(nodes, ports)
     mapping = OPERATING_MODES[operating_mode]
     regions = {"wall": list(ports["wall"]), "inflow": [], "outflow": []}

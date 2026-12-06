@@ -6,12 +6,14 @@ import math
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 
 from circular_tee_occ import OPERATING_MODES, export_surface, geo_text
+from generate_circular_tee_manual import generate_surface
 from cut_planes import build_circular_tee_cut_planes
 
 EXPECTED_STL_GROUPS = {
@@ -108,7 +110,7 @@ def _run_generic_planar_cut(
         "version": 1,
         "planes": planes,
         "tolerance": 1.0e-8,
-    }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    }, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
 
     cut_directory = inputs / "generic_planar_cut"
     if cut_directory.exists():
@@ -135,7 +137,7 @@ def _run_generic_planar_cut(
     report["source_surface_export"] = exported["surface"]
     report["planes_file"] = str(planes_file)
     report["execution"] = execution
-    report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
     artifacts = report["artifacts"]
     return Path(artifacts["closed_surface"]), report, {
         "source_surface_file": str(source_surface),
