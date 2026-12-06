@@ -110,7 +110,7 @@ def _run_generic_planar_cut(
         "version": 1,
         "planes": planes,
         "tolerance": 1.0e-8,
-    }, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+    }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
     cut_directory = inputs / "generic_planar_cut"
     if cut_directory.exists():
@@ -137,7 +137,7 @@ def _run_generic_planar_cut(
     report["source_surface_export"] = exported["surface"]
     report["planes_file"] = str(planes_file)
     report["execution"] = execution
-    report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+    report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     artifacts = report["artifacts"]
     return Path(artifacts["closed_surface"]), report, {
         "source_surface_file": str(source_surface),
