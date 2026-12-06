@@ -14,7 +14,9 @@ from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 
 from circular_tee_occ import OPERATING_MODES, export_surface, geo_text
-from generate_circular_tee_manual import generate_surface
+from generate_circular_tee_manual import (
+    BRANCH_RADIUS, MAIN_RADIUS, generate_surface,
+)
 from cut_planes import build_circular_tee_cut_planes
 
 PARAMETRIZATION = Path(__file__).resolve().parents[1] / "parametrization"
@@ -28,9 +30,9 @@ EXPECTED_STL_GROUPS = {
 ROUTES = ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
 GENERIC_SOURCE_TERMINAL_EXTENSION = 0.12
 GENERIC_SOURCE_SURFACE_SIZE_CAP = 0.25
-MANUAL_STL_SURFACE_MAX_EDGE_LENGTH = 0.06
-MANUAL_STL_REMESH_TARGET_SIZE = 0.03
-MANUAL_STL_VOLUME_MAX_EDGE_LENGTH = 0.5
+MANUAL_STL_SURFACE_MAX_EDGE_LENGTH = 1.5
+MANUAL_STL_REMESH_TARGET_SIZE = 0.75
+MANUAL_STL_VOLUME_MAX_EDGE_LENGTH = 3.0
 
 
 def _read_stl_triangles(path: Path) -> list[tuple[tuple[float, float, float], ...]]:
@@ -376,7 +378,7 @@ def run_route(
         wall_mesh = results / "surface-remeshing" / "circular_tee_wall.msh"
         wall_remeshing_report = remesh_wall_surface(
             source_wall_stl, wall_mesh, MANUAL_STL_REMESH_TARGET_SIZE,
-            True, 40.0, 180.0,
+            True, 40.0, 180.0, MAIN_RADIUS, BRANCH_RADIUS,
         )
         if wall_remeshing_report.get("status") != "PASS":
             raise RuntimeError(
