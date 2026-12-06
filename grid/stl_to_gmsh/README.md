@@ -51,6 +51,24 @@ reconstruction. For CFD volume meshing, use the region-aware path below so
 that `wall`, `inflow` and `outflow` identities are explicitly carried
 into Gmsh Physical Surfaces.
 
+The standalone workbench also includes `circular_tee_intersection_wall`, a
+3-D wall-only fixture generated from the analytic perpendicular-cylinder
+intersection used by the circular pipe-tee Case. It uses a 0.06 m source
+maximum-edge target, shares the intersection-curve nodes between the two
+cylindrical wall portions, and excludes all three port caps. Run it with:
+
+```powershell
+python grid/stl_to_gmsh/remesh_sparse_surface.py --case circular_tee_intersection_wall --output-dir "$HOME/.oneflow/mesh-validation/pipe_tee/circular_duct/surface-remeshing" --mesh-size 0.03
+```
+
+This case intentionally exercises only `ClassifySurfaces -> CreateGeometry ->
+Mesh 2`; it does not build a shell, create a volume, or generate tetrahedra.
+The fixture metadata retains the source geometry/region manifests and source
+surface discretization. A successful generic remesh still needs geometry-
+specific checks of the shared cylinder intersection and the three open port
+boundaries; the planar fixtures' success is not evidence that this difficult
+3-D patch is supported.
+
 ### Region-aware surface reconstruction
 
 For a unified or partitioned STL region manifest without explicit subregions,
