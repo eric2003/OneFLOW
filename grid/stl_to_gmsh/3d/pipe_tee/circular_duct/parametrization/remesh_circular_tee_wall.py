@@ -18,7 +18,7 @@ def _percentile(values: list[float], fraction: float) -> float | None:
     return ordered[lower] + (ordered[upper] - ordered[lower]) * (position - lower)
 
 
-def triangle_metrics(gmsh) -> dict:
+def triangle_metrics(gmsh, main_radius: float = 0.5, branch_radius: float = 0.5) -> dict:
     node_tags, coordinates, _ = gmsh.model.mesh.getNodes()
     points = {
         int(tag): tuple(float(value) for value in coordinates[3 * index:3 * index + 3])
@@ -31,8 +31,8 @@ def triangle_metrics(gmsh) -> dict:
 
     def cylinder_residual(point):
         x, y, z = point
-        main = abs(math.hypot(y, z) - 0.5)
-        branch = abs(math.hypot(x, y) - 0.5)
+        main = abs(math.hypot(y, z) - main_radius)
+        branch = abs(math.hypot(x, y) - branch_radius)
         return min(main, branch), main, branch
 
     for _, surface_tag in gmsh.model.getEntities(2):
@@ -129,9 +129,12 @@ def triangle_metrics(gmsh) -> dict:
     }
 
 
-def remesh_wall_surface(stl: Path, output: Path, target_size: float,
-               force_parametrizable_patches: bool, angle_degrees: float,
-               curve_angle_degrees: float) -> dict:
+def remesh_wall_surface(
+    stl: Path, output: Path, target_size: float,
+    force_parametrizable_patches: bool, angle_degrees: float,
+    curve_angle_degrees: float,
+    main_radius: float = 0.5, branch_radius: float = 0.5,
+) -> dict:
     import gmsh
 
     route_name = (
@@ -147,6 +150,10 @@ def remesh_wall_surface(stl: Path, output: Path, target_size: float,
         "classification_angle_degrees": angle_degrees,
         "curve_angle_degrees": curve_angle_degrees,
         "force_parametrizable_patches": force_parametrizable_patches,
+        "analytic_geometry": {
+            "main_radius": main_radius,
+            "branch_radius": branch_radius,
+        },
     }
     initialized = False
     logging = False
@@ -173,7 +180,7 @@ def remesh_wall_surface(stl: Path, output: Path, target_size: float,
         )
         gmsh.model.mesh.createGeometry()
         gmsh.model.mesh.generate(2)
-        metrics = triangle_metrics(gmsh)
+        metrics = triangle_metrics(gmsh, main_radius, branch_radius)
         if metrics["surface_triangle_count"] <= 0:
             raise ValueError("Gmsh generated no wall triangles")
         output.parent.mkdir(parents=True, exist_ok=True)
