@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compatibility entry point for the shared circular T-junction Manual STL route."""
+"""Compatibility entry point for the canonical unequal-radius Manual STL route."""
 from __future__ import annotations
 
 import argparse
