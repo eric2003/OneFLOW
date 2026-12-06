@@ -50,7 +50,8 @@ class CircularTeeManualRemeshingTest(unittest.TestCase):
                 )
             )
             remeshing = route_report["surface_remeshing"]
-            self.assertEqual(remeshing["region_surface_topology"], "force_parametrizable_patches")
+            self.assertEqual(remeshing["region_surface_topology"], "preserve")
+            self.assertEqual(remeshing["wall_remeshing_strategy"], "force_parametrizable_patches")
             wall = remeshing["wall_remeshing"]
             self.assertEqual(wall["status"], "PASS", wall)
             self.assertGreaterEqual(wall["mesh_metrics"]["surface_patch_count"], 2, wall)
