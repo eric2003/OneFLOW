@@ -43,6 +43,9 @@ class CylinderIntersectionParametrizationTest(unittest.TestCase):
             self.assertGreaterEqual(metrics["surface_patch_count"], 2, metrics)
             self.assertGreater(metrics["surface_triangle_count"], experiment["source_wall_triangle_count"], metrics)
             self.assertGreater(metrics["triangle_quality"]["minimum"], 0.0, metrics)
+            intersection = metrics["analytic_intersection_curve"]
+            self.assertGreater(intersection["node_count"], 0, metrics)
+            self.assertIsNotNone(intersection["maximum_deviation"], metrics)
             self.assertTrue(Path(refined["mesh"]).is_file(), refined)
 
 
