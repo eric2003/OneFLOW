@@ -89,15 +89,18 @@ class StraightHexagonalDuctTest(unittest.TestCase):
             script = ROOT / entry["execution"]["script"]
             self.assertTrue(script.is_file(), script)
             self.assertTrue((script.parent / "expected.json").is_file())
-            steps = build_mesh_validation_cases(ROOT, entry["id"], "laminar_flat_plate")
-            self.assertEqual(steps[0]["outputs"][0]["path"], "results/hexagonal_duct.msh")
-            self.assertEqual(steps[-1]["id"], "oneflow_cfd_solve")
             self.assertEqual(
                 {item[0] for item in mesh_case_implementation_options(ROOT, entry["id"])},
                 {"python_reference", "native_cpp_geometry"},
             )
             for implementation_id in ("python_reference", "native_cpp_geometry"):
-                build_mesh_validation_cases(ROOT, entry["id"], "laminar_flat_plate", implementation_id)
+                # Multiple implementations are intentionally never selected by
+                # catalog order; every validation plan must name its implementation.
+                steps = build_mesh_validation_cases(
+                    ROOT, entry["id"], "laminar_flat_plate", implementation_id
+                )
+                self.assertEqual(steps[0]["outputs"][0]["path"], "results/hexagonal_duct.msh")
+                self.assertEqual(steps[-1]["id"], "oneflow_cfd_solve")
                 workspaces.add(str(mesh_validation_workspace(
                     ROOT, entry["id"], implementation_id=implementation_id
                 )))
