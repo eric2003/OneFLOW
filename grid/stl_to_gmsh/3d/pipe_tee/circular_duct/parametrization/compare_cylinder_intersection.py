@@ -79,7 +79,7 @@ def _triangle_metrics(gmsh) -> dict:
                     - (p1[2] - p0[2]) * (p2[1] - p0[1]),
                     (p1[2] - p0[2]) * (p2[0] - p0[0])
                     - (p1[0] - p0[0]) * (p2[2] - p0[2]),
-                    (p1[0] - p0[0]) * (p2[1] - p1[1])
+                    (p1[0] - p0[0]) * (p2[1] - p0[1])
                     - (p1[1] - p0[1]) * (p2[0] - p0[0]),
                 )
                 area = 0.5 * math.sqrt(sum(value * value for value in cross))
