@@ -233,6 +233,7 @@ def _run_route(stl: Path, output: Path, target_size: float,
             report["surface_stl"] = str(output_stl)
             report["wall_topology"] = topology_audit
     except Exception as error:
+        report["status"] = "FAIL"
         report["error"] = {
             "type": type(error).__name__,
             "message": str(error),
