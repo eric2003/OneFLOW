@@ -1,4 +1,4 @@
-"""Shared four-route execution and validation for circular-duct T-junctions."""
+"""Execution and validation for the two supported circular T-junction routes."""
 from __future__ import annotations
 
 import json
@@ -18,7 +18,7 @@ from cut_planes import build_circular_tee_cut_planes
 EXPECTED_STL_GROUPS = {
     (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain"),
 }
-ROUTES = ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
+ROUTES = ("occ_native", "occ_to_stl")
 GENERIC_SOURCE_TERMINAL_EXTENSION = 0.12
 GENERIC_SOURCE_SURFACE_SIZE_CAP = 0.25
 MANUAL_STL_SURFACE_MAX_EDGE_LENGTH = 0.06

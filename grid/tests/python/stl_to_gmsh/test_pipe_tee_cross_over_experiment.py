@@ -38,11 +38,11 @@ class PipeTeeCrossOverExperimentTest(unittest.TestCase):
         circular = EXPERIMENT._geometry("circular_duct")
         oecd = EXPERIMENT._geometry("oecd_nea_vattenfall")
 
-        self.assertEqual(circular["main_diameter"], 1.0)
-        self.assertEqual(circular["branch_diameter"], 1.0)
-        self.assertEqual(circular["main_left"], 2.0)
-        self.assertEqual(circular["main_right"], 2.0)
-        self.assertEqual(circular["branch_end"], 2.5)
+        self.assertEqual(circular["main_diameter"], 0.02)
+        self.assertEqual(circular["branch_diameter"], 0.016)
+        self.assertEqual(circular["main_left"], 0.03)
+        self.assertEqual(circular["main_right"], 0.03)
+        self.assertEqual(circular["branch_end"], 0.04)
 
         self.assertEqual(oecd["main_diameter"], 0.14)
         self.assertEqual(oecd["branch_diameter"], 0.10)

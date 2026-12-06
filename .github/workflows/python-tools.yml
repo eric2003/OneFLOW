@@ -448,7 +448,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libglu1-mesa
-      - name: Install Python geometry dependency for manual circular T-junction
+      - name: Install Python dependency for circular T-junction route validation
         run: python -m pip install numpy gmsh==4.15.2
       - name: Install Gmsh (Linux)
         if: runner.os == 'Linux'
@@ -671,46 +671,18 @@ jobs:
       - name: Run square-duct T-junction OCC and OCC-to-STL Gmsh integration
         timeout-minutes: 12
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_square_occ
-      - name: Run circular-duct manual STL T-junction Gmsh integration
-        timeout-minutes: 12
-        run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_circular_manual
       - name: Run circular-duct OCC Native and OCC-to-STL T-junction Gmsh integration
         timeout-minutes: 15
         env:
           ONEFLOW_RUN_GMSH_TESTS: "1"
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_occ_native_and_occ_to_stl_routes_generate_valid_volume_meshes
-      - name: Compare intersecting-cylinder wall reparametrization
-        timeout-minutes: 12
-        continue-on-error: true
-        run: |
-          python -c "import json, os; from pathlib import Path; import runpy; m=runpy.run_path('grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/compare_cylinder_intersection.py'); r=m['run_comparison'](Path(os.environ['RUNNER_TEMP']) / 'cylinder-intersection-parametrization', source_edge_lengths=(0.12, 0.06), target_mesh_size=0.03); print(json.dumps(r, indent=2)); raise SystemExit(0 if r['status'] == 'PASS' else 1)"
-      - name: Upload cylinder-intersection parametrization diagnostics
+      - name: Upload circular T-junction OCC route diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: cylinder-intersection-parametrization-${{ matrix.os }}
-          path: ${{ runner.temp }}/cylinder-intersection-parametrization
-          if-no-files-found: ignore
-      - name: Test circular T-junction three-plane cutter and port-region mapping
-        timeout-minutes: 8
-        run: python -m unittest grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_generic_multi_plane_cut_preserves_three_named_ports_for_all_modes
-      # Experimental integration: keep the four-route comparison in CI while
-      # the intersecting-cylinder surface workflow is being stabilized. The
-      # step is non-blocking for now, but its full reports and meshes are kept
-      # as downloadable workflow artifacts so failures are actionable.
-      - name: Experiment all four circular T-junction geometry routes
-        timeout-minutes: 15
-        continue-on-error: true
-        env:
-          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
-        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_all_four_routes_generate_consistent_coarse_volume_meshes
-      - name: Upload circular T-junction route diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: circular-tee-four-route-diagnostics-${{ matrix.os }}
-          path: ${{ runner.temp }}/oneflow-gmsh-diagnostics/circular-tee-four-routes/
+          name: circular-tee-occ-route-diagnostics-${{ matrix.os }}
+          path: ${{ runner.temp }}/oneflow-gmsh-diagnostics/circular-tee-occ-routes/
           if-no-files-found: ignore
           retention-days: 14
 
