@@ -84,6 +84,14 @@ class CircularTeeManualRemeshingTest(unittest.TestCase):
             self.assertAlmostEqual(wall["analytic_geometry"]["branch_radius"], 8.0)
             self.assertGreaterEqual(wall["mesh_metrics"]["surface_patch_count"], 2, wall)
             self.assertGreater(
+                wall["mesh_metrics"]["surface_triangle_count"],
+                wall["source_wall_topology"]["triangle_count"],
+                wall,
+            )
+            self.assertLess(wall["mesh_metrics"]["edge_length"]["median"], 1.5, wall)
+            self.assertTrue(Path(wall["surface_stl"]).is_file())
+            self.assertTrue(Path(wall["report"]).is_file())
+            self.assertGreater(
                 wall["mesh_metrics"]["analytic_intersection_curve"]["node_count"], 0, wall
             )
             self.assertEqual(wall["wall_topology"]["boundary_component_count"], 3, wall)
