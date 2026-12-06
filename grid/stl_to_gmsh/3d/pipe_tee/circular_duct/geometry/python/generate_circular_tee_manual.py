@@ -243,18 +243,30 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
     # The branch circumference is the master discretization of the analytic
     # intersection loop. Its y coordinates are mapped exactly onto the main
     # cylinder's angular coordinate.
-    beta_values = np.linspace(
+    beta_uniform = np.linspace(
         0.0, 2.0 * math.pi, n_branch_circumference, endpoint=False
     )
-    intersection_thetas = []
-    for beta in beta_values:
-        y = branch_radius * math.sin(float(beta))
-        intersection_thetas.append(
-            math.acos(max(-1.0, min(1.0, y / main_radius)))
-        )
-    theta_uniform = np.linspace(
-        0.0, math.pi, n_main_half_circle + 1
-    )
+    theta_uniform = np.linspace(0.0, math.pi, n_main_half_circle + 1)
+    beta_samples = {round(float(value), 12) for value in beta_uniform}
+    # Every main-wall row that crosses the branch footprint must have matching
+    # vertices on the branch-wall intersection loop. Add both beta solutions
+    # for each such row before constructing either surface.
+    for theta in theta_uniform:
+        y = main_radius * math.cos(float(theta))
+        if abs(y) <= branch_radius + branch_radius * 1.0e-12:
+            sine = max(-1.0, min(1.0, y / branch_radius))
+            beta = math.asin(sine)
+            beta_samples.add(round(beta % (2.0 * math.pi), 12))
+            beta_samples.add(round((math.pi - beta) % (2.0 * math.pi), 12))
+    beta_values = sorted(beta_samples)
+    n_branch_circumference = len(beta_values)
+    intersection_thetas = [
+        math.acos(max(
+            -1.0,
+            min(1.0, branch_radius * math.sin(float(beta)) / main_radius),
+        ))
+        for beta in beta_values
+    ]
     theta_upper = sorted({
         round(float(value), 12)
         for value in (*theta_uniform, *intersection_thetas, 0.0, math.pi)
@@ -278,7 +290,9 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
     for theta in theta_upper:
         y = main_radius * math.cos(float(theta))
         z = main_radius * math.sin(float(theta))
-        if abs(y) < branch_radius:
+        if abs(abs(y) - branch_radius) <= branch_radius * 1.0e-10:
+            x_intersection = 0.0
+        elif abs(y) < branch_radius:
             x_intersection = math.sqrt(max(
                 0.0, branch_radius * branch_radius - y * y
             ))
