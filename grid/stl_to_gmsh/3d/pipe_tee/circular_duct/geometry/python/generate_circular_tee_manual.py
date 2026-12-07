@@ -260,6 +260,28 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
         ))
         for beta in beta_values
     ]
+    # Construct the intersection vertices once. Both cylinder patches must
+    # reuse these exact coordinates; independently evaluating sin/cos and
+    # sqrt on each surface can create distinct rounded STL vertices and leave
+    # cracks along the junction even when the analytic coordinates agree.
+    intersection_points_by_beta = {}
+    intersection_points_by_theta = {}
+    for beta in beta_values:
+        x = branch_radius * math.cos(float(beta))
+        y = branch_radius * math.sin(float(beta))
+        z = math.sqrt(max(0.0, main_radius * main_radius - y * y))
+        point = (x, y, z)
+        beta_key = round(float(beta), 12)
+        theta_key = round(math.acos(max(-1.0, min(1.0, y / main_radius))), 12)
+        intersection_points_by_beta[beta_key] = point
+        sides = intersection_points_by_theta.setdefault(theta_key, {})
+        if x < -1.0e-10:
+            sides[-1] = point
+        elif x > 1.0e-10:
+            sides[1] = point
+        else:
+            sides[-1] = point
+            sides[1] = point
     theta_uniform = np.linspace(0.0, math.pi, n_main_half_circle + 1)
     # Keep uniform main-cylinder rows outside the branch footprint. Inside
     # the footprint, use only theta values mapped from the branch-loop nodes,
@@ -300,20 +322,31 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
             ))
         else:
             x_intersection = 0.0
-        left_rows.append([
+        shared_points = intersection_points_by_theta.get(
+            round(float(theta), 12), {}
+        )
+        left_boundary = shared_points.get(-1)
+        right_boundary = shared_points.get(1)
+        left_row = [
             (
                 -main_half + fraction * (main_half - x_intersection),
                 y, z,
             )
             for fraction in x_half_fraction
-        ])
-        right_rows.append([
+        ]
+        right_row = [
             (
                 x_intersection + fraction * (main_half - x_intersection),
                 y, z,
             )
             for fraction in x_half_fraction
-        ])
+        ]
+        if left_boundary is not None:
+            left_row[-1] = left_boundary
+        if right_boundary is not None:
+            right_row[0] = right_boundary
+        left_rows.append(left_row)
+        right_rows.append(right_row)
     add_grid(left_rows)
     add_grid(right_rows)
 
@@ -324,15 +357,16 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
     for fraction in np.linspace(0.0, 1.0, n_branch_axial + 1):
         row = []
         for beta in beta_values:
-            x = branch_radius * math.cos(float(beta))
-            y = branch_radius * math.sin(float(beta))
-            z_intersection = math.sqrt(
-                main_radius * main_radius - y * y
-            )
+            intersection_point = intersection_points_by_beta[
+                round(float(beta), 12)
+            ]
+            x, y, z_intersection = intersection_point
             z = z_intersection + float(fraction) * (
                 branch_top - z_intersection
             )
-            row.append((x, y, z))
+            row.append(
+                intersection_point if fraction == 0.0 else (x, y, z)
+            )
         branch_rows.append(row + [row[0]])
     add_grid(branch_rows)
 
