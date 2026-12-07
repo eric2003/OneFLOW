@@ -1,38 +1,54 @@
-name: Horizontal Cylinder STL Research
+name: Circular Tee STL Surface Remeshing Research
 
 on:
   workflow_dispatch:
-    inputs:
-      run_diagnostic:
-        description: Generate and audit the isolated horizontal-cylinder STL
-        required: true
-        type: boolean
-        default: true
+  push:
+    branches:
+      - hexin
+    paths:
+      - ".github/workflows/horizontal-cylinder-research.yml"
+      - "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/**"
+      - "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/geometry/python/generate_circular_tee_*.py"
+      - "grid/stl_to_gmsh/remesh_sparse_surface.py"
+      - "grid/stl_import/reader.py"
 
 permissions:
   contents: read
 
 jobs:
-  horizontal-cylinder:
-    if: inputs.run_diagnostic
+  surface-remeshing-comparison:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-      - name: Install numerical dependency
-        run: python -m pip install numpy
-      - name: Run isolated horizontal-cylinder STL diagnostic
+      - name: Install Gmsh runtime dependency
         run: |
-          python -m unittest grid.tests.python.stl_to_gmsh.test_horizontal_cylinder_diagnostic
-          python grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/diagnose_horizontal_cylinder.py --output-directory "$RUNNER_TEMP/horizontal-cylinder"
-      - name: Upload horizontal-cylinder diagnostic evidence
+          sudo apt-get update
+          sudo apt-get install -y libglu1-mesa
+      - name: Install Python dependencies
+        run: python -m pip install --upgrade numpy gmsh
+      - name: Run historical known-good geometry comparison
+        continue-on-error: true
+        run: |
+          python grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/compare_cylinder_intersection.py \
+            --output-directory "$RUNNER_TEMP/stl-remeshing/historical-equal-radius" \
+            --geometry-variant historical_equal_radius \
+            --routes force_parametrizable_patches classifier_default make_simply_connected_topology
+      - name: Run OECD-NEA Vattenfall engineering-geometry comparison
+        continue-on-error: true
+        run: |
+          python grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/compare_cylinder_intersection.py \
+            --output-directory "$RUNNER_TEMP/stl-remeshing/oecd-nea-vattenfall-70-50" \
+            --geometry-variant oecd_nea_vattenfall_70_50 \
+            --routes force_parametrizable_patches classifier_default make_simply_connected_topology
+      - name: Upload STL remeshing comparison evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: horizontal-cylinder-stl-diagnostic
-          path: ${{ runner.temp }}/horizontal-cylinder/
-          if-no-files-found: ignore
+          name: circular-tee-stl-remeshing-comparison
+          path: ${{ runner.temp }}/stl-remeshing/
+          if-no-files-found: warn
           retention-days: 14
