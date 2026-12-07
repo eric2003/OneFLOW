@@ -2,6 +2,12 @@ name: Circular Tee STL Surface Remeshing Research
 
 on:
   workflow_dispatch:
+    inputs:
+      run_engineering_study:
+        description: "Run the long full-scale OECD/NEA engineering-geometry comparison"
+        required: false
+        type: boolean
+        default: false
   push:
     branches:
       - hexin
@@ -45,7 +51,8 @@ jobs:
             --source-edge-lengths 10.5 \
             --target-mesh-size 5.25 \
             --routes force_parametrizable_patches classifier_default make_simply_connected_topology
-      - name: Compare OECD-NEA engineering lengths at matched 70/50 mesh density
+      - name: Compare OECD-NEA engineering lengths at matched 70/50 mesh density (opt-in, long-running)
+        if: github.event_name == 'workflow_dispatch' && inputs.run_engineering_study == true
         continue-on-error: true
         run: |
           python grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/compare_cylinder_intersection.py \
