@@ -27,7 +27,8 @@ grid/stl_to_gmsh/3d/pipe_tee/
     └── automatic_tetrahedra/
         ├── occ_native/
         ├── occ_to_stl/
-        └── manual_stl/
+        ├── manual_stl/
+        └── generic_planar_cut/
 ```
 
 The geometry-source routes have distinct meanings:
