@@ -123,9 +123,9 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
                     "wall-only 2-D remesh + original named port-cap reattachment",
                 )
                 self.assertEqual(
-                    report["wall_remeshing_artifacts"]["closed_shell_topology"][
-                        "boundary_edge_count"
-                    ],
+                    report["surface_remeshing"]["wall_remeshing_artifacts"][
+                        "closed_shell_topology"
+                    ]["boundary_edge_count"],
                     0,
                 )
         finally:
