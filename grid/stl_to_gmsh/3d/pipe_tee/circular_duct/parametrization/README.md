@@ -62,14 +62,18 @@ The GUI provides three independent source/target density studies:
 
 | Study | Source maximum edge | Gmsh target wall size |
 |---|---:|---:|
-| Coarse | 10 mm | 5 mm |
-| Baseline | 5 mm | 2.5 mm |
-| Fine | 2.5 mm | 1.25 mm |
+| Coarse | 30 mm | 15 mm |
+| Baseline | 20 mm | 10 mm |
+| Fine | 15 mm | 7.5 mm |
 
 All three Gmsh methods receive the same analytically generated source wall for
 each density. Results are stored under
 `.oneflow/mesh-generation/surface-remeshing/oecd_nea_vattenfall_circular_tee_wall/`
 so they cannot overwrite the 10/8 mm or historical study outputs. The
+Unlike the closed-shell production generator, wall-only mode skips construction of all three terminal caps entirely, rather than generating cap triangles and discarding them afterward.
+
+The original 10/5 mm coarse setting was too dense for the 2.44 m main-pipe length: the analytic generator subdivides each direction to keep triangle edges below the requested maximum, so a 10 mm maximum creates several hundred axial intervals. The revised 30/15, 20/10 and 15/7.5 mm levels retain the same 2:1 source-to-target ratio while making the coarse input substantially smaller. Actual triangle counts and elapsed times are recorded per run and should guide further density calibration.
+
 engineering-scale study is a wall-surface research fixture; it does not alter
 the OECD/NEA–Vattenfall Mesh-to-CFD Validation route.
 
