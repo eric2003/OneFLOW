@@ -278,10 +278,18 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             (ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/benchmark.json")
             .read_text(encoding="utf-8")
         )
-        self.assertEqual(benchmark["status"]["manual_stl"], "implemented")
-        self.assertEqual(benchmark["meshing"]["manual_stl_surface_mesh_size"], 1.5)
-        self.assertEqual(benchmark["meshing"]["manual_stl_wall_remesh_target_size"], 0.75)
-        self.assertEqual(benchmark["meshing"]["manual_stl_volume_mesh_size_cap"], 3.0)
+        self.assertEqual(
+            benchmark["status"]["manual_stl"], "temporary_occ_to_stl_alias"
+        )
+        self.assertEqual(benchmark["meshing"]["manual_stl_surface_mesh_size"], 3)
+        self.assertIn(
+            "independent analytic Manual STL generator is deferred",
+            benchmark["meshing"]["scope"],
+        )
+        self.assertIn(
+            "does not apply to other T-junction geometries",
+            benchmark["meshing"]["scope"],
+        )
 
     def test_generic_planar_cut_route_is_explicitly_deferred(self):
         benchmark = json.loads(
