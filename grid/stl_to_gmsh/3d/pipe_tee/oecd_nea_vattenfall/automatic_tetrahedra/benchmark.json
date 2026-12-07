@@ -404,6 +404,28 @@
       "status": "implemented_approximate",
       "surface_method": "Python analytic signed-distance union sampled on a Cartesian grid and triangulated with marching tetrahedra.",
       "note": "This independent STL route matches the stated bore dimensions and port identities but is a faceted approximation, not an exact OCC or CAD surface."
+    },
+    "generic_planar_cut": {
+      "status": "implemented_pending_mesh_integration_verification",
+      "description": "Gmsh OCC source shell extended 0.12 mm beyond the three OECD terminal planes, exported to STL, then cut as blind input by the shared geometry-agnostic three-plane cutter and passed to the shared region-aware volume mesher.",
+      "source_terminal_extension_m": 0.0012,
+      "cutting_planes_m": {
+        "main_left": {
+          "axis": "+X",
+          "coordinate": -1.22
+        },
+        "main_right": {
+          "axis": "+X",
+          "coordinate": 1.22
+        },
+        "branch": {
+          "axis": "+Z",
+          "coordinate": 0.693
+        }
+      },
+      "default_mesh_size_m": 0.03,
+      "surface_topology": "reparametrize",
+      "geometry_metadata_consumed_by_cutter": false
     }
   }
 }
