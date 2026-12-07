@@ -250,17 +250,26 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
                 )
                 self.assertTrue(report["validated"], report)
                 self.assertEqual(report["route"], "manual_stl")
+                self.assertEqual(report["geometry_source"], "occ_to_stl")
+                self.assertEqual(
+                    report["geometry_input_policy"], "temporary_occ_to_stl_alias"
+                )
                 self.assertEqual(
                     report["surface_remeshing"]["method"],
-                    "Gmsh ClassifySurfaces(forReparametrization=True) + CreateGeometry + "
-                    "wall-only 2-D remesh + original named port-cap reattachment",
+                    "Temporary Manual STL alias: OCC surface discretization/export + "
+                    "shared region-aware STL remesher",
                 )
                 self.assertEqual(
-                    report["surface_remeshing"]["wall_remeshing_artifacts"][
-                        "closed_shell_topology"
-                    ]["boundary_edge_count"],
-                    0,
+                    report["surface_remeshing"]["region_surface_topology"],
+                    "reparametrize",
                 )
+                self.assertIsNone(
+                    report["surface_remeshing"]["wall_remeshing_strategy"]
+                )
+                self.assertGreater(
+                    report["mesh_summary"]["tetrahedron_elements"], 0
+                )
+                self.assertTrue(Path(report["surface_export"]["stl"]).is_file())
         finally:
             sys.path[:] = original_path
 
