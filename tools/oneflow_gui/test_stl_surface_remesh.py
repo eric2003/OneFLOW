@@ -273,7 +273,7 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             self.assertIsNotNone(dialog.findChild(QPushButton, "surfaceRemeshCreateDemo"))
             self.assertIsNotNone(dialog.findChild(QPushButton, "surfaceRemeshRun"))
             self.assertIsNotNone(dialog.findChild(QTreeWidget, "surfaceRemeshCaseTree"))
-            self.assertEqual(len(dialog.case_items), 10)
+            self.assertEqual(len(dialog.case_items), 13)
             self.assertEqual(len(dialog._selected_cases()), 6)
             self.assertIn("circular_tee_historical_known_good_baseline", dialog._selected_cases())
             self.assertNotIn("circular_tee_current_baseline", dialog._selected_cases())
@@ -302,6 +302,18 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             self.assertIn("--target-mesh-size 0.75", " ".join(current_args))
             all_args = dialog._comparison_arguments("circular_tee_compare_all")
             self.assertIn("--routes force_parametrizable_patches classifier_default make_simply_connected_topology", " ".join(all_args))
+            for case_id, geometry_variant in (
+                ("circular_tee_radius_10_9", "near_equal_radius_9"),
+                ("circular_tee_radius_10_9_9", "near_equal_radius_9_9"),
+                ("circular_tee_radius_10_10", "current_equal_radius_small_scale"),
+            ):
+                args = dialog._comparison_arguments(case_id)
+                command = " ".join(args)
+                self.assertIn(f"--geometry-variant {geometry_variant}", command)
+                self.assertIn(
+                    "--routes force_parametrizable_patches classifier_default make_simply_connected_topology",
+                    command,
+                )
         finally:
             dialog.close()
             hub.close()

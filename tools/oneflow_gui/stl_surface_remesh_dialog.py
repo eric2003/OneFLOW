@@ -167,7 +167,7 @@ class StlSurfaceRemeshDialog(QDialog):
         form.addRow("Target mesh size (mm for current T-junction):", self.mesh_size)
         self.source_mesh_size = QLineEdit("1.5")
         self.source_mesh_size.setObjectName("circularTeeSourceMeshSize")
-        form.addRow("Current 10/8 mm source STL max edge length:", self.source_mesh_size)
+        form.addRow("Small-scale T-junction source STL max edge length (mm):", self.source_mesh_size)
         self.output_dir = QLineEdit(
             str(UserDataPaths.discover().mesh_generation / "surface-remeshing")
         )
