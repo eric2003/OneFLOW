@@ -682,13 +682,21 @@ def generate_surface(
         raise ValueError("Analytic circular T-junction surface produced no wall faces")
 
     mapping = OPERATING_MODES[operating_mode]
-    regions = {"wall": list(wall_faces)}
+    # Keep the named-port contract stable for both closed-shell generation
+    # and the open-wall -> remesh -> cap-reconstruction pipeline. In wall-only
+    # mode the cap files are intentionally empty placeholders; the exact
+    # analytic port centers are sufficient to match remeshed boundary loops.
+    regions = {"wall": list(wall_faces), "inflow": [], "outflow": []}
     subregions = {}
-    if validate_closed_shell:
-        regions.update({"inflow": [], "outflow": []})
-        for port, (region, subregion) in mapping.items():
+    port_centers = {
+        "main_left": (-main_half, 0.0, 0.0),
+        "main_right": (main_half, 0.0, 0.0),
+        "branch": (0.0, 0.0, branch_top),
+    }
+    for port, (region, subregion) in mapping.items():
+        if validate_closed_shell:
             regions[region].extend(port_faces[port])
-            subregions[subregion] = (region, port_faces[port])
+        subregions[subregion] = (region, port_faces[port], port_centers[port])
     all_faces = (
         regions["wall"] + regions["inflow"] + regions["outflow"]
         if validate_closed_shell else regions["wall"]
@@ -708,12 +716,13 @@ def generate_surface(
             "triangle_count": len(group_faces),
         }
     subregion_records = {}
-    for name, (parent, group_faces) in subregions.items():
+    for name, (parent, group_faces, center) in subregions.items():
         patch = input_dir / f"{stl.stem}.{name}.stl"
         _write_stl(patch, vertices, group_faces, name)
         subregion_records[name] = {
             "file": patch.name, "sha256": _sha(patch),
             "triangle_count": len(group_faces), "parent_region": parent,
+            "center": [float(value) for value in center],
         }
     region_manifest = input_dir / "region_manifest.json"
     manifest_data = {
@@ -763,7 +772,7 @@ def generate_surface(
         "surface": {
             "triangle_count": len(all_faces),
             "region_triangle_counts": {name: len(group_faces) for name, group_faces in regions.items()},
-            "port_subregion_triangle_counts": {name: len(group_faces) for name, (_parent, group_faces) in subregions.items()},
+            "port_subregion_triangle_counts": {name: len(group_faces) for name, (_parent, group_faces, _center) in subregions.items()},
         },
     }
     sidecar = stl.with_suffix(".geometry.json")
