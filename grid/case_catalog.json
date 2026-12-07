@@ -1432,7 +1432,8 @@
           }
         ],
         "shared_runner_scripts": [
-          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_routes.py"
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_routes.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_circular_tee_manual_stl_case.py"
         ]
       },
       "dimension": 3,
