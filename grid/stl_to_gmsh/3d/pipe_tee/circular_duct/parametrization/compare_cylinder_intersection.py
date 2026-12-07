@@ -391,36 +391,57 @@ def run_comparison(output_directory: Path, source_edge_lengths=None,
             print(message, flush=True)
         report["experiments"].append(source_record)
 
-    def route_passes(item: dict, route: str) -> bool:
+    def route_acceptance_failures(item: dict, route: str) -> list[str]:
         result = item["routes"].get(route)
-        if not result or result.get("status") != "PASS":
-            return False
-        if route != "force_parametrizable_patches":
-            return True
-        metrics = result["mesh_metrics"]
-        topology = result["wall_topology"]
-        common_checks = (
-            metrics["surface_triangle_count"] > 0
-            and metrics["triangle_quality"]["minimum"] > 0.0
-            and topology["boundary_component_count"] == 3
-            and topology["nonmanifold_edge_count"] == 0
-            and topology["duplicate_triangle_count"] == 0
-            and topology["boundary_is_closed_loops"]
-        )
-        if not common_checks:
-            return False
-        if report["geometry_variant"] == "historical_equal_radius":
-            # Keep the frozen historical reference's stronger, case-specific
-            # expectations. They are not universal remeshing requirements.
-            return (
-                metrics["surface_patch_count"] >= 2
-                and metrics["surface_triangle_count"] > item["source_wall_triangle_count"]
-                and metrics["analytic_intersection_curve"]["node_count"] > 0
+        if not result:
+            return ["route did not produce a report"]
+        if result.get("status") != "PASS":
+            error = result.get("error") or {}
+            return [error.get("message", "route reported FAIL")]
+        metrics = result.get("mesh_metrics") or {}
+        topology = result.get("wall_topology") or {}
+        failures = []
+        triangle_count = metrics.get("surface_triangle_count", 0)
+        edge_metrics = metrics.get("edge_length") or {}
+        quality_metrics = metrics.get("triangle_quality") or {}
+        maximum_edge = edge_metrics.get("maximum")
+        minimum_quality = quality_metrics.get("minimum")
+        maximum_edge_limit = report["target_mesh_size"] * 4.5
+        if triangle_count <= 0:
+            failures.append("mesh contains no surface triangles")
+        if maximum_edge is None or maximum_edge > maximum_edge_limit:
+            failures.append(
+                "maximum surface edge exceeds 4.5 times target size "
+                f"({maximum_edge!r} > {maximum_edge_limit:g})"
             )
-        # For every small-scale radius ratio, triangle count may decrease
-        # while the surface becomes more uniform. Intersection-curve node
-        # recovery is diagnostic; topology and non-degenerate quality are gates.
-        return metrics["surface_patch_count"] >= 1
+        if minimum_quality is None or minimum_quality <= 0.01:
+            failures.append(
+                "minimum triangle quality is at or below 0.01 "
+                f"({minimum_quality!r})"
+            )
+        if topology.get("boundary_component_count") != 3:
+            failures.append("wall must retain exactly three open port loops")
+        if not topology.get("boundary_is_closed_loops", False):
+            failures.append("wall port boundaries are not closed loops")
+        if topology.get("nonmanifold_edge_count") != 0:
+            failures.append("wall contains non-manifold edges")
+        if topology.get("duplicate_triangle_count") != 0:
+            failures.append("wall contains duplicate triangles")
+        if topology.get("face_component_count") != 1:
+            failures.append("wall surface is disconnected")
+        if route == "force_parametrizable_patches":
+            if metrics.get("surface_patch_count", 0) < 1:
+                failures.append("forced parametrization produced no surface patches")
+            if report["geometry_variant"] == "historical_equal_radius":
+                if triangle_count <= item["source_wall_triangle_count"]:
+                    failures.append("historical baseline did not refine the source surface")
+                curve = metrics.get("analytic_intersection_curve") or {}
+                if curve.get("node_count", 0) <= 0:
+                    failures.append("historical baseline has no analytic intersection nodes")
+        return failures
+
+    def route_passes(item: dict, route: str) -> bool:
+        return not route_acceptance_failures(item, route)
 
     baseline_selected = "force_parametrizable_patches" in routes
     required_routes = (
@@ -439,6 +460,7 @@ def run_comparison(output_directory: Path, source_edge_lengths=None,
             "source_edge_length": item["source_edge_length"],
             "route": route,
             "error": item["routes"][route].get("error"),
+            "acceptance_failures": route_acceptance_failures(item, route),
         }
         for item in report["experiments"]
         for route in routes
