@@ -66,7 +66,7 @@ class StlSurfaceRemeshDialog(QDialog):
         oecd_group.setText(0, "T-Junction: OECD/NEA–Vattenfall")
         oecd_ratio_group = QTreeWidgetItem(oecd_group)
         oecd_ratio_group.setText(
-            0, "Ratio-scaled 70/50 mm baseline (210/250 mm lengths)"
+            0, "Truncated OECD/NEA–Vattenfall geometry — similarity baseline (210/250 mm)"
         )
         oecd_engineering_group = QTreeWidgetItem(oecd_group)
         oecd_engineering_group.setText(
@@ -152,25 +152,25 @@ class StlSurfaceRemeshDialog(QDialog):
             ),
             (
                 "oecd_nea_vattenfall_wall_ratio_baseline_force",
-                "70/50 mm ratio-scaled baseline — forced parametrizable patches",
+                "Truncated OECD geometry — forced parametrizable patches",
                 "70/50 mm radii; main half-length 210 mm and branch length 250 mm, preserving the 10/8 mm baseline's length/radius ratios. Wall-only STL; source max edge 10.5 mm, target 5.25 mm.",
                 False,
             ),
             (
                 "oecd_nea_vattenfall_wall_ratio_baseline_classifier",
-                "70/50 mm ratio-scaled candidate — default classifier",
+                "Truncated OECD geometry — default classifier",
                 "Same 70/50 mm ratio-scaled geometry and identical wall-only input settings as the protected baseline; tests Gmsh's default surface classifier.",
                 False,
             ),
             (
                 "oecd_nea_vattenfall_wall_ratio_baseline_simply_connected",
-                "70/50 mm ratio-scaled candidate — simply-connected topology",
+                "Truncated OECD geometry — simply-connected topology",
                 "Same 70/50 mm ratio-scaled geometry and identical wall-only input settings; tests createTopology(makeSimplyConnected=True).",
                 False,
             ),
             (
                 "oecd_nea_vattenfall_wall_ratio_baseline_compare_all",
-                "Compare all methods — 70/50 mm ratio-scaled baseline",
+                "Compare methods — truncated OECD similarity baseline",
                 "Run all three remeshing methods against the same 70/50 mm wall-only STL (main half-length 210 mm; branch length 250 mm; source 10.5 mm; target 5.25 mm).",
                 False,
             ),
