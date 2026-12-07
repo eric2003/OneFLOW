@@ -92,6 +92,46 @@ class PipeTeeGeometryTest(unittest.TestCase):
         self.assertIn('Physical Surface("outflow"', text)
         self.assertIn("Surface In BoundingBox", text)
 
+    def test_generate_passes_independent_axial_lengths_to_geo_and_exporter(self):
+        from unittest.mock import patch
+
+        parameters = dict(MODULE.DEFAULTS)
+        parameters.update({
+            "main_inlet_length": 0.420,
+            "main_outlet_length": 0.840,
+            "branch_inlet_length": 0.500,
+        })
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "length_variant.stl"
+            with (
+                patch.object(MODULE.shutil, "which", return_value="/usr/bin/gmsh"),
+                patch.object(MODULE.subprocess, "run") as run_gmsh,
+                patch.object(MODULE, "export_surface", return_value={"stl": output}) as exporter,
+            ):
+                MODULE.generate(
+                    output, "gmsh", mesh_size=0.020,
+                    geometry_parameters=parameters,
+                )
+            geo = output.with_suffix(".geo").read_text(encoding="ascii")
+            self.assertIn("Cylinder(1) = {-0.42, 0, 0, 1.26, 0, 0, 0.07};", geo)
+            self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 0.5, 0.05};", geo)
+            self.assertIn("{-0.42001,", geo)
+            self.assertIn("{0.84001,", geo)
+            self.assertIn("{0.50001}", geo)
+            self.assertTrue(run_gmsh.called)
+            self.assertEqual(
+                exporter.call_args.kwargs["geometry_parameters"]["main_inlet_length"],
+                0.420,
+            )
+            self.assertEqual(
+                exporter.call_args.kwargs["geometry_parameters"]["main_outlet_length"],
+                0.840,
+            )
+            self.assertEqual(
+                exporter.call_args.kwargs["geometry_parameters"]["branch_inlet_length"],
+                0.500,
+            )
+
     def test_surface_geometry_validator_checks_three_orthogonal_ports(self):
         nodes = {}
         groups = {"wall": [], "main_inflow": [], "branch_inflow": [], "outflow": []}

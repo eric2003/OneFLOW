@@ -379,9 +379,16 @@ def export_surface(msh: Path, output: Path, *, generator_kind: str = "python",
 
 
 def generate(output: Path, gmsh: str, mesh_size: float = DEFAULTS["mesh_size"],
-             operating_mode: str = "main_left_branch_inlets") -> dict:
+             operating_mode: str = "main_left_branch_inlets",
+             geometry_parameters: dict | None = None) -> dict:
     if not math.isfinite(mesh_size) or mesh_size <= 0:
         raise ValueError("mesh_size must be positive and finite.")
+    parameters = {**DEFAULTS, **(geometry_parameters or {}), "mesh_size": mesh_size}
+    for name in ("main_diameter", "branch_diameter", "main_inlet_length",
+                 "main_outlet_length", "branch_inlet_length"):
+        value = parameters[name]
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError(f"{name} must be positive and finite.")
     executable = shutil.which(gmsh) or (str(Path(gmsh).resolve()) if Path(gmsh).is_file() else None)
     if not executable:
         raise FileNotFoundError(f"Gmsh executable was not found: {gmsh}")
@@ -389,7 +396,6 @@ def generate(output: Path, gmsh: str, mesh_size: float = DEFAULTS["mesh_size"],
     if output == ROOT or ROOT in output.parents:
         raise ValueError("Generated STL assets must stay outside the OneFLOW source tree.")
     output.parent.mkdir(parents=True, exist_ok=True)
-    parameters = {**DEFAULTS, "mesh_size": mesh_size}
     geo = output.with_suffix(".geo")
     msh = output.with_suffix(".surface.msh")
     geo.write_text(_geo_text(parameters), encoding="ascii")
@@ -426,7 +432,14 @@ def main() -> int:
                                 generator_source=args.generator_source, mesh_size=args.mesh_size,
                                 geometry_parameters=geometry_parameters,
                                 operating_mode=args.operating_mode) if args.extract_msh else generate(
-                                    args.output, args.gmsh, args.mesh_size, args.operating_mode
+                                    args.output, args.gmsh, args.mesh_size, args.operating_mode,
+                                    geometry_parameters={
+                                        "main_diameter": args.main_diameter,
+                                        "branch_diameter": args.branch_diameter,
+                                        "main_inlet_length": args.main_inlet_length,
+                                        "main_outlet_length": args.main_outlet_length,
+                                        "branch_inlet_length": args.branch_inlet_length,
+                                    },
                                 )
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(2, f"T-junction geometry generation failed: {error}\n")
