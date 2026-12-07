@@ -47,6 +47,19 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def build_source_parameters(mesh_size: float) -> dict:
+    """Extend only the three source terminals; preserve every benchmark dimension."""
+    if not math.isfinite(mesh_size) or mesh_size <= 0.0:
+        raise ValueError("mesh_size must be positive and finite")
+    return {
+        **DEFAULTS,
+        "main_inlet_length": DEFAULTS["main_inlet_length"] + SOURCE_TERMINAL_EXTENSION,
+        "main_outlet_length": DEFAULTS["main_outlet_length"] + SOURCE_TERMINAL_EXTENSION,
+        "branch_inlet_length": DEFAULTS["branch_inlet_length"] + SOURCE_TERMINAL_EXTENSION,
+        "mesh_size": min(mesh_size, DEFAULT_MESH_SIZE),
+    }
+
+
 def build_cut_planes(operating_mode: str) -> list[dict]:
     """Return the three nominal OECD port planes, independent of source metadata."""
     if operating_mode not in OPERATING_MODES:
@@ -161,14 +174,8 @@ def run_case(
         shutil.rmtree(cut_directory)
 
     stage_timings: dict[str, float] = {}
-    source_size = min(mesh_size, DEFAULT_MESH_SIZE)
-    source_parameters = {
-        **DEFAULTS,
-        "main_inlet_length": DEFAULTS["main_inlet_length"] + SOURCE_TERMINAL_EXTENSION,
-        "main_outlet_length": DEFAULTS["main_outlet_length"] + SOURCE_TERMINAL_EXTENSION,
-        "branch_inlet_length": DEFAULTS["branch_inlet_length"] + SOURCE_TERMINAL_EXTENSION,
-        "mesh_size": source_size,
-    }
+    source_parameters = build_source_parameters(mesh_size)
+    source_size = source_parameters["mesh_size"]
 
     started = time.perf_counter()
     source_text = _geo_text(source_parameters).replace(
