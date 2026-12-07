@@ -115,9 +115,37 @@ class PipeTeeGeometryTest(unittest.TestCase):
             geo = output.with_suffix(".geo").read_text(encoding="ascii")
             self.assertIn("Cylinder(1) = {-0.42, 0, 0, 1.26, 0, 0, 0.07};", geo)
             self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 0.5, 0.05};", geo)
-            self.assertIn("{-0.42001,", geo)
-            self.assertIn("{0.84001,", geo)
-            self.assertIn("{0.50001}", geo)
+            selectors = {}
+            for line in geo.splitlines():
+                for name in ("inlet", "outlet", "branch_inlet"):
+                    prefix = f"{name}[] = Surface In BoundingBox{{"
+                    if line.startswith(prefix):
+                        values = line.split("BoundingBox{", 1)[1].split("}", 1)[0]
+                        selectors[name] = tuple(
+                            float(value.strip()) for value in values.split(",")
+                        )
+            epsilon = max(1.0e-5, 0.020 * 1.0e-3)
+            expected_selectors = {
+                "inlet": (
+                    -0.420 - epsilon, -0.070 - epsilon, -0.070 - epsilon,
+                    -0.420 + epsilon, 0.070 + epsilon, 0.070 + epsilon,
+                ),
+                "outlet": (
+                    0.840 - epsilon, -0.070 - epsilon, -0.070 - epsilon,
+                    0.840 + epsilon, 0.070 + epsilon, 0.070 + epsilon,
+                ),
+                "branch_inlet": (
+                    -0.050 - epsilon, -0.050 - epsilon, 0.500 - epsilon,
+                    0.050 + epsilon, 0.050 + epsilon, 0.500 + epsilon,
+                ),
+            }
+            self.assertEqual(set(selectors), set(expected_selectors))
+            for name, expected in expected_selectors.items():
+                for actual_value, expected_value in zip(selectors[name], expected):
+                    self.assertTrue(
+                        math.isclose(actual_value, expected_value, rel_tol=0.0, abs_tol=1.0e-12),
+                        f"{name} selector bounds differ: {selectors[name]}",
+                    )
             self.assertTrue(run_gmsh.called)
             self.assertEqual(
                 exporter.call_args.kwargs["geometry_parameters"]["main_inlet_length"],
