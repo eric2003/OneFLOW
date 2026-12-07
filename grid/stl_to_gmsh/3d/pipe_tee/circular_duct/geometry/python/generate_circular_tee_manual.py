@@ -503,27 +503,30 @@ def _parametric_surface(
         branch_rows.append(row + [row[0]])
     add_grid(branch_rows)
 
-    # Reuse the cylindrical wall boundary nodes for all three terminal caps.
-    for x in (-main_half, main_half):
-        boundary = [
-            (
-                x,
-                main_radius * math.cos(float(theta)),
-                main_radius * math.sin(float(theta)),
-            )
-            for theta in theta_full
-        ]
-        add_disk("x", x, boundary, main_radius)
+    # Closed-shell production geometry needs terminal caps. Wall-only
+    # reparametrization studies must not build them: cap triangulation is
+    # unrelated work and can dominate source generation for long pipes.
+    if validate_closed_shell:
+        for x in (-main_half, main_half):
+            boundary = [
+                (
+                    x,
+                    main_radius * math.cos(float(theta)),
+                    main_radius * math.sin(float(theta)),
+                )
+                for theta in theta_full
+            ]
+            add_disk("x", x, boundary, main_radius)
 
-    branch_boundary = [
-        (
-            branch_radius * math.cos(float(beta)),
-            branch_radius * math.sin(float(beta)),
-            branch_top,
-        )
-        for beta in beta_values
-    ]
-    add_disk("z", branch_top, branch_boundary, branch_radius)
+        branch_boundary = [
+            (
+                branch_radius * math.cos(float(beta)),
+                branch_radius * math.sin(float(beta)),
+                branch_top,
+            )
+            for beta in beta_values
+        ]
+        add_disk("z", branch_top, branch_boundary, branch_radius)
 
     clean_faces = []
     for face in faces:
@@ -590,13 +593,17 @@ def _parametric_surface(
             "junction_curve_segments": n_branch_circumference,
             "branch_circumference_segments": n_branch_circumference,
             "branch_axial_segments_above_intersection": n_branch_axial,
-            "cap_radial_segments": int(max(
-                math.ceil(
-                    (0.96 - 0.08) * radius / (max_edge_length * 0.25)
-                ) + 1
-                for radius in (main_radius, branch_radius)
-            )),
-            "cap_maximum_radial_step": max_edge_length * 0.25,
+            "cap_radial_segments": (
+                int(max(
+                    math.ceil(
+                        (0.96 - 0.08) * radius / (max_edge_length * 0.25)
+                    ) + 1
+                    for radius in (main_radius, branch_radius)
+                )) if validate_closed_shell else 0
+            ),
+            "cap_maximum_radial_step": (
+                max_edge_length * 0.25 if validate_closed_shell else None
+            ),
         },
         "surface_topology": topology,
     }
@@ -653,28 +660,35 @@ def generate_surface(
     tolerance = 1.0e-9
     port_faces = {"main_left": [], "main_right": [], "branch": []}
     wall_faces = []
-    for face in faces:
-        points = [vertices[index] for index in face]
-        if all(abs(float(point[0]) + main_half) <= tolerance for point in points):
-            port_faces["main_left"].append(face)
-        elif all(abs(float(point[0]) - main_half) <= tolerance for point in points):
-            port_faces["main_right"].append(face)
-        elif all(abs(float(point[2]) - branch_top) <= tolerance for point in points):
-            port_faces["branch"].append(face)
-        else:
-            wall_faces.append(face)
-    if not wall_faces or any(not port_faces[name] for name in port_faces):
-        raise ValueError(
-            "Analytic circular T-junction surface did not produce all wall and port caps: "
-            f"wall={len(wall_faces)}, ports={ {k: len(v) for k, v in port_faces.items()} }"
-        )
+    if validate_closed_shell:
+        for face in faces:
+            points = [vertices[index] for index in face]
+            if all(abs(float(point[0]) + main_half) <= tolerance for point in points):
+                port_faces["main_left"].append(face)
+            elif all(abs(float(point[0]) - main_half) <= tolerance for point in points):
+                port_faces["main_right"].append(face)
+            elif all(abs(float(point[2]) - branch_top) <= tolerance for point in points):
+                port_faces["branch"].append(face)
+            else:
+                wall_faces.append(face)
+        if any(not port_faces[name] for name in port_faces):
+            raise ValueError(
+                "Analytic circular T-junction surface did not produce all port caps: "
+                f"{ {k: len(v) for k, v in port_faces.items()} }"
+            )
+    else:
+        wall_faces = list(faces)
+    if not wall_faces:
+        raise ValueError("Analytic circular T-junction surface produced no wall faces")
 
     mapping = OPERATING_MODES[operating_mode]
-    regions = {"wall": list(wall_faces), "inflow": [], "outflow": []}
+    regions = {"wall": list(wall_faces)}
     subregions = {}
-    for port, (region, subregion) in mapping.items():
-        regions[region].extend(port_faces[port])
-        subregions[subregion] = (region, port_faces[port])
+    if validate_closed_shell:
+        regions.update({"inflow": [], "outflow": []})
+        for port, (region, subregion) in mapping.items():
+            regions[region].extend(port_faces[port])
+            subregions[subregion] = (region, port_faces[port])
     all_faces = regions["wall"] + regions["inflow"] + regions["outflow"]
     stl = input_dir / "circular_tee_manual.stl"
     _write_stl(stl, vertices, all_faces, "closed fluid-domain surface")
