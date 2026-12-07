@@ -496,22 +496,28 @@ def _parametric_surface(
         oriented, topology = _orient_open_surface(vertices, clean_faces)
     edge_records = []
     areas = []
-    for a_id, b_id, c_id in oriented:
+    for face_index, (a_id, b_id, c_id) in enumerate(oriented):
         a, b, c = (vertices[index] for index in (a_id, b_id, c_id))
         for start, end in ((a_id, b_id), (b_id, c_id), (c_id, a_id)):
             length = float(np.linalg.norm(vertices[end] - vertices[start]))
-            edge_records.append((length, start, end))
+            edge_records.append((length, start, end, face_index))
         areas.append(float(np.linalg.norm(np.cross(b - a, c - a)) * 0.5))
     edge_records.sort(key=lambda item: item[0])
     sorted_edge_lengths = [item[0] for item in edge_records]
-    shortest_edges = [
-        {
-            "length": length,
-            "start": vertices[start].tolist(),
-            "end": vertices[end].tolist(),
-        }
-        for length, start, end in edge_records[:20]
-    ]
+    def describe_edges(records):
+        return [
+            {
+                "length": length,
+                "start_vertex": int(start),
+                "end_vertex": int(end),
+                "face_index": int(face_index),
+                "start": vertices[start].tolist(),
+                "end": vertices[end].tolist(),
+            }
+            for length, start, end, face_index in records
+        ]
+    shortest_edges = describe_edges(edge_records[:20])
+    longest_edges = describe_edges(list(reversed(edge_records[-20:])))
     report = {
         "surface_method": "analytic_unequal_cylinder_intersection_parametric_triangulation",
         "intersection": {
@@ -530,6 +536,7 @@ def _parametric_surface(
             "actual_max_edge_length": max(sorted_edge_lengths),
             "minimum_edge_length": sorted_edge_lengths[0],
             "shortest_edges": shortest_edges,
+            "longest_edges": longest_edges,
             "edge_count_below_10_percent_target": sum(
                 length < max_edge_length * 0.10 for length in sorted_edge_lengths
             ),
@@ -548,7 +555,9 @@ def _parametric_surface(
     if report["discretization"]["actual_max_edge_length"] > max_edge_length * 1.05:
         raise ValueError(
             "Parametric STL discretization exceeded its maximum edge-length target: "
-            f"{report['discretization']['actual_max_edge_length']:.6g} > {max_edge_length:.6g}"
+            f"{report['discretization']['actual_max_edge_length']:.6g} > {max_edge_length:.6g}; "
+            "longest edges (length, endpoints, face index): "
+            f"{json.dumps(longest_edges[:8], sort_keys=True)}"
         )
     return vertices, oriented, report
 
