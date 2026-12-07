@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import math
 import os
 import shutil
 import tempfile
@@ -77,6 +78,10 @@ class CircularTeeManualRemeshingTest(unittest.TestCase):
             remeshing = route_report["surface_remeshing"]
             self.assertEqual(remeshing["region_surface_topology"], "preserve")
             self.assertEqual(remeshing["wall_remeshing_strategy"], "force_parametrizable_patches")
+            # Keep the volume mesh intentionally coarse for this algorithm
+            # validation: 1.5--3.0 mm, independently of the 0.75 mm wall mesh.
+            self.assertAlmostEqual(remeshing["effective_volume_mesh_size_min"], 1.5)
+            self.assertAlmostEqual(remeshing["effective_volume_mesh_size"], 3.0)
             wall = remeshing["wall_remeshing"]
             self.assertEqual(wall["status"], "PASS", wall)
             self.assertEqual(wall["length_units"], "mm")
@@ -86,6 +91,16 @@ class CircularTeeManualRemeshingTest(unittest.TestCase):
             self.assertAlmostEqual(wall["analytic_geometry"]["branch_radius"], 8.0)
             self.assertGreater(wall["mesh_metrics"]["surface_triangle_count"], 0, wall)
             self.assertLess(wall["mesh_metrics"]["edge_length"]["median"], 1.5, wall)
+            uniformity = wall["surface_uniformity_comparison"]
+            self.assertEqual(
+                uniformity["method"],
+                "same STL triangle-edge statistics reader before and after remeshing",
+            )
+            for stage in ("source", "remeshed"):
+                self.assertGreater(uniformity[stage]["triangle_count"], 0)
+                cv = uniformity[stage]["edge_length"]["coefficient_of_variation"]
+                self.assertTrue(math.isfinite(cv) and cv >= 0.0, uniformity)
+            self.assertTrue(math.isfinite(uniformity["edge_length_cv_change"]))
             self.assertTrue(Path(wall["surface_stl"]).is_file())
             self.assertTrue(Path(wall["report"]).is_file())
             self.assertEqual(wall["wall_topology"]["boundary_component_count"], 3, wall)
