@@ -90,6 +90,203 @@ def _sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _extract_boundary_loops(stl_path: Path) -> list[list[tuple[float, float, float]]]:
+    """Return ordered boundary loops from a triangle STL using the shared weld tolerance."""
+    triangles = _read_stl_triangles(stl_path)
+    points = [point for triangle in triangles for point in triangle]
+    spans = [
+        max(point[axis] for point in points) - min(point[axis] for point in points)
+        for axis in range(3)
+    ]
+    diagonal = math.sqrt(sum(value * value for value in spans))
+    tolerance = max(diagonal * 1.0e-8, 1.0e-10)
+    vertex_ids: dict[tuple[int, int, int], int] = {}
+    vertices: list[tuple[float, float, float]] = []
+    edge_uses: dict[tuple[int, int], int] = {}
+    for triangle in triangles:
+        ids = []
+        for point in triangle:
+            key = tuple(int(round(value / tolerance)) for value in point)
+            if key not in vertex_ids:
+                vertex_ids[key] = len(vertices)
+                vertices.append(point)
+            ids.append(vertex_ids[key])
+        for first, second in ((ids[0], ids[1]), (ids[1], ids[2]), (ids[2], ids[0])):
+            edge = tuple(sorted((first, second)))
+            edge_uses[edge] = edge_uses.get(edge, 0) + 1
+
+    adjacency: dict[int, set[int]] = {}
+    for (first, second), count in edge_uses.items():
+        if count == 1:
+            adjacency.setdefault(first, set()).add(second)
+            adjacency.setdefault(second, set()).add(first)
+        elif count != 2:
+            raise ValueError(f"Remeshed wall has an edge used by {count} triangles")
+
+    if not adjacency or any(len(neighbors) != 2 for neighbors in adjacency.values()):
+        raise ValueError("Remeshed wall boundary is not a collection of closed loops")
+
+    loops = []
+    visited: set[int] = set()
+    for start in adjacency:
+        if start in visited:
+            continue
+        loop = [start]
+        visited.add(start)
+        previous = None
+        current = start
+        while True:
+            candidates = [item for item in adjacency[current] if item != previous]
+            if not candidates:
+                raise ValueError("Remeshed wall boundary contains an open chain")
+            following = candidates[0]
+            if following == start:
+                break
+            if following in visited:
+                raise ValueError("Remeshed wall boundary loops intersect or repeat vertices")
+            loop.append(following)
+            visited.add(following)
+            previous, current = current, following
+        if len(loop) < 3:
+            raise ValueError("Remeshed wall boundary loop has fewer than three vertices")
+        loops.append([vertices[index] for index in loop])
+    return loops
+
+
+def _rebuild_port_caps(
+    remeshed_wall_stl: Path, manifest: dict, target_size: float,
+) -> tuple[dict[str, list], dict[str, list]]:
+    """Triangulate each planar port cap against the remeshed wall's exact boundary loop."""
+    import gmsh
+
+    subregions = manifest.get("subregions", {})
+    if len(subregions) != 3:
+        raise ValueError(
+            "Circular T-junction remeshing requires three named port subregions; "
+            f"found {len(subregions)}"
+        )
+    loops = _extract_boundary_loops(remeshed_wall_stl)
+    if len(loops) != 3:
+        raise ValueError(f"Remeshed circular tee wall must have three port loops; found {len(loops)}")
+
+    # Match each remeshed loop to its original named port by geometric center.
+    remaining = set(range(len(loops)))
+    assignments: dict[str, list[tuple[float, float, float]]] = {}
+    for name, item in subregions.items():
+        source_path = remeshed_wall_stl.parent.parent.parent / "input" / item["file"]
+        if not source_path.is_file():
+            # The manifest paths are relative to the case input directory.
+            source_path = remeshed_wall_stl.parent.parent / item["file"]
+        source_triangles = _read_stl_triangles(source_path)
+        source_points = [point for triangle in source_triangles for point in triangle]
+        source_center = tuple(
+            sum(point[axis] for point in source_points) / len(source_points)
+            for axis in range(3)
+        )
+        ranked = sorted(
+            (
+                math.dist(
+                    source_center,
+                    tuple(
+                        sum(point[axis] for point in loop) / len(loop)
+                        for axis in range(3)
+                    ),
+                ),
+                index,
+            )
+            for index, loop in enumerate(loops) if index in remaining
+        )
+        if not ranked:
+            raise ValueError(f"No unmatched remeshed boundary loop remains for port {name}")
+        distance, index = ranked[0]
+        if distance > max(1.0e-4, target_size * 0.1):
+            raise ValueError(
+                f"Cannot match remeshed boundary loop to port {name}: center distance {distance}"
+            )
+        remaining.remove(index)
+        assignments[name] = loops[index]
+    if remaining:
+        raise ValueError(f"Unassigned remeshed wall boundary loops: {sorted(remaining)}")
+
+    initialized = False
+    try:
+        gmsh.initialize()
+        initialized = True
+        gmsh.option.setNumber("General.Terminal", 0)
+        gmsh.option.setNumber("Mesh.ElementOrder", 1)
+        gmsh.option.setNumber("Mesh.MeshSizeMin", target_size * 0.2)
+        gmsh.option.setNumber("Mesh.MeshSizeMax", target_size)
+        gmsh.option.setNumber("Mesh.MeshSizeFromPoints", 1)
+        gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 0)
+        gmsh.option.setNumber("Mesh.MeshSizeExtendFromBoundary", 0)
+        gmsh.model.add("circular_tee_port_caps")
+
+        surface_tags: dict[str, int] = {}
+        for name, loop in assignments.items():
+            spans = [
+                max(point[axis] for point in loop) - min(point[axis] for point in loop)
+                for axis in range(3)
+            ]
+            normal_axis = min(range(3), key=lambda axis: spans[axis])
+            if spans[normal_axis] > 1.0e-5:
+                raise ValueError(
+                    f"Port boundary {name} is not planar: coordinate spans {spans}"
+                )
+            point_tags = [
+                gmsh.model.geo.addPoint(*point, target_size)
+                for point in loop
+            ]
+            line_tags = [
+                gmsh.model.geo.addLine(point_tags[index], point_tags[(index + 1) % len(point_tags)])
+                for index in range(len(point_tags))
+            ]
+            curve_loop = gmsh.model.geo.addCurveLoop(line_tags)
+            surface_tags[name] = gmsh.model.geo.addPlaneSurface([curve_loop])
+
+        gmsh.model.geo.synchronize()
+        for name, loop in assignments.items():
+            # Keep every remeshed wall boundary vertex as a cap boundary vertex.
+            # This makes the wall/cap seam conformal by construction.
+            surface_tag = surface_tags[name]
+            boundary = gmsh.model.getBoundary(
+                [(2, surface_tag)], combined=False, oriented=False, recursive=False
+            )
+            for dimension, curve_tag in boundary:
+                if dimension == 1:
+                    gmsh.model.mesh.setTransfiniteCurve(curve_tag, 2)
+        gmsh.model.mesh.generate(2)
+
+        node_tags, coordinates, _ = gmsh.model.mesh.getNodes()
+        node_points = {
+            int(tag): tuple(float(value) for value in coordinates[3 * index:3 * index + 3])
+            for index, tag in enumerate(node_tags)
+        }
+        caps_by_subregion: dict[str, list] = {}
+        for name, surface_tag in surface_tags.items():
+            element_types, _, element_node_blocks = gmsh.model.mesh.getElements(2, surface_tag)
+            triangles = []
+            for element_type, element_nodes in zip(element_types, element_node_blocks):
+                if int(element_type) != 2:
+                    raise ValueError(
+                        f"Port cap {name} contains non-linear/non-triangle element type {element_type}"
+                    )
+                for offset in range(0, len(element_nodes), 3):
+                    ids = [int(value) for value in element_nodes[offset:offset + 3]]
+                    triangles.append(tuple(node_points[node_id] for node_id in ids))
+            if not triangles:
+                raise ValueError(f"Gmsh generated no triangles for port cap {name}")
+            caps_by_subregion[name] = triangles
+
+        caps_by_region: dict[str, list] = {}
+        for name, item in subregions.items():
+            parent = item["parent_region"]
+            caps_by_region.setdefault(parent, []).extend(caps_by_subregion[name])
+        return caps_by_region, caps_by_subregion
+    finally:
+        if initialized:
+            gmsh.finalize()
+
+
 def _integrate_remeshed_wall(
     surface_file: Path, remeshed_wall_stl: Path, remeshing_report: dict,
 ) -> dict:
@@ -106,12 +303,32 @@ def _integrate_remeshed_wall(
     inflow_path = surface_file.parent / regions["inflow"]["file"]
     outflow_path = surface_file.parent / regions["outflow"]["file"]
     wall_triangles = _read_stl_triangles(remeshed_wall_stl)
-    inflow_triangles = _read_stl_triangles(inflow_path)
-    outflow_triangles = _read_stl_triangles(outflow_path)
-    if not wall_triangles or not inflow_triangles or not outflow_triangles:
-        raise ValueError("Remeshed wall and all three port caps must contain triangles")
+    if not wall_triangles:
+        raise ValueError("Remeshed wall must contain triangles")
+
+    target_size = float(remeshing_report["target_mesh_size"])
+    caps_by_region, caps_by_subregion = _rebuild_port_caps(
+        remeshed_wall_stl, manifest, target_size,
+    )
+    if set(caps_by_region) != {"inflow", "outflow"}:
+        raise ValueError(
+            f"Rebuilt port caps must cover inflow/outflow regions: {sorted(caps_by_region)}"
+        )
+    inflow_triangles = caps_by_region["inflow"]
+    outflow_triangles = caps_by_region["outflow"]
 
     _write_binary_stl(wall_path, wall_triangles, "reparametrized wall patch")
+    for name, triangles in caps_by_subregion.items():
+        _write_binary_stl(
+            surface_file.parent / manifest["subregions"][name]["file"],
+            triangles, f"reconstructed {name} port cap",
+        )
+        manifest["subregions"][name]["sha256"] = _sha256_file(
+            surface_file.parent / manifest["subregions"][name]["file"]
+        )
+        manifest["subregions"][name]["triangle_count"] = len(triangles)
+    _write_binary_stl(inflow_path, inflow_triangles, "reconstructed inflow port caps")
+    _write_binary_stl(outflow_path, outflow_triangles, "reconstructed outflow port cap")
     combined = wall_triangles + inflow_triangles + outflow_triangles
     _write_binary_stl(surface_file, combined, "reparametrized closed fluid-domain shell")
 
@@ -144,6 +361,7 @@ def _integrate_remeshed_wall(
         "mesh_metrics": remeshing_report["mesh_metrics"],
         "source_wall_topology": remeshing_report["source_wall_topology"],
         "wall_topology": remeshing_report["wall_topology"],
+        "port_cap_reconstruction": "gmsh_planar_triangulation_on_remeshed_wall_boundary",
     }
     geometry["surface"]["triangle_count"] = len(combined)
     geometry["surface"]["region_triangle_counts"] = {
