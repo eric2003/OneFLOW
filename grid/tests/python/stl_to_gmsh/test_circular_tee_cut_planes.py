@@ -18,12 +18,12 @@ from run_routes import GENERIC_SOURCE_SURFACE_SIZE_CAP, build_parser
 
 class CircularTeeCutPlanePlacementTest(unittest.TestCase):
     def test_generic_route_uses_comparable_source_and_volume_mesh_scales(self):
-        self.assertEqual(GENERIC_SOURCE_SURFACE_SIZE_CAP, 0.75)
+        self.assertEqual(GENERIC_SOURCE_SURFACE_SIZE_CAP, 3.0)
         args = build_parser("generic_planar_cut").parse_args([
             "--case-directory", "case",
             "--gmsh", "gmsh",
         ])
-        self.assertEqual(args.mesh_size, 0.75)
+        self.assertEqual(args.mesh_size, 3.0)
 
     def test_planes_trim_only_the_extended_terminal_sections(self):
         planes = build_circular_tee_cut_planes()
