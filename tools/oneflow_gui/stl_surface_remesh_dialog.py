@@ -136,6 +136,24 @@ class StlSurfaceRemeshDialog(QDialog):
                 "Same 10/8 mm Manual STL T-junction; source STL max edge 1.0 mm and target remesh size 0.5 mm. Compare all three Gmsh methods.",
                 False,
             ),
+            (
+                "oecd_nea_vattenfall_wall_coarse",
+                "OECD/NEA–Vattenfall wall — coarse (10 → 5 mm)",
+                "70/50 mm radii and 1220/693 mm lengths; wall-only open STL from the same analytic intersection generator as the 10/8 mm series. Source max edge 10 mm, target 5 mm.",
+                False,
+            ),
+            (
+                "oecd_nea_vattenfall_wall_baseline",
+                "OECD/NEA–Vattenfall wall — baseline (5 → 2.5 mm)",
+                "Same analytic wall generator and 70/50 mm engineering geometry; source max edge 5 mm, target 2.5 mm.",
+                False,
+            ),
+            (
+                "oecd_nea_vattenfall_wall_fine",
+                "OECD/NEA–Vattenfall wall — fine (2.5 → 1.25 mm)",
+                "Same analytic wall generator and 70/50 mm engineering geometry; source max edge 2.5 mm, target 1.25 mm.",
+                False,
+            ),
         )
         for case_id, title, description, checked in series_choices:
             item = QTreeWidgetItem(series_group)
@@ -363,6 +381,36 @@ class StlSurfaceRemeshDialog(QDialog):
                     "make_simply_connected_topology",
                 ),
             },
+            "oecd_nea_vattenfall_wall_coarse": {
+                "geometry": "oecd_nea_vattenfall_70_50",
+                "source_size": 10.0,
+                "target_size": 5.0,
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
+            "oecd_nea_vattenfall_wall_baseline": {
+                "geometry": "oecd_nea_vattenfall_70_50",
+                "source_size": 5.0,
+                "target_size": 2.5,
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
+            "oecd_nea_vattenfall_wall_fine": {
+                "geometry": "oecd_nea_vattenfall_70_50",
+                "source_size": 2.5,
+                "target_size": 1.25,
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
         }
         if case_id not in experiments:
             raise ValueError(f"Unknown Circular T-junction experiment: {case_id}")
@@ -373,10 +421,12 @@ class StlSurfaceRemeshDialog(QDialog):
             raise ValueError("Circular T-junction target mesh size must be finite and positive.")
         if not math.isfinite(source_size) or source_size <= 0.0:
             raise ValueError("Circular T-junction source STL edge length must be finite and positive.")
-        output = (
-            Path(self.output_dir.text()).expanduser()
-            / "circular_tee_intersection_wall" / case_id
+        series_root = (
+            "oecd_nea_vattenfall_circular_tee_wall"
+            if case_id.startswith("oecd_nea_vattenfall_wall_")
+            else "circular_tee_intersection_wall"
         )
+        output = Path(self.output_dir.text()).expanduser() / series_root / case_id
         script = (
             self.repository_root / "grid" / "stl_to_gmsh" / "3d"
             / "pipe_tee" / "circular_duct" / "parametrization"
@@ -434,6 +484,9 @@ class StlSurfaceRemeshDialog(QDialog):
                 "circular_tee_density_coarse",
                 "circular_tee_density_baseline",
                 "circular_tee_density_fine",
+                "oecd_nea_vattenfall_wall_coarse",
+                "oecd_nea_vattenfall_wall_baseline",
+                "oecd_nea_vattenfall_wall_fine",
             }
             if "circular_tee_compare_all" in selected:
                 selected = [
@@ -446,7 +499,10 @@ class StlSurfaceRemeshDialog(QDialog):
                 tasks.append(("custom_stl", self._arguments()))
             elif selected:
                 for case_id in selected:
-                    if case_id.startswith("circular_tee_") and case_id != "circular_tee_intersection_wall":
+                    if (
+                        (case_id.startswith("circular_tee_") and case_id != "circular_tee_intersection_wall")
+                        or case_id.startswith("oecd_nea_vattenfall_wall_")
+                    ):
                         args = self._comparison_arguments(case_id)
                     else:
                         case_output = Path(self.output_dir.text()).expanduser() / case_id
