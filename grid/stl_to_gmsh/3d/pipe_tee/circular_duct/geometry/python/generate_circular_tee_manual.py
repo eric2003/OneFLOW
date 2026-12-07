@@ -689,9 +689,16 @@ def generate_surface(
         for port, (region, subregion) in mapping.items():
             regions[region].extend(port_faces[port])
             subregions[subregion] = (region, port_faces[port])
-    all_faces = regions["wall"] + regions["inflow"] + regions["outflow"]
+    all_faces = (
+        regions["wall"] + regions["inflow"] + regions["outflow"]
+        if validate_closed_shell else regions["wall"]
+    )
     stl = input_dir / "circular_tee_manual.stl"
-    _write_stl(stl, vertices, all_faces, "closed fluid-domain surface")
+    surface_description = (
+        "closed fluid-domain surface"
+        if validate_closed_shell else "open wall-only surface"
+    )
+    _write_stl(stl, vertices, all_faces, surface_description)
     region_records = {}
     for name, group_faces in regions.items():
         patch = input_dir / f"{stl.stem}.{name}.stl"
@@ -709,11 +716,18 @@ def generate_surface(
             "triangle_count": len(group_faces), "parent_region": parent,
         }
     region_manifest = input_dir / "region_manifest.json"
-    region_manifest.write_text(json.dumps({
+    manifest_data = {
         "schema": "oneflow.stl-surface-regions", "version": 1,
-        "closed_surface_sha256": _sha(stl),
+        "surface_sha256": _sha(stl),
+        "surface_kind": "closed_fluid_domain" if validate_closed_shell else "open_wall_only",
         "regions": region_records, "subregions": subregion_records,
-    }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    }
+    if validate_closed_shell:
+        manifest_data["closed_surface_sha256"] = manifest_data["surface_sha256"]
+    region_manifest.write_text(
+        json.dumps(manifest_data, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
     geometry = {
         "schema": "oneflow.generated-geometry", "version": 1,
         "geometry": "circular_duct_comparison_pipe_tee",
