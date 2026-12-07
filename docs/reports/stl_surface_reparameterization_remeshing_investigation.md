@@ -147,3 +147,34 @@ Do not require patch counts or triangle counts to remain identical as the
 radius ratio changes. The 10/9.9 to 10/10 transition is a dedicated limiting
 case test: report abrupt topology or quality changes rather than masking
 them with a geometry-specific triangle-count threshold.
+
+## Manual STL T-junction mesh-density study
+
+The STL Surface Reparameterization & Remeshing workbench now includes three
+additional density presets for the same **10/8 mm unequal-radius Manual STL
+T-junction** used by Mesh-to-CFD Validation. These are wall-only surface
+experiments: the three port rims remain open boundaries, and no CFD solve or
+volume mesh is implied by this study.
+
+| Preset | Source STL requested max edge | Gmsh target wall size | Purpose |
+|---|---:|---:|---|
+| Coarse | 2.0 mm | 1.0 mm | Determine whether a relatively sparse source is sufficient |
+| Baseline | 1.5 mm | 0.75 mm | Match the current Manual STL validation settings |
+| Fine | 1.0 mm | 0.5 mm | Test whether a denser source improves the remeshed wall |
+
+Each preset runs the same three Gmsh routes against its own deterministically
+generated Manual STL geometry: forced parametrizable patches, default
+classifier, and simply-connected topology. Geometry, radii, port extents and
+operating mode remain fixed; only source and target mesh density change.
+Outputs are isolated under
+`surface-remeshing/circular_tee_intersection_wall/<preset-id>`.
+
+Compare the source and output triangle counts, edge-length distribution and
+coefficient of variation, minimum/mean triangle quality, analytic wall
+distance, patch decomposition, and the three preserved port-boundary loops.
+Treat all three density levels as research presets rather than declaring one
+universally best. In particular, a finer target is useful only if it improves
+surface quality or geometric fidelity enough to justify the additional
+elements. The existing 10/8 mm route comparison remains the algorithmic
+baseline; these new cases are a controlled density study, not a replacement
+for the 10/9, 10/9.9 and 10/10 radius-ratio generality tests.
