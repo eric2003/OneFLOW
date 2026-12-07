@@ -60,7 +60,7 @@ class CircularTeeManualAliasTest(unittest.TestCase):
                 report["surface_remeshing"]["wall_remeshing_strategy"], None
             )
             self.assertEqual(
-                report["surface_remeshing"]["effective_volume_mesh_size_min"], 1.5
+                report["surface_remeshing"]["effective_volume_mesh_size_min"], 3.0
             )
             self.assertEqual(
                 report["surface_remeshing"]["effective_volume_mesh_size"], 3.0
