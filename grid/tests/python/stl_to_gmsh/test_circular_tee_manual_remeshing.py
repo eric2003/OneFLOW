@@ -130,6 +130,19 @@ class CircularTeeManualRemeshingTest(unittest.TestCase):
                 )
             )
             self.assertEqual(
+                set(region_manifest["regions"]), {"wall", "inflow", "outflow"}
+            )
+            self.assertEqual(len(region_manifest["subregions"]), 3)
+            self.assertTrue(all(
+                len(item["center"]) == 3
+                and all(math.isfinite(value) for value in item["center"])
+                for item in region_manifest["subregions"].values()
+            ))
+            self.assertTrue(all(
+                item["triangle_count"] > 0
+                for item in region_manifest["regions"].values()
+            ))
+            self.assertEqual(
                 region_manifest["closed_surface_sha256"],
                 hashlib.sha256(final_stl.read_bytes()).hexdigest(),
             )
