@@ -6,7 +6,7 @@
   "status": {
     "occ_native": "implemented",
     "occ_to_stl": "implemented",
-    "manual_stl": "implemented",
+    "manual_stl": "temporary_occ_to_stl_alias",
     "cfd_smoke": "pending_coarse_route_validation",
     "physical_validation": "not_applicable_comparison_geometry",
     "generic_planar_cut": "deferred_new_geometry_contract"
@@ -59,8 +59,8 @@
     "default_route": "occ_native",
     "element_type": "TETRA_4",
     "initial_volume_mesh_size": 3,
-    "manual_stl_surface_mesh_size": 1.5,
-    "scope": "OCC Native meshes the canonical OCC solid directly. OCC-to-STL exports and reparametrizes the OCC surface. Manual STL independently triangulates the unequal-radius analytic wall, forces Gmsh parametrizable patches, reattaches the named port caps, then preserves that remeshed shell for TETRA_4 generation.",
+    "manual_stl_surface_mesh_size": 3,
+    "scope": "OCC Native meshes the canonical OCC solid directly. OCC-to-STL exports and reparametrizes the OCC surface. For this circular-duct case only, the Manual STL validation entry is a temporary alias of the same OCC-to-STL export, shared region-aware STL remeshing, and TETRA_4 volume-meshing pipeline; the independent analytic Manual STL generator is deferred. The OECD/NEA–Vattenfall circular-duct validation entry follows this same case-specific temporary alias policy. This policy does not apply to other T-junction geometries.",
     "generic_planar_cut_source_terminal_extension": 0,
     "generic_planar_cut_plane_locations": {
       "main_left_x": -30,
@@ -71,11 +71,6 @@
     "generic_planar_cut_mesh_size_from_curvature": false,
     "generic_planar_cut_source_triangle_subdivision_levels": 0,
     "generic_planar_cut_source_generator": "Gmsh OpenCASCADE BooleanUnion",
-    "manual_stl_surface_max_edge_length": 1.5,
-    "manual_stl_volume_mesh_size_cap": 3,
-    "manual_stl_surface_method": "analytic_unequal_cylinder_intersection_parametric_triangulation",
-    "manual_stl_wall_remesh_target_size": 0.75,
-    "manual_stl_wall_remesh_method": "Gmsh classifySurfaces(forReparametrization=True) + CreateGeometry",
     "minimum_mesh_size": 1.5,
     "maximum_mesh_size": 3,
     "curvature_points": 12,
