@@ -1,0 +1,97 @@
+"""Contract tests for the OECD/NEA-Vattenfall Generic Planar Cut route."""
+from __future__ import annotations
+
+import importlib.util
+import json
+import math
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[4]
+RUNNER = (
+    ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
+    "automatic_tetrahedra/generic_planar_cut/run_case.py"
+)
+SPEC = importlib.util.spec_from_file_location("oecd_generic_planar_cut", RUNNER)
+assert SPEC and SPEC.loader
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+
+
+class OECDGenericPlanarCutTest(unittest.TestCase):
+    def test_source_geometry_keeps_benchmark_dimensions_and_only_extends_terminals(self):
+        benchmark = json.loads(
+            (
+                ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
+                "automatic_tetrahedra/benchmark.json"
+            ).read_text(encoding="utf-8")
+        )["geometry"]
+        parameters = MODULE.build_source_parameters(0.030)
+        self.assertEqual(parameters["main_diameter"], benchmark["main_pipe"]["inner_diameter"])
+        self.assertEqual(parameters["branch_diameter"], benchmark["branch_pipe"]["inner_diameter"])
+        self.assertAlmostEqual(
+            parameters["main_inlet_length"] - MODULE.SOURCE_TERMINAL_EXTENSION,
+            benchmark["main_pipe"]["inlet_length"],
+        )
+        self.assertAlmostEqual(
+            parameters["main_outlet_length"] - MODULE.SOURCE_TERMINAL_EXTENSION,
+            benchmark["main_pipe"]["outlet_length"],
+        )
+        self.assertAlmostEqual(
+            parameters["branch_inlet_length"] - MODULE.SOURCE_TERMINAL_EXTENSION,
+            benchmark["branch_pipe"]["inlet_length"],
+        )
+        self.assertEqual(parameters["mesh_size"], 0.030)
+
+    def test_cut_planes_match_exact_oecd_port_end_planes_for_all_modes(self):
+        expected_points = {
+            "main_left": (-1.220, 0.0, 0.0),
+            "main_right": (1.220, 0.0, 0.0),
+            "branch": (0.0, 0.0, 0.693),
+        }
+        for mode, mapping in MODULE.OPERATING_MODES.items():
+            with self.subTest(mode=mode):
+                planes = MODULE.build_cut_planes(mode)
+                self.assertEqual({plane["name"] for plane in planes}, set(expected_points))
+                for plane in planes:
+                    self.assertEqual(tuple(plane["point"]), expected_points[plane["name"]])
+                    self.assertEqual(plane["subregion"], mapping[plane["name"]][1])
+                    self.assertEqual(plane["parent_region"], mapping[plane["name"]][0])
+                    self.assertEqual(len(plane["normal"]), 3)
+                    self.assertTrue(all(math.isfinite(value) for value in plane["normal"]))
+
+    def test_source_geo_uses_oecd_lengths_and_coarse_mesh_target(self):
+        parameters = MODULE.build_source_parameters(0.050)
+        source = MODULE._geo_text(parameters).replace(
+            "Mesh.MeshSizeFromCurvature = 16;",
+            "Mesh.MeshSizeFromCurvature = 0;",
+        )
+        self.assertIn("Cylinder(1) = {-1.2212, 0, 0, 2.4424, 0, 0, 0.07};", source)
+        self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 0.6942, 0.05};", source)
+        self.assertIn("Mesh.MeshSizeMax = 0.03;", source)
+        self.assertIn("Mesh.MeshSizeFromCurvature = 0;", source)
+        self.assertIn("BooleanUnion", source)
+
+    def test_catalog_registers_python_generic_planar_cut_case(self):
+        catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
+        cases = {item["id"]: item for item in catalog["cases"]}
+        case = cases["stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut"]
+        self.assertEqual(case["geometry_variant"], "oecd_nea_vattenfall")
+        self.assertEqual(case["geometry_source"], "generic_planar_cut")
+        implementation = case["execution"]["implementations"][0]
+        self.assertEqual(implementation["kind"], "python")
+        self.assertEqual(implementation["label"], "Python")
+        self.assertTrue((ROOT / implementation["script"]).is_file())
+        self.assertEqual(
+            case["required_physical_groups"],
+            [
+                {"name": "wall", "dimension": 2},
+                {"name": "inflow", "dimension": 2},
+                {"name": "outflow", "dimension": 2},
+                {"name": "fluid_domain", "dimension": 3},
+            ],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
