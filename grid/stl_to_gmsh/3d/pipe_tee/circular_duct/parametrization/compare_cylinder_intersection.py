@@ -219,6 +219,15 @@ SMALL_SCALE_GEOMETRY_VARIANTS = {
 # Engineering-scale dimensions use the same analytic parametric surface
 # generator as the 10/8 mm study. Only geometric constants differ.
 ENGINEERING_GEOMETRY_VARIANTS = {
+    # First 70/50 mm study: preserve the 10/8 mm baseline's
+    # dimensionless length-to-radius ratios (30/10 = 3; 40/8 = 5).
+    "oecd_nea_vattenfall_70_50_ratio_baseline": {
+        "main_radius": 70.0,
+        "branch_radius": 50.0,
+        "main_half_length": 210.0,
+        "branch_length": 250.0,
+    },
+    # Full OECD/NEA–Vattenfall engineering lengths are a later length study.
     "oecd_nea_vattenfall_70_50": {
         "main_radius": 70.0,
         "branch_radius": 50.0,
