@@ -390,7 +390,13 @@ def run_route(
         if volume_report.get("validated") is not True:
             raise RuntimeError("OCC-to-STL circular T-junction failed the shared volume-mesh contract")
     elif route == "manual_stl":
-        generated = generate_surface(root, MANUAL_STL_SURFACE_MAX_EDGE_LENGTH, operating_mode)
+        # The coarse wall is only a source for Gmsh's parametrization. Do not
+        # require its combined wall/cap shell to be closed here: the wall is
+        # remeshed first and the original named caps are reattached afterwards.
+        generated = generate_surface(
+            root, MANUAL_STL_SURFACE_MAX_EDGE_LENGTH, operating_mode,
+            validate_closed_shell=False,
+        )
         surface_file = generated["stl"]
         source_wall_stl = surface_file.with_name(f"{surface_file.stem}.wall.stl")
         wall_mesh = results / "surface-remeshing" / "circular_tee_wall.msh"
