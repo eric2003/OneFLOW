@@ -242,11 +242,31 @@ GEOMETRY_VARIANT_CHOICES = (
 )
 
 
+def _apply_length_overrides(generator, geometry_parameters: dict,
+                             main_half_length: float | None = None,
+                             branch_length: float | None = None) -> dict:
+    """Override only axial lengths while preserving radii and all other geometry."""
+    overrides = {
+        "main_half_length": main_half_length,
+        "branch_length": branch_length,
+    }
+    for name, value in overrides.items():
+        if value is None:
+            continue
+        if not math.isfinite(value) or value <= 0.0:
+            raise ValueError(f"{name} must be positive and finite")
+        setattr(generator, name.upper(), float(value))
+        geometry_parameters[name] = float(value)
+    return geometry_parameters
+
+
 def run_comparison(output_directory: Path, source_edge_lengths=None,
                    target_mesh_size: float | None = None, angle_degrees: float = 40.0,
                    curve_angle_degrees: float = 180.0,
                    routes=ROUTE_CHOICES,
-                   geometry_variant: str = "current_unequal_radius") -> dict:
+                   geometry_variant: str = "current_unequal_radius",
+                   main_half_length: float | None = None,
+                   branch_length: float | None = None) -> dict:
     if geometry_variant not in GEOMETRY_VARIANT_CHOICES:
         raise ValueError(f"Unknown circular T-junction geometry variant: {geometry_variant}")
     generator = _load_generator(geometry_variant)
@@ -267,6 +287,16 @@ def run_comparison(output_directory: Path, source_edge_lengths=None,
         "branch_length": generator.BRANCH_LENGTH,
         "radius_ratio": generator.BRANCH_RADIUS / generator.MAIN_RADIUS,
     }
+    if (main_half_length is not None or branch_length is not None) and (
+        geometry_variant not in ENGINEERING_GEOMETRY_VARIANTS
+    ):
+        raise ValueError(
+            "Axial length overrides are supported only for OECD/NEA–Vattenfall "
+            "engineering geometry variants."
+        )
+    _apply_length_overrides(
+        generator, geometry_parameters, main_half_length, branch_length
+    )
     length_units = "m" if geometry_variant == "historical_equal_radius" else "mm"
     if geometry_variant == "historical_equal_radius":
         default_source_edge_lengths, default_target_mesh_size = (0.12,), 0.03
@@ -556,11 +586,20 @@ def main() -> int:
         default="current_unequal_radius",
         help="Select a small-scale radius-ratio study, the 70/50 mm OECD/NEA–Vattenfall engineering dimensions, or the frozen historical 0.5/0.5 m reference.",
     )
+    parser.add_argument(
+        "--main-half-length", type=float, default=None,
+        help="Override the OECD/NEA–Vattenfall main-pipe half-length in mm; radii and branch length remain unchanged.",
+    )
+    parser.add_argument(
+        "--branch-length", type=float, default=None,
+        help="Override the OECD/NEA–Vattenfall branch length in mm; radii and main-pipe length remain unchanged.",
+    )
     args = parser.parse_args()
     report = run_comparison(
         args.output_directory, args.source_edge_lengths,
         args.target_mesh_size, args.angle_degrees, args.curve_angle_degrees,
         args.routes, args.geometry_variant,
+        args.main_half_length, args.branch_length,
     )
     print(json.dumps({
         "status": report["status"],

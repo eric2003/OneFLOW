@@ -173,6 +173,38 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
                     "branch end cap leaked into wall-only STL",
                 )
 
+    def test_oecd_length_overrides_change_only_the_selected_axial_dimension(self):
+        comparison = load_module(
+            "oneflow_circular_tee_comparison_length_override",
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/compare_cylinder_intersection.py",
+        )
+        generator = load_module(
+            "oneflow_oecd_vattenfall_length_override_generator",
+            GEOMETRY / "generate_circular_tee_manual.py",
+        )
+        generator.MAIN_RADIUS = 70.0
+        generator.BRANCH_RADIUS = 50.0
+        parameters = {
+            "main_radius": 70.0,
+            "branch_radius": 50.0,
+            "main_half_length": 210.0,
+            "branch_length": 250.0,
+            "radius_ratio": 50.0 / 70.0,
+        }
+        comparison._apply_length_overrides(
+            generator, parameters, main_half_length=420.0
+        )
+        self.assertEqual(generator.MAIN_HALF_LENGTH, 420.0)
+        self.assertEqual(generator.BRANCH_LENGTH, 40.0)
+        self.assertEqual(generator.MAIN_RADIUS, 70.0)
+        self.assertEqual(generator.BRANCH_RADIUS, 50.0)
+        self.assertEqual(parameters["main_half_length"], 420.0)
+        self.assertEqual(parameters["branch_length"], 250.0)
+        with self.assertRaisesRegex(ValueError, "branch_length"):
+            comparison._apply_length_overrides(
+                generator, parameters, branch_length=0.0
+            )
+
     def test_oecd_vattenfall_geometry_variant_uses_engineering_dimensions(self):
         comparison = load_module(
             "oneflow_circular_tee_comparison_for_oecd_variant",
