@@ -143,6 +143,7 @@ def write_circular_tee_intersection_wall(path: Path) -> None:
     generated = generator.generate_surface(
         source_case, CIRCULAR_TEE_WALL_SOURCE_EDGE_LENGTH,
         "main_left_branch_inlets",
+        validate_closed_shell=False,
     )
     wall_stl = generated["stl"].with_name("circular_tee_manual.wall.stl")
     if not wall_stl.is_file():
