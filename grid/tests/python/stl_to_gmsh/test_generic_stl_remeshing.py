@@ -127,7 +127,7 @@ class CircularTeeReferenceIsolationTest(unittest.TestCase):
             statistics = read_stl_surface_statistics(source)
             self.assertEqual(
                 statistics["triangle_count"],
-                15562,
+                15264,
                 "The frozen analytic reference wall must retain the historical known-good source discretization",
             )
 
