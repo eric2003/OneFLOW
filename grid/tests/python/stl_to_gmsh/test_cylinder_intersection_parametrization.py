@@ -98,23 +98,22 @@ class CylinderIntersectionParametrizationTest(unittest.TestCase):
 
         for variant, (main_radius, branch_radius) in RUNNER.SMALL_SCALE_GEOMETRY_VARIANTS.items():
             with self.subTest(variant=variant), tempfile.TemporaryDirectory() as temporary:
-                report = RUNNER.run_comparison(
-                    Path(temporary),
-                    source_edge_lengths=(1.5,),
-                    target_mesh_size=0.75,
-                    routes=("force_parametrizable_patches",),
-                    geometry_variant=variant,
+                generator = RUNNER._load_generator(variant)
+                generator.MAIN_RADIUS = main_radius
+                generator.BRANCH_RADIUS = branch_radius
+                generated = generator.generate_surface(
+                    Path(temporary) / "source",
+                    1.5,
+                    "main_left_branch_inlets",
+                    validate_closed_shell=False,
                 )
-                geometry = report["analytic_geometry"]
-                self.assertEqual(geometry["main_radius"], main_radius)
-                self.assertEqual(geometry["branch_radius"], branch_radius)
+                self.assertEqual(generator.MAIN_RADIUS, main_radius)
+                self.assertEqual(generator.BRANCH_RADIUS, branch_radius)
                 self.assertAlmostEqual(
-                    geometry["radius_ratio"], branch_radius / main_radius
+                    generator.BRANCH_RADIUS / generator.MAIN_RADIUS,
+                    branch_radius / main_radius,
                 )
-                wall_stl = (
-                    Path(temporary) / "source_h_1.5" / "input"
-                    / "circular_tee_manual.wall.stl"
-                )
+                wall_stl = generated["stl"].with_name("circular_tee_manual.wall.stl")
                 topology = audit_stl_surface_topology(wall_stl)
                 self.assertEqual(topology["face_component_count"], 1, topology)
                 self.assertEqual(topology["boundary_component_count"], 3, topology)

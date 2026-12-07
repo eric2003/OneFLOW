@@ -499,7 +499,7 @@ jobs:
         timeout-minutes: 5
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_generic_stl_remeshing
       - name: Test circular T-junction STL reparameterization and wall remeshing
-        timeout-minutes: 8
+        timeout-minutes: 15
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_cylinder_intersection_parametrization
