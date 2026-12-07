@@ -239,6 +239,35 @@ def remesh_wall_surface(
                 raise ValueError("Reparametrized wall has branched or open boundary chains")
             report["surface_stl"] = str(output_stl)
             report["wall_topology"] = topology_audit
+            # Compare the source and remeshed STL with the same geometric
+            # statistics reader. This isolates the effect of reparametrization
+            # and remeshing from differences in the in-memory Gmsh API data.
+            from grid.stl_to_gmsh.remesh_sparse_surface import read_stl_surface_statistics
+            source_statistics = read_stl_surface_statistics(stl, target_size)
+            remeshed_statistics = read_stl_surface_statistics(output_stl, target_size)
+            source_cv = source_statistics["edge_length"]["coefficient_of_variation"]
+            remeshed_cv = remeshed_statistics["edge_length"]["coefficient_of_variation"]
+            report["surface_uniformity_comparison"] = {
+                "method": "same STL triangle-edge statistics reader before and after remeshing",
+                "source": {
+                    "triangle_count": source_statistics["triangle_count"],
+                    "edge_length": source_statistics["edge_length"],
+                    "triangle_quality": source_statistics["triangle_quality"],
+                },
+                "remeshed": {
+                    "triangle_count": remeshed_statistics["triangle_count"],
+                    "edge_length": remeshed_statistics["edge_length"],
+                    "triangle_quality": remeshed_statistics["triangle_quality"],
+                },
+                "edge_length_cv_change": remeshed_cv - source_cv,
+                "edge_length_cv_ratio": (
+                    remeshed_cv / source_cv if source_cv > 0.0 else None
+                ),
+                "interpretation": (
+                    "lower CV means a narrower edge-length distribution; "
+                    "this is a diagnostic, not a pass/fail threshold"
+                ),
+            }
     except Exception as error:
         report["status"] = "FAIL"
         report["error"] = {
