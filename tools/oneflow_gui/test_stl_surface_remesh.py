@@ -297,7 +297,7 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
                 dialog.case_items[
                     "oecd_nea_vattenfall_wall_ratio_baseline_force"
                 ].parent().text(0),
-                "Ratio-scaled 70/50 mm baseline (210/250 mm lengths)",
+                "Truncated OECD/NEA–Vattenfall geometry — similarity baseline (210/250 mm)",
             )
             self.assertEqual(
                 dialog.case_items[
