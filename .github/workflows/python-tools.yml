@@ -682,18 +682,18 @@ jobs:
       - name: Run square-duct T-junction OCC and OCC-to-STL Gmsh integration
         timeout-minutes: 12
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_square_occ
-      - name: Run circular-duct OCC Native and OCC-to-STL T-junction Gmsh integration
+      - name: Run circular-duct Manual STL reparametrization and OCC route integration
         timeout-minutes: 15
         env:
           ONEFLOW_RUN_GMSH_TESTS: "1"
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
-        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_occ_native_and_occ_to_stl_routes_generate_valid_volume_meshes
-      - name: Upload circular T-junction OCC route diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_manual_stl_coarse_wall_is_open_and_ready_for_gmsh_reparametrization grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_manual_stl_route_reparametrizes_wall_before_closed_shell_audit grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_occ_native_and_occ_to_stl_routes_generate_valid_volume_meshes
+      - name: Upload circular T-junction route diagnostics
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: circular-tee-occ-route-diagnostics-${{ matrix.os }}
-          path: ${{ runner.temp }}/oneflow-gmsh-diagnostics/circular-tee-occ-routes/
+          name: circular-tee-route-diagnostics-${{ matrix.os }}
+          path: ${{ runner.temp }}/oneflow-gmsh-diagnostics/circular-tee-*/
           if-no-files-found: ignore
           retention-days: 14
 
