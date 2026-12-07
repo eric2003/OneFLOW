@@ -173,7 +173,7 @@ entry points and workspaces under this directory:
 - `occ_native/run_case.py`: direct OCC volume meshing.
 - `occ_to_stl/run_case.py`: OCC surface export followed by generic STL volume meshing.
 - `manual_stl/run_case.py`: independent manual STL surface followed by generic STL volume meshing.
-- `generic_planar_cut/automatic_tetrahedra/run_case.py`: OCC source shell, blind-input three-plane cut at the OECD terminal planes, then shared region-aware STL volume meshing.
+- `generic_planar_cut/run_case.py`: OCC source shell, blind-input three-plane cut at the OECD terminal planes, then shared region-aware STL volume meshing.
 
 The native C++ OCC implementation is exposed alongside the Python reference
 entry point in `occ_native/run_cpp_case.py`. The native C++ STL-region producer
@@ -185,7 +185,7 @@ retain the OECD/NEA–Vattenfall dimensions in `benchmark.json`; none uses the
 
 ## Generic Planar Cut Python route
 
-`generic_planar_cut/automatic_tetrahedra/run_case.py` follows the
+`generic_planar_cut/run_case.py` follows the
 circular-comparison T-junction's geometry-neutral three-plane workflow while
 retaining the OECD/NEA–Vattenfall dimensions from `benchmark.json`:
 
