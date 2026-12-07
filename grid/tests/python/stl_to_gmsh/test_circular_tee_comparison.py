@@ -388,7 +388,9 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertEqual(benchmark["meshing"]["maximum_mesh_size"], 3.0)
         self.assertEqual(benchmark["status"]["occ_native"], "implemented")
         self.assertEqual(benchmark["status"]["occ_to_stl"], "implemented")
-        self.assertEqual(benchmark["status"]["manual_stl"], "implemented")
+        self.assertEqual(
+            benchmark["status"]["manual_stl"], "temporary_occ_to_stl_alias"
+        )
         self.assertEqual(benchmark["status"]["generic_planar_cut"], "deferred_new_geometry_contract")
         self.assertEqual(benchmark["meshing"]["generic_planar_cut_source_terminal_extension"], 0)
         self.assertEqual(
