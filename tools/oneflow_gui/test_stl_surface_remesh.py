@@ -273,7 +273,7 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             self.assertIsNotNone(dialog.findChild(QPushButton, "surfaceRemeshCreateDemo"))
             self.assertIsNotNone(dialog.findChild(QPushButton, "surfaceRemeshRun"))
             self.assertIsNotNone(dialog.findChild(QTreeWidget, "surfaceRemeshCaseTree"))
-            self.assertEqual(len(dialog.case_items), 16)
+            self.assertEqual(len(dialog.case_items), 19)
             self.assertEqual(len(dialog._selected_cases()), 6)
             self.assertIn("circular_tee_historical_known_good_baseline", dialog._selected_cases())
             self.assertNotIn("circular_tee_current_baseline", dialog._selected_cases())
@@ -312,6 +312,21 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
                 self.assertIn("--geometry-variant current_unequal_radius", command)
                 self.assertIn(f"--source-edge-lengths {source_size}", command)
                 self.assertIn(f"--target-mesh-size {target_size}", command)
+                self.assertIn(
+                    "--routes force_parametrizable_patches classifier_default make_simply_connected_topology",
+                    command,
+                )
+            for case_id, source_size, target_size in (
+                ("oecd_nea_vattenfall_wall_coarse", "10.0", "5.0"),
+                ("oecd_nea_vattenfall_wall_baseline", "5.0", "2.5"),
+                ("oecd_nea_vattenfall_wall_fine", "2.5", "1.25"),
+            ):
+                args = dialog._comparison_arguments(case_id)
+                command = " ".join(args)
+                self.assertIn("--geometry-variant oecd_nea_vattenfall_70_50", command)
+                self.assertIn(f"--source-edge-lengths {source_size}", command)
+                self.assertIn(f"--target-mesh-size {target_size}", command)
+                self.assertIn("oecd_nea_vattenfall_circular_tee_wall", command)
                 self.assertIn(
                     "--routes force_parametrizable_patches classifier_default make_simply_connected_topology",
                     command,
