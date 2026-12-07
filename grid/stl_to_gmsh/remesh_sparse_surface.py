@@ -103,7 +103,7 @@ def write_skewed_rectangle(path: Path, width: float = 10.0, height: float = 4.0)
 
 
 
-CIRCULAR_TEE_WALL_SOURCE_EDGE_LENGTH = 0.30
+CIRCULAR_TEE_WALL_SOURCE_EDGE_LENGTH = 0.06
 
 
 def write_circular_tee_intersection_wall(path: Path) -> None:
@@ -115,7 +115,7 @@ def write_circular_tee_intersection_wall(path: Path) -> None:
     """
     generator_path = (
         Path(__file__).resolve().parent / "3d" / "pipe_tee" / "circular_duct"
-        / "geometry" / "python" / "generate_circular_tee_manual.py"
+        / "geometry" / "python" / "generate_circular_tee_reference.py"
     )
     spec = importlib.util.spec_from_file_location(
         "oneflow_surface_remesh_circular_tee_generator", generator_path
@@ -143,7 +143,6 @@ def write_circular_tee_intersection_wall(path: Path) -> None:
     generated = generator.generate_surface(
         source_case, CIRCULAR_TEE_WALL_SOURCE_EDGE_LENGTH,
         "main_left_branch_inlets",
-        validate_closed_shell=False,
     )
     wall_stl = generated["stl"].with_name("circular_tee_manual.wall.stl")
     if not wall_stl.is_file():
