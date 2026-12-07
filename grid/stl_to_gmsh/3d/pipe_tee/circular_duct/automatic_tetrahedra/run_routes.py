@@ -172,14 +172,6 @@ def _rebuild_port_caps(
     # Match each remeshed loop to its original named port by geometric center.
     remaining = set(range(len(loops)))
     assignments: dict[str, list[tuple[float, float, float]]] = {}
-    wall_points = [point for loop in loops for point in loop]
-    volume_center = tuple(
-        0.5 * (
-            min(point[axis] for point in wall_points)
-            + max(point[axis] for point in wall_points)
-        )
-        for axis in range(3)
-    )
     for name, item in subregions.items():
         source_path = remeshed_wall_stl.parent.parent.parent / "input" / item["file"]
         if not source_path.is_file():
@@ -212,27 +204,7 @@ def _rebuild_port_caps(
                 f"Cannot match remeshed boundary loop to port {name}: center distance {distance}"
             )
         remaining.remove(index)
-        loop = list(loops[index])
-        loop_center = tuple(
-            sum(point[axis] for point in loop) / len(loop)
-            for axis in range(3)
-        )
-        polygon_normal = [0.0, 0.0, 0.0]
-        for point, following in zip(loop, loop[1:] + loop[:1]):
-            cross = (
-                point[1] * following[2] - point[2] * following[1],
-                point[2] * following[0] - point[0] * following[2],
-                point[0] * following[1] - point[1] * following[0],
-            )
-            for axis in range(3):
-                polygon_normal[axis] += cross[axis]
-        outward = tuple(loop_center[axis] - volume_center[axis] for axis in range(3))
-        orientation = sum(polygon_normal[axis] * outward[axis] for axis in range(3))
-        if abs(orientation) <= 1.0e-12:
-            raise ValueError(f"Cannot determine outward orientation for port cap {name}")
-        if orientation < 0.0:
-            loop.reverse()
-        assignments[name] = loop
+        assignments[name] = loops[index]
     if remaining:
         raise ValueError(f"Unassigned remeshed wall boundary loops: {sorted(remaining)}")
 
@@ -315,6 +287,95 @@ def _rebuild_port_caps(
             gmsh.finalize()
 
 
+def _edge_boundary_directions(triangles: list) -> dict:
+    """Return directed boundary edges keyed by tolerance-welded endpoint IDs."""
+    edge_uses: dict[tuple, list[tuple]] = {}
+    for triangle in triangles:
+        keys = [
+            tuple(int(round(float(value) / 1.0e-10)) for value in point)
+            for point in triangle
+        ]
+        if len(set(keys)) != 3:
+            raise ValueError("Triangle became degenerate during orientation validation")
+        for index in range(3):
+            start, end = keys[index], keys[(index + 1) % 3]
+            edge = tuple(sorted((start, end)))
+            edge_uses.setdefault(edge, []).append((start, end))
+    if any(len(uses) > 2 for uses in edge_uses.values()):
+        raise ValueError("Surface contains a non-manifold edge during orientation validation")
+    return {
+        edge: uses[0] for edge, uses in edge_uses.items() if len(uses) == 1
+    }
+
+
+def _orient_caps_and_shell(wall_triangles: list, caps_by_subregion: dict[str, list]) -> tuple[list, dict, float]:
+    """Orient each cap opposite to its wall seam, then make the closed shell outward."""
+    wall_boundary = _edge_boundary_directions(wall_triangles)
+    if len(wall_boundary) == 0:
+        raise ValueError("Remeshed wall unexpectedly has no open port boundaries")
+    covered_edges = set()
+    for name, triangles in caps_by_subregion.items():
+        cap_boundary = _edge_boundary_directions(triangles)
+        if not cap_boundary:
+            raise ValueError(f"Rebuilt port cap {name} has no boundary")
+        missing = set(cap_boundary) - set(wall_boundary)
+        if missing:
+            raise ValueError(
+                f"Rebuilt port cap {name} does not use the remeshed wall boundary "
+                f"({len(missing)} unmatched edges)"
+            )
+        overlap = covered_edges.intersection(cap_boundary)
+        if overlap:
+            raise ValueError(f"Multiple rebuilt port caps claim the same wall seam: {name}")
+        covered_edges.update(cap_boundary)
+        same = sum(cap_boundary[edge] == wall_boundary[edge] for edge in cap_boundary)
+        opposite = sum(
+            cap_boundary[edge] == (wall_boundary[edge][1], wall_boundary[edge][0])
+            for edge in cap_boundary
+        )
+        if same == len(cap_boundary):
+            caps_by_subregion[name] = [
+                (triangle[0], triangle[2], triangle[1]) for triangle in triangles
+            ]
+        elif opposite != len(cap_boundary):
+            raise ValueError(
+                f"Port cap {name} has inconsistent seam winding: "
+                f"{same} same-direction and {opposite} opposite-direction edges"
+            )
+    if covered_edges != set(wall_boundary):
+        raise ValueError(
+            "Rebuilt port caps do not cover every remeshed wall boundary edge: "
+            f"{len(set(wall_boundary) - covered_edges)} edges remain"
+        )
+
+    def signed_volume(triangles):
+        total = 0.0
+        for a, b, c in triangles:
+            total += (
+                a[0] * (b[1] * c[2] - b[2] * c[1])
+                + a[1] * (b[2] * c[0] - b[0] * c[2])
+                + a[2] * (b[0] * c[1] - b[1] * c[0])
+            ) / 6.0
+        return total
+
+    combined = list(wall_triangles)
+    for triangles in caps_by_subregion.values():
+        combined.extend(triangles)
+    volume = signed_volume(combined)
+    if not math.isfinite(volume) or abs(volume) <= 1.0e-12:
+        raise ValueError(f"Rebuilt closed shell has invalid signed volume: {volume}")
+    if volume < 0.0:
+        wall_triangles = [
+            (triangle[0], triangle[2], triangle[1]) for triangle in wall_triangles
+        ]
+        for name, triangles in caps_by_subregion.items():
+            caps_by_subregion[name] = [
+                (triangle[0], triangle[2], triangle[1]) for triangle in triangles
+            ]
+        volume = -volume
+    return wall_triangles, caps_by_subregion, volume
+
+
 def _integrate_remeshed_wall(
     surface_file: Path, remeshed_wall_stl: Path, remeshing_report: dict,
 ) -> dict:
@@ -344,8 +405,16 @@ def _integrate_remeshed_wall(
         )
     inflow_triangles = caps_by_region["inflow"]
     outflow_triangles = caps_by_region["outflow"]
+    wall_triangles, caps_by_subregion, signed_shell_volume = _orient_caps_and_shell(
+        wall_triangles, caps_by_subregion,
+    )
+    caps_by_region = {}
+    for name, item in manifest["subregions"].items():
+        caps_by_region.setdefault(item["parent_region"], []).extend(caps_by_subregion[name])
+    inflow_triangles = caps_by_region["inflow"]
+    outflow_triangles = caps_by_region["outflow"]
 
-    _write_binary_stl(wall_path, wall_triangles, "reparametrized wall patch")
+    _write_binary_stl(wall_path, wall_triangles, "outward-oriented reparametrized wall patch")
     for name, triangles in caps_by_subregion.items():
         _write_binary_stl(
             surface_file.parent / manifest["subregions"][name]["file"],
@@ -390,6 +459,8 @@ def _integrate_remeshed_wall(
         "source_wall_topology": remeshing_report["source_wall_topology"],
         "wall_topology": remeshing_report["wall_topology"],
         "port_cap_reconstruction": "gmsh_planar_triangulation_on_remeshed_wall_boundary",
+        "closed_shell_signed_volume": signed_shell_volume,
+        "orientation_policy": "match_wall_boundary_then_positive_signed_volume",
     }
     geometry["surface"]["triangle_count"] = len(combined)
     geometry["surface"]["region_triangle_counts"] = {
