@@ -78,6 +78,8 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
         catalog = _catalog(root)
         case_ids = (
             "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut",
             "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
             "stl_to_gmsh_pipe_tee_circular_duct_manual_stl",
             "stl_to_gmsh_pipe_tee_circular_duct_generic_planar_cut",
@@ -120,7 +122,11 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
                 )
 
             project = {
-                "geometry": "circular_duct_comparison_pipe_tee",
+                "geometry": (
+                    "pipe_tee_oecd_nea_vattenfall"
+                    if tee["geometry_variant"] == "oecd_nea_vattenfall"
+                    else "circular_duct_comparison_pipe_tee"
+                ),
                 "boundary_regions": ["wall", "inflow", "outflow"],
                 "boundary_subregions": ["port_a", "port_b", "port_c"],
             }
@@ -176,6 +182,7 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
             "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
             "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
             "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut",
         }
         square = {
             "stl_to_gmsh_pipe_tee_square_duct",
@@ -1495,6 +1502,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
             "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
             "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut",
             "stl_to_gmsh_pipe_tee_circular_duct_occ_native",
             "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
             "stl_to_gmsh_pipe_tee_circular_duct_manual_stl",
