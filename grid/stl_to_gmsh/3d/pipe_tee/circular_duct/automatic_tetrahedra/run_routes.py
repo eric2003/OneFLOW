@@ -172,6 +172,14 @@ def _rebuild_port_caps(
     # Match each remeshed loop to its original named port by geometric center.
     remaining = set(range(len(loops)))
     assignments: dict[str, list[tuple[float, float, float]]] = {}
+    wall_points = [point for loop in loops for point in loop]
+    volume_center = tuple(
+        0.5 * (
+            min(point[axis] for point in wall_points)
+            + max(point[axis] for point in wall_points)
+        )
+        for axis in range(3)
+    )
     for name, item in subregions.items():
         source_path = remeshed_wall_stl.parent.parent.parent / "input" / item["file"]
         if not source_path.is_file():
@@ -204,7 +212,27 @@ def _rebuild_port_caps(
                 f"Cannot match remeshed boundary loop to port {name}: center distance {distance}"
             )
         remaining.remove(index)
-        assignments[name] = loops[index]
+        loop = list(loops[index])
+        loop_center = tuple(
+            sum(point[axis] for point in loop) / len(loop)
+            for axis in range(3)
+        )
+        polygon_normal = [0.0, 0.0, 0.0]
+        for point, following in zip(loop, loop[1:] + loop[:1]):
+            cross = (
+                point[1] * following[2] - point[2] * following[1],
+                point[2] * following[0] - point[0] * following[2],
+                point[0] * following[1] - point[1] * following[0],
+            )
+            for axis in range(3):
+                polygon_normal[axis] += cross[axis]
+        outward = tuple(loop_center[axis] - volume_center[axis] for axis in range(3))
+        orientation = sum(polygon_normal[axis] * outward[axis] for axis in range(3))
+        if abs(orientation) <= 1.0e-12:
+            raise ValueError(f"Cannot determine outward orientation for port cap {name}")
+        if orientation < 0.0:
+            loop.reverse()
+        assignments[name] = loop
     if remaining:
         raise ValueError(f"Unassigned remeshed wall boundary loops: {sorted(remaining)}")
 
@@ -366,6 +394,10 @@ def _integrate_remeshed_wall(
     geometry["surface"]["triangle_count"] = len(combined)
     geometry["surface"]["region_triangle_counts"] = {
         name: regions[name]["triangle_count"] for name in ("wall", "inflow", "outflow")
+    }
+    geometry["surface"]["port_subregion_triangle_counts"] = {
+        name: manifest["subregions"][name]["triangle_count"]
+        for name in sorted(manifest["subregions"])
     }
     geometry_manifest_path.write_text(
         json.dumps(geometry, indent=2, sort_keys=True) + "\n",
