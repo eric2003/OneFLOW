@@ -35,7 +35,23 @@ def _orient_closed_surface(vertices, faces):
         counts = {}
         for uses in invalid:
             counts[len(uses)] = counts.get(len(uses), 0) + 1
-        raise ValueError(f"Analytic circular T-junction surface is not closed: edge-use counts {counts}")
+        examples = []
+        for edge, uses in edge_uses.items():
+            if len(uses) != 2:
+                examples.append({
+                    "vertices": [int(edge[0]), int(edge[1])],
+                    "coordinates": [
+                        np.asarray(vertices[edge[0]], dtype=float).tolist(),
+                        np.asarray(vertices[edge[1]], dtype=float).tolist(),
+                    ],
+                    "triangle_uses": len(uses),
+                })
+                if len(examples) >= 8:
+                    break
+        raise ValueError(
+            "Analytic circular T-junction surface is not closed: "
+            f"edge-use counts {counts}; boundary edge examples {examples}"
+        )
     adjacency = [[] for _ in faces]
     for uses in edge_uses.values():
         (first, first_direction), (second, second_direction) = uses
