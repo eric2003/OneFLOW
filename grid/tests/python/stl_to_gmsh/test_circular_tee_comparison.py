@@ -104,6 +104,71 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
                 "deferred_until_wall_remesh_and_cap_assembly",
             )
 
+    def test_oecd_vattenfall_wall_study_reuses_analytic_generator_without_end_caps(self):
+        generator = load_module(
+            "oneflow_oecd_vattenfall_analytic_wall_generator",
+            GEOMETRY / "generate_circular_tee_manual.py",
+        )
+        generator.MAIN_RADIUS = 70.0
+        generator.BRANCH_RADIUS = 50.0
+        generator.MAIN_HALF_LENGTH = 1220.0
+        generator.BRANCH_LENGTH = 693.0
+
+        from grid.stl_to_gmsh.remesh_sparse_surface import audit_stl_surface_topology
+        from grid.stl_import.reader import read_stl
+
+        with tempfile.TemporaryDirectory() as temporary:
+            generated = generator.generate_surface(
+                Path(temporary), 10.0, "main_left_branch_inlets",
+                validate_closed_shell=False,
+            )
+            wall_stl = generated["stl"].with_name("circular_tee_manual.wall.stl")
+            topology = audit_stl_surface_topology(wall_stl)
+            self.assertEqual(topology["face_component_count"], 1, topology)
+            self.assertEqual(topology["boundary_component_count"], 3, topology)
+            self.assertTrue(topology["boundary_is_closed_loops"], topology)
+            self.assertEqual(topology["nonmanifold_edge_count"], 0, topology)
+            self.assertEqual(topology["duplicate_triangle_count"], 0, topology)
+            self.assertLessEqual(
+                generated["discretization"]["actual_max_edge_length"], 10.0 * 1.05
+            )
+
+            triangles = read_stl(wall_stl)
+            self.assertTrue(triangles)
+            tolerance = 1.0e-5
+            for triangle in triangles:
+                self.assertFalse(
+                    all(abs(point[0] + 1220.0) <= tolerance for point in triangle),
+                    "main inlet end cap leaked into wall-only STL",
+                )
+                self.assertFalse(
+                    all(abs(point[0] - 1220.0) <= tolerance for point in triangle),
+                    "main outlet end cap leaked into wall-only STL",
+                )
+                self.assertFalse(
+                    all(abs(point[2] - 693.0) <= tolerance for point in triangle),
+                    "branch end cap leaked into wall-only STL",
+                )
+
+    def test_oecd_vattenfall_geometry_variant_uses_engineering_dimensions(self):
+        comparison = load_module(
+            "oneflow_circular_tee_comparison_for_oecd_variant",
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/compare_cylinder_intersection.py",
+        )
+        self.assertIn(
+            "oecd_nea_vattenfall_70_50",
+            comparison.GEOMETRY_VARIANT_CHOICES,
+        )
+        self.assertEqual(
+            comparison.ENGINEERING_GEOMETRY_VARIANTS["oecd_nea_vattenfall_70_50"],
+            {
+                "main_radius": 70.0,
+                "branch_radius": 50.0,
+                "main_half_length": 1220.0,
+                "branch_length": 693.0,
+            },
+        )
+
     @unittest.skipUnless(
         os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1" and shutil.which("gmsh"),
         "The complete circular Manual STL remeshing/volume route runs in the Gmsh CI job",
