@@ -56,8 +56,22 @@ class StlSurfaceRemeshDialog(QDialog):
         planar_group.setText(0, "Planar rectangle stress tests")
         tee_group = QTreeWidgetItem(self.case_tree)
         tee_group.setText(0, "3-D intersecting-cylinder wall fixtures")
-        series_group = QTreeWidgetItem(self.case_tree)
-        series_group.setText(0, "Circular T-junction intersecting-cylinder wall series")
+        historical_group = QTreeWidgetItem(self.case_tree)
+        historical_group.setText(0, "Historical known-good reference")
+        circular_study_group = QTreeWidgetItem(self.case_tree)
+        circular_study_group.setText(
+            0, "Circular T-junction — 10/8 mm reference and radius-ratio studies"
+        )
+        oecd_group = QTreeWidgetItem(self.case_tree)
+        oecd_group.setText(0, "T-Junction: OECD/NEA–Vattenfall")
+        oecd_ratio_group = QTreeWidgetItem(oecd_group)
+        oecd_ratio_group.setText(
+            0, "Ratio-scaled 70/50 mm baseline (210/250 mm lengths)"
+        )
+        oecd_engineering_group = QTreeWidgetItem(oecd_group)
+        oecd_engineering_group.setText(
+            0, "Engineering geometry — 70/50 mm (1220/693 mm lengths)"
+        )
         self.case_items: dict[str, QTreeWidgetItem] = {}
         for case_id, title, description in CASE_CHOICES:
             group = tee_group if case_id == "circular_tee_intersection_wall" else planar_group
@@ -180,7 +194,15 @@ class StlSurfaceRemeshDialog(QDialog):
             ),
         )
         for case_id, title, description, checked in series_choices:
-            item = QTreeWidgetItem(series_group)
+            if case_id == "circular_tee_historical_known_good_baseline":
+                parent_group = historical_group
+            elif case_id.startswith("oecd_nea_vattenfall_wall_ratio_baseline_"):
+                parent_group = oecd_ratio_group
+            elif case_id.startswith("oecd_nea_vattenfall_wall_"):
+                parent_group = oecd_engineering_group
+            else:
+                parent_group = circular_study_group
+            item = QTreeWidgetItem(parent_group)
             item.setText(0, title)
             item.setToolTip(0, description)
             item.setData(0, Qt.ItemDataRole.UserRole, case_id)
@@ -191,7 +213,11 @@ class StlSurfaceRemeshDialog(QDialog):
             self.case_items[case_id] = item
         planar_group.setExpanded(True)
         tee_group.setExpanded(True)
-        series_group.setExpanded(True)
+        historical_group.setExpanded(True)
+        circular_study_group.setExpanded(True)
+        oecd_group.setExpanded(True)
+        oecd_ratio_group.setExpanded(True)
+        oecd_engineering_group.setExpanded(True)
         root.addWidget(self.case_tree)
 
         selection_row = QHBoxLayout()
