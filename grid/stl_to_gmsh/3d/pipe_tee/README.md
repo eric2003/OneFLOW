@@ -1,9 +1,9 @@
 # Pipe Tee Mesh Benchmarks
 
 The pipe-tee suite separates geometry family, geometry-generation route, and
-validation scope. It contains **ten independent mesh-generation Cases**:
-three geometry families; circular duct has four routes and the other two
-families have three each.
+validation scope. It contains **eleven independent mesh-generation Cases**:
+three geometry families; circular duct and OECD/NEA–Vattenfall each have four
+routes, while square duct has three.
 
 ## Directory structure
 
@@ -35,7 +35,7 @@ The geometry-source routes have distinct meanings:
 - **OCC Native**: construct the fluid volume with OpenCASCADE and mesh it directly.
 - **OCC → STL**: construct the geometry with OCC, export a closed faceted surface, then re-import it through the region-aware STL mesher.
 - **Manual STL**: independently construct the analytic cylinder-wall surface without OCC. For the circular case, Gmsh explicitly creates parametrizable wall patches and remeshes the wall before the original named port caps are reattached.
-- **Generic Planar Cut** (circular comparison only): start from an independent OCC-generated source shell extended 0.12 mm beyond its terminals, cut the three ports at the exact benchmark end planes with the shared geometry-agnostic multi-plane cutter, then use the region-aware STL mesher.
+- **Generic Planar Cut**: start from an OCC-generated source shell extended slightly beyond its terminals, cut the three ports at their exact nominal end planes with the shared geometry-agnostic multi-plane cutter, then use the region-aware STL mesher. The circular comparison route uses its canonical millimetre geometry; the OECD/NEA–Vattenfall route uses the benchmark's 140/100 mm bores and 1.220/1.220/0.693 m terminal locations.
 
 ## Geometry families
 
@@ -105,7 +105,7 @@ manifest.
 ## Validation and refinement policy
 
 Each geometry family has independent Case IDs and separate workspaces: three
-for square duct, four for circular duct and three for OECD/NEA–Vattenfall.
+for square duct, four for circular duct and four for OECD/NEA–Vattenfall.
 
 The validation sequence is:
 
