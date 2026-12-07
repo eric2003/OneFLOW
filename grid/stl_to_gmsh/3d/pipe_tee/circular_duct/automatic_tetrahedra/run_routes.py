@@ -32,7 +32,8 @@ EXPECTED_STL_GROUPS = {
 }
 ROUTES = ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
 GENERIC_SOURCE_TERMINAL_EXTENSION = 0.12
-GENERIC_SOURCE_SURFACE_SIZE_CAP = 3.0
+DEFAULT_MESH_SIZE = 3.0
+GENERIC_SOURCE_SURFACE_SIZE_CAP = DEFAULT_MESH_SIZE
 MANUAL_STL_SURFACE_MAX_EDGE_LENGTH = 1.5
 MANUAL_STL_REMESH_TARGET_SIZE = 0.75
 MANUAL_STL_VOLUME_MAX_EDGE_LENGTH = 3.0
@@ -657,7 +658,7 @@ def run_route(
     route: str,
     case_directory: Path,
     gmsh: str,
-    mesh_size: float = 3.0,
+    mesh_size: float = DEFAULT_MESH_SIZE,
     operating_mode: str = "main_left_branch_inlets",
 ) -> Path:
     if route not in ROUTES:
@@ -815,7 +816,7 @@ def build_parser(route: str):
     parser = argparse.ArgumentParser(description=f"Run the circular T-junction {route} route.")
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
-    parser.add_argument("--mesh-size", type=float, default=0.75)
+    parser.add_argument("--mesh-size", type=float, default=DEFAULT_MESH_SIZE)
     parser.add_argument(
         "--operating-mode", choices=tuple(OPERATING_MODES),
         default="main_left_branch_inlets",
