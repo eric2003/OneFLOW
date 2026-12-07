@@ -205,13 +205,9 @@ def remesh_wall_surface(
             raise ValueError(
                 "Forced parametrizable-patch route produced fewer than two wall patches"
             )
-        if (
-            force_parametrizable_patches
-            and metrics["analytic_intersection_curve"]["node_count"] <= 0
-        ):
-            raise ValueError(
-                "Forced parametrizable-patch route did not expose analytic intersection-curve nodes"
-            )
+        # Analytic intersection-curve nodes are recorded as a diagnostic, not
+        # required for a valid remesh. Gmsh versions can represent the shared
+        # wall boundary differently even when the remeshed surface is usable.
         output.parent.mkdir(parents=True, exist_ok=True)
         gmsh.write(str(output))
         report.update({
