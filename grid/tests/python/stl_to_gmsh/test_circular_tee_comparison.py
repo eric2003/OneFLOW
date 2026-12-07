@@ -132,8 +132,19 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             self.assertEqual(generated["discretization"]["cap_radial_segments"], 0)
             self.assertIsNone(generated["discretization"]["cap_maximum_radial_step"])
             self.assertEqual(set(generated["surface"]["region_triangle_counts"]), {"wall"})
+            self.assertEqual(
+                generated["surface"]["triangle_count"],
+                generated["surface"]["region_triangle_counts"]["wall"],
+            )
+            exported_topology = audit_stl_surface_topology(generated["stl"])
+            self.assertEqual(exported_topology["boundary_component_count"], 3)
+            region_manifest = json.loads(
+                generated["region_manifest"].read_text(encoding="utf-8")
+            )
+            self.assertEqual(region_manifest["surface_kind"], "open_wall_only")
+            self.assertNotIn("closed_surface_sha256", region_manifest)
 
-            triangles = read_stl(wall_stl)
+            triangles = read_stl(generated["stl"])
             self.assertTrue(triangles)
             tolerance = 1.0e-5
             for triangle in triangles:
