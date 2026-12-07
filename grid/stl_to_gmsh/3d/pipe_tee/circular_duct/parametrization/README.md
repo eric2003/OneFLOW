@@ -42,6 +42,37 @@ The current geometry has its own protected baseline using the same forced
 parametrizable-patches method. The historical 0.5/0.5 reference is not used as
 a geometric substitute for the 10/8 mm production-like geometry.
 
+### OECD/NEA–Vattenfall engineering-scale wall study
+
+The engineering-scale study uses the OECD/NEA–Vattenfall pipe dimensions but
+intentionally does **not** reproduce that case's original SDF / Marching
+Tetrahedra surface generator. It loads the same
+`generate_circular_tee_manual.py` analytic parametric generator used by the
+10/8 mm study and changes only its geometry constants:
+
+- main radius: 70 mm; main half-length: 1220 mm;
+- branch radius: 50 mm; branch length from the main axis: 693 mm;
+- main axis: +X; branch axis: +Z;
+- only the exposed cylindrical wall is exported to the remeshing input STL;
+  all three terminal end caps are excluded;
+- the wall remains open at the two main-pipe ends and the branch end, giving
+  exactly three closed boundary loops.
+
+The GUI provides three independent source/target density studies:
+
+| Study | Source maximum edge | Gmsh target wall size |
+|---|---:|---:|
+| Coarse | 10 mm | 5 mm |
+| Baseline | 5 mm | 2.5 mm |
+| Fine | 2.5 mm | 1.25 mm |
+
+All three Gmsh methods receive the same analytically generated source wall for
+each density. Results are stored under
+`.oneflow/mesh-generation/surface-remeshing/oecd_nea_vattenfall_circular_tee_wall/`
+so they cannot overwrite the 10/8 mm or historical study outputs. The
+engineering-scale study is a wall-surface research fixture; it does not alter
+the OECD/NEA–Vattenfall Mesh-to-CFD Validation route.
+
 ## Protected baseline correctness contract
 
 The protected route is `force_parametrizable_patches`. It is not considered
