@@ -180,3 +180,28 @@ remains available as an implementation of the `occ_to_stl` route. These routes
 retain the OECD/NEA–Vattenfall dimensions in `benchmark.json`; none uses the
 1 m diameter same-scale circular comparison geometry.
 
+
+
+## Generic Planar Cut Python route
+
+`generic_planar_cut/automatic_tetrahedra/run_case.py` follows the
+circular-comparison T-junction's geometry-neutral three-plane workflow while
+retaining the OECD/NEA–Vattenfall dimensions from `benchmark.json`:
+
+1. Build an OCC BooleanUnion source shell with the benchmark diameters and
+   source terminals extended by 0.12 mm.
+2. Export the source shell as STL with the existing OECD port identities.
+3. Invoke `grid.stl_import.cut_surface_cli` with three blind-input planes at
+   x = -1.220 m, x = +1.220 m and z = +0.693 m. The cutter does not read the
+   source geometry sidecar or region manifest.
+4. Rebuild the three caps and preserve the selected operating mode's named
+   port subregions, then use the shared region-aware volume mesher with
+   `reparametrize` surface topology.
+5. Validate non-empty `wall`, `inflow`, `outflow` and
+   `fluid_domain` Physical Groups, boundary triangles and TETRA_4 elements.
+
+The default source and volume mesh size is 0.030 m. The source-terminal
+extension is removed by the cutter and is not a change to the benchmark
+geometry. The route has an independent workspace and report; it does not
+reuse another route's STL or mesh. This route is a mesh-pipeline smoke test,
+not a physical validation of the OECD/NEA–Vattenfall experiment.
