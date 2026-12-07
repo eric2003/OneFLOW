@@ -118,6 +118,24 @@ class StlSurfaceRemeshDialog(QDialog):
                 "Run all three Gmsh remeshing methods on the small-scale equal-radius limiting geometry.",
                 False,
             ),
+            (
+                "circular_tee_density_coarse",
+                "Manual STL density — coarse (2.0 → 1.0 mm)",
+                "Same 10/8 mm Manual STL T-junction; source STL max edge 2.0 mm and target remesh size 1.0 mm. Compare all three Gmsh methods.",
+                False,
+            ),
+            (
+                "circular_tee_density_baseline",
+                "Manual STL density — baseline (1.5 → 0.75 mm)",
+                "Same 10/8 mm Manual STL T-junction; source STL max edge 1.5 mm and target remesh size 0.75 mm. Compare all three Gmsh methods.",
+                False,
+            ),
+            (
+                "circular_tee_density_fine",
+                "Manual STL density — fine (1.0 → 0.5 mm)",
+                "Same 10/8 mm Manual STL T-junction; source STL max edge 1.0 mm and target remesh size 0.5 mm. Compare all three Gmsh methods.",
+                False,
+            ),
         )
         for case_id, title, description, checked in series_choices:
             item = QTreeWidgetItem(series_group)
@@ -315,6 +333,36 @@ class StlSurfaceRemeshDialog(QDialog):
                     "make_simply_connected_topology",
                 ),
             },
+            "circular_tee_density_coarse": {
+                "geometry": "current_unequal_radius",
+                "source_size": 2.0,
+                "target_size": 1.0,
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
+            "circular_tee_density_baseline": {
+                "geometry": "current_unequal_radius",
+                "source_size": 1.5,
+                "target_size": 0.75,
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
+            "circular_tee_density_fine": {
+                "geometry": "current_unequal_radius",
+                "source_size": 1.0,
+                "target_size": 0.5,
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
         }
         if case_id not in experiments:
             raise ValueError(f"Unknown Circular T-junction experiment: {case_id}")
@@ -383,6 +431,9 @@ class StlSurfaceRemeshDialog(QDialog):
                 "circular_tee_radius_10_9",
                 "circular_tee_radius_10_9_9",
                 "circular_tee_radius_10_10",
+                "circular_tee_density_coarse",
+                "circular_tee_density_baseline",
+                "circular_tee_density_fine",
             }
             if "circular_tee_compare_all" in selected:
                 selected = [
