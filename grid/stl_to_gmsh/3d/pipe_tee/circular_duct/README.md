@@ -42,11 +42,21 @@ Native and OCC-to-STL. All dimensions and mesh sizes are in millimetres.
 
 The dedicated wall remesher records patch count, triangle quality, edge-length
 statistics, analytic wall deviation, intersection-curve nodes and the three
-open port loops. After the original port caps are reattached, the combined
-shell must have zero boundary edges, zero non-manifold edges, no duplicate
-triangles, exactly one connected face component and Euler characteristic 2. The final volume-mesh
-conversion uses the preserve policy so it does not reparameterize this wall a
-second time.
+open port loops. It also measures the source and remeshed wall STL with the
+same edge-length and triangle-quality statistics reader. The edge-length
+coefficient of variation (CV) is reported before and after remeshing; it is a
+diagnostic of size uniformity, not a mesh-density target or a pass/fail limit.
+A lower CV means a narrower edge-length distribution, while the requested
+target edge length controls the overall density. After the original port caps
+are reattached, the combined shell must have zero boundary edges, zero
+non-manifold edges, no duplicate triangles, exactly one connected face
+component and Euler characteristic 2. The final volume-mesh conversion uses
+the preserve policy so it does not reparameterize this wall a second time.
+
+The wall target remains 0.75 mm and the volume mesh remains deliberately
+coarser at 1.5--3.0 mm for this algorithm-validation case. The volume mesh is
+intended to prove robust tetrahedralization, not to resolve the flow physics
+or establish mesh independence.
 
 ## Interpretation
 
