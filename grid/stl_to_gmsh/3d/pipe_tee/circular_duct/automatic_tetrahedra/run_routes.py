@@ -8,6 +8,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -31,7 +32,7 @@ EXPECTED_STL_GROUPS = {
 }
 ROUTES = ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
 GENERIC_SOURCE_TERMINAL_EXTENSION = 0.12
-GENERIC_SOURCE_SURFACE_SIZE_CAP = 0.25
+GENERIC_SOURCE_SURFACE_SIZE_CAP = 0.75
 MANUAL_STL_SURFACE_MAX_EDGE_LENGTH = 1.5
 MANUAL_STL_REMESH_TARGET_SIZE = 0.75
 MANUAL_STL_VOLUME_MAX_EDGE_LENGTH = 3.0
@@ -571,6 +572,8 @@ def _run_generic_planar_cut(
     geometry_file = inputs / "generic_planar_cut_source.geo"
     surface_msh = inputs / "generic_planar_cut_source.msh"
     source_mesh_size = min(mesh_size, GENERIC_SOURCE_SURFACE_SIZE_CAP)
+    stage_timings = {}
+    stage_started = time.perf_counter()
     geometry_file.write_text(
         geo_text(
             source_mesh_size, mode, preserve_ports=True,
@@ -579,14 +582,19 @@ def _run_generic_planar_cut(
         ),
         encoding="ascii",
     )
+    stage_timings["source_geometry_setup"] = time.perf_counter() - stage_started
     surface_msh.unlink(missing_ok=True)
     source_surface.unlink(missing_ok=True)
+    stage_started = time.perf_counter()
     source_meshing = _run(
         [gmsh, str(geometry_file), "-2", "-format", "msh2", "-o", str(surface_msh)],
         "Generic Planar Cut OCC source-surface meshing",
         inputs,
     )
+    stage_timings["occ_source_surface_meshing"] = time.perf_counter() - stage_started
+    stage_started = time.perf_counter()
     exported = export_surface(surface_msh, source_surface, mode, refinement_levels=0)
+    stage_timings["source_stl_export"] = time.perf_counter() - stage_started
 
     mapping = OPERATING_MODES[mode]
     planes = []
@@ -609,6 +617,7 @@ def _run_generic_planar_cut(
     if cut_directory.exists():
         shutil.rmtree(cut_directory)
     repository_root = Path(__file__).resolve().parents[6]
+    stage_started = time.perf_counter()
     execution = _run(
         [
             sys.executable, "-B", "-m", "grid.stl_import.cut_surface_cli",
@@ -620,6 +629,7 @@ def _run_generic_planar_cut(
         "Generic multi-plane STL surface cutting",
         repository_root,
     )
+    stage_timings["multi_plane_cut"] = time.perf_counter() - stage_started
     report_path = cut_directory / "cut_report.json"
     report = json.loads(report_path.read_text(encoding="utf-8"))
     report["source_shell_terminal_extension"] = GENERIC_SOURCE_TERMINAL_EXTENSION
@@ -628,6 +638,7 @@ def _run_generic_planar_cut(
     report["source_surface_refinement_levels"] = 0
     report["source_geometry_method"] = "Gmsh OpenCASCADE BooleanUnion"
     report["source_meshing"] = source_meshing
+    report["stage_timings_seconds"] = stage_timings
     report["source_surface_export"] = exported["surface"]
     report["planes_file"] = str(planes_file)
     report["execution"] = execution
@@ -679,6 +690,7 @@ def run_route(
     cut_report = None
     gmsh_report = {}
     volume_report = None
+    stage_timings = {}
 
     if route == "occ_native":
         geometry_file = inputs / "circular_tee_occ_native.geo"
@@ -731,10 +743,13 @@ def run_route(
             "surface": cut_artifacts["source_surface_export"]["surface"],
             "refinement_levels": 0,
         }
+        stage_timings.update(cut_report.get("stage_timings_seconds", {}))
+        volume_started = time.perf_counter()
         volume_report = generate_volume_mesh(
             surface_file, mesh, executable, mesh_size, mesh_size,
             region_surface_topology="reparametrize", gmsh_timeout_seconds=600,
         )
+        stage_timings["volume_mesh_generation"] = time.perf_counter() - volume_started
         if volume_report.get("validated") is not True:
             raise RuntimeError("Generic Planar Cut circular T-junction failed the shared volume-mesh contract")
 
@@ -785,6 +800,7 @@ def run_route(
             "wall_remeshing_artifacts": wall_remeshing_artifacts,
         },
         "gmsh_diagnostics": gmsh_report,
+        "stage_timings_seconds": stage_timings,
         "validated": True,
     }
     route_report_path.write_text(
@@ -799,7 +815,7 @@ def build_parser(route: str):
     parser = argparse.ArgumentParser(description=f"Run the circular T-junction {route} route.")
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
-    parser.add_argument("--mesh-size", type=float, default=3.0)
+    parser.add_argument("--mesh-size", type=float, default=0.75)
     parser.add_argument(
         "--operating-mode", choices=tuple(OPERATING_MODES),
         default="main_left_branch_inlets",
