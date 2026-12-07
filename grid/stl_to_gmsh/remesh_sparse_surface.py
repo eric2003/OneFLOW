@@ -149,16 +149,18 @@ def write_circular_tee_intersection_wall(path: Path) -> None:
         raise RuntimeError(f"Circular T-junction generator did not create wall STL: {wall_stl}")
     path.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(wall_stl, path)
+    geometry_manifest = generated["geometry_manifest"]
+    geometry_data = json.loads(geometry_manifest.read_text(encoding="utf-8"))
     metadata = {
         "schema": "oneflow.stl-surface-remesh-fixture",
         "version": 1,
         "case": "circular_tee_intersection_wall",
         "source_edge_length": CIRCULAR_TEE_WALL_SOURCE_EDGE_LENGTH,
         "source_wall_stl": str(wall_stl.resolve()),
-        "source_geometry_manifest": str(generated["geometry_manifest"].resolve()),
+        "source_geometry_manifest": str(geometry_manifest.resolve()),
         "source_region_manifest": str(generated["region_manifest"].resolve()),
         "source_surface_topology": generated["topology"],
-        "source_discretization": generated["discretization"],
+        "source_discretization": geometry_data["generator"],
         "scope": "wall_only_surface_remeshing; three port boundaries remain open",
     }
     path.with_suffix(".fixture.json").write_text(
