@@ -62,10 +62,27 @@ def _tetrahedron_volume(a, b, c, d):
 
 
 class CircularTeeReferenceIsolationTest(unittest.TestCase):
-    def test_standalone_reference_fixture_keeps_original_geometry_and_sampling(self):
+    def test_standalone_reference_fixture_keeps_frozen_analytic_generator(self):
         from grid.stl_to_gmsh.remesh_sparse_surface import (
             read_stl_surface_statistics,
             write_circular_tee_intersection_wall,
+        )
+
+        repository_root = Path(__file__).resolve().parents[4]
+        generator_path = (
+            repository_root / "grid" / "stl_to_gmsh" / "3d" / "pipe_tee"
+            / "circular_duct" / "geometry" / "python"
+            / "generate_circular_tee_reference.py"
+        )
+        generator_bytes = generator_path.read_bytes()
+        git_blob = hashlib.sha1(
+            b"blob " + str(len(generator_bytes)).encode("ascii") + b"\\0"
+            + generator_bytes
+        ).hexdigest()
+        self.assertEqual(
+            git_blob,
+            "12297abc4cd4ede738164a2c1e3c58e847501e0d",
+            "The standalone remeshing reference generator is a frozen analytic baseline",
         )
 
         with tempfile.TemporaryDirectory() as temporary:
@@ -79,7 +96,15 @@ class CircularTeeReferenceIsolationTest(unittest.TestCase):
             geometry_path = Path(fixture["source_geometry_manifest"])
             geometry = json.loads(geometry_path.read_text(encoding="utf-8"))
 
-            self.assertEqual(fixture["source_edge_length"], 0.30)
+            self.assertEqual(fixture["source_edge_length"], 0.06)
+            self.assertEqual(
+                fixture["source_discretization"]["requested_max_edge_length"],
+                0.06,
+            )
+            self.assertLessEqual(
+                fixture["source_discretization"]["actual_max_edge_length"],
+                0.06 * 1.05,
+            )
             self.assertEqual(geometry["units"], "m")
             self.assertAlmostEqual(geometry["parameters"]["main_pipe_diameter"], 1.0)
             self.assertAlmostEqual(geometry["parameters"]["branch_pipe_diameter"], 1.0)
@@ -88,19 +113,23 @@ class CircularTeeReferenceIsolationTest(unittest.TestCase):
             self.assertAlmostEqual(geometry["parameters"]["branch_end_plane_z"], 2.5)
             self.assertEqual(
                 geometry["generator"]["kind"],
-                "python_signed_distance_marching_tetrahedra",
+                "analytic_cylinder_intersection_parametric_triangulation",
             )
-            # The original reference generator intentionally clamps the
-            # Cartesian sampling step to 0.08 m, even when the caller requests
-            # a larger nominal value. This is the established sparse baseline.
-            self.assertAlmostEqual(geometry["generator"]["surface_step"], 0.08)
+            self.assertEqual(
+                geometry["generator"]["surface_method"],
+                "analytic_cylinder_intersection_parametric_triangulation",
+            )
+            self.assertEqual(
+                fixture["source_discretization"]["surface_topology"]["euler_characteristic"],
+                2,
+            )
 
             statistics = read_stl_surface_statistics(source)
             self.assertGreater(statistics["triangle_count"], 0)
             self.assertLess(
                 statistics["triangle_count"],
-                20000,
-                "The frozen reference wall must remain a sparse input fixture",
+                50000,
+                "The frozen analytic wall fixture must retain its established moderate density",
             )
 
 
