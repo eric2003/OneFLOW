@@ -614,6 +614,8 @@ GUI contract test:
 python -m unittest tools.oneflow_gui.test_stl_surface_remesh
 ```
 
+For the circular-cylinder failure matrix, root-cause notes, and validation status, see [STL Surface Reparameterization & Remeshing investigation](../../docs/reports/stl_surface_reparameterization_remeshing_investigation.md).
+
 
 #### Output format handling
 
