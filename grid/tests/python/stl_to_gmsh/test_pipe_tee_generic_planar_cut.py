@@ -82,6 +82,8 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertEqual(implementation["kind"], "python")
         self.assertEqual(implementation["label"], "Python")
         self.assertTrue((ROOT / implementation["script"]).is_file())
+        expected = json.loads((ROOT / case["directory"] / "expected.json").read_text(encoding="utf-8"))
+        self.assertEqual(expected["artifact"]["mesh_file"], "pipe_tee_oecd_nea_vattenfall.msh")
         self.assertEqual(
             case["required_physical_groups"],
             [
