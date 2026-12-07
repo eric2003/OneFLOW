@@ -72,6 +72,10 @@ class StlSurfaceRemeshDialog(QDialog):
         oecd_engineering_group.setText(
             0, "Engineering geometry — 70/50 mm (1220/693 mm lengths)"
         )
+        oecd_length_group = QTreeWidgetItem(oecd_group)
+        oecd_length_group.setText(
+            0, "Axial length studies — 70/50 mm radii; fixed wall mesh density"
+        )
         self.case_items: dict[str, QTreeWidgetItem] = {}
         for case_id, title, description in CASE_CHOICES:
             group = tee_group if case_id == "circular_tee_intersection_wall" else planar_group
@@ -192,12 +196,116 @@ class StlSurfaceRemeshDialog(QDialog):
                 "Same analytic wall generator and 70/50 mm engineering geometry; source max edge 15 mm, target 7.5 mm.",
                 False,
             ),
+            (
+                "oecd_nea_vattenfall_length_similarity_210_250",
+                "Similarity — main half-length 210 mm / branch 250 mm",
+                "Lmain,half/Rmain = 3.00; Lbranch/Rbranch = 5.00. Seed geometry; both lengths grow together, preserving both ratios.",
+                False,
+            ),
+            (
+                "oecd_nea_vattenfall_length_similarity_420_500",
+                "Similarity — main half-length 420 mm / branch 500 mm",
+                "Lmain,half/Rmain = 6.00; Lbranch/Rbranch = 10.00. Both axial lengths doubled; dimensionless ratios remain 3.00 and 5.00 relative to the seed.",
+                False,
+            ),
+            (
+                "oecd_nea_vattenfall_length_similarity_840_1000",
+                "Similarity — main half-length 840 mm / branch 1000 mm",
+                "Lmain,half/Rmain = 12.00; Lbranch/Rbranch = 20.00. Both axial lengths quadrupled relative to the seed.",
+                False,
+            ),
+            (
+                "oecd_nea_vattenfall_length_similarity_1680_2000",
+                "Similarity — main half-length 1680 mm / branch 2000 mm",
+                "Lmain,half/Rmain = 24.00; Lbranch/Rbranch = 40.00. Large similar-geometry test.",
+                False,
+            ),
+            (
+                "oecd_nea_vattenfall_length_main_210_250",
+                "Main-only — main half-length 210 mm / branch 250 mm",
+                "Lmain,half/Rmain = 3.00; Lbranch/Rbranch = 5.00. Branch length held at 250 mm.",
+                False,
+            ),
+            (
+                "oecd_nea_vattenfall_length_main_420_250",
+                "Main-only — main half-length 420 mm / branch 250 mm",
+                "Lmain,half/Rmain = 6.00; Lbranch/Rbranch = 5.00. Only the main pipe is lengthened.",
+                False,
+            ),
+            (
+                "oecd_nea_vattenfall_length_main_840_250",
+                "Main-only — main half-length 840 mm / branch 250 mm",
+                "Lmain,half/Rmain = 12.00; Lbranch/Rbranch = 5.00. Only the main pipe is lengthened.",
+                False,
+            ),
+            (
+                "oecd_nea_vattenfall_length_main_1220_250",
+                "Main-only — main half-length 1220 mm / branch 250 mm",
+                "Lmain,half/Rmain = 17.43; Lbranch/Rbranch = 5.00. OECD main half-length with the branch held at the similarity seed.",
+                False,
+            ),
+            (
+                "oecd_nea_vattenfall_length_main_1680_250",
+                "Main-only — main half-length 1680 mm / branch 250 mm",
+                "Lmain,half/Rmain = 24.00; Lbranch/Rbranch = 5.00. Extended main-pipe test.",
+                False,
+            ),
+            (
+                "oecd_nea_vattenfall_length_main_2440_250",
+                "Main-only — main half-length 2440 mm / branch 250 mm",
+                "Lmain,half/Rmain = 34.86; Lbranch/Rbranch = 5.00. Long main-pipe stress test.",
+                False,
+            ),
+            (
+                "oecd_nea_vattenfall_length_branch_1220_250",
+                "Branch-only — main half-length 1220 mm / branch 250 mm",
+                "Lmain,half/Rmain = 17.43; Lbranch/Rbranch = 5.00. Main half-length held at the OECD value.",
+                False,
+            ),
+            (
+                "oecd_nea_vattenfall_length_branch_1220_500",
+                "Branch-only — main half-length 1220 mm / branch 500 mm",
+                "Lmain,half/Rmain = 17.43; Lbranch/Rbranch = 10.00. Only the branch is lengthened.",
+                False,
+            ),
+            (
+                "oecd_nea_vattenfall_length_branch_1220_693",
+                "Branch-only — main half-length 1220 mm / branch 693 mm",
+                "Lmain,half/Rmain = 17.43; Lbranch/Rbranch = 13.86. OECD/NEA–Vattenfall branch length.",
+                False,
+            ),
+            (
+                "oecd_nea_vattenfall_length_branch_1220_1000",
+                "Branch-only — main half-length 1220 mm / branch 1000 mm",
+                "Lmain,half/Rmain = 17.43; Lbranch/Rbranch = 20.00. Only the branch is lengthened.",
+                False,
+            ),
+            (
+                "oecd_nea_vattenfall_length_branch_1220_1386",
+                "Branch-only — main half-length 1220 mm / branch 1386 mm",
+                "Lmain,half/Rmain = 17.43; Lbranch/Rbranch = 27.72. Twice the OECD branch length.",
+                False,
+            ),
+            (
+                "oecd_nea_vattenfall_length_branch_1220_2000",
+                "Branch-only — main half-length 1220 mm / branch 2000 mm",
+                "Lmain,half/Rmain = 17.43; Lbranch/Rbranch = 40.00. Long branch stress test.",
+                False,
+            ),
+            (
+                "oecd_nea_vattenfall_length_engineering_1220_693",
+                "Engineering reference — main half-length 1220 mm / branch 693 mm",
+                "Lmain,half/Rmain = 17.43; Lbranch/Rbranch = 13.86. Actual OECD/NEA–Vattenfall axial dimensions; compare against the independent length sweeps.",
+                False,
+            ),
         )
         for case_id, title, description, checked in series_choices:
             if case_id == "circular_tee_historical_known_good_baseline":
                 parent_group = historical_group
             elif case_id.startswith("oecd_nea_vattenfall_wall_ratio_baseline_"):
                 parent_group = oecd_ratio_group
+            elif case_id.startswith("oecd_nea_vattenfall_length_"):
+                parent_group = oecd_length_group
             elif case_id.startswith("oecd_nea_vattenfall_wall_"):
                 parent_group = oecd_engineering_group
             else:
@@ -218,6 +326,7 @@ class StlSurfaceRemeshDialog(QDialog):
         oecd_group.setExpanded(True)
         oecd_ratio_group.setExpanded(True)
         oecd_engineering_group.setExpanded(True)
+        oecd_length_group.setExpanded(True)
         root.addWidget(self.case_tree)
 
         selection_row = QHBoxLayout()
@@ -489,6 +598,210 @@ class StlSurfaceRemeshDialog(QDialog):
                     "make_simply_connected_topology",
                 ),
             },
+            "oecd_nea_vattenfall_length_similarity_210_250": {
+                "geometry": "oecd_nea_vattenfall_70_50_ratio_baseline",
+                "main_half_length": 210.0,
+                "branch_length": 250.0,
+                "source_size": 10.5,
+                "target_size": 5.25,
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
+            "oecd_nea_vattenfall_length_similarity_420_500": {
+                "geometry": "oecd_nea_vattenfall_70_50_ratio_baseline",
+                "main_half_length": 420.0,
+                "branch_length": 500.0,
+                "source_size": 10.5,
+                "target_size": 5.25,
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
+            "oecd_nea_vattenfall_length_similarity_840_1000": {
+                "geometry": "oecd_nea_vattenfall_70_50_ratio_baseline",
+                "main_half_length": 840.0,
+                "branch_length": 1000.0,
+                "source_size": 10.5,
+                "target_size": 5.25,
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
+            "oecd_nea_vattenfall_length_similarity_1680_2000": {
+                "geometry": "oecd_nea_vattenfall_70_50_ratio_baseline",
+                "main_half_length": 1680.0,
+                "branch_length": 2000.0,
+                "source_size": 10.5,
+                "target_size": 5.25,
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
+            "oecd_nea_vattenfall_length_main_210_250": {
+                "geometry": "oecd_nea_vattenfall_70_50_ratio_baseline",
+                "main_half_length": 210.0,
+                "branch_length": 250.0,
+                "source_size": 10.5,
+                "target_size": 5.25,
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
+            "oecd_nea_vattenfall_length_main_420_250": {
+                "geometry": "oecd_nea_vattenfall_70_50_ratio_baseline",
+                "main_half_length": 420.0,
+                "branch_length": 250.0,
+                "source_size": 10.5,
+                "target_size": 5.25,
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
+            "oecd_nea_vattenfall_length_main_840_250": {
+                "geometry": "oecd_nea_vattenfall_70_50_ratio_baseline",
+                "main_half_length": 840.0,
+                "branch_length": 250.0,
+                "source_size": 10.5,
+                "target_size": 5.25,
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
+            "oecd_nea_vattenfall_length_main_1220_250": {
+                "geometry": "oecd_nea_vattenfall_70_50_ratio_baseline",
+                "main_half_length": 1220.0,
+                "branch_length": 250.0,
+                "source_size": 10.5,
+                "target_size": 5.25,
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
+            "oecd_nea_vattenfall_length_main_1680_250": {
+                "geometry": "oecd_nea_vattenfall_70_50_ratio_baseline",
+                "main_half_length": 1680.0,
+                "branch_length": 250.0,
+                "source_size": 10.5,
+                "target_size": 5.25,
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
+            "oecd_nea_vattenfall_length_main_2440_250": {
+                "geometry": "oecd_nea_vattenfall_70_50_ratio_baseline",
+                "main_half_length": 2440.0,
+                "branch_length": 250.0,
+                "source_size": 10.5,
+                "target_size": 5.25,
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
+            "oecd_nea_vattenfall_length_branch_1220_250": {
+                "geometry": "oecd_nea_vattenfall_70_50_ratio_baseline",
+                "main_half_length": 1220.0,
+                "branch_length": 250.0,
+                "source_size": 10.5,
+                "target_size": 5.25,
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
+            "oecd_nea_vattenfall_length_branch_1220_500": {
+                "geometry": "oecd_nea_vattenfall_70_50_ratio_baseline",
+                "main_half_length": 1220.0,
+                "branch_length": 500.0,
+                "source_size": 10.5,
+                "target_size": 5.25,
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
+            "oecd_nea_vattenfall_length_branch_1220_693": {
+                "geometry": "oecd_nea_vattenfall_70_50_ratio_baseline",
+                "main_half_length": 1220.0,
+                "branch_length": 693.0,
+                "source_size": 10.5,
+                "target_size": 5.25,
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
+            "oecd_nea_vattenfall_length_branch_1220_1000": {
+                "geometry": "oecd_nea_vattenfall_70_50_ratio_baseline",
+                "main_half_length": 1220.0,
+                "branch_length": 1000.0,
+                "source_size": 10.5,
+                "target_size": 5.25,
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
+            "oecd_nea_vattenfall_length_branch_1220_1386": {
+                "geometry": "oecd_nea_vattenfall_70_50_ratio_baseline",
+                "main_half_length": 1220.0,
+                "branch_length": 1386.0,
+                "source_size": 10.5,
+                "target_size": 5.25,
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
+            "oecd_nea_vattenfall_length_branch_1220_2000": {
+                "geometry": "oecd_nea_vattenfall_70_50_ratio_baseline",
+                "main_half_length": 1220.0,
+                "branch_length": 2000.0,
+                "source_size": 10.5,
+                "target_size": 5.25,
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
+            "oecd_nea_vattenfall_length_engineering_1220_693": {
+                "geometry": "oecd_nea_vattenfall_70_50_ratio_baseline",
+                "main_half_length": 1220.0,
+                "branch_length": 693.0,
+                "source_size": 10.5,
+                "target_size": 5.25,
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
         }
         if case_id not in experiments:
             raise ValueError(f"Unknown Circular T-junction experiment: {case_id}")
@@ -501,7 +814,7 @@ class StlSurfaceRemeshDialog(QDialog):
             raise ValueError("Circular T-junction source STL edge length must be finite and positive.")
         series_root = (
             "oecd_nea_vattenfall_circular_tee_wall"
-            if case_id.startswith("oecd_nea_vattenfall_wall_")
+            if case_id.startswith("oecd_nea_vattenfall_")
             else "circular_tee_intersection_wall"
         )
         output = Path(self.output_dir.text()).expanduser() / series_root / case_id
@@ -510,13 +823,18 @@ class StlSurfaceRemeshDialog(QDialog):
             / "pipe_tee" / "circular_duct" / "parametrization"
             / "compare_cylinder_intersection.py"
         )
-        return [
+        args = [
             str(script), "--output-directory", str(output),
             "--geometry-variant", settings["geometry"],
             "--source-edge-lengths", str(source_size),
             "--target-mesh-size", str(target_size),
-            "--routes", *settings["routes"],
         ]
+        if "main_half_length" in settings:
+            args += ["--main-half-length", str(settings["main_half_length"])]
+        if "branch_length" in settings:
+            args += ["--branch-length", str(settings["branch_length"])]
+        args += ["--routes", *settings["routes"]]
+        return args
 
     def _start_tasks(self, tasks: list[tuple[str, list[str]]]) -> None:
         if not tasks:
@@ -584,6 +902,7 @@ class StlSurfaceRemeshDialog(QDialog):
                     if (
                         (case_id.startswith("circular_tee_") and case_id != "circular_tee_intersection_wall")
                         or case_id.startswith("oecd_nea_vattenfall_wall_")
+                    or case_id.startswith("oecd_nea_vattenfall_length_")
                     ):
                         args = self._comparison_arguments(case_id)
                     else:

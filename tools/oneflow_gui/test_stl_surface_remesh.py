@@ -382,6 +382,41 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
                 self.assertIn(f"--routes {routes}", command)
                 self.assertIn("oecd_nea_vattenfall_circular_tee_wall", command)
 
+            length_cases = (
+                ("oecd_nea_vattenfall_length_similarity_210_250", 210.0, 250.0),
+                ("oecd_nea_vattenfall_length_similarity_420_500", 420.0, 500.0),
+                ("oecd_nea_vattenfall_length_similarity_840_1000", 840.0, 1000.0),
+                ("oecd_nea_vattenfall_length_similarity_1680_2000", 1680.0, 2000.0),
+                ("oecd_nea_vattenfall_length_main_210_250", 210.0, 250.0),
+                ("oecd_nea_vattenfall_length_main_420_250", 420.0, 250.0),
+                ("oecd_nea_vattenfall_length_main_840_250", 840.0, 250.0),
+                ("oecd_nea_vattenfall_length_main_1220_250", 1220.0, 250.0),
+                ("oecd_nea_vattenfall_length_main_1680_250", 1680.0, 250.0),
+                ("oecd_nea_vattenfall_length_main_2440_250", 2440.0, 250.0),
+                ("oecd_nea_vattenfall_length_branch_1220_250", 1220.0, 250.0),
+                ("oecd_nea_vattenfall_length_branch_1220_500", 1220.0, 500.0),
+                ("oecd_nea_vattenfall_length_branch_1220_693", 1220.0, 693.0),
+                ("oecd_nea_vattenfall_length_branch_1220_1000", 1220.0, 1000.0),
+                ("oecd_nea_vattenfall_length_branch_1220_1386", 1220.0, 1386.0),
+                ("oecd_nea_vattenfall_length_branch_1220_2000", 1220.0, 2000.0),
+                ("oecd_nea_vattenfall_length_engineering_1220_693", 1220.0, 693.0),
+            )
+            for case_id, main_half, branch_length in length_cases:
+                args = dialog._comparison_arguments(case_id)
+                command = " ".join(args)
+                self.assertIn("--geometry-variant oecd_nea_vattenfall_70_50_ratio_baseline", command)
+                self.assertIn(f"--main-half-length {main_half}", command)
+                self.assertIn(f"--branch-length {branch_length}", command)
+                self.assertIn("--source-edge-lengths 10.5", command)
+                self.assertIn("--target-mesh-size 5.25", command)
+                self.assertIn("--routes force_parametrizable_patches classifier_default make_simply_connected_topology", command)
+                self.assertIn("oecd_nea_vattenfall_circular_tee_wall", command)
+            self.assertEqual(
+                dialog.case_items["oecd_nea_vattenfall_length_similarity_420_500"].parent().text(0),
+                "Axial length studies — 70/50 mm radii; fixed wall mesh density",
+            )
+            self.assertIn("Lmain,half/Rmain = 6.00", dialog.case_items["oecd_nea_vattenfall_length_similarity_420_500"].toolTip(0))
+            self.assertIn("Lbranch/Rbranch = 10.00", dialog.case_items["oecd_nea_vattenfall_length_similarity_420_500"].toolTip(0))
             for case_id, source_size, target_size in (
                 ("oecd_nea_vattenfall_wall_coarse", "30.0", "15.0"),
                 ("oecd_nea_vattenfall_wall_baseline", "20.0", "10.0"),
