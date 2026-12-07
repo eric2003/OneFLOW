@@ -91,10 +91,16 @@ class CircularTeeManualRemeshingTest(unittest.TestCase):
             self.assertEqual(wall["wall_topology"]["boundary_component_count"], 3, wall)
             self.assertEqual(wall["wall_topology"]["nonmanifold_edge_count"], 0, wall)
 
+            remesh_evidence = geometry["generator"]["surface_remeshing"]
             self.assertEqual(
-                geometry["generator"]["surface_remeshing"]["port_cap_reconstruction"],
+                remesh_evidence["port_cap_reconstruction"],
                 "gmsh_planar_triangulation_on_remeshed_wall_boundary",
             )
+            self.assertEqual(
+                remesh_evidence["orientation_policy"],
+                "match_wall_boundary_then_positive_signed_volume",
+            )
+            self.assertGreater(remesh_evidence["closed_shell_signed_volume"], 0.0)
             shell = remeshing["wall_remeshing_artifacts"]["closed_shell_topology"]
             self.assertEqual(shell["boundary_edge_count"], 0, shell)
             self.assertEqual(shell["nonmanifold_edge_count"], 0, shell)
