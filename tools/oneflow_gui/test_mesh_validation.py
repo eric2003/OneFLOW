@@ -208,6 +208,16 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
         ))
         self.assertTrue(all(choices[item].strip() for item in circular | oecd))
 
+        manual = by_id["stl_to_gmsh_pipe_tee_circular_duct_manual_stl"]
+        generic_cut = by_id["stl_to_gmsh_pipe_tee_circular_duct_generic_planar_cut"]
+        self.assertIn("temporary OCC → STL alias", manual["title"])
+        self.assertEqual(
+            manual["geometry_provenance"]["generator"],
+            "Temporary alias of the OCC → STL route",
+        )
+        self.assertIn("same OCC → STL method", generic_cut["geometry_provenance"]["notes"])
+        self.assertIn("three-plane STL cutter", generic_cut["geometry_provenance"]["notes"])
+
     def test_case_contract_takes_precedence_over_legacy_project_regions(self):
         root = Path(__file__).resolve().parents[2]
         from tools.oneflow_gui.mesh_validation import _catalog

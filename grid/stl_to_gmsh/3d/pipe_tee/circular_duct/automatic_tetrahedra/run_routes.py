@@ -691,7 +691,7 @@ def run_route(
             [executable, str(geometry_file), "-3", "-format", "msh4", "-o", str(mesh)],
             "OCC Native circular T-junction volume meshing", root,
         )
-    elif route == "occ_to_stl":
+    elif route in {"occ_to_stl", "manual_stl"}:
         geometry_file = inputs / "circular_tee_occ_to_stl.geo"
         surface_mesh_size = mesh_size
         geometry_file.write_text(
@@ -704,7 +704,7 @@ def run_route(
         surface_file.unlink(missing_ok=True)
         gmsh_report = _run(
             [executable, str(geometry_file), "-2", "-format", "msh2", "-o", str(surface_msh)],
-            "OCC surface meshing", root,
+            "OCC surface meshing (shared by OCC-to-STL and temporary Manual STL alias)", root,
         )
         exported = export_surface(surface_msh, surface_file, operating_mode)
         surface_export = {
@@ -718,42 +718,7 @@ def run_route(
             region_surface_topology="reparametrize", gmsh_timeout_seconds=600,
         )
         if volume_report.get("validated") is not True:
-            raise RuntimeError("OCC-to-STL circular T-junction failed the shared volume-mesh contract")
-    elif route == "manual_stl":
-        # The coarse wall is only a source for Gmsh's parametrization. Do not
-        # require its combined wall/cap shell to be closed here: the wall is
-        # remeshed first and the original named caps are reattached afterwards.
-        generated = generate_surface(
-            root, MANUAL_STL_SURFACE_MAX_EDGE_LENGTH, operating_mode,
-            validate_closed_shell=False,
-        )
-        surface_file = generated["stl"]
-        source_wall_stl = surface_file.with_name(f"{surface_file.stem}.wall.stl")
-        wall_mesh = results / "surface-remeshing" / "circular_tee_wall.msh"
-        wall_remeshing_report = remesh_wall_surface(
-            source_wall_stl, wall_mesh, MANUAL_STL_REMESH_TARGET_SIZE,
-            True, 40.0, 180.0, MAIN_RADIUS, BRANCH_RADIUS,
-        )
-        if wall_remeshing_report.get("status") != "PASS":
-            raise RuntimeError(
-                "Circular Manual STL parametrizable-patch wall remeshing failed: "
-                f"{wall_remeshing_report.get('error', wall_remeshing_report)}"
-            )
-        wall_remeshing_artifacts = _integrate_remeshed_wall(
-            surface_file, Path(wall_remeshing_report["surface_stl"]),
-            wall_remeshing_report,
-        )
-        geometry_report = json.loads(
-            generated["geometry_manifest"].read_text(encoding="utf-8")
-        )
-        manual_volume_max = min(mesh_size, MANUAL_STL_VOLUME_MAX_EDGE_LENGTH)
-        manual_volume_min = min(mesh_size * 0.5, manual_volume_max)
-        volume_report = generate_volume_mesh(
-            surface_file, mesh, executable, manual_volume_min, manual_volume_max,
-            region_surface_topology="preserve", gmsh_timeout_seconds=600,
-        )
-        if volume_report.get("validated") is not True:
-            raise RuntimeError("Manual STL circular T-junction failed the shared volume-mesh contract")
+            raise RuntimeError(f"{route} circular T-junction failed the shared OCC-to-STL volume-mesh contract")
     elif route == "generic_planar_cut":
         surface_file, cut_report, cut_artifacts = _run_generic_planar_cut(
             inputs, operating_mode, executable, mesh_size,
@@ -778,8 +743,8 @@ def run_route(
         "schema": "oneflow.circular-tee.route-validation",
         "version": 1,
         "route": route,
-        "geometry_source": route,
-        "geometry_input_policy": "blind_input_no_geometry_metadata" if route == "generic_planar_cut" else "route_native_geometry",
+        "geometry_source": "occ_to_stl" if route == "manual_stl" else route,
+        "geometry_input_policy": (\n            "blind_input_no_geometry_metadata" if route == "generic_planar_cut" else\n            "temporary_occ_to_stl_alias" if route == "manual_stl" else\n            "route_native_geometry"\n        ),
         "geometry_variant": "circular_duct",
         "operating_mode": operating_mode,
         "geometry_file": str(geometry_file) if geometry_file else None,
@@ -796,50 +761,22 @@ def run_route(
             "method": (
                 "OCC native surface discretization" if route == "occ_native"
                 else (
-                    "Gmsh ClassifySurfaces(forReparametrization=True) + CreateGeometry + "
-                    "wall-only 2-D remesh + original named port-cap reattachment"
+                    "Temporary Manual STL alias: OCC surface discretization/export + "
+                    "shared region-aware STL remesher"
                     if route == "manual_stl" else
                     "OCC surface discretization/export + shared region-aware STL remesher"
                 )
             ),
-            "target_mesh_size": (
-                MANUAL_STL_REMESH_TARGET_SIZE if route == "manual_stl" else mesh_size
-            ) if route != "occ_native" else None,
+            "target_mesh_size": mesh_size if route != "occ_native" else None,
             "length_units": geometry_report.get("units") if geometry_report else "mm",
             "generic_source_surface_mesh_size": cut_report.get("source_surface_mesh_size") if route == "generic_planar_cut" else None,
-            "manual_stl_source_wall_actual_max_edge_length": (
-                geometry_report.get("generator", {}).get("discretization", {}).get("actual_max_edge_length")
-                if route == "manual_stl" else None
-            ),
-            "manual_stl_remeshed_wall_actual_max_edge_length": (
-                wall_remeshing_report.get("mesh_metrics", {}).get("edge_length", {}).get("maximum")
-                if wall_remeshing_report else None
-            ),
-            "manual_stl_source_wall_triangle_count": (
-                wall_remeshing_report.get("source_wall_topology", {}).get("triangle_count")
-                if wall_remeshing_report else None
-            ),
-            "manual_stl_remeshed_wall_triangle_count": (
-                wall_remeshing_report.get("mesh_metrics", {}).get("surface_triangle_count")
-                if wall_remeshing_report else None
-            ),
             "requested_volume_mesh_size": mesh_size if route != "occ_native" else None,
-            "effective_volume_mesh_size_min": (
-                min(mesh_size * 0.5, MANUAL_STL_VOLUME_MAX_EDGE_LENGTH)
-                if route == "manual_stl" else mesh_size * 0.5
-            ) if route != "occ_native" else None,
-            "effective_volume_mesh_size": (
-                min(mesh_size, MANUAL_STL_VOLUME_MAX_EDGE_LENGTH)
-                if route == "manual_stl" else mesh_size
-            ) if route != "occ_native" else None,
+            "effective_volume_mesh_size_min": mesh_size * 0.5 if route != "occ_native" else None,
+            "effective_volume_mesh_size": mesh_size if route != "occ_native" else None,
             "region_surface_topology": (
-                "native" if route == "occ_native" else
-                "preserve" if route == "manual_stl" else
-                "reparametrize"
+                "native" if route == "occ_native" else "reparametrize"
             ),
-            "wall_remeshing_strategy": (
-                "force_parametrizable_patches" if route == "manual_stl" else None
-            ),
+            "wall_remeshing_strategy": None,
             "wall_remeshing": wall_remeshing_report,
             "wall_remeshing_artifacts": wall_remeshing_artifacts,
         },

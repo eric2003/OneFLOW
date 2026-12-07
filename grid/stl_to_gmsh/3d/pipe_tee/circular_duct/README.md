@@ -69,3 +69,18 @@ statistics; do not treat the input surface discretizations as identical.
 
 The Mesh-to-CFD solver run is a bounded software smoke test, not a claim of
 validated T-junction flow accuracy or mesh independence.
+
+
+## Circular-duct route status
+
+For `T-Junction: Circular Duct`, the GUI keeps the `Manual STL` route name as a
+future implementation slot, but its current implementation is a temporary alias
+of `OCC → STL`: both use the same OCC surface export, region-aware STL
+remeshing, and volume-mesh pipeline. An independent hand-generated STL is
+intentionally deferred.
+
+`Generic Planar Cut` starts from the equivalent OCC-exported STL source (the
+same source method currently used by the temporary Manual STL alias), applies
+the generic three-plane STL cutter, and then uses the shared STL volume-mesh
+processing path. This is a deliberate temporary simplification, not a claim
+that an independent Manual STL generator is already available.
