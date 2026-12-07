@@ -61,6 +61,44 @@ def _tetrahedron_volume(a, b, c, d):
     return abs(determinant) / 6.0
 
 
+class CircularTeeReferenceIsolationTest(unittest.TestCase):
+    def test_standalone_reference_fixture_keeps_original_geometry_and_sampling(self):
+        from grid.stl_to_gmsh.remesh_sparse_surface import (
+            read_stl_surface_statistics,
+            write_circular_tee_intersection_wall,
+        )
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "circular_tee_intersection_wall.stl"
+            write_circular_tee_intersection_wall(source)
+
+            fixture = json.loads(
+                source.with_suffix(".fixture.json").read_text(encoding="utf-8")
+            )
+            geometry_path = Path(fixture["source_geometry_manifest"])
+            geometry = json.loads(geometry_path.read_text(encoding="utf-8"))
+
+            self.assertEqual(fixture["source_edge_length"], 0.06)
+            self.assertEqual(geometry["units"], "m")
+            self.assertAlmostEqual(geometry["parameters"]["main_pipe_diameter"], 1.0)
+            self.assertAlmostEqual(geometry["parameters"]["branch_pipe_diameter"], 1.0)
+            self.assertAlmostEqual(geometry["parameters"]["main_length"], 4.0)
+            self.assertAlmostEqual(geometry["parameters"]["branch_end_plane_z"], 2.5)
+            self.assertEqual(
+                geometry["generator"]["surface_method"],
+                "analytic_cylinder_intersection_parametric_triangulation",
+            )
+
+            statistics = read_stl_surface_statistics(source)
+            self.assertGreater(statistics["triangle_count"], 0)
+            self.assertLessEqual(
+                statistics["edge_length"]["max"],
+                0.06 * 1.05,
+                "The frozen standalone wall fixture must retain its original edge target",
+            )
+
+
 @unittest.skipUnless(shutil.which("gmsh"), "Gmsh integration requires the Gmsh executable")
 class GenericStlRemeshingTest(unittest.TestCase):
     def test_closed_surface_validator_accepts_minimal_twelve_triangle_box(self):
