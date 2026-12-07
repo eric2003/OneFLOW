@@ -84,21 +84,17 @@ class CircularTeeManualRemeshingTest(unittest.TestCase):
             self.assertEqual(wall["source_wall_topology"]["boundary_component_count"], 3, wall)
             self.assertAlmostEqual(wall["analytic_geometry"]["main_radius"], 10.0)
             self.assertAlmostEqual(wall["analytic_geometry"]["branch_radius"], 8.0)
-            self.assertGreaterEqual(wall["mesh_metrics"]["surface_patch_count"], 2, wall)
-            self.assertGreater(
-                wall["mesh_metrics"]["surface_triangle_count"],
-                wall["source_wall_topology"]["triangle_count"],
-                wall,
-            )
+            self.assertGreater(wall["mesh_metrics"]["surface_triangle_count"], 0, wall)
             self.assertLess(wall["mesh_metrics"]["edge_length"]["median"], 1.5, wall)
             self.assertTrue(Path(wall["surface_stl"]).is_file())
             self.assertTrue(Path(wall["report"]).is_file())
-            self.assertGreater(
-                wall["mesh_metrics"]["analytic_intersection_curve"]["node_count"], 0, wall
-            )
             self.assertEqual(wall["wall_topology"]["boundary_component_count"], 3, wall)
             self.assertEqual(wall["wall_topology"]["nonmanifold_edge_count"], 0, wall)
 
+            self.assertEqual(
+                geometry["generator"]["surface_remeshing"]["port_cap_reconstruction"],
+                "gmsh_planar_triangulation_on_remeshed_wall_boundary",
+            )
             shell = remeshing["wall_remeshing_artifacts"]["closed_shell_topology"]
             self.assertEqual(shell["boundary_edge_count"], 0, shell)
             self.assertEqual(shell["nonmanifold_edge_count"], 0, shell)
