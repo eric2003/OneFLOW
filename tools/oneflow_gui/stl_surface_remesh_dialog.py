@@ -137,6 +137,30 @@ class StlSurfaceRemeshDialog(QDialog):
                 False,
             ),
             (
+                "oecd_nea_vattenfall_wall_ratio_baseline_force",
+                "70/50 mm ratio-scaled baseline — forced parametrizable patches",
+                "70/50 mm radii; main half-length 210 mm and branch length 250 mm, preserving the 10/8 mm baseline's length/radius ratios. Wall-only STL; source max edge 10.5 mm, target 5.25 mm.",
+                False,
+            ),
+            (
+                "oecd_nea_vattenfall_wall_ratio_baseline_classifier",
+                "70/50 mm ratio-scaled candidate — default classifier",
+                "Same 70/50 mm ratio-scaled geometry and identical wall-only input settings as the protected baseline; tests Gmsh's default surface classifier.",
+                False,
+            ),
+            (
+                "oecd_nea_vattenfall_wall_ratio_baseline_simply_connected",
+                "70/50 mm ratio-scaled candidate — simply-connected topology",
+                "Same 70/50 mm ratio-scaled geometry and identical wall-only input settings; tests createTopology(makeSimplyConnected=True).",
+                False,
+            ),
+            (
+                "oecd_nea_vattenfall_wall_ratio_baseline_compare_all",
+                "Compare all methods — 70/50 mm ratio-scaled baseline",
+                "Run all three remeshing methods against the same 70/50 mm wall-only STL (main half-length 210 mm; branch length 250 mm; source 10.5 mm; target 5.25 mm).",
+                False,
+            ),
+            (
                 "oecd_nea_vattenfall_wall_coarse",
                 "OECD/NEA–Vattenfall wall — coarse (30 → 15 mm)",
                 "70/50 mm radii and 1220/693 mm lengths; wall-only open STL from the same analytic intersection generator as the 10/8 mm series. Source max edge 30 mm, target 15 mm.",
@@ -381,6 +405,34 @@ class StlSurfaceRemeshDialog(QDialog):
                     "make_simply_connected_topology",
                 ),
             },
+            "oecd_nea_vattenfall_wall_ratio_baseline_force": {
+                "geometry": "oecd_nea_vattenfall_70_50_ratio_baseline",
+                "source_size": 10.5,
+                "target_size": 5.25,
+                "routes": ("force_parametrizable_patches",),
+            },
+            "oecd_nea_vattenfall_wall_ratio_baseline_classifier": {
+                "geometry": "oecd_nea_vattenfall_70_50_ratio_baseline",
+                "source_size": 10.5,
+                "target_size": 5.25,
+                "routes": ("classifier_default",),
+            },
+            "oecd_nea_vattenfall_wall_ratio_baseline_simply_connected": {
+                "geometry": "oecd_nea_vattenfall_70_50_ratio_baseline",
+                "source_size": 10.5,
+                "target_size": 5.25,
+                "routes": ("make_simply_connected_topology",),
+            },
+            "oecd_nea_vattenfall_wall_ratio_baseline_compare_all": {
+                "geometry": "oecd_nea_vattenfall_70_50_ratio_baseline",
+                "source_size": 10.5,
+                "target_size": 5.25,
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
             "oecd_nea_vattenfall_wall_coarse": {
                 "geometry": "oecd_nea_vattenfall_70_50",
                 "source_size": 30.0,
@@ -487,6 +539,10 @@ class StlSurfaceRemeshDialog(QDialog):
                 "oecd_nea_vattenfall_wall_coarse",
                 "oecd_nea_vattenfall_wall_baseline",
                 "oecd_nea_vattenfall_wall_fine",
+                "oecd_nea_vattenfall_wall_ratio_baseline_force",
+                "oecd_nea_vattenfall_wall_ratio_baseline_classifier",
+                "oecd_nea_vattenfall_wall_ratio_baseline_simply_connected",
+                "oecd_nea_vattenfall_wall_ratio_baseline_compare_all",
             }
             if "circular_tee_compare_all" in selected:
                 selected = [
