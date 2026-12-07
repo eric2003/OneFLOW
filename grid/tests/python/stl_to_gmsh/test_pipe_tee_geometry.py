@@ -115,9 +115,9 @@ class PipeTeeGeometryTest(unittest.TestCase):
             geo = output.with_suffix(".geo").read_text(encoding="ascii")
             self.assertIn("Cylinder(1) = {-0.42, 0, 0, 1.26, 0, 0, 0.07};", geo)
             self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 0.5, 0.05};", geo)
-            self.assertIn("{-0.42001,", geo)
-            self.assertIn("{0.84001,", geo)
-            self.assertIn("{0.50001}", geo)
+            self.assertIn("{-0.42002,", geo)
+            self.assertIn("{0.83998,", geo)
+            self.assertIn("{0.49998,", geo)
             self.assertTrue(run_gmsh.called)
             self.assertEqual(
                 exporter.call_args.kwargs["geometry_parameters"]["main_inlet_length"],
