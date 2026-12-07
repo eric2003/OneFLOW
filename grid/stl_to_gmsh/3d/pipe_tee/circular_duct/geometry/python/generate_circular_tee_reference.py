@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate the independent coarse circular-comparison T-junction STL without OCC."""
+"""Generate an analytic-intersection, conforming circular T-junction STL."""
 from __future__ import annotations
 
 from collections import defaultdict
@@ -17,41 +17,11 @@ MAIN_RADIUS = 0.5
 BRANCH_RADIUS = 0.5
 MAIN_HALF_LENGTH = 2.0
 BRANCH_LENGTH = 2.5
-
-_CUBE_CORNERS = (
-    (0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0),
-    (0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1),
-)
-_TETRAHEDRA = (
-    (0, 5, 1, 6), (0, 1, 2, 6), (0, 2, 3, 6),
-    (0, 3, 7, 6), (0, 7, 4, 6), (0, 4, 5, 6),
-)
+DEFAULT_SURFACE_MAX_EDGE_LENGTH = 0.06
 
 
 def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def _capped_cylinder_sdf(radial, axial, radius: float, half_length: float):
-    radial_distance = radial - radius
-    axial_distance = np.abs(axial) - half_length
-    outside = np.sqrt(
-        np.maximum(radial_distance, 0.0) ** 2
-        + np.maximum(axial_distance, 0.0) ** 2
-    )
-    inside = np.minimum(np.maximum(radial_distance, axial_distance), 0.0)
-    return outside + inside
-
-
-def _union_sdf(x, y, z):
-    main = _capped_cylinder_sdf(
-        np.sqrt(y * y + z * z), x, MAIN_RADIUS, MAIN_HALF_LENGTH
-    )
-    branch = _capped_cylinder_sdf(
-        np.sqrt(x * x + y * y), z - 1.25,
-        BRANCH_RADIUS, 1.25,
-    )
-    return np.minimum(main, branch)
 
 
 def _orient_closed_surface(vertices, faces):
@@ -65,7 +35,7 @@ def _orient_closed_surface(vertices, faces):
         counts = {}
         for uses in invalid:
             counts[len(uses)] = counts.get(len(uses), 0) + 1
-        raise ValueError(f"Marching-tetrahedra surface is not closed: edge-use counts {counts}")
+        raise ValueError(f"Analytic circular T-junction surface is not closed: edge-use counts {counts}")
     adjacency = [[] for _ in faces]
     for uses in edge_uses.values():
         (first, first_direction), (second, second_direction) = uses
@@ -86,12 +56,12 @@ def _orient_closed_surface(vertices, faces):
                 required = flips[current] ^ flip_neighbor
                 if neighbor in flips:
                     if flips[neighbor] != required:
-                        raise ValueError("Marching-tetrahedra orientation constraints are inconsistent")
+                        raise ValueError("Analytic circular T-junction orientation constraints are inconsistent")
                 else:
                     flips[neighbor] = required
                     pending.append(neighbor)
     if components != 1:
-        raise ValueError(f"Manual circular comparison T-junction surface has {components} components")
+        raise ValueError(f"Analytic circular T-junction surface has {components} components")
     oriented = [
         (a, c, b) if flips[index] else (a, b, c)
         for index, (a, b, c) in enumerate(faces)
@@ -110,7 +80,7 @@ def _orient_closed_surface(vertices, faces):
     euler = len(vertices) - len(edge_uses) + len(oriented)
     if euler != 2 or signed_volume <= 0.0:
         raise ValueError(
-            f"Manual circular T-junction surface is not a positive genus-zero shell "
+            f"Analytic circular T-junction is not a positive genus-zero shell "
             f"(Euler={euler}, volume={signed_volume:.9g})"
         )
     return oriented, {
@@ -120,135 +90,233 @@ def _orient_closed_surface(vertices, faces):
     }
 
 
-def _marching_tetrahedra(mesh_size: float):
-    step = min(max(mesh_size, 0.04), 0.08)
-    # Keep at least one full grid layer outside each closed cap and radial extent.
-    # Asymmetric fractional offsets avoid placing exact zero-level nodes on the caps.
-    x_values = np.arange(
-        -MAIN_HALF_LENGTH - step * 1.1,
-        MAIN_HALF_LENGTH + step * 1.1 + step * 0.5, step,
-    )
-    y_values = np.arange(
-        -MAIN_RADIUS - step * 1.1,
-        MAIN_RADIUS + step * 1.1 + step * 0.5, step,
-    )
-    z_values = np.arange(
-        -MAIN_RADIUS - step * 1.1,
-        BRANCH_LENGTH + step * 1.1 + step * 0.5, step,
-    )
-    x_grid, y_grid, z_grid = np.meshgrid(
-        x_values, y_values, z_values, indexing="ij"
-    )
-    scalar = _union_sdf(x_grid, y_grid, z_grid)
-    nx, ny, nz = scalar.shape
+def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0):
+    """Build the exposed cylinder union with shared analytic intersection nodes.
+
+    The cylinder intersection is x=+/-z, y=+/-sqrt(R^2-z^2).  The main
+    cylinder and branch cylinder use the same z/angle samples on this curve,
+    so the two surface patches are conforming rather than intersecting meshes.
+    """
+    if not math.isfinite(max_edge_length) or max_edge_length <= 0.0:
+        raise ValueError("Surface maximum edge length must be positive and finite.")
+    if not math.isfinite(terminal_extension) or terminal_extension < 0.0:
+        raise ValueError("Terminal extension must be finite and non-negative.")
+
+    radius = MAIN_RADIUS
+    main_half = MAIN_HALF_LENGTH + terminal_extension
+    branch_top = BRANCH_LENGTH + terminal_extension
+    step = max_edge_length / 2.2
+    n_half_x = max(1, math.ceil(main_half / step))
+    n_curve_half = max(4, math.ceil((math.pi * radius / 2.0) / step))
+    n_curve_half += n_curve_half % 2
+    n_curve = 2 * n_curve_half
+    n_half_circle = max(8, math.ceil((math.pi * radius) / step))
+    n_branch_top = max(1, math.ceil((branch_top - radius) / step))
+    n_cap_radial = max(1, math.ceil(radius / step))
     vertices = []
     faces = []
-    edge_vertices = {}
-    grid_vertices = {}
+    vertex_ids = {}
 
-    def global_id(i, j, k):
-        return (i * ny + j) * nz + k
+    def vertex(point):
+        key = tuple(round(float(value), 12) for value in point)
+        index = vertex_ids.get(key)
+        if index is None:
+            index = len(vertices)
+            vertex_ids[key] = index
+            vertices.append(np.asarray(key, dtype=float))
+        return index
 
-    def intersect(first_id, second_id, first_point, second_point, first_value, second_value):
-        epsilon = 1.0e-12
-        if abs(first_value) <= epsilon:
-            if first_id not in grid_vertices:
-                grid_vertices[first_id] = len(vertices)
-                vertices.append(first_point)
-            return grid_vertices[first_id]
-        if abs(second_value) <= epsilon:
-            if second_id not in grid_vertices:
-                grid_vertices[second_id] = len(vertices)
-                vertices.append(second_point)
-            return grid_vertices[second_id]
-        key = (first_id, second_id) if first_id < second_id else (second_id, first_id)
-        if key not in edge_vertices:
-            fraction = first_value / (first_value - second_value)
-            point = first_point + fraction * (second_point - first_point)
-            edge_vertices[key] = len(vertices)
-            vertices.append(point)
-        return edge_vertices[key]
+    def add_grid(rows):
+        ids = [[vertex(point) for point in row] for row in rows]
+        for row in range(len(ids) - 1):
+            for col in range(len(ids[row]) - 1):
+                quad = (
+                    ids[row][col], ids[row][col + 1],
+                    ids[row + 1][col + 1], ids[row + 1][col],
+                )
+                unique = tuple(dict.fromkeys(quad))
+                if len(unique) == 3:
+                    faces.append(unique)
+                elif len(unique) == 4:
+                    a, b, c, d = quad
+                    faces.extend(((a, b, c), (a, c, d)))
 
-    for i in range(nx - 1):
-        for j in range(ny - 1):
-            for k in range(nz - 1):
-                ids = [
-                    global_id(i + dx, j + dy, k + dz)
-                    for dx, dy, dz in _CUBE_CORNERS
-                ]
-                points = [
-                    np.array((x_values[i + dx], y_values[j + dy], z_values[k + dz]))
-                    for dx, dy, dz in _CUBE_CORNERS
-                ]
-                values = [
-                    float(scalar[i + dx, j + dy, k + dz])
-                    for dx, dy, dz in _CUBE_CORNERS
-                ]
-                for tetrahedron in _TETRAHEDRA:
-                    inside = [corner for corner in tetrahedron if values[corner] < 0.0]
-                    outside = [corner for corner in tetrahedron if values[corner] >= 0.0]
-                    if not inside or not outside:
-                        continue
-                    intersections = []
-                    for inside_corner in inside:
-                        for outside_corner in outside:
-                            vertex_id = intersect(
-                                ids[inside_corner], ids[outside_corner],
-                                points[inside_corner], points[outside_corner],
-                                values[inside_corner], values[outside_corner],
-                            )
-                            if vertex_id not in intersections:
-                                intersections.append(vertex_id)
-                    if len(intersections) == 3:
-                        faces.append(tuple(intersections))
-                    elif len(intersections) == 4:
-                        polygon = np.asarray([vertices[index] for index in intersections])
-                        center = polygon.mean(axis=0)
-                        normal = (
-                            np.mean([points[index] for index in outside], axis=0)
-                            - np.mean([points[index] for index in inside], axis=0)
-                        )
-                        normal_length = np.linalg.norm(normal)
-                        if normal_length <= 1.0e-14:
-                            continue
-                        normal /= normal_length
-                        u = polygon[0] - center
-                        u_length = np.linalg.norm(u)
-                        if u_length <= 1.0e-14:
-                            continue
-                        u /= u_length
-                        v = np.cross(normal, u)
-                        angles = [
-                            math.atan2(
-                                float(np.dot(point - center, v)),
-                                float(np.dot(point - center, u)),
-                            )
-                            for point in polygon
-                        ]
-                        ordered = [intersections[index] for index in np.argsort(angles)]
-                        faces.append((ordered[0], ordered[1], ordered[2]))
-                        faces.append((ordered[0], ordered[2], ordered[3]))
-    faces = [face for face in faces if len(set(face)) == 3]
-    if len(faces) < 20:
-        raise ValueError(f"Manual circular T-junction surface is too coarse ({len(faces)} triangles)")
-    oriented, topology = _orient_closed_surface(vertices, faces)
-    return vertices, oriented, step, {
-        "grid_dimensions": [nx, ny, nz],
-        "grid_node_count": int(nx * ny * nz),
+    def add_disk(axis: str, fixed: float, boundary_points):
+        boundary = [vertex(point) for point in boundary_points]
+        center_point = (
+            (fixed, 0.0, 0.0) if axis == "x" else (0.0, 0.0, fixed)
+        )
+        center = vertex(center_point)
+        rings = []
+        for layer in range(1, n_cap_radial + 1):
+            fraction = layer / n_cap_radial
+            ring = []
+            for point in boundary_points:
+                p = np.asarray(point, dtype=float)
+                if axis == "x":
+                    ring.append(vertex((
+                        fixed,
+                        fraction * p[1],
+                        fraction * p[2],
+                    )))
+                else:
+                    ring.append(vertex((
+                        fraction * p[0],
+                        fraction * p[1],
+                        fixed,
+                    )))
+            rings.append(ring)
+        first = rings[0]
+        for j in range(len(first)):
+            faces.append((center, first[j], first[(j + 1) % len(first)]))
+        for inner, outer in zip(rings[:-1], rings[1:]):
+            for j in range(len(outer)):
+                k = (j + 1) % len(outer)
+                faces.extend(((inner[j], outer[j], outer[k]),
+                              (inner[j], outer[k], inner[k])))
+
+    # Main cylinder: lower half is continuous; the upper half is split into
+    # left and right exposed strips by the branch-cylinder intersection.
+    theta_all = np.linspace(-math.pi / 2.0, math.pi / 2.0, n_curve + 1)
+    theta_lower = theta_all[:n_curve_half + 1]
+    theta_upper = theta_all[n_curve_half:]
+    x_full = np.linspace(-main_half, main_half, 2 * n_half_x + 1)
+    x_left_fraction = np.linspace(0.0, 1.0, n_half_x + 1)
+    for sign in (1.0, -1.0):
+        lower_rows = []
+        for theta in theta_lower:
+            z = radius * math.sin(float(theta))
+            y = sign * radius * math.cos(float(theta))
+            lower_rows.append([(x, y, z) for x in x_full])
+        add_grid(lower_rows)
+
+        left_rows, right_rows = [], []
+        for theta in theta_upper:
+            z = radius * math.sin(float(theta))
+            y = sign * radius * math.cos(float(theta))
+            left_rows.append([
+                (-main_half + fraction * (main_half - z), y, z)
+                for fraction in x_left_fraction
+            ])
+            right_rows.append([
+                (z + fraction * (main_half - z), y, z)
+                for fraction in x_left_fraction
+            ])
+        add_grid(left_rows)
+        add_grid(right_rows)
+
+    # Branch cylinder: two exposed arcs grow from the shared intersection
+    # curve to a full circumference at z=R, then continue to the exact outlet.
+    beta = np.linspace(-1.0, 1.0, n_half_circle + 1)
+    alpha_values = np.linspace(0.0, math.pi / 2.0, n_curve_half + 1)
+    for center_angle in (math.pi / 2.0, 3.0 * math.pi / 2.0):
+        arc_rows = []
+        for alpha in alpha_values:
+            z = radius * math.sin(float(alpha))
+            arc_rows.append([
+                (
+                    radius * math.cos(center_angle + float(alpha) * float(b)),
+                    radius * math.sin(center_angle + float(alpha) * float(b)),
+                    z,
+                )
+                for b in beta
+            ])
+        add_grid(arc_rows)
+
+    full_angles = np.linspace(0.0, 2.0 * math.pi, 2 * n_half_circle, endpoint=False)
+    branch_z = np.linspace(radius, branch_top, n_branch_top + 1)
+    branch_rows = [
+        [
+            (radius * math.cos(float(angle)),
+             radius * math.sin(float(angle)), float(z))
+            for angle in full_angles
+        ]
+        for z in branch_z
+    ]
+    # Close the periodic seam explicitly.
+    periodic_rows = [row + [row[0]] for row in branch_rows]
+    add_grid(periodic_rows)
+
+    # Exact circular end caps.  Their boundary vertices are reused from the
+    # corresponding cylindrical wall discretization.
+    cap_angles = theta_all
+    for x in (-main_half, main_half):
+        boundary = [
+            (x, radius * math.cos(float(theta)), radius * math.sin(float(theta)))
+            for theta in cap_angles
+        ]
+        boundary.extend(
+            (x, -radius * math.cos(float(theta)), radius * math.sin(float(theta)))
+            for theta in cap_angles[-2:0:-1]
+        )
+        add_disk("x", x, boundary)
+
+    branch_boundary = [
+        (radius * math.cos(float(angle)),
+         radius * math.sin(float(angle)), branch_top)
+        for angle in full_angles
+    ]
+    add_disk("z", branch_top, branch_boundary)
+
+    # Remove any accidental duplicate/zero-area triangles before topology
+    # validation; no geometric welding tolerance is applied beyond 1e-12 m.
+    clean_faces = []
+    for face in faces:
+        if len(set(face)) != 3:
+            continue
+        a, b, c = (vertices[index] for index in face)
+        if np.linalg.norm(np.cross(b - a, c - a)) > 1.0e-14:
+            clean_faces.append(face)
+    oriented, topology = _orient_closed_surface(vertices, clean_faces)
+    edge_lengths = []
+    areas = []
+    for a_id, b_id, c_id in oriented:
+        a, b, c = (vertices[index] for index in (a_id, b_id, c_id))
+        edge_lengths.extend((
+            float(np.linalg.norm(b - a)),
+            float(np.linalg.norm(c - b)),
+            float(np.linalg.norm(a - c)),
+        ))
+        areas.append(float(np.linalg.norm(np.cross(b - a, c - a)) * 0.5))
+    report = {
+        "surface_method": "analytic_cylinder_intersection_parametric_triangulation",
+        "intersection": {
+            "equations": ["x = +z", "x = -z", "y = +/-sqrt(R^2-z^2)"],
+            "radius": radius,
+            "shared_curve_segments_per_half": n_curve_half,
+        },
+        "discretization": {
+            "requested_max_edge_length": max_edge_length,
+            "actual_max_edge_length": max(edge_lengths),
+            "minimum_triangle_area": min(areas),
+            "maximum_edge_endpoints": [list(vertices[index]) for index in max(
+                ((a_id, b_id) for face in oriented for a_id, b_id in ((face[0], face[1]), (face[1], face[2]), (face[2], face[0]))),
+                key=lambda edge: float(np.linalg.norm(vertices[edge[1]] - vertices[edge[0]])),
+            )],
+            "main_axial_segments_per_half": n_half_x,
+            "junction_curve_segments_per_half": n_curve_half,
+            "branch_half_circumference_segments": n_half_circle,
+            "branch_axial_segments_above_intersection": n_branch_top,
+            "cap_radial_segments": n_cap_radial,
+        },
         "surface_topology": topology,
     }
+    if report["discretization"]["actual_max_edge_length"] > max_edge_length * 1.05:
+        raise ValueError(
+            "Parametric STL discretization exceeded its maximum edge-length target: "
+            f"{report['discretization']['actual_max_edge_length']:.6g} > {max_edge_length:.6g}"
+        )
+    return vertices, oriented, report
 
 
 def _write_stl(path: Path, vertices, faces, label: str):
     with path.open("wb") as stream:
-        header = f"OneFLOW circular comparison T-junction manual STL {label}".encode("ascii")[:80]
-        stream.write(header.ljust(80, b"\0"))
+        header = f"OneFLOW circular T-junction analytic Manual STL {label}".encode("ascii")[:80]
+        stream.write(header + bytes(80 - len(header)))
         stream.write(struct.pack("<I", len(faces)))
         for face in faces:
             a, b, c = (vertices[index] for index in face)
-            ab = b - a
-            ac = c - a
-            normal = np.cross(ab, ac)
+            normal = np.cross(b - a, c - a)
             length = float(np.linalg.norm(normal))
             if length:
                 normal /= length
@@ -260,36 +328,45 @@ def _write_stl(path: Path, vertices, faces, label: str):
             ))
 
 
-def generate_surface(case_directory: Path, mesh_size: float, operating_mode: str):
+def generate_surface(
+    case_directory: Path, mesh_size: float, operating_mode: str,
+    *, terminal_extension: float = 0.0,
+):
     if operating_mode not in OPERATING_MODES:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
     if not math.isfinite(mesh_size) or mesh_size <= 0.0:
-        raise ValueError("Mesh size must be positive and finite.")
+        raise ValueError("Surface maximum edge length must be positive and finite.")
+    if not math.isfinite(terminal_extension) or terminal_extension < 0.0:
+        raise ValueError("Terminal extension must be finite and non-negative.")
     case_directory = case_directory.expanduser().resolve()
-    repository_root = Path(__file__).resolve().parents[7]
+    repository_root = Path(__file__).resolve().parents[6]
     if case_directory == repository_root or repository_root in case_directory.parents:
         raise ValueError("Generated T-junction assets must stay outside the OneFLOW source tree.")
     input_dir = case_directory / "input"
     input_dir.mkdir(parents=True, exist_ok=True)
-    vertices, faces, step, mesh_report = _marching_tetrahedra(mesh_size)
-    tolerance = max(step * 1.0e-5, 1.0e-9)
+
+    vertices, faces, mesh_report = _parametric_surface(mesh_size, terminal_extension)
+    main_half = MAIN_HALF_LENGTH + terminal_extension
+    branch_top = BRANCH_LENGTH + terminal_extension
+    tolerance = 1.0e-9
     port_faces = {"main_left": [], "main_right": [], "branch": []}
     wall_faces = []
     for face in faces:
         points = [vertices[index] for index in face]
-        if all(abs(float(point[0]) + MAIN_HALF_LENGTH) <= tolerance for point in points):
+        if all(abs(float(point[0]) + main_half) <= tolerance for point in points):
             port_faces["main_left"].append(face)
-        elif all(abs(float(point[0]) - MAIN_HALF_LENGTH) <= tolerance for point in points):
+        elif all(abs(float(point[0]) - main_half) <= tolerance for point in points):
             port_faces["main_right"].append(face)
-        elif all(abs(float(point[2]) - BRANCH_LENGTH) <= tolerance for point in points):
+        elif all(abs(float(point[2]) - branch_top) <= tolerance for point in points):
             port_faces["branch"].append(face)
         else:
             wall_faces.append(face)
     if not wall_faces or any(not port_faces[name] for name in port_faces):
         raise ValueError(
-            "Manual circular T-junction surface did not produce all wall and port caps: "
+            "Analytic circular T-junction surface did not produce all wall and port caps: "
             f"wall={len(wall_faces)}, ports={ {k: len(v) for k, v in port_faces.items()} }"
         )
+
     mapping = OPERATING_MODES[operating_mode]
     regions = {"wall": list(wall_faces), "inflow": [], "outflow": []}
     subregions = {}
@@ -328,15 +405,19 @@ def generate_surface(case_directory: Path, mesh_size: float, operating_mode: str
         "operating_mode": operating_mode, "units": "m",
         "parameters": {
             "main_pipe_diameter": 1.0,
-            "main_length": 4.0,
-            "branch_pipe_diameter": 1.0, "branch_start_plane_z": 0.0, "branch_extension_above_main": 2.0, "branch_end_plane_z": 2.5,
+            "main_length": 4.0 + 2.0 * terminal_extension,
+            "source_terminal_extension": terminal_extension,
+            "branch_pipe_diameter": 1.0,
+            "branch_start_plane_z": 0.0,
+            "branch_extension_above_main": 2.0 + terminal_extension,
+            "branch_end_plane_z": 2.5 + terminal_extension,
             "main_axis": "+X", "branch_axis": "+Z",
-            "junction": "Union of perpendicular circular fluid bores; branch extends from z=0.0 to z=2.5",
+            "junction": "Union of perpendicular circular fluid bores with analytically shared cylinder-intersection nodes",
         },
         "generator": {
-            "kind": "python_signed_distance_marching_tetrahedra",
-            "surface_approximation": "Faceted approximation sampled on a Cartesian grid; not exact CAD.",
-            "surface_step": step, **mesh_report,
+            "kind": "analytic_cylinder_intersection_parametric_triangulation",
+            "surface_approximation": "Piecewise planar triangles sampled directly on exact cylindrical surfaces; intersection curve nodes are shared exactly",
+            **mesh_report,
         },
         "region_manifest": region_manifest.name,
         "stl_file": stl.name, "stl_sha256": _sha(stl),
@@ -348,6 +429,9 @@ def generate_surface(case_directory: Path, mesh_size: float, operating_mode: str
     }
     sidecar = stl.with_suffix(".geometry.json")
     sidecar.write_text(json.dumps(geometry, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    return {"stl": stl, "geometry_manifest": sidecar,
-            "region_manifest": region_manifest, "surface": geometry["surface"],
-            "topology": mesh_report["surface_topology"]}
+    return {
+        "stl": stl, "geometry_manifest": sidecar,
+        "region_manifest": region_manifest, "surface": geometry["surface"],
+        "topology": mesh_report["surface_topology"],
+        "discretization": mesh_report["discretization"],
+    }
