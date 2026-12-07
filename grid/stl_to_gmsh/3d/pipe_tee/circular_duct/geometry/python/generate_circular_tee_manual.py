@@ -293,7 +293,23 @@ def _parametric_surface(
             (fixed, 0.0, 0.0) if axis == "x" else (0.0, 0.0, fixed)
         )
         center = vertex(center_point)
-        ring_fractions = (0.08, 0.16, 0.32, 0.50, 0.70, 0.85, 0.93)
+        # Keep every radial transition comfortably below the requested
+        # surface size. Sparse fixed fractions create oversized cap triangles
+        # even when the cylindrical wall itself is correctly discretized.
+        ring_start_fraction = 0.08
+        ring_end_fraction = 0.96
+        maximum_radial_step = max_edge_length * 0.25
+        radial_intervals = max(
+            1,
+            math.ceil(
+                (ring_end_fraction - ring_start_fraction)
+                * disk_radius / maximum_radial_step
+            ),
+        )
+        ring_fractions = np.linspace(
+            ring_start_fraction, ring_end_fraction,
+            radial_intervals + 1,
+        )
         inner_rings = []
         for fraction in ring_fractions:
             count = max(6, int(round(len(boundary) * fraction)))
@@ -548,7 +564,13 @@ def _parametric_surface(
             "junction_curve_segments": n_branch_circumference,
             "branch_circumference_segments": n_branch_circumference,
             "branch_axial_segments_above_intersection": n_branch_axial,
-            "cap_radial_segments": len((0.08, 0.16, 0.32, 0.50, 0.70, 0.85, 0.93)),
+            "cap_radial_segments": int(max(
+                math.ceil(
+                    (0.96 - 0.08) * radius / (max_edge_length * 0.25)
+                ) + 1
+                for radius in (main_radius, branch_radius)
+            )),
+            "cap_maximum_radial_step": max_edge_length * 0.25,
         },
         "surface_topology": topology,
     }
