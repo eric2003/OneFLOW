@@ -275,6 +275,42 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             self.assertIsNotNone(dialog.findChild(QTreeWidget, "surfaceRemeshCaseTree"))
             self.assertEqual(len(dialog.case_items), 23)
             self.assertEqual(len(dialog._selected_cases()), 6)
+            self.assertEqual(
+                dialog.case_items[
+                    "circular_tee_historical_known_good_baseline"
+                ].parent().text(0),
+                "Historical known-good reference",
+            )
+            self.assertEqual(
+                dialog.case_items[
+                    "circular_tee_radius_10_9"
+                ].parent().text(0),
+                "Circular T-junction — 10/8 mm reference and radius-ratio studies",
+            )
+            self.assertEqual(
+                dialog.case_items[
+                    "oecd_nea_vattenfall_wall_ratio_baseline_force"
+                ].parent().parent().text(0),
+                "T-Junction: OECD/NEA–Vattenfall",
+            )
+            self.assertEqual(
+                dialog.case_items[
+                    "oecd_nea_vattenfall_wall_ratio_baseline_force"
+                ].parent().text(0),
+                "Ratio-scaled 70/50 mm baseline (210/250 mm lengths)",
+            )
+            self.assertEqual(
+                dialog.case_items[
+                    "oecd_nea_vattenfall_wall_baseline"
+                ].parent().parent().text(0),
+                "T-Junction: OECD/NEA–Vattenfall",
+            )
+            self.assertEqual(
+                dialog.case_items[
+                    "oecd_nea_vattenfall_wall_baseline"
+                ].parent().text(0),
+                "Engineering geometry — 70/50 mm (1220/693 mm lengths)",
+            )
             self.assertIn("circular_tee_historical_known_good_baseline", dialog._selected_cases())
             self.assertNotIn("circular_tee_current_baseline", dialog._selected_cases())
             self.assertNotIn("circular_tee_classifier_default", dialog._selected_cases())
