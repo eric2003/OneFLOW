@@ -173,16 +173,25 @@ def _rebuild_port_caps(
     remaining = set(range(len(loops)))
     assignments: dict[str, list[tuple[float, float, float]]] = {}
     for name, item in subregions.items():
-        source_path = remeshed_wall_stl.parent.parent.parent / "input" / item["file"]
-        if not source_path.is_file():
-            # The manifest paths are relative to the case input directory.
-            source_path = remeshed_wall_stl.parent.parent / item["file"]
-        source_triangles = _read_stl_triangles(source_path)
-        source_points = [point for triangle in source_triangles for point in triangle]
-        source_center = tuple(
-            sum(point[axis] for point in source_points) / len(source_points)
-            for axis in range(3)
-        )
+        if "center" in item:
+            # Wall-only source manifests carry analytic cap centers without
+            # triangulating the caps before wall reparametrization.
+            source_center = tuple(float(value) for value in item["center"])
+            if len(source_center) != 3 or not all(math.isfinite(value) for value in source_center):
+                raise ValueError(f"Port {name} has an invalid analytic center: {item['center']}")
+        else:
+            # Backward compatibility for older closed-shell manifests.
+            source_path = remeshed_wall_stl.parent.parent.parent / "input" / item["file"]
+            if not source_path.is_file():
+                source_path = remeshed_wall_stl.parent.parent / item["file"]
+            source_triangles = _read_stl_triangles(source_path)
+            source_points = [point for triangle in source_triangles for point in triangle]
+            if not source_points:
+                raise ValueError(f"Port {name} has no source cap geometry or analytic center")
+            source_center = tuple(
+                sum(point[axis] for point in source_points) / len(source_points)
+                for axis in range(3)
+            )
         ranked = sorted(
             (
                 math.dist(
