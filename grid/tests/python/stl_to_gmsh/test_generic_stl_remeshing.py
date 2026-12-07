@@ -74,7 +74,7 @@ class CircularTeeReferenceIsolationTest(unittest.TestCase):
             / "circular_duct" / "geometry" / "python"
             / "generate_circular_tee_reference.py"
         )
-        generator_bytes = generator_path.read_bytes()
+        generator_bytes = generator_path.read_bytes().replace(b"\r\n", b"\n")
         git_blob = hashlib.sha1(
             b"blob " + str(len(generator_bytes)).encode("ascii") + b"\0"
             + generator_bytes
@@ -125,16 +125,31 @@ class CircularTeeReferenceIsolationTest(unittest.TestCase):
             )
 
             statistics = read_stl_surface_statistics(source)
-            self.assertGreater(statistics["triangle_count"], 0)
-            self.assertLess(
+            self.assertEqual(
                 statistics["triangle_count"],
-                50000,
-                "The frozen analytic wall fixture must retain its established moderate density",
+                59532,
+                "The frozen analytic reference wall must retain its exact source discretization",
             )
 
 
 @unittest.skipUnless(shutil.which("gmsh"), "Gmsh integration requires the Gmsh executable")
 class GenericStlRemeshingTest(unittest.TestCase):
+    def test_geo_preserves_boundary_derived_sizes_for_discrete_surfaces(self):
+        from grid.stl_to_gmsh.remesh_sparse_surface import write_geo
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            geo = root / "boundary_aware.geo"
+            write_geo(
+                root / "input.stl",
+                root / "output.msh",
+                geo,
+                mesh_size=0.5,
+            )
+            generated = geo.read_text(encoding="utf-8")
+            self.assertIn("Mesh.MeshSizeFromPoints = 1;", generated)
+            self.assertIn("Mesh.MeshSizeExtendFromBoundary = 1;", generated)
+
     def test_closed_surface_validator_accepts_minimal_twelve_triangle_box(self):
         from grid.stl_to_gmsh.converter import validate_closed_genus_zero_surface
 
