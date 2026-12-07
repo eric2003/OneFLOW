@@ -588,7 +588,10 @@ class StlSurfaceRemeshDialog(QDialog):
         )
 
     def _finished(self, exit_code: int, _status) -> None:
-        if self._current_task == "circular_tee_compare_all" and exit_code == 0:
+        if self._current_task in {
+            "circular_tee_compare_all",
+            "oecd_nea_vattenfall_wall_ratio_baseline_compare_all",
+        } and exit_code == 0:
             result = "BASELINE PASS (candidate outcomes are listed above and in comparison.summary.md)"
         else:
             result = "PASS" if exit_code == 0 else f"FAILED (exit {exit_code})"
