@@ -160,7 +160,7 @@ def run_case(
     source_msh = inputs / "oecd_nea_vattenfall_generic_source.msh"
     planes_file = inputs / "generic_planar_cut_planes.json"
     cut_directory = inputs / "generic_planar_cut"
-    mesh = results / "oecd_nea_vattenfall_generic_planar_cut.msh"
+    mesh = results / "pipe_tee_oecd_nea_vattenfall.msh"
     route_report_path = results / "oecd_nea_vattenfall_generic_planar_cut.route-report.json"
 
     for stale in (
