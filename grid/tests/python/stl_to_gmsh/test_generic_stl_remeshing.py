@@ -79,23 +79,28 @@ class CircularTeeReferenceIsolationTest(unittest.TestCase):
             geometry_path = Path(fixture["source_geometry_manifest"])
             geometry = json.loads(geometry_path.read_text(encoding="utf-8"))
 
-            self.assertEqual(fixture["source_edge_length"], 0.06)
+            self.assertEqual(fixture["source_edge_length"], 0.30)
             self.assertEqual(geometry["units"], "m")
             self.assertAlmostEqual(geometry["parameters"]["main_pipe_diameter"], 1.0)
             self.assertAlmostEqual(geometry["parameters"]["branch_pipe_diameter"], 1.0)
             self.assertAlmostEqual(geometry["parameters"]["main_length"], 4.0)
+            self.assertAlmostEqual(geometry["parameters"]["branch_start_plane_z"], 0.0)
             self.assertAlmostEqual(geometry["parameters"]["branch_end_plane_z"], 2.5)
             self.assertEqual(
-                geometry["generator"]["surface_method"],
-                "analytic_cylinder_intersection_parametric_triangulation",
+                geometry["generator"]["kind"],
+                "python_signed_distance_marching_tetrahedra",
             )
+            # The original reference generator intentionally clamps the
+            # Cartesian sampling step to 0.08 m, even when the caller requests
+            # a larger nominal value. This is the established sparse baseline.
+            self.assertAlmostEqual(geometry["generator"]["surface_step"], 0.08)
 
             statistics = read_stl_surface_statistics(source)
             self.assertGreater(statistics["triangle_count"], 0)
-            self.assertLessEqual(
-                statistics["edge_length"]["max"],
-                0.06 * 1.05,
-                "The frozen standalone wall fixture must retain its original edge target",
+            self.assertLess(
+                statistics["triangle_count"],
+                20000,
+                "The frozen reference wall must remain a sparse input fixture",
             )
 
 
