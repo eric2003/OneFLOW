@@ -273,7 +273,7 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             self.assertIsNotNone(dialog.findChild(QPushButton, "surfaceRemeshCreateDemo"))
             self.assertIsNotNone(dialog.findChild(QPushButton, "surfaceRemeshRun"))
             self.assertIsNotNone(dialog.findChild(QTreeWidget, "surfaceRemeshCaseTree"))
-            self.assertEqual(len(dialog.case_items), 23)
+            self.assertEqual(len(dialog.case_items), 40)
             self.assertEqual(len(dialog._selected_cases()), 6)
             self.assertEqual(
                 dialog.case_items[
@@ -417,6 +417,18 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             )
             self.assertIn("Lmain,half/Rmain = 6.00", dialog.case_items["oecd_nea_vattenfall_length_similarity_420_500"].toolTip(0))
             self.assertIn("Lbranch/Rbranch = 10.00", dialog.case_items["oecd_nea_vattenfall_length_similarity_420_500"].toolTip(0))
+            self.assertEqual(
+                dialog.case_items["oecd_nea_vattenfall_length_similarity_420_500"].text(1),
+                "420 / 500",
+            )
+            self.assertEqual(
+                dialog.case_items["oecd_nea_vattenfall_length_similarity_420_500"].text(2),
+                "6.00 / 10.00",
+            )
+            self.assertEqual(
+                dialog.case_items["oecd_nea_vattenfall_length_engineering_1220_693"].text(2),
+                "17.43 / 13.86",
+            )
             for case_id, source_size, target_size in (
                 ("oecd_nea_vattenfall_wall_coarse", "30.0", "15.0"),
                 ("oecd_nea_vattenfall_wall_baseline", "20.0", "10.0"),

@@ -49,7 +49,14 @@ class StlSurfaceRemeshDialog(QDialog):
 
         self.case_tree = QTreeWidget()
         self.case_tree.setObjectName("surfaceRemeshCaseTree")
-        self.case_tree.setHeaderLabels(["Built-in STL test cases"])
+        self.case_tree.setHeaderLabels([
+            "Built-in STL test cases / experiment",
+            "Main half-length / branch length (mm)",
+            "Length / radius ratios",
+        ])
+        self.case_tree.setColumnWidth(0, 470)
+        self.case_tree.setColumnWidth(1, 235)
+        self.case_tree.setColumnWidth(2, 180)
         self.case_tree.setAlternatingRowColors(True)
         self.case_tree.setMinimumHeight(190)
         planar_group = QTreeWidgetItem(self.case_tree)
@@ -82,6 +89,32 @@ class StlSurfaceRemeshDialog(QDialog):
             item = QTreeWidgetItem(group)
             item.setText(0, title)
             item.setToolTip(0, description)
+            if case_id.startswith("oecd_nea_vattenfall_length_"):
+                length_values = {
+                    "oecd_nea_vattenfall_length_similarity_210_250": (210.0, 250.0),
+                    "oecd_nea_vattenfall_length_similarity_420_500": (420.0, 500.0),
+                    "oecd_nea_vattenfall_length_similarity_840_1000": (840.0, 1000.0),
+                    "oecd_nea_vattenfall_length_similarity_1680_2000": (1680.0, 2000.0),
+                    "oecd_nea_vattenfall_length_main_210_250": (210.0, 250.0),
+                    "oecd_nea_vattenfall_length_main_420_250": (420.0, 250.0),
+                    "oecd_nea_vattenfall_length_main_840_250": (840.0, 250.0),
+                    "oecd_nea_vattenfall_length_main_1220_250": (1220.0, 250.0),
+                    "oecd_nea_vattenfall_length_main_1680_250": (1680.0, 250.0),
+                    "oecd_nea_vattenfall_length_main_2440_250": (2440.0, 250.0),
+                    "oecd_nea_vattenfall_length_branch_1220_250": (1220.0, 250.0),
+                    "oecd_nea_vattenfall_length_branch_1220_500": (1220.0, 500.0),
+                    "oecd_nea_vattenfall_length_branch_1220_693": (1220.0, 693.0),
+                    "oecd_nea_vattenfall_length_branch_1220_1000": (1220.0, 1000.0),
+                    "oecd_nea_vattenfall_length_branch_1220_1386": (1220.0, 1386.0),
+                    "oecd_nea_vattenfall_length_branch_1220_2000": (1220.0, 2000.0),
+                    "oecd_nea_vattenfall_length_engineering_1220_693": (1220.0, 693.0),
+                }
+                main_half, branch_length = length_values[case_id]
+                item.setText(1, f"{main_half:g} / {branch_length:g}")
+                item.setText(
+                    2,
+                    f"{main_half / 70.0:.2f} / {branch_length / 50.0:.2f}",
+                )
             item.setData(0, Qt.ItemDataRole.UserRole, case_id)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(0, Qt.CheckState.Checked)
