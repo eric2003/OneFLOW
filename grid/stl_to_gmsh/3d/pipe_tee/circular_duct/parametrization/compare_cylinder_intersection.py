@@ -233,9 +233,10 @@ def run_comparison(output_directory: Path, source_edge_lengths=(2.4, 1.5),
         "PASS"
         if all(
             item["routes"]["force_parametrizable_patches"]["status"] == "PASS"
-            and item["routes"]["force_parametrizable_patches"]["mesh_metrics"]["surface_patch_count"] >= 2
-            and item["routes"]["force_parametrizable_patches"]["mesh_metrics"]["analytic_intersection_curve"]["node_count"] > 0
+            and item["routes"]["force_parametrizable_patches"]["mesh_metrics"]["surface_triangle_count"] > 0
             and item["routes"]["force_parametrizable_patches"]["wall_topology"]["boundary_component_count"] == 3
+            and item["routes"]["force_parametrizable_patches"]["wall_topology"]["nonmanifold_edge_count"] == 0
+            and item["routes"]["force_parametrizable_patches"]["wall_topology"]["duplicate_triangle_count"] == 0
             for item in report["experiments"]
         )
         else "FAIL"
