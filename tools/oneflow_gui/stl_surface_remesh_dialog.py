@@ -40,8 +40,10 @@ class StlSurfaceRemeshDialog(QDialog):
         intro = QLabel(
             "Choose built-in planar and 3-D STL test cases (multiple selection is supported), "
             "or provide your own STL. The Circular T-junction series includes a protected "
-            "known-good baseline and independently reported candidate methods. Each selected "
-            "case is generated independently and remeshed by Gmsh; the application does not "
+            "known-good baseline and independently reported candidate methods. The OECD/NEA–Vattenfall "
+            "group also provides similarity-preserving, main-only, branch-only and engineering-reference "
+            "length sequences. The table displays both axial lengths and their length/radius ratios. "
+            "Each selected case is generated independently and remeshed by Gmsh; the application does not "
             "subdivide triangles."
         )
         intro.setWordWrap(True)
@@ -82,6 +84,13 @@ class StlSurfaceRemeshDialog(QDialog):
         oecd_length_group = QTreeWidgetItem(oecd_group)
         oecd_length_group.setText(
             0, "Axial length studies — 70/50 mm radii; fixed wall mesh density"
+        )
+        oecd_length_group.setToolTip(
+            0,
+            "Main length is specified as the half-length from the junction centre to one end; "
+            "the full straight main-pipe length is twice this value. Ratios are "
+            "main_half_length/main_radius and branch_length/branch_radius. "
+            "All length-study rows keep the source and target wall mesh sizes fixed.",
         )
         oecd_similarity_group = QTreeWidgetItem(oecd_length_group)
         oecd_similarity_group.setText(0, "A. Similarity-preserving length sequence")
