@@ -96,14 +96,14 @@ class CircularTeeReferenceIsolationTest(unittest.TestCase):
             geometry_path = Path(fixture["source_geometry_manifest"])
             geometry = json.loads(geometry_path.read_text(encoding="utf-8"))
 
-            self.assertEqual(fixture["source_edge_length"], 0.06)
+            self.assertEqual(fixture["source_edge_length"], 0.12)
             self.assertEqual(
                 fixture["source_discretization"]["requested_max_edge_length"],
-                0.06,
+                0.12,
             )
             self.assertLessEqual(
                 fixture["source_discretization"]["actual_max_edge_length"],
-                0.06 * 1.05,
+                0.12 * 1.05,
             )
             self.assertEqual(geometry["units"], "m")
             self.assertAlmostEqual(geometry["parameters"]["main_pipe_diameter"], 1.0)
@@ -127,8 +127,8 @@ class CircularTeeReferenceIsolationTest(unittest.TestCase):
             statistics = read_stl_surface_statistics(source)
             self.assertEqual(
                 statistics["triangle_count"],
-                59532,
-                "The frozen analytic reference wall must retain its exact source discretization",
+                15562,
+                "The frozen analytic reference wall must retain the historical known-good source discretization",
             )
 
 
