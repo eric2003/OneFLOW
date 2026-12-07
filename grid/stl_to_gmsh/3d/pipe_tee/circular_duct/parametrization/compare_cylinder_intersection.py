@@ -270,6 +270,9 @@ def run_comparison(output_directory: Path, source_edge_lengths=None,
     length_units = "m" if geometry_variant == "historical_equal_radius" else "mm"
     if geometry_variant == "historical_equal_radius":
         default_source_edge_lengths, default_target_mesh_size = (0.12,), 0.03
+    elif geometry_variant == "oecd_nea_vattenfall_70_50_ratio_baseline":
+        # Preserve the 10/8 mm study's normalized source/target sizes at 70/50 mm.
+        default_source_edge_lengths, default_target_mesh_size = (10.5,), 5.25
     elif geometry_variant in ENGINEERING_GEOMETRY_VARIANTS:
         default_source_edge_lengths, default_target_mesh_size = (5.0,), 2.5
     else:
