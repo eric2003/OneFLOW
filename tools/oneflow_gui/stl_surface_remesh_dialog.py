@@ -96,8 +96,26 @@ class StlSurfaceRemeshDialog(QDialog):
             ),
             (
                 "circular_tee_compare_all",
-                "Compare all current-geometry methods",
-                "Run the current 10/8 mm baseline and both candidate methods against identical source STL inputs.",
+                "Compare all 10 / 8 mm methods",
+                "Run the protected baseline and both candidate methods against identical 10/8 mm source STL input.",
+                False,
+            ),
+            (
+                "circular_tee_radius_10_9",
+                "Radius-ratio test — 10 / 9 mm",
+                "Run all three Gmsh remeshing methods on the 10/9 mm near-equal-radius geometry.",
+                False,
+            ),
+            (
+                "circular_tee_radius_10_9_9",
+                "Radius-ratio test — 10 / 9.9 mm",
+                "Run all three Gmsh remeshing methods on the 10/9.9 mm near-equal-radius geometry.",
+                False,
+            ),
+            (
+                "circular_tee_radius_10_10",
+                "Equal-radius limit — 10 / 10 mm",
+                "Run all three Gmsh remeshing methods on the small-scale equal-radius limiting geometry.",
                 False,
             ),
         )
@@ -267,6 +285,36 @@ class StlSurfaceRemeshDialog(QDialog):
                     "make_simply_connected_topology",
                 ),
             },
+            "circular_tee_radius_10_9": {
+                "geometry": "near_equal_radius_9",
+                "source_size": float(self.source_mesh_size.text()),
+                "target_size": float(self.mesh_size.text()),
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
+            "circular_tee_radius_10_9_9": {
+                "geometry": "near_equal_radius_9_9",
+                "source_size": float(self.source_mesh_size.text()),
+                "target_size": float(self.mesh_size.text()),
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
+            "circular_tee_radius_10_10": {
+                "geometry": "current_equal_radius_small_scale",
+                "source_size": float(self.source_mesh_size.text()),
+                "target_size": float(self.mesh_size.text()),
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
         }
         if case_id not in experiments:
             raise ValueError(f"Unknown Circular T-junction experiment: {case_id}")
@@ -332,6 +380,9 @@ class StlSurfaceRemeshDialog(QDialog):
                 "circular_tee_classifier_default",
                 "circular_tee_simply_connected",
                 "circular_tee_compare_all",
+                "circular_tee_radius_10_9",
+                "circular_tee_radius_10_9_9",
+                "circular_tee_radius_10_10",
             }
             if "circular_tee_compare_all" in selected:
                 selected = [

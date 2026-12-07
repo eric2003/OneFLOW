@@ -75,8 +75,51 @@ class CylinderIntersectionParametrizationTest(unittest.TestCase):
     def test_historical_equal_radius_geometry_is_a_first_class_variant(self):
         self.assertEqual(
             RUNNER.GEOMETRY_VARIANT_CHOICES,
-            ("current_unequal_radius", "historical_equal_radius"),
+            (
+                "current_unequal_radius",
+                "near_equal_radius_9",
+                "near_equal_radius_9_9",
+                "current_equal_radius_small_scale",
+                "historical_equal_radius",
+            ),
         )
+        self.assertEqual(
+            RUNNER.SMALL_SCALE_GEOMETRY_VARIANTS,
+            {
+                "current_unequal_radius": (10.0, 8.0),
+                "near_equal_radius_9": (10.0, 9.0),
+                "near_equal_radius_9_9": (10.0, 9.9),
+                "current_equal_radius_small_scale": (10.0, 10.0),
+            },
+        )
+
+    def test_small_scale_radius_ratio_source_stls_preserve_three_port_loops(self):
+        from grid.stl_to_gmsh.remesh_sparse_surface import audit_stl_surface_topology
+
+        for variant, (main_radius, branch_radius) in RUNNER.SMALL_SCALE_GEOMETRY_VARIANTS.items():
+            with self.subTest(variant=variant), tempfile.TemporaryDirectory() as temporary:
+                report = RUNNER.run_comparison(
+                    Path(temporary),
+                    source_edge_lengths=(1.5,),
+                    target_mesh_size=0.75,
+                    routes=("force_parametrizable_patches",),
+                    geometry_variant=variant,
+                )
+                geometry = report["analytic_geometry"]
+                self.assertEqual(geometry["main_radius"], main_radius)
+                self.assertEqual(geometry["branch_radius"], branch_radius)
+                self.assertAlmostEqual(
+                    geometry["radius_ratio"], branch_radius / main_radius
+                )
+                wall_stl = (
+                    Path(temporary) / "source_h_1.5" / "input"
+                    / "circular_tee_manual.wall.stl"
+                )
+                topology = audit_stl_surface_topology(wall_stl)
+                self.assertEqual(topology["face_component_count"], 1, topology)
+                self.assertEqual(topology["boundary_component_count"], 3, topology)
+                self.assertEqual(topology["nonmanifold_edge_count"], 0, topology)
+                self.assertTrue(topology["boundary_is_closed_loops"], topology)
 
     @unittest.skipUnless(
         os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1",
@@ -139,6 +182,49 @@ class CylinderIntersectionParametrizationTest(unittest.TestCase):
                     target_mesh_size=0.75,
                 )
                 self._assert_remesh_report(report)
+
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1",
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 to run the radius-ratio Gmsh sweep",
+    )
+    def test_gmsh_radius_ratio_sweep_runs_all_remeshing_routes(self):
+        try:
+            import gmsh  # noqa: F401
+        except ImportError:
+            self.skipTest("Gmsh Python module is unavailable")
+
+        artifact_root = os.environ.get("ONEFLOW_GMSH_DIAGNOSTICS_DIR")
+        if artifact_root:
+            root = Path(artifact_root) / "circular-tee-radius-ratio-sweep"
+        else:
+            temporary = tempfile.TemporaryDirectory()
+            self.addCleanup(temporary.cleanup)
+            root = Path(temporary.name)
+        for variant in (
+            "near_equal_radius_9",
+            "near_equal_radius_9_9",
+            "current_equal_radius_small_scale",
+        ):
+            with self.subTest(variant=variant):
+                report = RUNNER.run_comparison(
+                    root / variant,
+                    source_edge_lengths=(1.5,),
+                    target_mesh_size=0.75,
+                    geometry_variant=variant,
+                )
+                self.assertEqual(report["geometry_variant"], variant)
+                self.assertEqual(
+                    set(report["experiments"][0]["routes"]),
+                    set(RUNNER.ROUTE_CHOICES),
+                )
+                baseline = report["experiments"][0]["routes"][
+                    "force_parametrizable_patches"
+                ]
+                self.assertEqual(
+                    report["baseline_status"], "PASS",
+                    {"variant": variant, "report": report},
+                )
+                self.assertEqual(baseline["status"], "PASS", baseline)
 
     def _assert_remesh_report(self, report):
         self.assertEqual(report["status"], "PASS", report)

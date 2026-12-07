@@ -194,8 +194,12 @@ def _parametric_surface(
         raise ValueError("Surface maximum edge length must be positive and finite.")
     if not math.isfinite(terminal_extension) or terminal_extension < 0.0:
         raise ValueError("Terminal extension must be finite and non-negative.")
-    if BRANCH_RADIUS >= MAIN_RADIUS:
-        raise ValueError("This unequal-radius construction requires branch radius < main radius.")
+    if MAIN_RADIUS <= 0.0 or BRANCH_RADIUS <= 0.0:
+        raise ValueError("Cylinder radii must be positive.")
+    if BRANCH_RADIUS > MAIN_RADIUS:
+        raise ValueError(
+            "This T-junction construction requires branch radius <= main radius."
+        )
 
     main_radius = MAIN_RADIUS
     branch_radius = BRANCH_RADIUS

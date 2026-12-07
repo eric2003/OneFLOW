@@ -210,8 +210,14 @@ ROUTE_CHOICES = (
     "classifier_default",
     "make_simply_connected_topology",
 )
+SMALL_SCALE_GEOMETRY_VARIANTS = {
+    "current_unequal_radius": (10.0, 8.0),
+    "near_equal_radius_9": (10.0, 9.0),
+    "near_equal_radius_9_9": (10.0, 9.9),
+    "current_equal_radius_small_scale": (10.0, 10.0),
+}
 GEOMETRY_VARIANT_CHOICES = (
-    "current_unequal_radius",
+    *SMALL_SCALE_GEOMETRY_VARIANTS,
     "historical_equal_radius",
 )
 
@@ -224,11 +230,16 @@ def run_comparison(output_directory: Path, source_edge_lengths=None,
     if geometry_variant not in GEOMETRY_VARIANT_CHOICES:
         raise ValueError(f"Unknown circular T-junction geometry variant: {geometry_variant}")
     generator = _load_generator(geometry_variant)
+    if geometry_variant in SMALL_SCALE_GEOMETRY_VARIANTS:
+        generator.MAIN_RADIUS, generator.BRANCH_RADIUS = (
+            SMALL_SCALE_GEOMETRY_VARIANTS[geometry_variant]
+        )
     geometry_parameters = {
         "main_radius": generator.MAIN_RADIUS,
         "branch_radius": generator.BRANCH_RADIUS,
         "main_half_length": generator.MAIN_HALF_LENGTH,
         "branch_length": generator.BRANCH_LENGTH,
+        "radius_ratio": generator.BRANCH_RADIUS / generator.MAIN_RADIUS,
     }
     length_units = "m" if geometry_variant == "historical_equal_radius" else "mm"
     if geometry_variant == "historical_equal_radius":
@@ -258,12 +269,21 @@ def run_comparison(output_directory: Path, source_edge_lengths=None,
         "version": 1,
         "geometry": (
             "perpendicular_equal-radius_cylinder_union"
-            if geometry_variant == "historical_equal_radius"
+            if math.isclose(
+                geometry_parameters["main_radius"],
+                geometry_parameters["branch_radius"],
+                rel_tol=0.0, abs_tol=1.0e-12,
+            )
             else "perpendicular_unequal-radius_cylinder_union"
         ),
         "geometry_variant": geometry_variant,
         "length_units": length_units,
         "analytic_geometry": {
+            "radius_ratio": geometry_parameters["radius_ratio"],
+            "radius_difference": (
+                geometry_parameters["main_radius"]
+                - geometry_parameters["branch_radius"]
+            ),
             "main_cylinder_axis": "X",
             "branch_cylinder_axis": "Z",
             "main_radius": geometry_parameters["main_radius"],
@@ -351,9 +371,9 @@ def run_comparison(output_directory: Path, source_edge_lengths=None,
                 and metrics["surface_triangle_count"] > item["source_wall_triangle_count"]
                 and metrics["analytic_intersection_curve"]["node_count"] > 0
             )
-        # For the current unequal-radius case, triangle count may decrease
-        # while the surface becomes substantially more uniform. Intersection
-        # curve node recovery is diagnostic, not a universal acceptance gate.
+        # For every small-scale radius ratio, triangle count may decrease
+        # while the surface becomes more uniform. Intersection-curve node
+        # recovery is diagnostic; topology and non-degenerate quality are gates.
         return metrics["surface_patch_count"] >= 1
 
     baseline_selected = "force_parametrizable_patches" in routes
@@ -466,7 +486,7 @@ def main() -> int:
     parser.add_argument(
         "--geometry-variant", choices=GEOMETRY_VARIANT_CHOICES,
         default="current_unequal_radius",
-        help="Use the current 10/8 mm T-junction or the historical equal-radius 0.5/0.5 reference.",
+        help="Select 10/8, 10/9, 10/9.9 or 10/10 mm, or the frozen historical 0.5/0.5 m reference.",
     )
     args = parser.parse_args()
     report = run_comparison(

@@ -103,3 +103,47 @@ The comparison now uses geometry-specific acceptance criteria:
 This correction changes validation policy only; it does not change the frozen historical generator, source STL, target mesh size, or Gmsh remeshing algorithm.
 
 **Evidence:** both platform artifacts are attached to run 47786169894 as circular-tee-route-diagnostics-ubuntu-latest and circular-tee-route-diagnostics-windows-latest. The revised acceptance logic requires a new Windows/Linux CI run before this correction can be marked verified.
+
+
+## Small-scale radius-ratio generality sweep
+
+The current analytic STL generator is exercised at four small-scale radius
+ratios. The original 10/8 mm case remains the existing reference point.
+
+| Variant | Main radius | Branch radius | Branch/main ratio |
+|---|---:|---:|---:|
+| current_unequal_radius | 10 mm | 8 mm | 0.80 |
+| near_equal_radius_9 | 10 mm | 9 mm | 0.90 |
+| near_equal_radius_9_9 | 10 mm | 9.9 mm | 0.99 |
+| current_equal_radius_small_scale | 10 mm | 10 mm | 1.00 |
+
+All four use the same initial source-edge request (1.5 mm) and target wall
+mesh size (0.75 mm) by default. The frozen 0.5/0.5 m historical generator is
+kept separate and is not altered by this parameterization.
+
+Run an individual near-equal-radius case with:
+
+```bash
+python grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/compare_cylinder_intersection.py \
+  --output-directory "$HOME/.oneflow/mesh-generation/circular-tee-remeshing/ratio-0.99" \
+  --geometry-variant near_equal_radius_9_9
+```
+
+The GUI exposes each radius ratio as a separate selectable case and runs all
+three methods against the same generated source STL. Reports include the
+radius ratio and absolute radius difference so results can be compared without
+relying on triangle counts alone.
+
+The sweep distinguishes:
+- Generation/topology correctness: one connected wall, exactly three closed
+  port-boundary loops, no non-manifold edges or duplicate triangles.
+- Remeshing correctness: non-empty output, positive minimum triangle quality,
+  preserved port loops and connected wall.
+- Quality diagnostics: edge-length CV, triangle quality distribution,
+  surface patch count, analytic wall residuals and intersection-curve node
+  recovery.
+
+Do not require patch counts or triangle counts to remain identical as the
+radius ratio changes. The 10/9.9 to 10/10 transition is a dedicated limiting
+case test: report abrupt topology or quality changes rather than masking
+them with a geometry-specific triangle-count threshold.
