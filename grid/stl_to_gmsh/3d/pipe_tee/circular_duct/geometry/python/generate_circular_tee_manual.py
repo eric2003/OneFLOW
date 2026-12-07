@@ -359,7 +359,7 @@ def _parametric_surface(
     # tolerance: their wall vertices can be distinct in float64 but collapse
     # to the same vertex after STL float32 serialization and coordinate
     # welding. Prefer exact quadrant samples over nearby uniform samples.
-    angular_weld_tolerance = 1.0e-7
+    angular_weld_tolerance = 5.0e-7
 
     def merge_angles(preferred, secondary):
         result = []
