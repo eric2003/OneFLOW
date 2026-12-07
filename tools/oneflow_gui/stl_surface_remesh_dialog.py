@@ -52,7 +52,7 @@ class StlSurfaceRemeshDialog(QDialog):
         self.case_tree.setHeaderLabels([
             "Built-in STL test cases / experiment",
             "Main half-length / branch length (mm)",
-            "Length / radius ratios",
+            "Lmain,half/Rmain / Lbranch/Rbranch",
         ])
         self.case_tree.setColumnWidth(0, 470)
         self.case_tree.setColumnWidth(1, 235)
@@ -83,6 +83,14 @@ class StlSurfaceRemeshDialog(QDialog):
         oecd_length_group.setText(
             0, "Axial length studies — 70/50 mm radii; fixed wall mesh density"
         )
+        oecd_similarity_group = QTreeWidgetItem(oecd_length_group)
+        oecd_similarity_group.setText(0, "A. Similarity-preserving length sequence")
+        oecd_main_length_group = QTreeWidgetItem(oecd_length_group)
+        oecd_main_length_group.setText(0, "B. Main-pipe length sequence — branch fixed at 250 mm")
+        oecd_branch_length_group = QTreeWidgetItem(oecd_length_group)
+        oecd_branch_length_group.setText(0, "C. Branch length sequence — main half-length fixed at 1220 mm")
+        oecd_engineering_length_group = QTreeWidgetItem(oecd_length_group)
+        oecd_engineering_length_group.setText(0, "D. OECD/NEA–Vattenfall engineering reference")
         self.case_items: dict[str, QTreeWidgetItem] = {}
         for case_id, title, description in CASE_CHOICES:
             group = tee_group if case_id == "circular_tee_intersection_wall" else planar_group
@@ -337,8 +345,14 @@ class StlSurfaceRemeshDialog(QDialog):
                 parent_group = historical_group
             elif case_id.startswith("oecd_nea_vattenfall_wall_ratio_baseline_"):
                 parent_group = oecd_ratio_group
-            elif case_id.startswith("oecd_nea_vattenfall_length_"):
-                parent_group = oecd_length_group
+            elif case_id.startswith("oecd_nea_vattenfall_length_similarity_"):
+                parent_group = oecd_similarity_group
+            elif case_id.startswith("oecd_nea_vattenfall_length_main_"):
+                parent_group = oecd_main_length_group
+            elif case_id.startswith("oecd_nea_vattenfall_length_branch_"):
+                parent_group = oecd_branch_length_group
+            elif case_id.startswith("oecd_nea_vattenfall_length_engineering_"):
+                parent_group = oecd_engineering_length_group
             elif case_id.startswith("oecd_nea_vattenfall_wall_"):
                 parent_group = oecd_engineering_group
             else:
@@ -360,6 +374,10 @@ class StlSurfaceRemeshDialog(QDialog):
         oecd_ratio_group.setExpanded(True)
         oecd_engineering_group.setExpanded(True)
         oecd_length_group.setExpanded(True)
+        oecd_similarity_group.setExpanded(True)
+        oecd_main_length_group.setExpanded(True)
+        oecd_branch_length_group.setExpanded(True)
+        oecd_engineering_length_group.setExpanded(True)
         root.addWidget(self.case_tree)
 
         selection_row = QHBoxLayout()

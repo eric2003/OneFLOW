@@ -413,7 +413,7 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
                 self.assertIn("oecd_nea_vattenfall_circular_tee_wall", command)
             self.assertEqual(
                 dialog.case_items["oecd_nea_vattenfall_length_similarity_420_500"].parent().text(0),
-                "Axial length studies — 70/50 mm radii; fixed wall mesh density",
+                "A. Similarity-preserving length sequence",
             )
             self.assertIn("Lmain,half/Rmain = 6.00", dialog.case_items["oecd_nea_vattenfall_length_similarity_420_500"].toolTip(0))
             self.assertIn("Lbranch/Rbranch = 10.00", dialog.case_items["oecd_nea_vattenfall_length_similarity_420_500"].toolTip(0))
@@ -428,6 +428,18 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             self.assertEqual(
                 dialog.case_items["oecd_nea_vattenfall_length_engineering_1220_693"].text(2),
                 "17.43 / 13.86",
+            )
+            self.assertEqual(
+                dialog.case_items["oecd_nea_vattenfall_length_main_420_250"].parent().text(0),
+                "B. Main-pipe length sequence — branch fixed at 250 mm",
+            )
+            self.assertEqual(
+                dialog.case_items["oecd_nea_vattenfall_length_branch_1220_500"].parent().text(0),
+                "C. Branch length sequence — main half-length fixed at 1220 mm",
+            )
+            self.assertEqual(
+                dialog.case_items["oecd_nea_vattenfall_length_engineering_1220_693"].parent().text(0),
+                "D. OECD/NEA–Vattenfall engineering reference",
             )
             for case_id, source_size, target_size in (
                 ("oecd_nea_vattenfall_wall_coarse", "30.0", "15.0"),
