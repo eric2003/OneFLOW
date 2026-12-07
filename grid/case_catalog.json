@@ -1229,6 +1229,73 @@
       "geometry_shape": "circular_duct"
     },
     {
+      "id": "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut",
+      "title": "T-Junction: OECD/NEA–Vattenfall Circular Duct: Generic Planar Cut with Automatic TETRA_4 Volume Mesh",
+      "directory": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut",
+      "group": "STL to Gmsh",
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_case.py",
+        "generates_input": true,
+        "requires_gmsh": true,
+        "runtime_arguments": [
+          {
+            "value_key": "operating_mode",
+            "flag": "--operating-mode",
+            "choices": [
+              "main_left_branch_inlets",
+              "main_inlets",
+              "branch_inlet"
+            ]
+          }
+        ],
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_case.py"
+          }
+        ]
+      },
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "benchmark_family": "pipe_tee",
+      "geometry_variant": "oecd_nea_vattenfall",
+      "geometry_source": "generic_planar_cut",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "geometry_provenance": {
+        "kind": "generated",
+        "generator": "Gmsh OpenCASCADE source shell + geometry-agnostic three-plane STL cutter",
+        "notes": "The source shell uses the OECD/NEA–Vattenfall benchmark bore diameters and terminal locations. A blind-input three-plane cut at the three nominal port end planes reconstructs the closed shell and named port subregions; the cutter does not read analytic geometry metadata."
+      },
+      "geometry_stl_filename": "oecd_nea_vattenfall_generic_planar_cut.stl",
+      "port_identities": [
+        "main_left",
+        "main_right",
+        "branch"
+      ],
+      "geometry_shape": "circular_duct"
+    },
+    {
       "id": "stl_to_gmsh_pipe_tee_square_duct",
       "title": "T-Junction: Square Duct: Manual STL with Automatic TETRA_4 Volume Mesh",
       "directory": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/manual_stl",
