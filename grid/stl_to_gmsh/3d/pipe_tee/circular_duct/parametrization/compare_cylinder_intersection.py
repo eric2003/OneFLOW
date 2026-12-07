@@ -197,7 +197,8 @@ def run_comparison(output_directory: Path, source_edge_lengths=(2.4, 1.5),
     for source_size in source_edge_lengths:
         case_root = output_directory / f"source_h_{source_size:g}"
         generated = generator.generate_surface(
-            case_root, source_size, "main_left_branch_inlets"
+            case_root, source_size, "main_left_branch_inlets",
+            validate_closed_shell=False,
         )
         wall_stl = case_root / "input" / "circular_tee_manual.wall.stl"
         from grid.stl_import.reader import read_stl
