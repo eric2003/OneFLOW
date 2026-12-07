@@ -24,6 +24,78 @@ def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+
+def _orient_open_surface(vertices, faces):
+    """Orient one connected manifold surface while allowing boundary edges.
+
+    This is used only for the coarse source shell before Gmsh wall
+    reparametrization. Boundary closure is deliberately deferred until the
+    remeshed wall has been stitched to its original port caps.
+    """
+    edge_uses = defaultdict(list)
+    for face_index, (a, b, c) in enumerate(faces):
+        for start, end in ((a, b), (b, c), (c, a)):
+            edge = (start, end) if start < end else (end, start)
+            edge_uses[edge].append((face_index, 1 if start < end else -1))
+    nonmanifold = [edge for edge, uses in edge_uses.items() if len(uses) > 2]
+    if nonmanifold:
+        raise ValueError(
+            "Coarse circular T-junction source has non-manifold edges: "
+            f"{len(nonmanifold)}"
+        )
+    adjacency = [[] for _ in faces]
+    for uses in edge_uses.values():
+        if len(uses) != 2:
+            continue
+        (first, first_direction), (second, second_direction) = uses
+        flip_neighbor = first_direction == second_direction
+        adjacency[first].append((second, flip_neighbor))
+        adjacency[second].append((first, flip_neighbor))
+    flips = {}
+    components = 0
+    for root in range(len(faces)):
+        if root in flips:
+            continue
+        components += 1
+        flips[root] = False
+        pending = [root]
+        while pending:
+            current = pending.pop()
+            for neighbor, flip_neighbor in adjacency[current]:
+                required = flips[current] ^ flip_neighbor
+                if neighbor in flips:
+                    if flips[neighbor] != required:
+                        raise ValueError(
+                            "Coarse circular T-junction source has inconsistent "
+                            "surface orientation constraints"
+                        )
+                else:
+                    flips[neighbor] = required
+                    pending.append(neighbor)
+    if components != 1:
+        raise ValueError(
+            "Coarse circular T-junction source must be one connected surface; "
+            f"found {components}"
+        )
+    oriented = [
+        (a, c, b) if flips[index] else (a, b, c)
+        for index, (a, b, c) in enumerate(faces)
+    ]
+    boundary_edges = sum(len(uses) == 1 for uses in edge_uses.values())
+    return oriented, {
+        "vertices": len(vertices),
+        "edges": len(edge_uses),
+        "triangles": len(oriented),
+        "euler_characteristic": len(vertices) - len(edge_uses) + len(oriented),
+        "signed_volume": None,
+        "boundary_edge_count": boundary_edges,
+        "nonmanifold_edge_count": 0,
+        "connected_component_count": components,
+        "closed_shell_validation": "deferred_until_wall_remesh_and_cap_assembly",
+    }
+
+
+
 def _orient_closed_surface(vertices, faces):
     edge_uses = defaultdict(list)
     for face_index, (a, b, c) in enumerate(faces):
@@ -106,7 +178,7 @@ def _orient_closed_surface(vertices, faces):
     }
 
 
-def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0):
+def _parametric_surface(\n    max_edge_length: float, terminal_extension: float = 0.0,\n    *, validate_closed_shell: bool = True,\n):
     """Triangulate the exposed walls of two unequal, perpendicular cylinders.
 
     The main cylinder is aligned with X and the branch with +Z. Their radii
@@ -415,7 +487,10 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
         a, b, c = (vertices[index] for index in face)
         if np.linalg.norm(np.cross(b - a, c - a)) > 1.0e-14:
             clean_faces.append(face)
-    oriented, topology = _orient_closed_surface(vertices, clean_faces)
+    if validate_closed_shell:
+        oriented, topology = _orient_closed_surface(vertices, clean_faces)
+    else:
+        oriented, topology = _orient_open_surface(vertices, clean_faces)
     edge_records = []
     areas = []
     for a_id, b_id, c_id in oriented:
@@ -510,7 +585,7 @@ def generate_surface(
     input_dir = case_directory / "input"
     input_dir.mkdir(parents=True, exist_ok=True)
 
-    vertices, faces, mesh_report = _parametric_surface(mesh_size, terminal_extension)
+    vertices, faces, mesh_report = _parametric_surface(\n        mesh_size, terminal_extension, validate_closed_shell=validate_closed_shell\n    )
     main_half = MAIN_HALF_LENGTH + terminal_extension
     branch_top = BRANCH_LENGTH + terminal_extension
     tolerance = 1.0e-9
@@ -586,7 +661,7 @@ def generate_surface(
         },
         "generator": {
             "kind": "analytic_cylinder_intersection_parametric_triangulation",
-            "surface_approximation": "Piecewise planar triangles sampled directly on exact unequal-radius cylindrical surfaces; intersection curve nodes are shared exactly",
+            "surface_approximation": "Piecewise planar triangles sampled directly on exact unequal-radius cylindrical surfaces; intersection curve nodes are shared exactly",\n            "closed_shell_validation": (\n                "passed" if validate_closed_shell else\n                "deferred_until_wall_remesh_and_cap_assembly"\n            ),
             **mesh_report,
         },
         "region_manifest": region_manifest.name,
