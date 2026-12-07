@@ -76,7 +76,7 @@ class CircularTeeReferenceIsolationTest(unittest.TestCase):
         )
         generator_bytes = generator_path.read_bytes()
         git_blob = hashlib.sha1(
-            b"blob " + str(len(generator_bytes)).encode("ascii") + b"\\0"
+            b"blob " + str(len(generator_bytes)).encode("ascii") + b"\0"
             + generator_bytes
         ).hexdigest()
         self.assertEqual(
@@ -120,7 +120,7 @@ class CircularTeeReferenceIsolationTest(unittest.TestCase):
                 "analytic_cylinder_intersection_parametric_triangulation",
             )
             self.assertEqual(
-                fixture["source_discretization"]["surface_topology"]["euler_characteristic"],
+                fixture["source_surface_topology"]["euler_characteristic"],
                 2,
             )
 
