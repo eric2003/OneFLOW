@@ -216,8 +216,19 @@ SMALL_SCALE_GEOMETRY_VARIANTS = {
     "near_equal_radius_9_9": (10.0, 9.9),
     "current_equal_radius_small_scale": (10.0, 10.0),
 }
+# Engineering-scale dimensions use the same analytic parametric surface
+# generator as the 10/8 mm study. Only geometric constants differ.
+ENGINEERING_GEOMETRY_VARIANTS = {
+    "oecd_nea_vattenfall_70_50": {
+        "main_radius": 70.0,
+        "branch_radius": 50.0,
+        "main_half_length": 1220.0,
+        "branch_length": 693.0,
+    },
+}
 GEOMETRY_VARIANT_CHOICES = (
     *SMALL_SCALE_GEOMETRY_VARIANTS,
+    *ENGINEERING_GEOMETRY_VARIANTS,
     "historical_equal_radius",
 )
 
@@ -234,6 +245,12 @@ def run_comparison(output_directory: Path, source_edge_lengths=None,
         generator.MAIN_RADIUS, generator.BRANCH_RADIUS = (
             SMALL_SCALE_GEOMETRY_VARIANTS[geometry_variant]
         )
+    elif geometry_variant in ENGINEERING_GEOMETRY_VARIANTS:
+        dimensions = ENGINEERING_GEOMETRY_VARIANTS[geometry_variant]
+        generator.MAIN_RADIUS = dimensions["main_radius"]
+        generator.BRANCH_RADIUS = dimensions["branch_radius"]
+        generator.MAIN_HALF_LENGTH = dimensions["main_half_length"]
+        generator.BRANCH_LENGTH = dimensions["branch_length"]
     geometry_parameters = {
         "main_radius": generator.MAIN_RADIUS,
         "branch_radius": generator.BRANCH_RADIUS,
@@ -244,6 +261,8 @@ def run_comparison(output_directory: Path, source_edge_lengths=None,
     length_units = "m" if geometry_variant == "historical_equal_radius" else "mm"
     if geometry_variant == "historical_equal_radius":
         default_source_edge_lengths, default_target_mesh_size = (0.12,), 0.03
+    elif geometry_variant in ENGINEERING_GEOMETRY_VARIANTS:
+        default_source_edge_lengths, default_target_mesh_size = (5.0,), 2.5
     else:
         default_source_edge_lengths, default_target_mesh_size = (1.5,), 0.75
     if source_edge_lengths is None:
@@ -486,7 +505,7 @@ def main() -> int:
     parser.add_argument(
         "--geometry-variant", choices=GEOMETRY_VARIANT_CHOICES,
         default="current_unequal_radius",
-        help="Select 10/8, 10/9, 10/9.9 or 10/10 mm, or the frozen historical 0.5/0.5 m reference.",
+        help="Select a small-scale radius-ratio study, the 70/50 mm OECD/NEA–Vattenfall engineering dimensions, or the frozen historical 0.5/0.5 m reference.",
     )
     args = parser.parse_args()
     report = run_comparison(
