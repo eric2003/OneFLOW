@@ -20,10 +20,14 @@ Native and OCC-to-STL. All dimensions and mesh sizes are in millimetres.
   patches to STL, then reimport and remesh the exported surface before volume
   meshing.
 - `manual_stl`: independently triangulate the unequal-radius analytic
-  cylinder surfaces with a shared intersection loop. Gmsh classifies the
-  wall-only STL with `forReparametrization=True`, creates parametrizable
-  patches and remeshes the wall. The original three port caps are reattached;
-  the closed shell is audited before volume meshing.
+  cylinder surfaces with a shared intersection loop. The coarse combined
+  source is allowed to have unmatched shell edges; its wall-only STL must
+  independently pass the one-component / three-closed-port-loop manifold
+  contract. Gmsh classifies that wall with
+  `forReparametrization=True`, creates parametrizable patches and remeshes
+  it. The original three named port caps are reattached only after remeshing.
+  The resulting complete shell must then pass the strict closed-shell audit
+  before volume meshing.
 - `generic_planar_cut`: use a geometry-neutral three-plane cutter on an
   independent closed source shell; the cutter itself does not consume analytic
   geometry metadata.
