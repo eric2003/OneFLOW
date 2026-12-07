@@ -53,8 +53,8 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             self.assertIn("Mesh 2", geo_text)
             self.assertIn("Mesh.MeshSizeMax = 0.25", geo_text)
             self.assertNotIn("For ", geo_text)
-            self.assertIn("Mesh.MeshSizeFromPoints = 0", geo_text)
-            self.assertIn("Mesh.MeshSizeExtendFromBoundary = 0", geo_text)
+            self.assertIn("Mesh.MeshSizeFromPoints = 1", geo_text)
+            self.assertIn("Mesh.MeshSizeExtendFromBoundary = 1", geo_text)
             self.assertIn("Mesh.MshFileVersion = 4.1", geo_text)
             legacy_geo = root / "legacy.geo"
             write_geo(source, root / "legacy.msh", legacy_geo, 0.25, msh_version="2.2")
