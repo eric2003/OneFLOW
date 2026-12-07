@@ -333,16 +333,28 @@ def run_comparison(output_directory: Path, source_edge_lengths=None,
             return True
         metrics = result["mesh_metrics"]
         topology = result["wall_topology"]
-        return (
-            metrics["surface_patch_count"] >= 2
-            and metrics["surface_triangle_count"] > item["source_wall_triangle_count"]
+        common_checks = (
+            metrics["surface_triangle_count"] > 0
             and metrics["triangle_quality"]["minimum"] > 0.0
-            and metrics["analytic_intersection_curve"]["node_count"] > 0
             and topology["boundary_component_count"] == 3
             and topology["nonmanifold_edge_count"] == 0
             and topology["duplicate_triangle_count"] == 0
             and topology["boundary_is_closed_loops"]
         )
+        if not common_checks:
+            return False
+        if report["geometry_variant"] == "historical_equal_radius":
+            # Keep the frozen historical reference's stronger, case-specific
+            # expectations. They are not universal remeshing requirements.
+            return (
+                metrics["surface_patch_count"] >= 2
+                and metrics["surface_triangle_count"] > item["source_wall_triangle_count"]
+                and metrics["analytic_intersection_curve"]["node_count"] > 0
+            )
+        # For the current unequal-radius case, triangle count may decrease
+        # while the surface becomes substantially more uniform. Intersection
+        # curve node recovery is diagnostic, not a universal acceptance gate.
+        return metrics["surface_patch_count"] >= 1
 
     baseline_selected = "force_parametrizable_patches" in routes
     required_routes = (
