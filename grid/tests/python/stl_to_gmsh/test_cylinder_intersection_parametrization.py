@@ -80,6 +80,7 @@ class CylinderIntersectionParametrizationTest(unittest.TestCase):
                 "near_equal_radius_9",
                 "near_equal_radius_9_9",
                 "current_equal_radius_small_scale",
+                "oecd_nea_vattenfall_70_50_ratio_baseline",
                 "oecd_nea_vattenfall_70_50",
                 "historical_equal_radius",
             ),
