@@ -727,7 +727,7 @@ def run_route(
             "surface": exported["surface"],
         }
         volume_report = generate_volume_mesh(
-            surface_file, mesh, executable, mesh_size * 0.5, mesh_size,
+            surface_file, mesh, executable, mesh_size, mesh_size,
             region_surface_topology="reparametrize", gmsh_timeout_seconds=600,
         )
         if volume_report.get("validated") is not True:
@@ -791,7 +791,7 @@ def run_route(
             "length_units": geometry_report.get("units") if geometry_report else "mm",
             "generic_source_surface_mesh_size": cut_report.get("source_surface_mesh_size") if route == "generic_planar_cut" else None,
             "requested_volume_mesh_size": mesh_size if route != "occ_native" else None,
-            "effective_volume_mesh_size_min": mesh_size * 0.5 if route != "occ_native" else None,
+            "effective_volume_mesh_size_min": mesh_size if route != "occ_native" else None,
             "effective_volume_mesh_size": mesh_size if route != "occ_native" else None,
             "region_surface_topology": (
                 "native" if route == "occ_native" else "reparametrize"
