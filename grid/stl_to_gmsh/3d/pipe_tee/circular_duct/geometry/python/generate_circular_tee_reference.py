@@ -110,7 +110,10 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
     n_curve_half = max(4, math.ceil((math.pi * radius / 2.0) / step))
     n_curve_half += n_curve_half % 2
     n_curve = 2 * n_curve_half
-    n_half_circle = max(8, math.ceil((math.pi * radius) / step))
+    # At z=radius the two exposed branch-cylinder arcs span the complete
+    # circumference. Their shared angular increment is pi/(2*n_curve_half),
+    # so the upper cylindrical wall must reuse exactly those seam vertices.
+    n_branch_circumference = 4 * n_curve_half
     n_branch_top = max(1, math.ceil((branch_top - radius) / step))
     n_cap_radial = max(1, math.ceil(radius / step))
     vertices = []
@@ -141,39 +144,91 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
                     a, b, c, d = quad
                     faces.extend(((a, b, c), (a, c, d)))
 
+    def connect_ordered_rings(inner, inner_parameters, outer, outer_parameters):
+        """Join two ordered open parameter rows without normalized-index slivers."""
+        inner_parameters = list(inner_parameters) + [float(inner_parameters[0]) + 2.0 * math.pi]
+        outer_parameters = list(outer_parameters) + [float(outer_parameters[0]) + 2.0 * math.pi]
+        inner = list(inner) + [inner[0]]
+        outer = list(outer) + [outer[0]]
+        i = j = 0
+        while i < len(inner) - 1 or j < len(outer) - 1:
+            next_inner = inner_parameters[i + 1] if i < len(inner) - 1 else math.inf
+            next_outer = outer_parameters[j + 1] if j < len(outer) - 1 else math.inf
+            if abs(next_inner - next_outer) <= 1.0e-12:
+                faces.extend((
+                    (inner[i], inner[i + 1], outer[j + 1]),
+                    (inner[i], outer[j + 1], outer[j]),
+                ))
+                i += 1
+                j += 1
+            elif next_inner < next_outer:
+                faces.append((inner[i], inner[i + 1], outer[j]))
+                i += 1
+            else:
+                faces.append((inner[i], outer[j + 1], outer[j]))
+                j += 1
+
     def add_disk(axis: str, fixed: float, boundary_points):
         boundary = [vertex(point) for point in boundary_points]
+        if axis == "x":
+            boundary_angles = np.unwrap([
+                math.atan2(float(point[2]), float(point[1]))
+                for point in boundary_points
+            ])
+        else:
+            boundary_angles = np.unwrap([
+                math.atan2(float(point[1]), float(point[0]))
+                for point in boundary_points
+            ])
+        if any(
+            boundary_angles[index + 1] <= boundary_angles[index]
+            for index in range(len(boundary_angles) - 1)
+        ):
+            raise ValueError("Circular end-cap boundary samples are not consistently ordered")
+
         center_point = (
             (fixed, 0.0, 0.0) if axis == "x" else (0.0, 0.0, fixed)
         )
         center = vertex(center_point)
-        rings = []
-        for layer in range(1, n_cap_radial + 1):
-            fraction = layer / n_cap_radial
+        # Use concentric rings whose circumferential spacing is comparable to
+        # the boundary spacing. A fixed dense ring count at every radius makes
+        # tiny triangles near the cap center; these rings shrink in population
+        # with radius and are joined in physical angular coordinates.
+        ring_fractions = (0.08, 0.16, 0.32, 0.50, 0.70, 0.85, 0.93)
+        inner_rings = []
+        for fraction in ring_fractions:
+            count = max(6, int(round(len(boundary) * fraction)))
+            ring_angles = np.linspace(
+                float(boundary_angles[0]),
+                float(boundary_angles[0]) + 2.0 * math.pi,
+                count,
+                endpoint=False,
+            )
             ring = []
-            for point in boundary_points:
-                p = np.asarray(point, dtype=float)
+            for angle in ring_angles:
                 if axis == "x":
                     ring.append(vertex((
-                        fixed,
-                        fraction * p[1],
-                        fraction * p[2],
+                        fixed, radius * fraction * math.cos(float(angle)),
+                        radius * fraction * math.sin(float(angle)),
                     )))
                 else:
                     ring.append(vertex((
-                        fraction * p[0],
-                        fraction * p[1],
-                        fixed,
+                        radius * fraction * math.cos(float(angle)),
+                        radius * fraction * math.sin(float(angle)), fixed,
                     )))
-            rings.append(ring)
-        first = rings[0]
-        for j in range(len(first)):
-            faces.append((center, first[j], first[(j + 1) % len(first)]))
-        for inner, outer in zip(rings[:-1], rings[1:]):
-            for j in range(len(outer)):
-                k = (j + 1) % len(outer)
-                faces.extend(((inner[j], outer[j], outer[k]),
-                              (inner[j], outer[k], inner[k])))
+            inner_rings.append((ring, ring_angles))
+
+        first_ring, first_angles = inner_rings[0]
+        for j in range(len(first_ring)):
+            faces.append((center, first_ring[j], first_ring[(j + 1) % len(first_ring)]))
+        for (inner, inner_angles), (outer, outer_angles) in zip(
+            inner_rings, inner_rings[1:]
+        ):
+            connect_ordered_rings(inner, inner_angles, outer, outer_angles)
+        connect_ordered_rings(
+            inner_rings[-1][0], inner_rings[-1][1],
+            boundary, boundary_angles,
+        )
 
     # Main cylinder: lower half is continuous; the upper half is split into
     # left and right exposed strips by the branch-cylinder intersection.
@@ -205,25 +260,75 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
         add_grid(left_rows)
         add_grid(right_rows)
 
-    # Branch cylinder: two exposed arcs grow from the shared intersection
-    # curve to a full circumference at z=R, then continue to the exact outlet.
-    beta = np.linspace(-1.0, 1.0, n_half_circle + 1)
+    # Branch cylinder: the exposed arc collapses to a point at the
+    # intersection-curve endpoint. A fixed number of beta samples there
+    # creates many near-zero edges. Grow the row resolution with its physical
+    # arc length, then zipper-triangulate adjacent rows. This removes the
+    # artificial tiny elements while keeping the analytic intersection nodes
+    # shared with the main-cylinder patches.
     alpha_values = np.linspace(0.0, math.pi / 2.0, n_curve_half + 1)
+
+    def add_transition_rows(rows, row_parameters):
+        row_ids = [[vertex(point) for point in row] for row in rows]
+        if len(row_ids[0]) == 1:
+            for j in range(len(row_ids[1]) - 1):
+                faces.append((row_ids[0][0], row_ids[1][j], row_ids[1][j + 1]))
+        for lower, upper, lower_q, upper_q in zip(
+            row_ids[1:], row_ids[2:], row_parameters[1:], row_parameters[2:]
+        ):
+            i = j = 0
+            while i < len(lower) - 1 or j < len(upper) - 1:
+                next_lower = lower_q[i + 1] if i < len(lower) - 1 else math.inf
+                next_upper = upper_q[j + 1] if j < len(upper) - 1 else math.inf
+                if abs(next_lower - next_upper) <= 1.0e-12:
+                    faces.extend((
+                        (lower[i], lower[i + 1], upper[j + 1]),
+                        (lower[i], upper[j + 1], upper[j]),
+                    ))
+                    i += 1
+                    j += 1
+                elif next_lower < next_upper:
+                    faces.append((lower[i], lower[i + 1], upper[j]))
+                    i += 1
+                else:
+                    faces.append((lower[i], upper[j + 1], upper[j]))
+                    j += 1
+
     for center_angle in (math.pi / 2.0, 3.0 * math.pi / 2.0):
         arc_rows = []
-        for alpha in alpha_values:
-            z = radius * math.sin(float(alpha))
+        row_parameters = []
+        for row_index, alpha in enumerate(alpha_values):
+            alpha = float(alpha)
+            if row_index == 0:
+                q_values = np.asarray([0.0])
+            elif row_index % 2 == 0:
+                q_values = np.arange(-row_index, row_index + 1, dtype=float) * (
+                    alpha_values[1] - alpha_values[0]
+                )
+            else:
+                delta_alpha = alpha_values[1] - alpha_values[0]
+                interior = (
+                    np.arange(2 * row_index, dtype=float) - row_index + 0.5
+                ) * delta_alpha
+                q_values = np.concatenate((
+                    np.asarray([-alpha]), interior, np.asarray([alpha])
+                ))
+            beta = q_values / alpha if alpha > 1.0e-14 else np.asarray([0.0])
+            z = radius * math.sin(alpha)
             arc_rows.append([
                 (
-                    radius * math.cos(center_angle + float(alpha) * float(b)),
-                    radius * math.sin(center_angle + float(alpha) * float(b)),
+                    radius * math.cos(center_angle + float(q)),
+                    radius * math.sin(center_angle + float(q)),
                     z,
                 )
-                for b in beta
+                for q in q_values
             ])
-        add_grid(arc_rows)
+            row_parameters.append(q_values)
+        add_transition_rows(arc_rows, row_parameters)
 
-    full_angles = np.linspace(0.0, 2.0 * math.pi, 2 * n_half_circle, endpoint=False)
+    full_angles = np.linspace(
+        0.0, 2.0 * math.pi, n_branch_circumference, endpoint=False
+    )
     branch_z = np.linspace(radius, branch_top, n_branch_top + 1)
     branch_rows = [
         [
@@ -278,6 +383,21 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
             float(np.linalg.norm(a - c)),
         ))
         areas.append(float(np.linalg.norm(np.cross(b - a, c - a)) * 0.5))
+    edge_records = []
+    for face in oriented:
+        for start, end in ((face[0], face[1]), (face[1], face[2]), (face[2], face[0])):
+            length = float(np.linalg.norm(vertices[end] - vertices[start]))
+            edge_records.append((length, start, end))
+    edge_records.sort(key=lambda item: item[0])
+    sorted_edge_lengths = [item[0] for item in edge_records]
+    shortest_edges = [
+        {
+            "length": length,
+            "start": vertices[start].tolist(),
+            "end": vertices[end].tolist(),
+        }
+        for length, start, end in edge_records[:20]
+    ]
     report = {
         "surface_method": "analytic_cylinder_intersection_parametric_triangulation",
         "intersection": {
@@ -288,6 +408,13 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
         "discretization": {
             "requested_max_edge_length": max_edge_length,
             "actual_max_edge_length": max(edge_lengths),
+            "minimum_edge_length": sorted_edge_lengths[0],
+            "shortest_edges": shortest_edges,
+            "edge_count_below_10_percent_target": sum(
+                length < max_edge_length * 0.10 for length in sorted_edge_lengths
+            ),
+            "median_edge_length": float(np.median(sorted_edge_lengths)),
+            "p95_edge_length": float(np.percentile(sorted_edge_lengths, 95)),
             "minimum_triangle_area": min(areas),
             "maximum_edge_endpoints": [list(vertices[index]) for index in max(
                 ((a_id, b_id) for face in oriented for a_id, b_id in ((face[0], face[1]), (face[1], face[2]), (face[2], face[0]))),
@@ -295,9 +422,9 @@ def _parametric_surface(max_edge_length: float, terminal_extension: float = 0.0)
             )],
             "main_axial_segments_per_half": n_half_x,
             "junction_curve_segments_per_half": n_curve_half,
-            "branch_half_circumference_segments": n_half_circle,
+            "branch_half_circumference_segments": n_branch_circumference // 2,
             "branch_axial_segments_above_intersection": n_branch_top,
-            "cap_radial_segments": n_cap_radial,
+            "cap_radial_segments": 7,
         },
         "surface_topology": topology,
     }
