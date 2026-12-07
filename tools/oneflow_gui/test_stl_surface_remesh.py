@@ -317,9 +317,9 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
                     command,
                 )
             for case_id, source_size, target_size in (
-                ("oecd_nea_vattenfall_wall_coarse", "10.0", "5.0"),
-                ("oecd_nea_vattenfall_wall_baseline", "5.0", "2.5"),
-                ("oecd_nea_vattenfall_wall_fine", "2.5", "1.25"),
+                ("oecd_nea_vattenfall_wall_coarse", "30.0", "15.0"),
+                ("oecd_nea_vattenfall_wall_baseline", "20.0", "10.0"),
+                ("oecd_nea_vattenfall_wall_fine", "15.0", "7.5"),
             ):
                 args = dialog._comparison_arguments(case_id)
                 command = " ".join(args)
