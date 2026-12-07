@@ -178,7 +178,10 @@ def _orient_closed_surface(vertices, faces):
     }
 
 
-def _parametric_surface(\n    max_edge_length: float, terminal_extension: float = 0.0,\n    *, validate_closed_shell: bool = True,\n):
+def _parametric_surface(
+    max_edge_length: float, terminal_extension: float = 0.0,
+    *, validate_closed_shell: bool = True,
+):
     """Triangulate the exposed walls of two unequal, perpendicular cylinders.
 
     The main cylinder is aligned with X and the branch with +Z. Their radii
@@ -570,7 +573,7 @@ def _write_stl(path: Path, vertices, faces, label: str):
 
 def generate_surface(
     case_directory: Path, mesh_size: float, operating_mode: str,
-    *, terminal_extension: float = 0.0,
+    *, terminal_extension: float = 0.0, validate_closed_shell: bool = True,
 ):
     if operating_mode not in OPERATING_MODES:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
@@ -585,7 +588,9 @@ def generate_surface(
     input_dir = case_directory / "input"
     input_dir.mkdir(parents=True, exist_ok=True)
 
-    vertices, faces, mesh_report = _parametric_surface(\n        mesh_size, terminal_extension, validate_closed_shell=validate_closed_shell\n    )
+    vertices, faces, mesh_report = _parametric_surface(
+        mesh_size, terminal_extension, validate_closed_shell=validate_closed_shell
+    )
     main_half = MAIN_HALF_LENGTH + terminal_extension
     branch_top = BRANCH_LENGTH + terminal_extension
     tolerance = 1.0e-9
@@ -661,7 +666,11 @@ def generate_surface(
         },
         "generator": {
             "kind": "analytic_cylinder_intersection_parametric_triangulation",
-            "surface_approximation": "Piecewise planar triangles sampled directly on exact unequal-radius cylindrical surfaces; intersection curve nodes are shared exactly",\n            "closed_shell_validation": (\n                "passed" if validate_closed_shell else\n                "deferred_until_wall_remesh_and_cap_assembly"\n            ),
+            "surface_approximation": "Piecewise planar triangles sampled directly on exact unequal-radius cylindrical surfaces; intersection curve nodes are shared exactly",
+            "closed_shell_validation": (
+                "passed" if validate_closed_shell else
+                "deferred_until_wall_remesh_and_cap_assembly"
+            ),
             **mesh_report,
         },
         "region_manifest": region_manifest.name,
