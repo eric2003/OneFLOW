@@ -37,20 +37,20 @@ jobs:
             --output-directory "$RUNNER_TEMP/stl-remeshing/historical-equal-radius" \
             --geometry-variant historical_equal_radius \
             --routes force_parametrizable_patches classifier_default make_simply_connected_topology
+      - name: Establish truncated OECD 70/50 similarity baseline before length study
+        run: |
+          python grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/compare_cylinder_intersection.py \
+            --output-directory "$RUNNER_TEMP/stl-remeshing/oecd-nea-vattenfall-70-50-ratio-baseline" \
+            --geometry-variant oecd_nea_vattenfall_70_50_ratio_baseline \
+            --source-edge-lengths 10.5 \
+            --target-mesh-size 5.25 \
+            --routes force_parametrizable_patches classifier_default make_simply_connected_topology
       - name: Compare OECD-NEA engineering lengths at matched 70/50 mesh density
         continue-on-error: true
         run: |
           python grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/compare_cylinder_intersection.py \
             --output-directory "$RUNNER_TEMP/stl-remeshing/oecd-nea-vattenfall-70-50-matched-density" \
             --geometry-variant oecd_nea_vattenfall_70_50 \
-            --source-edge-lengths 10.5 \
-            --target-mesh-size 5.25 \
-            --routes force_parametrizable_patches classifier_default make_simply_connected_topology
-      - name: Run 70/50 ratio-scaled baseline method comparison
-        run: |
-          python grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/compare_cylinder_intersection.py \
-            --output-directory "$RUNNER_TEMP/stl-remeshing/oecd-nea-vattenfall-70-50-ratio-baseline" \
-            --geometry-variant oecd_nea_vattenfall_70_50_ratio_baseline \
             --source-edge-lengths 10.5 \
             --target-mesh-size 5.25 \
             --routes force_parametrizable_patches classifier_default make_simply_connected_topology
