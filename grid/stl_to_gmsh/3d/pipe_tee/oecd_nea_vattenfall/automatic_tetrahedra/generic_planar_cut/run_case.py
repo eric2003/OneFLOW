@@ -6,6 +6,7 @@ import argparse
 import hashlib
 import json
 import math
+import importlib.util
 import shutil
 import subprocess
 import sys
@@ -21,11 +22,17 @@ if str(ROOT) not in sys.path:
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.pipe_tee_square_occ import OPERATING_MODES
-from grid.stl_to_gmsh.3d.pipe_tee.oecd_nea_vattenfall.geometry.python.generate_pipe_tee import (  # type: ignore
-    DEFAULTS,
-    _geo_text,
-    export_surface,
+GENERATOR_PATH = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/geometry/python/generate_pipe_tee.py"
+_GENERATOR_SPEC = importlib.util.spec_from_file_location(
+    "oneflow_oecd_pipe_tee_generator", GENERATOR_PATH,
 )
+if _GENERATOR_SPEC is None or _GENERATOR_SPEC.loader is None:
+    raise RuntimeError(f"Cannot load OECD T-junction geometry generator: {GENERATOR_PATH}")
+_GENERATOR = importlib.util.module_from_spec(_GENERATOR_SPEC)
+_GENERATOR_SPEC.loader.exec_module(_GENERATOR)
+DEFAULTS = _GENERATOR.DEFAULTS
+_geo_text = _GENERATOR._geo_text
+export_surface = _GENERATOR.export_surface
 
 ROUTE = "generic_planar_cut"
 DEFAULT_MESH_SIZE = DEFAULTS["mesh_size"]
