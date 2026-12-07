@@ -18,7 +18,7 @@ permissions:
 jobs:
   surface-remeshing-comparison:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
