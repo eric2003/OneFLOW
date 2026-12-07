@@ -184,6 +184,8 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         )
         generator.MAIN_RADIUS = 70.0
         generator.BRANCH_RADIUS = 50.0
+        generator.MAIN_HALF_LENGTH = 210.0
+        generator.BRANCH_LENGTH = 250.0
         parameters = {
             "main_radius": 70.0,
             "branch_radius": 50.0,
@@ -195,7 +197,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             generator, parameters, main_half_length=420.0
         )
         self.assertEqual(generator.MAIN_HALF_LENGTH, 420.0)
-        self.assertEqual(generator.BRANCH_LENGTH, 40.0)
+        self.assertEqual(generator.BRANCH_LENGTH, 250.0)
         self.assertEqual(generator.MAIN_RADIUS, 70.0)
         self.assertEqual(generator.BRANCH_RADIUS, 50.0)
         self.assertEqual(parameters["main_half_length"], 420.0)
