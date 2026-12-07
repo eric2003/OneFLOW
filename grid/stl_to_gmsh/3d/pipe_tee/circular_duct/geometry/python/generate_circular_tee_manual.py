@@ -353,12 +353,31 @@ def _parametric_surface(
     beta_uniform = np.linspace(
         0.0, 2.0 * math.pi, n_branch_circumference, endpoint=False
     )
-    beta_values = sorted({
-        round(float(value), 12)
-        for value in (
-            *beta_uniform, math.pi / 2.0, 3.0 * math.pi / 2.0
-        )
-    })
+
+    # The STL topology audit welds coordinates at a scale tied to the model
+    # diagonal. Do not retain two angular samples closer than that geometric
+    # tolerance: their wall vertices can be distinct in float64 but collapse
+    # to the same vertex after STL float32 serialization and coordinate
+    # welding. Prefer exact quadrant samples over nearby uniform samples.
+    angular_weld_tolerance = 1.0e-7
+
+    def merge_angles(preferred, secondary):
+        result = []
+        for value in sorted(float(item) for item in preferred):
+            if not result or value - result[-1] > angular_weld_tolerance:
+                result.append(value)
+        for value in sorted(float(item) for item in secondary):
+            if all(
+                abs(value - existing) > angular_weld_tolerance
+                for existing in result
+            ):
+                result.append(value)
+        return sorted(result)
+
+    beta_values = merge_angles(
+        (0.0, math.pi / 2.0, 3.0 * math.pi / 2.0),
+        beta_uniform,
+    )
     n_branch_circumference = len(beta_values)
     intersection_thetas = [
         math.acos(max(
@@ -398,10 +417,13 @@ def _parametric_surface(
         if abs(main_radius * math.cos(float(theta)))
         >= branch_radius * (1.0 - 1.0e-12)
     ]
-    theta_upper = sorted({
-        round(float(value), 12)
-        for value in (*theta_uniform_outside, *intersection_thetas, 0.0, math.pi)
-    })
+    # Keep analytic intersection samples authoritative. A uniform sample that
+    # nearly coincides with one of them would create a very thin strip whose
+    # distinct float64 vertices collapse during STL coordinate welding.
+    theta_upper = merge_angles(
+        (*intersection_thetas, 0.0, math.pi),
+        theta_uniform_outside,
+    )
     theta_lower = [value + math.pi for value in theta_upper]
     theta_full = theta_upper + theta_lower[1:-1]
     x_full = np.linspace(-main_half, main_half, 2 * n_main_axial_half + 1)
