@@ -67,3 +67,39 @@ The comparison report must distinguish three outcomes: Gmsh operation failed; Gm
 7. Record the final cause, correction, evidence, and known limitations here.
 
 No claim is made in this report that the two candidate routes have already been repaired. Their failure modes must be established from actual run reports before changing the algorithm.
+
+## CI run 47786169894: candidate routes pass; acceptance gate was over-constrained
+
+Workflow run [47786169894](https://github.com/eric2003/OneFLOW/actions/runs/47786169894) completed on both Linux and Windows. The sparse-boundary-remeshing baseline passed on both platforms. The circular T-junction comparison step failed on both platforms, but the uploaded route reports show that all three routes for the **current 10/8 mm unequal-radius geometry** completed successfully:
+
+| Platform | Route | Surface triangles | Patches | Edge-length CV | Minimum quality | Port loops | Non-manifold / duplicate |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Linux | force_parametrizable_patches | 23,305 | 3 | 0.1362 | 0.2086 | 3 | 0 / 0 |
+| Linux | classifier_default | 23,509 | 1 | 0.1283 | 0.2288 | 3 | 0 / 0 |
+| Linux | make_simply_connected_topology | 23,573 | 1 | 0.1317 | 0.1689 | 3 | 0 / 0 |
+| Windows | force_parametrizable_patches | 23,415 | 2 | 0.1362 | 0.2469 | 3 | 0 / 0 |
+| Windows | classifier_default | 23,509 | 1 | 0.1283 | 0.2288 | 3 | 0 / 0 |
+| Windows | make_simply_connected_topology | 23,509 | 1 | 0.1310 | 0.2214 | 3 | 0 / 0 |
+
+The common source STL contains 28,016 triangles. Its edge-length CV is approximately 0.2494, and its minimum triangle quality is approximately 0.0175. All three routes reduce the triangle count to about 23.3k–23.6k while reducing edge-length CV to about 0.128–0.136 and increasing minimum quality to about 0.17–0.25. All preserve one connected wall with three closed port loops and no non-manifold edges or duplicate triangles.
+
+### Actual CI failure cause
+
+The Gmsh operations themselves completed: classification/topology creation, CreateGeometry, Mesh 2, and mesh/STL export all succeeded. The route reports were individually marked PASS and the candidate-failure list was empty. The enclosing comparison was nevertheless marked FAIL because route_passes() applied two historical-reference assumptions to the current unequal-radius geometry:
+
+- Remeshed triangle count must exceed source triangle count.
+- Analytic intersection-curve node count must be greater than zero.
+
+The first condition is not a valid remeshing-quality criterion: the requested target size is 0.75 mm, and a lower triangle count can accompany a much more uniform and higher-quality surface. The second is useful diagnostic evidence but does not determine whether the wall surface is connected, manifold, well-shaped, and suitable for downstream volume meshing.
+
+### Correction
+
+The comparison now uses geometry-specific acceptance criteria:
+
+- The protected historical equal-radius reference retains its stronger regression expectations, including patch decomposition, triangle-count increase, and analytic intersection-node recovery.
+- The current unequal-radius experiment requires successful mesh generation, positive surface triangle count and quality, exactly three closed port loops, one connected wall, and no non-manifold or duplicate faces. It also verifies that edge-length CV improves.
+- Analytic intersection-node count remains reported for diagnosis, not as a universal pass/fail gate.
+
+This correction changes validation policy only; it does not change the frozen historical generator, source STL, target mesh size, or Gmsh remeshing algorithm.
+
+**Evidence:** both platform artifacts are attached to run 47786169894 as circular-tee-route-diagnostics-ubuntu-latest and circular-tee-route-diagnostics-windows-latest. The revised acceptance logic requires a new Windows/Linux CI run before this correction can be marked verified.
