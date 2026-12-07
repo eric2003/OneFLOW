@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compatibility entry point for the canonical unequal-radius Manual STL route."""
+"""Temporary Manual STL alias for the shared circular T-junction OCC-to-STL route."""
 from __future__ import annotations
 
 import argparse
@@ -15,7 +15,6 @@ for entry in (ROOT, AUTO, GEOMETRY):
         sys.path.insert(0, str(entry))
 
 from circular_tee_occ import OPERATING_MODES
-from generate_circular_tee_manual import generate_surface
 from run_routes import run_route
 
 

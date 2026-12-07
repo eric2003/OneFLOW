@@ -744,11 +744,7 @@ def run_route(
         "version": 1,
         "route": route,
         "geometry_source": "occ_to_stl" if route == "manual_stl" else route,
-        "geometry_input_policy": (
-            "blind_input_no_geometry_metadata" if route == "generic_planar_cut" else
-            "temporary_occ_to_stl_alias" if route == "manual_stl" else
-            "route_native_geometry"
-        ),
+        "geometry_input_policy": (\n            "blind_input_no_geometry_metadata" if route == "generic_planar_cut" else\n            "temporary_occ_to_stl_alias" if route == "manual_stl" else\n            "route_native_geometry"\n        ),
         "geometry_variant": "circular_duct",
         "operating_mode": operating_mode,
         "geometry_file": str(geometry_file) if geometry_file else None,
