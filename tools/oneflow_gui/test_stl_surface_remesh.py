@@ -273,8 +273,11 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             self.assertIsNotNone(dialog.findChild(QPushButton, "surfaceRemeshCreateDemo"))
             self.assertIsNotNone(dialog.findChild(QPushButton, "surfaceRemeshRun"))
             self.assertIsNotNone(dialog.findChild(QTreeWidget, "surfaceRemeshCaseTree"))
-            self.assertEqual(len(dialog.case_items), 5)
-            self.assertEqual(len(dialog._selected_cases()), 5)
+            self.assertEqual(len(dialog.case_items), 10)
+            self.assertEqual(len(dialog._selected_cases()), 6)
+            self.assertIn("circular_tee_historical_known_good_baseline", dialog._selected_cases())
+            self.assertNotIn("circular_tee_current_baseline", dialog._selected_cases())
+            self.assertNotIn("circular_tee_classifier_default", dialog._selected_cases())
             dialog._set_cases_checked(False)
             self.assertEqual(dialog._selected_cases(), [])
             dialog.case_items["radial_fan_rectangle"].setCheckState(
@@ -286,6 +289,19 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
                 " ".join(dialog._arguments(case_id="radial_fan_rectangle")),
             )
             self.assertIn("--create-demo", " ".join(dialog._arguments(demo=True)))
+            historical_args = dialog._comparison_arguments(
+                "circular_tee_historical_known_good_baseline"
+            )
+            self.assertIn("--geometry-variant historical_equal_radius", " ".join(historical_args))
+            self.assertIn("--routes force_parametrizable_patches", " ".join(historical_args))
+            self.assertIn("--source-edge-lengths 0.12", " ".join(historical_args))
+            self.assertIn("--target-mesh-size 0.03", " ".join(historical_args))
+            current_args = dialog._comparison_arguments("circular_tee_current_baseline")
+            self.assertIn("--geometry-variant current_unequal_radius", " ".join(current_args))
+            self.assertIn("--source-edge-lengths 1.5", " ".join(current_args))
+            self.assertIn("--target-mesh-size 0.75", " ".join(current_args))
+            all_args = dialog._comparison_arguments("circular_tee_compare_all")
+            self.assertIn("--routes force_parametrizable_patches classifier_default make_simply_connected_topology", " ".join(all_args))
         finally:
             dialog.close()
             hub.close()

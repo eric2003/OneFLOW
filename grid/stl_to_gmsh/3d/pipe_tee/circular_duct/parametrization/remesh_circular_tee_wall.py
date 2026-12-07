@@ -135,6 +135,7 @@ def remesh_wall_surface(
     force_parametrizable_patches: bool, angle_degrees: float,
     curve_angle_degrees: float,
     main_radius: float = 0.5, branch_radius: float = 0.5,
+    length_units: str = "mm",
 ) -> dict:
     import gmsh
 
@@ -148,12 +149,12 @@ def remesh_wall_surface(
         "status": "FAIL",
         "input_stl": str(stl),
         "target_mesh_size": target_size,
-        "length_units": "mm",
+        "length_units": length_units,
         "classification_angle_degrees": angle_degrees,
         "curve_angle_degrees": curve_angle_degrees,
         "force_parametrizable_patches": force_parametrizable_patches,
         "analytic_geometry": {
-            "units": "mm",
+            "units": length_units,
             "main_radius": main_radius,
             "branch_radius": branch_radius,
         },
@@ -205,9 +206,10 @@ def remesh_wall_surface(
             raise ValueError(
                 "Forced parametrizable-patch route produced fewer than two wall patches"
             )
-        # Analytic intersection-curve nodes are recorded as a diagnostic, not
-        # required for a valid remesh. Gmsh versions can represent the shared
-        # wall boundary differently even when the remeshed surface is usable.
+        # Record analytic intersection-curve nodes for every method. The
+        # known-good baseline contract requires these nodes; candidate routes
+        # retain the metric for side-by-side diagnosis without inheriting the
+        # baseline's acceptance rule.
         output.parent.mkdir(parents=True, exist_ok=True)
         gmsh.write(str(output))
         report.update({
@@ -215,59 +217,63 @@ def remesh_wall_surface(
             "mesh": str(output),
             "mesh_metrics": metrics,
         })
-        if force_parametrizable_patches:
-            output_stl = output.with_suffix(".stl")
-            gmsh.write(str(output_stl))
-            from grid.stl_to_gmsh.remesh_sparse_surface import audit_stl_surface_topology
-            topology_audit = audit_stl_surface_topology(output_stl)
-            if topology_audit["nonmanifold_edge_count"] != 0:
-                raise ValueError(
-                    "Reparametrized wall contains non-manifold edges: "
-                    f"{topology_audit['nonmanifold_edge_count']}"
-                )
-            if topology_audit["face_component_count"] != 1:
-                raise ValueError(
-                    "Reparametrized wall is disconnected: "
-                    f"{topology_audit['face_component_count']} face components"
-                )
-            if topology_audit["boundary_component_count"] != 3:
-                raise ValueError(
-                    "Reparametrized wall must retain exactly three open port loops; "
-                    f"found {topology_audit['boundary_component_count']}"
-                )
-            if not topology_audit["boundary_is_closed_loops"]:
-                raise ValueError("Reparametrized wall has branched or open boundary chains")
-            report["surface_stl"] = str(output_stl)
-            report["wall_topology"] = topology_audit
-            # Compare the source and remeshed STL with the same geometric
-            # statistics reader. This isolates the effect of reparametrization
-            # and remeshing from differences in the in-memory Gmsh API data.
-            from grid.stl_to_gmsh.remesh_sparse_surface import read_stl_surface_statistics
-            source_statistics = read_stl_surface_statistics(stl, target_size)
-            remeshed_statistics = read_stl_surface_statistics(output_stl, target_size)
-            source_cv = source_statistics["edge_length"]["coefficient_of_variation"]
-            remeshed_cv = remeshed_statistics["edge_length"]["coefficient_of_variation"]
-            report["surface_uniformity_comparison"] = {
-                "method": "same STL triangle-edge statistics reader before and after remeshing",
-                "source": {
-                    "triangle_count": source_statistics["triangle_count"],
-                    "edge_length": source_statistics["edge_length"],
-                    "triangle_quality": source_statistics["triangle_quality"],
-                },
-                "remeshed": {
-                    "triangle_count": remeshed_statistics["triangle_count"],
-                    "edge_length": remeshed_statistics["edge_length"],
-                    "triangle_quality": remeshed_statistics["triangle_quality"],
-                },
-                "edge_length_cv_change": remeshed_cv - source_cv,
-                "edge_length_cv_ratio": (
-                    remeshed_cv / source_cv if source_cv > 0.0 else None
-                ),
-                "interpretation": (
-                    "lower CV means a narrower edge-length distribution; "
-                    "this is a diagnostic, not a pass/fail threshold"
-                ),
-            }
+        output_stl = output.with_suffix(".stl")
+        gmsh.write(str(output_stl))
+        from grid.stl_to_gmsh.remesh_sparse_surface import audit_stl_surface_topology
+        topology_audit = audit_stl_surface_topology(output_stl)
+        if topology_audit["duplicate_triangle_count"] != 0:
+            raise ValueError(
+                "Remeshed wall contains duplicate triangles: "
+                f"{topology_audit['duplicate_triangle_count']}"
+            )
+        if topology_audit["nonmanifold_edge_count"] != 0:
+            raise ValueError(
+                "Remeshed wall contains non-manifold edges: "
+                f"{topology_audit['nonmanifold_edge_count']}"
+            )
+        if topology_audit["face_component_count"] != 1:
+            raise ValueError(
+                "Remeshed wall is disconnected: "
+                f"{topology_audit['face_component_count']} face components"
+            )
+        if topology_audit["boundary_component_count"] != 3:
+            raise ValueError(
+                "Remeshed wall must retain exactly three open port loops; "
+                f"found {topology_audit['boundary_component_count']}"
+            )
+        if not topology_audit["boundary_is_closed_loops"]:
+            raise ValueError("Remeshed wall has branched or open boundary chains")
+        report["surface_stl"] = str(output_stl)
+        report["wall_topology"] = topology_audit
+        # Compare the source and remeshed STL with the same geometric
+        # statistics reader. This isolates the effect of reparametrization
+        # and remeshing from differences in the in-memory Gmsh API data.
+        from grid.stl_to_gmsh.remesh_sparse_surface import read_stl_surface_statistics
+        source_statistics = read_stl_surface_statistics(stl, target_size)
+        remeshed_statistics = read_stl_surface_statistics(output_stl, target_size)
+        source_cv = source_statistics["edge_length"]["coefficient_of_variation"]
+        remeshed_cv = remeshed_statistics["edge_length"]["coefficient_of_variation"]
+        report["surface_uniformity_comparison"] = {
+            "method": "same STL triangle-edge statistics reader before and after remeshing",
+            "source": {
+                "triangle_count": source_statistics["triangle_count"],
+                "edge_length": source_statistics["edge_length"],
+                "triangle_quality": source_statistics["triangle_quality"],
+            },
+            "remeshed": {
+                "triangle_count": remeshed_statistics["triangle_count"],
+                "edge_length": remeshed_statistics["edge_length"],
+                "triangle_quality": remeshed_statistics["triangle_quality"],
+            },
+            "edge_length_cv_change": remeshed_cv - source_cv,
+            "edge_length_cv_ratio": (
+                remeshed_cv / source_cv if source_cv > 0.0 else None
+            ),
+            "interpretation": (
+                "lower CV means a narrower edge-length distribution; "
+                "this is a diagnostic, not a pass/fail threshold"
+            ),
+        }
     except Exception as error:
         report["status"] = "FAIL"
         report["error"] = {

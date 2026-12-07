@@ -39,8 +39,10 @@ class StlSurfaceRemeshDialog(QDialog):
         root.addWidget(heading)
         intro = QLabel(
             "Choose built-in planar and 3-D STL test cases (multiple selection is supported), "
-            "or provide your own STL. Each selected case is generated independently "
-            "and remeshed by Gmsh; the application does not subdivide triangles."
+            "or provide your own STL. The Circular T-junction series includes a protected "
+            "known-good baseline and independently reported candidate methods. Each selected "
+            "case is generated independently and remeshed by Gmsh; the application does not "
+            "subdivide triangles."
         )
         intro.setWordWrap(True)
         root.addWidget(intro)
@@ -53,7 +55,9 @@ class StlSurfaceRemeshDialog(QDialog):
         planar_group = QTreeWidgetItem(self.case_tree)
         planar_group.setText(0, "Planar rectangle stress tests")
         tee_group = QTreeWidgetItem(self.case_tree)
-        tee_group.setText(0, "3-D intersecting-cylinder wall cases")
+        tee_group.setText(0, "3-D intersecting-cylinder wall fixtures")
+        series_group = QTreeWidgetItem(self.case_tree)
+        series_group.setText(0, "Circular T-junction intersecting-cylinder wall series")
         self.case_items: dict[str, QTreeWidgetItem] = {}
         for case_id, title, description in CASE_CHOICES:
             group = tee_group if case_id == "circular_tee_intersection_wall" else planar_group
@@ -64,8 +68,52 @@ class StlSurfaceRemeshDialog(QDialog):
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(0, Qt.CheckState.Checked)
             self.case_items[case_id] = item
+
+        series_choices = (
+            (
+                "circular_tee_historical_known_good_baseline",
+                "Known-good historical baseline — equal-radius 0.5 / 0.5",
+                "The original 18e4e95 reference generator and settings: equal-radius 0.5 m cylinders, source max edge 0.12 m, target wall size 0.03 m, forced parametrizable patches, analytic intersection nodes and three clean port loops.",
+                True,
+            ),
+            (
+                "circular_tee_current_baseline",
+                "Current geometry baseline — 10 / 8 mm",
+                "Run the protected force-parametrizable-patches route on the current unequal-radius T-junction using the editable source and target sizes.",
+                False,
+            ),
+            (
+                "circular_tee_classifier_default",
+                "Candidate — default surface classifier (10 / 8 mm)",
+                "Run Gmsh ClassifySurfaces with the default parametrization mode on the current geometry.",
+                False,
+            ),
+            (
+                "circular_tee_simply_connected",
+                "Candidate — simply-connected topology (10 / 8 mm)",
+                "Run Gmsh createTopology(makeSimplyConnected=True) followed by createGeometry and remeshing on the current geometry.",
+                False,
+            ),
+            (
+                "circular_tee_compare_all",
+                "Compare all current-geometry methods",
+                "Run the current 10/8 mm baseline and both candidate methods against identical source STL inputs.",
+                False,
+            ),
+        )
+        for case_id, title, description, checked in series_choices:
+            item = QTreeWidgetItem(series_group)
+            item.setText(0, title)
+            item.setToolTip(0, description)
+            item.setData(0, Qt.ItemDataRole.UserRole, case_id)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(
+                0, Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
+            )
+            self.case_items[case_id] = item
         planar_group.setExpanded(True)
         tee_group.setExpanded(True)
+        series_group.setExpanded(True)
         root.addWidget(self.case_tree)
 
         selection_row = QHBoxLayout()
@@ -92,10 +140,16 @@ class StlSurfaceRemeshDialog(QDialog):
 
         self.gmsh_path = QLineEdit("gmsh")
         self.gmsh_path.setObjectName("surfaceRemeshGmshPath")
+        self.gmsh_path.setToolTip(
+            "Used by generic STL remeshing tasks. The Circular T-junction method series uses the Gmsh Python API available to the current Python interpreter."
+        )
         form.addRow("Gmsh executable:", self.gmsh_path)
-        self.mesh_size = QLineEdit("0.5")
+        self.mesh_size = QLineEdit("0.75")
         self.mesh_size.setObjectName("surfaceRemeshMeshSize")
-        form.addRow("Target mesh size:", self.mesh_size)
+        form.addRow("Target mesh size (mm for current T-junction):", self.mesh_size)
+        self.source_mesh_size = QLineEdit("1.5")
+        self.source_mesh_size.setObjectName("circularTeeSourceMeshSize")
+        form.addRow("Current 10/8 mm source STL max edge length:", self.source_mesh_size)
         self.output_dir = QLineEdit(
             str(UserDataPaths.discover().mesh_generation / "surface-remeshing")
         )
@@ -175,6 +229,71 @@ class StlSurfaceRemeshDialog(QDialog):
             args += ["--input", str(source)]
         return args
 
+    def _comparison_arguments(self, case_id: str) -> list[str]:
+        import math
+
+        experiments = {
+            "circular_tee_historical_known_good_baseline": {
+                "geometry": "historical_equal_radius",
+                "source_size": 0.12,
+                "target_size": 0.03,
+                "routes": ("force_parametrizable_patches",),
+            },
+            "circular_tee_current_baseline": {
+                "geometry": "current_unequal_radius",
+                "source_size": float(self.source_mesh_size.text()),
+                "target_size": float(self.mesh_size.text()),
+                "routes": ("force_parametrizable_patches",),
+            },
+            "circular_tee_classifier_default": {
+                "geometry": "current_unequal_radius",
+                "source_size": float(self.source_mesh_size.text()),
+                "target_size": float(self.mesh_size.text()),
+                "routes": ("classifier_default",),
+            },
+            "circular_tee_simply_connected": {
+                "geometry": "current_unequal_radius",
+                "source_size": float(self.source_mesh_size.text()),
+                "target_size": float(self.mesh_size.text()),
+                "routes": ("make_simply_connected_topology",),
+            },
+            "circular_tee_compare_all": {
+                "geometry": "current_unequal_radius",
+                "source_size": float(self.source_mesh_size.text()),
+                "target_size": float(self.mesh_size.text()),
+                "routes": (
+                    "force_parametrizable_patches",
+                    "classifier_default",
+                    "make_simply_connected_topology",
+                ),
+            },
+        }
+        if case_id not in experiments:
+            raise ValueError(f"Unknown Circular T-junction experiment: {case_id}")
+        settings = experiments[case_id]
+        target_size = settings["target_size"]
+        source_size = settings["source_size"]
+        if not math.isfinite(target_size) or target_size <= 0.0:
+            raise ValueError("Circular T-junction target mesh size must be finite and positive.")
+        if not math.isfinite(source_size) or source_size <= 0.0:
+            raise ValueError("Circular T-junction source STL edge length must be finite and positive.")
+        output = (
+            Path(self.output_dir.text()).expanduser()
+            / "circular_tee_intersection_wall" / case_id
+        )
+        script = (
+            self.repository_root / "grid" / "stl_to_gmsh" / "3d"
+            / "pipe_tee" / "circular_duct" / "parametrization"
+            / "compare_cylinder_intersection.py"
+        )
+        return [
+            str(script), "--output-directory", str(output),
+            "--geometry-variant", settings["geometry"],
+            "--source-edge-lengths", str(source_size),
+            "--target-mesh-size", str(target_size),
+            "--routes", *settings["routes"],
+        ]
+
     def _start_tasks(self, tasks: list[tuple[str, list[str]]]) -> None:
         if not tasks:
             QMessageBox.information(self, "No test cases selected", "Select at least one test case.")
@@ -208,14 +327,29 @@ class StlSurfaceRemeshDialog(QDialog):
     def _run(self) -> None:
         try:
             selected = self._selected_cases()
+            current_series_ids = {
+                "circular_tee_current_baseline",
+                "circular_tee_classifier_default",
+                "circular_tee_simply_connected",
+                "circular_tee_compare_all",
+            }
+            if "circular_tee_compare_all" in selected:
+                selected = [
+                    case_id for case_id in selected
+                    if case_id not in current_series_ids
+                    or case_id == "circular_tee_compare_all"
+                ]
             tasks: list[tuple[str, list[str]]] = []
             if self.input_stl.text().strip():
                 tasks.append(("custom_stl", self._arguments()))
             elif selected:
                 for case_id in selected:
-                    case_output = Path(self.output_dir.text()).expanduser() / case_id
-                    args = self._arguments(case_id=case_id)
-                    args[args.index("--output-dir") + 1] = str(case_output)
+                    if case_id.startswith("circular_tee_") and case_id != "circular_tee_intersection_wall":
+                        args = self._comparison_arguments(case_id)
+                    else:
+                        case_output = Path(self.output_dir.text()).expanduser() / case_id
+                        args = self._arguments(case_id=case_id)
+                        args[args.index("--output-dir") + 1] = str(case_output)
                     tasks.append((case_id, args))
             else:
                 raise ValueError("Select one or more built-in cases, or choose a custom STL.")
@@ -240,7 +374,9 @@ class StlSurfaceRemeshDialog(QDialog):
         )
 
     def _finished(self, exit_code: int, _status) -> None:
-        self.output.appendPlainText(
-            f"{self._current_task}: {'PASS' if exit_code == 0 else f'FAILED (exit {exit_code})'}"
-        )
+        if self._current_task == "circular_tee_compare_all" and exit_code == 0:
+            result = "BASELINE PASS (candidate outcomes are listed above and in comparison.summary.md)"
+        else:
+            result = "PASS" if exit_code == 0 else f"FAILED (exit {exit_code})"
+        self.output.appendPlainText(f"{self._current_task}: {result}")
         self._start_next_task()
