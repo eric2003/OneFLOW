@@ -103,7 +103,7 @@ def write_skewed_rectangle(path: Path, width: float = 10.0, height: float = 4.0)
 
 
 
-CIRCULAR_TEE_WALL_SOURCE_EDGE_LENGTH = 0.30
+CIRCULAR_TEE_WALL_SOURCE_EDGE_LENGTH = 0.06
 
 
 def write_circular_tee_intersection_wall(path: Path) -> None:
@@ -150,7 +150,6 @@ def write_circular_tee_intersection_wall(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(wall_stl, path)
     geometry_manifest = generated["geometry_manifest"]
-    geometry_data = json.loads(geometry_manifest.read_text(encoding="utf-8"))
     metadata = {
         "schema": "oneflow.stl-surface-remesh-fixture",
         "version": 1,
@@ -160,7 +159,7 @@ def write_circular_tee_intersection_wall(path: Path) -> None:
         "source_geometry_manifest": str(geometry_manifest.resolve()),
         "source_region_manifest": str(generated["region_manifest"].resolve()),
         "source_surface_topology": generated["topology"],
-        "source_discretization": geometry_data["generator"],
+        "source_discretization": generated["discretization"],
         "scope": "wall_only_surface_remeshing; three port boundaries remain open",
     }
     path.with_suffix(".fixture.json").write_text(
