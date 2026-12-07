@@ -66,6 +66,71 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertIn("Mesh.Algorithm = 6;", geo)
         self.assertIn("Mesh.Algorithm3D = 10;", geo)
 
+    def test_manual_stl_coarse_wall_is_open_and_ready_for_gmsh_reparametrization(self):
+        generator = load_module(
+            "oneflow_circular_tee_manual_generator",
+            GEOMETRY / "generate_circular_tee_manual.py",
+        )
+        from grid.stl_to_gmsh.remesh_sparse_surface import audit_stl_surface_topology
+
+        with tempfile.TemporaryDirectory() as temporary:
+            generated = generator.generate_surface(
+                Path(temporary), 1.5, "main_left_branch_inlets",
+                validate_closed_shell=False,
+            )
+            wall_stl = generated["stl"].with_name("circular_tee_manual.wall.stl")
+            topology = audit_stl_surface_topology(wall_stl)
+            self.assertEqual(topology["face_component_count"], 1, topology)
+            self.assertEqual(topology["boundary_component_count"], 3, topology)
+            self.assertTrue(topology["boundary_is_closed_loops"], topology)
+            self.assertEqual(topology["nonmanifold_edge_count"], 0, topology)
+            self.assertEqual(topology["duplicate_triangle_count"], 0, topology)
+            geometry = json.loads(
+                generated["geometry_manifest"].read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                geometry["generator"]["closed_shell_validation"],
+                "deferred_until_wall_remesh_and_cap_assembly",
+            )
+
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1" and shutil.which("gmsh"),
+        "The complete circular Manual STL remeshing/volume route runs in the Gmsh CI job",
+    )
+    def test_manual_stl_route_reparametrizes_wall_before_closed_shell_audit(self):
+        original_path = sys.path[:]
+        try:
+            automatic = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra"
+            sys.path[:0] = [str(GEOMETRY), str(automatic)]
+            from run_routes import run_route
+            gmsh = shutil.which("gmsh")
+            with _test_output_directory("circular-tee-manual-stl-route") as root:
+                mesh = run_route(
+                    "manual_stl", root / "manual_stl", gmsh, 3.0,
+                    "main_left_branch_inlets",
+                )
+                self.assertTrue(mesh.is_file())
+                report = json.loads(
+                    mesh.with_name("circular_tee.route-report.json").read_text(
+                        encoding="utf-8"
+                    )
+                )
+                self.assertTrue(report["validated"], report)
+                self.assertEqual(report["route"], "manual_stl")
+                self.assertEqual(
+                    report["surface_remeshing"]["method"],
+                    "Gmsh ClassifySurfaces(forReparametrization=True) + CreateGeometry + "
+                    "wall-only 2-D remesh + original named port-cap reattachment",
+                )
+                self.assertEqual(
+                    report["wall_remeshing_artifacts"]["closed_shell_topology"][
+                        "boundary_edge_count"
+                    ],
+                    0,
+                )
+        finally:
+            sys.path[:] = original_path
+
     def test_manual_stl_route_uses_canonical_geometry_and_remeshing_contract(self):
         benchmark = json.loads(
             (ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/benchmark.json")
