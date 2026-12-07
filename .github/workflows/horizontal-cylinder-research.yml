@@ -1,0 +1,38 @@
+name: Horizontal Cylinder STL Research
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_diagnostic:
+        description: Generate and audit the isolated horizontal-cylinder STL
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  horizontal-cylinder:
+    if: inputs.run_diagnostic
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install numerical dependency
+        run: python -m pip install numpy
+      - name: Run isolated horizontal-cylinder STL diagnostic
+        run: |
+          python -m unittest grid.tests.python.stl_to_gmsh.test_horizontal_cylinder_diagnostic
+          python grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/diagnose_horizontal_cylinder.py --output-directory "$RUNNER_TEMP/horizontal-cylinder"
+      - name: Upload horizontal-cylinder diagnostic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: horizontal-cylinder-stl-diagnostic
+          path: ${{ runner.temp }}/horizontal-cylinder/
+          if-no-files-found: ignore
+          retention-days: 14
