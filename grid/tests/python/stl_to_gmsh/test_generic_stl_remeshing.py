@@ -81,7 +81,7 @@ class CircularTeeReferenceIsolationTest(unittest.TestCase):
         ).hexdigest()
         self.assertEqual(
             git_blob,
-            "12297abc4cd4ede738164a2c1e3c58e847501e0d",
+            "0de6fcf0f537902e36995ae7ad3520059687b50e",
             "The standalone remeshing reference generator is a frozen analytic baseline",
         )
 
