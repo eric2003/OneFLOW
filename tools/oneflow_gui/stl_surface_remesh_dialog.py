@@ -138,20 +138,20 @@ class StlSurfaceRemeshDialog(QDialog):
             ),
             (
                 "oecd_nea_vattenfall_wall_coarse",
-                "OECD/NEA–Vattenfall wall — coarse (10 → 5 mm)",
-                "70/50 mm radii and 1220/693 mm lengths; wall-only open STL from the same analytic intersection generator as the 10/8 mm series. Source max edge 10 mm, target 5 mm.",
+                "OECD/NEA–Vattenfall wall — coarse (30 → 15 mm)",
+                "70/50 mm radii and 1220/693 mm lengths; wall-only open STL from the same analytic intersection generator as the 10/8 mm series. Source max edge 30 mm, target 15 mm.",
                 False,
             ),
             (
                 "oecd_nea_vattenfall_wall_baseline",
-                "OECD/NEA–Vattenfall wall — baseline (5 → 2.5 mm)",
-                "Same analytic wall generator and 70/50 mm engineering geometry; source max edge 5 mm, target 2.5 mm.",
+                "OECD/NEA–Vattenfall wall — baseline (20 → 10 mm)",
+                "Same analytic wall generator and 70/50 mm engineering geometry; source max edge 20 mm, target 10 mm.",
                 False,
             ),
             (
                 "oecd_nea_vattenfall_wall_fine",
-                "OECD/NEA–Vattenfall wall — fine (2.5 → 1.25 mm)",
-                "Same analytic wall generator and 70/50 mm engineering geometry; source max edge 2.5 mm, target 1.25 mm.",
+                "OECD/NEA–Vattenfall wall — fine (15 → 7.5 mm)",
+                "Same analytic wall generator and 70/50 mm engineering geometry; source max edge 15 mm, target 7.5 mm.",
                 False,
             ),
         )
@@ -383,8 +383,8 @@ class StlSurfaceRemeshDialog(QDialog):
             },
             "oecd_nea_vattenfall_wall_coarse": {
                 "geometry": "oecd_nea_vattenfall_70_50",
-                "source_size": 10.0,
-                "target_size": 5.0,
+                "source_size": 30.0,
+                "target_size": 15.0,
                 "routes": (
                     "force_parametrizable_patches",
                     "classifier_default",
@@ -393,8 +393,8 @@ class StlSurfaceRemeshDialog(QDialog):
             },
             "oecd_nea_vattenfall_wall_baseline": {
                 "geometry": "oecd_nea_vattenfall_70_50",
-                "source_size": 5.0,
-                "target_size": 2.5,
+                "source_size": 20.0,
+                "target_size": 10.0,
                 "routes": (
                     "force_parametrizable_patches",
                     "classifier_default",
@@ -403,8 +403,8 @@ class StlSurfaceRemeshDialog(QDialog):
             },
             "oecd_nea_vattenfall_wall_fine": {
                 "geometry": "oecd_nea_vattenfall_70_50",
-                "source_size": 2.5,
-                "target_size": 1.25,
+                "source_size": 15.0,
+                "target_size": 7.5,
                 "routes": (
                     "force_parametrizable_patches",
                     "classifier_default",
