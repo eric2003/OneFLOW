@@ -273,7 +273,7 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
             self.assertIsNotNone(dialog.findChild(QPushButton, "surfaceRemeshCreateDemo"))
             self.assertIsNotNone(dialog.findChild(QPushButton, "surfaceRemeshRun"))
             self.assertIsNotNone(dialog.findChild(QTreeWidget, "surfaceRemeshCaseTree"))
-            self.assertEqual(len(dialog.case_items), 19)
+            self.assertEqual(len(dialog.case_items), 23)
             self.assertEqual(len(dialog._selected_cases()), 6)
             self.assertIn("circular_tee_historical_known_good_baseline", dialog._selected_cases())
             self.assertNotIn("circular_tee_current_baseline", dialog._selected_cases())
@@ -316,6 +316,36 @@ class SparseSurfaceRemeshTest(unittest.TestCase):
                     "--routes force_parametrizable_patches classifier_default make_simply_connected_topology",
                     command,
                 )
+            ratio_baseline_cases = (
+                (
+                    "oecd_nea_vattenfall_wall_ratio_baseline_force",
+                    "force_parametrizable_patches",
+                ),
+                (
+                    "oecd_nea_vattenfall_wall_ratio_baseline_classifier",
+                    "classifier_default",
+                ),
+                (
+                    "oecd_nea_vattenfall_wall_ratio_baseline_simply_connected",
+                    "make_simply_connected_topology",
+                ),
+                (
+                    "oecd_nea_vattenfall_wall_ratio_baseline_compare_all",
+                    "force_parametrizable_patches classifier_default make_simply_connected_topology",
+                ),
+            )
+            for case_id, routes in ratio_baseline_cases:
+                args = dialog._comparison_arguments(case_id)
+                command = " ".join(args)
+                self.assertIn(
+                    "--geometry-variant oecd_nea_vattenfall_70_50_ratio_baseline",
+                    command,
+                )
+                self.assertIn("--source-edge-lengths 10.5", command)
+                self.assertIn("--target-mesh-size 5.25", command)
+                self.assertIn(f"--routes {routes}", command)
+                self.assertIn("oecd_nea_vattenfall_circular_tee_wall", command)
+
             for case_id, source_size, target_size in (
                 ("oecd_nea_vattenfall_wall_coarse", "30.0", "15.0"),
                 ("oecd_nea_vattenfall_wall_baseline", "20.0", "10.0"),
