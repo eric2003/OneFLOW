@@ -85,6 +85,17 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             self.assertTrue(topology["boundary_is_closed_loops"], topology)
             self.assertEqual(topology["nonmanifold_edge_count"], 0, topology)
             self.assertEqual(topology["duplicate_triangle_count"], 0, topology)
+            self.assertLessEqual(
+                generated["discretization"]["actual_max_edge_length"],
+                1.5 * 1.05,
+                generated["discretization"]["longest_edges"],
+            )
+            self.assertGreater(
+                generated["discretization"]["cap_radial_segments"], 7
+            )
+            self.assertLessEqual(
+                generated["discretization"]["cap_maximum_radial_step"], 1.5 * 0.25
+            )
             geometry = json.loads(
                 generated["geometry_manifest"].read_text(encoding="utf-8")
             )
