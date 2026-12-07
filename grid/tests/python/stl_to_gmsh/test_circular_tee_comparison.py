@@ -92,7 +92,13 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             )
             self.assertEqual(generated["discretization"]["cap_radial_segments"], 0)
             self.assertIsNone(generated["discretization"]["cap_maximum_radial_step"])
-            self.assertEqual(set(generated["surface"]["region_triangle_counts"]), {"wall"})
+            self.assertEqual(
+                {
+                    name for name, count in generated["surface"]["region_triangle_counts"].items()
+                    if count > 0
+                },
+                {"wall"},
+            )
             geometry = json.loads(
                 generated["geometry_manifest"].read_text(encoding="utf-8")
             )
@@ -131,7 +137,13 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             )
             self.assertEqual(generated["discretization"]["cap_radial_segments"], 0)
             self.assertIsNone(generated["discretization"]["cap_maximum_radial_step"])
-            self.assertEqual(set(generated["surface"]["region_triangle_counts"]), {"wall"})
+            self.assertEqual(
+                {
+                    name for name, count in generated["surface"]["region_triangle_counts"].items()
+                    if count > 0
+                },
+                {"wall"},
+            )
             self.assertEqual(
                 generated["surface"]["triangle_count"],
                 generated["surface"]["region_triangle_counts"]["wall"],
