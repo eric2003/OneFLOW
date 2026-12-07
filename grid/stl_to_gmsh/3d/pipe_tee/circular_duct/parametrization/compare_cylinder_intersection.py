@@ -323,6 +323,10 @@ def run_comparison(output_directory: Path, source_edge_lengths=None,
     }
     for source_size in source_edge_lengths:
         case_root = output_directory / f"source_h_{source_size:g}"
+        print(
+            f"[{geometry_variant}] generating source wall STL at h={source_size:g} {length_units}...",
+            flush=True,
+        )
         if geometry_variant == "historical_equal_radius":
             generated = generator.generate_surface(
                 case_root, source_size, "main_left_branch_inlets"
@@ -335,6 +339,11 @@ def run_comparison(output_directory: Path, source_edge_lengths=None,
         wall_stl = case_root / "input" / "circular_tee_manual.wall.stl"
         from grid.stl_import.reader import read_stl
         source_triangles = read_stl(wall_stl)
+        print(
+            f"[{geometry_variant}] source STL ready: {len(source_triangles)} wall triangles; "
+            f"generator max edge={generated['discretization']['actual_max_edge_length']:.6g} {length_units}",
+            flush=True,
+        )
         source_record = {
             "source_edge_length": source_size,
             "source_wall_triangle_count": len(source_triangles),
@@ -343,6 +352,8 @@ def run_comparison(output_directory: Path, source_edge_lengths=None,
             "routes": {},
         }
         for route in routes:
+            route_started = time.monotonic()
+            print(f"[{geometry_variant}] starting route {route}...", flush=True)
             if route == "make_simply_connected_topology":
                 mesh_path = case_root / "results" / route / "wall.msh"
                 route_report = _run_simply_connected_route(
@@ -362,6 +373,10 @@ def run_comparison(output_directory: Path, source_edge_lengths=None,
                     length_units,
                 )
             source_record["routes"][route] = route_report
+            message = f"[{geometry_variant}] route {route}: {route_report.get('status', 'UNKNOWN')} in {time.monotonic() - route_started:.1f}s"
+            if route_report.get("error"):
+                message += " — " + route_report["error"].get("message", "")
+            print(message, flush=True)
         report["experiments"].append(source_record)
 
     def route_passes(item: dict, route: str) -> bool:
