@@ -11,7 +11,7 @@ The analytic **Circular T-junction intersecting-cylinder wall** remains the refe
 - Target remeshed wall size: 0.03 m.
 - Gmsh classification: 40 degrees, curve angle 180 degrees.
 - Route: force_parametrizable_patches.
-- Expected source wall discretization: 15,562 triangles.
+- Expected source wall discretization: 15,264 triangles.
 
 The reference generator is intentionally frozen and protected by a blob-hash regression test. Do not edit that generator to make an unrelated experiment pass.
 
