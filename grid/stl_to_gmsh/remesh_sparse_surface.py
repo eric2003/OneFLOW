@@ -192,9 +192,9 @@ def write_geo(input_stl: Path, output_msh: Path, geo_path: Path, mesh_size: floa
 Merge "{quote(input_stl)}";
 Mesh.MeshSizeMin = {lo:.17g};
 Mesh.MeshSizeMax = {hi:.17g};
-Mesh.MeshSizeFromPoints = 0;
+Mesh.MeshSizeFromPoints = 1;
 Mesh.MeshSizeFromCurvature = 0;
-Mesh.MeshSizeExtendFromBoundary = 0;
+Mesh.MeshSizeExtendFromBoundary = 1;
 Mesh.Algorithm = 6;
 Mesh.MshFileVersion = {msh_version};
 Mesh.Binary = 0;
