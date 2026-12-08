@@ -1189,6 +1189,26 @@
               "branch_inlet"
             ]
           }
+        ],
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/manual_stl/run_case.py"
+          },
+          {
+            "id": "native_cpp_stl_alias",
+            "label": "Native C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/manual_stl/run_cpp_case.py",
+            "compiler_standard": "c++17"
+          }
+        ],
+        "shared_runner_scripts": [
+          "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_stl_case.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_manual_stl_case.py"
         ]
       },
       "dimension": 3,
@@ -1255,7 +1275,18 @@
             "label": "Python",
             "kind": "python",
             "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_case.py"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_cpp_case.py",
+            "compiler_standard": "c++17"
           }
+        ],
+        "shared_runner_scripts": [
+          "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_case.py"
         ]
       },
       "dimension": 3,
