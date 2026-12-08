@@ -55,9 +55,9 @@ def geo_text(
         raise ValueError(f"Unsupported reconstruction mode: {reconstruction_mode}")
     stl_literal = json.dumps(stl.resolve().as_posix())
     topology = (
-        "CreateTopology;\\nsurfaceEntities[] = Surface{:};"
+        "CreateTopology;\nsurfaceEntities[] = Surface{:};"
         if reconstruction_mode == "raw_discrete_shell"
-        else "CreateTopology;\\nClassifySurfaces{40*Pi/180, 1, 1, Pi};\\nCreateGeometry;\\nsurfaceEntities[] = Surface{:};"
+        else "CreateTopology;\nClassifySurfaces{40*Pi/180, 1, 1, Pi};\nCreateGeometry;\nsurfaceEntities[] = Surface{:};"
     )
     return f"""// Independent experiment: {reconstruction_mode} STL reconstruction.
 // All geometry and mesh lengths are expressed in metres.
@@ -124,7 +124,7 @@ def run_case(case_directory: Path, gmsh: str, *, surface_mesh_size: float = 0.05
     contract = load_geometry_contract()
     timings: dict[str, float] = {}
     report = {
-        "schema": "oneflow.oecd-occ-to-stl-classified-reconstruction-experiment",
+        "schema": "oneflow.oecd-occ-to-stl-reconstruction-experiment",
         "version": 2,
         "status": "RUNNING",
         "reconstruction_mode": reconstruction_mode,
@@ -221,7 +221,7 @@ def run_case(case_directory: Path, gmsh: str, *, surface_mesh_size: float = 0.05
         summary = inspect_msh4(msh, geometry_contract=contract)
         timings["mesh_inspection_and_containment_seconds"] = time.perf_counter() - started
         if summary["tetrahedron_elements"] <= 0 or summary["triangle_elements"] <= 0:
-            raise RuntimeError("Classified reconstruction did not produce TETRA_4 and TRI_3 elements")
+            raise RuntimeError("Reconstruction mode did not produce TETRA_4 and TRI_3 elements")
         validation = summary.get("geometry_validation") or {}
         if validation.get("status") != "PASS" or validation.get("outside_samples") != 0:
             raise RuntimeError(
@@ -303,7 +303,7 @@ def main() -> int:
             reconstruction_mode=args.reconstruction_mode,
         )
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-        details = [f"Classified OCC-to-STL reconstruction experiment failed: {error}"]
+        details = [f"OCC-to-STL reconstruction experiment ({args.reconstruction_mode}) failed: {error}"]
         if isinstance(error, subprocess.CalledProcessError):
             if error.stdout:
                 details.append("Gmsh stdout (tail):\n" + str(error.stdout)[-6000:])
