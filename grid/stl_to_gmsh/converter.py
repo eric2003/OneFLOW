@@ -701,6 +701,130 @@ def _region_aware_closed_surface_volume_geo(
             or mesh_size_min > mesh_size_max):
         raise Stl2DError("mesh size bounds must be positive, finite and ordered")
 
+    topology_strategy = config.get("region_surface_topology", "reparametrize")
+    if topology_strategy == "classify_reparametrize":
+        # Reconstruct one complete closed shell, as in Gmsh's STL-to-volume
+        # workflow. Recover semantic port groups from the manifest's planar
+        # cap patches after classification, instead of carrying stale entity
+        # tags through ClassifySurfaces/CreateGeometry.
+        cap_tolerance = max(10.0 * tolerance, 1.0e-6)
+        cap_selectors: dict[str, list[tuple[str, tuple[float, ...]]]] = {
+            "inflow": [], "outflow": []
+        }
+        for parent in ("inflow", "outflow"):
+            if not subregion_paths[parent]:
+                raise Stl2DError(
+                    f"classified whole-shell reconstruction requires named planar {parent} subregions"
+                )
+            for patch_name, patch_path in subregion_paths[parent]:
+                patch_triangles = read_stl(patch_path)
+                points = [point for triangle in patch_triangles for point in triangle]
+                lower = tuple(min(point[axis] for point in points) for axis in range(3))
+                upper = tuple(max(point[axis] for point in points) for axis in range(3))
+                extents = tuple(upper[axis] - lower[axis] for axis in range(3))
+                plane_axis = min(range(3), key=lambda axis: extents[axis])
+                if extents[plane_axis] > cap_tolerance:
+                    raise Stl2DError(
+                        f"{patch_name} is not an axis-aligned planar port patch "
+                        f"(smallest extent={extents[plane_axis]:.9g} m, "
+                        f"tolerance={cap_tolerance:.9g} m)"
+                    )
+                bbox = tuple(
+                    value
+                    for axis in range(3)
+                    for value in (lower[axis] - cap_tolerance, upper[axis] + cap_tolerance)
+                )
+                # Gmsh expects xmin,ymin,zmin,xmax,ymax,zmax, not paired
+                # per-axis bounds. Keep the order explicit.
+                bbox = (
+                    lower[0] - cap_tolerance,
+                    lower[1] - cap_tolerance,
+                    lower[2] - cap_tolerance,
+                    upper[0] + cap_tolerance,
+                    upper[1] + cap_tolerance,
+                    upper[2] + cap_tolerance,
+                )
+                cap_selectors[parent].append((patch_name, bbox))
+
+        source_path = stl.as_posix()
+        if '"' in source_path:
+            raise Stl2DError("closed STL source path must not contain a quote character")
+        mesh_size_min = float(config.get("mesh_size_min", config.get("mesh_size", 0.2)))
+        mesh_size_max = float(config.get("mesh_size_max", config.get("mesh_size", 0.2)))
+        lines = [
+            "// Whole-shell STL classification and reparametrization.",
+            'SetFactory("Built-in");',
+            "Mesh.MshFileVersion = 4.1;",
+            "Mesh.Binary = 0;",
+            "Mesh.ElementOrder = 1;",
+            f'Merge "{source_path}";',
+            "CreateTopology;",
+            "ClassifySurfaces{3e-4, 1, 1, 1e-3};",
+            "CreateGeometry;",
+            "surfaceEntities[] = Surface{:};",
+            "inflow[] = {};",
+            "outflow[] = {};",
+        ]
+        for parent in ("inflow", "outflow"):
+            for index, (patch_name, bbox) in enumerate(cap_selectors[parent]):
+                variable = f"{parent}Cap{index}"
+                values = ", ".join(f"{value:.17g}" for value in bbox)
+                lines.extend((
+                    f"{variable}[] = Surface In BoundingBox{{{values}}};",
+                    f"{parent}[] += {variable}[];",
+                ))
+        lines.extend((
+            "wall[] = surfaceEntities[];",
+            "wall[] -= inflow[];",
+            "wall[] -= outflow[];",
+            "Surface Loop(1) = {surfaceEntities[]};",
+            "Volume(1) = {1};",
+            f"Mesh.MeshSizeMin = {mesh_size_min:.17g};",
+            f"Mesh.MeshSizeMax = {mesh_size_max:.17g};",
+            "Mesh.MeshSizeFromCurvature = 16;",
+            "Mesh.MeshSizeExtendFromBoundary = 1;",
+            "Mesh.MeshSizeFromPoints = 0;",
+            "Mesh.Algorithm = 6;",
+            "Mesh.Algorithm3D = 10;",
+            "Mesh.Optimize = 1;",
+            "Mesh.OptimizeNetgen = 1;",
+            'Physical Surface("wall") = {wall[]};',
+            'Physical Surface("inflow") = {inflow[]};',
+            'Physical Surface("outflow") = {outflow[]};',
+            'Physical Volume("fluid_domain") = {1};',
+            "",
+        ))
+        return "\n".join(lines), {
+            **topology,
+            "geometry": "region_aware_classified_whole_shell",
+            "surface_organization": organization,
+            "region_triangle_counts": region_counts,
+            "physical_groups": ["wall", "inflow", "outflow", "fluid_domain"],
+            "mesh_size_min": mesh_size_min,
+            "mesh_size_max": mesh_size_max,
+            "region_manifest": str(manifest_path),
+            "region_subregion_counts": {
+                parent: len(patches) for parent, patches in subregion_paths.items() if patches
+            },
+            "classification": {
+                "surface_angle_radians": 3.0e-4,
+                "curve_angle_radians": 1.0e-3,
+                "source_shell": str(stl),
+                "cap_selector_tolerance_m": cap_tolerance,
+                "cap_selectors": {
+                    parent: [
+                        {"name": name, "bounding_box_m": list(bbox)}
+                        for name, bbox in selectors
+                    ]
+                    for parent, selectors in cap_selectors.items()
+                },
+            },
+        }
+    if topology_strategy not in {"reparametrize", "preserve"}:
+        raise Stl2DError(
+            "region_surface_topology must be 'reparametrize', 'preserve', or 'classify_reparametrize'"
+        )
+
     # Import each connected subregion independently. A combined inlet STL can
     # contain multiple disconnected caps; CreateTopology/CreateGeometry may
     # split such a discrete surface and invalidate its pre-conversion tag array.
@@ -800,7 +924,6 @@ def _region_aware_closed_surface_volume_geo(
             lines.append(f"{region}[] += {variable}[];")
 
     lines.append("Coherence Mesh;")
-    topology_strategy = config.get("region_surface_topology", "reparametrize")
     if topology_strategy == "preserve":
         # Keep the imported region patches as discrete surfaces. The default
         # CreateTopology behavior makes surfaces simply connected, which can
@@ -812,7 +935,7 @@ def _region_aware_closed_surface_volume_geo(
         lines.extend(("CreateTopology;", "CreateGeometry;"))
     else:
         raise Stl2DError(
-            "region_surface_topology must be 'reparametrize' or 'preserve'"
+            "region_surface_topology must be 'reparametrize', 'preserve', or 'classify_reparametrize'"
         )
 
     lines.extend((
