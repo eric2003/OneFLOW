@@ -175,6 +175,11 @@ entry points and workspaces under this directory:
 - `manual_stl/run_case.py`: temporary alias of the exact `occ_to_stl` route for this OECD/NEA–Vattenfall geometry only; it uses the same OCC surface export, parameters and generic STL volume mesher. This avoids introducing a second, approximate surface for this difficult benchmark. Other Manual STL cases are unchanged.
 - `generic_planar_cut/run_case.py`: OCC source shell, blind-input three-plane cut at the OECD terminal planes, then shared region-aware STL volume meshing.
 
+Each Mesh-to-CFD implementation workspace uses the language directory name
+`python/` or `cpp/` beneath the operating-mode directory. The catalog keeps
+stable implementation IDs for selection and reporting, while the explicit
+`workspace_component` controls only the on-disk directory name.
+
 The native C++ OCC implementation is exposed alongside the Python reference
 entry point in `occ_native/run_cpp_case.py`. All OECD C++ routes invoke the
 prebuilt `OneFLOW_Geometry_CLI` command
