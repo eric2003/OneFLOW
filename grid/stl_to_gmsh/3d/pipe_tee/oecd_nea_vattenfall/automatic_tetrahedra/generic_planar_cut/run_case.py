@@ -20,6 +20,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from grid.stl_to_gmsh.converter import inspect_msh4
+from grid.stl_import.reader import read_stl
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.pipe_tee_square_occ import OPERATING_MODES
 GENERATOR_PATH = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/geometry/python/generate_pipe_tee.py"
@@ -74,17 +75,25 @@ def build_source_parameters(mesh_size: float) -> dict:
     return {**DEFAULTS, "mesh_size": mesh_size}
 
 
-def build_cut_planes(operating_mode: str) -> list[dict]:
-    """Return the three nominal OECD port planes, independent of source metadata."""
+def build_cut_planes(
+    operating_mode: str,
+    terminal_coordinates: dict[str, float] | None = None,
+) -> list[dict]:
+    """Return the three OECD port planes, optionally snapped to source STL end faces."""
     if operating_mode not in OPERATING_MODES:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
     mapping = OPERATING_MODES[operating_mode]
+    coordinates = terminal_coordinates or {
+        "main_left": -DEFAULTS["main_inlet_length"],
+        "main_right": DEFAULTS["main_outlet_length"],
+        "branch": DEFAULTS["branch_inlet_length"],
+    }
     definitions = (
-        ("main_left", [-DEFAULTS["main_inlet_length"], 0.0, 0.0],
+        ("main_left", [coordinates["main_left"], 0.0, 0.0],
          [1.0, 0.0, 0.0], True),
-        ("main_right", [DEFAULTS["main_outlet_length"], 0.0, 0.0],
+        ("main_right", [coordinates["main_right"], 0.0, 0.0],
          [1.0, 0.0, 0.0], False),
-        ("branch", [0.0, 0.0, DEFAULTS["branch_inlet_length"]],
+        ("branch", [0.0, 0.0, coordinates["branch"]],
          [0.0, 0.0, 1.0], False),
     )
     return [
@@ -98,6 +107,23 @@ def build_cut_planes(operating_mode: str) -> list[dict]:
         }
         for name, point, normal, keep_positive in definitions
     ]
+
+
+def build_source_terminal_coordinates(source_stl: Path) -> dict[str, float]:
+    """Read the three original terminal coordinates directly from the STL vertices.
+
+    This intentionally uses only triangle coordinates. It does not read
+    analytic geometry sidecars, region manifests, or benchmark dimensions.
+    """
+    triangles = read_stl(Path(source_stl))
+    points = [point for triangle in triangles for point in triangle]
+    if not points:
+        raise ValueError(f"Source STL contains no vertices: {source_stl}")
+    return {
+        "main_left": min(point[0] for point in points),
+        "main_right": max(point[0] for point in points),
+        "branch": max(point[2] for point in points),
+    }
 
 
 def _run(command: list[str], label: str, cwd: Path) -> dict:
@@ -158,9 +184,12 @@ def run_case(
     operating_mode: str = "main_left_branch_inlets",
     source_mesh_size: float = DEFAULT_SOURCE_MESH_SIZE,
     source_stl_generated: bool = False,
+    cut_plane_position_mode: str = "benchmark_nominal",
 ) -> Path:
     if operating_mode not in OPERATING_MODES:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
+    if cut_plane_position_mode not in {"benchmark_nominal", "source_terminal_faces"}:
+        raise ValueError(f"Unsupported cut-plane position mode: {cut_plane_position_mode}")
     if not math.isfinite(mesh_size) or mesh_size <= 0.0:
         raise ValueError("mesh_size must be positive and finite")
     if not math.isfinite(source_mesh_size) or source_mesh_size <= 0.0:
@@ -222,7 +251,11 @@ def run_case(
         )
         stage_timings["manual_stl_source_generation"] = time.perf_counter() - started
 
-    planes = build_cut_planes(operating_mode)
+    terminal_coordinates = (
+        build_source_terminal_coordinates(source_stl)
+        if cut_plane_position_mode == "source_terminal_faces" else None
+    )
+    planes = build_cut_planes(operating_mode, terminal_coordinates)
     planes_document = {
         "schema": "oneflow.generic-multi-plane-cut-request",
         "version": 1,
@@ -295,6 +328,8 @@ def run_case(
         "geometry_source": "unextended Manual STL source + blind-input generic three-plane cut",
         "geometry_variant": "oecd_nea_vattenfall",
         "operating_mode": operating_mode,
+        "cut_plane_position_mode": cut_plane_position_mode,
+        "source_terminal_coordinates_m": terminal_coordinates,
         "geometry_parameters": {
             "main_inner_diameter_m": DEFAULTS["main_diameter"],
             "branch_inner_diameter_m": DEFAULTS["branch_diameter"],
@@ -346,12 +381,18 @@ def main() -> int:
         default="main_left_branch_inlets",
     )
     parser.add_argument("--source-stl-generated", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument(
+        "--cut-plane-position-mode",
+        choices=("benchmark_nominal", "source_terminal_faces"),
+        default="benchmark_nominal",
+    )
     args = parser.parse_args()
     try:
         run_case(
             args.case_directory, args.gmsh, args.mesh_size,
             args.operating_mode, args.source_mesh_size,
             source_stl_generated=args.source_stl_generated,
+            cut_plane_position_mode=args.cut_plane_position_mode,
         )
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         parser.exit(2, f"OECD/NEA-Vattenfall Generic Planar Cut failed: {error}\n")
