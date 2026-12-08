@@ -31,8 +31,6 @@ if _GENERATOR_SPEC is None or _GENERATOR_SPEC.loader is None:
 _GENERATOR = importlib.util.module_from_spec(_GENERATOR_SPEC)
 _GENERATOR_SPEC.loader.exec_module(_GENERATOR)
 DEFAULTS = _GENERATOR.DEFAULTS
-_geo_text = _GENERATOR._geo_text
-export_surface = _GENERATOR.export_surface
 
 ROUTE = "generic_planar_cut"
 VOLUME_TOPOLOGY = "classify_reparametrize"
