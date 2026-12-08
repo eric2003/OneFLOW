@@ -81,6 +81,7 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
             "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
             "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl",
             "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut_case1",
         )
         with tempfile.TemporaryDirectory() as temporary:
             user_paths = SimpleNamespace(mesh_validation=Path(temporary))
@@ -97,6 +98,28 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
                         )
                         self.assertEqual(workspace.name, implementation["kind"])
                         self.assertEqual(workspace.parent.name, "main_left_branch_inlets")
+
+                baseline = mesh_validation_workspace(
+                    root,
+                    "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut",
+                    "main_left_branch_inlets",
+                    "python_reference",
+                )
+                case1 = mesh_validation_workspace(
+                    root,
+                    "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut_case1",
+                    "main_left_branch_inlets",
+                    "python_reference",
+                )
+                self.assertNotEqual(baseline, case1)
+                self.assertEqual(baseline.parts[-5:], (
+                    "generic_planar_cut", "automatic_tetrahedra",
+                    "main_left_branch_inlets", "python",
+                )[-5:])
+                self.assertEqual(case1.parts[-5:], (
+                    "generic_planar_cut_case1", "automatic_tetrahedra",
+                    "main_left_branch_inlets", "python",
+                )[-5:])
 
     def test_t_junction_stl_project_uses_generic_groups_and_requires_three_port_subregions(self):
         root = Path(__file__).resolve().parents[2]
