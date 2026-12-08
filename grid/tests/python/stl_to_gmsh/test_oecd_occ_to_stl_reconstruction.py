@@ -33,7 +33,7 @@ class OecdOccToStlReconstructionExperimentTest(unittest.TestCase):
         self.assertIn("Merge ", source)
         self.assertIn("oecd input.stl", source)
         self.assertIn("CreateTopology;", source)
-        self.assertIn("ClassifySurfaces{4e-4, 1, 1, 1e-3};", source)
+        self.assertIn("ClassifySurfaces{40*Pi/180, 1, 1, Pi};", source)
         self.assertIn("CreateGeometry;", source)
         self.assertIn("Surface Loop(1) = {surfaceEntities[]};", source)
         self.assertIn("Volume(1) = {1};", source)
@@ -43,7 +43,7 @@ class OecdOccToStlReconstructionExperimentTest(unittest.TestCase):
         self.assertIn("Mesh.MeshSizeExtendFromBoundary = 1;", source)
         self.assertIn("Mesh.Algorithm = 6;", source)
         self.assertIn("Mesh.Algorithm3D = 10;", source)
-        self.assertIn("Mesh 3;", source)
+        self.assertNotIn("Mesh 3;", source)
 
     def test_gmsh_command_is_safe_for_headless_ci(self):
         command = MODULE.gmsh_command(
@@ -51,7 +51,8 @@ class OecdOccToStlReconstructionExperimentTest(unittest.TestCase):
         )
         self.assertEqual(command[0:2], ["gmsh", "case.geo"])
         self.assertIn("-nopopup", command)
-        self.assertIn("-parse_and_exit", command)
+        self.assertIn("-3", command)
+        self.assertNotIn("-parse_and_exit", command)
         self.assertIn("-log", command)
         self.assertIn("case.log", command)
         self.assertEqual(command[-2:], ["-o", "case.msh"])
