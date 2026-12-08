@@ -40,10 +40,13 @@ DEFAULT_VOLUME_MESH_SIZE = 0.06
 # A finer source captures the cylinder curvature for patch classification;
 # the final closed-shell surface and volume are remeshed independently.
 DEFAULT_SOURCE_SURFACE_MESH_SIZE = 0.03
-# Binary STL stores coordinates as float32. At the 1.22 m main terminal,
-# half an ULP is about 5.96e-8 m; this tolerance absorbs that quantization
-# without moving the nominal benchmark cutting planes.
+# Binary STL stores coordinates as float32. This tolerance handles coordinate
+# quantization only; it does not control the deliberately inset cut locations.
 CUT_TOLERANCE = 1.0e-7
+# This benchmark route is a cutting demonstration, not an exact terminal-face
+# reconstruction. Move each cut inward by half of its local pipe diameter so
+# the new section is visibly distinct from the OCC source end face.
+CUT_INSET_DIAMETER_FACTOR = 0.5
 EXPECTED_GROUPS = {
     (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain"),
 }
@@ -75,14 +78,16 @@ def build_source_parameters(source_surface_mesh_size: float) -> dict:
 
 
 def build_cut_planes(operating_mode: str) -> list[dict]:
-    """Return the three OECD port planes, optionally snapped to source STL end faces."""
+    """Return three deliberately inset port planes, independent of STL end faces."""
     if operating_mode not in OPERATING_MODES:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
     mapping = OPERATING_MODES[operating_mode]
+    main_inset = CUT_INSET_DIAMETER_FACTOR * DEFAULTS["main_diameter"]
+    branch_inset = CUT_INSET_DIAMETER_FACTOR * DEFAULTS["branch_diameter"]
     coordinates = {
-        "main_left": -DEFAULTS["main_inlet_length"],
-        "main_right": DEFAULTS["main_outlet_length"],
-        "branch": DEFAULTS["branch_inlet_length"],
+        "main_left": -DEFAULTS["main_inlet_length"] + main_inset,
+        "main_right": DEFAULTS["main_outlet_length"] - main_inset,
+        "branch": DEFAULTS["branch_inlet_length"] - branch_inset,
     }
     definitions = (
         ("main_left", [coordinates["main_left"], 0.0, 0.0],
@@ -317,6 +322,12 @@ def run_case(
         "source_surface_stl": str(source_stl),
         "source_surface_sha256": _sha256(source_stl),
         "source_surface_export": exported["surface"],
+        "cut_plane_inset": {
+            "diameter_factor": CUT_INSET_DIAMETER_FACTOR,
+            "main_inset_m": CUT_INSET_DIAMETER_FACTOR * DEFAULTS["main_diameter"],
+            "branch_inset_m": CUT_INSET_DIAMETER_FACTOR * DEFAULTS["branch_diameter"],
+            "purpose": "deliberately cut inside the source terminal faces for a visibly distinct section",
+        },
         "cutting_planes": planes,
         "planes_file": str(planes_file),
         "cut_report": str(cut_report_path),
