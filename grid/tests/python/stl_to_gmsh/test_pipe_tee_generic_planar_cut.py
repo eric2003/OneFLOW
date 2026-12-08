@@ -19,6 +19,16 @@ SPEC.loader.exec_module(MODULE)
 
 
 class OECDGenericPlanarCutTest(unittest.TestCase):
+    def test_volume_reconstruction_uses_classified_whole_shell_and_real_metre_contract(self):
+        contract = MODULE.build_geometry_contract()
+        self.assertEqual(MODULE.VOLUME_TOPOLOGY, "classify_reparametrize")
+        self.assertEqual(contract["main_diameter"], 0.14)
+        self.assertEqual(contract["branch_diameter"], 0.10)
+        self.assertEqual(contract["main_inlet_length"], 1.22)
+        self.assertEqual(contract["main_outlet_length"], 1.22)
+        self.assertEqual(contract["branch_inlet_length"], 0.693)
+        self.assertEqual(contract["containment_tolerance_m"], 1.0e-6)
+
     def test_source_geometry_keeps_benchmark_dimensions_and_only_extends_terminals(self):
         benchmark = json.loads(
             (
