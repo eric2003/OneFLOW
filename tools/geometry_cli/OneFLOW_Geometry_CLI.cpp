@@ -8,6 +8,7 @@
 #include "RectangularDiffuserGeometryCLI.h"
 #include "RectangularCBendDiffuserGeometryCLI.h"
 #include "VariableSectionPipeGeometryCLI.h"
+#include "OECDNEAVattenfallTeeGeometryCLI.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -498,6 +499,8 @@ int run_cut(int argc, char** argv) {
 }
 int main(int argc,char** argv){
  try{
+  if(argc>1 && std::string(argv[1])=="oecd-nea-vattenfall-tee")
+    return RunOECDNEAVattenfallTeeCommand(argc,argv);
   int firstOption=1;
   if(argc>1 && std::string(argv[1])=="hexagonal-duct")
     return RunHexagonalDuctCommand(argc,argv);
