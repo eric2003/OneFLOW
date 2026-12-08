@@ -206,7 +206,9 @@ retaining the OECD/NEA–Vattenfall dimensions from `benchmark.json`:
    tetrahedron's vertices, edge midpoints and centroid against the Boolean
    union of the actual 0.14 m main bore and 0.10 m branch bore, with a
    documented 1 micrometre geometric tolerance. A non-empty TETRA_4 section
-   or populated Physical Groups alone is not sufficient.
+   or populated Physical Groups alone is not sufficient. A containment
+   violation is deterministic for the generated MSH and fails immediately;
+   it is not retried with the same mesh-generation command.
 6. Validate non-empty `wall`, `inflow`, `outflow` and
    `fluid_domain` Physical Groups, boundary triangles and TETRA_4 elements.
 
