@@ -134,6 +134,8 @@ jobs:
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry
       - name: Test OECD T-junction Generic Planar Cut route contract
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_generic_planar_cut
+      - name: Test OECD OCC-to-STL classified reconstruction experiment contract
+        run: python -m unittest grid.tests.python.stl_to_gmsh.test_oecd_occ_to_stl_reconstruction
       - name: Test variable-diameter pipe geometry and GUI registration
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_variable_diameter_pipe_geometry tools.oneflow_gui.test_mesh_generation_dialog
       - name: Test reusable variable-section surface sweep kernel
@@ -681,6 +683,9 @@ jobs:
       - name: Run OECD/NEA–Vattenfall T-junction C++ geometry and MSH4 integration
         timeout-minutes: 12
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_cpp" --gmsh gmsh --mesh-size 0.045
+      - name: Test classified reconstruction on the actual OECD OCC-to-STL surface
+        timeout-minutes: 8
+        run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/experiments/occ_to_stl_reconstruction/run_case.py --case-directory "${{ runner.temp }}/oecd_occ_to_stl_reconstruction" --gmsh gmsh --surface-mesh-size 0.030 --volume-mesh-min 0.015 --volume-mesh-max 0.035 --operating-mode main_left_branch_inlets
       - name: Run OECD/NEA–Vattenfall classified whole-shell reconstruction and containment integration
         timeout-minutes: 8
         env:
