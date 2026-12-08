@@ -66,7 +66,7 @@ def _find_msvc_compiler() -> tuple[str, Path] | None:
     vcvarsall = _find_visual_studio_vcvarsall()
     if vcvarsall is None:
         return None
-    tools_dir = vcvarsall.parents[3] / "Tools" / "MSVC"
+    tools_dir = vcvarsall.parents[2] / "Tools" / "MSVC"
     if not tools_dir.is_dir():
         return None
     versions = sorted(
