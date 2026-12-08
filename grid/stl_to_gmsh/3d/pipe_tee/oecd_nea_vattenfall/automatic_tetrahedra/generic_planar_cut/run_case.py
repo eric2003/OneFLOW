@@ -34,7 +34,9 @@ DEFAULTS = _GENERATOR.DEFAULTS
 
 ROUTE = "generic_planar_cut"
 VOLUME_TOPOLOGY = "classify_reparametrize"
-DEFAULT_MESH_SIZE = DEFAULTS["mesh_size"]
+# Match the OECD Manual STL alias reference density (0.05 m).
+# Keep source-surface and volume-mesh targets aligned for a fair route comparison.
+DEFAULT_MESH_SIZE = 0.05
 # Binary STL stores coordinates as float32. At the 1.22 m main terminal,
 # half an ULP is about 5.96e-8 m; this tolerance absorbs that quantization
 # without moving the nominal benchmark cutting planes.
@@ -66,7 +68,7 @@ def build_source_parameters(mesh_size: float) -> dict:
     """Use the unmodified OECD benchmark dimensions for the source STL."""
     if not math.isfinite(mesh_size) or mesh_size <= 0.0:
         raise ValueError("mesh_size must be positive and finite")
-    return {**DEFAULTS, "mesh_size": min(mesh_size, DEFAULT_MESH_SIZE)}
+    return {**DEFAULTS, "mesh_size": mesh_size}
 
 
 def build_cut_planes(operating_mode: str) -> list[dict]:
