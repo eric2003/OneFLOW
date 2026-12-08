@@ -1487,6 +1487,20 @@ class MeshValidationCatalogTest(unittest.TestCase):
             [item[1] for item in tee],
             ["Python", "Native C++"],
         )
+        for route, expected_ids in (
+            ("occ_native", ["python_reference", "native_cpp_geometry"]),
+            ("occ_to_stl", ["python_stl_regions", "native_cpp_stl_regions"]),
+            ("manual_stl", ["python_reference", "native_cpp_stl_alias"]),
+            ("generic_planar_cut", ["python_reference", "native_cpp_geometry"]),
+        ):
+            options = mesh_case_implementation_options(
+                repository_root,
+                f"stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_{route}"
+                if route != "occ_native"
+                else "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
+            )
+            self.assertEqual([item[0] for item in options], expected_ids, route)
+            self.assertEqual([item[2] for item in options], [False, False], route)
         self.assertEqual(
             mesh_case_implementation_options(
                 repository_root, "stl_to_gmsh_cube_single_hex"
