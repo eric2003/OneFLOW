@@ -72,6 +72,32 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
                 case,
             )
 
+    def test_oecd_t_junction_workspaces_use_cpp_and_python_directory_names(self):
+        root = Path(__file__).resolve().parents[2]
+        from tools.oneflow_gui.mesh_validation import _catalog
+        catalog = _catalog(root)
+        case_ids = (
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut",
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            user_paths = SimpleNamespace(mesh_validation=Path(temporary))
+            with mock.patch(
+                "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
+                return_value=user_paths,
+            ):
+                for case_id in case_ids:
+                    entry = next(item for item in catalog["cases"] if item["id"] == case_id)
+                    for implementation in entry["execution"]["implementations"]:
+                        workspace = mesh_validation_workspace(
+                            root, case_id, "main_left_branch_inlets",
+                            implementation["id"],
+                        )
+                        self.assertEqual(workspace.name, implementation["kind"])
+                        self.assertEqual(workspace.parent.name, "main_left_branch_inlets")
+
     def test_t_junction_stl_project_uses_generic_groups_and_requires_three_port_subregions(self):
         root = Path(__file__).resolve().parents[2]
         from tools.oneflow_gui.mesh_validation import _catalog
