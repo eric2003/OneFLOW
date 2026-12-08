@@ -1523,7 +1523,16 @@ def inspect_msh4(path: Path, geometry_contract: dict | None = None) -> dict:
                         sum(point[axis] for point in tetra_points) / 4.0
                         for axis in range(3)
                     ))
-                    geometry_tolerance = max(1.0e-9, coordinate_scale * 1.0e-8)
+                    geometry_tolerance = float(
+                        geometry_contract.get(
+                            "containment_tolerance_m",
+                            max(1.0e-9, coordinate_scale * 1.0e-8),
+                        )
+                    )
+                    if not math.isfinite(geometry_tolerance) or geometry_tolerance <= 0.0:
+                        raise Stl2DError(
+                            "T-junction containment_tolerance_m must be positive and finite"
+                        )
                     sample_labels = (
                         "vertex_0", "vertex_1", "vertex_2", "vertex_3",
                         "edge_01", "edge_02", "edge_03", "edge_12", "edge_13", "edge_23",
