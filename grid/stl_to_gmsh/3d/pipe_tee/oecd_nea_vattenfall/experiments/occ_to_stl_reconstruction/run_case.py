@@ -150,6 +150,11 @@ def run_case(case_directory: Path, gmsh: str, *, surface_mesh_size: float = 0.05
             raise RuntimeError("OCC-to-STL source surface did not pass its analytic geometry validation")
         if surface_metadata.get("stl_sha256") != sha256(stl):
             raise RuntimeError("OCC-to-STL sidecar checksum does not match the produced STL")
+        report["surface_producer"] = {
+            "returncode": surface.returncode,
+            "stdout_tail": surface.stdout[-4000:],
+            "stderr_tail": surface.stderr[-4000:],
+        }
         report["input"].update({
             "stl_sha256": sha256(stl),
             "stl_bytes": stl.stat().st_size,
