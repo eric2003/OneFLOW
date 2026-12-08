@@ -168,3 +168,13 @@ The Mesh Generation Workbench exposes a dedicated **Cylinder Cutting & CFD** ent
 The volume mesh is not generated from that open STL. Instead, the same explicit analytic cylinder parameters are used to construct the truncated OpenCASCADE cylinder volume in Gmsh. Gmsh assigns `wall`, `inflow`, `outflow` and `fluid_domain` Physical Groups, and the MSH4 output is checked before it can be handed to OneFLOW. This separation is deliberate: an open lateral surface is not itself a closed fluid volume.
 
 All generated artifacts are stored under `.oneflow/mesh-generation/cylinder_internal_flow/cut_workflow` by default. The **Run OneFLOW** action opens the existing Mesh-to-CFD Validation path for the current MSH: MSH staging, CGNS conversion, OneFLOW grid ingestion and a short solver smoke test. The currently registered CFD consumer is a smoke template only; it is not a cylinder-specific physical-accuracy validation.
+
+
+## Plane-cut geometry contract
+
+The normative geometry, tolerance, short-edge, minimum/maximum edge, and
+failure rules for blind-input plane cutting are maintained in
+[PLANAR_CUT_GEOMETRY_RULES.md](PLANAR_CUT_GEOMETRY_RULES.md). Read this contract
+before changing plane classification or clipping tolerances. The document
+separates case-defined plane placement from numerical classification
+tolerance and records the staged implementation/verification sequence.
