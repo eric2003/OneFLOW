@@ -42,7 +42,8 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertEqual(parameters["main_inlet_length"], benchmark["main_pipe"]["inlet_length"])
         self.assertEqual(parameters["main_outlet_length"], benchmark["main_pipe"]["outlet_length"])
         self.assertEqual(parameters["branch_inlet_length"], benchmark["branch_pipe"]["inlet_length"])
-        self.assertEqual(parameters["mesh_size"], 0.030)
+        self.assertEqual(parameters["mesh_size"], 0.050)
+        self.assertEqual(MODULE.DEFAULT_MESH_SIZE, 0.050)
 
     def test_cut_planes_match_exact_oecd_port_end_planes_for_all_modes(self):
         self.assertEqual(MODULE.CUT_TOLERANCE, 1.0e-7)
@@ -71,7 +72,8 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         )
         self.assertIn("Cylinder(1) = {-1.22, 0, 0, 2.44, 0, 0, 0.07};", source)
         self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 0.693, 0.05};", source)
-        self.assertIn("Mesh.MeshSizeMax = 0.03;", source)
+        self.assertIn("Mesh.MeshSizeMin = 0.05;", source)
+        self.assertIn("Mesh.MeshSizeMax = 0.05;", source)
         self.assertIn("Mesh.MeshSizeFromCurvature = 0;", source)
         self.assertIn("BooleanUnion", source)
 
