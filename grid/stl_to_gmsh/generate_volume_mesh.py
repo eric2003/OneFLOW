@@ -16,7 +16,9 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from grid.stl_to_gmsh.converter import Stl2DError, convert, inspect_msh4  # noqa: E402
+from grid.stl_to_gmsh.converter import (  # noqa: E402
+    MeshGeometryValidationError, Stl2DError, convert, inspect_msh4,
+)
 
 
 DEFAULT_SPHERE_STL = (
@@ -76,6 +78,12 @@ def _run_gmsh_until_valid_mesh(
                 "stdout_tail": stdout[-20000:] if stdout else None,
                 "stderr_tail": stderr[-20000:] if stderr else None,
             })
+            # Geometric containment is deterministic for a fixed MSH file.
+            # Re-running the same mesher cannot repair a tetrahedron outside
+            # the fluid domain, so preserve the evidence and fail immediately.
+            if isinstance(error, MeshGeometryValidationError):
+                error.gmsh_attempts = attempts
+                raise
             # Re-running an identical command after it has consumed its
             # full time budget is not useful recovery: fail fast and preserve
             # the timeout evidence instead of multiplying the wait by 3.
