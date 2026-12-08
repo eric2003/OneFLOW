@@ -34,9 +34,9 @@ DEFAULTS = _GENERATOR.DEFAULTS
 
 ROUTE = "generic_planar_cut"
 VOLUME_TOPOLOGY = "classify_reparametrize"
-# Match the OECD Manual STL alias reference density (0.05 m).
-# Keep source-surface and volume-mesh targets aligned for a fair route comparison.
-DEFAULT_MESH_SIZE = 0.05
+# The 0.05 m setting is the verified coarse reference; 0.06 m is the next,
+# deliberately modest sparsification trial. Apply it to both source and volume meshes.
+DEFAULT_MESH_SIZE = 0.06
 # Binary STL stores coordinates as float32. At the 1.22 m main terminal,
 # half an ULP is about 5.96e-8 m; this tolerance absorbs that quantization
 # without moving the nominal benchmark cutting planes.
