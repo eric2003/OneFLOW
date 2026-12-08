@@ -9,7 +9,14 @@ STL cases continue to use their own implementations.
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[6]
+PARENT = Path(__file__).resolve().parent
+for search_path in (ROOT, PARENT):
+    if str(search_path) not in sys.path:
+        sys.path.insert(0, str(search_path))
 
 from run_pipe_tee_case import OPERATING_MODES, run_case as _run_occ_to_stl_case
 
