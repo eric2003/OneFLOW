@@ -71,7 +71,7 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 0.693, 0.05};", source)
         self.assertIn("Mesh.MeshSizeMin = 0.06;", source)
         self.assertIn("Mesh.MeshSizeMax = 0.06;", source)
-        self.assertIn("Mesh.MeshSizeFromCurvature = 0;", source)
+        self.assertIn("Mesh.MeshSizeFromCurvature = 16;", source)
         self.assertIn("BooleanUnion", source)
 
     def test_catalog_registers_python_generic_planar_cut_case(self):
