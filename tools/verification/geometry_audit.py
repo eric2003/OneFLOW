@@ -331,7 +331,6 @@ def _audit_case_catalog(
                     f"{case_id}: C++ implementation {implementation_id} shares a Python "
                     f"runner without an explicit --implementation cpp dispatch: {cpp_script}"
                 )
-                )
     return checked, skipped
 
 
