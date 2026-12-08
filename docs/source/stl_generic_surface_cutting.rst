@@ -295,13 +295,15 @@ Python invocation. Generated artifacts are written under the user's
 
 The GUI can open the closed surface in the existing STL-to-Gmsh page. The
 project importer carries the checksum-verified region manifest and patch STL
-files into the mesh project. Before Gmsh import, the region-aware converter welds vertices across all
-named patches using the configured geometric tolerance and rewrites every
-patch as binary STL from the same canonical vertices. Binary STL stores
-coordinates as float32; using one shared canonical representative and one
-serialization format is necessary because Gmsh's `Coherence Mesh` merges
-exact coordinate duplicates. Independently serialized ASCII and binary
-float32 patches can otherwise leave near-coincident but disconnected edges.
+files into the mesh project. Before Gmsh import, the region-aware
+converter stitches the named patches onto one shared canonical vertex set and
+rewrites every patch as binary STL from those same canonical vertices. This is
+a patch-boundary consistency operation, not the generic cutter's plane
+classification tolerance. Binary STL stores coordinates as float32; using one
+shared canonical representative and one serialization format is necessary
+because Gmsh's `Coherence Mesh` merges exact coordinate duplicates.
+Independently serialized ASCII and binary float32 patches can otherwise leave
+near-coincident but disconnected edges.
 The converter then reconstructs shared discrete topology with
 `CreateTopology`, creates geometric surfaces with `CreateGeometry`, and
 builds a closed surface loop and volume with distinct `wall`, `inflow` and
