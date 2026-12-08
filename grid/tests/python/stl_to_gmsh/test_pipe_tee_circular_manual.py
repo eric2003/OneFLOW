@@ -20,11 +20,11 @@ SPEC.loader.exec_module(MODULE)
 
 
 class OecdPipeTeeManualStlTest(unittest.TestCase):
-    def test_manual_stl_alias_calls_the_shared_cpp_occ_to_stl_route(self):
+    def test_manual_stl_alias_calls_the_python_occ_to_stl_route(self):
         case_directory = Path("temporary-case")
         with mock.patch.object(
-            MODULE, "_run_cpp_case", return_value=Path("mesh.msh")
-        ) as run_cpp:
+            MODULE, "_run_python_case", return_value=Path("mesh.msh")
+        ) as run_python:
             result = MODULE.run_case(
                 case_directory,
                 "gmsh",
@@ -32,7 +32,7 @@ class OecdPipeTeeManualStlTest(unittest.TestCase):
                 "main_inlets",
             )
         self.assertEqual(result, Path("mesh.msh"))
-        run_cpp.assert_called_once_with(
+        run_python.assert_called_once_with(
             case_directory,
             gmsh="gmsh",
             mesh_size=0.04,
