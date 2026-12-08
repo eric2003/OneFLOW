@@ -4,7 +4,7 @@ This is an isolated diagnostic experiment for the reported failure in the existi
 
 It deliberately uses the actual STL produced by the existing OCC geometry producer, not a hand-built substitute:
 
-1. Run `geometry/python/generate_pipe_tee.py` with the benchmark geometry and a 0.030 m source surface target.
+1. Run `geometry/python/generate_pipe_tee.py` with the benchmark geometry and a 0.050 m source surface target.
 2. Verify the producer's analytic surface report and STL SHA256.
 3. Merge that exact STL into a fresh Gmsh model.
 4. Apply `CreateTopology`, `ClassifySurfaces`, and `CreateGeometry` to the complete shell.
@@ -20,7 +20,7 @@ It deliberately uses the actual STL produced by the existing OCC geometry produc
 | Branch bore diameter | 0.100 m |
 | Main inlet/outlet lengths | 1.220 m each |
 | Branch length | 0.693 m |
-| OCC source surface target | 0.030 m |
+| OCC source surface target | 0.050 m |
 | Volume mesh minimum | 0.015 m |
 | Volume mesh maximum | 0.035 m |
 | Surface classification angle | 4e-4 rad |
@@ -32,7 +32,7 @@ The test intentionally does not execute `Mesh 2` before volume meshing. No separ
 ## Run
 
 ```powershell
-python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/experiments/occ_to_stl_reconstruction/run_case.py --case-directory "$env:TEMP/oecd_occ_to_stl_reconstruction" --gmsh gmsh --surface-mesh-size 0.030 --volume-mesh-min 0.015 --volume-mesh-max 0.035
+python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/experiments/occ_to_stl_reconstruction/run_case.py --case-directory "$env:TEMP/oecd_occ_to_stl_reconstruction" --gmsh gmsh --surface-mesh-size 0.05 --volume-mesh-min 0.015 --volume-mesh-max 0.035
 ```
 
 The experiment writes the input STL, source sidecars, `.geo`, `.msh`, and `experiment-report.json` into the requested case directory. The report records input hashes, geometry dimensions, Gmsh output, mesh statistics, containment results, and stage timings.
