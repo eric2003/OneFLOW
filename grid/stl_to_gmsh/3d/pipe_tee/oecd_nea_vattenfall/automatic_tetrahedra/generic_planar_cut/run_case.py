@@ -187,12 +187,16 @@ def run_case(
     mesh = results / "pipe_tee_oecd_nea_vattenfall.msh"
     route_report_path = results / "oecd_nea_vattenfall_generic_planar_cut.route-report.json"
 
-    for stale in (
-        source_stl, source_stl.with_suffix(".geometry.json"),
-        source_stl.with_name("region_manifest.json"), source_msh,
+    stale_outputs = [
         mesh, mesh.with_suffix(".geo"), mesh.with_suffix(".report.json"),
         route_report_path,
-    ):
+    ]
+    if not source_stl_generated:
+        stale_outputs.extend((
+            source_stl, source_stl.with_suffix(".geometry.json"),
+            source_stl.with_name("region_manifest.json"), source_msh,
+        ))
+    for stale in stale_outputs:
         stale.unlink(missing_ok=True)
     if cut_directory.exists():
         shutil.rmtree(cut_directory)
