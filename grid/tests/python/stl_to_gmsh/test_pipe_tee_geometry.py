@@ -179,6 +179,12 @@ class PipeTeeGeometryTest(unittest.TestCase):
         self.assertNotIn("def build(", runner)
         self.assertIn("RunOECDNEAVattenfallTeeCommand", cli)
         self.assertIn("generate_pipe_tee.cpp", cmake)
+        native_source = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall"
+            / "geometry/cpp/generate_pipe_tee.cpp"
+        ).read_text(encoding="utf-8")
+        self.assertIn("std::isfinite(meshSize)", native_source)
+        self.assertIn("std::isfinite(parameter)", native_source)
         self.assertIn("OECDNEAVattenfallTeeGeometryCLI.h", cmake)
 
     def test_geo_definition_has_boolean_union_and_separate_inlet_surface_regions(self):
