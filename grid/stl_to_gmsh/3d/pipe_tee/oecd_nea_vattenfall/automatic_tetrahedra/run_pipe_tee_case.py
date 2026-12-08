@@ -172,7 +172,7 @@ def run_case(case_directory: Path, *, gmsh: str, mesh_size: float = 0.05,
 
         report = generate_volume_mesh(
             stl, msh, gmsh, mesh_size, mesh_size,
-            region_surface_topology="preserve",
+            region_surface_topology="classify_reparametrize",
             geometry_contract=build_geometry_contract(geometry),
         )
         if report.get("validated") is not True:
