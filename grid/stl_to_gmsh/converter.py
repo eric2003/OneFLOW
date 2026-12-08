@@ -799,8 +799,12 @@ def _region_aware_closed_surface_volume_geo(
             "Volume(1) = {1};",
             f"Mesh.MeshSizeMin = {mesh_size_min:.17g};",
             f"Mesh.MeshSizeMax = {mesh_size_max:.17g};",
-            "Mesh.MeshSizeFromCurvature = 16;",
-            "Mesh.MeshSizeExtendFromBoundary = 1;",
+            # Match the standalone circular-tee remeshing reference: the
+            # target size controls the new surface mesh. Do not inherit
+            # curvature-driven refinement or boundary-size extension, which
+            # can recreate a dense/radial fan on irregular source facets.
+            "Mesh.MeshSizeFromCurvature = 0;",
+            "Mesh.MeshSizeExtendFromBoundary = 0;",
             "Mesh.MeshSizeFromPoints = 0;",
             "Mesh.Algorithm = 6;",
             "Mesh.Algorithm3D = 10;",

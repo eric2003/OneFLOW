@@ -33,9 +33,9 @@ _GENERATOR_SPEC.loader.exec_module(_GENERATOR)
 DEFAULTS = _GENERATOR.DEFAULTS
 
 ROUTE = "generic_planar_cut"
-VOLUME_TOPOLOGY = "preserve"
-# The 0.05 m setting is the verified coarse reference; 0.06 m is the next,
-# deliberately modest sparsification trial. Apply it to both source and volume meshes.
+VOLUME_TOPOLOGY = "classify_reparametrize"
+# Remesh the classified cut shell at the requested target size. The source
+# STL density and the final surface/volume target are independent controls.
 DEFAULT_MESH_SIZE = 0.06
 # Binary STL stores coordinates as float32. At the 1.22 m main terminal,
 # half an ULP is about 5.96e-8 m; this tolerance absorbs that quantization
