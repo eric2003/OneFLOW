@@ -45,6 +45,8 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertEqual(parameters["mesh_size"], 0.030)
 
     def test_cut_planes_match_exact_oecd_port_end_planes_for_all_modes(self):
+        self.assertEqual(MODULE.CUT_TOLERANCE, 1.0e-8)
+        self.assertFalse(hasattr(MODULE, "SOURCE_TERMINAL_EXTENSION"))
         expected_points = {
             "main_left": (-1.220, 0.0, 0.0),
             "main_right": (1.220, 0.0, 0.0),
