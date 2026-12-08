@@ -195,14 +195,25 @@ retaining the OECD/NEA–Vattenfall dimensions from `benchmark.json`:
 3. Invoke `grid.stl_import.cut_surface_cli` with three blind-input planes at
    x = -1.220 m, x = +1.220 m and z = +0.693 m. The cutter does not read the
    source geometry sidecar or region manifest.
-4. Rebuild the three caps and preserve the selected operating mode's named
-   port subregions, then use the shared region-aware volume mesher with
-   `reparametrize` surface topology.
-5. Validate non-empty `wall`, `inflow`, `outflow` and
+4. Reconstruct the complete closed cut STL as one shell using
+   `CreateTopology`, `ClassifySurfaces{3e-4, 1, 1, 1e-3}` and
+   `CreateGeometry`. The classification angles are in radians. Recover the
+   inlet/outlet Physical Groups from the cutter's named planar port patches
+   using their measured STL bounds; do not reuse entity tags that classification
+   may split or replace.
+5. Generate the volume with Gmsh HXT (`Mesh.Algorithm3D = 10`) and the
+   benchmark-scale coarse target of 0.030 m. Independently check each
+   tetrahedron's vertices, edge midpoints and centroid against the Boolean
+   union of the actual 0.14 m main bore and 0.10 m branch bore, with a
+   documented 1 micrometre geometric tolerance. A non-empty TETRA_4 section
+   or populated Physical Groups alone is not sufficient.
+6. Validate non-empty `wall`, `inflow`, `outflow` and
    `fluid_domain` Physical Groups, boundary triangles and TETRA_4 elements.
 
-The default source and volume mesh size is 0.030 m. The source-terminal
-extension is removed by the cutter and is not a change to the benchmark
-geometry. The route has an independent workspace and report; it does not
-reuse another route's STL or mesh. This route is a mesh-pipeline smoke test,
-not a physical validation of the OECD/NEA–Vattenfall experiment.
+The source-terminal extension is removed by the cutter and is not a change to
+the benchmark geometry. All geometric lengths and mesh sizes are in metres.
+The route has an independent workspace and report; it does not reuse another
+route's STL or mesh. This route is a mesh-pipeline smoke test, not a physical
+validation of the OECD/NEA–Vattenfall experiment. The classified whole-shell
+path is awaiting cross-platform Gmsh integration evidence before being
+considered a verified production baseline.
