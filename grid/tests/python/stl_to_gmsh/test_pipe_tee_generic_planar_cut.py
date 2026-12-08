@@ -24,6 +24,10 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
     def test_volume_mesh_remeshes_cut_surface_to_target_density(self):
         contract = MODULE.build_geometry_contract()
         self.assertEqual(MODULE.VOLUME_TOPOLOGY, "classify_reparametrize")
+        benchmark = json.loads((ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/benchmark.json").read_text(encoding="utf-8"))
+        route_contract = benchmark["geometry_sources"]["generic_planar_cut"]
+        self.assertEqual(route_contract["surface_topology"], MODULE.VOLUME_TOPOLOGY)
+        self.assertIn("same unextended OCC-to-STL source", route_contract["description"])
         self.assertEqual(contract["main_diameter"], 0.14)
         self.assertEqual(contract["branch_diameter"], 0.10)
         self.assertEqual(contract["main_inlet_length"], 1.22)
