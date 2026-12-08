@@ -125,6 +125,46 @@ class PipeTeeGeometryTest(unittest.TestCase):
             }
             self.assertEqual(components, {"python": "python", "cpp": "cpp"})
 
+    def test_all_four_cpp_routes_are_registered_and_use_matching_reference_paths(self):
+        catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
+        cases = {item["id"]: item for item in catalog["cases"]}
+        route_ids = (
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut",
+        )
+        for case_id in route_ids:
+            implementations = {
+                item["kind"]: item
+                for item in cases[case_id]["execution"]["implementations"]
+            }
+            self.assertIn("python", implementations, case_id)
+            self.assertIn("cpp", implementations, case_id)
+            self.assertTrue((ROOT / implementations["cpp"]["script"]).is_file())
+        generic = cases[route_ids[-1]]["execution"]
+        inset = next(
+            item for item in generic["runtime_arguments"]
+            if item["value_key"] == "cut_inset_diameter_factor"
+        )
+        self.assertEqual(inset["flag"], "--cut-inset-diameter-factor")
+        self.assertEqual(inset["choices"], [0, 0.25, 0.5])
+
+    def test_cpp_stl_routes_match_python_reconstruction_and_cut_controls(self):
+        base = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall"
+            / "automatic_tetrahedra"
+        )
+        stl_runner = (base / "run_pipe_tee_cpp_case.py").read_text(encoding="utf-8")
+        generic_cpp = (base / "generic_planar_cut/run_cpp_case.py").read_text(encoding="utf-8")
+        generic_python = (base / "generic_planar_cut/run_case.py").read_text(encoding="utf-8")
+        self.assertIn('region_surface_topology="classify_reparametrize"', stl_runner)
+        self.assertIn("cut_inset_diameter_factor=cut_inset_diameter_factor", generic_cpp)
+        self.assertIn('"--cut-inset-diameter-factor"', generic_cpp)
+        self.assertIn("CUT_INSET_DIAMETER_FACTOR = 0.5", generic_python)
+        self.assertIn("main_inset = inset_diameter_factor * DEFAULTS[\"main_diameter\"]", generic_python)
+        self.assertIn("branch_inset = inset_diameter_factor * DEFAULTS[\"branch_diameter\"]", generic_python)
+
     def test_cpp_route_uses_the_prebuilt_shared_geometry_cli(self):
         root = Path(__file__).resolve().parents[4]
         runner = (
@@ -645,7 +685,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
             cpp_report = json.loads(
                 cpp_mesh.with_suffix(".report.json").read_text(encoding="utf-8")
             )
-            self.assertEqual(cpp_report["region_surface_topology"], "reparametrize")
+            self.assertEqual(cpp_report["region_surface_topology"], "classify_reparametrize")
             self.assertEqual(
                 {
                     (item["dimension"], item["name"])
