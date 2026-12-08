@@ -67,7 +67,7 @@ def run_case(
         "--branch-inlet-length", str(geometry["branch_pipe"]["inlet_length"]),
         "--operating-mode", operating_mode,
     ]
-    subprocess.run(command, cwd=ROOT, check=True)
+    subprocess.run(command, cwd=ROOT, check=True, timeout=600)
 
     mesh = results_dir / "pipe_tee_oecd_nea_vattenfall.msh"
     if meshing_route == "stl":
@@ -109,7 +109,7 @@ def main() -> int:
             operating_mode=args.operating_mode, meshing_route=args.meshing_route,
             executable=args.executable,
         )
-    except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
+    except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
         parser.exit(2, f"Native C++ T-junction Case failed: {error}\\n")
     print(f"PASS: native C++ T-junction Case generated {mesh}")
     return 0
