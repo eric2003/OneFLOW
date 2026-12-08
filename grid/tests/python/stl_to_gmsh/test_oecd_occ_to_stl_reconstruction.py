@@ -45,6 +45,16 @@ class OecdOccToStlReconstructionExperimentTest(unittest.TestCase):
         self.assertIn("Mesh.Algorithm3D = 10;", source)
         self.assertIn("Mesh 3;", source)
 
+    def test_gmsh_command_is_safe_for_headless_ci(self):
+        command = MODULE.gmsh_command(
+            "gmsh", Path("case.geo"), Path("case.log"), Path("case.msh")
+        )
+        self.assertEqual(command[0:2], ["gmsh", "case.geo"])
+        self.assertIn("-nopopup", command)
+        self.assertIn("-log", command)
+        self.assertIn("case.log", command)
+        self.assertEqual(command[-2:], ["-o", "case.msh"])
+
     def test_invalid_volume_size_range_is_rejected(self):
         with self.assertRaises(ValueError):
             MODULE.geo_text(Path("input.stl"), 0.035, 0.015)
