@@ -451,21 +451,19 @@ class PipeTeeGeometryTest(unittest.TestCase):
             self.assertTrue(metrics["consistently_oriented"])
             self.assertEqual(metrics["connected_component_count"], 1)
 
-    def test_cpp_geometry_driver_compiles(self):
-        candidates = ("cl", "c++", "g++", "clang++") if os.name == "nt" else ("c++", "g++", "clang++")
-        compiler = next((shutil.which(name) for name in candidates if shutil.which(name)), None)
-        if not compiler:
-            self.skipTest("A C++17 compiler is required.")
-        source = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/geometry/cpp/generate_pipe_tee.cpp"
-        with tempfile.TemporaryDirectory() as temporary:
-            is_msvc = Path(compiler).name.lower() in {"cl", "cl.exe"}
-            executable = Path(temporary) / ("pipe_tee_generator.exe" if os.name == "nt" else "pipe_tee_generator")
-            if is_msvc:
-                command = [compiler, "/nologo", "/std:c++17", "/EHsc", str(source), f"/Fe:{executable}"]
-            else:
-                command = [compiler, "-std=c++17", str(source), "-o", str(executable)]
-            subprocess.run(command, check=True, capture_output=True, text=True)
-            self.assertTrue(executable.is_file())
+    def test_cpp_geometry_driver_is_embedded_in_shared_cli(self):
+        source = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall"
+            / "geometry/cpp/generate_pipe_tee.cpp"
+        ).read_text(encoding="utf-8")
+        cli = (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(
+            encoding="utf-8"
+        )
+        cmake = (ROOT / "codes/CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertIn("RunOECDNEAVattenfallTeeCommand", source)
+        self.assertNotIn("int main(", source)
+        self.assertIn('"oecd-nea-vattenfall-tee"', cli)
+        self.assertIn("generate_pipe_tee.cpp", cmake)
 
     @unittest.skipUnless(shutil.which("gmsh"), "Gmsh is required for the geometry integration test")
     def test_gmsh_surface_mesh_contains_the_benchmark_physical_groups(self):
