@@ -589,7 +589,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
             python_report = json.loads(
                 python_mesh.with_suffix(".report.json").read_text(encoding="utf-8")
             )
-            self.assertEqual(python_report["region_surface_topology"], "preserve")
+            self.assertEqual(python_report["region_surface_topology"], "classify_reparametrize")
             self.assertEqual(
                 {
                     (item["dimension"], item["name"])
