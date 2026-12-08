@@ -207,6 +207,14 @@ def run_case(case_directory: Path, gmsh: str, *, surface_mesh_size: float = 0.05
                 f"found {sorted(actual_groups)}"
             )
         report["mesh"] = summary
+        report["mesh_artifact"] = {
+            "sha256": sha256(msh),
+            "bytes": msh.stat().st_size,
+        }
+        report["geo_artifact"] = {
+            "sha256": sha256(geo),
+            "bytes": geo.stat().st_size,
+        }
         report["timings"] = timings
         report["status"] = "PASS"
         report["conclusion"] = (
