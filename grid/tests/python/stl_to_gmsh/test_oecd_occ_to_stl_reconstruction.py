@@ -51,6 +51,7 @@ class OecdOccToStlReconstructionExperimentTest(unittest.TestCase):
         )
         self.assertEqual(command[0:2], ["gmsh", "case.geo"])
         self.assertIn("-nopopup", command)
+        self.assertIn("-parse_and_exit", command)
         self.assertIn("-log", command)
         self.assertIn("case.log", command)
         self.assertEqual(command[-2:], ["-o", "case.msh"])
