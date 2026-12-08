@@ -13,11 +13,11 @@ ROOT = Path(__file__).resolve().parents[6]
 CASE_DIRECTORY = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+if str(CASE_DIRECTORY) not in sys.path:
+    sys.path.insert(0, str(CASE_DIRECTORY))
 
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
 from run_pipe_tee_case import build_geometry_contract, mesh_occ_volume
-
-SOURCE = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/geometry/cpp/generate_pipe_tee.cpp"
 EXTRACTOR = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/geometry/python/generate_pipe_tee.py"
 
 
