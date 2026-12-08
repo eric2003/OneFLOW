@@ -35,6 +35,7 @@ _geo_text = _GENERATOR._geo_text
 export_surface = _GENERATOR.export_surface
 
 ROUTE = "generic_planar_cut"
+VOLUME_TOPOLOGY = "classify_reparametrize"
 DEFAULT_MESH_SIZE = DEFAULTS["mesh_size"]
 SOURCE_TERMINAL_EXTENSION = 0.0012  # 0.12 mm; cut back to benchmark end planes.
 CUT_TOLERANCE = 1.0e-8
@@ -45,6 +46,20 @@ EXPECTED_GROUPS = {
 
 def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def build_geometry_contract() -> dict:
+    """Use the benchmark's nominal fluid-domain dimensions, in metres."""
+    return {
+        "main_diameter": DEFAULTS["main_diameter"],
+        "branch_diameter": DEFAULTS["branch_diameter"],
+        "main_inlet_length": DEFAULTS["main_inlet_length"],
+        "main_outlet_length": DEFAULTS["main_outlet_length"],
+        "branch_inlet_length": DEFAULTS["branch_inlet_length"],
+        # STL coordinates are stored as float32; 1 micrometre is a small,
+        # explicit geometric tolerance relative to the 100/140 mm bores.
+        "containment_tolerance_m": 1.0e-6,
+    }
 
 
 def build_source_parameters(mesh_size: float) -> dict:
@@ -105,8 +120,8 @@ def _run(command: list[str], label: str, cwd: Path) -> dict:
     }
 
 
-def _validate_mesh(mesh: Path) -> dict:
-    summary = inspect_msh4(mesh)
+def _validate_mesh(mesh: Path, geometry_contract: dict | None = None) -> dict:
+    summary = inspect_msh4(mesh, geometry_contract=geometry_contract)
     actual = {
         (item["dimension"], item["name"])
         for item in summary["physical_groups"]
@@ -128,6 +143,12 @@ def _validate_mesh(mesh: Path) -> dict:
         raise RuntimeError(f"Generic Planar Cut has empty Physical Groups: {empty}")
     if summary["tetrahedron_elements"] <= 0 or summary["triangle_elements"] <= 0:
         raise RuntimeError("Generic Planar Cut must produce TETRA_4 and boundary TRI_3 elements")
+    if geometry_contract is not None:
+        validation = summary.get("geometry_validation") or {}
+        if validation.get("status") != "PASS" or validation.get("outside_samples") != 0:
+            raise RuntimeError(
+                "Generic Planar Cut tetrahedra failed independent Boolean-union containment validation"
+            )
     return summary
 
 
@@ -248,17 +269,20 @@ def run_case(
         )
 
     cut_stl = cut_directory / "closed_surface.stl"
+    geometry_contract = build_geometry_contract()
     started = time.perf_counter()
     volume_report = generate_volume_mesh(
         cut_stl, mesh, executable, mesh_size, mesh_size,
-        region_surface_topology="reparametrize",
+        gmsh_algorithm_3d=10,
+        region_surface_topology=VOLUME_TOPOLOGY,
         gmsh_timeout_seconds=600,
+        geometry_contract=geometry_contract,
     )
     stage_timings["volume_mesh_generation"] = time.perf_counter() - started
     if volume_report.get("validated") is not True:
         raise RuntimeError("Generic Planar Cut failed the shared region-aware volume-mesh contract")
 
-    summary = _validate_mesh(mesh)
+    summary = _validate_mesh(mesh, geometry_contract)
     report = {
         "schema": "oneflow.oecd-nea-vattenfall-tjunction.route-validation",
         "version": 1,
@@ -276,6 +300,9 @@ def run_case(
         },
         "source_mesh_size_m": source_size,
         "requested_volume_mesh_size_m": mesh_size,
+        "volume_surface_topology": VOLUME_TOPOLOGY,
+        "volume_mesh_algorithm_3d": 10,
+        "geometry_containment_contract": geometry_contract,
         "source_geometry_file": str(source_geo),
         "source_surface_mesh": str(source_msh),
         "source_surface_stl": str(source_stl),
