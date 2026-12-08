@@ -82,7 +82,7 @@ Mesh 3;
 """
 
 
-def run_case(case_directory: Path, gmsh: str, *, surface_mesh_size: float = 0.030,
+def run_case(case_directory: Path, gmsh: str, *, surface_mesh_size: float = 0.05,
              volume_mesh_min: float = 0.015, volume_mesh_max: float = 0.035,
              operating_mode: str = "main_left_branch_inlets") -> dict:
     from grid.stl_to_gmsh.converter import inspect_msh4
@@ -232,7 +232,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
-    parser.add_argument("--surface-mesh-size", type=float, default=0.030)
+    parser.add_argument("--surface-mesh-size", type=float, default=0.05)
     parser.add_argument("--volume-mesh-min", type=float, default=0.015)
     parser.add_argument("--volume-mesh-max", type=float, default=0.035)
     parser.add_argument(
