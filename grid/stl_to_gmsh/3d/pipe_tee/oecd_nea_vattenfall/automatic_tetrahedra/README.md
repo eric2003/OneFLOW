@@ -191,14 +191,19 @@ deliberately delegates to that same C++ OCC-to-STL producer, matching the
 documented temporary Manual STL alias; it is not an independent hand-built
 STL implementation.
 
-The Generic Planar Cut C++ entry point generates the source OCC shell with the
-same prebuilt native C++ geometry CLI, then hands the source STL to the shared
-three-plane cutter and region-aware volume-mesh workflow. This keeps the cutter's
-geometry-agnostic three-port behavior identical to the Python reference route.
-The current shared native C++ cut CLI accepts two planes, so it is not used for
-this three-port benchmark cut. Both routes retain the OECD/NEA–Vattenfall
-dimensions in `benchmark.json`; neither uses the 1 m diameter same-scale
-circular comparison geometry.
+The OCC-to-STL C++ entry point uses the same prebuilt native C++ geometry
+CLI as OCC Native, but sends the exported closed STL through the shared
+`classify_reparametrize` region-aware volume mesher, matching the Python
+reference. The Manual STL C++ entry point is intentionally an alias of that
+same C++ OCC-to-STL route for this benchmark only. The Generic Planar Cut C++
+entry point generates its source OCC shell with the same native C++ CLI, then
+uses the shared blind-input three-plane cutter and region-aware volume mesher.
+Its cut-inset factor is exposed identically to Python (default 0.5; zero for
+exact end-face tests). The shared cutter is reused rather than implementing a
+second, benchmark-specific C++ cutter; this keeps the geometry-agnostic
+three-port cutting semantics identical between implementations. All four C++
+routes use the same benchmark dimensions and independent source/volume mesh
+size semantics as their Python counterparts.
 
 
 
@@ -209,11 +214,15 @@ circular-comparison T-junction's geometry-neutral three-plane workflow while
 retaining the OECD/NEA–Vattenfall dimensions from `benchmark.json`:
 
 1. Build an OCC BooleanUnion source shell with the benchmark diameters and
-   source terminals extended by 0.12 mm.
+   the original benchmark terminal coordinates (no artificial terminal
+   extension).
 2. Export the source shell as STL with the existing OECD port identities.
-3. Invoke `grid.stl_import.cut_surface_cli` with three blind-input planes at
-   x = -1.220 m, x = +1.220 m and z = +0.693 m. The cutter does not read the
-   source geometry sidecar or region manifest.
+3. Invoke `grid.stl_import.cut_surface_cli` with three blind-input planes.
+   By default the case places them half a local pipe diameter inside the
+   source terminals: x = -1.150 m, x = +1.150 m and z = +0.643 m. The
+   `--cut-inset-diameter-factor 0` option restores exact terminal-plane cuts
+   for deliberate end-face tests. The cutter does not read the source geometry
+   sidecar or region manifest.
 4. Reconstruct the complete closed cut STL as one shell using
    `CreateTopology`, `ClassifySurfaces{3e-4, 1, 1, 1e-3}` and
    `CreateGeometry`. The classification angles are in radians. Recover the
@@ -221,7 +230,7 @@ retaining the OECD/NEA–Vattenfall dimensions from `benchmark.json`:
    using their measured STL bounds; do not reuse entity tags that classification
    may split or replace.
 5. Generate the volume with Gmsh HXT (`Mesh.Algorithm3D = 10`) and the
-   benchmark-scale coarse target of 0.030 m. Independently check each
+   active coarse target of 0.060 m. Independently check each
    tetrahedron's vertices, edge midpoints and centroid against the Boolean
    union of the actual 0.14 m main bore and 0.10 m branch bore, with a
    documented 1 micrometre geometric tolerance. A non-empty TETRA_4 section
