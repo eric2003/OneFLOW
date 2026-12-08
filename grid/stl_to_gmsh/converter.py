@@ -14,6 +14,11 @@ from grid.stl_import.surface import StlGeometryError, _weld_vertices, extract_bo
 
 Stl2DError = StlGeometryError
 
+
+class MeshGeometryValidationError(Stl2DError):
+    """A generated volume mesh violates its independent geometric contract."""
+
+
 def _t_junction_sample_membership(
     sample: Point, main_radius: float, branch_radius: float,
     main_inlet: float, main_outlet: float, branch_length: float,
@@ -1543,7 +1548,7 @@ def inspect_msh4(path: Path, geometry_contract: dict | None = None) -> dict:
                                 for key, value in membership.items()
                                 if key.endswith("_excess")
                             }
-                            raise Stl2DError(
+                            raise MeshGeometryValidationError(
                                 f"Tetrahedron {_tag} sample {sample_labels[sample_index]} "
                                 f"at ({sample[0]:.12g}, {sample[1]:.12g}, {sample[2]:.12g}) "
                                 "is outside the Boolean-union fluid domain; "
