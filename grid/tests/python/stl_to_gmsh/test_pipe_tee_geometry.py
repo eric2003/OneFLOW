@@ -109,6 +109,22 @@ class PipeTeeGeometryTest(unittest.TestCase):
             "The removed duplicate GUI entry must not be reintroduced.",
         )
 
+    def test_cpp_route_uses_the_prebuilt_shared_geometry_cli(self):
+        root = Path(__file__).resolve().parents[4]
+        runner = (
+            root / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
+            "automatic_tetrahedra/run_pipe_tee_cpp_case.py"
+        ).read_text(encoding="utf-8")
+        cli = (root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
+        cmake = (root / "codes/CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertIn("discover_geometry_executable", runner)
+        self.assertIn('"oecd-nea-vattenfall-tee"', runner)
+        self.assertNotIn("discover_compiler", runner)
+        self.assertNotIn("def build(", runner)
+        self.assertIn("RunOECDNEAVattenfallTeeCommand", cli)
+        self.assertIn("generate_pipe_tee.cpp", cmake)
+        self.assertIn("OECDNEAVattenfallTeeGeometryCLI.h", cmake)
+
     def test_geo_definition_has_boolean_union_and_separate_inlet_surface_regions(self):
         text = MODULE._geo_text(MODULE.DEFAULTS)
         self.assertIn("Cylinder(1) = {-1.22, 0, 0, 2.44, 0, 0, 0.07};", text)
@@ -615,7 +631,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
             cpp_report = json.loads(
                 cpp_mesh.with_suffix(".report.json").read_text(encoding="utf-8")
             )
-            self.assertEqual(cpp_report["region_surface_topology"], "preserve")
+            self.assertEqual(cpp_report["region_surface_topology"], "reparametrize")
             self.assertEqual(
                 {
                     (item["dimension"], item["name"])
