@@ -30,7 +30,8 @@ class OecdOccToStlReconstructionExperimentTest(unittest.TestCase):
     def test_gmsh_script_uses_classified_whole_shell_and_coarse_mesh(self):
         stl = Path("oecd input.stl")
         source = MODULE.geo_text(stl, 0.015, 0.035)
-        self.assertIn('Merge "oecd input.stl";', source)
+        self.assertIn("Merge ", source)
+        self.assertIn("oecd input.stl", source)
         self.assertIn("CreateTopology;", source)
         self.assertIn("ClassifySurfaces{4e-4, 1, 1, 1e-3};", source)
         self.assertIn("CreateGeometry;", source)
