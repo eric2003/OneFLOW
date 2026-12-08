@@ -700,6 +700,12 @@ jobs:
           PYTHONUNBUFFERED: "1"
           PYTHONDONTWRITEBYTECODE: "1"
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_case.py --case-directory "${{ runner.temp }}/pipe_tee_generic_planar_cut" --gmsh gmsh --mesh-size 0.060 --operating-mode main_left_branch_inlets
+      - name: Run OECD/NEA–Vattenfall Python Generic Planar Cut case1 on original terminal faces
+        timeout-minutes: 8
+        env:
+          PYTHONUNBUFFERED: "1"
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut_case1/run_case.py --case-directory "${{ runner.temp }}/pipe_tee_generic_planar_cut_case1" --gmsh gmsh --mesh-size 0.060 --operating-mode main_left_branch_inlets
       - name: Run OECD/NEA–Vattenfall C++ Manual STL alias integration
         timeout-minutes: 12
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/manual_stl/run_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_cpp_manual_stl" --gmsh gmsh --mesh-size 0.045
