@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
-import os
 import shutil
 import subprocess
 import sys
@@ -17,10 +15,12 @@ for item in (ROOT, PARENT, ROUTE_DIR):
     if str(item) not in sys.path:
         sys.path.insert(0, str(item))
 
-from run_pipe_tee_cpp_case import SOURCE, EXTRACTOR, build
+from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
+from run_pipe_tee_cpp_case import EXTRACTOR
 from run_case import (
     DEFAULT_MESH_SIZE, DEFAULT_SOURCE_MESH_SIZE, run_case as run_generic_planar_cut,
 )
+
 
 def run_case(
     case_directory: Path,
@@ -28,8 +28,8 @@ def run_case(
     gmsh: str,
     mesh_size: float = DEFAULT_MESH_SIZE,
     source_mesh_size: float = DEFAULT_SOURCE_MESH_SIZE,
-    compiler: str | None = None,
     operating_mode: str = "main_left_branch_inlets",
+    executable: Path | None = None,
 ) -> Path:
     case_root = Path(case_directory).expanduser().resolve()
     if case_root == ROOT or ROOT in case_root.parents:
@@ -43,16 +43,18 @@ def run_case(
     if not gmsh_executable:
         raise FileNotFoundError(f"Gmsh executable was not found: {gmsh}")
 
+    geometry_cli = (executable or discover_geometry_executable()).expanduser().resolve()
+    if not geometry_cli.is_file():
+        raise FileNotFoundError(f"OneFLOW_Geometry_CLI executable does not exist: {geometry_cli}")
+
     input_dir = case_root / "input"
     input_dir.mkdir(parents=True, exist_ok=True)
     source_stl = input_dir / "oecd_nea_vattenfall_generic_source.stl"
-    build_dir = case_root / ".build"
-    executable = build(build_dir, compiler)
-    benchmark_path = SOURCE.parents[2] / "automatic_tetrahedra" / "benchmark.json"
+    benchmark_path = PARENT / "benchmark.json"
+    import json
     geometry = json.loads(benchmark_path.read_text(encoding="utf-8"))["geometry"]
-
     command = [
-        str(executable),
+        str(geometry_cli), "oecd-nea-vattenfall-tee",
         "--output", str(source_stl),
         "--gmsh", gmsh_executable,
         "--python", sys.executable,
@@ -76,18 +78,17 @@ def run_case(
         source_stl_generated=True,
     )
 
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
     parser.add_argument("--mesh-size", type=float, default=DEFAULT_MESH_SIZE)
     parser.add_argument("--source-mesh-size", type=float, default=DEFAULT_SOURCE_MESH_SIZE)
-    parser.add_argument("--compiler")
-    parser.add_argument(
-        "--operating-mode",
-        choices=("main_left_branch_inlets", "main_inlets", "branch_inlet"),
-        default="main_left_branch_inlets",
-    )
+    parser.add_argument("--operating-mode", choices=(
+        "main_left_branch_inlets", "main_inlets", "branch_inlet"
+    ), default="main_left_branch_inlets")
+    parser.add_argument("--executable", type=Path, help="prebuilt OneFLOW_Geometry_CLI executable")
     args = parser.parse_args()
     try:
         mesh = run_case(
@@ -95,13 +96,14 @@ def main() -> int:
             gmsh=args.gmsh,
             mesh_size=args.mesh_size,
             source_mesh_size=args.source_mesh_size,
-            compiler=args.compiler,
             operating_mode=args.operating_mode,
+            executable=args.executable,
         )
     except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
-        parser.exit(2, f"Native C++ Generic Planar Cut failed: {error}\n")
+        parser.exit(2, f"Native C++ Generic Planar Cut failed: {error}\\n")
     print(f"PASS: native C++ source + shared three-plane cut generated {mesh}")
     return 0
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
