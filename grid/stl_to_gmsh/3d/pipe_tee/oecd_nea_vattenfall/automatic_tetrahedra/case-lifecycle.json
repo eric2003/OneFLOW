@@ -197,7 +197,7 @@
           "kind": "cpp",
           "status": "implemented",
           "entrypoint": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py",
-          "notes": "Native C++ generates the same surface mesh and shared STL serializer writes the selected port subregions; the generic STL-to-Gmsh mesher reconstructs the volume."
+          "notes": "Native C++ generates the same OCC source shell; the Generic Planar Cut C++ route composes three validated native two-plane cutter passes to create the three port caps and named subregions. Shared STL serialization and the region-aware Gmsh volume mesher remain common pipeline services."
         }
       ],
       "inputs": [
