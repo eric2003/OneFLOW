@@ -356,9 +356,18 @@ def generate(
             gmsh_command.extend(["-setnumber", "Mesh.RandomSeed", str(gmsh_random_seed)])
         # Apply all option overrides before requesting mesh generation.
         gmsh_command.extend(["-3", "-format", "msh4", "-o", str(output)])
-        gmsh_result, mesh, gmsh_attempts = _run_gmsh_until_valid_mesh(
-            gmsh_command, output, gmsh_timeout_seconds, geometry_contract,
-        )
+        try:
+            gmsh_result, mesh, gmsh_attempts = _run_gmsh_until_valid_mesh(
+                gmsh_command, output, gmsh_timeout_seconds, geometry_contract,
+            )
+        except MeshGeometryValidationError:
+            # Gmsh itself completed; the independent geometry acceptance
+            # rejected the resulting MSH. Keep those stages distinct.
+            stages["gmsh"] = stage_result(
+                "PASS", "Gmsh completed and wrote an MSH file; geometric containment rejected it."
+            )
+            active_stage = "geometry_containment"
+            raise
         gmsh_stdout = _captured_text(getattr(gmsh_result, "stdout", None))
         gmsh_stderr = _captured_text(getattr(gmsh_result, "stderr", None))
         stages["gmsh"] = stage_result(
