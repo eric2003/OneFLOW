@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+"""Test classified whole-shell volume reconstruction on the real OECD OCC-to-STL output."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[7]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+BENCHMARK = (
+    ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall"
+    / "automatic_tetrahedra/benchmark.json"
+)
+GENERATOR = (
+    ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall"
+    / "geometry/python/generate_pipe_tee.py"
+)
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def load_geometry_contract() -> dict:
+    geometry = json.loads(BENCHMARK.read_text(encoding="utf-8"))["geometry"]
+    return {
+        "main_diameter": float(geometry["main_pipe"]["inner_diameter"]),
+        "branch_diameter": float(geometry["branch_pipe"]["inner_diameter"]),
+        "main_inlet_length": float(geometry["main_pipe"]["inlet_length"]),
+        "main_outlet_length": float(geometry["main_pipe"]["outlet_length"]),
+        "branch_inlet_length": float(geometry["branch_pipe"]["inlet_length"]),
+        "containment_tolerance_m": 1.0e-6,
+    }
+
+
+def geo_text(stl: Path, contract: dict, mesh_min: float, mesh_max: float) -> str:
+    if not (0.0 < mesh_min <= mesh_max):
+        raise ValueError("volume mesh sizes must satisfy 0 < min <= max")
+    stl_literal = json.dumps(stl.resolve().as_posix())
+    return f"""// Independent experiment: classified whole-shell STL reconstruction.
+// All geometry and mesh lengths are expressed in metres.
+SetFactory("Built-in");
+Mesh.MshFileVersion = 4.1;
+Mesh.Binary = 0;
+Mesh.ElementOrder = 1;
+
+Merge {stl_literal};
+
+CreateTopology;
+ClassifySurfaces{{4e-4, 1, 1, 1e-3}};
+CreateGeometry;
+
+surfaceEntities[] = Surface{{:}};
+Surface Loop(1) = {{surfaceEntities[]}};
+Volume(1) = {{1}};
+Physical Surface("boundary", 1) = {{surfaceEntities[]}};
+Physical Volume("fluid_domain", 1) = {{1}};
+
+Mesh.MeshSizeMin = {mesh_min:.12g};
+Mesh.MeshSizeMax = {mesh_max:.12g};
+Mesh.MeshSizeFromCurvature = 8;
+Mesh.MeshSizeExtendFromBoundary = 1;
+
+Mesh.Algorithm = 6;
+Mesh.Algorithm3D = 10;
+Mesh.Optimize = 1;
+Mesh.OptimizeNetgen = 1;
+
+Mesh 3;
+"""
+
+
+def run_case(case_directory: Path, gmsh: str, *, surface_mesh_size: float = 0.030,
+             volume_mesh_min: float = 0.015, volume_mesh_max: float = 0.035,
+             operating_mode: str = "main_left_branch_inlets") -> dict:
+    from grid.stl_to_gmsh.converter import inspect_msh4
+
+    case_directory = case_directory.expanduser().resolve()
+    case_directory.mkdir(parents=True, exist_ok=True)
+    stl = case_directory / "oecd_nea_vattenfall_occ_to_stl.stl"
+    surface_report = stl.with_suffix(".geometry.json")
+    geo = case_directory / "classified_whole_shell.geo"
+    msh = case_directory / "classified_whole_shell.msh"
+    report_path = case_directory / "experiment-report.json"
+    executable = shutil.which(gmsh) or (
+        str(Path(gmsh).expanduser().resolve()) if Path(gmsh).is_file() else None
+    )
+    if not executable:
+        raise FileNotFoundError(f"Gmsh executable was not found: {gmsh}")
+
+    contract = load_geometry_contract()
+    timings: dict[str, float] = {}
+    report = {
+        "schema": "oneflow.oecd-occ-to-stl-classified-reconstruction-experiment",
+        "version": 1,
+        "status": "RUNNING",
+        "input": {
+            "producer": str(GENERATOR.relative_to(ROOT)).replace("\\", "/"),
+            "surface_mesh_size_m": surface_mesh_size,
+            "operating_mode": operating_mode,
+        },
+        "geometry_contract": contract,
+        "volume_meshing": {
+            "classification_surface_angle_radians": 4.0e-4,
+            "classification_curve_angle_radians": 1.0e-3,
+            "mesh_size_min_m": volume_mesh_min,
+            "mesh_size_max_m": volume_mesh_max,
+            "mesh_size_from_curvature": 8,
+            "mesh_size_extend_from_boundary": True,
+            "algorithm_2d": 6,
+            "algorithm_3d": 10,
+            "optimize": True,
+            "optimize_netgen": True,
+        },
+        "artifacts": {
+            "stl": str(stl),
+            "geo": str(geo),
+            "msh": str(msh),
+            "report": str(report_path),
+        },
+    }
+
+    try:
+        started = time.perf_counter()
+        surface = subprocess.run(
+            [
+                sys.executable, str(GENERATOR), "--output", str(stl),
+                "--gmsh", executable, "--mesh-size", f"{surface_mesh_size:.12g}",
+                "--operating-mode", operating_mode,
+            ],
+            cwd=ROOT, check=True, capture_output=True, text=True, timeout=180,
+        )
+        timings["occ_to_stl_seconds"] = time.perf_counter() - started
+        if not stl.is_file() or not surface_report.is_file():
+            raise RuntimeError("OCC-to-STL producer did not create its STL and geometry sidecar")
+        surface_metadata = json.loads(surface_report.read_text(encoding="utf-8"))
+        if surface_metadata.get("geometry_validation", {}).get("status") != "PASS":
+            raise RuntimeError("OCC-to-STL source surface did not pass its analytic geometry validation")
+        if surface_metadata.get("stl_sha256") != sha256(stl):
+            raise RuntimeError("OCC-to-STL sidecar checksum does not match the produced STL")
+        report["input"].update({
+            "stl_sha256": sha256(stl),
+            "stl_bytes": stl.stat().st_size,
+            "surface_geometry_validation": surface_metadata["geometry_validation"],
+            "surface_triangle_count": surface_metadata["surface"]["triangle_count"],
+            "surface_region_triangle_counts": surface_metadata["surface"]["region_triangle_counts"],
+        })
+        report["timings"] = timings
+        report["commands"] = {
+            "surface": [sys.executable, str(GENERATOR), "--output", str(stl),
+                        "--gmsh", executable, "--mesh-size", f"{surface_mesh_size:.12g}",
+                        "--operating-mode", operating_mode],
+            "volume": [executable, str(geo), "-format", "msh4", "-o", str(msh)],
+        }
+
+        geo.write_text(
+            geo_text(stl, contract, volume_mesh_min, volume_mesh_max),
+            encoding="utf-8",
+        )
+        started = time.perf_counter()
+        volume = subprocess.run(
+            [executable, str(geo), "-format", "msh4", "-o", str(msh)],
+            cwd=case_directory, check=True, capture_output=True, text=True, timeout=420,
+        )
+        timings["classified_reconstruction_and_volume_mesh_seconds"] = time.perf_counter() - started
+        report["gmsh"] = {
+            "returncode": volume.returncode,
+            "stdout_tail": volume.stdout[-6000:],
+            "stderr_tail": volume.stderr[-6000:],
+        }
+        if not msh.is_file() or msh.stat().st_size == 0:
+            raise RuntimeError("Gmsh completed without producing a non-empty MSH file")
+
+        started = time.perf_counter()
+        summary = inspect_msh4(msh, geometry_contract=contract)
+        timings["mesh_inspection_and_containment_seconds"] = time.perf_counter() - started
+        if summary["tetrahedron_elements"] <= 0 or summary["triangle_elements"] <= 0:
+            raise RuntimeError("Classified reconstruction did not produce TETRA_4 and TRI_3 elements")
+        validation = summary.get("geometry_validation") or {}
+        if validation.get("status") != "PASS" or validation.get("outside_samples") != 0:
+            raise RuntimeError("Generated tetrahedra failed the independent Boolean-union containment check")
+        expected_groups = {(2, "boundary"), (3, "fluid_domain")}
+        actual_groups = {
+            (item["dimension"], item["name"])
+            for item in summary["physical_groups"]
+        }
+        if not expected_groups.issubset(actual_groups):
+            raise RuntimeError(
+                f"Missing experiment Physical Groups: expected {sorted(expected_groups)}, "
+                f"found {sorted(actual_groups)}"
+            )
+        report["mesh"] = summary
+        report["timings"] = timings
+        report["status"] = "PASS"
+        report["conclusion"] = (
+            "The actual OECD/NEA-Vattenfall OCC-exported STL was reclassified, "
+            "reparametrized and volume-meshed; all inspected tetrahedron samples "
+            "were inside the benchmark Boolean-union fluid domain."
+        )
+    except Exception as error:
+        report["status"] = "FAIL"
+        report["error"] = f"{type(error).__name__}: {error}"
+        report["timings"] = timings
+        if isinstance(error, subprocess.CalledProcessError):
+            report["failed_command"] = error.cmd
+            report["returncode"] = error.returncode
+            report["stdout_tail"] = (error.stdout or "")[-6000:]
+            report["stderr_tail"] = (error.stderr or "")[-6000:]
+        if isinstance(error, subprocess.TimeoutExpired):
+            report["timeout_seconds"] = error.timeout
+            report["stdout_tail"] = str(error.stdout or "")[-6000:]
+            report["stderr_tail"] = str(error.stderr or "")[-6000:]
+        report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        raise
+    report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return report
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--case-directory", type=Path, required=True)
+    parser.add_argument("--gmsh", required=True)
+    parser.add_argument("--surface-mesh-size", type=float, default=0.030)
+    parser.add_argument("--volume-mesh-min", type=float, default=0.015)
+    parser.add_argument("--volume-mesh-max", type=float, default=0.035)
+    parser.add_argument(
+        "--operating-mode",
+        choices=("main_left_branch_inlets", "main_inlets", "branch_inlet"),
+        default="main_left_branch_inlets",
+    )
+    args = parser.parse_args()
+    try:
+        report = run_case(
+            args.case_directory, args.gmsh,
+            surface_mesh_size=args.surface_mesh_size,
+            volume_mesh_min=args.volume_mesh_min,
+            volume_mesh_max=args.volume_mesh_max,
+            operating_mode=args.operating_mode,
+        )
+    except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        parser.exit(2, f"Classified OCC-to-STL reconstruction experiment failed: {error}\n")
+    print(json.dumps({
+        "status": report["status"],
+        "stl_sha256": report["input"]["stl_sha256"],
+        "nodes": report["mesh"]["nodes"],
+        "triangles": report["mesh"]["triangle_elements"],
+        "tetrahedra": report["mesh"]["tetrahedron_elements"],
+        "geometry_validation": report["mesh"]["geometry_validation"],
+        "timings": report["timings"],
+        "report": report["artifacts"]["report"],
+    }, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
