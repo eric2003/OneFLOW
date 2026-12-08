@@ -1119,7 +1119,7 @@
             "id": "native_cpp_stl_regions",
             "label": "Native C++",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_stl_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_to_stl/run_cpp_case.py",
             "workspace_component": "cpp",
             "compiler_standard": "c++17"
           }
@@ -1274,6 +1274,11 @@
               "main_inlets",
               "branch_inlet"
             ]
+          },
+          {
+            "value_key": "cut_inset_diameter_factor",
+            "flag": "--cut-inset-diameter-factor",
+            "choices": [0, 0.25, 0.5]
           }
         ],
         "implementations": [
@@ -1326,7 +1331,7 @@
       "geometry_provenance": {
         "kind": "generated",
         "generator": "Gmsh OpenCASCADE source shell + geometry-agnostic three-plane STL cutter",
-        "notes": "The source shell uses the OECD/NEA–Vattenfall benchmark bore diameters and terminal locations. A blind-input three-plane cut at the three nominal port end planes reconstructs the closed shell and named port subregions; the cutter does not read analytic geometry metadata."
+        "notes": "The source shell uses the OECD/NEA–Vattenfall benchmark bore diameters and terminal locations. The blind-input three-plane cut defaults to half a local pipe diameter inside each terminal (main: 0.07 m; branch: 0.05 m); factor 0 selects exact end-face tests. The cutter does not read analytic geometry metadata or source region manifests."
       },
       "geometry_stl_filename": "oecd_nea_vattenfall_generic_planar_cut.stl",
       "port_identities": [
