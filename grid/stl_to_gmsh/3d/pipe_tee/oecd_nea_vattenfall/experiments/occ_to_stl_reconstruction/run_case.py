@@ -94,6 +94,7 @@ def run_case(case_directory: Path, gmsh: str, *, surface_mesh_size: float = 0.05
     geo = case_directory / "classified_whole_shell.geo"
     msh = case_directory / "classified_whole_shell.msh"
     report_path = case_directory / "experiment-report.json"
+    gmsh_log = case_directory / "classified_whole_shell.gmsh.log"
     executable = shutil.which(gmsh) or (
         str(Path(gmsh).expanduser().resolve()) if Path(gmsh).is_file() else None
     )
@@ -128,6 +129,7 @@ def run_case(case_directory: Path, gmsh: str, *, surface_mesh_size: float = 0.05
             "stl": str(stl),
             "geo": str(geo),
             "msh": str(msh),
+            "gmsh_log": str(gmsh_log),
             "report": str(report_path),
         },
     }
@@ -176,7 +178,7 @@ def run_case(case_directory: Path, gmsh: str, *, surface_mesh_size: float = 0.05
         )
         started = time.perf_counter()
         volume = subprocess.run(
-            [executable, str(geo), "-format", "msh4", "-o", str(msh)],
+            [executable, str(geo), "-v", "5", "-log", str(gmsh_log), "-format", "msh4", "-o", str(msh)],
             cwd=case_directory, check=True, capture_output=True, text=True, timeout=360,
         )
         timings["classified_reconstruction_and_volume_mesh_seconds"] = time.perf_counter() - started
@@ -231,6 +233,8 @@ def run_case(case_directory: Path, gmsh: str, *, surface_mesh_size: float = 0.05
             report["returncode"] = error.returncode
             report["stdout_tail"] = (error.stdout or "")[-6000:]
             report["stderr_tail"] = (error.stderr or "")[-6000:]
+        if gmsh_log.is_file():
+            report["gmsh_log_tail"] = gmsh_log.read_text(encoding="utf-8", errors="replace")[-12000:]
         if isinstance(error, subprocess.TimeoutExpired):
             report["timeout_seconds"] = error.timeout
             report["stdout_tail"] = str(error.stdout or "")[-6000:]
@@ -270,6 +274,9 @@ def main() -> int:
             if error.stderr:
                 details.append("Gmsh stderr (tail):\n" + str(error.stderr)[-6000:])
         report_file = args.case_directory.expanduser().resolve() / "experiment-report.json"
+        log_file = args.case_directory.expanduser().resolve() / "classified_whole_shell.gmsh.log"
+        if log_file.is_file():
+            details.append("Gmsh log (tail):\n" + log_file.read_text(encoding="utf-8", errors="replace")[-12000:])
         details.append(f"Diagnostic report: {report_file}")
         parser.exit(2, "\n\n".join(details) + "\n")
     print(json.dumps({
