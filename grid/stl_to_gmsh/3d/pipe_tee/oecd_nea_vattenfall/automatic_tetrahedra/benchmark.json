@@ -432,13 +432,26 @@
           "source_surface_mesh_size_m": 0.05,
           "volume_mesh_size_m": 0.05,
           "ci_run_id": 48018947023,
-          "platform": "ubuntu-latest",
           "result": "PASS",
-          "nodes": 6796,
-          "surface_triangles": 13514,
-          "tetrahedra": 16583,
-          "containment": "PASS; outside_samples=0",
-          "note": "This is the first verified OECD/NEA Generic Planar Cut result at 0.05 m. It is the reproducible parameter baseline, not a claim that its element counts match a different geometry's Manual STL route."
+          "note": "Both Linux and Windows CI runs passed at 0.05 m. Element counts differ slightly by platform; both independently report zero tetrahedron samples outside the analytic Boolean-union fluid domain. These counts are the verified Generic Planar Cut reference, not a direct element-count equivalence claim against another geometry's Manual STL route.",
+          "platform_results": [
+            {
+              "platform": "ubuntu-latest",
+              "result": "PASS",
+              "nodes": 6796,
+              "surface_triangles": 13514,
+              "tetrahedra": 16583,
+              "containment": "PASS; outside_samples=0"
+            },
+            {
+              "platform": "windows-latest",
+              "result": "PASS",
+              "nodes": 6763,
+              "surface_triangles": 13452,
+              "tetrahedra": 16507,
+              "containment": "PASS; outside_samples=0"
+            }
+          ]
         },
         "next_trial": {
           "mesh_size_m": 0.06,
