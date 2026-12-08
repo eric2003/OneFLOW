@@ -176,15 +176,19 @@ entry points and workspaces under this directory:
 - `generic_planar_cut/run_case.py`: OCC source shell, blind-input three-plane cut at the OECD terminal planes, then shared region-aware STL volume meshing.
 
 The native C++ OCC implementation is exposed alongside the Python reference
-entry point in `occ_native/run_cpp_case.py`. The native C++ STL-region producer
-is also available for `occ_to_stl`. The benchmark-specific Manual STL C++
-entry point deliberately delegates to that same C++ OCC-to-STL producer,
-matching the documented temporary Manual STL alias; it is not an independent
-hand-built STL implementation.
+entry point in `occ_native/run_cpp_case.py`. All OECD C++ routes invoke the
+prebuilt `OneFLOW_Geometry_CLI` command
+`oecd-nea-vattenfall-tee`, compiled as part of the normal CMake build. A case
+run never searches for or invokes a C++ compiler and never creates a
+case-specific executable. The native C++ STL-region producer is also available
+for `occ_to_stl`. The benchmark-specific Manual STL C++ entry point
+deliberately delegates to that same C++ OCC-to-STL producer, matching the
+documented temporary Manual STL alias; it is not an independent hand-built
+STL implementation.
 
 The Generic Planar Cut C++ entry point generates the source OCC shell with the
-native C++ geometry driver, then hands the source STL to the shared three-plane
-cutter and region-aware volume-mesh workflow. This keeps the cutter's
+same prebuilt native C++ geometry CLI, then hands the source STL to the shared
+three-plane cutter and region-aware volume-mesh workflow. This keeps the cutter's
 geometry-agnostic three-port behavior identical to the Python reference route.
 The current shared native C++ cut CLI accepts two planes, so it is not used for
 this three-port benchmark cut. Both routes retain the OECD/NEA–Vattenfall
