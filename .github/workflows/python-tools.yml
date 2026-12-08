@@ -710,7 +710,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: gmsh-final-diagnostics-${{ matrix.os }}
-          path: ${{ runner.temp }}/oneflow-gmsh-diagnostics/
+          path: |
+            ${{ runner.temp }}/oneflow-gmsh-diagnostics/
+            ${{ runner.temp }}/pipe_tee_generic_planar_cut/
           if-no-files-found: ignore
           retention-days: 14
 
