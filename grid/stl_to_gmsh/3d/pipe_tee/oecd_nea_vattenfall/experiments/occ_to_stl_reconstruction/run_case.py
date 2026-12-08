@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import math
 import shutil
 import subprocess
 import sys
@@ -46,7 +45,7 @@ def load_geometry_contract() -> dict:
     }
 
 
-def geo_text(stl: Path, contract: dict, mesh_min: float, mesh_max: float) -> str:
+def geo_text(stl: Path, mesh_min: float, mesh_max: float) -> str:
     if not (0.0 < mesh_min <= mesh_max):
         raise ValueError("volume mesh sizes must satisfy 0 < min <= max")
     stl_literal = json.dumps(stl.resolve().as_posix())
@@ -141,7 +140,7 @@ def run_case(case_directory: Path, gmsh: str, *, surface_mesh_size: float = 0.03
                 "--gmsh", executable, "--mesh-size", f"{surface_mesh_size:.12g}",
                 "--operating-mode", operating_mode,
             ],
-            cwd=ROOT, check=True, capture_output=True, text=True, timeout=180,
+            cwd=ROOT, check=True, capture_output=True, text=True, timeout=120,
         )
         timings["occ_to_stl_seconds"] = time.perf_counter() - started
         if not stl.is_file() or not surface_report.is_file():
@@ -167,13 +166,13 @@ def run_case(case_directory: Path, gmsh: str, *, surface_mesh_size: float = 0.03
         }
 
         geo.write_text(
-            geo_text(stl, contract, volume_mesh_min, volume_mesh_max),
+            geo_text(stl, volume_mesh_min, volume_mesh_max),
             encoding="utf-8",
         )
         started = time.perf_counter()
         volume = subprocess.run(
             [executable, str(geo), "-format", "msh4", "-o", str(msh)],
-            cwd=case_directory, check=True, capture_output=True, text=True, timeout=420,
+            cwd=case_directory, check=True, capture_output=True, text=True, timeout=360,
         )
         timings["classified_reconstruction_and_volume_mesh_seconds"] = time.perf_counter() - started
         report["gmsh"] = {
