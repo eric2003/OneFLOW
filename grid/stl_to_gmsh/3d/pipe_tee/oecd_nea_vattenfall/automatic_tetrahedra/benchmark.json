@@ -407,20 +407,26 @@
     },
     "generic_planar_cut": {
       "status": "implemented_pending_mesh_integration_verification",
-      "description": "The temporary Manual STL alias generates the same unextended OCC-to-STL source used by the OCC → STL route. The shared geometry-agnostic three-plane cutter consumes that STL as blind input, creates the wall/inflow/outflow partition, and the volume mesher uses classify_reparametrize to rebuild the cut shell at the requested mesh density.",
+      "description": "The temporary Manual STL alias generates the same unextended OCC-to-STL source used by the OCC → STL route. The shared geometry-agnostic three-plane cutter consumes that STL as blind input. This benchmark case deliberately places all three planes inside the source terminal faces (half the local pipe diameter) to make the newly created sections visibly distinct; the cutter itself still uses the exact supplied plane coordinates. The volume mesher uses classify_reparametrize to rebuild the cut shell at the requested mesh density.",
       "source_terminal_extension_m": 0,
+      "cut_plane_inset": {
+        "diameter_factor": 0.5,
+        "main_inset_m": 0.07,
+        "branch_inset_m": 0.05,
+        "purpose": "deliberately cut inside the source terminal faces for a visibly distinct section"
+      },
       "cutting_planes_m": {
         "main_left": {
           "axis": "+X",
-          "coordinate": -1.22
+          "coordinate": -1.15
         },
         "main_right": {
           "axis": "+X",
-          "coordinate": 1.22
+          "coordinate": 1.15
         },
         "branch": {
           "axis": "+Z",
-          "coordinate": 0.693
+          "coordinate": 0.643
         }
       },
       "surface_topology": "classify_reparametrize",
