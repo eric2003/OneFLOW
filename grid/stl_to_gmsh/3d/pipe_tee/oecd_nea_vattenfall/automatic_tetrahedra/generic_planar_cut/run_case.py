@@ -37,7 +37,6 @@ export_surface = _GENERATOR.export_surface
 ROUTE = "generic_planar_cut"
 VOLUME_TOPOLOGY = "classify_reparametrize"
 DEFAULT_MESH_SIZE = DEFAULTS["mesh_size"]
-SOURCE_TERMINAL_EXTENSION = 0.0012  # 0.12 mm; cut back to benchmark end planes.
 CUT_TOLERANCE = 1.0e-8
 EXPECTED_GROUPS = {
     (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain"),
@@ -63,16 +62,10 @@ def build_geometry_contract() -> dict:
 
 
 def build_source_parameters(mesh_size: float) -> dict:
-    """Extend only the three source terminals; preserve every benchmark dimension."""
+    """Use the unmodified OECD benchmark dimensions for the source STL."""
     if not math.isfinite(mesh_size) or mesh_size <= 0.0:
         raise ValueError("mesh_size must be positive and finite")
-    return {
-        **DEFAULTS,
-        "main_inlet_length": DEFAULTS["main_inlet_length"] + SOURCE_TERMINAL_EXTENSION,
-        "main_outlet_length": DEFAULTS["main_outlet_length"] + SOURCE_TERMINAL_EXTENSION,
-        "branch_inlet_length": DEFAULTS["branch_inlet_length"] + SOURCE_TERMINAL_EXTENSION,
-        "mesh_size": min(mesh_size, DEFAULT_MESH_SIZE),
-    }
+    return {**DEFAULTS, "mesh_size": min(mesh_size, DEFAULT_MESH_SIZE)}
 
 
 def build_cut_planes(operating_mode: str) -> list[dict]:
@@ -178,7 +171,7 @@ def run_case(
 
     source_stl = inputs / "oecd_nea_vattenfall_generic_source.stl"
     source_geo = inputs / "oecd_nea_vattenfall_generic_source.geo"
-    source_msh = inputs / "oecd_nea_vattenfall_generic_source.msh"
+    source_msh = inputs / "oecd_nea_vattenfall_generic_source.surface.msh"
     planes_file = inputs / "generic_planar_cut_planes.json"
     cut_directory = inputs / "generic_planar_cut"
     mesh = results / "pipe_tee_oecd_nea_vattenfall.msh"
@@ -199,30 +192,16 @@ def run_case(
     source_size = source_parameters["mesh_size"]
 
     started = time.perf_counter()
-    source_text = _geo_text(source_parameters).replace(
-        "Mesh.MeshSizeFromCurvature = 16;",
-        "Mesh.MeshSizeFromCurvature = 0;",
-    )
-    source_geo.write_text(source_text, encoding="ascii")
-    stage_timings["source_geometry_setup"] = time.perf_counter() - started
-
+    source_geo = source_stl.with_suffix(".geo")
+    source_msh = source_stl.with_suffix(".surface.msh")
     started = time.perf_counter()
-    source_meshing = _run(
-        [executable, str(source_geo), "-2", "-format", "msh2", "-o", str(source_msh)],
-        "OECD OCC source-surface meshing",
-        inputs,
+    # Reuse the same unextended OCC-to-STL source generator as the temporary
+    # Manual STL alias. The generic cutter consumes only the STL triangles;
+    # its geometry sidecars and region manifest are deliberately ignored.
+    exported = _GENERATOR.generate(
+        source_stl, executable, source_size, operating_mode,
     )
-    stage_timings["occ_source_surface_meshing"] = time.perf_counter() - started
-
-    started = time.perf_counter()
-    exported = export_surface(
-        source_msh,
-        source_stl,
-        mesh_size=source_size,
-        geometry_parameters=source_parameters,
-        operating_mode=operating_mode,
-    )
-    stage_timings["source_stl_export"] = time.perf_counter() - started
+    stage_timings["manual_stl_source_generation"] = time.perf_counter() - started
 
     planes = build_cut_planes(operating_mode)
     planes_document = {
@@ -287,7 +266,7 @@ def run_case(
         "schema": "oneflow.oecd-nea-vattenfall-tjunction.route-validation",
         "version": 1,
         "route": ROUTE,
-        "geometry_source": "OCC source shell + blind-input generic three-plane cut",
+        "geometry_source": "unextended Manual STL source + blind-input generic three-plane cut",
         "geometry_variant": "oecd_nea_vattenfall",
         "operating_mode": operating_mode,
         "geometry_parameters": {
@@ -296,7 +275,6 @@ def run_case(
             "main_left_terminal_x_m": -DEFAULTS["main_inlet_length"],
             "main_right_terminal_x_m": DEFAULTS["main_outlet_length"],
             "branch_terminal_z_m": DEFAULTS["branch_inlet_length"],
-            "source_terminal_extension_m": SOURCE_TERMINAL_EXTENSION,
         },
         "source_mesh_size_m": source_size,
         "requested_volume_mesh_size_m": mesh_size,
