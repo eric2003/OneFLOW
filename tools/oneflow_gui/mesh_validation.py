@@ -219,7 +219,7 @@ def _mesh_geometry_contract(entry: dict) -> dict:
         "benchmark_family", "geometry_variant", "geometry_source",
         "volume_mesh_method",
     )
-    optional_keys = ("operating_mode",)
+    optional_keys = ("operating_mode", "workspace_variant")
     contract = {key: entry[key] for key in (*keys, *optional_keys) if key in entry}
     required_contract = {key: contract[key] for key in keys if key in contract}
     if not required_contract:
@@ -868,10 +868,14 @@ def mesh_validation_workspace(
         raise ValueError("Operating mode selection is only supported by a T-junction Case.")
     base = UserDataPaths.discover().mesh_validation
     if geometry:
+        # A validation experiment may share the same physical geometry source
+        # while intentionally using a distinct algorithm/configuration variant.
+        # Keep its runtime evidence isolated without falsifying geometry_source.
+        workspace_variant = geometry.get("workspace_variant", geometry["geometry_source"])
         identity_workspace = (
             base / geometry["benchmark_family"]
             / geometry["geometry_variant"]
-            / geometry["geometry_source"]
+            / workspace_variant
             / geometry["volume_mesh_method"]
         )
         selected_mode = operating_mode or geometry.get("operating_mode")
