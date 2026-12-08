@@ -21,6 +21,34 @@ SPEC.loader.exec_module(MODULE)
 
 
 class PipeTeeGeometryTest(unittest.TestCase):
+    def test_containment_tolerance_accounts_for_binary_stl_float32_rounding(self):
+        from grid.stl_to_gmsh.converter import (
+            _geometry_coordinate_tolerance,
+            _t_junction_sample_membership,
+        )
+
+        # Binary STL stores 1.22 m as 1.2200000286102295 m. The resulting
+        # 28.6 nm endpoint offset is a representation error, not an exterior
+        # tetrahedron, and must fit within half a float32 ULP.
+        endpoint = 1.2200000286102295
+        coordinates = [(-endpoint, 0.0, 0.0), (endpoint, 0.0, 0.0)]
+        tolerance = _geometry_coordinate_tolerance(coordinates, 2.0 * endpoint)
+        self.assertGreater(tolerance, endpoint - 1.220)
+        self.assertLess(tolerance, 1.0e-6)
+
+        membership = _t_junction_sample_membership(
+            (endpoint, -0.0332148782909, 0.0113969901577),
+            main_radius=0.070,
+            branch_radius=0.050,
+            main_inlet=1.220,
+            main_outlet=1.220,
+            branch_length=0.693,
+            tolerance=tolerance,
+        )
+        self.assertTrue(membership["inside_main_bore"])
+        self.assertTrue(membership["inside_union"])
+
+
     def test_benchmark_dimensions_and_derived_bulk_velocities_are_preserved(self):
         p = MODULE.DEFAULTS
         self.assertAlmostEqual(p["main_diameter"], 0.140)
