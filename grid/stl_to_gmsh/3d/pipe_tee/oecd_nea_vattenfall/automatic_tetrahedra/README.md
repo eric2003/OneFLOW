@@ -177,9 +177,19 @@ entry points and workspaces under this directory:
 
 The native C++ OCC implementation is exposed alongside the Python reference
 entry point in `occ_native/run_cpp_case.py`. The native C++ STL-region producer
-remains available as an implementation of the `occ_to_stl` route. These routes
-retain the OECD/NEA–Vattenfall dimensions in `benchmark.json`; none uses the
-1 m diameter same-scale circular comparison geometry.
+is also available for `occ_to_stl`. The benchmark-specific Manual STL C++
+entry point deliberately delegates to that same C++ OCC-to-STL producer,
+matching the documented temporary Manual STL alias; it is not an independent
+hand-built STL implementation.
+
+The Generic Planar Cut C++ entry point generates the source OCC shell with the
+native C++ geometry driver, then hands the source STL to the shared three-plane
+cutter and region-aware volume-mesh workflow. This keeps the cutter's
+geometry-agnostic three-port behavior identical to the Python reference route.
+The current shared native C++ cut CLI accepts two planes, so it is not used for
+this three-port benchmark cut. Both routes retain the OECD/NEA–Vattenfall
+dimensions in `benchmark.json`; neither uses the 1 m diameter same-scale
+circular comparison geometry.
 
 
 
