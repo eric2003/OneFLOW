@@ -163,6 +163,7 @@ jobs:
           executable="$(find "$build_dir/bin" -type f -name 'OneFLOW_Geometry_CLI' -print -quit)"
           test -n "$executable"
           export ONEFLOW_GEOMETRY_EXECUTABLE="$executable"
+          echo "ONEFLOW_GEOMETRY_EXECUTABLE=$executable" >> "$GITHUB_ENV"
           "$executable" list
           "$executable" pipe-bend --output "$RUNNER_TEMP/pipe-bend/pipe_bend_90_degree.stl"
           "$executable" s-bend --output "$RUNNER_TEMP/s-bend/pipe_bend_s_bend_constant_diameter.stl"
@@ -229,6 +230,7 @@ jobs:
           $executable = Get-ChildItem (Join-Path $buildDir "bin") -Filter "OneFLOW_Geometry_CLI.exe" -Recurse | Select-Object -First 1 -ExpandProperty FullName
           if (!$executable) { throw "CMake did not produce OneFLOW_Geometry_CLI.exe" }
           $env:ONEFLOW_GEOMETRY_EXECUTABLE = $executable
+          "ONEFLOW_GEOMETRY_EXECUTABLE=$executable" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           & $executable list
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $bendDir = Join-Path $env:RUNNER_TEMP "pipe-bend"
