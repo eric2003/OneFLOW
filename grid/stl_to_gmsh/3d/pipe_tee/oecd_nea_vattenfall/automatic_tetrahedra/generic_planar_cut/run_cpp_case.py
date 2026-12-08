@@ -18,7 +18,8 @@ for item in (ROOT, PARENT, ROUTE_DIR):
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
 from run_pipe_tee_cpp_case import EXTRACTOR
 from run_case import (
-    DEFAULT_VOLUME_MESH_SIZE, DEFAULT_SOURCE_SURFACE_MESH_SIZE, run_case as run_generic_planar_cut,
+    DEFAULT_VOLUME_MESH_SIZE, DEFAULT_SOURCE_SURFACE_MESH_SIZE,
+    CUT_INSET_DIAMETER_FACTOR, run_case as run_generic_planar_cut,
 )
 
 
@@ -28,6 +29,7 @@ def run_case(
     gmsh: str,
     volume_mesh_size: float = DEFAULT_VOLUME_MESH_SIZE,
     source_surface_mesh_size: float = DEFAULT_SOURCE_SURFACE_MESH_SIZE,
+    cut_inset_diameter_factor: float = CUT_INSET_DIAMETER_FACTOR,
     operating_mode: str = "main_left_branch_inlets",
     executable: Path | None = None,
 ) -> Path:
@@ -75,6 +77,7 @@ def run_case(
         volume_mesh_size=volume_mesh_size,
         operating_mode=operating_mode,
         source_surface_mesh_size=source_surface_mesh_size,
+        cut_inset_diameter_factor=cut_inset_diameter_factor,
         source_stl_generated=True,
     )
 
@@ -85,6 +88,10 @@ def main() -> int:
     parser.add_argument("--gmsh", required=True)
     parser.add_argument("--volume-mesh-size", type=float, default=DEFAULT_VOLUME_MESH_SIZE)
     parser.add_argument("--source-surface-mesh-size", type=float, default=DEFAULT_SOURCE_SURFACE_MESH_SIZE)
+    parser.add_argument(
+        "--cut-inset-diameter-factor", type=float, default=CUT_INSET_DIAMETER_FACTOR,
+        help="inset each port cut by this fraction of its local pipe diameter; use 0 for exact end-face tests",
+    )
     parser.add_argument("--operating-mode", choices=(
         "main_left_branch_inlets", "main_inlets", "branch_inlet"
     ), default="main_left_branch_inlets")
@@ -96,6 +103,7 @@ def main() -> int:
             gmsh=args.gmsh,
             volume_mesh_size=args.volume_mesh_size,
             source_surface_mesh_size=args.source_surface_mesh_size,
+            cut_inset_diameter_factor=args.cut_inset_diameter_factor,
             operating_mode=args.operating_mode,
             executable=args.executable,
         )
