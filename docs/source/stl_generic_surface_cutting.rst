@@ -21,7 +21,9 @@ Input contract
   retained fluid domain.
 * An outlet point and a unit-normal direction. The outlet normal points from
   the retained domain toward the outlet.
-* A positive geometric tolerance used for vertex welding and plane tests.
+* Separate numerical policies for global vertex identity, plane classification,
+  edge-intersection consistency and post-cut quality checks. These are not one
+  interchangeable tolerance.
 * End-cap generation is enabled by default for CFD volume meshing. It can be disabled explicitly to export an open surface for downstream workflows that handle boundary reconstruction separately.
 
 Cutting algorithm
@@ -55,6 +57,129 @@ For the latter cases the cutter must reuse the existing boundary coordinates;
 it must not shift the plane to a nearby interval midpoint. The cap perimeter
 must match the original station ring, and the resulting shell must remain a
 closed, consistently oriented two-manifold with no duplicate facets.
+
+Global vertex identity and numerical policy
+-------------------------------------------
+
+The cutter operates on a global mesh, not on independent STL facets. STL files
+commonly repeat the coordinates of a shared vertex in each facet record, so
+the input is first interpreted as a global vertex/edge/face structure. Every
+triangle references global vertex identifiers; adjacent triangles that share
+an edge must use the same global edge and the same cut-intersection record.
+
+Vertex identity is not determined by one unrestricted distance threshold.
+The following cases are treated differently:
+
+* **Exactly coincident coordinates:** canonicalize and reuse one vertex
+  identity. This is the ordinary STL facet de-duplication case.
+* **Nearly coincident coordinates:** treat them as candidate matches, not
+  automatic welds. A merge must be supported by mesh connectivity evidence
+  and must preserve valid edge incidence, local surface orientation and
+  manifoldness. If the evidence is ambiguous, retain the vertices and report
+  the ambiguity rather than joining unrelated geometry.
+* **Nearby but distinct features:** preserve them even when their separation
+  is small. Examples include narrow gaps, thin walls, sharp feature junctions
+  and intentionally short edges. Distance alone is not proof of identity.
+
+A coordinate-only STL does not always contain enough information to infer
+whether two near points were intended to be connected. The implementation must
+not claim to recover missing authoring topology from distance alone. It should
+use exact coordinate identity where available, test candidate near matches
+against edge/face incidence and geometric consistency, and reject ambiguous
+repairs rather than silently changing the model.
+
+The numerical controls have distinct responsibilities:
+
+* **Vertex merge tolerance** applies only when considering whether separate
+  vertex records represent one mesh vertex. It must not be reused as the
+  plane-classification tolerance. A candidate merge must also pass topology
+  and feature-preservation checks.
+* **Plane-classification tolerance** determines whether a vertex is on,
+  positive to, or negative to a cutting plane. It accounts for the input
+  coordinate representation and model scale. It does not merge vertices and
+  does not move the configured cutting plane.
+* **Intersection consistency** is primarily topological: compute an
+  intersection once per global edge and cutting plane, then reuse that result
+  for every incident triangle. It should not depend on repeatedly comparing
+  independently computed floating-point coordinates.
+* **Post-cut quality thresholds** detect short/long edges, poor triangles and
+  degeneracies. They are quality criteria, not welding instructions.
+
+No universal absolute value such as 1e-7 or 1e-8 is prescribed for all STL
+models. Tolerances must be selected from documented input precision, model
+scale and the smallest feature that must be preserved. Any case-specific
+value must state its purpose and evidence; it must not silently become a
+global default. Robust or adaptive geometric predicates should be preferred
+for sidedness and coincidence decisions where practical. Exact predicates
+cannot restore precision already lost when the source STL was written.
+
+Cut planes are immutable geometric inputs. A tolerance may classify a source
+vertex as numerically coincident with a plane, but it must not shift the
+requested plane or extend the source geometry. If snapping is required to
+represent a classified intersection, it is limited to the exact configured
+plane and must be followed by local topology and quality checks.
+
+Mesh-size and short-edge policy
+-------------------------------
+
+The cutter must assess edge lengths both before and after cutting. Reports
+should include at least the minimum, lower-percentile, median, upper-percentile
+and maximum edge lengths, together with counts of edges below and above the
+case's declared quality bounds. A single minimum value without its local
+context is not sufficient: a true geometric feature may legitimately be
+smaller than the typical surface element.
+
+The target edge-size range is a quality objective, not permission to alter
+geometry indiscriminately:
+
+* The **minimum edge target** is used to detect numerical slivers and
+  unexpectedly small cut fragments. It is not a blanket rule to collapse
+  every shorter edge. First determine whether the edge is a duplicate/
+  near-duplicate intersection, a cut-through-near-vertex degeneracy, or a
+  genuine input feature.
+* The **maximum edge target** detects under-resolved regions. If refinement is
+  needed, use local subdivision or remeshing while respecting the source
+  surface and cut boundary. Do not infer quality from maximum edge length
+  alone; triangle angles, aspect ratio and surface approximation error also
+  matter.
+* The target size may vary spatially with local curvature and feature
+  constraints. The allowed range should be related to the declared target
+  surface size and geometry, not to arbitrary universal absolute numbers.
+* A cut that creates a tiny segment near an existing vertex should preferably
+  be handled during classification: recognize the vertex/edge coincidence
+  and reuse its global identity rather than constructing two almost identical
+  intersections.
+* If a genuine short edge remains, local constrained edge collapse or local
+  retriangulation may be considered only when boundary constraints, feature
+  preservation, orientation and manifoldness remain valid. If no safe repair
+  exists, report the cut as not quality-qualified. Never delete a triangle
+  merely to make the minimum-edge statistic pass.
+* Long edges may be locally split or remeshed when required, but the original
+  cut plane, boundary loop and intended geometry must remain unchanged.
+
+The preferred operation order is therefore: build global mesh connectivity;
+classify vertices and edges against the plane; compute each global edge
+intersection once; construct the clipped polygons and boundary loops;
+triangulate caps with boundary constraints; perform only topology-safe local
+quality repair; then validate the complete shell. Cutting geometry and
+improving mesh density are related but separate responsibilities.
+
+The minimum acceptance checks after cutting include no zero-area or
+near-degenerate facets under the declared quality policy, no duplicate
+facets, consistent orientation, valid edge incidence, the expected boundary
+loops/caps, closed two-manifold topology when caps are requested, and
+preservation of the requested plane coordinates. Edge-length and triangle
+quality distributions must be recorded so that a successful file write or
+Gmsh exit code is not mistaken for a qualified surface.
+
+For the OECD/NEA Generic Planar Cut experiment, the current 1e-7 m value is a
+case-specific plane-classification setting intended to account for float32
+coordinate quantization near the 1.22 m terminal. It is not the global vertex
+welding tolerance, not a general minimum-edge threshold, and not a universal
+OneFLOW default. The configured benchmark planes remain exact. The experiment
+must still pass the topology and output-quality checks above before the value
+can be considered validated.
+
 
 Mandatory cutter qualification
 --------------------------------
