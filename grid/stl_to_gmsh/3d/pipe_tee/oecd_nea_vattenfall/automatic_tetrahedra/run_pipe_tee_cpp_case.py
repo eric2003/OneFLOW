@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import shutil
 import subprocess
 import sys
@@ -37,8 +38,9 @@ def run_case(
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
     if meshing_route not in {"direct_occ", "stl"}:
         raise ValueError(f"Unsupported T-junction meshing route: {meshing_route}")
-    if volume_mesh_size <= 0 or source_surface_mesh_size <= 0:
-        raise ValueError("source_surface_mesh_size and volume_mesh_size must be greater than zero")
+    if (not math.isfinite(volume_mesh_size) or volume_mesh_size <= 0.0
+            or not math.isfinite(source_surface_mesh_size) or source_surface_mesh_size <= 0.0):
+        raise ValueError("source_surface_mesh_size and volume_mesh_size must be positive and finite")
 
     input_dir, results_dir = case_directory / "input", case_directory / "results"
     input_dir.mkdir(parents=True, exist_ok=True)
