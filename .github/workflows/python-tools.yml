@@ -705,8 +705,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: circular-tee-route-diagnostics-${{ matrix.os }}
-          path: ${{ runner.temp }}/oneflow-gmsh-diagnostics/circular-tee-*/
+          name: gmsh-final-diagnostics-${{ matrix.os }}
+          path: ${{ runner.temp }}/oneflow-gmsh-diagnostics/
           if-no-files-found: ignore
           retention-days: 14
 
