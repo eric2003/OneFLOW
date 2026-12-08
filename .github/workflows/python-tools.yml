@@ -686,7 +686,7 @@ jobs:
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_geometry.PipeTeeGeometryTest.test_gmsh_surface_mesh_contains_the_benchmark_physical_groups
       - name: Run OECD/NEA–Vattenfall T-junction C++ geometry and MSH4 integration
         timeout-minutes: 12
-        run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_cpp" --gmsh gmsh --mesh-size 0.045
+        run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_cpp" --gmsh gmsh --volume-mesh-size 0.045 --source-surface-mesh-size 0.03
       - name: Validate raw discrete-shell reconstruction on the actual OECD OCC-to-STL surface
         timeout-minutes: 10
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/experiments/occ_to_stl_reconstruction/run_case.py --case-directory "${{ runner.temp }}/oneflow-gmsh-diagnostics/oecd_occ_to_stl_raw_discrete_shell" --gmsh gmsh --surface-mesh-size 0.05 --volume-mesh-min 0.015 --volume-mesh-max 0.035 --operating-mode main_left_branch_inlets --reconstruction-mode raw_discrete_shell
@@ -699,22 +699,25 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           PYTHONDONTWRITEBYTECODE: "1"
-        run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_case.py --case-directory "${{ runner.temp }}/pipe_tee_generic_planar_cut" --gmsh gmsh --mesh-size 0.060 --operating-mode main_left_branch_inlets
+        run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_case.py --case-directory "${{ runner.temp }}/pipe_tee_generic_planar_cut" --gmsh gmsh --volume-mesh-size 0.060 --source-surface-mesh-size 0.03 --operating-mode main_left_branch_inlets
       - name: Run OECD/NEA–Vattenfall Python Generic Planar Cut case1 on original terminal faces
         timeout-minutes: 8
         env:
           PYTHONUNBUFFERED: "1"
           PYTHONDONTWRITEBYTECODE: "1"
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut_case1/run_case.py --case-directory "${{ runner.temp }}/pipe_tee_generic_planar_cut_case1" --gmsh gmsh --mesh-size 0.060 --operating-mode main_left_branch_inlets
+      - name: Run OECD/NEA–Vattenfall C++ OCC-to-STL integration
+        timeout-minutes: 12
+        run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_to_stl/run_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_cpp_occ_to_stl" --gmsh gmsh --volume-mesh-size 0.045 --source-surface-mesh-size 0.03
       - name: Run OECD/NEA–Vattenfall C++ Manual STL alias integration
         timeout-minutes: 12
-        run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/manual_stl/run_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_cpp_manual_stl" --gmsh gmsh --mesh-size 0.045
+        run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/manual_stl/run_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_cpp_manual_stl" --gmsh gmsh --volume-mesh-size 0.045 --source-surface-mesh-size 0.03
       - name: Run OECD/NEA–Vattenfall C++ Generic Planar Cut integration
         timeout-minutes: 12
         env:
           PYTHONUNBUFFERED: "1"
           PYTHONDONTWRITEBYTECODE: "1"
-        run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_generic_planar_cut_cpp" --gmsh gmsh --mesh-size 0.060 --operating-mode main_left_branch_inlets
+        run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_generic_planar_cut_cpp" --gmsh gmsh --volume-mesh-size 0.060 --source-surface-mesh-size 0.03 --operating-mode main_left_branch_inlets
       - name: Run square-duct T-junction OCC and OCC-to-STL Gmsh integration
         timeout-minutes: 12
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_square_occ
