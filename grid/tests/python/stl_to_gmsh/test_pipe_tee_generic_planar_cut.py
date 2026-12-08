@@ -65,7 +65,7 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
 
     def test_source_geo_uses_oecd_lengths_and_coarse_mesh_target(self):
         parameters = MODULE.build_source_parameters(0.050)
-        source = MODULE._geo_text(parameters).replace(
+        source = MODULE._GENERATOR._geo_text(parameters).replace(
             "Mesh.MeshSizeFromCurvature = 16;",
             "Mesh.MeshSizeFromCurvature = 0;",
         )
