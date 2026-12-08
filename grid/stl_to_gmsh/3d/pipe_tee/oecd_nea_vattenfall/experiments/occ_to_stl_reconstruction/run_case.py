@@ -82,6 +82,14 @@ Mesh 3;
 """
 
 
+def gmsh_command(executable: str, geo: Path, log: Path, msh: Path) -> list[str]:
+    """Build a non-interactive Gmsh command suitable for headless CI/HPC."""
+    return [
+        executable, str(geo), "-nopopup", "-v", "5", "-log", str(log),
+        "-format", "msh4", "-o", str(msh),
+    ]
+
+
 def run_case(case_directory: Path, gmsh: str, *, surface_mesh_size: float = 0.05,
              volume_mesh_min: float = 0.015, volume_mesh_max: float = 0.035,
              operating_mode: str = "main_left_branch_inlets") -> dict:
@@ -169,7 +177,7 @@ def run_case(case_directory: Path, gmsh: str, *, surface_mesh_size: float = 0.05
             "surface": [sys.executable, str(GENERATOR), "--output", str(stl),
                         "--gmsh", executable, "--mesh-size", f"{surface_mesh_size:.12g}",
                         "--operating-mode", operating_mode],
-            "volume": [executable, str(geo), "-format", "msh4", "-o", str(msh)],
+            "volume": gmsh_command(executable, geo, gmsh_log, msh),
         }
 
         geo.write_text(
@@ -178,7 +186,7 @@ def run_case(case_directory: Path, gmsh: str, *, surface_mesh_size: float = 0.05
         )
         started = time.perf_counter()
         volume = subprocess.run(
-            [executable, str(geo), "-v", "5", "-log", str(gmsh_log), "-format", "msh4", "-o", str(msh)],
+            gmsh_command(executable, geo, gmsh_log, msh),
             cwd=case_directory, check=True, capture_output=True, text=True, timeout=360,
         )
         timings["classified_reconstruction_and_volume_mesh_seconds"] = time.perf_counter() - started
