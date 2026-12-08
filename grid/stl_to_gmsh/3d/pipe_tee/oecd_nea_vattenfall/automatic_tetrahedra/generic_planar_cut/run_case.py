@@ -37,6 +37,9 @@ VOLUME_TOPOLOGY = "classify_reparametrize"
 # Remesh the classified cut shell at the requested target size. The source
 # STL density and the final surface/volume target are independent controls.
 DEFAULT_MESH_SIZE = 0.06
+# A finer source captures the cylinder curvature for patch classification;
+# the final closed-shell surface and volume are remeshed independently.
+DEFAULT_SOURCE_MESH_SIZE = 0.03
 # Binary STL stores coordinates as float32. At the 1.22 m main terminal,
 # half an ULP is about 5.96e-8 m; this tolerance absorbs that quantization
 # without moving the nominal benchmark cutting planes.
@@ -153,11 +156,14 @@ def run_case(
     gmsh: str,
     mesh_size: float = DEFAULT_MESH_SIZE,
     operating_mode: str = "main_left_branch_inlets",
+    source_mesh_size: float = DEFAULT_SOURCE_MESH_SIZE,
 ) -> Path:
     if operating_mode not in OPERATING_MODES:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
     if not math.isfinite(mesh_size) or mesh_size <= 0.0:
         raise ValueError("mesh_size must be positive and finite")
+    if not math.isfinite(source_mesh_size) or source_mesh_size <= 0.0:
+        raise ValueError("source_mesh_size must be positive and finite")
     executable = shutil.which(gmsh) or (
         str(Path(gmsh).expanduser().resolve())
         if Path(gmsh).expanduser().is_file() else None
@@ -191,7 +197,7 @@ def run_case(
         shutil.rmtree(cut_directory)
 
     stage_timings: dict[str, float] = {}
-    source_parameters = build_source_parameters(mesh_size)
+    source_parameters = build_source_parameters(source_mesh_size)
     source_size = source_parameters["mesh_size"]
 
     source_geo = source_stl.with_suffix(".geo")
@@ -321,12 +327,19 @@ def main() -> int:
     parser.add_argument("--gmsh", required=True)
     parser.add_argument("--mesh-size", type=float, default=DEFAULT_MESH_SIZE)
     parser.add_argument(
+        "--source-mesh-size", type=float, default=DEFAULT_SOURCE_MESH_SIZE,
+        help="maximum edge size for the analytic source STL; independent of final remesh size",
+    )
+    parser.add_argument(
         "--operating-mode", choices=tuple(OPERATING_MODES),
         default="main_left_branch_inlets",
     )
     args = parser.parse_args()
     try:
-        run_case(args.case_directory, args.gmsh, args.mesh_size, args.operating_mode)
+        run_case(
+            args.case_directory, args.gmsh, args.mesh_size,
+            args.operating_mode, args.source_mesh_size,
+        )
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         parser.exit(2, f"OECD/NEA-Vattenfall Generic Planar Cut failed: {error}\n")
     return 0

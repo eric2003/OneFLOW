@@ -769,6 +769,17 @@ def _region_aware_closed_surface_volume_geo(
             raise Stl2DError("closed STL source path must not contain a quote character")
         mesh_size_min = float(config.get("mesh_size_min", config.get("mesh_size", 0.2)))
         mesh_size_max = float(config.get("mesh_size_max", config.get("mesh_size", 0.2)))
+        surface_angle_degrees = float(config.get("surface_angle_degrees", 40.0))
+        curve_angle_degrees = float(config.get("curve_angle_degrees", 180.0))
+        if (
+            not math.isfinite(surface_angle_degrees)
+            or not 0.0 < surface_angle_degrees <= 180.0
+            or not math.isfinite(curve_angle_degrees)
+            or not 0.0 < curve_angle_degrees <= 180.0
+        ):
+            raise Stl2DError("surface and curve classification angles must be in (0, 180] degrees")
+        surface_angle_radians = math.radians(surface_angle_degrees)
+        curve_angle_radians = math.radians(curve_angle_degrees)
         lines = [
             "// Whole-shell STL classification and reparametrization.",
             'SetFactory("Built-in");',
@@ -777,7 +788,7 @@ def _region_aware_closed_surface_volume_geo(
             "Mesh.ElementOrder = 1;",
             f'Merge "{source_path}";',
             "CreateTopology;",
-            "ClassifySurfaces{3e-4, 1, 1, 1e-3};",
+            f"ClassifySurfaces{{{surface_angle_degrees:.17g} * Pi / 180, 1, 1, {curve_angle_degrees:.17g} * Pi / 180}};",
             "CreateGeometry;",
             "surfaceEntities[] = Surface{:};",
             "inflow[] = {};",
@@ -829,8 +840,10 @@ def _region_aware_closed_surface_volume_geo(
                 parent: len(patches) for parent, patches in subregion_paths.items() if patches
             },
             "classification": {
-                "surface_angle_radians": 3.0e-4,
-                "curve_angle_radians": 1.0e-3,
+                "surface_angle_degrees": surface_angle_degrees,
+                "curve_angle_degrees": curve_angle_degrees,
+                "surface_angle_radians": surface_angle_radians,
+                "curve_angle_radians": curve_angle_radians,
                 "source_shell": str(stl),
                 "cap_selector_tolerance_m": cap_tolerance,
                 "cap_selectors": {

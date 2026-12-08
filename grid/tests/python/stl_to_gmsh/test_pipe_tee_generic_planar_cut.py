@@ -36,13 +36,14 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
                 "automatic_tetrahedra/benchmark.json"
             ).read_text(encoding="utf-8")
         )["geometry"]
-        parameters = MODULE.build_source_parameters(0.060)
+        parameters = MODULE.build_source_parameters(0.030)
         self.assertEqual(parameters["main_diameter"], benchmark["main_pipe"]["inner_diameter"])
         self.assertEqual(parameters["branch_diameter"], benchmark["branch_pipe"]["inner_diameter"])
         self.assertEqual(parameters["main_inlet_length"], benchmark["main_pipe"]["inlet_length"])
         self.assertEqual(parameters["main_outlet_length"], benchmark["main_pipe"]["outlet_length"])
         self.assertEqual(parameters["branch_inlet_length"], benchmark["branch_pipe"]["inlet_length"])
-        self.assertEqual(parameters["mesh_size"], 0.060)
+        self.assertEqual(parameters["mesh_size"], 0.030)
+        self.assertEqual(MODULE.DEFAULT_SOURCE_MESH_SIZE, 0.030)
         self.assertEqual(MODULE.DEFAULT_MESH_SIZE, 0.060)
 
     def test_cut_planes_match_exact_oecd_port_end_planes_for_all_modes(self):
@@ -69,8 +70,8 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         source = MODULE._GENERATOR._geo_text(parameters)
         self.assertIn("Cylinder(1) = {-1.22, 0, 0, 2.44, 0, 0, 0.07};", source)
         self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 0.693, 0.05};", source)
-        self.assertIn("Mesh.MeshSizeMin = 0.06;", source)
-        self.assertIn("Mesh.MeshSizeMax = 0.06;", source)
+        self.assertIn("Mesh.MeshSizeMin = 0.03;", source)
+        self.assertIn("Mesh.MeshSizeMax = 0.03;", source)
         self.assertIn("Mesh.MeshSizeFromCurvature = 16;", source)
         self.assertIn("BooleanUnion", source)
 
