@@ -161,7 +161,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
         self.assertIn('region_surface_topology="classify_reparametrize"', stl_runner)
         self.assertIn("cut_inset_diameter_factor", generic_cpp)
         self.assertIn('"--cut-inset-diameter-factor"', generic_cpp)
-        self.assertIn('geometry_cli), "cut"', generic_cpp)
+        self.assertIn('str(geometry_cli), "cut"', generic_cpp)
         self.assertIn("native_cpp_three_plane_cut", generic_cpp)
         self.assertIn("write_multi_cut_artifacts", generic_cpp)
         self.assertNotIn("cut_surface_cli", generic_cpp)
