@@ -12,7 +12,10 @@ import struct
 import unittest
 
 from grid.stl_to_gmsh.converter import validate_closed_genus_zero_surface
-from grid.stl_import.surface_cut import cut_closed_surface_between_planes
+from grid.stl_import.surface_cut import (
+    cut_closed_surface_between_planes,
+    cut_closed_surface_by_planes,
+)
 
 
 TOLERANCE = 1.0e-9
@@ -311,6 +314,61 @@ class SurfaceCutTopologyCoincidenceTest(unittest.TestCase):
             delta=1.0e-10,
         )
         self.assertAlmostEqual(topology["signed_volume"], 2.0, delta=1.0e-10)
+
+
+    def test_three_planes_coincident_with_existing_source_faces_reuse_all_caps(self):
+        # The two terminal caps and the y=0 side face are all complete source
+        # faces. Treating the third face as a cut plane must reuse it just like
+        # the two axial caps; no duplicate cap triangles may be appended.
+        planes = [
+            {
+                "name": "inlet",
+                "point": (0.0, 0.0, 0.0),
+                "normal": (1.0, 0.0, 0.0),
+                "keep_positive": True,
+            },
+            {
+                "name": "outlet",
+                "point": (3.0, 0.0, 0.0),
+                "normal": (1.0, 0.0, 0.0),
+                "keep_positive": False,
+            },
+            {
+                "name": "branch",
+                "point": (0.0, 0.0, 0.0),
+                "normal": (0.0, 1.0, 0.0),
+                "keep_positive": True,
+            },
+        ]
+        result = cut_closed_surface_by_planes(
+            self.source, planes, tolerance=TOLERANCE, generate_caps=True
+        )
+        topology = validate_closed_genus_zero_surface(
+            result["closed_triangles"], TOLERANCE
+        )
+
+        self.assertTrue(result["closed_surface_is_closed"])
+        self.assertEqual(topology["euler_characteristic"], 2)
+        self.assertAlmostEqual(topology["signed_volume"], 6.0, delta=1.0e-10)
+        self.assertEqual(
+            set(result["planes"]),
+            {"inlet", "outlet", "branch"},
+        )
+        for name in ("inlet", "outlet", "branch"):
+            with self.subTest(plane=name):
+                report = result["planes"][name]
+                self.assertTrue(report["cap_reused"])
+                self.assertFalse(report["cap_generated"])
+                self.assertFalse(report["cap_omitted"])
+                self.assertGreaterEqual(report["loop_vertex_count"], 4)
+                self.assertGreater(report["cap_triangle_count"], 0)
+
+        self.assertEqual(len(result["closed_triangles"]), len(self.source))
+        self.assertEqual(
+            len(result["closed_triangles"]),
+            len(set(tuple(sorted(triangle)) for triangle in result["closed_triangles"])),
+            "Three-plane source-face reuse must not duplicate any facets",
+        )
 
 
 if __name__ == "__main__":
