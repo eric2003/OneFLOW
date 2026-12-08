@@ -729,13 +729,7 @@ def _region_aware_closed_surface_volume_geo(
                         f"(smallest extent={extents[plane_axis]:.9g} m, "
                         f"tolerance={cap_tolerance:.9g} m)"
                     )
-                bbox = tuple(
-                    value
-                    for axis in range(3)
-                    for value in (lower[axis] - cap_tolerance, upper[axis] + cap_tolerance)
-                )
-                # Gmsh expects xmin,ymin,zmin,xmax,ymax,zmax, not paired
-                # per-axis bounds. Keep the order explicit.
+                # Gmsh expects xmin,ymin,zmin,xmax,ymax,zmax.
                 bbox = (
                     lower[0] - cap_tolerance,
                     lower[1] - cap_tolerance,
