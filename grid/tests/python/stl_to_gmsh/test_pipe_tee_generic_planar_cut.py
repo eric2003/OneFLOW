@@ -19,9 +19,9 @@ SPEC.loader.exec_module(MODULE)
 
 
 class OECDGenericPlanarCutTest(unittest.TestCase):
-    def test_volume_reconstruction_uses_classified_whole_shell_and_real_metre_contract(self):
+    def test_volume_mesh_preserves_cut_surface_facets_and_real_metre_contract(self):
         contract = MODULE.build_geometry_contract()
-        self.assertEqual(MODULE.VOLUME_TOPOLOGY, "classify_reparametrize")
+        self.assertEqual(MODULE.VOLUME_TOPOLOGY, "preserve")
         self.assertEqual(contract["main_diameter"], 0.14)
         self.assertEqual(contract["branch_diameter"], 0.10)
         self.assertEqual(contract["main_inlet_length"], 1.22)
@@ -66,10 +66,7 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
 
     def test_source_geo_uses_oecd_lengths_and_coarse_mesh_target(self):
         parameters = MODULE.build_source_parameters(0.060)
-        source = MODULE._GENERATOR._geo_text(parameters).replace(
-            "Mesh.MeshSizeFromCurvature = 16;",
-            "Mesh.MeshSizeFromCurvature = 0;",
-        )
+        source = MODULE._GENERATOR._geo_text(parameters)
         self.assertIn("Cylinder(1) = {-1.22, 0, 0, 2.44, 0, 0, 0.07};", source)
         self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 0.693, 0.05};", source)
         self.assertIn("Mesh.MeshSizeMin = 0.06;", source)

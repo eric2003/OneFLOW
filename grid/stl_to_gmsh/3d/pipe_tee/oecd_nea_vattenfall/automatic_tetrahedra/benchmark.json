@@ -407,7 +407,7 @@
     },
     "generic_planar_cut": {
       "status": "implemented_pending_mesh_integration_verification",
-      "description": "Unextended Gmsh OCC source shell at the nominal OECD terminal planes, exported to STL, then cut as blind input by the shared geometry-agnostic three-plane cutter and passed to the shared region-aware volume mesher. The next trial uses a modestly sparser 0.06 m target; the 0.05 m verified reference is retained below.",
+      "description": "Unextended Gmsh OCC source shell at the nominal OECD terminal planes, exported to STL, then cut as blind input by the shared geometry-agnostic three-plane cutter. The volume mesher preserves the cut STL's existing discrete surface facets instead of classifying and globally reparametrizing the whole shell; this avoids unnecessary surface remeshing while retaining the cutter's wall/inflow/outflow region partition.",
       "source_terminal_extension_m": 0,
       "cutting_planes_m": {
         "main_left": {
@@ -424,7 +424,7 @@
         }
       },
       "default_mesh_size_m": 0.06,
-      "surface_topology": "classify_reparametrize",
+      "surface_topology": "preserve",
       "geometry_metadata_consumed_by_cutter": false,
       "mesh_density_validation": {
         "verified_reference": {
@@ -457,6 +457,29 @@
           "mesh_size_m": 0.06,
           "status": "pending_ci_verification",
           "purpose": "A modest sparsification step from the verified 0.05 m reference; retain only if surface topology and independent tetrahedron containment continue to pass."
+        },
+        "previous_classified_reparametrize_diagnostic": {
+          "mesh_size_m": 0.06,
+          "surface_topology": "classify_reparametrize",
+          "platform": "windows-latest",
+          "nodes": 4677,
+          "surface_triangles": 9306,
+          "tetrahedra": 11675,
+          "source_surface_triangles": 994,
+          "cut_side_triangles": 959,
+          "timings_seconds": {
+            "source_generation": 0.19,
+            "multi_plane_cut": 0.283,
+            "volume_mesh_generation": 32.835
+          },
+          "containment": "PASS; outside_samples=0",
+          "note": "Diagnostic from CI run 48020201343. The cutter retained the 994-triangle source shell; almost all cost and surface densification occurred during classified whole-shell volume meshing."
+        },
+        "preserve_surface_trial": {
+          "mesh_size_m": 0.06,
+          "surface_topology": "preserve",
+          "status": "pending_ci_verification",
+          "purpose": "Keep the already cut discrete STL surface facets and generate only the volume mesh; compare element counts, containment and elapsed time against the classified reconstruction diagnostic."
         }
       }
     }

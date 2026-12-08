@@ -33,7 +33,7 @@ _GENERATOR_SPEC.loader.exec_module(_GENERATOR)
 DEFAULTS = _GENERATOR.DEFAULTS
 
 ROUTE = "generic_planar_cut"
-VOLUME_TOPOLOGY = "classify_reparametrize"
+VOLUME_TOPOLOGY = "preserve"
 # The 0.05 m setting is the verified coarse reference; 0.06 m is the next,
 # deliberately modest sparsification trial. Apply it to both source and volume meshes.
 DEFAULT_MESH_SIZE = 0.06
@@ -264,6 +264,13 @@ def run_case(
         raise RuntimeError("Generic Planar Cut failed the shared region-aware volume-mesh contract")
 
     summary = _validate_mesh(mesh, geometry_contract)
+    print("Generic Planar Cut stage timings (seconds):", flush=True)
+    for stage_name, elapsed in stage_timings.items():
+        print(f"  {stage_name}: {elapsed:.3f}", flush=True)
+    print(f"  source_surface_triangles: {exported['surface'].get('triangle_count', 0)}", flush=True)
+    print(f"  cut_source_triangles: {cut_report.get('counts', {}).get('source_triangle_count', 0)}", flush=True)
+    print(f"  final_surface_triangles: {summary['triangle_elements']}", flush=True)
+    print(f"  final_tetrahedra: {summary['tetrahedron_elements']}", flush=True)
     report = {
         "schema": "oneflow.oecd-nea-vattenfall-tjunction.route-validation",
         "version": 1,
