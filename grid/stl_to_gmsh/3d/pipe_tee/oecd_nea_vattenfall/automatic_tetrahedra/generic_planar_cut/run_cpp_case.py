@@ -21,6 +21,7 @@ for item in (ROOT, PARENT, ROUTE_DIR):
 
 from grid.stl_import.reader import read_stl
 from grid.stl_import.surface_regions import write_multi_cut_artifacts
+from grid.stl_import.validation import analyze_surface
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
@@ -228,6 +229,20 @@ def run_case(
         cut_directory, wall_triangles, cap_triangles, cap_regions,
     )
     cut_manifest = json.loads((cut_directory / "region_manifest.json").read_text(encoding="utf-8"))
+    cut_surface_validation = analyze_surface(
+        read_stl(cut_directory / "closed_surface.stl")
+    )
+    if (
+        cut_surface_validation.get("status") != "valid"
+        or cut_surface_validation.get("closed") is not True
+        or cut_surface_validation.get("edge_manifold") is not True
+        or cut_surface_validation.get("consistently_oriented") is not True
+        or cut_surface_validation.get("connected_component_count") != 1
+    ):
+        raise RuntimeError(
+            "Native C++ three-plane cut assembly failed closed, connected, "
+            "consistently-oriented surface validation"
+        )
     if set(cut_manifest.get("regions", {})) != {"wall", "inflow", "outflow"}:
         raise RuntimeError("Native C++ three-plane cutter did not produce wall/inflow/outflow regions")
     if set(cut_manifest.get("subregions", {})) != {plane["subregion"] for plane in planes}:
@@ -240,7 +255,8 @@ def run_case(
         "analytic_geometry_metadata_read": False,
         "source_region_manifest_read": False,
         "generate_caps": True,
-        "closed_surface_is_closed": True,
+        "closed_surface_is_closed": cut_surface_validation["closed"],
+        "closed_surface_validation": cut_surface_validation,
         "cutting_planes": {
             plane["name"]: {
                 "point": plane["point"],
