@@ -45,11 +45,21 @@ def load_geometry_contract() -> dict:
     }
 
 
-def geo_text(stl: Path, mesh_min: float, mesh_max: float) -> str:
+def geo_text(
+    stl: Path, mesh_min: float, mesh_max: float,
+    reconstruction_mode: str = "classified_reconstruction",
+) -> str:
     if not (0.0 < mesh_min <= mesh_max):
         raise ValueError("volume mesh sizes must satisfy 0 < min <= max")
+    if reconstruction_mode not in {"raw_discrete_shell", "classified_reconstruction"}:
+        raise ValueError(f"Unsupported reconstruction mode: {reconstruction_mode}")
     stl_literal = json.dumps(stl.resolve().as_posix())
-    return f"""// Independent experiment: classified whole-shell STL reconstruction.
+    topology = (
+        "CreateTopology;\\nsurfaceEntities[] = Surface{:};"
+        if reconstruction_mode == "raw_discrete_shell"
+        else "CreateTopology;\\nClassifySurfaces{40*Pi/180, 1, 1, Pi};\\nCreateGeometry;\\nsurfaceEntities[] = Surface{:};"
+    )
+    return f"""// Independent experiment: {reconstruction_mode} STL reconstruction.
 // All geometry and mesh lengths are expressed in metres.
 SetFactory("Built-in");
 Mesh.MshFileVersion = 4.1;
@@ -58,11 +68,7 @@ Mesh.ElementOrder = 1;
 
 Merge {stl_literal};
 
-CreateTopology;
-ClassifySurfaces{{40*Pi/180, 1, 1, Pi}};
-CreateGeometry;
-
-surfaceEntities[] = Surface{{:}};
+{topology}
 Surface Loop(1) = {{surfaceEntities[]}};
 Volume(1) = {{1}};
 Physical Surface("boundary", 1) = {{surfaceEntities[]}};
@@ -91,17 +97,24 @@ def gmsh_command(executable: str, geo: Path, log: Path, msh: Path) -> list[str]:
 
 def run_case(case_directory: Path, gmsh: str, *, surface_mesh_size: float = 0.05,
              volume_mesh_min: float = 0.015, volume_mesh_max: float = 0.035,
-             operating_mode: str = "main_left_branch_inlets") -> dict:
+             operating_mode: str = "main_left_branch_inlets",
+             reconstruction_mode: str = "classified_reconstruction") -> dict:
     from grid.stl_to_gmsh.converter import inspect_msh4
 
     case_directory = case_directory.expanduser().resolve()
     case_directory.mkdir(parents=True, exist_ok=True)
     stl = case_directory / "oecd_nea_vattenfall_occ_to_stl.stl"
     surface_report = stl.with_suffix(".geometry.json")
-    geo = case_directory / "classified_whole_shell.geo"
-    msh = case_directory / "classified_whole_shell.msh"
+    if reconstruction_mode not in {"raw_discrete_shell", "classified_reconstruction"}:
+        raise ValueError(f"Unsupported reconstruction mode: {reconstruction_mode}")
+    artifact_prefix = (
+        "raw_discrete_shell" if reconstruction_mode == "raw_discrete_shell"
+        else "classified_whole_shell"
+    )
+    geo = case_directory / f"{artifact_prefix}.geo"
+    msh = case_directory / f"{artifact_prefix}.msh"
     report_path = case_directory / "experiment-report.json"
-    gmsh_log = case_directory / "classified_whole_shell.gmsh.log"
+    gmsh_log = case_directory / f"{artifact_prefix}.gmsh.log"
     executable = shutil.which(gmsh) or (
         str(Path(gmsh).expanduser().resolve()) if Path(gmsh).is_file() else None
     )
@@ -112,8 +125,9 @@ def run_case(case_directory: Path, gmsh: str, *, surface_mesh_size: float = 0.05
     timings: dict[str, float] = {}
     report = {
         "schema": "oneflow.oecd-occ-to-stl-classified-reconstruction-experiment",
-        "version": 1,
+        "version": 2,
         "status": "RUNNING",
+        "reconstruction_mode": reconstruction_mode,
         "input": {
             "producer": str(GENERATOR.relative_to(ROOT)).replace("\\", "/"),
             "surface_mesh_size_m": surface_mesh_size,
@@ -121,8 +135,14 @@ def run_case(case_directory: Path, gmsh: str, *, surface_mesh_size: float = 0.05
         },
         "geometry_contract": contract,
         "volume_meshing": {
-            "classification_surface_angle_radians": 40.0 * 3.141592653589793 / 180.0,
-            "classification_curve_angle_radians": 3.141592653589793,
+            "classification_surface_angle_radians": (
+                40.0 * 3.141592653589793 / 180.0
+                if reconstruction_mode == "classified_reconstruction" else None
+            ),
+            "classification_curve_angle_radians": (
+                3.141592653589793
+                if reconstruction_mode == "classified_reconstruction" else None
+            ),
             "mesh_size_min_m": volume_mesh_min,
             "mesh_size_max_m": volume_mesh_max,
             "mesh_size_from_curvature": 8,
@@ -180,7 +200,7 @@ def run_case(case_directory: Path, gmsh: str, *, surface_mesh_size: float = 0.05
         }
 
         geo.write_text(
-            geo_text(stl, volume_mesh_min, volume_mesh_max),
+            geo_text(stl, volume_mesh_min, volume_mesh_max, reconstruction_mode),
             encoding="utf-8",
         )
         started = time.perf_counter()
@@ -204,7 +224,10 @@ def run_case(case_directory: Path, gmsh: str, *, surface_mesh_size: float = 0.05
             raise RuntimeError("Classified reconstruction did not produce TETRA_4 and TRI_3 elements")
         validation = summary.get("geometry_validation") or {}
         if validation.get("status") != "PASS" or validation.get("outside_samples") != 0:
-            raise RuntimeError("Generated tetrahedra failed the independent Boolean-union containment check")
+            raise RuntimeError(
+                f"{reconstruction_mode} tetrahedra failed the independent "
+                "Boolean-union containment check"
+            )
         expected_groups = {(2, "boundary"), (3, "fluid_domain")}
         actual_groups = {
             (item["dimension"], item["name"])
@@ -227,9 +250,9 @@ def run_case(case_directory: Path, gmsh: str, *, surface_mesh_size: float = 0.05
         report["timings"] = timings
         report["status"] = "PASS"
         report["conclusion"] = (
-            "The actual OECD/NEA-Vattenfall OCC-exported STL was reclassified, "
-            "reparametrized and volume-meshed; all inspected tetrahedron samples "
-            "were inside the benchmark Boolean-union fluid domain."
+            f"The actual OECD/NEA-Vattenfall OCC-exported STL was processed using "
+            f"{reconstruction_mode}; all inspected tetrahedron samples were inside "
+            "the benchmark Boolean-union fluid domain."
         )
     except Exception as error:
         report["status"] = "FAIL"
@@ -260,6 +283,11 @@ def main() -> int:
     parser.add_argument("--volume-mesh-min", type=float, default=0.015)
     parser.add_argument("--volume-mesh-max", type=float, default=0.035)
     parser.add_argument(
+        "--reconstruction-mode",
+        choices=("raw_discrete_shell", "classified_reconstruction"),
+        default="classified_reconstruction",
+    )
+    parser.add_argument(
         "--operating-mode",
         choices=("main_left_branch_inlets", "main_inlets", "branch_inlet"),
         default="main_left_branch_inlets",
@@ -272,6 +300,7 @@ def main() -> int:
             volume_mesh_min=args.volume_mesh_min,
             volume_mesh_max=args.volume_mesh_max,
             operating_mode=args.operating_mode,
+            reconstruction_mode=args.reconstruction_mode,
         )
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
         details = [f"Classified OCC-to-STL reconstruction experiment failed: {error}"]

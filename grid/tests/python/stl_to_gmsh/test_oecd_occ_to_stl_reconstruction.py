@@ -45,6 +45,21 @@ class OecdOccToStlReconstructionExperimentTest(unittest.TestCase):
         self.assertIn("Mesh.Algorithm3D = 10;", source)
         self.assertNotIn("Mesh 3;", source)
 
+    def test_raw_discrete_shell_skips_surface_classification_and_reparameterization(self):
+        source = MODULE.geo_text(
+            Path("oecd input.stl"), 0.015, 0.035, "raw_discrete_shell"
+        )
+        self.assertIn("CreateTopology;", source)
+        self.assertIn("surfaceEntities[] = Surface{:};", source)
+        self.assertIn("Surface Loop(1) = {surfaceEntities[]};", source)
+        self.assertIn("Volume(1) = {1};", source)
+        self.assertNotIn("ClassifySurfaces", source)
+        self.assertNotIn("CreateGeometry", source)
+
+    def test_unknown_reconstruction_mode_is_rejected(self):
+        with self.assertRaises(ValueError):
+            MODULE.geo_text(Path("input.stl"), 0.015, 0.035, "unknown")
+
     def test_gmsh_command_is_safe_for_headless_ci(self):
         command = MODULE.gmsh_command(
             "gmsh", Path("case.geo"), Path("case.log"), Path("case.msh")
