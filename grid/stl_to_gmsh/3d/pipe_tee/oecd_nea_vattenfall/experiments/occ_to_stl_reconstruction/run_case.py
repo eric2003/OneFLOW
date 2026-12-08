@@ -85,7 +85,7 @@ Mesh 3;
 def gmsh_command(executable: str, geo: Path, log: Path, msh: Path) -> list[str]:
     """Build a non-interactive Gmsh command suitable for headless CI/HPC."""
     return [
-        executable, str(geo), "-nopopup", "-v", "5", "-log", str(log),
+        executable, str(geo), "-nopopup", "-parse_and_exit", "-v", "5", "-log", str(log),
         "-format", "msh4", "-o", str(msh),
     ]
 
