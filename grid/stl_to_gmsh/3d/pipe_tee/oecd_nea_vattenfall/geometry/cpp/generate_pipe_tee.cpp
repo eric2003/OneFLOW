@@ -54,10 +54,10 @@ int run_program(const std::string& executable, const std::vector<std::string>& a
 #endif
 }
 }
-int main(int argc, char** argv) {
+int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
   try {
     std::map<std::string, std::string> args;
-    for (int i = 1; i < argc; ++i) {
+    for (int i = 2; i < argc; ++i) {
       const std::string option = argv[i];
       args[option] = value(i, argc, argv);
     }
