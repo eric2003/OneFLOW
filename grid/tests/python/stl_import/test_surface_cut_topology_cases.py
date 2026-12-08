@@ -8,6 +8,7 @@ station rings.
 from __future__ import annotations
 
 import math
+import struct
 import unittest
 
 from grid.stl_to_gmsh.converter import validate_closed_genus_zero_surface
@@ -239,6 +240,49 @@ class SurfaceCutTopologyCoincidenceTest(unittest.TestCase):
             abs(point[0] - 2.5) <= TOLERANCE
             for triangle in result["outlet_cap_triangles"] for point in triangle
         ))
+
+    def test_float32_quantized_terminal_cap_is_snapped_to_nominal_cut_plane(self):
+        # Binary STL stores coordinates as float32. The exact benchmark plane
+        # x=-1.22 is therefore represented by the nearest float32 coordinate,
+        # -1.2200000286..., which must be treated as the same terminal plane.
+        source = [
+            tuple(
+                (
+                    struct.unpack("<f", struct.pack("<f", point[0] - 1.22))[0],
+                    point[1],
+                    point[2],
+                )
+                for point in triangle
+            )
+            for triangle in self.source
+        ]
+        result = cut_closed_surface_between_planes(
+            source,
+            (-1.22, 0.0, 0.0),
+            (1.0, 0.0, 0.0),
+            (1.5, 0.0, 0.0),
+            (1.0, 0.0, 0.0),
+            tolerance=1.0e-7,
+            inlet_keep_positive=True,
+            outlet_keep_positive=False,
+        )
+        topology = validate_closed_genus_zero_surface(
+            result["closed_triangles"], 1.0e-7
+        )
+        self.assertTrue(result["inlet_cap_reused"])
+        self.assertFalse(result["outlet_cap_reused"])
+        self.assertTrue(
+            all(
+                abs(point[0] + 1.22) <= 1.0e-12
+                for triangle in result["inlet_cap_triangles"]
+                for point in triangle
+            )
+        )
+        self.assertGreater(
+            min(_triangle_area(triangle) for triangle in result["closed_triangles"]),
+            1.0e-12,
+        )
+        self.assertAlmostEqual(topology["signed_volume"], 5.44, delta=1.0e-6)
 
     def test_cut_plane_inside_source_is_not_moved_to_port_end(self):
         # The original inlet is at x=0, but this case deliberately cuts at x=1.

@@ -156,7 +156,14 @@ The geometry variant and geometry source are separate selectors. Only
 registered combinations are offered. The circular manual-STL route is a
 separate, faceted geometry implementation and must not be interpreted as an
 exact reconstruction of the OCC surface. The page previews the command,
-output directory and all three port assignments.
+output directory and all three port assignments. The OECD/NEA circular route
+also exposes ``Generic Planar Cut`` as a peer route: it starts from the
+unextended Manual STL, clips the closed shell with three blind-input planes,
+and reconstructs the volume mesh from the resulting named wall and port
+surfaces. Binary STL coordinates are float32; the route therefore uses a
+1e-7 m cutting tolerance to absorb endpoint-coordinate quantization at the
+1.22 m main-pipe terminals. The cutting planes remain at the exact benchmark
+coordinates: this tolerance does not extend the pipes or shift the ports.
 The three operating modes are ``main_left_branch_inlets``, ``main_inlets``
 and ``branch_inlet``; they are not geometry-source labels. After mesh
 generation, ``Mesh-to-CFD Validation...`` opens validation for the selected

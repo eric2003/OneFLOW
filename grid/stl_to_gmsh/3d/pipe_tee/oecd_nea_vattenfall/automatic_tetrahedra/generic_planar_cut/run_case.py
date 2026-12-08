@@ -35,7 +35,7 @@ DEFAULTS = _GENERATOR.DEFAULTS
 ROUTE = "generic_planar_cut"
 VOLUME_TOPOLOGY = "classify_reparametrize"
 DEFAULT_MESH_SIZE = DEFAULTS["mesh_size"]
-CUT_TOLERANCE = 1.0e-8
+# Binary STL stores coordinates as float32. At the 1.22 m main terminal,\n# half an ULP is about 5.96e-8 m; this tolerance absorbs that quantization\n# without moving the nominal benchmark cutting planes.\nCUT_TOLERANCE = 1.0e-7
 EXPECTED_GROUPS = {
     (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain"),
 }
