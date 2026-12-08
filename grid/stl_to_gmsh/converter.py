@@ -49,6 +49,25 @@ def _t_junction_sample_membership(
     }
 
 
+def _geometry_coordinate_tolerance(
+    coordinates: list[Point], coordinate_scale: float
+) -> float:
+    """Return a scale-aware tolerance that includes binary-STL float32 rounding.
+
+    Binary STL stores vertex coordinates as IEEE-754 float32. Its rounding
+    error can exceed a double-precision, extent-only tolerance even when the
+    generated mesh follows the exported surface exactly.
+    """
+    magnitude = max((abs(value) for point in coordinates for value in point), default=0.0)
+    if magnitude > 0.0:
+        exponent = math.frexp(magnitude)[1]
+        float32_ulp = math.ldexp(1.0, exponent - 24)
+        quantization_tolerance = 0.5 * float32_ulp
+    else:
+        quantization_tolerance = 0.0
+    return max(1.0e-9, coordinate_scale * 1.0e-8, quantization_tolerance)
+
+
 def read_stl(path: Path) -> list[Triangle]:
     """Preserve the converter's historical exception type for STL read errors."""
     try:
@@ -1525,7 +1544,9 @@ def inspect_msh4(path: Path, geometry_contract: dict | None = None) -> dict:
                     geometry_tolerance = float(
                         geometry_contract.get(
                             "containment_tolerance_m",
-                            max(1.0e-9, coordinate_scale * 1.0e-8),
+                            _geometry_coordinate_tolerance(
+                                coordinate_values, coordinate_scale
+                            ),
                         )
                     )
                     if not math.isfinite(geometry_tolerance) or geometry_tolerance <= 0.0:
