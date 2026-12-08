@@ -147,6 +147,7 @@ def mesh_occ_volume(geo: Path, msh: Path, gmsh: str, geometry: dict,
 
 
 def run_case(case_directory: Path, *, gmsh: str, mesh_size: float = 0.05,
+             source_mesh_size: float | None = None,
              operating_mode: str = "main_left_branch_inlets", meshing_route: str = "direct_occ") -> Path:
     if meshing_route not in {"direct_occ", "stl"}:
         raise ValueError(f"Unsupported T-junction meshing route: {meshing_route}")
@@ -157,10 +158,15 @@ def run_case(case_directory: Path, *, gmsh: str, mesh_size: float = 0.05,
     results_dir.mkdir(parents=True, exist_ok=True)
     stl = input_dir / "pipe_tee_oecd_nea_vattenfall.stl"
     msh = results_dir / "pipe_tee_oecd_nea_vattenfall.msh"
+    effective_source_mesh_size = (
+        mesh_size if source_mesh_size is None else source_mesh_size
+    )
+    if effective_source_mesh_size <= 0:
+        raise ValueError("source_mesh_size must be positive")
     subprocess.run(
         [
             sys.executable, str(GENERATOR), "--output", str(stl),
-            "--gmsh", gmsh, "--mesh-size", str(mesh_size),
+            "--gmsh", gmsh, "--mesh-size", str(effective_source_mesh_size),
             "--operating-mode", operating_mode,
         ],
         cwd=ROOT, check=True,
