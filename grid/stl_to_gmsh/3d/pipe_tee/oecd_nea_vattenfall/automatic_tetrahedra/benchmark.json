@@ -455,8 +455,8 @@
         },
         "next_trial": {
           "mesh_size_m": 0.06,
-          "status": "pending_ci_verification",
-          "purpose": "A modest sparsification step from the verified 0.05 m reference; retain only if surface topology and independent tetrahedron containment continue to pass."
+          "status": "pending_cross_platform_ci_verification",
+          "purpose": "Current Python configuration: classify and reparametrize the cut shell at 0.06 m. Confirm the same target-density behavior and independent tetrahedron containment on both CI platforms before promoting this configuration to a cross-platform verified reference."
         },
         "classified_reparametrize_diagnostic": {
           "mesh_size_m": 0.06,
