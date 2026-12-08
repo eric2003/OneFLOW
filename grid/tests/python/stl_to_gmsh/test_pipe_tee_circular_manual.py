@@ -19,12 +19,12 @@ assert SPEC.loader is not None
 SPEC.loader.exec_module(MODULE)
 
 
-class CircularPipeTeeManualStlTest(unittest.TestCase):
-    def test_manual_stl_alias_calls_the_exact_occ_to_stl_route(self):
+class OecdPipeTeeManualStlTest(unittest.TestCase):
+    def test_manual_stl_alias_calls_the_shared_cpp_occ_to_stl_route(self):
         case_directory = Path("temporary-case")
         with mock.patch.object(
-            MODULE, "_run_occ_to_stl_case", return_value=Path("mesh.msh")
-        ) as run_occ_to_stl:
+            MODULE, "_run_cpp_case", return_value=Path("mesh.msh")
+        ) as run_cpp:
             result = MODULE.run_case(
                 case_directory,
                 "gmsh",
@@ -32,7 +32,7 @@ class CircularPipeTeeManualStlTest(unittest.TestCase):
                 "main_inlets",
             )
         self.assertEqual(result, Path("mesh.msh"))
-        run_occ_to_stl.assert_called_once_with(
+        run_cpp.assert_called_once_with(
             case_directory,
             gmsh="gmsh",
             mesh_size=0.04,
