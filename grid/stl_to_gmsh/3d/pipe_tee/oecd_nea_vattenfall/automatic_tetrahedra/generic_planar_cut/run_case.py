@@ -74,6 +74,8 @@ def build_source_parameters(source_surface_mesh_size: float) -> dict:
     """Use the unmodified OECD benchmark dimensions for the source STL."""
     if not math.isfinite(source_surface_mesh_size) or source_surface_mesh_size <= 0.0:
         raise ValueError("source_surface_mesh_size must be positive and finite")
+    if not math.isfinite(cut_inset_diameter_factor) or cut_inset_diameter_factor < 0.0:
+        raise ValueError("cut_inset_diameter_factor must be finite and non-negative")
     return {**DEFAULTS, "source_surface_mesh_size": source_surface_mesh_size}
 
 
