@@ -59,7 +59,7 @@ Mesh.ElementOrder = 1;
 Merge {stl_literal};
 
 CreateTopology;
-ClassifySurfaces{{4e-4, 1, 1, 1e-3}};
+ClassifySurfaces{{40*Pi/180, 1, 1, Pi}};
 CreateGeometry;
 
 surfaceEntities[] = Surface{{:}};
@@ -85,7 +85,7 @@ Mesh 3;
 def gmsh_command(executable: str, geo: Path, log: Path, msh: Path) -> list[str]:
     """Build a non-interactive Gmsh command suitable for headless CI/HPC."""
     return [
-        executable, str(geo), "-nopopup", "-v", "5", "-log", str(log),
+        executable, str(geo), "-3", "-nopopup", "-v", "5", "-log", str(log),
         "-format", "msh4", "-o", str(msh),
     ]
 
@@ -122,8 +122,8 @@ def run_case(case_directory: Path, gmsh: str, *, surface_mesh_size: float = 0.05
         },
         "geometry_contract": contract,
         "volume_meshing": {
-            "classification_surface_angle_radians": 4.0e-4,
-            "classification_curve_angle_radians": 1.0e-3,
+            "classification_surface_angle_radians": 40.0 * 3.141592653589793 / 180.0,
+            "classification_curve_angle_radians": 3.141592653589793,
             "mesh_size_min_m": volume_mesh_min,
             "mesh_size_max_m": volume_mesh_max,
             "mesh_size_from_curvature": 8,
