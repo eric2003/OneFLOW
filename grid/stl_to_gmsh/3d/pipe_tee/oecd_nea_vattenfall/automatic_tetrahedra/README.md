@@ -196,14 +196,19 @@ CLI as OCC Native, but sends the exported closed STL through the shared
 `classify_reparametrize` region-aware volume mesher, matching the Python
 reference. The Manual STL C++ entry point is intentionally an alias of that
 same C++ OCC-to-STL route for this benchmark only. The Generic Planar Cut C++
-entry point generates its source OCC shell with the same native C++ CLI, then
-uses the shared blind-input three-plane cutter and region-aware volume mesher.
-Its cut-inset factor is exposed identically to Python (default 0.5; zero for
-exact end-face tests). The shared cutter is reused rather than implementing a
-second, benchmark-specific C++ cutter; this keeps the geometry-agnostic
-three-port cutting semantics identical between implementations. All four C++
-routes use the same benchmark dimensions and independent source/volume mesh
-size semantics as their Python counterparts.
+entry point generates its source OCC shell with the same native C++ CLI
+and performs the three blind-input cuts with the native C++ STL surface
+cutter. Because that reusable native cutter currently exposes a two-plane
+primitive, the route composes three validated two-plane passes: the first
+creates the two main-pipe caps, the second creates the branch cap, and the
+third verifies/reuses the main-right and branch caps. The final wall and
+three named port patches are assembled from native cut output; no Python
+surface-cut algorithm is invoked. Its cut-inset factor is exposed identically
+to Python (default 0.5; zero for exact end-face tests). Both implementations
+use the shared region-aware Gmsh volume mesher and the same independent
+tetrahedron-containment contract. All four C++ routes use the same benchmark
+dimensions and independent source/volume mesh-size semantics as their Python
+counterparts.
 
 
 
