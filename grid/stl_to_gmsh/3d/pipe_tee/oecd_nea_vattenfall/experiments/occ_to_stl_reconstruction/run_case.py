@@ -263,7 +263,15 @@ def main() -> int:
             operating_mode=args.operating_mode,
         )
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-        parser.exit(2, f"Classified OCC-to-STL reconstruction experiment failed: {error}\n")
+        details = [f"Classified OCC-to-STL reconstruction experiment failed: {error}"]
+        if isinstance(error, subprocess.CalledProcessError):
+            if error.stdout:
+                details.append("Gmsh stdout (tail):\n" + str(error.stdout)[-6000:])
+            if error.stderr:
+                details.append("Gmsh stderr (tail):\n" + str(error.stderr)[-6000:])
+        report_file = args.case_directory.expanduser().resolve() / "experiment-report.json"
+        details.append(f"Diagnostic report: {report_file}")
+        parser.exit(2, "\n\n".join(details) + "\n")
     print(json.dumps({
         "status": report["status"],
         "stl_sha256": report["input"]["stl_sha256"],
