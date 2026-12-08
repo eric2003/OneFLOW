@@ -683,12 +683,12 @@ jobs:
       - name: Run OECD/NEA–Vattenfall T-junction C++ geometry and MSH4 integration
         timeout-minutes: 12
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_cpp" --gmsh gmsh --mesh-size 0.045
-      - name: Diagnostic A/B - mesh the unclassified discrete STL shell
+      - name: Validate raw discrete-shell reconstruction on the actual OECD OCC-to-STL surface
+        timeout-minutes: 10
+        run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/experiments/occ_to_stl_reconstruction/run_case.py --case-directory "${{ runner.temp }}/oneflow-gmsh-diagnostics/oecd_occ_to_stl_raw_discrete_shell" --gmsh gmsh --surface-mesh-size 0.05 --volume-mesh-min 0.015 --volume-mesh-max 0.035 --operating-mode main_left_branch_inlets --reconstruction-mode raw_discrete_shell
+      - name: Diagnostic - compare classified reconstruction on the actual OECD OCC-to-STL surface
         timeout-minutes: 10
         continue-on-error: true
-        run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/experiments/occ_to_stl_reconstruction/run_case.py --case-directory "${{ runner.temp }}/oneflow-gmsh-diagnostics/oecd_occ_to_stl_raw_discrete_shell" --gmsh gmsh --surface-mesh-size 0.05 --volume-mesh-min 0.015 --volume-mesh-max 0.035 --operating-mode main_left_branch_inlets --reconstruction-mode raw_discrete_shell
-      - name: Test classified reconstruction on the actual OECD OCC-to-STL surface
-        timeout-minutes: 10
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/experiments/occ_to_stl_reconstruction/run_case.py --case-directory "${{ runner.temp }}/oneflow-gmsh-diagnostics/oecd_occ_to_stl_reconstruction" --gmsh gmsh --surface-mesh-size 0.05 --volume-mesh-min 0.015 --volume-mesh-max 0.035 --operating-mode main_left_branch_inlets
       - name: Run OECD/NEA–Vattenfall classified whole-shell reconstruction and containment integration
         timeout-minutes: 8
