@@ -28,6 +28,7 @@ on:
       - "tools/mesh_cases.py"
       - "tools/mesh_contracts/**"
       - "tools/mesh_layout/**"
+      - "tools/geometry_cli/**"
       - "grid/stl_import/**"
       - "grid/stl_to_gmsh/**"
       - "codes/CMakeLists.txt"
