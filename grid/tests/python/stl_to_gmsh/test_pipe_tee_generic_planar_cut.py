@@ -57,9 +57,9 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertEqual(parameters["main_inlet_length"], benchmark["main_pipe"]["inlet_length"])
         self.assertEqual(parameters["main_outlet_length"], benchmark["main_pipe"]["outlet_length"])
         self.assertEqual(parameters["branch_inlet_length"], benchmark["branch_pipe"]["inlet_length"])
-        self.assertEqual(parameters["mesh_size"], 0.030)
-        self.assertEqual(MODULE.DEFAULT_SOURCE_MESH_SIZE, 0.030)
-        self.assertEqual(MODULE.DEFAULT_MESH_SIZE, 0.060)
+        self.assertEqual(parameters["source_surface_mesh_size"], 0.030)
+        self.assertEqual(MODULE.DEFAULT_SOURCE_SURFACE_MESH_SIZE, 0.030)
+        self.assertEqual(MODULE.DEFAULT_VOLUME_MESH_SIZE, 0.060)
 
     def test_cut_planes_match_exact_oecd_port_end_planes_for_all_modes(self):
         self.assertEqual(MODULE.CUT_TOLERANCE, 1.0e-7)
@@ -113,64 +113,18 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         )
 
 
-    def test_case1_uses_exact_source_stl_terminal_coordinates_only(self):
-        source_coordinates = {
-            "main_left": -1.2200000286102295,
-            "main_right": 1.2200000286102295,
-            "branch": 0.6930000185966492,
-        }
-        planes = MODULE.build_cut_planes(
-            "main_left_branch_inlets",
-            terminal_coordinates=source_coordinates,
-        )
-        expected = {
-            "main_left": source_coordinates["main_left"],
-            "main_right": source_coordinates["main_right"],
-            "branch": source_coordinates["branch"],
-        }
-        for plane in planes:
-            self.assertEqual(plane["point"][
-                {"main_left": 0, "main_right": 0, "branch": 2}[plane["name"]]
-            ], expected[plane["name"]])
-        nominal = MODULE.build_cut_planes("main_left_branch_inlets")
-        for actual, baseline in zip(planes, nominal):
-            self.assertEqual(actual["name"], baseline["name"])
-            self.assertEqual(actual["normal"], baseline["normal"])
-            self.assertEqual(actual["keep_positive"], baseline["keep_positive"])
-            self.assertEqual(actual["subregion"], baseline["subregion"])
-            self.assertEqual(actual["parent_region"], baseline["parent_region"])
-
-    def test_case1_reads_terminal_extrema_from_source_stl_triangles(self):
-        source_triangles = [
-            ((-1.2200000286102295, 0.0, 0.0), (-1.2200000286102295, 0.1, 0.0), (-1.2200000286102295, 0.0, 0.1)),
-            ((1.2200000286102295, 0.0, 0.0), (1.2200000286102295, 0.1, 0.0), (1.2200000286102295, 0.0, 0.1)),
-            ((0.0, 0.0, 0.6930000185966492), (0.1, 0.0, 0.6930000185966492), (0.0, 0.1, 0.6930000185966492)),
-        ]
-        from unittest.mock import patch
-        with patch.object(MODULE, "read_stl", return_value=source_triangles):
-            coordinates = MODULE.build_source_terminal_coordinates(Path("source.stl"))
-        self.assertEqual(coordinates, {
-            "main_left": -1.2200000286102295,
-            "main_right": 1.2200000286102295,
-            "branch": 0.6930000185966492,
-        })
-
-    def test_case1_is_registered_as_python_only_gui_case(self):
+    def test_case1_debug_route_is_not_registered(self):
         catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
-        cases = {item["id"]: item for item in catalog["cases"]}
-        case = cases["stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut_case1"]
-        self.assertIn("Generic Planar Cut case1", case["title"])
-        self.assertEqual(case["geometry_variant"], "oecd_nea_vattenfall")
-        self.assertEqual(case["geometry_source"], "generic_planar_cut")
-        self.assertEqual(case["execution"]["kind"], "python")
-        self.assertEqual(
-            [item["kind"] for item in case["execution"]["implementations"]],
-            ["python"],
+        case_ids = {item["id"] for item in catalog["cases"]}
+        self.assertNotIn(
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut_case1",
+            case_ids,
         )
-        self.assertTrue((ROOT / case["execution"]["script"]).is_file())
-        self.assertTrue((ROOT / case["directory"] / "expected.json").is_file())
-        self.assertEqual(case["execution"]["script"].endswith("generic_planar_cut_case1/run_case.py"), True)
-
+        debug_directory = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
+            "automatic_tetrahedra/generic_planar_cut_case1"
+        )
+        self.assertFalse(debug_directory.exists())
 
 
 if __name__ == "__main__":

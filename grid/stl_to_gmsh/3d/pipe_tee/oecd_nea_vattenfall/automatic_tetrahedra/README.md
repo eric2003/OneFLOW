@@ -238,3 +238,22 @@ route's STL or mesh. This route is a mesh-pipeline smoke test, not a physical
 validation of the OECD/NEA–Vattenfall experiment. The classified whole-shell
 path is awaiting cross-platform Gmsh integration evidence before being
 considered a verified production baseline.
+
+
+## Independent source and volume mesh sizes
+
+The OCC-to-STL and Generic Planar Cut validation routes use two independent
+length scales (metres):
+
+- `source_surface_mesh_size`: target surface size when OCC generates the
+  source STL. It controls how much geometric detail is captured before STL
+  reconstruction.
+- `volume_mesh_size`: target size used by the later STL surface
+  reconstruction and tetrahedral volume mesher.
+
+The source surface can therefore be finer than the requested volume mesh.
+These settings are independent inputs, not a requirement that the resulting
+triangles or tetrahedra have exactly those edge lengths. The Manual STL route
+does not intrinsically require an OCC source size; the OECD/NEA–Vattenfall
+Manual STL entry remains a documented, case-specific temporary OCC-to-STL
+alias.

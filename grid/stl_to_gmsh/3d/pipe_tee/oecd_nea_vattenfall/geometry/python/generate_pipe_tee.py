@@ -26,7 +26,7 @@ DEFAULTS = {
     "main_inlet_length": _GEOMETRY["main_pipe"]["inlet_length"],
     "main_outlet_length": _GEOMETRY["main_pipe"]["outlet_length"],
     "branch_inlet_length": _GEOMETRY["branch_pipe"]["inlet_length"],
-    "mesh_size": 0.030,
+    "source_surface_mesh_size": 0.030,
 }
 GROUPS = {"wall": 1, "main_inflow": 2, "branch_inflow": 3, "outflow": 4}
 
@@ -42,12 +42,12 @@ def _geo_text(p: dict) -> str:
     # OCC Boolean operations introduce small bounding-box tolerances. Keep
     # the selector slab wider than the kernel tolerance and scale it mildly
     # with the requested mesh size.
-    eps = max(1.0e-5, p["mesh_size"] * 1.0e-3)
+    eps = max(1.0e-5, p["source_surface_mesh_size"] * 1.0e-3)
     return f"""SetFactory("OpenCASCADE");
 Geometry.OCCBooleanPreserveNumbering = 0;
 Mesh.MshFileVersion = 2.2;
-Mesh.MeshSizeMin = {p["mesh_size"]:.12g};
-Mesh.MeshSizeMax = {p["mesh_size"]:.12g};
+Mesh.MeshSizeMin = {p["source_surface_mesh_size"]:.12g};
+Mesh.MeshSizeMax = {p["source_surface_mesh_size"]:.12g};
 Mesh.MeshSizeFromCurvature = 16;
 Mesh.MeshSizeExtendFromBoundary = 1;
 Cylinder(1) = {{{-li:.12g}, 0, 0, {li + lo:.12g}, 0, 0, {rm:.12g}}};
@@ -77,9 +77,9 @@ def _validate_pipe_tee_surface_geometry(nodes: dict, groups: dict, parameters: d
     rm = parameters["main_diameter"] / 2.0
     rb = parameters["branch_diameter"] / 2.0
     li, lo, lb = parameters["main_inlet_length"], parameters["main_outlet_length"], parameters["branch_inlet_length"]
-    mesh_size = parameters["mesh_size"]
-    plane_tol = max(1.0e-8, mesh_size * 1.0e-4)
-    radial_tol = max(1.0e-5, mesh_size * 1.0e-3)
+    source_surface_mesh_size = parameters["source_surface_mesh_size"]
+    plane_tol = max(1.0e-8, source_surface_mesh_size * 1.0e-4)
+    radial_tol = max(1.0e-5, source_surface_mesh_size * 1.0e-3)
     specs = (
         ("main_inflow", 0, -li, 1, 2, rm, (-li, 0.0, 0.0), "+X"),
         ("outflow", 0, lo, 1, 2, rm, (lo, 0.0, 0.0), "+X"),
@@ -239,7 +239,7 @@ def _write_stl(path: Path, nodes: dict, faces: list[tuple[int, int, int]], label
 
 
 def export_surface(msh: Path, output: Path, *, generator_kind: str = "python",
-                   generator_source: Path | None = None, mesh_size: float | None = None,
+                   generator_source: Path | None = None, source_surface_mesh_size: float | None = None,
                    geometry_parameters: dict | None = None,
                    operating_mode: str = "main_left_branch_inlets") -> dict:
     output = output.expanduser().resolve()
@@ -317,7 +317,7 @@ def export_surface(msh: Path, output: Path, *, generator_kind: str = "python",
     }
     region_path.write_text(json.dumps(region_manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     parameters = dict(DEFAULTS)
-    parameters.pop("mesh_size")
+    parameters.pop("source_surface_mesh_size")
     definition = {
         "kind": "oecd_nea_vattenfall_t_junction",
         "units": "m",
@@ -344,7 +344,7 @@ def export_surface(msh: Path, output: Path, *, generator_kind: str = "python",
             "source_sha256": _sha(source_path),
         },
         "mesh_generation": {
-            "surface_mesh_size_m": mesh_size if mesh_size is not None else DEFAULTS["mesh_size"],
+            "source_surface_mesh_size_m": source_surface_mesh_size if source_surface_mesh_size is not None else DEFAULTS["source_surface_mesh_size"],
             "surface_mesh_file": msh.name,
             "surface_mesh_sha256": _sha(msh),
         },
@@ -378,12 +378,12 @@ def export_surface(msh: Path, output: Path, *, generator_kind: str = "python",
     return {"stl": output, "manifest": sidecar, "region_manifest": region_path, "surface": manifest["surface"]}
 
 
-def generate(output: Path, gmsh: str, mesh_size: float = DEFAULTS["mesh_size"],
+def generate(output: Path, gmsh: str, source_surface_mesh_size: float = DEFAULTS["source_surface_mesh_size"],
              operating_mode: str = "main_left_branch_inlets",
              geometry_parameters: dict | None = None) -> dict:
-    if not math.isfinite(mesh_size) or mesh_size <= 0:
-        raise ValueError("mesh_size must be positive and finite.")
-    parameters = {**DEFAULTS, **(geometry_parameters or {}), "mesh_size": mesh_size}
+    if not math.isfinite(source_surface_mesh_size) or source_surface_mesh_size <= 0:
+        raise ValueError("source_surface_mesh_size must be positive and finite.")
+    parameters = {**DEFAULTS, **(geometry_parameters or {}), "source_surface_mesh_size": source_surface_mesh_size}
     for name in ("main_diameter", "branch_diameter", "main_inlet_length",
                  "main_outlet_length", "branch_inlet_length"):
         value = parameters[name]
@@ -403,7 +403,7 @@ def generate(output: Path, gmsh: str, mesh_size: float = DEFAULTS["mesh_size"],
         [executable, str(geo), "-2", "-format", "msh2", "-o", str(msh), "-v", "2"],
         check=True, cwd=output.parent, capture_output=True, text=True,
     )
-    return export_surface(msh, output, mesh_size=mesh_size, geometry_parameters=parameters,
+    return export_surface(msh, output, source_surface_mesh_size=source_surface_mesh_size, geometry_parameters=parameters,
                           operating_mode=operating_mode)
 
 
@@ -411,7 +411,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--gmsh")
-    parser.add_argument("--mesh-size", type=float, default=DEFAULTS["mesh_size"])
+    parser.add_argument("--source-surface-mesh-size", "--mesh-size", dest="source_surface_mesh_size", type=float, default=DEFAULTS["source_surface_mesh_size"])
     parser.add_argument("--operating-mode", choices=("main_left_branch_inlets", "main_inlets", "branch_inlet"), default="main_left_branch_inlets")
     parser.add_argument("--extract-msh", type=Path)
     parser.add_argument("--generator-kind", choices=("python", "cpp"), default="python")
@@ -426,13 +426,13 @@ def main() -> int:
     try:
         geometry_parameters = ({"main_diameter": args.main_diameter, "branch_diameter": args.branch_diameter,
                                 "main_inlet_length": args.main_inlet_length, "main_outlet_length": args.main_outlet_length,
-                                "branch_inlet_length": args.branch_inlet_length, "mesh_size": args.mesh_size}
+                                "branch_inlet_length": args.branch_inlet_length, "source_surface_mesh_size": args.source_surface_mesh_size}
                                if args.validate_pipe_tee else None)
         result = export_surface(args.extract_msh, args.output, generator_kind=args.generator_kind,
-                                generator_source=args.generator_source, mesh_size=args.mesh_size,
+                                generator_source=args.generator_source, source_surface_mesh_size=args.source_surface_mesh_size,
                                 geometry_parameters=geometry_parameters,
                                 operating_mode=args.operating_mode) if args.extract_msh else generate(
-                                    args.output, args.gmsh, args.mesh_size, args.operating_mode,
+                                    args.output, args.gmsh, args.source_surface_mesh_size, args.operating_mode,
                                     geometry_parameters={
                                         "main_diameter": args.main_diameter,
                                         "branch_diameter": args.branch_diameter,

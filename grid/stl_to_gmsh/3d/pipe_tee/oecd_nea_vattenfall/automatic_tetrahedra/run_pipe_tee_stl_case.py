@@ -14,8 +14,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
-    parser.add_argument("--mesh-size", type=float, default=0.05)
-    parser.add_argument("--source-mesh-size", type=float, default=0.03)
+    parser.add_argument("--volume-mesh-size", type=float, default=0.05)
+    parser.add_argument("--source-surface-mesh-size", type=float, default=0.03)
     parser.add_argument(
         "--operating-mode",
         choices=tuple(OPERATING_MODES),
@@ -26,8 +26,8 @@ def main() -> int:
         mesh = run_case(
             args.case_directory,
             gmsh=args.gmsh,
-            mesh_size=args.mesh_size,
-            source_mesh_size=args.source_mesh_size,
+            volume_mesh_size=args.volume_mesh_size,
+            source_surface_mesh_size=args.source_surface_mesh_size,
             operating_mode=args.operating_mode,
             meshing_route="stl",
         )

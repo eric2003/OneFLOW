@@ -63,7 +63,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
         self.assertEqual(p["main_outlet_length"], benchmark["geometry"]["main_pipe"]["outlet_length"])
         self.assertEqual(p["branch_inlet_length"], benchmark["geometry"]["branch_pipe"]["inlet_length"])
         self.assertEqual(MODULE._BENCHMARK["id"], "oecd_nea_vattenfall_t_junction")
-        self.assertAlmostEqual(p["mesh_size"], 0.030)
+        self.assertAlmostEqual(p["source_surface_mesh_size"], 0.030)
         main_area = math.pi * p["main_diameter"] ** 2 / 4.0
         branch_area = math.pi * p["branch_diameter"] ** 2 / 4.0
         self.assertAlmostEqual(0.009 / main_area, 0.5847, places=4)
@@ -169,7 +169,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
                 patch.object(MODULE, "export_surface", return_value={"stl": output}) as exporter,
             ):
                 MODULE.generate(
-                    output, "gmsh", mesh_size=0.020,
+                    output, "gmsh", source_surface_mesh_size=0.020,
                     geometry_parameters=parameters,
                 )
             geo = output.with_suffix(".geo").read_text(encoding="ascii")
@@ -443,7 +443,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
                 self.assertEqual(record["triangle_count"], len(read_stl(root / record["file"])))
             metrics = analyze_surface(read_stl(output))
             geometry_manifest = json.loads(output.with_suffix(".geometry.json").read_text(encoding="utf-8"))
-            self.assertEqual(geometry_manifest["mesh_generation"]["surface_mesh_size_m"], MODULE.DEFAULTS["mesh_size"])
+            self.assertEqual(geometry_manifest["mesh_generation"]["surface_source_surface_mesh_size_m"], MODULE.DEFAULTS["source_surface_mesh_size"])
             self.assertEqual(geometry_manifest["generator"]["kind"], "python")
             self.assertEqual(metrics["status"], "valid")
             self.assertTrue(metrics["closed"])
@@ -469,7 +469,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
     def test_gmsh_surface_mesh_contains_the_benchmark_physical_groups(self):
         with tempfile.TemporaryDirectory() as temporary:
             stl = Path(temporary) / "pipe_tee.stl"
-            result = MODULE.generate(stl, shutil.which("gmsh"), mesh_size=0.045)
+            result = MODULE.generate(stl, shutil.which("gmsh"), source_surface_mesh_size=0.045)
             self.assertTrue(stl.is_file())
             manifest = json.loads(result["manifest"].read_text(encoding="utf-8"))
             self.assertEqual(manifest["asset_id"], "geometry.pipe_tee.oecd_nea_vattenfall")
@@ -570,7 +570,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
             python_mesh = python_run_case(
                 Path(temporary) / "python_stl_route",
                 gmsh=shutil.which("gmsh"),
-                mesh_size=0.045,
+                source_surface_mesh_size=0.045,
                 operating_mode="branch_inlet",
                 meshing_route="stl",
             )
@@ -633,7 +633,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
             cpp_mesh = cpp_run_case(
                 Path(temporary) / "cpp_stl_route",
                 gmsh=shutil.which("gmsh"),
-                mesh_size=0.045,
+                source_surface_mesh_size=0.045,
                 operating_mode="main_inlets",
                 meshing_route="stl",
             )

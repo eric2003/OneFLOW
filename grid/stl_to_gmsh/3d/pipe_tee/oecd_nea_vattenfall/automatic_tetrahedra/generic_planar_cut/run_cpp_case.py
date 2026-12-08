@@ -18,7 +18,7 @@ for item in (ROOT, PARENT, ROUTE_DIR):
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
 from run_pipe_tee_cpp_case import EXTRACTOR
 from run_case import (
-    DEFAULT_MESH_SIZE, DEFAULT_SOURCE_MESH_SIZE, run_case as run_generic_planar_cut,
+    DEFAULT_VOLUME_MESH_SIZE, DEFAULT_SOURCE_SURFACE_MESH_SIZE, run_case as run_generic_planar_cut,
 )
 
 
@@ -26,8 +26,8 @@ def run_case(
     case_directory: Path,
     *,
     gmsh: str,
-    mesh_size: float = DEFAULT_MESH_SIZE,
-    source_mesh_size: float = DEFAULT_SOURCE_MESH_SIZE,
+    volume_mesh_size: float = DEFAULT_VOLUME_MESH_SIZE,
+    source_surface_mesh_size: float = DEFAULT_SOURCE_SURFACE_MESH_SIZE,
     operating_mode: str = "main_left_branch_inlets",
     executable: Path | None = None,
 ) -> Path:
@@ -59,7 +59,7 @@ def run_case(
         "--gmsh", gmsh_executable,
         "--python", sys.executable,
         "--extractor", str(EXTRACTOR),
-        "--mesh-size", str(source_mesh_size),
+        "--mesh-size", str(source_surface_mesh_size),
         "--main-diameter", str(geometry["main_pipe"]["inner_diameter"]),
         "--branch-diameter", str(geometry["branch_pipe"]["inner_diameter"]),
         "--main-inlet-length", str(geometry["main_pipe"]["inlet_length"]),
@@ -72,9 +72,9 @@ def run_case(
     return run_generic_planar_cut(
         case_root,
         gmsh=gmsh_executable,
-        mesh_size=mesh_size,
+        volume_mesh_size=volume_mesh_size,
         operating_mode=operating_mode,
-        source_mesh_size=source_mesh_size,
+        source_surface_mesh_size=source_surface_mesh_size,
         source_stl_generated=True,
     )
 
@@ -83,8 +83,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
-    parser.add_argument("--mesh-size", type=float, default=DEFAULT_MESH_SIZE)
-    parser.add_argument("--source-mesh-size", type=float, default=DEFAULT_SOURCE_MESH_SIZE)
+    parser.add_argument("--volume-mesh-size", type=float, default=DEFAULT_VOLUME_MESH_SIZE)
+    parser.add_argument("--source-surface-mesh-size", type=float, default=DEFAULT_SOURCE_SURFACE_MESH_SIZE)
     parser.add_argument("--operating-mode", choices=(
         "main_left_branch_inlets", "main_inlets", "branch_inlet"
     ), default="main_left_branch_inlets")
@@ -94,8 +94,8 @@ def main() -> int:
         mesh = run_case(
             args.case_directory,
             gmsh=args.gmsh,
-            mesh_size=args.mesh_size,
-            source_mesh_size=args.source_mesh_size,
+            volume_mesh_size=args.volume_mesh_size,
+            source_surface_mesh_size=args.source_surface_mesh_size,
             operating_mode=args.operating_mode,
             executable=args.executable,
         )

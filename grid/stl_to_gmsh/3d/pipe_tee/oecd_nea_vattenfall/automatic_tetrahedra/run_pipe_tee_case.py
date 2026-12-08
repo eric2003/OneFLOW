@@ -146,8 +146,8 @@ def mesh_occ_volume(geo: Path, msh: Path, gmsh: str, geometry: dict,
     return summary
 
 
-def run_case(case_directory: Path, *, gmsh: str, mesh_size: float = 0.05,
-             source_mesh_size: float | None = None,
+def run_case(case_directory: Path, *, gmsh: str, volume_mesh_size: float = 0.05,
+             source_surface_mesh_size: float | None = None,
              operating_mode: str = "main_left_branch_inlets", meshing_route: str = "direct_occ") -> Path:
     if meshing_route not in {"direct_occ", "stl"}:
         raise ValueError(f"Unsupported T-junction meshing route: {meshing_route}")
@@ -158,15 +158,16 @@ def run_case(case_directory: Path, *, gmsh: str, mesh_size: float = 0.05,
     results_dir.mkdir(parents=True, exist_ok=True)
     stl = input_dir / "pipe_tee_oecd_nea_vattenfall.stl"
     msh = results_dir / "pipe_tee_oecd_nea_vattenfall.msh"
-    effective_source_mesh_size = (
-        mesh_size if source_mesh_size is None else source_mesh_size
+    effective_source_surface_mesh_size = (
+        volume_mesh_size if meshing_route == "direct_occ" or source_surface_mesh_size is None
+        else source_surface_mesh_size
     )
-    if effective_source_mesh_size <= 0:
-        raise ValueError("source_mesh_size must be positive")
+    if effective_source_surface_mesh_size <= 0:
+        raise ValueError("source_surface_mesh_size must be positive")
     subprocess.run(
         [
             sys.executable, str(GENERATOR), "--output", str(stl),
-            "--gmsh", gmsh, "--mesh-size", str(effective_source_mesh_size),
+            "--gmsh", gmsh, "--source-surface-mesh-size", str(effective_source_surface_mesh_size),
             "--operating-mode", operating_mode,
         ],
         cwd=ROOT, check=True,
@@ -177,7 +178,7 @@ def run_case(case_directory: Path, *, gmsh: str, mesh_size: float = 0.05,
         from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 
         report = generate_volume_mesh(
-            stl, msh, gmsh, mesh_size, mesh_size,
+            stl, msh, gmsh, volume_mesh_size, volume_mesh_size,
             region_surface_topology="classify_reparametrize",
             geometry_contract=build_geometry_contract(geometry),
         )
@@ -195,13 +196,15 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
-    parser.add_argument("--mesh-size", type=float, default=0.05)
+    parser.add_argument("--volume-mesh-size", type=float, default=0.05)
+    parser.add_argument("--source-surface-mesh-size", type=float, default=0.03)
     parser.add_argument("--operating-mode", choices=tuple(OPERATING_MODES), default="main_left_branch_inlets")
     parser.add_argument("--meshing-route", choices=("direct_occ", "stl"), default="direct_occ")
     args = parser.parse_args()
     try:
         mesh = run_case(
-            args.case_directory, gmsh=args.gmsh, mesh_size=args.mesh_size,
+            args.case_directory, gmsh=args.gmsh, volume_mesh_size=args.volume_mesh_size,
+            source_surface_mesh_size=args.source_surface_mesh_size,
             operating_mode=args.operating_mode, meshing_route=args.meshing_route,
         )
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:

@@ -25,7 +25,8 @@ def run_case(
     case_directory: Path,
     *,
     gmsh: str,
-    mesh_size: float = 0.05,
+    volume_mesh_size: float = 0.05,
+    source_surface_mesh_size: float = 0.03,
     operating_mode: str = "main_left_branch_inlets",
     meshing_route: str = "direct_occ",
     executable: Path | None = None,
@@ -36,8 +37,8 @@ def run_case(
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
     if meshing_route not in {"direct_occ", "stl"}:
         raise ValueError(f"Unsupported T-junction meshing route: {meshing_route}")
-    if mesh_size <= 0:
-        raise ValueError("mesh_size must be greater than zero")
+    if volume_mesh_size <= 0 or source_surface_mesh_size <= 0:
+        raise ValueError("source_surface_mesh_size and volume_mesh_size must be greater than zero")
 
     input_dir, results_dir = case_directory / "input", case_directory / "results"
     input_dir.mkdir(parents=True, exist_ok=True)
@@ -56,7 +57,7 @@ def run_case(
         "--gmsh", gmsh_executable,
         "--python", sys.executable,
         "--extractor", str(EXTRACTOR),
-        "--mesh-size", str(mesh_size),
+        "--mesh-size", str(source_surface_mesh_size if meshing_route == "stl" else volume_mesh_size),
         "--main-diameter", str(geometry["main_pipe"]["inner_diameter"]),
         "--branch-diameter", str(geometry["branch_pipe"]["inner_diameter"]),
         "--main-inlet-length", str(geometry["main_pipe"]["inlet_length"]),
@@ -71,7 +72,7 @@ def run_case(
         from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 
         report = generate_volume_mesh(
-            stl, mesh, gmsh_executable, mesh_size, mesh_size,
+            stl, mesh, gmsh_executable, volume_mesh_size, volume_mesh_size,
             region_surface_topology="reparametrize",
             geometry_contract=build_geometry_contract(geometry),
         )
@@ -89,7 +90,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
-    parser.add_argument("--mesh-size", type=float, default=0.05)
+    parser.add_argument("--volume-mesh-size", type=float, default=0.05)
+    parser.add_argument("--source-surface-mesh-size", type=float, default=0.03)
     parser.add_argument(
         "--operating-mode",
         choices=("main_left_branch_inlets", "main_inlets", "branch_inlet"),
@@ -100,7 +102,8 @@ def main() -> int:
     args = parser.parse_args()
     try:
         mesh = run_case(
-            args.case_directory, gmsh=args.gmsh, mesh_size=args.mesh_size,
+            args.case_directory, gmsh=args.gmsh, volume_mesh_size=args.volume_mesh_size,
+            source_surface_mesh_size=args.source_surface_mesh_size,
             operating_mode=args.operating_mode, meshing_route=args.meshing_route,
             executable=args.executable,
         )

@@ -423,12 +423,10 @@
           "coordinate": 0.693
         }
       },
-      "default_mesh_size_m": 0.06,
       "surface_topology": "classify_reparametrize",
       "geometry_metadata_consumed_by_cutter": false,
       "mesh_density_validation": {
         "historical_preserve_reference": {
-          "mesh_size_m": 0.05,
           "source_surface_mesh_size_m": 0.05,
           "volume_mesh_size_m": 0.05,
           "ci_run_id": 48018947023,
@@ -454,9 +452,9 @@
           ]
         },
         "next_trial": {
-          "mesh_size_m": 0.06,
           "status": "pending_cross_platform_ci_verification",
-          "purpose": "Current Python configuration: classify and reparametrize the cut shell at 0.06 m. Confirm the same target-density behavior and independent tetrahedron containment on both CI platforms before promoting this configuration to a cross-platform verified reference."
+          "purpose": "Current Python configuration: classify and reparametrize the cut shell at 0.06 m. Confirm the same target-density behavior and independent tetrahedron containment on both CI platforms before promoting this configuration to a cross-platform verified reference.",
+          "volume_mesh_size_m": 0.06
         },
         "classified_reparametrize_diagnostic": {
           "mesh_size_m": 0.06,
@@ -481,6 +479,12 @@
           "status": "superseded",
           "purpose": "Historical experiment only. The active route uses classify_reparametrize so surface density follows the requested target instead of retaining potentially uneven source facets."
         }
+      },
+      "default_volume_mesh_size_m": 0.06,
+      "default_source_surface_mesh_size_m": 0.03,
+      "parameter_semantics": {
+        "source_surface_mesh_size_m": "Target surface element size used only when OCC generates the source STL.",
+        "volume_mesh_size_m": "Target size used by the subsequent STL surface reconstruction and tetrahedral volume mesher."
       }
     }
   }
