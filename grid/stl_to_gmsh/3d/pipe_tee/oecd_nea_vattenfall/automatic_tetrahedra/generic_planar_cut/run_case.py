@@ -77,13 +77,18 @@ def build_source_parameters(source_surface_mesh_size: float) -> dict:
     return {**DEFAULTS, "source_surface_mesh_size": source_surface_mesh_size}
 
 
-def build_cut_planes(operating_mode: str) -> list[dict]:
-    """Return three deliberately inset port planes, independent of STL end faces."""
+def build_cut_planes(
+    operating_mode: str,
+    inset_diameter_factor: float = CUT_INSET_DIAMETER_FACTOR,
+) -> list[dict]:
+    """Return case-owned port planes; zero inset deliberately tests exact end faces."""
+    if not math.isfinite(inset_diameter_factor) or inset_diameter_factor < 0.0:
+        raise ValueError("cut inset diameter factor must be finite and non-negative")
     if operating_mode not in OPERATING_MODES:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
     mapping = OPERATING_MODES[operating_mode]
-    main_inset = CUT_INSET_DIAMETER_FACTOR * DEFAULTS["main_diameter"]
-    branch_inset = CUT_INSET_DIAMETER_FACTOR * DEFAULTS["branch_diameter"]
+    main_inset = inset_diameter_factor * DEFAULTS["main_diameter"]
+    branch_inset = inset_diameter_factor * DEFAULTS["branch_diameter"]
     coordinates = {
         "main_left": -DEFAULTS["main_inlet_length"] + main_inset,
         "main_right": DEFAULTS["main_outlet_length"] - main_inset,
@@ -167,6 +172,7 @@ def run_case(
     volume_mesh_size: float = DEFAULT_VOLUME_MESH_SIZE,
     operating_mode: str = "main_left_branch_inlets",
     source_surface_mesh_size: float = DEFAULT_SOURCE_SURFACE_MESH_SIZE,
+    cut_inset_diameter_factor: float = CUT_INSET_DIAMETER_FACTOR,
     source_stl_generated: bool = False,
 ) -> Path:
     if operating_mode not in OPERATING_MODES:
@@ -232,7 +238,7 @@ def run_case(
         )
         stage_timings["manual_stl_source_generation"] = time.perf_counter() - started
 
-    planes = build_cut_planes(operating_mode)
+    planes = build_cut_planes(operating_mode, cut_inset_diameter_factor)
     planes_document = {
         "schema": "oneflow.generic-multi-plane-cut-request",
         "version": 1,
@@ -323,9 +329,9 @@ def run_case(
         "source_surface_sha256": _sha256(source_stl),
         "source_surface_export": exported["surface"],
         "cut_plane_inset": {
-            "diameter_factor": CUT_INSET_DIAMETER_FACTOR,
-            "main_inset_m": CUT_INSET_DIAMETER_FACTOR * DEFAULTS["main_diameter"],
-            "branch_inset_m": CUT_INSET_DIAMETER_FACTOR * DEFAULTS["branch_diameter"],
+            "diameter_factor": cut_inset_diameter_factor,
+            "main_inset_m": cut_inset_diameter_factor * DEFAULTS["main_diameter"],
+            "branch_inset_m": cut_inset_diameter_factor * DEFAULTS["branch_diameter"],
             "purpose": "deliberately cut inside the source terminal faces for a visibly distinct section",
         },
         "cutting_planes": planes,
@@ -354,6 +360,10 @@ def main() -> int:
     parser.add_argument("--gmsh", required=True)
     parser.add_argument("--volume-mesh-size", type=float, default=DEFAULT_VOLUME_MESH_SIZE)
     parser.add_argument(
+        "--cut-inset-diameter-factor", type=float, default=CUT_INSET_DIAMETER_FACTOR,
+        help="inset each port cut by this fraction of its local pipe diameter; use 0 for exact end-face tests",
+    )
+    parser.add_argument(
         "--source-surface-mesh-size", type=float, default=DEFAULT_SOURCE_SURFACE_MESH_SIZE,
         help="maximum edge size for the analytic source STL; independent of final remesh size",
     )
@@ -367,6 +377,7 @@ def main() -> int:
         run_case(
             args.case_directory, args.gmsh, args.volume_mesh_size,
             args.operating_mode, args.source_surface_mesh_size,
+            cut_inset_diameter_factor=args.cut_inset_diameter_factor,
             source_stl_generated=args.source_stl_generated,
         )
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
