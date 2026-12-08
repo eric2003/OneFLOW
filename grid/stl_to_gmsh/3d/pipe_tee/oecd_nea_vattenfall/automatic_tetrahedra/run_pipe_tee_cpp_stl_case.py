@@ -14,7 +14,6 @@ def main() -> int:
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
     parser.add_argument("--mesh-size", type=float, default=0.05)
-    parser.add_argument("--compiler")
     parser.add_argument(
         "--operating-mode",
         choices=("main_left_branch_inlets", "main_inlets", "branch_inlet"),
@@ -26,7 +25,6 @@ def main() -> int:
             args.case_directory,
             gmsh=args.gmsh,
             mesh_size=args.mesh_size,
-            compiler=args.compiler,
             operating_mode=args.operating_mode,
             meshing_route="stl",
         )
