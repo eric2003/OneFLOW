@@ -157,6 +157,7 @@ def run_case(
     mesh_size: float = DEFAULT_MESH_SIZE,
     operating_mode: str = "main_left_branch_inlets",
     source_mesh_size: float = DEFAULT_SOURCE_MESH_SIZE,
+    source_stl_generated: bool = False,
 ) -> Path:
     if operating_mode not in OPERATING_MODES:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
@@ -203,13 +204,19 @@ def run_case(
     source_geo = source_stl.with_suffix(".geo")
     source_msh = source_stl.with_suffix(".surface.msh")
     started = time.perf_counter()
-    # Reuse the same unextended OCC-to-STL source generator as the temporary
-    # Manual STL alias. The generic cutter consumes only the STL triangles;
-    # its geometry sidecars and region manifest are deliberately ignored.
-    exported = _GENERATOR.generate(
-        source_stl, executable, source_size, operating_mode,
-    )
-    stage_timings["manual_stl_source_generation"] = time.perf_counter() - started
+    if source_stl_generated:
+        if not source_stl.is_file() or source_stl.stat().st_size == 0:
+            raise RuntimeError(f"Native C++ source STL is missing or empty: {source_stl}")
+        exported = {"surface": {"source": "native_cpp_geometry", "stl_file": str(source_stl)}}
+        stage_timings["native_cpp_source_generation"] = 0.0
+    else:
+        # Reuse the same unextended OCC-to-STL source generator as the temporary
+        # Manual STL alias. The generic cutter consumes only the STL triangles;
+        # its geometry sidecars and region manifest are deliberately ignored.
+        exported = _GENERATOR.generate(
+            source_stl, executable, source_size, operating_mode,
+        )
+        stage_timings["manual_stl_source_generation"] = time.perf_counter() - started
 
     planes = build_cut_planes(operating_mode)
     planes_document = {
@@ -334,11 +341,13 @@ def main() -> int:
         "--operating-mode", choices=tuple(OPERATING_MODES),
         default="main_left_branch_inlets",
     )
+    parser.add_argument("--source-stl-generated", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
         run_case(
             args.case_directory, args.gmsh, args.mesh_size,
             args.operating_mode, args.source_mesh_size,
+            source_stl_generated=args.source_stl_generated,
         )
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         parser.exit(2, f"OECD/NEA-Vattenfall Generic Planar Cut failed: {error}\n")
