@@ -932,7 +932,7 @@ class PipeTeeMeshDialog(QDialog):
         source_details = {
             ("circular_duct", "occ_native"): "Direct circular OCC Boolean geometry and volume meshing; no STL re-import.",
             ("circular_duct", "occ_to_stl"): "Export the circular OCC surface to STL, then use the generic STL volume mesher.",
-            ("circular_duct", "manual_stl"): "Independent analytic circular-duct surface sampled and triangulated in Python; a faceted approximation, not an OCC export.",
+            ("circular_duct", "manual_stl"): "Temporary alias of OCC to STL for this OECD/NEA–Vattenfall geometry only; other Manual STL implementations are unchanged.",
             ("circular_duct", "generic_planar_cut"): "Independent source STL treated as blind input; the shared geometry-agnostic cutter reconstructs the three port planes before region-aware remeshing.",
             ("square_duct", "occ_native"): "Boolean-union square-duct boxes and mesh the OCC fluid volume directly.",
             ("square_duct", "occ_to_stl"): "Export the square OCC surface to STL, then use the generic STL volume mesher.",

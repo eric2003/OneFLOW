@@ -401,9 +401,9 @@
       "description": "OpenCASCADE BooleanUnion surface exported to STL and passed through generic STL volume meshing."
     },
     "manual_stl": {
-      "status": "implemented_approximate",
-      "surface_method": "Python analytic signed-distance union sampled on a Cartesian grid and triangulated with marching tetrahedra.",
-      "note": "This independent STL route matches the stated bore dimensions and port identities but is a faceted approximation, not an exact OCC or CAD surface."
+      "status": "temporary_occ_to_stl_alias",
+      "description": "For this OECD/NEA-Vattenfall Circular T-junction only, the Manual STL entry point intentionally invokes the exact OCC-to-STL surface-export and generic STL volume-meshing route.",
+      "note": "This is a temporary scope-limited alias to keep the difficult benchmark geometry stable. It does not change the Manual STL implementation or behavior for any other geometry."
     },
     "generic_planar_cut": {
       "status": "implemented_pending_mesh_integration_verification",

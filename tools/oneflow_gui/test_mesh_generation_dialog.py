@@ -276,7 +276,7 @@ class MeshGenerationDialogTest(unittest.TestCase):
                     tee._case_id(), "stl_to_gmsh_pipe_tee_circular_duct_manual_stl"
                 )
                 self.assertIn("/manual_stl/run_case.py", tee.command_view.toPlainText().replace("\\", "/"))
-                self.assertIn("faceted approximation", tee.mode_description.text())
+                self.assertIn("Temporary alias of OCC to STL", tee.mode_description.text())
                 tee.geometry_source.setCurrentIndex(tee.geometry_source.findData("generic_planar_cut"))
                 self.assertEqual(tee._case_id(), "stl_to_gmsh_pipe_tee_circular_duct_generic_planar_cut")
                 self.assertIn("/generic_planar_cut/run_case.py", tee.command_view.toPlainText().replace("\\", "/"))

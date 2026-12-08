@@ -1217,10 +1217,10 @@
       ],
       "geometry_provenance": {
         "kind": "generated",
-        "generator": "Python signed-distance union sampled with marching tetrahedra",
-        "notes": "Independent manual STL surface built from the analytic union of the two circular fluid bores. The STL is a faceted Cartesian-grid approximation, not an OCC export or exact CAD surface."
+        "generator": "OCC BooleanUnion surface export (temporary Manual STL alias)",
+        "notes": "For this OECD/NEA-Vattenfall geometry only, Manual STL deliberately reuses the exact OCC-to-STL route. This is a temporary alias and does not change Manual STL implementations for other geometries."
       },
-      "geometry_stl_filename": "pipe_tee_oecd_nea_vattenfall_manual.stl",
+      "geometry_stl_filename": "pipe_tee_oecd_nea_vattenfall.stl",
       "port_identities": [
         "main_left",
         "main_right",

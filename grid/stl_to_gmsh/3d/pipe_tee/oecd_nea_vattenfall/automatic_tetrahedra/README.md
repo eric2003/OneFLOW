@@ -172,7 +172,7 @@ entry points and workspaces under this directory:
 
 - `occ_native/run_case.py`: direct OCC volume meshing.
 - `occ_to_stl/run_case.py`: OCC surface export followed by generic STL volume meshing.
-- `manual_stl/run_case.py`: independent manual STL surface followed by generic STL volume meshing.
+- `manual_stl/run_case.py`: temporary alias of the exact `occ_to_stl` route for this OECD/NEA–Vattenfall geometry only; it uses the same OCC surface export, parameters and generic STL volume mesher. This avoids introducing a second, approximate surface for this difficult benchmark. Other Manual STL cases are unchanged.
 - `generic_planar_cut/run_case.py`: OCC source shell, blind-input three-plane cut at the OECD terminal planes, then shared region-aware STL volume meshing.
 
 The native C++ OCC implementation is exposed alongside the Python reference
