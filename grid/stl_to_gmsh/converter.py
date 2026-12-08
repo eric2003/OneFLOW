@@ -1495,7 +1495,13 @@ def inspect_msh4(path: Path, geometry_contract: dict | None = None) -> dict:
                     math.dist(p0, p1), math.dist(p1, p2), math.dist(p2, p0)
                 )
                 if area <= area_tolerance or min(lengths) <= 0.0:
-                    raise Stl2DError("generated mesh contains a degenerate TRI_3 element")
+                    raise Stl2DError(
+                        "generated mesh contains a degenerate TRI_3 element: "
+                        f"element_tag={_tag}, entity=({entity_dim}, {entity_tag}), "
+                        f"nodes={node_ids}, points={p0!r}, {p1!r}, {p2!r}, "
+                        f"area={area:.17g}, area_tolerance={area_tolerance:.17g}, "
+                        f"edge_lengths={lengths!r}"
+                    )
                 angles = []
                 for opposite, adjacent_a, adjacent_b in (
                     (lengths[1], lengths[0], lengths[2]),
