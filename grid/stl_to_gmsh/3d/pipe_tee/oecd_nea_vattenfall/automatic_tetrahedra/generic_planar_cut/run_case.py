@@ -289,6 +289,25 @@ def run_case(
         raise RuntimeError("Generic Planar Cut must not read source region manifests")
     if cut_report.get("closed_surface_is_closed") is not True:
         raise RuntimeError("Generic Planar Cut did not produce a closed surface")
+    source_terminal_face_reuse = {
+        name: details.get("cap_reused") is True
+        for name, details in cut_report.get("cutting_planes", {}).items()
+    }
+    if cut_plane_position_mode == "source_terminal_faces":
+        expected_planes = {"main_left", "main_right", "branch"}
+        if set(source_terminal_face_reuse) != expected_planes:
+            raise RuntimeError(
+                "Case1 did not report all three source-terminal cutting planes: "
+                f"{sorted(source_terminal_face_reuse)}"
+            )
+        not_reused = sorted(
+            name for name, reused in source_terminal_face_reuse.items() if not reused
+        )
+        if not_reused:
+            raise RuntimeError(
+                "Case1 requires all three original STL terminal faces to be reused; "
+                f"not reused: {not_reused}"
+            )
     cut_manifest_path = cut_directory / "region_manifest.json"
     cut_manifest = json.loads(cut_manifest_path.read_text(encoding="utf-8"))
     if set(cut_manifest.get("regions", {})) != {"wall", "inflow", "outflow"}:
@@ -330,6 +349,7 @@ def run_case(
         "operating_mode": operating_mode,
         "cut_plane_position_mode": cut_plane_position_mode,
         "source_terminal_coordinates_m": terminal_coordinates,
+        "source_terminal_face_reuse": source_terminal_face_reuse,
         "geometry_parameters": {
             "main_inner_diameter_m": DEFAULTS["main_diameter"],
             "branch_inner_diameter_m": DEFAULTS["branch_diameter"],
