@@ -169,6 +169,8 @@ def generate(
     stages = {
         "input": stage_result("NOT_RUN"), "geometry": stage_result("NOT_RUN"),
         "gmsh": stage_result("NOT_RUN"), "mesh_structure": stage_result("NOT_RUN"),
+        "geometry_containment": stage_result("NOT_CHECKED",
+            "No analytic geometry contract was supplied."),
         "physical_groups": stage_result("NOT_RUN"),
         "mesh_quality": stage_result("NOT_CHECKED",
             "Tetrahedron quality acceptance criteria are not implemented yet."),
@@ -192,6 +194,8 @@ def generate(
             quality = mesh.get("triangle_quality", {})
             if "minimum_quality" in quality:
                 metrics["minimum_surface_triangle_quality"] = quality["minimum_quality"]
+            if mesh.get("geometry_validation") is not None:
+                metrics["geometry_validation"] = mesh["geometry_validation"]
         message = str(error) if error is not None else None
         if isinstance(error, (subprocess.CalledProcessError, subprocess.TimeoutExpired)):
             detail = (_captured_text(error.stderr) or _captured_text(error.stdout) or "")
@@ -362,6 +366,24 @@ def generate(
             {"nodes":mesh["nodes"],"elements":mesh["elements"],
              "tetrahedra":mesh["tetrahedron_elements"],
              "surface_triangles":mesh["triangle_elements"]})
+
+        active_stage = "geometry_containment"
+        if geometry_contract is not None:
+            containment = mesh.get("geometry_validation") or {}
+            if containment.get("status") != "PASS" or containment.get("outside_samples") != 0:
+                raise RuntimeError(
+                    "T-junction tetrahedra failed independent Boolean-union containment validation"
+                )
+            stages["geometry_containment"] = stage_result(
+                "PASS",
+                "Tetrahedron vertices, edge midpoints and centroids lie inside the benchmark fluid-domain union.",
+                {
+                    "checked_tetrahedra": containment.get("checked_tetrahedra", 0),
+                    "checked_samples": containment.get("checked_vertices_edge_midpoints_and_centroids", 0),
+                    "outside_samples": containment.get("outside_samples", 0),
+                    "tolerance_m": geometry_contract.get("containment_tolerance_m"),
+                },
+            )
 
         active_stage = "physical_groups"
         groups = {(item["dimension"],item["name"]) for item in mesh["physical_groups"]}
