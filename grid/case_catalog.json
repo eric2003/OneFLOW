@@ -1278,7 +1278,7 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++",
+            "label": "Native C++ Source + Shared Cutter",
             "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_cpp_case.py",
             "compiler_standard": "c++17"
