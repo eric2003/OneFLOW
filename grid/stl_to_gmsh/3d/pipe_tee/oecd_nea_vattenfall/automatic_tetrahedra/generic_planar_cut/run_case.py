@@ -189,7 +189,6 @@ def run_case(
     source_parameters = build_source_parameters(mesh_size)
     source_size = source_parameters["mesh_size"]
 
-    started = time.perf_counter()
     source_geo = source_stl.with_suffix(".geo")
     source_msh = source_stl.with_suffix(".surface.msh")
     started = time.perf_counter()
