@@ -516,7 +516,22 @@ class PipeTeeGeometryTest(unittest.TestCase):
                 operating_mode="branch_inlet",
                 meshing_route="stl",
             )
-            python_summary = inspect_msh4(python_mesh)
+            python_geometry_contract = {
+                "main_diameter": benchmark_geometry["main_pipe"]["inner_diameter"],
+                "branch_diameter": benchmark_geometry["branch_pipe"]["inner_diameter"],
+                "main_inlet_length": benchmark_geometry["main_pipe"]["inlet_length"],
+                "main_outlet_length": benchmark_geometry["main_pipe"]["outlet_length"],
+                "branch_inlet_length": benchmark_geometry["branch_pipe"]["inlet_length"],
+            }
+            python_summary = inspect_msh4(
+                python_mesh, geometry_contract=python_geometry_contract
+            )
+            self.assertEqual(python_summary["geometry_validation"]["status"], "PASS")
+            self.assertEqual(python_summary["geometry_validation"]["outside_samples"], 0)
+            python_report = json.loads(
+                python_mesh.with_suffix(".report.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(python_report["region_surface_topology"], "preserve")
             self.assertEqual(
                 {
                     (item["dimension"], item["name"])
@@ -564,7 +579,15 @@ class PipeTeeGeometryTest(unittest.TestCase):
                 operating_mode="main_inlets",
                 meshing_route="stl",
             )
-            cpp_summary = inspect_msh4(cpp_mesh)
+            cpp_summary = inspect_msh4(
+                cpp_mesh, geometry_contract=python_geometry_contract
+            )
+            self.assertEqual(cpp_summary["geometry_validation"]["status"], "PASS")
+            self.assertEqual(cpp_summary["geometry_validation"]["outside_samples"], 0)
+            cpp_report = json.loads(
+                cpp_mesh.with_suffix(".report.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(cpp_report["region_surface_topology"], "preserve")
             self.assertEqual(
                 {
                     (item["dimension"], item["name"])
