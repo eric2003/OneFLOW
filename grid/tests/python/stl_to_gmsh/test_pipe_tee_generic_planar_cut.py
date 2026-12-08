@@ -7,6 +7,8 @@ import math
 from pathlib import Path
 import unittest
 
+from grid.stl_to_gmsh.converter import _classification_angles, Stl2DError
+
 ROOT = Path(__file__).resolve().parents[4]
 RUNNER = (
     ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
@@ -28,6 +30,15 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertEqual(contract["main_outlet_length"], 1.22)
         self.assertEqual(contract["branch_inlet_length"], 0.693)
         self.assertEqual(contract["containment_tolerance_m"], 1.0e-6)
+
+    def test_classification_angles_match_reparametrization_reference(self):
+        surface_degrees, curve_degrees, surface_radians, curve_radians = _classification_angles({})
+        self.assertEqual(surface_degrees, 40.0)
+        self.assertEqual(curve_degrees, 180.0)
+        self.assertAlmostEqual(surface_radians, math.radians(40.0))
+        self.assertAlmostEqual(curve_radians, math.pi)
+        with self.assertRaises(Stl2DError):
+            _classification_angles({"surface_angle_degrees": 0.0})
 
     def test_source_geometry_uses_unmodified_benchmark_terminal_dimensions(self):
         benchmark = json.loads(
@@ -66,7 +77,7 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
                     self.assertTrue(all(math.isfinite(value) for value in plane["normal"]))
 
     def test_source_geo_uses_oecd_lengths_and_coarse_mesh_target(self):
-        parameters = MODULE.build_source_parameters(0.060)
+        parameters = MODULE.build_source_parameters(0.030)
         source = MODULE._GENERATOR._geo_text(parameters)
         self.assertIn("Cylinder(1) = {-1.22, 0, 0, 2.44, 0, 0, 0.07};", source)
         self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 0.693, 0.05};", source)

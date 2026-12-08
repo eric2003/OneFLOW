@@ -68,6 +68,23 @@ def _geometry_coordinate_tolerance(
     return max(1.0e-9, coordinate_scale * 1.0e-8, quantization_tolerance)
 
 
+def _classification_angles(config: dict) -> tuple[float, float, float, float]:
+    """Return validated surface/curve classification angles in degrees and radians."""
+    surface_degrees = float(config.get("surface_angle_degrees", 40.0))
+    curve_degrees = float(config.get("curve_angle_degrees", 180.0))
+    if (
+        not math.isfinite(surface_degrees)
+        or not 0.0 < surface_degrees <= 180.0
+        or not math.isfinite(curve_degrees)
+        or not 0.0 < curve_degrees <= 180.0
+    ):
+        raise Stl2DError("surface and curve classification angles must be in (0, 180] degrees")
+    return (
+        surface_degrees, curve_degrees,
+        math.radians(surface_degrees), math.radians(curve_degrees),
+    )
+
+
 def read_stl(path: Path) -> list[Triangle]:
     """Preserve the converter's historical exception type for STL read errors."""
     try:
@@ -769,17 +786,10 @@ def _region_aware_closed_surface_volume_geo(
             raise Stl2DError("closed STL source path must not contain a quote character")
         mesh_size_min = float(config.get("mesh_size_min", config.get("mesh_size", 0.2)))
         mesh_size_max = float(config.get("mesh_size_max", config.get("mesh_size", 0.2)))
-        surface_angle_degrees = float(config.get("surface_angle_degrees", 40.0))
-        curve_angle_degrees = float(config.get("curve_angle_degrees", 180.0))
-        if (
-            not math.isfinite(surface_angle_degrees)
-            or not 0.0 < surface_angle_degrees <= 180.0
-            or not math.isfinite(curve_angle_degrees)
-            or not 0.0 < curve_angle_degrees <= 180.0
-        ):
-            raise Stl2DError("surface and curve classification angles must be in (0, 180] degrees")
-        surface_angle_radians = math.radians(surface_angle_degrees)
-        curve_angle_radians = math.radians(curve_angle_degrees)
+        (
+            surface_angle_degrees, curve_angle_degrees,
+            surface_angle_radians, curve_angle_radians,
+        ) = _classification_angles(config)
         lines = [
             "// Whole-shell STL classification and reparametrization.",
             'SetFactory("Built-in");',
