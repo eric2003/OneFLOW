@@ -407,8 +407,8 @@
     },
     "generic_planar_cut": {
       "status": "implemented_pending_mesh_integration_verification",
-      "description": "Gmsh OCC source shell extended 0.12 mm beyond the three OECD terminal planes, exported to STL, then cut as blind input by the shared geometry-agnostic three-plane cutter and passed to the shared region-aware volume mesher.",
-      "source_terminal_extension_m": 0.0012,
+      "description": "Unextended Gmsh OCC source shell at the nominal OECD terminal planes, exported to STL, then cut as blind input by the shared geometry-agnostic three-plane cutter and passed to the shared region-aware volume mesher. Source-surface and volume-mesh targets match the Manual STL alias reference size.",
+      "source_terminal_extension_m": 0.0,
       "cutting_planes_m": {
         "main_left": {
           "axis": "+X",
@@ -423,8 +423,8 @@
           "coordinate": 0.693
         }
       },
-      "default_mesh_size_m": 0.03,
-      "surface_topology": "reparametrize",
+      "default_mesh_size_m": 0.05,
+      "surface_topology": "classify_reparametrize",
       "geometry_metadata_consumed_by_cutter": false
     }
   }
