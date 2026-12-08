@@ -29,7 +29,7 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertEqual(contract["branch_inlet_length"], 0.693)
         self.assertEqual(contract["containment_tolerance_m"], 1.0e-6)
 
-    def test_source_geometry_keeps_benchmark_dimensions_and_only_extends_terminals(self):
+    def test_source_geometry_uses_unmodified_benchmark_terminal_dimensions(self):
         benchmark = json.loads(
             (
                 ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
@@ -39,18 +39,9 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         parameters = MODULE.build_source_parameters(0.030)
         self.assertEqual(parameters["main_diameter"], benchmark["main_pipe"]["inner_diameter"])
         self.assertEqual(parameters["branch_diameter"], benchmark["branch_pipe"]["inner_diameter"])
-        self.assertAlmostEqual(
-            parameters["main_inlet_length"] - MODULE.SOURCE_TERMINAL_EXTENSION,
-            benchmark["main_pipe"]["inlet_length"],
-        )
-        self.assertAlmostEqual(
-            parameters["main_outlet_length"] - MODULE.SOURCE_TERMINAL_EXTENSION,
-            benchmark["main_pipe"]["outlet_length"],
-        )
-        self.assertAlmostEqual(
-            parameters["branch_inlet_length"] - MODULE.SOURCE_TERMINAL_EXTENSION,
-            benchmark["branch_pipe"]["inlet_length"],
-        )
+        self.assertEqual(parameters["main_inlet_length"], benchmark["main_pipe"]["inlet_length"])
+        self.assertEqual(parameters["main_outlet_length"], benchmark["main_pipe"]["outlet_length"])
+        self.assertEqual(parameters["branch_inlet_length"], benchmark["branch_pipe"]["inlet_length"])
         self.assertEqual(parameters["mesh_size"], 0.030)
 
     def test_cut_planes_match_exact_oecd_port_end_planes_for_all_modes(self):
@@ -76,8 +67,8 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
             "Mesh.MeshSizeFromCurvature = 16;",
             "Mesh.MeshSizeFromCurvature = 0;",
         )
-        self.assertIn("Cylinder(1) = {-1.2212, 0, 0, 2.4424, 0, 0, 0.07};", source)
-        self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 0.6942, 0.05};", source)
+        self.assertIn("Cylinder(1) = {-1.22, 0, 0, 2.44, 0, 0, 0.07};", source)
+        self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 0.693, 0.05};", source)
         self.assertIn("Mesh.MeshSizeMax = 0.03;", source)
         self.assertIn("Mesh.MeshSizeFromCurvature = 0;", source)
         self.assertIn("BooleanUnion", source)
