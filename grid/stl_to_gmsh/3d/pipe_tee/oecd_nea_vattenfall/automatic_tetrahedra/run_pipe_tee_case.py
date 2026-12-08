@@ -58,12 +58,25 @@ Physical Surface("branch_inflow", 3) = {branch_inlet[]};"""
 
 def build_geometry_contract(geometry: dict) -> dict:
     """Return the analytic union-of-cylinders containment contract."""
+    main_inlet = float(geometry["main_pipe"]["inlet_length"])
+    main_outlet = float(geometry["main_pipe"]["outlet_length"])
+    branch_length = float(geometry["branch_pipe"]["inlet_length"])
+    main_diameter = float(geometry["main_pipe"]["inner_diameter"])
+    branch_diameter = float(geometry["branch_pipe"]["inner_diameter"])
+    # The exported binary STL stores coordinates as IEEE-754 float32. Allow
+    # half an ULP at the largest analytic coordinate, but keep the check
+    # orders of magnitude tighter than the mesh size.
+    stl_coordinate_scale = max(
+        abs(main_inlet), abs(main_outlet), abs(branch_length),
+        main_diameter, branch_diameter,
+    )
     return {
-        "main_diameter": geometry["main_pipe"]["inner_diameter"],
-        "branch_diameter": geometry["branch_pipe"]["inner_diameter"],
-        "main_inlet_length": geometry["main_pipe"]["inlet_length"],
-        "main_outlet_length": geometry["main_pipe"]["outlet_length"],
-        "branch_inlet_length": geometry["branch_pipe"]["inlet_length"],
+        "main_diameter": main_diameter,
+        "branch_diameter": branch_diameter,
+        "main_inlet_length": main_inlet,
+        "main_outlet_length": main_outlet,
+        "branch_inlet_length": branch_length,
+        "containment_tolerance_m": stl_coordinate_scale * (2.0 ** -24),
     }
 
 
