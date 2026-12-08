@@ -18,7 +18,7 @@ for search_path in (ROOT, PARENT):
     if str(search_path) not in sys.path:
         sys.path.insert(0, str(search_path))
 
-from run_pipe_tee_cpp_case import run_case as _run_cpp_case
+from run_pipe_tee_case import run_case as _run_python_case
 
 OPERATING_MODES = ("main_left_branch_inlets", "main_inlets", "branch_inlet")
 
@@ -29,8 +29,8 @@ def run_case(
     mesh_size: float = 0.05,
     operating_mode: str = "main_left_branch_inlets",
 ) -> Path:
-    """Run exactly the OECD/NEA OCC-to-STL route for this Manual STL alias."""
-    return _run_cpp_case(
+    """Run the Python OCC-to-STL reference route for this Manual STL alias."""
+    return _run_python_case(
         case_directory,
         gmsh=gmsh,
         mesh_size=mesh_size,
