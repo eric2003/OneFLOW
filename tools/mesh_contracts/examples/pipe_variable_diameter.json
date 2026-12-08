@@ -93,6 +93,6 @@
     "cfd_smoke"
   ],
   "surface_operations": [
-    "generic_circular_cut"
+    "generic_planar_cut"
   ]
 }

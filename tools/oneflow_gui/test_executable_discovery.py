@@ -6,8 +6,12 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from tools.oneflow_gui.executable_discovery import executable_candidates
+from tools.oneflow_gui.executable_discovery import (
+    discover_geometry_executable,
+    executable_candidates,
+)
 
 
 class ExecutableDiscoveryTest(unittest.TestCase):
@@ -80,6 +84,31 @@ class ExecutableDiscoveryTest(unittest.TestCase):
             self.assertEqual(
                 lookup_calls,
                 [("OneFLOW.exe", str(executable.parent))],
+            )
+
+    def test_geometry_executable_path_fallback_passes_path_by_keyword(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repo"
+            binary_directory = Path(directory) / "bin"
+            binary_directory.mkdir()
+            executable = binary_directory / "OneFLOW_Geometry_CLI"
+            executable.write_text("", encoding="utf-8")
+            executable.chmod(0o755)
+
+            with patch(
+                "tools.oneflow_gui.executable_discovery.shutil.which",
+                return_value=str(executable),
+            ) as which:
+                found = discover_geometry_executable(
+                    root,
+                    {"PATH": str(binary_directory)},
+                    platform_name="posix",
+                )
+
+            self.assertEqual(found, executable.resolve())
+            which.assert_called_once_with(
+                "OneFLOW_Geometry_CLI",
+                path=str(binary_directory),
             )
 
     def test_windows_candidates_use_configuration_specific_executable(self) -> None:

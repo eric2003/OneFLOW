@@ -134,7 +134,7 @@ jobs:
       - name: Run generic STL to Gmsh to CGNS to OneFLOW handoff
         timeout-minutes: 45
         env:
-          ONEFLOW_RUN_EXTENDED_MESH_VALIDATION: ${{ inputs.run_extended_mesh_validation || false }}
+          ONEFLOW_RUN_EXTENDED_MESH_VALIDATION: ${{ inputs.run_extended_mesh_validation || contains(github.event.head_commit.message, '[run-sbend-cpp-validation]') }}
           ONEFLOW_ROOT: ${{ github.workspace }}/install
           HDF5_ROOT: ${{ github.workspace }}/_deps/hdf5/${{ env.HDF5_VERSION }}
           CGNS_ROOT: ${{ github.workspace }}/_deps/cgns/${{ env.CGNS_VERSION }}
@@ -392,15 +392,22 @@ jobs:
               if ($null -eq $stage -or $stage.status -ne "PASS") { throw "Square OCC-to-STL stage '$stageName' did not pass." }
           }
 
-          # Circular-duct manual STL route: independent faceted surface, not an OCC export.
+          # Circular-duct Manual STL route: independent analytic wall surface,
+          # Gmsh parametrizable-patch remeshing, then named port-cap reattachment.
           $circularManualRoot = Join-Path $env:RUNNER_TEMP "oneflow-circular-pipe-tee-manual-stl-case"
           $circularManualHome = Join-Path $env:RUNNER_TEMP "oneflow-circular-pipe-tee-manual-stl-home"
           $env:ONEFLOW_HOME = $circularManualHome
-          python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_manual_stl_case.py --case-directory $circularManualRoot --gmsh $gmsh.Source --mesh-size 0.04 --operating-mode main_inlets
-          if ($LASTEXITCODE -ne 0) { throw "Circular-duct manual STL T-junction mesh generation failed." }
-          $circularManualMesh = Join-Path $circularManualRoot "results/pipe_tee_oecd_nea_vattenfall.msh"
-          $circularManualStl = Join-Path $circularManualRoot "input/pipe_tee_oecd_nea_vattenfall_manual.stl"
+          python grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_circular_tee_manual_stl_case.py --case-directory $circularManualRoot --gmsh $gmsh.Source --mesh-size 3.0 --operating-mode main_inlets
+          if ($LASTEXITCODE -ne 0) { throw "Circular-duct Manual STL T-junction mesh generation failed." }
+          $circularManualMesh = Join-Path $circularManualRoot "results/circular_tee.msh"
+          $circularManualStl = Join-Path $circularManualRoot "input/circular_tee_manual.stl"
           if (-not (Test-Path $circularManualMesh) -or -not (Test-Path $circularManualStl)) { throw "Circular manual STL T-junction artifacts are missing." }
+          $circularManualRouteReportPath = Join-Path $circularManualRoot "results/circular_tee.route-report.json"
+          if (-not (Test-Path $circularManualRouteReportPath)) { throw "Circular Manual STL route report is missing." }
+          $circularManualRouteReport = Get-Content -Raw $circularManualRouteReportPath | ConvertFrom-Json
+          $wallRemeshing = $circularManualRouteReport.surface_remeshing.wall_remeshing
+          if ($wallRemeshing.status -ne "PASS" -or $wallRemeshing.mesh_metrics.surface_patch_count -lt 2 -or $wallRemeshing.mesh_metrics.analytic_intersection_curve.node_count -le 0) { throw "Circular Manual STL parametrizable-patch wall remeshing contract failed." }
+          if ($circularManualRouteReport.surface_remeshing.region_surface_topology -ne "preserve") { throw "Circular Manual STL volume mesher must preserve the explicitly remeshed wall." }
           $circularManualStage = Join-Path $env:RUNNER_TEMP "oneflow-circular-pipe-tee-manual-stl-validation"
           python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_tee_circular_duct_manual_stl --mesh-file $circularManualMesh --project-directory $circularManualRoot --stage-root $circularManualStage --operating-mode main_inlets --cfd-template-id laminar_flat_plate --max-steps 2
           if ($LASTEXITCODE -ne 0) { throw "Circular manual STL T-junction two-step CFD smoke test failed." }
@@ -416,57 +423,69 @@ jobs:
           }
 
 
-          # S-bend route matrix: each independent geometry route must pass the
-          # same complete Gmsh -> CGNS -> OneFLOW -> two-step CFD smoke graph.
-          $sbendHome = Join-Path $env:RUNNER_TEMP "oneflow-s-bend-route-home"
-          $env:ONEFLOW_HOME = $sbendHome
-          $sbendRoutes = @("occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut")
-          foreach ($route in $sbendRoutes) {
-              $caseId = "stl_to_gmsh_pipe_bend_s_bend_$route"
-              Write-Host "===== S-bend route: $route ====="
-              python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id $caseId --cfd-template-id laminar_flat_plate --max-steps 2
-              if ($LASTEXITCODE -ne 0) {
-                  throw "S-bend route '$route' did not complete Mesh-to-CFD validation."
-              }
+          # Validate each S-bend route with both declared producer implementations.
+          $geometryExecutable = Get-ChildItem -Path (Join-Path $env:GITHUB_WORKSPACE "build") -Filter "OneFLOWGeometry.exe" -Recurse | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $geometryExecutable) { throw "CMake-built OneFLOWGeometry.exe is required for native S-bend route validation." }
+          $env:ONEFLOW_GEOMETRY_EXECUTABLE = $geometryExecutable
+          $sbendBaseHome = Join-Path $env:RUNNER_TEMP "oneflow-s-bend-route-home"
+          $sbendImplementations = @("python_reference", "native_cpp_geometry")
+          $sbendRoutes = @("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
+          foreach ($implementation in $sbendImplementations) {
+              $sbendHome = Join-Path $sbendBaseHome $implementation
+              $env:ONEFLOW_HOME = $sbendHome
+              foreach ($route in $sbendRoutes) {
+                  $caseId = "stl_to_gmsh_pipe_bend_s_bend_$route"
+                  Write-Host "===== S-bend route: $route [$implementation] ====="
+                  python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id $caseId --implementation-id $implementation --cfd-template-id laminar_flat_plate --max-steps 2
+                  if ($LASTEXITCODE -ne 0) {
+                      throw "S-bend route '$route' [$implementation] did not complete Mesh-to-CFD validation."
+                  }
 
-              $routeRoot = Join-Path $sbendHome "mesh-validation/pipe_bend/s_bend/$route/automatic_tetrahedra/inlet_outlet"
-              $reportPath = Join-Path $routeRoot "mesh-validation-report.json"
-              if (-not (Test-Path $reportPath)) {
-                  throw "S-bend route '$route' validation report is missing: $reportPath"
-              }
-              $routeReport = Get-Content -Raw $reportPath | ConvertFrom-Json
-              if ($routeReport.exit_code -ne 0) {
-                  throw "S-bend route '$route' report has non-zero exit code."
-              }
-              if ($routeReport.geometry_source -ne $route -or $routeReport.geometry_variant -ne "s_bend") {
-                  throw "S-bend route '$route' report lost its geometry identity."
-              }
-              foreach ($stageName in @("mesh_generation", "gmsh_to_cgns", "cgns_to_oneflow", "cfd_smoke")) {
-                  $stage = $routeReport.stages.PSObject.Properties[$stageName].Value
-                  if ($null -eq $stage -or $stage.status -ne "PASS") {
-                      throw "S-bend route '$route' stage '$stageName' did not pass."
+                  $routeRoot = Join-Path $sbendHome "mesh-validation/pipe_bend/s_bend/$route/automatic_tetrahedra/inlet_outlet"
+                  $reportPath = Join-Path $routeRoot "mesh-validation-report.json"
+                  if (-not (Test-Path $reportPath)) {
+                      throw "S-bend route '$route' [$implementation] validation report is missing: $reportPath"
                   }
-              }
-              $routeMsh = Join-Path $routeRoot "stl_to_gmsh/results/s_bend.msh"
-              $routeCgns = Join-Path $routeRoot "gmsh_to_cgns/results/s_bend.cgns"
-              $routeNative = Join-Path $routeRoot "cgns_to_oneflow/results/s_bend.oneflow.grid"
-              $routeMap = Join-Path $routeRoot "cgns_to_oneflow/results/s_bend_bcRegionMap.txt"
-              foreach ($artifact in @($routeMsh, $routeCgns, $routeNative, $routeMap)) {
-                  if (-not (Test-Path $artifact)) {
-                      throw "S-bend route '$route' required handoff artifact is missing: $artifact"
+                  $routeReport = Get-Content -Raw $reportPath | ConvertFrom-Json
+                  if ($routeReport.exit_code -ne 0) {
+                      throw "S-bend route '$route' [$implementation] report has non-zero exit code."
                   }
-              }
-              $mapText = Get-Content -Raw $routeMap
-              foreach ($regionName in @("wall", "inflow", "outflow")) {
-                  if (-not $mapText.Contains($regionName)) {
-                      throw "S-bend route '$route' boundary-region map lacks '$regionName'."
+                  if ($routeReport.geometry_source -ne $route -or $routeReport.geometry_variant -ne "s_bend") {
+                      throw "S-bend route '$route' [$implementation] report lost its geometry identity."
                   }
+                  if ($routeReport.geometry_implementation_id -ne $implementation) {
+                      throw "S-bend route '$route' report did not preserve implementation id '$implementation'."
+                  }
+                  foreach ($stageName in @("mesh_generation", "gmsh_to_cgns", "cgns_to_oneflow", "cfd_smoke")) {
+                      $stage = $routeReport.stages.PSObject.Properties[$stageName].Value
+                      if ($null -eq $stage -or $stage.status -ne "PASS") {
+                          throw "S-bend route '$route' [$implementation] stage '$stageName' did not pass."
+                      }
+                  }
+                  $routeMsh = Join-Path $routeRoot "stl_to_gmsh/results/s_bend.msh"
+                  $routeCgns = Join-Path $routeRoot "gmsh_to_cgns/results/s_bend.cgns"
+                  $routeNative = Join-Path $routeRoot "cgns_to_oneflow/results/s_bend.oneflow.grid"
+                  $routeMap = Join-Path $routeRoot "cgns_to_oneflow/results/s_bend_bcRegionMap.txt"
+                  foreach ($artifact in @($routeMsh, $routeCgns, $routeNative, $routeMap)) {
+                      if (-not (Test-Path $artifact)) {
+                          throw "S-bend route '$route' [$implementation] required handoff artifact is missing: $artifact"
+                      }
+                  }
+                  $mapText = Get-Content -Raw $routeMap
+                  foreach ($regionName in @("wall", "inflow", "outflow")) {
+                      if (-not $mapText.Contains($regionName)) {
+                          throw "S-bend route '$route' [$implementation] boundary-region map lacks '$regionName'."
+                      }
+                  }
+                  if ($routeReport.metrics.physical_group_count -lt 4) {
+                      throw "S-bend route '$route' [$implementation] MSH did not retain all four Physical Groups."
+                  }
+                  Write-Host "PASS: S-bend route '$route' [$implementation] completed all four Mesh-to-CFD stages."
               }
-              if ($routeReport.metrics.physical_group_count -lt 4) {
-                  throw "S-bend route '$route' MSH did not retain all four Physical Groups."
-              }
-              Write-Host "PASS: S-bend route '$route' completed all four Mesh-to-CFD stages."
           }
+          # Keep the optional Gmsh parametrization comparison in its own workspace.
+          $sbendHome = $sbendBaseHome
+          $env:ONEFLOW_HOME = $sbendHome
 
           # The Python Gmsh API is needed only for this optional comparison;
           # keep it out of the default Windows CI dependency install.
@@ -525,6 +544,14 @@ jobs:
               }
           }
           Write-Host "PASS: Gmsh-classified S-bend wall patches completed CGNS, OneFLOW and two-step CFD smoke."
+
+          # Isolate the intersecting-cylinder wall from the full CFD pipeline.
+          $cylinderParametrizationRoot = Join-Path $sbendHome "mesh-validation/pipe_tee/circular_duct/parametrization"
+          python grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/compare_cylinder_intersection.py --output-directory $cylinderParametrizationRoot --source-edge-lengths 2.4 1.5 --target-mesh-size 0.75
+          if ($LASTEXITCODE -ne 0) { throw "Gmsh cylinder-intersection wall reparametrization experiment failed." }
+          $cylinderComparisonReport = Join-Path $cylinderParametrizationRoot "comparison.report.json"
+          if (-not (Test-Path $cylinderComparisonReport)) { throw "Cylinder-intersection parametrization report is missing." }
+
 
           }
 

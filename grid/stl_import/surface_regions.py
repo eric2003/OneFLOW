@@ -65,3 +65,70 @@ def write_cut_artifacts(output_directory: Path, artifacts: Mapping[str, Sequence
     manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     paths["region_manifest"] = str(manifest_path)
     return paths
+
+
+
+def write_multi_cut_artifacts(
+    output_directory: Path,
+    wall_triangles: Sequence[Triangle],
+    cap_triangles: Mapping[str, Sequence[Triangle]],
+    cap_regions: Mapping[str, str],
+) -> dict[str, str]:
+    """Write a closed multi-port STL plus aggregate regions and named port subregions."""
+    import re
+
+    if not wall_triangles:
+        raise ValueError("multi-plane cut requires a non-empty wall region")
+    if not cap_triangles or set(cap_triangles) != set(cap_regions):
+        raise ValueError("every named cut cap must have exactly one parent region")
+    if any(not re.fullmatch(r"[A-Za-z0-9_]+", name) for name in cap_triangles):
+        raise ValueError("cut cap names must contain only letters, digits and underscores")
+    if any(region not in {"inflow", "outflow"} for region in cap_regions.values()):
+        raise ValueError("cut cap parent regions must be inflow or outflow")
+    if any(not triangles for triangles in cap_triangles.values()):
+        raise ValueError("every named cut cap must contain triangles")
+
+    output = Path(output_directory)
+    output.mkdir(parents=True, exist_ok=True)
+    aggregate = {"wall": list(wall_triangles), "inflow": [], "outflow": []}
+    for name, triangles in cap_triangles.items():
+        aggregate[cap_regions[name]].extend(triangles)
+    if not aggregate["inflow"] or not aggregate["outflow"]:
+        raise ValueError("multi-port cut must produce non-empty inflow and outflow regions")
+    closed = [*aggregate["wall"], *aggregate["inflow"], *aggregate["outflow"]]
+    paths = {}
+    region_records = {}
+    for name in ("wall", "inflow", "outflow"):
+        path = output / f"{name}.stl"
+        write_ascii_stl(path, aggregate[name], name)
+        paths[name] = str(path)
+        region_records[name] = {
+            "file": path.name,
+            "triangle_count": len(aggregate[name]),
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        }
+    closed_path = output / "closed_surface.stl"
+    write_ascii_stl(closed_path, closed, "closed_surface")
+    paths["closed_surface"] = str(closed_path)
+    subregions = {}
+    for name, triangles in cap_triangles.items():
+        path = output / f"{name}.stl"
+        write_ascii_stl(path, triangles, name)
+        paths[name] = str(path)
+        subregions[name] = {
+            "file": path.name,
+            "triangle_count": len(triangles),
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "parent_region": cap_regions[name],
+        }
+    manifest_path = output / "region_manifest.json"
+    manifest_path.write_text(json.dumps({
+        "schema": "oneflow.stl-surface-regions",
+        "version": 1,
+        "closed_surface_file": closed_path.name,
+        "closed_surface_sha256": hashlib.sha256(closed_path.read_bytes()).hexdigest(),
+        "regions": region_records,
+        "subregions": subregions,
+    }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    paths["region_manifest"] = str(manifest_path)
+    return paths

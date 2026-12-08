@@ -10,13 +10,26 @@ framework. Its lifecycle contract is
 
 The same Case offers two geometry implementations:
 
-- `python_reference`: Python reference geometry producer.
-- `native_cpp_geometry`: C++17 geometry producer.
+- `native_cpp_geometry`: the native C++ production geometry producer.
+- `python_reference`: Python reference implementation for principle-level validation and comparison.
 
-Both produce the same semantic artifacts and region identities. Both hand off
-to the shared, region-aware Gmsh volume mesher. The C++ option is a native
-geometry implementation; its current adapter still uses the shared Python
-Gmsh service. It is not a native OneFLOW solver.
+Both implementations are expected to satisfy the same geometry parameters,
+semantic artifact contract, and region identities. Simple cases should produce
+equivalent geometry within documented numerical/discretization tolerances.
+Python is retained as a readable reference for checking the principle and
+algorithm; it is not the preferred production path. The C++20
+`PipeGeometryConstructors` implementation is the production geometry path
+and is expected to provide better runtime scaling as geometry complexity
+grows. It is linked into the shared `OneFLOWGeometry` executable; no
+geometry-specific executable is created. Both implementations hand off to the
+shared, region-aware Gmsh volume mesher. The C++ choice applies to geometry
+generation, not to the shared Python Gmsh adapter or the native OneFLOW solver.
+
+The route-oriented **Manual STL** Case is registered separately at
+[`../manual_stl/automatic_tetrahedra/`](../manual_stl/automatic_tetrahedra/README.md).
+It exposes symmetric `python` and `cpp` implementations and is the canonical
+route-specific comparison entry. This older generated-STL profile is retained
+for compatibility with existing workflows and evidence.
 
 ## Current verified workflow scope
 
@@ -43,7 +56,12 @@ The Mesh-to-CFD Validation report is authoritative for whether each stage
 actually ran and passed. A completed Gmsh-to-CGNS conversion alone does not
 prove OneFLOW ingestion or CFD execution. The shared workflow writes each
 stage's inputs, results, and logs under the external project `validation/`
-directory; generated data is not written into the source tree.
+directory; generated data is not written into the source tree. Pipe-bend
+validation workspaces use the same geometry identity layout as the S-bend:
+`pipe_bend/90_degree/generated_stl/automatic_tetrahedra/inlet_outlet/`.
+Multiple implementations are isolated below that shared identity using the
+short implementation components `cpp/` and `python/`, so their STL, MSH,
+CGNS, logs, and reports cannot overwrite one another.
 
 ## Mesh quality and physical validation
 

@@ -1,11 +1,15 @@
-"""Tests for the same-scale circular T-junction comparison geometry."""
+"""Tests for the canonical unequal-radius circular T-junction comparison geometry."""
 from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import shutil
 import tempfile
 import unittest
 import sys
+from contextlib import contextmanager
+sys.dont_write_bytecode = True
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -13,7 +17,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 GEOMETRY = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/geometry/python"
 OCC_PATH = GEOMETRY / "circular_tee_occ.py"
-MANUAL_PATH = GEOMETRY / "generate_circular_tee_manual.py"
 
 
 def load_module(name: str, path: Path):
@@ -24,53 +27,382 @@ def load_module(name: str, path: Path):
     return module
 
 
+@contextmanager
+def _test_output_directory(name: str):
+    """Keep expensive Gmsh experiment evidence when CI provides an artifact root."""
+    artifact_root = os.environ.get("ONEFLOW_GMSH_DIAGNOSTICS_DIR")
+    if artifact_root:
+        output = Path(artifact_root) / name
+        if output.exists():
+            shutil.rmtree(output)
+        output.mkdir(parents=True, exist_ok=True)
+        yield output
+        return
+    with tempfile.TemporaryDirectory() as temporary:
+        yield Path(temporary)
+
+
 class CircularTeeComparisonGeometryTest(unittest.TestCase):
-    def test_occ_geometry_matches_square_reference_envelope_and_uses_cylinders(self):
+    def test_canonical_geometry_uses_reference_dimensions_and_meshing_settings(self):
         module = load_module("oneflow_circular_tee_occ", OCC_PATH)
-        geo = module.geo_text(0.75, "main_left_branch_inlets", preserve_ports=False)
-        self.assertIn("Cylinder(1) = {-2.0, 0, 0, 4.0, 0, 0, 0.5};", geo)
-        self.assertIn("Cylinder(2) = {0, 0, 0.0, 0, 0, 2.5, 0.5};", geo)
+        geo = module.geo_text(3.0, "main_left_branch_inlets", preserve_ports=False)
+        self.assertIn("Cylinder(1) = {-30, 0, 0, 60, 0, 0, 10};", geo)
+        self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 40, 8};", geo)
         self.assertIn('Physical Surface("main_left_inflow"', geo)
         self.assertIn('Physical Surface("branch_inflow"', geo)
         self.assertIn('Physical Surface("main_right_outflow"', geo)
         self.assertNotIn("Box(", geo)
+        generic_geo = module.geo_text(
+            0.25, "main_left_branch_inlets", preserve_ports=True,
+            terminal_extension=0.12, mesh_size_from_curvature=False,
+        )
+        self.assertIn("Cylinder(1) = {-30.12, 0, 0, 60.24, 0, 0, 10};", generic_geo)
+        self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 40.12, 8};", generic_geo)
+        self.assertIn("Mesh.MeshSizeFromCurvature = 0;", generic_geo)
+        self.assertIn("Mesh.MeshSizeMin = 1.5;", geo)
+        self.assertIn("Mesh.MeshSizeMax = 3;", geo)
+        self.assertIn("Mesh.MeshSizeMin = 0.125;", generic_geo)
+        self.assertIn("Mesh.MeshSizeMax = 0.25;", generic_geo)
+        self.assertIn("Mesh.Algorithm = 6;", geo)
+        self.assertIn("Mesh.Algorithm3D = 10;", geo)
 
-    def test_manual_surface_uses_same_scale_dimensions_and_is_closed(self):
-        module = load_module("oneflow_circular_tee_manual", MANUAL_PATH)
-        with tempfile.TemporaryDirectory() as directory:
-            result = module.generate_surface(
-                Path(directory), 0.08, "main_left_branch_inlets"
-            )
-            manifest = json.loads(
-                result["geometry_manifest"].read_text(encoding="utf-8")
-            )
-            self.assertEqual(manifest["geometry_variant"], "circular_duct")
-            self.assertEqual(
-                manifest["parameters"]["main_pipe_diameter"], 1.0
-            )
-            self.assertEqual(
-                manifest["parameters"]["branch_pipe_diameter"], 1.0
-            )
-            self.assertEqual(manifest["parameters"]["main_length"], 4.0)
-            self.assertEqual(
-                manifest["parameters"]["branch_extension_above_main"], 2.0
-            )
-            self.assertEqual(manifest["generator"]["surface_topology"]["euler_characteristic"], 2)
-            self.assertGreater(manifest["surface"]["triangle_count"], 0)
-            self.assertTrue(result["region_manifest"].is_file())
+    def test_manual_stl_coarse_wall_is_open_and_ready_for_gmsh_reparametrization(self):
+        generator = load_module(
+            "oneflow_circular_tee_manual_generator",
+            GEOMETRY / "generate_circular_tee_manual.py",
+        )
+        from grid.stl_to_gmsh.remesh_sparse_surface import audit_stl_surface_topology
 
-    def test_three_circular_comparison_routes_use_coarse_volume_mesh_size(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            generated = generator.generate_surface(
+                Path(temporary), 1.5, "main_left_branch_inlets",
+                validate_closed_shell=False,
+            )
+            wall_stl = generated["stl"].with_name("circular_tee_manual.wall.stl")
+            topology = audit_stl_surface_topology(wall_stl)
+            self.assertEqual(topology["face_component_count"], 1, topology)
+            self.assertEqual(topology["boundary_component_count"], 3, topology)
+            self.assertTrue(topology["boundary_is_closed_loops"], topology)
+            self.assertEqual(topology["nonmanifold_edge_count"], 0, topology)
+            self.assertEqual(topology["duplicate_triangle_count"], 0, topology)
+            self.assertLessEqual(
+                generated["discretization"]["actual_max_edge_length"],
+                1.5 * 1.05,
+                generated["discretization"]["longest_edges"],
+            )
+            self.assertEqual(generated["discretization"]["cap_radial_segments"], 0)
+            self.assertIsNone(generated["discretization"]["cap_maximum_radial_step"])
+            self.assertEqual(
+                {
+                    name for name, count in generated["surface"]["region_triangle_counts"].items()
+                    if count > 0
+                },
+                {"wall"},
+            )
+            geometry = json.loads(
+                generated["geometry_manifest"].read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                geometry["generator"]["closed_shell_validation"],
+                "deferred_until_wall_remesh_and_cap_assembly",
+            )
+
+    def test_oecd_vattenfall_wall_study_reuses_analytic_generator_without_end_caps(self):
+        generator = load_module(
+            "oneflow_oecd_vattenfall_analytic_wall_generator",
+            GEOMETRY / "generate_circular_tee_manual.py",
+        )
+        generator.MAIN_RADIUS = 70.0
+        generator.BRANCH_RADIUS = 50.0
+        generator.MAIN_HALF_LENGTH = 1220.0
+        generator.BRANCH_LENGTH = 693.0
+
+        from grid.stl_to_gmsh.remesh_sparse_surface import audit_stl_surface_topology
+        from grid.stl_import.reader import read_stl
+
+        with tempfile.TemporaryDirectory() as temporary:
+            generated = generator.generate_surface(
+                Path(temporary), 10.0, "main_left_branch_inlets",
+                validate_closed_shell=False,
+            )
+            wall_stl = generated["stl"].with_name("circular_tee_manual.wall.stl")
+            topology = audit_stl_surface_topology(wall_stl)
+            self.assertEqual(topology["face_component_count"], 1, topology)
+            self.assertEqual(topology["boundary_component_count"], 3, topology)
+            self.assertTrue(topology["boundary_is_closed_loops"], topology)
+            self.assertEqual(topology["nonmanifold_edge_count"], 0, topology)
+            self.assertEqual(topology["duplicate_triangle_count"], 0, topology)
+            self.assertLessEqual(
+                generated["discretization"]["actual_max_edge_length"], 10.0 * 1.05
+            )
+            self.assertEqual(generated["discretization"]["cap_radial_segments"], 0)
+            self.assertIsNone(generated["discretization"]["cap_maximum_radial_step"])
+            self.assertEqual(
+                {
+                    name for name, count in generated["surface"]["region_triangle_counts"].items()
+                    if count > 0
+                },
+                {"wall"},
+            )
+            self.assertEqual(
+                generated["surface"]["triangle_count"],
+                generated["surface"]["region_triangle_counts"]["wall"],
+            )
+            exported_topology = audit_stl_surface_topology(generated["stl"])
+            self.assertEqual(exported_topology["boundary_component_count"], 3)
+            region_manifest = json.loads(
+                generated["region_manifest"].read_text(encoding="utf-8")
+            )
+            self.assertEqual(region_manifest["surface_kind"], "open_wall_only")
+            self.assertNotIn("closed_surface_sha256", region_manifest)
+
+            triangles = read_stl(generated["stl"])
+            self.assertTrue(triangles)
+            tolerance = 1.0e-5
+            for triangle in triangles:
+                self.assertFalse(
+                    all(abs(point[0] + 1220.0) <= tolerance for point in triangle),
+                    "main inlet end cap leaked into wall-only STL",
+                )
+                self.assertFalse(
+                    all(abs(point[0] - 1220.0) <= tolerance for point in triangle),
+                    "main outlet end cap leaked into wall-only STL",
+                )
+                self.assertFalse(
+                    all(abs(point[2] - 693.0) <= tolerance for point in triangle),
+                    "branch end cap leaked into wall-only STL",
+                )
+
+    def test_oecd_length_overrides_change_only_the_selected_axial_dimension(self):
+        comparison = load_module(
+            "oneflow_circular_tee_comparison_length_override",
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/compare_cylinder_intersection.py",
+        )
+        generator = load_module(
+            "oneflow_oecd_vattenfall_length_override_generator",
+            GEOMETRY / "generate_circular_tee_manual.py",
+        )
+        generator.MAIN_RADIUS = 70.0
+        generator.BRANCH_RADIUS = 50.0
+        generator.MAIN_HALF_LENGTH = 210.0
+        generator.BRANCH_LENGTH = 250.0
+        parameters = {
+            "main_radius": 70.0,
+            "branch_radius": 50.0,
+            "main_half_length": 210.0,
+            "branch_length": 250.0,
+            "radius_ratio": 50.0 / 70.0,
+        }
+        comparison._apply_length_overrides(
+            generator, parameters, main_half_length=420.0
+        )
+        self.assertEqual(generator.MAIN_HALF_LENGTH, 420.0)
+        self.assertEqual(generator.BRANCH_LENGTH, 250.0)
+        self.assertEqual(generator.MAIN_RADIUS, 70.0)
+        self.assertEqual(generator.BRANCH_RADIUS, 50.0)
+        self.assertEqual(parameters["main_half_length"], 420.0)
+        self.assertEqual(parameters["branch_length"], 250.0)
+        with self.assertRaisesRegex(ValueError, "branch_length"):
+            comparison._apply_length_overrides(
+                generator, parameters, branch_length=0.0
+            )
+
+    def test_oecd_vattenfall_geometry_variant_uses_engineering_dimensions(self):
+        comparison = load_module(
+            "oneflow_circular_tee_comparison_for_oecd_variant",
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/compare_cylinder_intersection.py",
+        )
+        self.assertIn(
+            "oecd_nea_vattenfall_70_50",
+            comparison.GEOMETRY_VARIANT_CHOICES,
+        )
+        self.assertEqual(
+            comparison.ENGINEERING_GEOMETRY_VARIANTS["oecd_nea_vattenfall_70_50"],
+            {
+                "main_radius": 70.0,
+                "branch_radius": 50.0,
+                "main_half_length": 1220.0,
+                "branch_length": 693.0,
+            },
+        )
+
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1" and shutil.which("gmsh"),
+        "The complete circular Manual STL remeshing/volume route runs in the Gmsh CI job",
+    )
+    def test_manual_stl_route_reparametrizes_wall_before_closed_shell_audit(self):
+        original_path = sys.path[:]
+        try:
+            automatic = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra"
+            sys.path[:0] = [str(GEOMETRY), str(automatic)]
+            from run_routes import run_route
+            gmsh = shutil.which("gmsh")
+            with _test_output_directory("circular-tee-manual-stl-route") as root:
+                mesh = run_route(
+                    "manual_stl", root / "manual_stl", gmsh, 3.0,
+                    "main_left_branch_inlets",
+                )
+                self.assertTrue(mesh.is_file())
+                report = json.loads(
+                    mesh.with_name("circular_tee.route-report.json").read_text(
+                        encoding="utf-8"
+                    )
+                )
+                self.assertTrue(report["validated"], report)
+                self.assertEqual(report["route"], "manual_stl")
+                self.assertEqual(report["geometry_source"], "occ_to_stl")
+                self.assertEqual(
+                    report["geometry_input_policy"], "temporary_occ_to_stl_alias"
+                )
+                self.assertEqual(
+                    report["surface_remeshing"]["method"],
+                    "Temporary Manual STL alias: OCC surface discretization/export + "
+                    "shared region-aware STL remesher",
+                )
+                self.assertEqual(
+                    report["surface_remeshing"]["region_surface_topology"],
+                    "reparametrize",
+                )
+                self.assertIsNone(
+                    report["surface_remeshing"]["wall_remeshing_strategy"]
+                )
+                self.assertGreater(
+                    report["mesh_summary"]["tetrahedron_elements"], 0
+                )
+                self.assertTrue(Path(report["surface_export"]["stl"]).is_file())
+        finally:
+            sys.path[:] = original_path
+
+    def test_manual_stl_route_uses_canonical_geometry_and_remeshing_contract(self):
         benchmark = json.loads(
             (ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/benchmark.json")
             .read_text(encoding="utf-8")
         )
-        self.assertEqual(benchmark["meshing"]["initial_volume_mesh_size"], 0.75)
-        self.assertEqual(benchmark["geometry"]["main_duct"]["length"], 4.0)
-        self.assertEqual(benchmark["geometry"]["main_duct"]["diameter"], 1.0)
         self.assertEqual(
-            benchmark["geometry"]["branch_duct"]["extension_above_main"], 2.0
+            benchmark["status"]["manual_stl"], "temporary_occ_to_stl_alias"
         )
-        self.assertEqual(benchmark["geometry"]["branch_duct"]["diameter"], 1.0)
+        self.assertEqual(benchmark["meshing"]["manual_stl_surface_mesh_size"], 3)
+        self.assertIn(
+            "independent analytic Manual STL generator is deferred",
+            benchmark["meshing"]["scope"],
+        )
+        self.assertIn(
+            "does not apply to other T-junction geometries",
+            benchmark["meshing"]["scope"],
+        )
+
+    def test_generic_planar_cut_route_is_explicitly_deferred(self):
+        benchmark = json.loads(
+            (ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/benchmark.json")
+            .read_text(encoding="utf-8")
+        )
+        self.assertEqual(benchmark["status"]["generic_planar_cut"], "deferred_new_geometry_contract")
+
+    def test_occ_native_and_occ_to_stl_routes_generate_valid_volume_meshes(self):
+        original_path = sys.path[:]
+        try:
+            automatic = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra"
+            sys.path[:0] = [str(GEOMETRY), str(automatic)]
+            from run_routes import run_route
+            gmsh = shutil.which("gmsh")
+            if os.environ.get("ONEFLOW_RUN_GMSH_TESTS") != "1" or not gmsh:
+                self.skipTest("Circular T-junction OCC routes run in the dedicated geometry CI job")
+            routes = ("occ_native", "occ_to_stl")
+            with _test_output_directory("circular-tee-occ-routes") as root:
+                for route in routes:
+                    with self.subTest(route=route):
+                        mesh = run_route(
+                            route, root / route, gmsh, 3.0,
+                            "main_left_branch_inlets",
+                        )
+                        self.assertTrue(mesh.is_file(), route)
+                        report_path = mesh.with_name("circular_tee.route-report.json")
+                        report = json.loads(report_path.read_text(encoding="utf-8"))
+                        self.assertTrue(report["validated"], route)
+                        self.assertEqual(report["route"], route)
+                        self.assertEqual(report["geometry_variant"], "circular_duct")
+                        geo_text = Path(report["geometry_file"]).read_text(encoding="ascii")
+                        self.assertIn("Cylinder(1) = {-30, 0, 0, 60, 0, 0, 10};", geo_text)
+                        self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 40, 8};", geo_text)
+                        self.assertIn("Mesh.MeshSizeMin = 1.5;", geo_text)
+                        self.assertIn("Mesh.MeshSizeMax = 3;", geo_text)
+                        self.assertEqual(report["operating_mode"], "main_left_branch_inlets")
+                        summary = report["mesh_summary"]
+                        self.assertGreater(summary["tetrahedron_elements"], 0, route)
+                        self.assertGreater(summary["triangle_elements"], 0, route)
+                        actual = {
+                            (item["dimension"], item["name"])
+                            for item in summary["physical_groups"]
+                        }
+                        if route == "occ_native":
+                            self.assertEqual(
+                                actual,
+                                {
+                                    (2, "wall"), (2, "main_left_inflow"),
+                                    (2, "branch_inflow"), (2, "main_right_outflow"),
+                                    (3, "fluid_domain"),
+                                },
+                            )
+                            self.assertEqual(
+                                report["surface_remeshing"]["region_surface_topology"], "native"
+                            )
+                            self.assertIsNone(report["surface_file"])
+                        else:
+                            self.assertEqual(
+                                actual,
+                                {
+                                    (2, "wall"), (2, "inflow"),
+                                    (2, "outflow"), (3, "fluid_domain"),
+                                },
+                            )
+                            self.assertEqual(
+                                report["surface_remeshing"]["region_surface_topology"],
+                                "reparametrize",
+                            )
+                            exported = report["surface_export"]
+                            self.assertTrue(Path(exported["stl"]).is_file())
+                            self.assertTrue(Path(exported["geometry_manifest"]).is_file())
+                            self.assertTrue(Path(exported["region_manifest"]).is_file())
+                            volume_report = json.loads(
+                                Path(report["volume_mesh_report"]).read_text(encoding="utf-8")
+                            )
+                            self.assertTrue(volume_report["validated"])
+                            geometry_manifest = json.loads(
+                                Path(exported["geometry_manifest"]).read_text(encoding="utf-8")
+                            )
+                            self.assertEqual(geometry_manifest["parameters"]["main_radius"], 10.0)
+                            self.assertEqual(geometry_manifest["parameters"]["branch_radius"], 8.0)
+                            self.assertEqual(geometry_manifest["parameters"]["main_axis"], "+X")
+                            self.assertEqual(geometry_manifest["parameters"]["branch_axis"], "+Z")
+        finally:
+            sys.path[:] = original_path
+
+
+    def test_route_contract_uses_reference_mesh_size_and_only_defers_generic_cut(self):
+        benchmark = json.loads(
+            (ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/benchmark.json")
+            .read_text(encoding="utf-8")
+        )
+        self.assertEqual(benchmark["meshing"]["initial_volume_mesh_size"], 3.0)
+        self.assertEqual(benchmark["meshing"]["minimum_mesh_size"], 1.5)
+        self.assertEqual(benchmark["meshing"]["maximum_mesh_size"], 3.0)
+        self.assertEqual(benchmark["status"]["occ_native"], "implemented")
+        self.assertEqual(benchmark["status"]["occ_to_stl"], "implemented")
+        self.assertEqual(
+            benchmark["status"]["manual_stl"], "temporary_occ_to_stl_alias"
+        )
+        self.assertEqual(benchmark["status"]["generic_planar_cut"], "deferred_new_geometry_contract")
+        self.assertEqual(benchmark["meshing"]["generic_planar_cut_source_terminal_extension"], 0)
+        self.assertEqual(
+            benchmark["meshing"]["generic_planar_cut_plane_locations"],
+            {"main_left_x": -30, "main_right_x": 30, "branch_z": 40},
+        )
+        self.assertEqual(benchmark["geometry"]["main_duct"]["length"], 60)
+        self.assertEqual(benchmark["geometry"]["main_duct"]["radius"], 10)
+        self.assertEqual(
+            benchmark["geometry"]["branch_duct"]["length_from_main_axis"], 40
+        )
+        self.assertEqual(benchmark["geometry"]["branch_duct"]["radius"], 8)
 
 
 if __name__ == "__main__":

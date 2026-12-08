@@ -1,0 +1,287 @@
+#!/usr/bin/env python3
+"""Run the prebuilt native C++ straight-rectangular-diffuser geometry backend."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+CASE = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
+CONFIG = CASE / "geometry/configs/generic.json"
+EXPECTED_GROUPS = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")}
+
+
+def discover_geometry_executable() -> Path:
+    configured = os.environ.get("ONEFLOW_GEOMETRY_EXECUTABLE", "").strip()
+    candidates = [Path(configured)] if configured else []
+    suffix = ".exe" if os.name == "nt" else ""
+    for folder in ("build/bin/Debug", "build/bin/Release", "build/bin",
+                   "build/Debug", "build/Release", "build", "bin"):
+        candidates.append(ROOT / folder / f"OneFLOW_Geometry_CLI{suffix}")
+    located = shutil.which("OneFLOW_Geometry_CLI") or shutil.which("OneFLOW_Geometry_CLI.exe")
+    if located:
+        candidates.append(Path(located))
+    for candidate in candidates:
+        resolved = candidate.expanduser().resolve()
+        if resolved.is_file():
+            return resolved
+    raise RuntimeError(
+        "Prebuilt OneFLOW_Geometry_CLI was not found. Build the shared CMake target "
+        "once or set ONEFLOW_GEOMETRY_EXECUTABLE."
+    )
+
+
+def _run(command: list[str], *, label: str) -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True)
+    except subprocess.CalledProcessError as error:
+        detail = error.stderr or error.stdout or str(error)
+        raise RuntimeError(f"{label} failed: {detail[-5000:]}") from error
+
+
+def _validate_mesh(mesh: Path) -> dict:
+    from grid.stl_to_gmsh.converter import inspect_msh4
+
+    if not mesh.is_file() or mesh.stat().st_size == 0:
+        raise RuntimeError(f"Mesh was not created: {mesh}")
+    summary = inspect_msh4(mesh)
+    actual = {(item["dimension"], item["name"]) for item in summary["physical_groups"]}
+    if actual != EXPECTED_GROUPS:
+        raise RuntimeError(f"Invalid Physical Groups: {sorted(actual)}")
+    counts = {
+        (item["dimension"], item["name"]): item.get("element_count", 0)
+        for item in summary["physical_groups"]
+    }
+    empty = sorted(f"{dim}:{name}" for dim, name in EXPECTED_GROUPS
+                   if counts.get((dim, name), 0) <= 0)
+    if empty:
+        raise RuntimeError(f"Empty Physical Groups: {empty}")
+    if summary["tetrahedron_elements"] <= 0 or summary["triangle_elements"] <= 0:
+        raise RuntimeError(f"Mesh has no tetrahedra or boundary triangles: {summary}")
+    return summary
+
+
+def _clean(paths: list[Path]) -> None:
+    for path in paths:
+        if path.is_dir():
+            shutil.rmtree(path)
+        else:
+            path.unlink(missing_ok=True)
+
+
+def _clean_stl_family(stl: Path) -> None:
+    for artifact in stl.parent.glob(f"{stl.stem}.*.stl"):
+        artifact.unlink(missing_ok=True)
+
+
+def _write_runtime_config(config: dict, input_directory: Path, mesh_size: float) -> Path:
+    """Persist the selected meshing size without mutating the source geometry config."""
+    runtime_config = input_directory / "rectangular_diffuser_runtime.json"
+    runtime_data = dict(config)
+    discretization = dict(runtime_data.get("discretization", {}))
+    discretization["mesh_size"] = float(mesh_size)
+    runtime_data["discretization"] = discretization
+    runtime_config.write_text(
+        json.dumps(runtime_data, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    return runtime_config
+
+
+def run_case(case_directory: Path, *, route: str, gmsh: str,
+             config_path: Path = CONFIG, mesh_size: float | None = None,
+             executable: Path | None = None) -> Path:
+    routes = {"manual_stl", "occ_native", "occ_to_stl", "generic_planar_cut"}
+    if route not in routes:
+        raise ValueError(f"Unsupported C++ route {route!r}; expected one of {sorted(routes)}")
+    if not gmsh:
+        raise ValueError("Gmsh executable is required")
+    case_directory = case_directory.expanduser().resolve()
+    config_path = config_path.expanduser().resolve()
+    if not config_path.is_file():
+        raise FileNotFoundError(config_path)
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    configured_mesh_size = config.get("discretization", {}).get("mesh_size", 0.005)
+    effective_mesh_size = configured_mesh_size if mesh_size is None else mesh_size
+    if (isinstance(effective_mesh_size, bool) or
+            not isinstance(effective_mesh_size, (int, float)) or
+            not math.isfinite(effective_mesh_size) or effective_mesh_size <= 0):
+        raise ValueError("mesh_size must be finite and positive")
+
+    # The workflow engine owns the run directory and passes its stage directory
+    # here. Never create a second, route-specific workspace behind its back.
+    workspace = case_directory
+    input_dir, results_dir = workspace / "input", workspace / "results"
+    input_dir.mkdir(parents=True, exist_ok=True)
+    results_dir.mkdir(parents=True, exist_ok=True)
+    runtime_config = _write_runtime_config(config, input_dir, float(effective_mesh_size))
+    executable = (executable or discover_geometry_executable()).expanduser().resolve()
+    if not executable.is_file():
+        raise FileNotFoundError(executable)
+
+    mesh = results_dir / "rectangular_straight_diffuser.msh"
+    report_path = results_dir / "rectangular_straight_diffuser.cpp-route-report.json"
+    artifacts: dict[str, str] = {}
+    command_records: dict[str, list[str]] = {}
+    _clean([mesh, report_path, mesh.with_suffix(".geo"), mesh.with_suffix(".report.json")])
+
+    if route == "manual_stl":
+        stl = input_dir / "rectangular_straight_diffuser_manual.stl"
+        _clean([stl, stl.with_suffix(".geometry.json"),
+                input_dir / "region_manifest.json", input_dir / "surface_patch_manifest.json"])
+        _clean_stl_family(stl)
+        command = [str(executable), "rectangular-diffuser",
+                   "--config", str(config_path), "--output", str(stl)]
+        _run(command, label="C++ Manual STL geometry generation")
+        from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
+        volume_report = generate_volume_mesh(stl, mesh, gmsh, float(effective_mesh_size), float(effective_mesh_size))
+        if volume_report.get("validated") is not True:
+            raise RuntimeError("C++ Manual STL route failed the shared volume-mesh contract")
+        artifacts["source_stl"] = str(stl)
+        command_records["geometry"] = command
+
+    elif route == "occ_native":
+        geo = input_dir / "rectangular_straight_diffuser_occ_native.geo"
+        command = [str(executable), "rectangular-diffuser-occ-geo",
+                   "--config", str(runtime_config), "--output", str(geo)]
+        _run(command, label="C++ OCC Native GEO generation")
+        gmsh_command = [gmsh, str(geo), "-3", "-format", "msh4", "-o", str(mesh)]
+        _run(gmsh_command, label="Gmsh OCC Native volume meshing")
+        artifacts["geometry_file"] = str(geo)
+        command_records.update(geometry=command, gmsh=gmsh_command)
+
+    elif route == "occ_to_stl":
+        geo = input_dir / "rectangular_straight_diffuser_occ_to_stl.geo"
+        surface_mesh = input_dir / "rectangular_straight_diffuser_occ_surface.msh"
+        stl = input_dir / "rectangular_straight_diffuser_occ.stl"
+        _clean([surface_mesh, stl, stl.with_suffix(".geometry.json"),
+                input_dir / "region_manifest.json"])
+        _clean_stl_family(stl)
+        command = [str(executable), "rectangular-diffuser-occ-geo",
+                   "--config", str(runtime_config), "--output", str(geo)]
+        _run(command, label="C++ OCC-to-STL geometry generation")
+        gmsh_command = [gmsh, str(geo), "-2", "-format", "msh2", "-o", str(surface_mesh)]
+        _run(gmsh_command, label="Gmsh OCC surface meshing")
+        geometry_dir = CASE / "geometry/python"
+        sys.path.insert(0, str(geometry_dir))
+        from occ_surface_export import export_msh2_surface
+        export_report = export_msh2_surface(
+            surface_mesh, stl,
+            asset_id=f"geometry.variable_section_duct.{config['id']}",
+            geometry_name="straight_rectangular_diffuser",
+            configuration_sha256=hashlib.sha256(config_path.read_bytes()).hexdigest(),
+        )
+        from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
+        volume_report = generate_volume_mesh(stl, mesh, gmsh, float(effective_mesh_size), float(effective_mesh_size))
+        if volume_report.get("validated") is not True:
+            raise RuntimeError("C++ OCC-to-STL route failed the shared volume-mesh contract")
+        artifacts.update(geometry_file=str(geo), surface_mesh=str(surface_mesh),
+                         surface_stl=str(stl), surface_export=export_report)
+        command_records.update(geometry=command, surface_gmsh=gmsh_command)
+
+    else:  # generic_planar_cut: C++ source generator + shared C++ blind-input cutter
+        # Keep this intermediate path short for Windows runners that may
+        # still enforce the legacy MAX_PATH limit. The C++ writer emits
+        # sibling patch files whose names are derived from the STL stem.
+        source_dir = input_dir / "source"
+        cut_dir = input_dir / "generic_planar_cut"
+        _clean([source_dir, cut_dir])
+        source_dir.mkdir(parents=True, exist_ok=True)
+        cut_dir.mkdir(parents=True, exist_ok=True)
+        source_stl = source_dir / "source.stl"
+        source_command = [str(executable), "rectangular-diffuser",
+                          "--config", str(config_path), "--output", str(source_stl)]
+        _run(source_command, label="C++ untrimmed source STL generation")
+
+        geometry_dir = CASE / "geometry/python"
+        sys.path.insert(0, str(geometry_dir))
+        from cut_planes import build_cut_planes
+        planes = build_cut_planes(config)
+        cut_command = [
+            str(executable), "cut", "--input", str(source_stl),
+            "--output-directory", str(cut_dir),
+            "--inlet-point", *(str(value) for value in planes["inlet"]["point"]),
+            "--inlet-normal", *(str(value) for value in planes["inlet"]["normal"]),
+            "--outlet-point", *(str(value) for value in planes["outlet"]["point"]),
+            "--outlet-normal", *(str(value) for value in planes["outlet"]["normal"]),
+            "--inlet-keep", "positive" if planes["inlet"]["keep_positive"] else "negative",
+            "--outlet-keep", "positive" if planes["outlet"]["keep_positive"] else "negative",
+            "--units", str(config.get("units", "m")),
+        ]
+        _run(cut_command, label="Shared C++ Generic Planar Cut")
+        cut_report = json.loads((cut_dir / "cut_report.json").read_text(encoding="utf-8"))
+        if cut_report.get("analytic_geometry_metadata_read") is not False:
+            raise RuntimeError("Generic C++ cutter must remain blind to analytic geometry metadata")
+        if cut_report.get("closed_surface_is_closed") is not True:
+            raise RuntimeError("Generic C++ cutter did not produce a closed surface")
+        cut_stl = cut_dir / "closed_surface.stl"
+        from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
+        volume_report = generate_volume_mesh(
+            cut_stl, mesh, gmsh, float(effective_mesh_size), float(effective_mesh_size),
+            gmsh_num_threads=1, gmsh_algorithm_3d=4,
+            gmsh_random_factor_3d=0.0, gmsh_random_seed=1,
+        )
+        if volume_report.get("validated") is not True:
+            raise RuntimeError("C++ Generic Planar Cut route failed the shared volume-mesh contract")
+        artifacts.update(source_stl=str(source_stl), cut_surface_stl=str(cut_stl),
+                         cut_report=str(cut_dir / "cut_report.json"),
+                         region_manifest=str(cut_dir / "region_manifest.json"))
+        command_records.update(source_geometry=source_command, cutter=cut_command)
+
+    summary = _validate_mesh(mesh)
+    report = {
+        "schema": "oneflow.straight-rectangular-diffuser.cpp-route-validation",
+        "version": 1,
+        "route": route,
+        "implementation": "native_cpp_geometry_and_cut_kernel",
+        "geometry_executable": str(executable),
+        "case_directory": str(case_directory),
+        "configuration_file": str(config_path),
+        "configuration_id": config.get("id"),
+        "configuration_sha256": hashlib.sha256(config_path.read_bytes()).hexdigest(),
+        "runtime_configuration_file": str(runtime_config),
+        "runtime_configuration_sha256": hashlib.sha256(runtime_config.read_bytes()).hexdigest(),
+        "mesh_size": float(effective_mesh_size),
+        "commands": command_records,
+        "artifacts": artifacts,
+        "mesh_file": str(mesh),
+        "mesh_summary": summary,
+        "validated": True,
+    }
+    report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return mesh
+
+
+def main(route: str | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--case-directory", type=Path, required=True)
+    parser.add_argument("--route", choices=("manual_stl", "occ_native", "occ_to_stl", "generic_planar_cut"),
+                        default=route or "manual_stl")
+    parser.add_argument("--gmsh", required=True)
+    parser.add_argument("--config", type=Path, default=CONFIG)
+    parser.add_argument("--mesh-size", type=float)
+    parser.add_argument("--executable", type=Path)
+    args = parser.parse_args()
+    try:
+        mesh = run_case(args.case_directory, route=args.route, gmsh=args.gmsh,
+                        config_path=args.config, mesh_size=args.mesh_size,
+                        executable=args.executable)
+    except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError,
+            KeyError, TypeError, ImportError) as error:
+        parser.exit(2, f"Native C++ Straight Rectangular Diffuser failed: {error}\n")
+    print(f"PASS: Native C++ Straight Rectangular Diffuser ({args.route}): {mesh}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

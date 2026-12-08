@@ -170,18 +170,21 @@ evidence.
 - Use the status labels in `docs/AI_CONTEXT.md`: Verified, Implemented, unverified, Partial,
   Planned, Blocked, or Deferred, with evidence and remaining gaps.
 
-### F. Keep commit history coherent
+### F. Keep commit history coherent and CI-efficient
 
-- Commit by logical work slice, not by file. Normally group implementation, its contract
-  tests, and directly related architecture/roadmap/handoff updates into one commit.
-- Use a second commit only when a change is independently useful, independently testable,
-  intentionally reversible, or needs a distinct review boundary (for example, a separate
-  fix discovered while validating the main slice).
-- Do not create a separate commit for every file or every command. Do not combine unrelated
-  changes just to reduce the commit count.
-- Use concise messages describing the behavior or architectural outcome. Do not rewrite
-  published history. Keep all work on `hexin` unless the user explicitly authorizes another
-  branch.
+- Commit by delivery batch, not by file. Group implementation, contract tests, directly
+  related documentation, and required test/CI registration for one behavior or architecture
+  slice into the same commit.
+- Batch mutually independent, low-risk changes that are ready together when they do not
+  need separate review, release, or rollback boundaries. This is the preferred way to
+  reduce unnecessary commits and repeated GitHub Actions queue time.
+- Do not create a separate commit for every file, command, or tiny correction. Split work
+  only when there is a meaningful independent review/revert boundary, materially different
+  risk, or a dependency/order requirement. Do not combine changes if doing so makes their
+  validation or rollback ambiguous.
+- Use concise messages describing the delivery batch's behavior or architectural outcome.
+  Do not rewrite published history. Keep all work on `hexin` unless the user explicitly
+  authorizes another branch.
 
 ### G. Leave a useful handoff
 

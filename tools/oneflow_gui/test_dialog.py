@@ -779,7 +779,7 @@ class ImplementationComboDelegate(QStyledItemDelegate):
     machinery own their complete create/edit/commit/destroy lifecycle.
     """
 
-    def __init__(self, values: dict[str, str], parent=None) -> None:
+    def __init__(self, values: dict[str, str | None], parent=None) -> None:
         super().__init__(parent)
         self._values = values
 
@@ -797,7 +797,7 @@ class ImplementationComboDelegate(QStyledItemDelegate):
             editor.setCurrentIndex(current)
 
     def setModelData(self, editor, model, index) -> None:
-        implementation_id = str(editor.currentData())
+        implementation_id = editor.currentData()
         label = editor.currentText()
         model.setData(index, implementation_id, Qt.ItemDataRole.UserRole)
         model.setData(index, label, Qt.ItemDataRole.DisplayRole)
@@ -815,7 +815,7 @@ class CaseDatabaseSelectionDialog(QDialog):
         selected_cases: list[CaseDefinition],
         parent=None,
         *,
-        selected_implementations: dict[str, str] | None = None,
+        selected_implementations: dict[str, str | None] | None = None,
     ) -> None:
         super().__init__(parent)
         self._cases = list(available_cases)
@@ -849,7 +849,7 @@ class CaseDatabaseSelectionDialog(QDialog):
         self.case_tree.setColumnWidth(0, 680)
         self.case_tree.setColumnWidth(1, 260)
         self.case_tree.setColumnWidth(2, 250)
-        self._implementation_values: dict[str, str] = {}
+        self._implementation_values: dict[str, str | None] = {}
         self._implementation_delegate = ImplementationComboDelegate(
             self._implementation_values, self.case_tree
         )
@@ -906,22 +906,30 @@ class CaseDatabaseSelectionDialog(QDialog):
                 )
                 requested = selected_implementations.get(
                     case.case_id, case.default_implementation
+                    if len(choices) == 1 else None
                 )
                 selected = next(
                     (pair for pair in choices if pair[1] == requested),
-                    choices[0],
+                    None,
                 )
-                self._implementation_values[case.case_id] = selected[1]
+                editor_choices = (
+                    (("Select implementation", None), *choices)
+                    if len(choices) > 1 else choices
+                )
+                selected_id = selected[1] if selected is not None else None
+                selected_label = (
+                    selected[0] if selected is not None else "Select implementation"
+                )
+                self._implementation_values[case.case_id] = selected_id
                 case_item.setFlags(case_item.flags() | Qt.ItemFlag.ItemIsEditable)
-                case_item.setData(2, Qt.ItemDataRole.UserRole, selected[1])
-                case_item.setData(2, Qt.ItemDataRole.UserRole + 1, choices)
+                case_item.setData(2, Qt.ItemDataRole.UserRole, selected_id)
+                case_item.setData(2, Qt.ItemDataRole.UserRole + 1, editor_choices)
                 case_item.setData(2, Qt.ItemDataRole.UserRole + 2, case.case_id)
-                case_item.setText(2, selected[0])
+                case_item.setText(2, selected_label)
             else:
                 implementation_label = case.default_implementation or (
                     "Python" if case.execution_kind == "python" else "Native OneFLOW"
                 )
-                self._implementation_values[case.case_id] = implementation_label
                 case_item.setText(2, implementation_label)
             case_item.setCheckState(
                 0,
@@ -1005,6 +1013,6 @@ class CaseDatabaseSelectionDialog(QDialog):
             visit(self.case_tree.topLevelItem(index))
         return [case for case in self._cases if case.case_id in selected_ids]
 
-    def selected_implementations(self) -> dict[str, str]:
-        """Return the implementation choice for each Case in the selector."""
+    def selected_implementations(self) -> dict[str, str | None]:
+        """Return implementation choices, preserving unselected multi-variant Cases."""
         return dict(self._implementation_values)

@@ -37,9 +37,7 @@ V=\int_0^L w(s)h\,ds
 =0.0045003315\ \mathrm{m^3}.
 \]
 
-The formula is implemented in geometry/python/generate_c_bend.py and shared
-by Manual STL station generation and OCC GEO construction. The sweep kernel
-checks closed-shell topology, orientation and volume error.
+The geometry contract is consumed by both the Python reference generator and the native C++ geometry kernel. Both use the same centreline, piecewise-linear section stations and analytic volume integral. The C++ constructor exposes the shared station builder for OCC GEO generation and calls the shared `BuildStlSweptSurface` kernel for STL generation; it does not maintain a second triangulation implementation. Native C++ is registered for all four routes: the OCC routes emit inspectable GEO, while the STL routes use the shared sweep kernel. Every route then uses the same Gmsh meshing and validation pipeline as its Python reference.
 
 ## Four independent routes
 

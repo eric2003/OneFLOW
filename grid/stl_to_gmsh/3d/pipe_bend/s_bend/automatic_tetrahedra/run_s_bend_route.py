@@ -42,7 +42,9 @@ build_s_bend_cut_planes = _cut_planes_module.build_s_bend_cut_planes
 
 from grid.stl_import.cut_surface_cli import main as cut_surface_main
 
-ROUTES = {"occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut"}
+# Keep the legacy route id for existing catalog/output-path compatibility.
+# The operation itself is the shared generic planar cutter.
+ROUTES = {"occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"}
 EXPECTED_GROUPS = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")}
 # Keep the minimum useful diagnosis window while scaling with the measured
 # OCC Native baseline for this exact geometry and mesh size.
@@ -285,7 +287,9 @@ def _validate_native_mesh(mesh_path: Path) -> dict:
     return summary
 
 
-def _cut_planes(output: Path, source: Path) -> dict:
+def _cut_planes(
+    output: Path, source: Path, geometry_executable: Path | None = None,
+) -> dict:
     planes = build_s_bend_cut_planes(DEFAULT_PARAMETERS)
     arguments = [
         "--input", str(source), "--output-directory", str(output),
@@ -296,18 +300,37 @@ def _cut_planes(output: Path, source: Path) -> dict:
         "--inlet-keep", "positive" if planes["inlet"]["keep_positive"] else "negative",
         "--outlet-keep", "positive" if planes["outlet"]["keep_positive"] else "negative",
     ]
-    with contextlib.redirect_stdout(io.StringIO()):
-        result = cut_surface_main(arguments)
-    if result != 0:
-        raise RuntimeError(f"Generic circular cutting returned {result}")
+    if geometry_executable is None:
+        with contextlib.redirect_stdout(io.StringIO()):
+            result = cut_surface_main(arguments)
+        if result != 0:
+            raise RuntimeError(f"Generic planar cutting returned {result}")
+    else:
+        command = [str(geometry_executable), "cut", *arguments]
+        result = subprocess.run(
+            command, cwd=ROOT, check=False, capture_output=True, text=True,
+        )
+        if result.returncode != 0:
+            command_text = subprocess.list2cmdline(command)
+            stdout = (result.stdout or "").strip()
+            stderr = (result.stderr or "").strip()
+            details = "\n".join(
+                part for part in (
+                    f"command: {command_text}",
+                    f"exit code: {result.returncode}",
+                    f"stdout:\n{stdout}" if stdout else "",
+                    f"stderr:\n{stderr}" if stderr else "",
+                ) if part
+            )
+            raise RuntimeError(f"Native generic planar cut failed:\n{details}")
     report_path = output / "cut_report.json"
     report = json.loads(report_path.read_text(encoding="utf-8"))
     if report.get("analytic_geometry_metadata_read") is not False:
-        raise RuntimeError("Generic circular cut unexpectedly consumed analytic geometry metadata")
+        raise RuntimeError("Generic planar cut unexpectedly consumed analytic geometry metadata")
     manifest_path = output / "region_manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     if set(manifest.get("regions", {})) != {"wall", "inflow", "outflow"}:
-        raise RuntimeError("Generic circular cut did not produce wall/inflow/outflow regions")
+        raise RuntimeError("Generic planar cut did not produce wall/inflow/outflow regions")
     return report
 
 
@@ -438,9 +461,22 @@ def _generate_classified_patch_mesh(
     return report
 
 
+def _run_cpp_s_bend(executable: Path, output: Path) -> None:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.with_suffix(".geometry.json").unlink(missing_ok=True)
+    (output.parent / "region_manifest.json").unlink(missing_ok=True)
+    subprocess.run(
+        [str(executable), "s-bend", "--output", str(output)],
+        cwd=ROOT, check=True, capture_output=True, text=True,
+    )
+    if not output.is_file() or output.stat().st_size == 0:
+        raise RuntimeError("Native OneFLOW_Geometry_CLI did not create the S-bend STL")
+
+
 def run_case(
     case_directory: Path, gmsh: str, route: str, mesh_size: float = 0.30,
     occ_native_elapsed_seconds: float | None = None,
+    geometry_executable: Path | None = None,
 ) -> Path:
     if route not in ROUTES:
         raise ValueError(f"Unsupported S-bend route: {route}")
@@ -463,10 +499,23 @@ def run_case(
 
     if route in {"occ_native", "occ_to_stl"}:
         geo = input_dir / "s_bend_occ.geo"
-        geo.write_text(
-            build_occ_geo(mesh_size, msh_version=2.2 if route == "occ_to_stl" else 4.1),
-            encoding="ascii",
-        )
+        msh_version = 2.2 if route == "occ_to_stl" else 4.1
+        if geometry_executable is None:
+            geo.write_text(
+                build_occ_geo(mesh_size, msh_version=msh_version),
+                encoding="ascii",
+            )
+        else:
+            subprocess.run(
+                [
+                    str(geometry_executable), "occ-geo", "--geometry", "s-bend",
+                    "--output", str(geo), "--mesh-size", str(mesh_size),
+                    "--msh-version", str(msh_version),
+                ],
+                cwd=ROOT, check=True, capture_output=True, text=True,
+            )
+            if not geo.is_file() or geo.stat().st_size == 0:
+                raise RuntimeError("Native OneFLOW_Geometry_CLI did not create the S-bend OCC GEO description")
         if route == "occ_native":
             measured_occ_native_seconds = _run_gmsh(
                 executable, geo, mesh_path, 3, "msh4",
@@ -501,7 +550,10 @@ def run_case(
                 raise RuntimeError("OCC-to-STL volume meshing did not pass the shared mesh contract")
     elif route == "manual_stl":
         stl = input_dir / "s_bend_manual.stl"
-        generate_manual_surface(stl)
+        if geometry_executable is None:
+            generate_manual_surface(stl)
+        else:
+            _run_cpp_s_bend(geometry_executable, stl)
         report = generate_volume_mesh(
             stl, mesh_path, executable, mesh_size, mesh_size,
             gmsh_timeout_seconds=route_timeout_seconds,
@@ -510,11 +562,14 @@ def run_case(
             raise RuntimeError("Manual STL volume meshing did not pass the shared mesh contract")
     else:
         source = input_dir / "s_bend_manual_source.stl"
-        generate_manual_surface(source)
-        cut_dir = input_dir / "generic_circular_cut"
+        if geometry_executable is None:
+            generate_manual_surface(source)
+        else:
+            _run_cpp_s_bend(geometry_executable, source)
+        cut_dir = input_dir / "generic_planar_cut"
         if cut_dir.exists():
             shutil.rmtree(cut_dir)
-        _cut_planes(cut_dir, source)
+        _cut_planes(cut_dir, source, geometry_executable)
         stl = cut_dir / "closed_surface.stl"
         unified_manifest = _write_unified_cut_manifest(cut_dir)
         report = _generate_classified_patch_mesh(
@@ -537,7 +592,7 @@ def run_case(
         "mesh": str(mesh_path), "mesh_summary": summary,
         "gmsh_timeout_seconds": route_timeout_seconds,
         "occ_native_elapsed_seconds": measured_occ_native_seconds,
-        "parametrization_report": report if route == "generic_circular_cut" else None,
+        "parametrization_report": report if route == "generic_planar_cut" else None,
         "validated": True,
     }
     mesh_path.with_suffix(".route-report.json").write_text(
@@ -547,14 +602,26 @@ def run_case(
     return mesh_path
 
 
-def main(route: str) -> int:
+def main(route: str, *, use_cpp_geometry: bool = False) -> int:
     parser = argparse.ArgumentParser(description=f"Run the S-bend {route} geometry-to-MSH route")
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
     parser.add_argument("--mesh-size", type=float, default=0.30)
+    parser.add_argument("--geometry-executable", type=Path)
     args = parser.parse_args()
     try:
-        run_case(args.case_directory, args.gmsh, route, args.mesh_size)
+        executable = args.geometry_executable
+        if use_cpp_geometry and executable is None:
+            from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
+            executable = discover_geometry_executable()
+        if executable is not None:
+            executable = executable.expanduser().resolve()
+            if not executable.is_file():
+                raise FileNotFoundError(f"OneFLOW_Geometry_CLI executable does not exist: {executable}")
+        run_case(
+            args.case_directory, args.gmsh, route, args.mesh_size,
+            geometry_executable=executable,
+        )
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         parser.exit(2, f"S-bend {route} failed: {error}\n")
     return 0

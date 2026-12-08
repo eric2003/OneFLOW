@@ -401,9 +401,87 @@
       "description": "OpenCASCADE BooleanUnion surface exported to STL and passed through generic STL volume meshing."
     },
     "manual_stl": {
-      "status": "implemented_approximate",
-      "surface_method": "Python analytic signed-distance union sampled on a Cartesian grid and triangulated with marching tetrahedra.",
-      "note": "This independent STL route matches the stated bore dimensions and port identities but is a faceted approximation, not an exact OCC or CAD surface."
+      "status": "temporary_occ_to_stl_alias",
+      "description": "For this OECD/NEA-Vattenfall Circular T-junction only, the Manual STL entry point intentionally invokes the exact OCC-to-STL surface-export and generic STL volume-meshing route.",
+      "note": "This is a temporary scope-limited alias to keep the difficult benchmark geometry stable. It does not change the Manual STL implementation or behavior for any other geometry."
+    },
+    "generic_planar_cut": {
+      "status": "implemented_pending_mesh_integration_verification",
+      "description": "Unextended Gmsh OCC source shell at the nominal OECD terminal planes, exported to STL, then cut as blind input by the shared geometry-agnostic three-plane cutter. The volume mesher preserves the cut STL's existing discrete surface facets instead of classifying and globally reparametrizing the whole shell; this avoids unnecessary surface remeshing while retaining the cutter's wall/inflow/outflow region partition.",
+      "source_terminal_extension_m": 0,
+      "cutting_planes_m": {
+        "main_left": {
+          "axis": "+X",
+          "coordinate": -1.22
+        },
+        "main_right": {
+          "axis": "+X",
+          "coordinate": 1.22
+        },
+        "branch": {
+          "axis": "+Z",
+          "coordinate": 0.693
+        }
+      },
+      "default_mesh_size_m": 0.06,
+      "surface_topology": "preserve",
+      "geometry_metadata_consumed_by_cutter": false,
+      "mesh_density_validation": {
+        "verified_reference": {
+          "mesh_size_m": 0.05,
+          "source_surface_mesh_size_m": 0.05,
+          "volume_mesh_size_m": 0.05,
+          "ci_run_id": 48018947023,
+          "result": "PASS",
+          "note": "Both Linux and Windows CI runs passed at 0.05 m. Element counts differ slightly by platform; both independently report zero tetrahedron samples outside the analytic Boolean-union fluid domain. These counts are the verified Generic Planar Cut reference, not a direct element-count equivalence claim against another geometry's Manual STL route.",
+          "platform_results": [
+            {
+              "platform": "ubuntu-latest",
+              "result": "PASS",
+              "nodes": 6796,
+              "surface_triangles": 13514,
+              "tetrahedra": 16583,
+              "containment": "PASS; outside_samples=0"
+            },
+            {
+              "platform": "windows-latest",
+              "result": "PASS",
+              "nodes": 6763,
+              "surface_triangles": 13452,
+              "tetrahedra": 16507,
+              "containment": "PASS; outside_samples=0"
+            }
+          ]
+        },
+        "next_trial": {
+          "mesh_size_m": 0.06,
+          "status": "pending_ci_verification",
+          "purpose": "A modest sparsification step from the verified 0.05 m reference; retain only if surface topology and independent tetrahedron containment continue to pass."
+        },
+        "previous_classified_reparametrize_diagnostic": {
+          "mesh_size_m": 0.06,
+          "surface_topology": "classify_reparametrize",
+          "platform": "windows-latest",
+          "nodes": 4677,
+          "surface_triangles": 9306,
+          "tetrahedra": 11675,
+          "source_surface_triangles": 994,
+          "cut_side_triangles": 959,
+          "timings_seconds": {
+            "source_generation": 0.19,
+            "multi_plane_cut": 0.283,
+            "volume_mesh_generation": 32.835
+          },
+          "containment": "PASS; outside_samples=0",
+          "note": "Diagnostic from CI run 48020201343. The cutter retained the 994-triangle source shell; almost all cost and surface densification occurred during classified whole-shell volume meshing."
+        },
+        "preserve_surface_trial": {
+          "mesh_size_m": 0.06,
+          "surface_topology": "preserve",
+          "status": "pending_ci_verification",
+          "purpose": "Keep the already cut discrete STL surface facets and generate only the volume mesh; compare element counts, containment and elapsed time against the classified reconstruction diagnostic."
+        }
+      }
     }
   }
 }

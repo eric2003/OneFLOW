@@ -56,6 +56,30 @@ Physical Surface("branch_inflow", 3) = {branch_inlet[]};"""
     geo.write_text(source, encoding="ascii")
 
 
+def build_geometry_contract(geometry: dict) -> dict:
+    """Return the analytic union-of-cylinders containment contract."""
+    main_inlet = float(geometry["main_pipe"]["inlet_length"])
+    main_outlet = float(geometry["main_pipe"]["outlet_length"])
+    branch_length = float(geometry["branch_pipe"]["inlet_length"])
+    main_diameter = float(geometry["main_pipe"]["inner_diameter"])
+    branch_diameter = float(geometry["branch_pipe"]["inner_diameter"])
+    # The exported binary STL stores coordinates as IEEE-754 float32. Allow
+    # half an ULP at the largest analytic coordinate, but keep the check
+    # orders of magnitude tighter than the mesh size.
+    stl_coordinate_scale = max(
+        abs(main_inlet), abs(main_outlet), abs(branch_length),
+        main_diameter, branch_diameter,
+    )
+    return {
+        "main_diameter": main_diameter,
+        "branch_diameter": branch_diameter,
+        "main_inlet_length": main_inlet,
+        "main_outlet_length": main_outlet,
+        "branch_inlet_length": branch_length,
+        "containment_tolerance_m": stl_coordinate_scale * (2.0 ** -24),
+    }
+
+
 def mesh_occ_volume(geo: Path, msh: Path, gmsh: str, geometry: dict,
                     operating_mode: str = "main_left_branch_inlets") -> dict:
     """Mesh the original OpenCASCADE BooleanUnion directly, never reconstruct it from STL."""
@@ -73,13 +97,7 @@ def mesh_occ_volume(geo: Path, msh: Path, gmsh: str, geometry: dict,
         [gmsh_executable, str(volume_geo), "-3", "-format", "msh4", "-o", str(msh)],
         cwd=msh.parent, check=True, capture_output=True, text=True,
     )
-    summary = inspect_msh4(msh, geometry_contract={
-        "main_diameter": geometry["main_pipe"]["inner_diameter"],
-        "branch_diameter": geometry["branch_pipe"]["inner_diameter"],
-        "main_inlet_length": geometry["main_pipe"]["inlet_length"],
-        "main_outlet_length": geometry["main_pipe"]["outlet_length"],
-        "branch_inlet_length": geometry["branch_pipe"]["inlet_length"],
-    })
+    summary = inspect_msh4(msh, geometry_contract=build_geometry_contract(geometry))
     if operating_mode == "main_left_branch_inlets":
         expected_groups = {
             (2, "wall"), (2, "main_left_inflow"), (2, "branch_inflow"),
@@ -152,9 +170,16 @@ def run_case(case_directory: Path, *, gmsh: str, mesh_size: float = 0.05,
     if meshing_route == "stl":
         from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 
-        report = generate_volume_mesh(stl, msh, gmsh, mesh_size, mesh_size)
+        report = generate_volume_mesh(
+            stl, msh, gmsh, mesh_size, mesh_size,
+            region_surface_topology="preserve",
+            geometry_contract=build_geometry_contract(geometry),
+        )
         if report.get("validated") is not True:
-            raise RuntimeError("Generic STL-derived T-junction volume meshing failed.")
+            raise RuntimeError(
+                "OECD/NEA-Vattenfall OCC-to-STL volume mesh failed analytic "
+                f"containment validation; see {msh.with_suffix('.report.json')}"
+            )
     else:
         mesh_occ_volume(stl.with_suffix(".geo"), msh, gmsh, geometry, operating_mode)
     return msh

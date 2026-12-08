@@ -47,8 +47,8 @@
       "description": "Generate an independent parameterized triangle surface without OCC and use the shared region-aware STL volume mesher. Full downstream CFD smoke verification is pending."
     },
     {
-      "id": "generic_circular_cut",
-      "label": "Generic Circular Cut",
+      "id": "generic_planar_cut",
+      "label": "Generic Planar Cut",
       "status": "IN_PROGRESS",
       "description": "Cut an independent closed S-bend STL with the generic plane-cut algorithm, then use the shared region-aware STL volume mesher. Full downstream CFD smoke verification is pending."
     }

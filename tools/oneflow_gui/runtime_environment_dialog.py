@@ -143,6 +143,7 @@ class RuntimeEnvironmentDialog(QDialog):
             f"{build.get('compiler', 'unknown')} "
             f"{build.get('compiler_version', '')} | "
             f"{build.get('configuration', 'unknown')} | "
+            f"FP: {build.get('floating_point_mode', 'unknown')} | "
             f"Executable: {self._executable}"
         )
 

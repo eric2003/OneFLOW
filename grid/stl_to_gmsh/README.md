@@ -22,6 +22,53 @@ states and the process exit code. See [the run-result contract](../../docs/sourc
 and
 [`stl_to_gmsh_commands`](../../docs/source/stl_to_gmsh_commands.rst).
 
+### Standalone Gmsh surface remeshing
+
+The independent surface-remeshing workbench and CLI are implemented in
+`remesh_sparse_surface.py`. This path uses Gmsh
+`ClassifySurfaces -> CreateGeometry -> Mesh 2` to regenerate the surface
+triangulation; it does not subdivide the input triangles in the application.
+For example:
+
+```powershell
+python grid/stl_to_gmsh/remesh_sparse_surface.py --input path/to/source.stl --output-dir "$HOME/.oneflow/mesh-generation/surface-remeshing" --mesh-size 0.25
+```
+
+The source STL is read-only. The remeshed STL, MSH, generated GEO, Gmsh log
+and JSON report are separate output artifacts. A successful run now also
+checks the exported STL against the MSH surface: triangle counts must match
+and relative surface-area disagreement must be at most 1e-5. The report
+records input and output mesh statistics plus this round-trip consistency
+evidence. This validates the two exported representations; input-to-output
+area change and triangle-quality change remain diagnostics rather than
+universal acceptance thresholds, since curved discrete surfaces require
+geometry-specific approximation tolerances.
+
+The built-in radial-fan, jittered and skewed rectangles are deterministic
+stress fixtures for uneven source triangulations. They are algorithm
+verification fixtures, not substitutes for region-aware 3-D surface
+reconstruction. For CFD volume meshing, use the region-aware path below so
+that `wall`, `inflow` and `outflow` identities are explicitly carried
+into Gmsh Physical Surfaces.
+
+The standalone workbench also includes `circular_tee_intersection_wall`, a
+3-D wall-only fixture generated from the analytic perpendicular-cylinder
+intersection used by the circular pipe-tee Case. It uses a 0.06 m source
+maximum-edge target, shares the intersection-curve nodes between the two
+cylindrical wall portions, and excludes all three port caps. Run it with:
+
+```powershell
+python grid/stl_to_gmsh/remesh_sparse_surface.py --case circular_tee_intersection_wall --output-dir "$HOME/.oneflow/mesh-validation/pipe_tee/circular_duct/surface-remeshing" --mesh-size 0.03
+```
+
+This case intentionally exercises only `ClassifySurfaces -> CreateGeometry ->
+Mesh 2`; it does not build a shell, create a volume, or generate tetrahedra.
+The fixture metadata retains the source geometry/region manifests and source
+surface discretization. A successful generic remesh still needs geometry-
+specific checks of the shared cylinder intersection and the three open port
+boundaries; the planar fixtures' success is not evidence that this difficult
+3-D patch is supported.
+
 ### Region-aware surface reconstruction
 
 For a unified or partitioned STL region manifest without explicit subregions,
@@ -566,6 +613,8 @@ GUI contract test:
 ```sh
 python -m unittest tools.oneflow_gui.test_stl_surface_remesh
 ```
+
+For the circular-cylinder failure matrix, root-cause notes, and validation status, see [STL Surface Reparameterization & Remeshing investigation](../../docs/reports/stl_surface_reparameterization_remeshing_investigation.md).
 
 
 #### Output format handling

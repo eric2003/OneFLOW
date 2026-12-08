@@ -7,10 +7,12 @@ No application-side triangle subdivision is performed.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import math
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 
@@ -36,6 +38,7 @@ CASE_CHOICES = (
     ("radial_fan_rectangle", "Radial fan / non-uniform boundary", "Centre fan with uneven boundary spacing."),
     ("jittered_rectangle", "Jittered non-uniform rectangle", "Irregular interior nodes, fixed rectangular boundary."),
     ("skewed_rectangle", "Highly skewed / stretched triangles", "Strongly graded rows and columns."),
+    ("circular_tee_intersection_wall", "Circular T-junction intersecting-cylinder wall", "Analytic shared cylinder-intersection curve; wall-only STL with three open port boundaries."),
 )
 
 
@@ -99,11 +102,77 @@ def write_skewed_rectangle(path: Path, width: float = 10.0, height: float = 4.0)
     _write_triangles(path, triangles)
 
 
+
+CIRCULAR_TEE_WALL_SOURCE_EDGE_LENGTH = 0.12
+
+
+def write_circular_tee_intersection_wall(path: Path) -> None:
+    """Generate the analytic T-junction wall STL as a remeshing input fixture.
+
+    Only the cylindrical wall is passed to the standalone surface remesher.
+    The three port caps are deliberately excluded: this is a 2-D wall-mesh
+    exercise, not a closed-shell or volume-meshing workflow.
+    """
+    generator_path = (
+        Path(__file__).resolve().parent / "3d" / "pipe_tee" / "circular_duct"
+        / "geometry" / "python" / "generate_circular_tee_reference.py"
+    )
+    spec = importlib.util.spec_from_file_location(
+        "oneflow_surface_remesh_circular_tee_generator", generator_path
+    )
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Cannot load circular T-junction STL generator: {generator_path}")
+
+    # Direct script execution adds grid/stl_to_gmsh, not the repository root,
+    # to sys.path. The generator imports shared modules through grid.*.
+    repository_root_text = str(Path(__file__).resolve().parents[2])
+    inserted_repository_root = repository_root_text not in sys.path
+    if inserted_repository_root:
+        sys.path.insert(0, repository_root_text)
+    try:
+        generator = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(generator)
+    finally:
+        if inserted_repository_root:
+            try:
+                sys.path.remove(repository_root_text)
+            except ValueError:
+                pass
+
+    source_case = path.parent / "circular_tee_source_geometry"
+    generated = generator.generate_surface(
+        source_case, CIRCULAR_TEE_WALL_SOURCE_EDGE_LENGTH,
+        "main_left_branch_inlets",
+    )
+    wall_stl = generated["stl"].with_name("circular_tee_manual.wall.stl")
+    if not wall_stl.is_file():
+        raise RuntimeError(f"Circular T-junction generator did not create wall STL: {wall_stl}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(wall_stl, path)
+    geometry_manifest = generated["geometry_manifest"]
+    metadata = {
+        "schema": "oneflow.stl-surface-remesh-fixture",
+        "version": 1,
+        "case": "circular_tee_intersection_wall",
+        "source_edge_length": CIRCULAR_TEE_WALL_SOURCE_EDGE_LENGTH,
+        "source_wall_stl": str(wall_stl.resolve()),
+        "source_geometry_manifest": str(geometry_manifest.resolve()),
+        "source_region_manifest": str(generated["region_manifest"].resolve()),
+        "source_surface_topology": generated["topology"],
+        "source_discretization": generated["discretization"],
+        "scope": "wall_only_surface_remeshing; three port boundaries remain open",
+    }
+    path.with_suffix(".fixture.json").write_text(
+        json.dumps(metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+
+
 CASE_WRITERS = {
     "two_triangle_rectangle": write_two_triangle_rectangle,
     "radial_fan_rectangle": write_radial_fan_rectangle,
     "jittered_rectangle": write_jittered_rectangle,
     "skewed_rectangle": write_skewed_rectangle,
+    "circular_tee_intersection_wall": write_circular_tee_intersection_wall,
 }
 
 def write_geo(input_stl: Path, output_msh: Path, geo_path: Path, mesh_size: float,
@@ -123,9 +192,9 @@ def write_geo(input_stl: Path, output_msh: Path, geo_path: Path, mesh_size: floa
 Merge "{quote(input_stl)}";
 Mesh.MeshSizeMin = {lo:.17g};
 Mesh.MeshSizeMax = {hi:.17g};
-Mesh.MeshSizeFromPoints = 0;
+Mesh.MeshSizeFromPoints = 1;
 Mesh.MeshSizeFromCurvature = 0;
-Mesh.MeshSizeExtendFromBoundary = 0;
+Mesh.MeshSizeExtendFromBoundary = 1;
 Mesh.Algorithm = 6;
 Mesh.MshFileVersion = {msh_version};
 Mesh.Binary = 0;
@@ -151,7 +220,73 @@ def _percentile(values: list[float], fraction: float) -> float:
     return ordered[lower] * (1.0 - weight) + ordered[upper] * weight
 
 
-def read_msh_surface_statistics(path: Path) -> dict:
+def _spatial_edge_diagnostics(triangles, reference_length: float | None = None) -> dict:
+    """Locate short-edge concentrations in deterministic 4x4x4 bbox bins.
+
+    Edges are deduplicated by endpoint coordinates. Bins are diagnostic
+    locations, not geometric patches or intersection-curve classifications.
+    """
+    points = [point for triangle in triangles for point in triangle]
+    if not points:
+        raise ValueError("Cannot diagnose an empty triangle surface.")
+    bounds = [(min(point[axis] for point in points), max(point[axis] for point in points))
+              for axis in range(3)]
+    spans = [high - low for low, high in bounds]
+    divisions = 4
+    cells = {}
+    edges = []
+    seen_edges = set()
+    for triangle in triangles:
+        for start, end in ((triangle[0], triangle[1]), (triangle[1], triangle[2]),
+                           (triangle[2], triangle[0])):
+            key = tuple(sorted((tuple(start), tuple(end))))
+            if key in seen_edges:
+                continue
+            seen_edges.add(key)
+            length = math.dist(start, end)
+            midpoint = tuple((start[axis] + end[axis]) * 0.5 for axis in range(3))
+            cell = tuple(
+                min(divisions - 1, max(0, int((midpoint[axis] - bounds[axis][0])
+                    / spans[axis] * divisions))) if spans[axis] > 0 else 0
+                for axis in range(3)
+            )
+            cells.setdefault(cell, []).append(length)
+            edges.append((length, midpoint))
+    reports = []
+    for cell, lengths in cells.items():
+        cell_bounds = [[
+            bounds[axis][0] + spans[axis] * cell[axis] / divisions,
+            bounds[axis][0] + spans[axis] * (cell[axis] + 1) / divisions,
+        ] for axis in range(3)]
+        reports.append({
+            "cell": list(cell), "bounds": cell_bounds, "edge_count": len(lengths),
+            "min": min(lengths), "p05": _percentile(lengths, 0.05),
+            "median": _percentile(lengths, 0.50),
+            "mean": sum(lengths) / len(lengths), "max": max(lengths),
+        })
+    reports.sort(key=lambda item: (item["mean"], item["min"]))
+    ordered = sorted(edges, key=lambda item: item[0])
+    factors = (0.5, 0.75, 1.0, 1.25)
+    return {
+        "method": "unique-edge-midpoint 4x4x4 bounding-box bins",
+        "reference_length": reference_length,
+        "unique_edge_count": len(edges),
+        "edge_length_bands": {
+            "below_%g_reference" % factor: {
+                "count": sum(length < factor * reference_length for length, _ in edges),
+                "fraction": sum(length < factor * reference_length for length, _ in edges)
+                / len(edges),
+            } for factor in factors
+        } if reference_length else None,
+        "shortest_edges": [
+            {"length": length, "midpoint": list(midpoint)}
+            for length, midpoint in ordered[:10]
+        ],
+        "densest_spatial_cells": reports[:8],
+        "occupied_spatial_cell_count": len(reports),
+    }
+
+def read_msh_surface_statistics(path: Path, reference_length: float | None = None) -> dict:
     """Read first-order surface triangles from ASCII Gmsh MSH 2.x or 4.x."""
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     try:
@@ -222,11 +357,13 @@ def read_msh_surface_statistics(path: Path) -> dict:
 
     edge_lengths: list[float] = []
     qualities: list[float] = []
+    coordinate_triangles = []
     total_area = 0.0
     for vertex_tags in triangles:
         if any(tag not in nodes for tag in vertex_tags):
             continue
         a, b, c = (nodes[tag] for tag in vertex_tags)
+        coordinate_triangles.append((a, b, c))
         lengths = [math.dist(a, b), math.dist(b, c), math.dist(c, a)]
         cross = (
             (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]),
@@ -259,6 +396,7 @@ def read_msh_surface_statistics(path: Path) -> dict:
             "max": max(edge_lengths),
             "coefficient_of_variation": math.sqrt(variance) / mean_length if mean_length else 0.0,
         },
+        "spatial_distribution": _spatial_edge_diagnostics(coordinate_triangles, reference_length),
         "triangle_quality": {
             "min": min(qualities),
             "p05": _percentile(qualities, 0.05),
@@ -273,7 +411,7 @@ def read_msh_surface_statistics(path: Path) -> dict:
 read_msh2_surface_statistics = read_msh_surface_statistics
 
 
-def read_stl_surface_statistics(path: Path) -> dict:
+def read_stl_surface_statistics(path: Path, reference_length: float | None = None) -> dict:
     """Read ASCII or binary STL triangles and summarize input mesh quality."""
     import struct
 
@@ -338,6 +476,7 @@ def read_stl_surface_statistics(path: Path) -> dict:
             "max": max(edge_lengths),
             "coefficient_of_variation": math.sqrt(variance) / mean_length if mean_length else 0.0,
         },
+        "spatial_distribution": _spatial_edge_diagnostics(triangles, reference_length),
         "triangle_quality": {
             "min": min(qualities),
             "p05": _percentile(qualities, 0.05),
@@ -346,6 +485,115 @@ def read_stl_surface_statistics(path: Path) -> dict:
             "below_0_2_count": sum(value < 0.2 for value in qualities),
         },
     }
+
+
+def audit_stl_surface_topology(path: Path) -> dict:
+    """Audit STL triangle-soup topology after conservative coordinate welding."""
+    import struct
+    raw = path.read_bytes()
+    triangles = []
+    if len(raw) >= 84:
+        count = struct.unpack_from("<I", raw, 80)[0]
+        if 84 + count * 50 == len(raw):
+            for i in range(count):
+                v = struct.unpack_from("<12fH", raw, 84 + i * 50)[3:12]
+                triangles.append((tuple(v[0:3]), tuple(v[3:6]), tuple(v[6:9])))
+    if not triangles:
+        vertices = []
+        for line in raw.decode("utf-8-sig").splitlines():
+            fields = line.strip().split()
+            if fields and fields[0].lower() == "vertex" and len(fields) == 4:
+                vertices.append(tuple(float(x) for x in fields[1:4]))
+        if not vertices or len(vertices) % 3:
+            raise ValueError(f"Cannot parse STL triangles: {path}")
+        triangles = [tuple(vertices[i:i + 3]) for i in range(0, len(vertices), 3)]
+    points = [p for tri in triangles for p in tri]
+    spans = [max(p[a] for p in points) - min(p[a] for p in points) for a in range(3)]
+    diagonal = math.sqrt(sum(x*x for x in spans))
+    tol = max(diagonal * 1.0e-8, 1.0e-10)
+    vid = lambda p: tuple(int(round(x / tol)) for x in p)
+    edge_uses, face_keys = {}, set()
+    duplicate_count = 0
+    for index, tri in enumerate(triangles):
+        ids = tuple(vid(p) for p in tri)
+        if len(set(ids)) != 3:
+            raise ValueError("STL has degenerate triangles after coordinate welding")
+        key = tuple(sorted(ids))
+        duplicate_count += key in face_keys
+        face_keys.add(key)
+        for a, b in ((ids[0], ids[1]), (ids[1], ids[2]), (ids[2], ids[0])):
+            edge_uses.setdefault(tuple(sorted((a, b))), []).append(index)
+    boundary = [edge for edge, uses in edge_uses.items() if len(uses) == 1]
+    nonmanifold = sum(len(uses) > 2 for uses in edge_uses.values())
+    adjacency = {}
+    for a, b in boundary:
+        adjacency.setdefault(a, set()).add(b)
+        adjacency.setdefault(b, set()).add(a)
+    visited, boundary_components = set(), 0
+    for start in adjacency:
+        if start not in visited:
+            boundary_components += 1
+            stack = [start]
+            visited.add(start)
+            while stack:
+                for neighbor in adjacency[stack.pop()]:
+                    if neighbor not in visited:
+                        visited.add(neighbor)
+                        stack.append(neighbor)
+    face_adjacency = [[] for _ in triangles]
+    for uses in edge_uses.values():
+        if len(uses) == 2:
+            a, b = uses
+            face_adjacency[a].append(b)
+            face_adjacency[b].append(a)
+    visited_faces, face_components = set(), 0
+    for start in range(len(triangles)):
+        if start not in visited_faces:
+            face_components += 1
+            stack = [start]
+            visited_faces.add(start)
+            while stack:
+                for neighbor in face_adjacency[stack.pop()]:
+                    if neighbor not in visited_faces:
+                        visited_faces.add(neighbor)
+                        stack.append(neighbor)
+    degrees = [len(v) for v in adjacency.values()]
+    return {
+        "triangle_count": len(triangles), "unique_vertex_count": len({vid(p) for p in points}),
+        "edge_count": len(edge_uses), "boundary_edge_count": len(boundary),
+        "boundary_component_count": boundary_components,
+        "boundary_vertex_degree_histogram": {str(d): degrees.count(d) for d in sorted(set(degrees))},
+        "nonmanifold_edge_count": nonmanifold, "duplicate_triangle_count": duplicate_count,
+        "face_component_count": face_components, "weld_tolerance": tol,
+        "boundary_is_closed_loops": bool(boundary) and all(d == 2 for d in degrees),
+    }
+
+
+def validate_wall_remesh_topology(input_stl: Path, output_stl: Path) -> dict:
+    """Require a connected manifold wall and preserve its intended port loops."""
+    source = audit_stl_surface_topology(input_stl)
+    output = audit_stl_surface_topology(output_stl)
+    if source["boundary_component_count"] != 3:
+        raise RuntimeError(
+            "Circular tee wall input must have exactly three port boundary loops; "
+            f"found {source['boundary_component_count']}"
+        )
+    for label, audit in (("input", source), ("output", output)):
+        if audit["nonmanifold_edge_count"] or audit["duplicate_triangle_count"]:
+            raise RuntimeError(f"{label} STL has non-manifold or duplicate triangles: {audit}")
+        if audit["face_component_count"] != 1:
+            raise RuntimeError(f"{label} STL has {audit['face_component_count']} disconnected components")
+        if audit["boundary_edge_count"] and not audit["boundary_is_closed_loops"]:
+            raise RuntimeError(f"{label} STL has branched/open boundary chains: {audit}")
+    if output["boundary_component_count"] != source["boundary_component_count"]:
+        raise RuntimeError(
+            "Remeshing changed open-port boundary loop count: "
+            f"{source['boundary_component_count']} -> {output['boundary_component_count']}"
+        )
+    return {"status": "PASS", "expected_open_boundaries": source["boundary_component_count"],
+            "input": source, "output": output}
+
+
 
 def run(input_stl: Path, output_dir: Path, gmsh: str, mesh_size: float,
         min_size: float | None = None, max_size: float | None = None,
@@ -365,7 +613,10 @@ def run(input_stl: Path, output_dir: Path, gmsh: str, mesh_size: float,
               output_stl=stl_path, msh_version=msh_version)
     # The .geo script owns both output formats. CLI -format applies globally and
     # can override the format of Save commands, even when a file has an .msh suffix.
-    command = [executable, str(geo_path)]
+    # The GEO script contains Mesh 2 and Save commands. Gmsh's
+    # -parse_and_exit mode executes those commands and exits without opening
+    # the interactive GUI, including on headless CI workers.
+    command = [executable, str(geo_path), "-parse_and_exit"]
     completed = subprocess.run(command, cwd=output_dir, capture_output=True, text=True, timeout=300)
     log = (completed.stdout or "") + (completed.stderr or "")
     log_path.write_text(log, encoding="utf-8")
@@ -373,10 +624,33 @@ def run(input_stl: Path, output_dir: Path, gmsh: str, mesh_size: float,
         raise RuntimeError(
             f"Gmsh remeshing failed (exit {completed.returncode}). See {log_path}.\n{log[-4000:]}"
         )
-    input_statistics = read_stl_surface_statistics(input_stl)
-    statistics = read_msh_surface_statistics(msh_path)
+    input_statistics = read_stl_surface_statistics(input_stl, mesh_size)
+    statistics = read_msh_surface_statistics(msh_path, mesh_size)
+    output_stl_statistics = read_stl_surface_statistics(stl_path, mesh_size)
     input_area = input_statistics["surface_area"]
     output_area = statistics["surface_area"]
+    output_stl_area = output_stl_statistics["surface_area"]
+    output_area_roundtrip_error = (
+        abs(output_stl_area - output_area) / output_area if output_area else None
+    )
+    if output_stl_statistics["triangle_count"] != statistics["triangle_count"]:
+        raise RuntimeError(
+            "Gmsh MSH/STL export mismatch: "
+            f"{statistics['triangle_count']} MSH triangles versus "
+            f"{output_stl_statistics['triangle_count']} STL triangles"
+        )
+    if output_area_roundtrip_error is None or output_area_roundtrip_error > 1.0e-5:
+        raise RuntimeError(
+            "Gmsh MSH/STL export geometry mismatch: relative surface-area "
+            f"error {output_area_roundtrip_error!r} exceeds 1e-5"
+        )
+    topology_report = None
+    fixture_path = input_stl.with_suffix(".fixture.json")
+    if fixture_path.is_file():
+        fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
+        if fixture.get("case") == "circular_tee_intersection_wall":
+            topology_report = validate_wall_remesh_topology(input_stl, stl_path)
+
     report = {
         "status": "PASS", "input_stl": str(input_stl.resolve()),
         "output_stl": str(stl_path.resolve()), "output_msh": str(msh_path.resolve()),
@@ -388,6 +662,13 @@ def run(input_stl: Path, output_dir: Path, gmsh: str, mesh_size: float,
         "application_side_triangle_subdivision": False,
         "input_mesh_statistics": input_statistics,
         "mesh_statistics": statistics,
+        "output_stl_statistics": output_stl_statistics,
+        "topology_audit": topology_report,
+        "output_consistency": {
+            "msh_stl_triangle_count_equal": True,
+            "surface_area_relative_error": output_area_roundtrip_error,
+            "surface_area_relative_error_tolerance": 1.0e-5,
+        },
         "comparison": {
             "surface_area_relative_error": (
                 abs(output_area - input_area) / input_area if input_area else None

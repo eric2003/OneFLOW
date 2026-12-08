@@ -1,55 +1,86 @@
-# Circular-duct T-junction comparison geometry
+# Circular-duct T-junction
 
-This is a same-scale numerical comparison counterpart to
-[`square_duct`](../square_duct/README.md). It is deliberately separate from
-[`oecd_nea_vattenfall`](../oecd_nea_vattenfall/automatic_tetrahedra/README.md),
-which retains the published experimental benchmark dimensions.
+This comparison Case uses the canonical two-cylinder geometry shared by OCC
+Native and OCC-to-STL. All dimensions and mesh sizes are in millimetres.
 
 ## Geometry contract
 
-- Main duct: 4.0 m long, diameter 1.0 m, axis +X, x=-2.0 to +2.0 m.
-- Branch duct: diameter 1.0 m, axis +Z.
-- Branch starts at z=0.0 m inside the main duct, overlaps it by 0.5 m, and ends at z=+2.5 m.
-- Branch extension above the main duct's upper surface: 2.0 m.
-- Stable ports: `main_left`, `main_right`, and `branch`.
-- Initial TETRA_4 target volume mesh size: **0.75 m**, matching the square
-  reference.
+- Main duct: radius 10 mm, diameter 20 mm, length 60 mm, axis +X, from
+  x=-30 mm to x=+30 mm.
+- Branch duct: radius 8 mm, diameter 16 mm, axis +Z, from z=0 mm to z=40 mm.
+- The branch exposed length above the main cylinder is 30 mm.
+- The three terminal ports are `main_left`, `main_right`, and `branch`.
+- Operating modes preserve each port as a distinct named subregion.
 
-The main and branch bores are a Boolean union. The branch end plane at z=2.5 m
-matches the square reference's upper extent. The comparison changes cross-
-section shape while retaining the same outer envelope and port positions.
+## Comparison routes
 
-## Independent geometry-source routes
+- `occ_native`: construct the Boolean-unioned OCC fluid volume and generate
+  the surface and TETRA_4 volume mesh directly from that solid.
+- `occ_to_stl`: construct the same OCC fluid volume, export its named surface
+  patches to STL, then reimport and remesh the exported surface before volume
+  meshing.
+- `manual_stl`: independently triangulate the unequal-radius analytic
+  cylinder surfaces with a shared intersection loop. The coarse combined
+  source is allowed to have unmatched shell edges; its wall-only STL must
+  independently pass the one-component / three-closed-port-loop manifold
+  contract. Gmsh classifies that wall with
+  `forReparametrization=True`, creates parametrizable patches and remeshes
+  it. The original three named port caps are reattached only after remeshing.
+  The resulting complete shell must then pass the strict closed-shell audit
+  before volume meshing.
+- `generic_planar_cut`: use a geometry-neutral three-plane cutter on an
+  independent closed source shell; the cutter itself does not consume analytic
+  geometry metadata.
 
-- `occ_native`: Gmsh/OpenCASCADE constructs and directly meshes the union of
-  the two circular cylinders.
-- `occ_to_stl`: the same OCC construction exports a closed, named-port STL
-  surface, which is then re-imported through the generic STL volume mesher.
-- `manual_stl`: an independent signed-distance/marching-tetrahedra surface
-  generator constructs the circular fluid domain without OCC.
+## Manual STL surface controls
 
-The Manual STL surface approximation target (0.08 m) is intentionally
-independent of the 0.75 m volume mesh target. It provides enough geometric
-resolution to represent the curved wall while keeping the volume mesh coarse.
-It must not silently change the requested volume mesh size.
+- Source wall maximum edge length: 1.5 mm.
+- Gmsh parametrizable-patch wall remesh target: 0.75 mm.
+- Tetrahedral volume-mesh size: selected Case mesh size, capped at 3 mm.
+- Gmsh surface classification angle: 40 degrees.
+- Gmsh curve angle: 180 degrees.
 
-## Operating modes
+The dedicated wall remesher records patch count, triangle quality, edge-length
+statistics, analytic wall deviation, intersection-curve nodes and the three
+open port loops. It also measures the source and remeshed wall STL with the
+same edge-length and triangle-quality statistics reader. The edge-length
+coefficient of variation (CV) is reported before and after remeshing; it is a
+diagnostic of size uniformity, not a mesh-density target or a pass/fail limit.
+A lower CV means a narrower edge-length distribution, while the requested
+target edge length controls the overall density. After the original port caps
+are reattached, the combined shell must have zero boundary edges, zero
+non-manifold edges, no duplicate triangles, exactly one connected face
+component and Euler characteristic 2. The final volume-mesh conversion uses
+the preserve policy so it does not reparameterize this wall a second time.
 
-All routes use the shared modes:
+The wall target remains 0.75 mm and the volume mesh remains deliberately
+coarser at 1.5--3.0 mm for this algorithm-validation case. The volume mesh is
+intended to prove robust tetrahedralization, not to resolve the flow physics
+or establish mesh independence.
 
-- `main_left_branch_inlets`
-- `main_inlets`
-- `branch_inlet`
+## Interpretation
 
-STL routes retain three named port subregions in the checksum-bound region
-manifest while the volume mesh uses aggregate `wall`, `inflow`, and
-`outflow` Physical Groups. OCC Native retains mode-specific port Physical
-Groups directly in MSH.
+All four routes now use the same canonical geometry, port identities and CFD
+operating modes. They differ only in how the wall surface is constructed and
+meshed: direct CAD-volume meshing, OCC-derived STL remeshing, or independent
+analytic STL generation followed by forced parametrizable-patch remeshing.
+Compare surface triangle counts together with edge-length and quality
+statistics; do not treat the input surface discretizations as identical.
 
-## Current scope
+The Mesh-to-CFD solver run is a bounded software smoke test, not a claim of
+validated T-junction flow accuracy or mesh independence.
 
-This is a debugging and method-comparison geometry, not a physical experiment.
-First compare topology, port groups, mesh counts, degenerate surface elements,
-TETRA_4 quality diagnostics, CGNS conversion, and OneFLOW ingestion at coarse
-resolution. Only after all three routes pass should medium/fine mesh refinement
-be introduced. A bounded CFD smoke test does not establish physical accuracy.
+
+## Circular-duct route status
+
+For `T-Junction: Circular Duct`, the GUI keeps the `Manual STL` route name as a
+future implementation slot, but its current implementation is a temporary alias
+of `OCC → STL`: both use the same OCC surface export, region-aware STL
+remeshing, and volume-mesh pipeline. An independent hand-generated STL is
+intentionally deferred.
+
+`Generic Planar Cut` starts from the equivalent OCC-exported STL source (the
+same source method currently used by the temporary Manual STL alias), applies
+the generic three-plane STL cutter, and then uses the shared STL volume-mesh
+processing path. This is a deliberate temporary simplification, not a claim
+that an independent Manual STL generator is already available.

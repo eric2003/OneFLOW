@@ -10,7 +10,8 @@ on:
       - "tools/mesh_layout/**"
       - "grid/stl_import/**"
       - "grid/stl_to_gmsh/**"
-      - "grid/tests/**"
+      - "codes/CMakeLists.txt"
+      - "codes/geometry/**"
       - "grid/tests/**"
       - "tools/test_mesh_cases.py"
       - "tools/oneflow_gui/**"
@@ -28,6 +29,8 @@ on:
       - "tools/mesh_layout/**"
       - "grid/stl_import/**"
       - "grid/stl_to_gmsh/**"
+      - "codes/CMakeLists.txt"
+      - "codes/geometry/**"
       - "grid/tests/**"
       - "grid/tests/**"
       - "tools/test_mesh_cases.py"
@@ -67,8 +70,36 @@ jobs:
         run: python -m pip install -r tools/requirements-gui.txt
       - name: Compile Python tooling
         run: python -m compileall -q tools/mesh_cases.py tools/mesh_contracts tools/mesh_layout grid/stl_import grid/stl_to_gmsh tools/oneflow_gui tools/verification
+      - name: Run deterministic Geometry Audit
+        run: python -m tools.verification.geometry_audit
+      - name: Generate geometry implementation completeness report
+        run: python -m tools.verification.geometry_implementation_audit --format json --output "${{ runner.temp }}/geometry-implementation-audit-${{ runner.os }}.json"
+      - name: Run geometry implementation completeness audit
+        run: python -m tools.verification.geometry_implementation_audit
+      - name: Test geometry implementation completeness audit
+        run: python -m unittest tools.verification.test_geometry_implementation_audit
+      - name: Test geometry legacy compatibility policy
+        run: python -m unittest tools.verification.test_geometry_compatibility_policy
+      - name: Run deterministic Case Implementation Audit
+        run: python -m tools.verification.case_implementation_audit
+      - name: Test Case Implementation Audit failure detection
+        run: python -m unittest tools.verification.test_case_implementation_audit
+      - name: Upload geometry implementation completeness report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: geometry-implementation-audit-${{ runner.os }}
+          path: ${{ runner.temp }}/geometry-implementation-audit-${{ runner.os }}.json
+          if-no-files-found: ignore
+      - name: Test implementation selection policy
+        run: python -m unittest tools.oneflow_gui.test_implementation_selection
+      - name: Test Development Case implementation selector
+        run: python -m unittest tools.oneflow_gui.test_case_database_selection_dialog
+      - name: Test Geometry Audit failure detection
+        run: python -m unittest tools.verification.test_geometry_audit
       - name: Run change-aware verification gate
         if: github.event_name != 'workflow_dispatch'
+        timeout-minutes: 15
         run: python -m tools.verification.change_gate --base "${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}"
       - name: Run complete Change Gate (manual dispatch)
         if: github.event_name == 'workflow_dispatch'
@@ -83,6 +114,8 @@ jobs:
         run: python -m unittest grid.tests.python.stl_import.test_analytic_cylinder_cut
       - name: Test generic STL surface cutting
         run: python -m unittest grid.tests.python.stl_import.test_generic_stl_surface_cut
+      - name: Test generic STL cut topology coincidence cases
+        run: python -m unittest grid.tests.python.stl_import.test_surface_cut_topology_cases
       - name: Test analytic cylinder volume mesh generation
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_cylinder_volume_mesh
       - name: Test cylinder cutting Workbench integration
@@ -99,6 +132,10 @@ jobs:
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry
       - name: Test S-bend pipe geometry and route contracts
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry
+      - name: Test OECD T-junction Generic Planar Cut route contract
+        run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_generic_planar_cut
+      - name: Test OECD OCC-to-STL classified reconstruction experiment contract
+        run: python -m unittest grid.tests.python.stl_to_gmsh.test_oecd_occ_to_stl_reconstruction
       - name: Test variable-diameter pipe geometry and GUI registration
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_variable_diameter_pipe_geometry tools.oneflow_gui.test_mesh_generation_dialog
       - name: Test reusable variable-section surface sweep kernel
@@ -107,64 +144,169 @@ jobs:
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry
       - name: Test rectangular C-bend diffuser geometry and formula contract
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_c_bend_diffuser_geometry
+      - name: Test generic rectangular straight diffuser geometry and six surface patches
+        run: python -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_straight_diffuser_geometry
       - name: Test straight rectangular duct geometry and route registration
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_straight_rectangular_duct
-      - name: Compile and smoke-test C++ pipe-bend geometry generator
+      - name: Test straight hexagonal duct geometry and stage registration
+        run: python -m unittest grid.tests.python.stl_to_gmsh.test_straight_hexagonal_duct
+      - name: Build and smoke-test unified OneFLOW_Geometry_CLI (Linux)
         if: runner.os == 'Linux'
+        shell: bash
         run: |
-          c++ -std=c++17 -O2 -Wall -Wextra -pedantic grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/cpp/generate_pipe_bend.cpp -o "$RUNNER_TEMP/pipe_bend_generator"
-          "$RUNNER_TEMP/pipe_bend_generator" --output "$RUNNER_TEMP/pipe_bend_90_degree.stl"
-          test -s "$RUNNER_TEMP/pipe_bend_90_degree.stl"
-          test -s "$RUNNER_TEMP/pipe_bend_90_degree.geometry.json"
-          test -s "$RUNNER_TEMP/region_manifest.json"
-          test -s "$RUNNER_TEMP/pipe_bend_90_degree.wall.stl"
-          test -s "$RUNNER_TEMP/pipe_bend_90_degree.inflow.stl"
-          test -s "$RUNNER_TEMP/pipe_bend_90_degree.outflow.stl"
-          python - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-          root = Path(os.environ["RUNNER_TEMP"])
-          data = json.loads((root / "pipe_bend_90_degree.geometry.json").read_text(encoding="utf-8"))
-          regions = json.loads((root / "region_manifest.json").read_text(encoding="utf-8"))
-          assert data["schema"] == "oneflow.stl-geometry-manifest"
-          assert data["region_triangle_counts"] == {"wall": 4608, "inflow": 48, "outflow": 48}
-          assert regions["schema"] == "oneflow.stl-surface-regions"
-          assert set(regions["regions"]) == {"wall", "inflow", "outflow"}
-          PY
-          ONEFLOW_PIPE_BEND_CPP_STL="$RUNNER_TEMP/pipe_bend_90_degree.stl" python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_generator_matches_python_geometry
-      - name: Configure MSVC developer environment
-        if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
-      - name: Compile and smoke-test C++ pipe-bend geometry generator
+          build_dir="$RUNNER_TEMP/oneflow-geometry-build"
+          mkdir -p "$RUNNER_TEMP/pipe-bend" "$RUNNER_TEMP/s-bend" "$RUNNER_TEMP/circular-pipe" "$RUNNER_TEMP/rectangular-duct" "$RUNNER_TEMP/rectangular-diffuser" "$RUNNER_TEMP/hexagonal-duct"
+          cmake -S . -B "$build_dir" \
+            -DMPI_ENABLE=OFF -DMETIS_ENABLE=OFF -DCGNS_ENABLE=OFF \
+            -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF -DONEFLOW_BUILD_HIP=OFF
+          cmake --build "$build_dir" --config Release --target OneFLOW_Geometry_CLI --parallel 2
+          executable="$(find "$build_dir/bin" -type f -name 'OneFLOW_Geometry_CLI' -print -quit)"
+          test -n "$executable"
+          export ONEFLOW_GEOMETRY_EXECUTABLE="$executable"
+          "$executable" list
+          "$executable" pipe-bend --output "$RUNNER_TEMP/pipe-bend/pipe_bend_90_degree.stl"
+          "$executable" s-bend --output "$RUNNER_TEMP/s-bend/pipe_bend_s_bend_constant_diameter.stl"
+          "$executable" circular-pipe --length 3.0 --radius 0.5 \
+            --circumferential-divisions 32 --axial-divisions 12 \
+            --output "$RUNNER_TEMP/circular-pipe/circular_pipe.stl"
+          test -s "$RUNNER_TEMP/pipe-bend/pipe_bend_90_degree.stl"
+          test -s "$RUNNER_TEMP/pipe-bend/pipe_bend_90_degree.geometry.json"
+          test -s "$RUNNER_TEMP/circular-pipe/circular_pipe.stl"
+          test -s "$RUNNER_TEMP/circular-pipe/circular_pipe.geometry.json"
+          test -s "$RUNNER_TEMP/pipe-bend/region_manifest.json"
+          test -s "$RUNNER_TEMP/s-bend/pipe_bend_s_bend_constant_diameter.stl"
+          test -s "$RUNNER_TEMP/s-bend/pipe_bend_s_bend_constant_diameter.geometry.json"
+          test -s "$RUNNER_TEMP/s-bend/region_manifest.json"
+          test -s "$RUNNER_TEMP/circular-pipe/region_manifest.json"
+          ONEFLOW_PIPE_BEND_CPP_STL="$RUNNER_TEMP/pipe-bend/pipe_bend_90_degree.stl" \
+            python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_generator_matches_python_geometry
+          python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_circular_pipe_reuses_sweep_kernel_and_writes_region_manifest
+          python -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_cpp_s_bend_cli_writes_shared_sweep_geometry_contract
+          python -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_cpp_s_bend_occ_geo_cli_uses_the_shared_centerline
+          python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_generic_cut_cli_writes_cfd_region_contract
+          "$executable" rectangular-duct --config grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/stage.json --output "$RUNNER_TEMP/rectangular-duct/rectangular_duct.stl"
+          test -s "$RUNNER_TEMP/rectangular-duct/rectangular_duct.stl"
+          test -s "$RUNNER_TEMP/rectangular-duct/rectangular_duct.geometry.json"
+          test -s "$RUNNER_TEMP/rectangular-duct/region_manifest.json"
+          python -m unittest grid.tests.python.stl_to_gmsh.test_straight_rectangular_duct.StraightRectangularDuctTest.test_cpp_builder_reads_shared_stage_parameters_and_matches_python_contract
+          hexagonal_stl="$RUNNER_TEMP/hexagonal-duct/hexagonal_duct.stl"
+          hexagonal_geo="$RUNNER_TEMP/hexagonal-duct/hexagonal_duct.geo"
+          "$executable" hexagonal-duct --config grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/stage.json --output "$hexagonal_stl"
+          test -s "$hexagonal_stl"
+          test -s "$RUNNER_TEMP/hexagonal-duct/hexagonal_duct.geometry.json"
+          test -s "$RUNNER_TEMP/hexagonal-duct/region_manifest.json"
+          "$executable" hexagonal-duct-occ-geo --config grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/stage.json --output "$hexagonal_geo" --mesh-size 0.25 --msh-version 4.1
+          test -s "$hexagonal_geo"
+          python -m unittest grid.tests.python.stl_to_gmsh.test_straight_hexagonal_duct.StraightHexagonalDuctTest.test_cpp_builder_reads_stage_parameters_and_matches_python_geometry
+          python -m unittest grid.tests.python.stl_to_gmsh.test_straight_hexagonal_duct.StraightHexagonalDuctTest.test_cpp_occ_geo_command_writes_named_physical_groups
+          "$executable" rectangular-diffuser --config grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/configs/generic.json --output "$RUNNER_TEMP/rectangular-diffuser/rectangular_straight_diffuser.stl"
+          test -s "$RUNNER_TEMP/rectangular-diffuser/rectangular_straight_diffuser.stl"
+          test -s "$RUNNER_TEMP/rectangular-diffuser/rectangular_straight_diffuser.geometry.json"
+          test -s "$RUNNER_TEMP/rectangular-diffuser/region_manifest.json"
+          test -s "$RUNNER_TEMP/rectangular-diffuser/surface_patch_manifest.json"
+          python -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_diffuser_cpp
+          mkdir -p "$RUNNER_TEMP/rectangular-c-bend"
+          "$executable" rectangular-c-bend-diffuser --config tools/mesh_contracts/examples/pipe_c_bend_rectangular_diffuser.json --output "$RUNNER_TEMP/rectangular-c-bend/rectangular_c_bend_diffuser.stl"
+          test -s "$RUNNER_TEMP/rectangular-c-bend/rectangular_c_bend_diffuser.stl"
+          test -s "$RUNNER_TEMP/rectangular-c-bend/rectangular_c_bend_diffuser.geometry.json"
+          test -s "$RUNNER_TEMP/rectangular-c-bend/region_manifest.json"
+          python -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_c_bend_diffuser_geometry.RectangularCBendGeometryTest.test_cpp_builder_matches_python_contract_and_analytic_volume
+          "$executable" rectangular-c-bend-diffuser-occ-geo --config tools/mesh_contracts/examples/pipe_c_bend_rectangular_diffuser.json --output "$RUNNER_TEMP/rectangular-c-bend/rectangular_c_bend_diffuser.geo" --mesh-size 0.08 --msh-version 4.1
+          test -s "$RUNNER_TEMP/rectangular-c-bend/rectangular_c_bend_diffuser.geo"
+          python -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_c_bend_diffuser_geometry.RectangularCBendGeometryTest.test_cpp_implementations_are_registered_for_all_routes
+          python -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_c_bend_diffuser_geometry.RectangularCBendGeometryTest.test_cpp_occ_geo_command_emits_inspectable_physical_groups
+
+
+      - name: Build and smoke-test unified OneFLOW_Geometry_CLI (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          $outDir = Join-Path $env:RUNNER_TEMP "pipe_bend"
-          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
-          cl /nologo /std:c++17 /EHsc /O2 /Z7 "/Fo$outDir\pipe_bend_generator.obj" "/Fe$outDir\pipe_bend_generator.exe" grid\stl_to_gmsh\3d\pipe_bend\90_degree\geometry\cpp\generate_pipe_bend.cpp
+          $buildDir = Join-Path $env:RUNNER_TEMP "oneflow-geometry-build"
+          cmake -S . -B $buildDir -DMPI_ENABLE=OFF -DMETIS_ENABLE=OFF -DCGNS_ENABLE=OFF -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF -DONEFLOW_BUILD_HIP=OFF
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & "$outDir\pipe_bend_generator.exe" --output "$outDir\pipe_bend_90_degree.stl"
+          cmake --build $buildDir --config Release --target OneFLOW_Geometry_CLI --parallel 2
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($asset in @("pipe_bend_90_degree.stl", "pipe_bend_90_degree.geometry.json", "region_manifest.json", "pipe_bend_90_degree.wall.stl", "pipe_bend_90_degree.inflow.stl", "pipe_bend_90_degree.outflow.stl")) {
-              if (!(Test-Path (Join-Path $outDir $asset))) { throw "C++ pipe-bend asset was not generated: $asset" }
+          $executable = Get-ChildItem (Join-Path $buildDir "bin") -Filter "OneFLOW_Geometry_CLI.exe" -Recurse | Select-Object -First 1 -ExpandProperty FullName
+          if (!$executable) { throw "CMake did not produce OneFLOW_Geometry_CLI.exe" }
+          $env:ONEFLOW_GEOMETRY_EXECUTABLE = $executable
+          & $executable list
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $bendDir = Join-Path $env:RUNNER_TEMP "pipe-bend"
+          $sBendDir = Join-Path $env:RUNNER_TEMP "s-bend"
+          $circularDir = Join-Path $env:RUNNER_TEMP "circular-pipe"
+          $rectangularDuctDir = Join-Path $env:RUNNER_TEMP "rectangular-duct"
+          $hexagonalDuctDir = Join-Path $env:RUNNER_TEMP "hexagonal-duct"
+          New-Item -ItemType Directory -Force -Path $bendDir, $sBendDir, $circularDir, $rectangularDuctDir, $hexagonalDuctDir | Out-Null
+          $bendStl = Join-Path $bendDir "pipe_bend_90_degree.stl"
+          $sBendStl = Join-Path $sBendDir "pipe_bend_s_bend_constant_diameter.stl"
+          $circularStl = Join-Path $circularDir "circular_pipe.stl"
+          & $executable pipe-bend --output $bendStl
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $executable s-bend --output $sBendStl
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $executable circular-pipe --length 3.0 --radius 0.5 --circumferential-divisions 32 --axial-divisions 12 --output $circularStl
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($asset in @($bendStl, (Join-Path $bendDir "pipe_bend_90_degree.geometry.json"), (Join-Path $bendDir "region_manifest.json"), $sBendStl, (Join-Path $sBendDir "pipe_bend_s_bend_constant_diameter.geometry.json"), (Join-Path $sBendDir "region_manifest.json"), $circularStl, (Join-Path $circularDir "circular_pipe.geometry.json"), (Join-Path $circularDir "region_manifest.json"))) {
+              if (!(Test-Path $asset)) { throw "OneFLOW_Geometry_CLI asset was not generated: $asset" }
           }
-          @'
-          import json
-          import os
-          from pathlib import Path
-          root = Path(os.environ["RUNNER_TEMP"]) / "pipe_bend"
-          data = json.loads((root / "pipe_bend_90_degree.geometry.json").read_text(encoding="utf-8"))
-          regions = json.loads((root / "region_manifest.json").read_text(encoding="utf-8"))
-          assert data["schema"] == "oneflow.stl-geometry-manifest"
-          assert data["region_triangle_counts"] == {"wall": 4608, "inflow": 48, "outflow": 48}
-          assert regions["schema"] == "oneflow.stl-surface-regions"
-          assert set(regions["regions"]) == {"wall", "inflow", "outflow"}
-          '@ | python -
-          $env:ONEFLOW_PIPE_BEND_CPP_STL = "$outDir\pipe_bend_90_degree.stl"
+          $env:ONEFLOW_PIPE_BEND_CPP_STL = $bendStl
           python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_generator_matches_python_geometry
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_circular_pipe_reuses_sweep_kernel_and_writes_region_manifest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_cpp_s_bend_cli_writes_shared_sweep_geometry_contract
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_cpp_s_bend_occ_geo_cli_uses_the_shared_centerline
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_generic_cut_cli_writes_cfd_region_contract
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $rectangularDuctStl = Join-Path $rectangularDuctDir "rectangular_duct.stl"
+          & $executable rectangular-duct --config "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/stage.json" --output $rectangularDuctStl
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($asset in @($rectangularDuctStl, (Join-Path $rectangularDuctDir "rectangular_duct.geometry.json"), (Join-Path $rectangularDuctDir "region_manifest.json"))) {
+              if (!(Test-Path $asset)) { throw "Rectangular duct C++ asset was not generated: $asset" }
+          }
+          python -m unittest grid.tests.python.stl_to_gmsh.test_straight_rectangular_duct.StraightRectangularDuctTest.test_cpp_builder_reads_shared_stage_parameters_and_matches_python_contract
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $hexagonalStl = Join-Path $hexagonalDuctDir "hexagonal_duct.stl"
+          $hexagonalGeo = Join-Path $hexagonalDuctDir "hexagonal_duct.geo"
+          & $executable hexagonal-duct --config "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/stage.json" --output $hexagonalStl
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($asset in @($hexagonalStl, (Join-Path $hexagonalDuctDir "hexagonal_duct.geometry.json"), (Join-Path $hexagonalDuctDir "region_manifest.json"))) {
+              if (!(Test-Path $asset)) { throw "Hexagonal duct C++ asset was not generated: $asset" }
+          }
+          & $executable hexagonal-duct-occ-geo --config "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/stage.json" --output $hexagonalGeo --mesh-size 0.25 --msh-version 4.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path $hexagonalGeo)) { throw "Hexagonal duct OCC GEO was not generated: $hexagonalGeo" }
+          python -m unittest grid.tests.python.stl_to_gmsh.test_straight_hexagonal_duct.StraightHexagonalDuctTest.test_cpp_builder_reads_stage_parameters_and_matches_python_geometry
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m unittest grid.tests.python.stl_to_gmsh.test_straight_hexagonal_duct.StraightHexagonalDuctTest.test_cpp_occ_geo_command_writes_named_physical_groups
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $cBendDir = Join-Path $env:RUNNER_TEMP "rectangular-c-bend"
+          New-Item -ItemType Directory -Force -Path $cBendDir | Out-Null
+          $cBendStl = Join-Path $cBendDir "rectangular_c_bend_diffuser.stl"
+          & $executable rectangular-c-bend-diffuser --config "tools/mesh_contracts/examples/pipe_c_bend_rectangular_diffuser.json" --output $cBendStl
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($asset in @($cBendStl, (Join-Path $cBendDir "rectangular_c_bend_diffuser.geometry.json"), (Join-Path $cBendDir "region_manifest.json"))) { if (!(Test-Path $asset)) { throw "Native C++ C-bend asset missing: $asset" } }
+          python -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_c_bend_diffuser_geometry.RectangularCBendGeometryTest.test_cpp_builder_matches_python_contract_and_analytic_volume
+          $cBendGeo = Join-Path $cBendDir "rectangular_c_bend_diffuser.geo"
+          & $executable rectangular-c-bend-diffuser-occ-geo --config "tools/mesh_contracts/examples/pipe_c_bend_rectangular_diffuser.json" --output $cBendGeo --mesh-size 0.08 --msh-version 4.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path $cBendGeo)) { throw "Native C++ C-bend OCC GEO was not generated: $cBendGeo" }
+          python -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_c_bend_diffuser_geometry.RectangularCBendGeometryTest.test_cpp_implementations_are_registered_for_all_routes
+          python -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_c_bend_diffuser_geometry.RectangularCBendGeometryTest.test_cpp_occ_geo_command_emits_inspectable_physical_groups
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $diffuserDir = Join-Path $env:RUNNER_TEMP "rectangular-diffuser"
+          New-Item -ItemType Directory -Force -Path $diffuserDir | Out-Null
+          $diffuserStl = Join-Path $diffuserDir "rectangular_straight_diffuser.stl"
+          & $executable rectangular-diffuser --config "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/configs/generic.json" --output $diffuserStl
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($asset in @($diffuserStl, (Join-Path $diffuserDir "rectangular_straight_diffuser.geometry.json"), (Join-Path $diffuserDir "region_manifest.json"), (Join-Path $diffuserDir "surface_patch_manifest.json"))) {
+              if (!(Test-Path $asset)) { throw "Rectangular diffuser C++ asset was not generated: $asset" }
+          }
+          python -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_diffuser_cpp
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Test native and Python STL-to-Gmsh Cases
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_stl_to_gmsh_cases
@@ -300,6 +442,7 @@ jobs:
     env:
       ONEFLOW_RUN_GMSH_TESTS: "1"
       PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -310,13 +453,13 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libglu1-mesa
-      - name: Install Python geometry dependency for manual circular T-junction
+      - name: Install Python dependency for circular T-junction route validation
         run: python -m pip install numpy gmsh==4.15.2
       - name: Install Gmsh (Linux)
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          curl -fsSL https://gmsh.info/bin/Linux/gmsh-4.15.2-Linux64.tgz -o "$RUNNER_TEMP/gmsh.tgz"
+          curl --fail --show-error --location --retry 3 --retry-all-errors --retry-delay 5 --connect-timeout 30 --max-time 180 https://gmsh.info/bin/Linux/gmsh-4.15.2-Linux64.tgz -o "$RUNNER_TEMP/gmsh.tgz"
           mkdir -p "$RUNNER_TEMP/gmsh"
           tar -xzf "$RUNNER_TEMP/gmsh.tgz" -C "$RUNNER_TEMP/gmsh"
           gmsh_bin="$(find "$RUNNER_TEMP/gmsh" -type f -name gmsh | head -n 1)"
@@ -328,7 +471,20 @@ jobs:
         run: |
           $archive = Join-Path $env:RUNNER_TEMP "gmsh-windows.zip"
           $destination = Join-Path $env:RUNNER_TEMP "gmsh-windows"
-          Invoke-WebRequest "https://gmsh.info/bin/Windows/gmsh-4.15.2-Windows64.zip" -OutFile $archive
+          $downloaded = $false
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+              try {
+                  Invoke-WebRequest "https://gmsh.info/bin/Windows/gmsh-4.15.2-Windows64.zip" -OutFile $archive -TimeoutSec 180
+                  $downloaded = $true
+                  break
+              }
+              catch {
+                  if ($attempt -eq 3) { throw }
+                  Write-Warning "Gmsh download attempt $attempt failed: $($_.Exception.Message)"
+                  Start-Sleep -Seconds (5 * $attempt)
+              }
+          }
+          if (!$downloaded -or !(Test-Path $archive)) { throw "Gmsh archive download failed after three attempts." }
           Expand-Archive -Path $archive -DestinationPath $destination -Force
           $gmsh = Get-ChildItem -Path $destination -Filter gmsh.exe -Recurse | Select-Object -First 1
           if ($null -eq $gmsh) { throw "Gmsh executable was not found in the downloaded archive." }
@@ -346,6 +502,16 @@ jobs:
       - name: Test sparse STL boundary remeshing baseline
         timeout-minutes: 5
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_generic_stl_remeshing
+      - name: Test circular T-junction STL reparameterization and wall remeshing
+        timeout-minutes: 15
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_cylinder_intersection_parametrization
+      - name: Test circular T-junction Manual STL volume-mesh route
+        timeout-minutes: 12
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_circular_tee_manual_remeshing
       - name: Test generic STL planar surface-cut volume mesh
         timeout-minutes: 5
         env:
@@ -361,11 +527,60 @@ jobs:
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_import.test_generic_stl_surface_cut.GenericStlSurfaceCutTest.test_gmsh_meshes_oblique_cylinder_with_elliptical_inlet_group
+      - name: Build native geometry CLI for pipe-bend C++ Gmsh routes (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          build_dir="$RUNNER_TEMP/oneflow-geometry-build"
+          cmake -S . -B "$build_dir" \
+            -DMPI_ENABLE=OFF -DMETIS_ENABLE=OFF -DCGNS_ENABLE=OFF \
+            -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF -DONEFLOW_BUILD_HIP=OFF
+          cmake --build "$build_dir" --config Release --target OneFLOW_Geometry_CLI --parallel 2
+          executable="$(find "$build_dir/bin" -type f -name 'OneFLOW_Geometry_CLI' -print -quit)"
+          test -n "$executable"
+          echo "ONEFLOW_GEOMETRY_EXECUTABLE=$executable" >> "$GITHUB_ENV"
+      - name: Build native geometry CLI for pipe-bend C++ Gmsh routes (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $buildDir = Join-Path $env:RUNNER_TEMP "oneflow-geometry-build"
+          cmake -S . -B $buildDir -DMPI_ENABLE=OFF -DMETIS_ENABLE=OFF -DCGNS_ENABLE=OFF -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF -DONEFLOW_BUILD_HIP=OFF
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build $buildDir --config Release --target OneFLOW_Geometry_CLI --parallel 2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $executable = Get-ChildItem -Path (Join-Path $buildDir "bin") -Filter OneFLOW_Geometry_CLI.exe -Recurse | Select-Object -First 1
+          if ($null -eq $executable) { throw "OneFLOW_Geometry_CLI.exe was not found." }
+          "ONEFLOW_GEOMETRY_EXECUTABLE=$($executable.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Test 90-degree pipe-bend OCC Native volume mesh
         timeout-minutes: 8
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_gmsh_generates_pipe_bend_volume_with_named_physical_groups
+      - name: Test 90-degree pipe-bend OCC Native volume route
+        timeout-minutes: 8
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_gmsh_generates_90_degree_occ_native_volume
+      - name: Test 90-degree pipe-bend OCC to STL volume route
+        timeout-minutes: 8
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_gmsh_generates_90_degree_occ_to_stl_volume
+      - name: Test native C++ OCC GEO generator and both 90-degree Gmsh routes
+        timeout-minutes: 10
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_occ_routes_generate_inspectable_geo_and_tetrahedra
+      - name: Test 90-degree pipe-bend Generic Planar Cut volume mesh
+        timeout-minutes: 8
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_gmsh_generates_90_degree_generic_planar_cut_volume
+      - name: Test 90-degree pipe-bend Generic Planar Cut native C++ volume mesh
+        timeout-minutes: 8
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_gmsh_generates_90_degree_generic_planar_cut_cpp_volume
       - name: Test variable-diameter pipe STL volume mesh
         timeout-minutes: 5
         env:
@@ -381,16 +596,31 @@ jobs:
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendParametrizationComparisonTest.test_compare_whole_wall_and_gmsh_wall_patches
-      - name: Test S-bend Generic Circular Cut volume mesh
+      - name: Test S-bend Generic Planar Cut volume mesh
         timeout-minutes: 8
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
-        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_gmsh_generates_s_bend_volume_after_generic_circular_cut
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_gmsh_generates_s_bend_volume_after_generic_planar_cut
       - name: Test all four S-bend geometry routes
         timeout-minutes: 10
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_all_s_bend_routes_generate_valid_volume_meshes
+      - name: Test all native C++ S-bend routes
+        timeout-minutes: 15
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_all_s_bend_native_cpp_routes_generate_valid_volume_meshes
+      - name: Test all native C++ straight rectangular duct routes
+        timeout-minutes: 15
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_rectangular_duct.StraightRectangularDuctTest.test_all_four_native_cpp_routes_generate_valid_volume_meshes
+      - name: Test all native C++ straight hexagonal duct routes
+        timeout-minutes: 15
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_hexagonal_duct.StraightHexagonalDuctTest.test_all_four_native_cpp_routes_generate_valid_tetrahedral_volume_meshes
       - name: Test diffuser OCC Native volume mesh
         timeout-minutes: 8
         env:
@@ -406,6 +636,16 @@ jobs:
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry.StraightCircularDiffuserGeometryTest.test_manual_stl_route_generates_valid_gmsh_volume_mesh
+      - name: Test diffuser Manual STL native C++ volume mesh and Python parity
+        timeout-minutes: 10
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry.StraightCircularDiffuserGeometryTest.test_cpp_manual_stl_route_matches_python_and_generates_valid_gmsh_volume_mesh
+      - name: Test all four Variable-Section Pipe native C++ routes
+        timeout-minutes: 15
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry.StraightCircularDiffuserGeometryTest.test_all_four_native_cpp_routes_generate_valid_gmsh_volume_meshes
       - name: Test diffuser Generic Planar Cut volume mesh
         timeout-minutes: 8
         env:
@@ -416,11 +656,19 @@ jobs:
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_c_bend_diffuser_geometry.RectangularCBendGeometryTest.test_all_four_routes_generate_valid_volume_meshes
+      - name: Test all four rectangular straight diffuser routes
+        timeout-minutes: 15
+        env:
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_straight_diffuser_geometry.RectangularStraightDiffuserGeometryTest.test_all_four_routes_generate_valid_gmsh_volume_meshes
       - name: Test all four straight rectangular duct Gmsh routes
         timeout-minutes: 10
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_rectangular_duct.StraightRectangularDuctTest.test_all_four_routes_generate_valid_volume_meshes
+      - name: Test all four straight hexagonal duct Gmsh routes
+        timeout-minutes: 12
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_hexagonal_duct.StraightHexagonalDuctTest.test_all_four_routes_generate_valid_tetrahedral_volume_meshes
       - name: Upload S-bend cross-platform Gmsh diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -435,12 +683,38 @@ jobs:
       - name: Run OECD/NEA–Vattenfall T-junction C++ geometry and MSH4 integration
         timeout-minutes: 12
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_cpp" --gmsh gmsh --mesh-size 0.045
+      - name: Validate raw discrete-shell reconstruction on the actual OECD OCC-to-STL surface
+        timeout-minutes: 10
+        run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/experiments/occ_to_stl_reconstruction/run_case.py --case-directory "${{ runner.temp }}/oneflow-gmsh-diagnostics/oecd_occ_to_stl_raw_discrete_shell" --gmsh gmsh --surface-mesh-size 0.05 --volume-mesh-min 0.015 --volume-mesh-max 0.035 --operating-mode main_left_branch_inlets --reconstruction-mode raw_discrete_shell
+      - name: Diagnostic - compare classified reconstruction on the actual OECD OCC-to-STL surface
+        timeout-minutes: 10
+        continue-on-error: true
+        run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/experiments/occ_to_stl_reconstruction/run_case.py --case-directory "${{ runner.temp }}/oneflow-gmsh-diagnostics/oecd_occ_to_stl_reconstruction" --gmsh gmsh --surface-mesh-size 0.05 --volume-mesh-min 0.015 --volume-mesh-max 0.035 --operating-mode main_left_branch_inlets
+      - name: Run OECD/NEA–Vattenfall classified whole-shell reconstruction and containment integration
+        timeout-minutes: 8
+        env:
+          PYTHONUNBUFFERED: "1"
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_case.py --case-directory "${{ runner.temp }}/pipe_tee_generic_planar_cut" --gmsh gmsh --mesh-size 0.060 --operating-mode main_left_branch_inlets
       - name: Run square-duct T-junction OCC and OCC-to-STL Gmsh integration
         timeout-minutes: 12
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_square_occ
-      - name: Run circular-duct manual STL T-junction Gmsh integration
-        timeout-minutes: 12
-        run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_circular_manual
+      - name: Run circular-duct Manual STL reparametrization and OCC route integration
+        timeout-minutes: 15
+        env:
+          ONEFLOW_RUN_GMSH_TESTS: "1"
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_manual_stl_coarse_wall_is_open_and_ready_for_gmsh_reparametrization grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_manual_stl_route_reparametrizes_wall_before_closed_shell_audit grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_occ_native_and_occ_to_stl_routes_generate_valid_volume_meshes
+      - name: Upload circular T-junction route diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gmsh-final-diagnostics-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/oneflow-gmsh-diagnostics/
+            ${{ runner.temp }}/pipe_tee_generic_planar_cut/
+          if-no-files-found: ignore
+          retention-days: 14
 
   background-task-python-315:
     name: Background task lifecycle (Windows, Python 3.15)

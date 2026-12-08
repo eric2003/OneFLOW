@@ -1,0 +1,368 @@
+from __future__ import annotations
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from tools.verification.geometry_implementation_audit import audit_geometry_implementations
+
+class GeometryImplementationAuditTest(unittest.TestCase):
+    def _repository(self) -> Path:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        (root / "grid").mkdir()
+        for directory in ("codes/geometry/stl/include", "codes/geometry/stl/src",
+                          "codes/geometry/constructors/include", "codes/geometry/constructors/src",
+                          "tools/geometry_cli",
+                          "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/python",
+                          "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp"):
+            (root / directory).mkdir(parents=True, exist_ok=True)
+        for relative in (
+            "codes/geometry/stl/include/StlSurfaceSweep.h", "codes/geometry/stl/src/StlSurfaceSweep.cpp",
+            "codes/geometry/stl/include/StlSurfaceCut.h", "codes/geometry/stl/src/StlSurfaceCut.cpp",
+            "codes/geometry/constructors/include/PipeGeometryConstructors.h",
+            "codes/geometry/constructors/src/PipeGeometryConstructors.cpp",
+            "codes/geometry/constructors/include/RectangularDuctGeometryConstructors.h",
+            "codes/geometry/constructors/src/RectangularDuctGeometryConstructors.cpp",
+            "tools/geometry_cli/RectangularDuctGeometryCLI.h",
+            "tools/geometry_cli/RectangularDuctGeometryCLI.cpp"):
+            (root / relative).write_text("// fixture\n", encoding="utf-8")
+        (root / "codes/geometry/stl/include/GeometryHash.h").write_text(
+            "ComputeSha256()\\n", encoding="utf-8")
+        (root / "codes/geometry/stl/src/GeometryHash.cpp").write_text(
+            "ComputeSha256()\\n", encoding="utf-8")
+        (root / "codes/geometry/constructors/include/PipeGeometryConstructors.h").write_text(
+            "BuildPipeBendSurface() BuildSBendCenterline() BuildSBendSurface() BuildCircularPipeSurface()\n",
+            encoding="utf-8")
+        (root / "codes/geometry/constructors/src/PipeGeometryConstructors.cpp").write_text(
+            "BuildPipeBendSurface() BuildSBendCenterline() BuildSBendSurface() BuildCircularPipeSurface()\n",
+            encoding="utf-8")
+        (root / "codes/geometry/constructors/include/RectangularDuctGeometryConstructors.h").write_text(
+            "BuildRectangularDuctSurface()\\n", encoding="utf-8")
+        (root / "codes/geometry/constructors/src/RectangularDuctGeometryConstructors.cpp").write_text(
+            "BuildRectangularDuctSurface()\\n", encoding="utf-8")
+        (root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").write_text(
+            "BuildPipeBendSurface BuildSBendCenterline BuildSBendSurface "
+            "BuildCircularPipeSurface occ-geo\\n", encoding="utf-8")
+        (root / "tools/geometry_cli/RectangularDuctGeometryCLI.cpp").write_text(
+            "BuildRectangularDuctSurface\\n", encoding="utf-8")
+        (root / "codes/CMakeLists.txt").write_text(
+            "GeometryHash.cpp RectangularDuctGeometryConstructors.cpp "
+            "RectangularDuctGeometryCLI.cpp OneFLOW_Geometry_CLI.cpp StlSurfaceSweep.cpp StlSurfaceCut.cpp PipeGeometryConstructors.cpp\\n"
+            "add_library ( OneFLOW_Geometry\nadd_executable ( OneFLOW_Geometry_CLI\n"
+            "target_link_libraries ( OneFLOW_Geometry_CLI PRIVATE OneFLOW_Geometry )\n", encoding="utf-8")
+        py = "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/python/run_case.py"
+        cpp = "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/run_case.py"
+        (root / py).write_text("def main(): return 0\n", encoding="utf-8")
+        (root / cpp).write_text("import subprocess\nsubprocess.run(['OneFLOW_Geometry_CLI', 's-bend'])\n", encoding="utf-8")
+        catalog = {"cases": [{
+            "id": "fixture_geometry",
+            "directory": "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra",
+            "required_implementation_kinds": ["python", "cpp"],
+            "execution": {"implementations": [
+                {"id": "python", "kind": "python", "script": py},
+                {"id": "cpp", "kind": "cpp", "script": cpp},
+            ]},
+        }]}
+        (root / "grid/case_catalog.json").write_text(json.dumps(catalog), encoding="utf-8")
+        return root
+
+    def test_complete_python_cpp_case_and_native_registration_pass(self):
+        report = audit_geometry_implementations(self._repository())
+        self.assertEqual(report["summary"]["status"], "PASS", report["structural_issues"])
+        self.assertEqual(report["summary"]["formal_missing_declarations"], 0)
+        self.assertEqual(report["summary"]["explicitly_unimplemented"], 0)
+        self.assertEqual(report["native_kernel"]["status"], "CONNECTED")
+        self.assertIn(
+            "BuildRectangularDuctSurface",
+            report["native_kernel"]["public_geometry_builders"],
+        )
+
+    def test_missing_cpp_declaration_is_formal_omission(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["execution"]["implementations"].pop()
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["summary"]["formal_missing_declarations"], 1)
+        self.assertEqual(report["summary"]["explicitly_unimplemented"], 0)
+        self.assertEqual(report["formal_omissions"][0]["kind"], "cpp")
+        self.assertEqual(report["summary"]["status"], "INCOMPLETE")
+
+    def test_language_directories_discover_missing_declaration_without_catalog_policy(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        catalog["cases"][0].pop("required_implementation_kinds")
+        catalog["cases"][0]["execution"]["implementations"].pop()
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["formal_omissions"], [
+            {"case_id": "fixture_geometry", "kind": "cpp"}
+        ])
+        self.assertEqual(report["summary"]["status"], "INCOMPLETE")
+
+    def test_explicit_not_implemented_is_separate_from_missing_declaration(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["execution"]["implementations"][1] = {
+            "id": "cpp", "kind": "cpp", "status": "Not Implemented",
+            "reason": "Native route is not implemented yet.",
+        }
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["summary"]["formal_missing_declarations"], 0)
+        self.assertEqual(report["summary"]["explicitly_unimplemented"], 1)
+        self.assertEqual(report["summary"]["status"], "INCOMPLETE")
+
+    def test_declared_shared_runner_is_not_reported_as_unregistered(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        shared = root / "grid/stl_to_gmsh/3d/shared_runner/run_shared_case.py"
+        shared.parent.mkdir(parents=True)
+        shared.write_text("def main(): return 0\\n", encoding="utf-8")
+        catalog["cases"][0]["execution"]["implementations"][0]["script"] = (
+            "grid/stl_to_gmsh/3d/shared_runner/run_shared_case.py"
+        )
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertNotIn(
+            "grid/stl_to_gmsh/3d/shared_runner",
+            report["unregistered_geometry_directories"],
+        )
+
+    def test_execution_shared_runner_scripts_are_registered_explicitly(self):
+        root = self._repository()
+        shared = root / "grid/stl_to_gmsh/3d/shared_runner/run_shared_case.py"
+        shared.parent.mkdir(parents=True)
+        shared.write_text("def main(): return 0\\n", encoding="utf-8")
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["execution"]["shared_runner_scripts"] = [
+            "grid/stl_to_gmsh/3d/shared_runner/run_shared_case.py"
+        ]
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertNotIn(
+            "grid/stl_to_gmsh/3d/shared_runner",
+            report["unregistered_geometry_directories"],
+        )
+
+    def test_nested_runner_is_discovered_without_known_route_or_stage_names(self):
+        root = self._repository()
+        unregistered = root / "grid/stl_to_gmsh/3d/new_shape/new_generation_method/run_case.py"
+        unregistered.parent.mkdir(parents=True)
+        unregistered.write_text("def main(): return 0\n", encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertIn(
+            "grid/stl_to_gmsh/3d/new_shape/new_generation_method",
+            report["unregistered_geometry_directories"],
+        )
+
+    def test_case_without_execution_but_language_directory_is_a_formal_omission(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        catalog["cases"][0] = {
+            "id": "fixture_cpp_without_execution",
+            "directory": "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp",
+        }
+        (root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/run_case.py").write_text(
+            "import subprocess\\nsubprocess.run(['OneFLOW_Geometry_CLI'])\\n", encoding="utf-8")
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["formal_omissions"], [
+            {"case_id": "fixture_cpp_without_execution", "kind": "cpp"}
+        ])
+
+    def test_native_solver_case_without_geometry_runner_is_not_a_missing_producer(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        catalog["cases"][0] = {
+            "id": "fixture_native_solver_case",
+            "directory": "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp",
+        }
+        (root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/run_case.py").unlink()
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["formal_omissions"], [])
+        self.assertEqual(report["summary"]["catalog_records_without_execution"], 1)
+        self.assertEqual(
+            report["cases"][0]["classification"],
+            "NATIVE_ONEFLOW_CASE_NO_GEOMETRY_RUNNER",
+        )
+
+    def test_unregistered_geometry_runner_directory_is_discovered(self):
+        root = self._repository()
+        unregistered = root / "grid/stl_to_gmsh/3d/unregistered/automatic_tetrahedra"
+        unregistered.mkdir(parents=True)
+        (unregistered / "run_case.py").write_text("def main(): return 0\n", encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertEqual(
+            report["unregistered_geometry_directories"],
+            ["grid/stl_to_gmsh/3d/unregistered/automatic_tetrahedra"],
+        )
+        self.assertEqual(report["summary"]["status"], "INCOMPLETE")
+
+    def test_not_applicable_is_not_counted_as_unimplemented(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["execution"]["implementations"][1] = {
+            "id": "cpp", "kind": "cpp", "status": "Not Applicable",
+            "reason": "This case is a Python-only reference entry.",
+        }
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["summary"]["explicitly_unimplemented"], 0)
+        self.assertEqual(report["summary"]["not_applicable"], 1)
+        self.assertEqual(report["summary"]["status"], "PASS")
+
+    def test_missing_runner_is_structural_failure(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["execution"]["implementations"][1]["script"] = "missing.py"
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["summary"]["status"], "FAIL")
+        self.assertTrue(any("runner is missing" in item for item in report["structural_issues"]))
+
+    def test_cpp_runner_without_native_dispatch_is_detected(self):
+        root = self._repository()
+        runner = root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/run_case.py"
+        runner.write_text("print('placeholder')\n", encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertTrue(any("no recognizable native dispatch" in item for item in report["structural_issues"]))
+
+    def test_cpp_source_filename_mention_is_not_native_dispatch(self):
+        root = self._repository()
+        runner = root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/run_case.py"
+        runner.write_text("# implementation is planned in generate_case.cpp\n", encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertTrue(any("no recognizable native dispatch" in item
+                            for item in report["structural_issues"]))
+
+    def test_public_builder_added_to_header_is_audited_without_geometry_name_rules(self):
+        root = self._repository()
+        header = root / "codes/geometry/constructors/include/PipeGeometryConstructors.h"
+        header.write_text(header.read_text(encoding="utf-8") + "BuildFixtureDuctSurface()\n", encoding="utf-8")
+        source = root / "codes/geometry/constructors/src/PipeGeometryConstructors.cpp"
+        source.write_text(source.read_text(encoding="utf-8") + "BuildFixtureDuctSurface()\n", encoding="utf-8")
+        cli = root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
+        cli.write_text(cli.read_text(encoding="utf-8") + "BuildFixtureDuctSurface\n", encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertIn("BuildFixtureDuctSurface", report["native_kernel"]["public_geometry_builders"])
+        self.assertEqual(report["native_kernel"]["status"], "CONNECTED")
+
+    def test_declared_geometry_must_match_case_directory(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["execution"]["implementations"][1]["geometry"] = "another-shape"
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertTrue(any("declared geometry" in item for item in report["structural_issues"]))
+
+    def test_unregistered_cli_command_source_is_detected(self):
+        root = self._repository()
+        path = root / "codes/CMakeLists.txt"
+        path.write_text(
+            path.read_text(encoding="utf-8").replace(
+                "RectangularDuctGeometryCLI.cpp", ""
+            ),
+            encoding="utf-8",
+        )
+        report = audit_geometry_implementations(root)
+        self.assertIn(
+            "tools/geometry_cli/RectangularDuctGeometryCLI.cpp",
+            report["native_kernel"]["unregistered_kernel_sources"],
+        )
+        self.assertEqual(report["native_kernel"]["status"], "INCOMPLETE")
+
+    def test_missing_cmake_registration_is_detected(self):
+        root = self._repository()
+        (root / "codes/CMakeLists.txt").write_text("add_executable ( OneFLOW_Geometry_CLI )\n", encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["native_kernel"]["status"], "INCOMPLETE")
+        self.assertTrue(any("CMake build registration missing" in item for item in report["structural_issues"]))
+
+    def test_language_subdirectory_mismatch_is_detected_automatically(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["execution"]["implementations"][1]["script"] = (
+            "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/python/run_case.py")
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertTrue(any("runner does not match" in item
+                            for item in report["structural_issues"]))
+
+    def test_shared_python_cpp_dispatch_is_valid_language_layout(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        shared_script = "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/python/run_case.py"
+        (root / shared_script).write_text(
+            "import argparse\nimport subprocess\n"
+            "parser.add_argument('--implementation', choices=('python', 'cpp'))\n"
+            "if implementation == 'cpp': subprocess.run(['OneFLOW_Geometry_CLI'])\n",
+            encoding="utf-8",
+        )
+        catalog["cases"][0]["execution"]["implementations"][1]["script"] = shared_script
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertFalse(any("runner does not match" in item
+                             for item in report["structural_issues"]))
+
+    def test_runner_directory_contract_is_checked_when_declared(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["execution"]["implementations"][1]["runner_directory"] = (
+            "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/python")
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertTrue(any("does not match runner_directory" in item for item in report["structural_issues"]))
+
+    def test_shared_route_adapter_to_cpp_geometry_is_recognized(self):
+        root = self._repository()
+        runner = root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/run_case.py"
+        runner.write_text(
+            "from run_pipe_bend_route import main\n"
+            "raise SystemExit(main('occ_native', use_cpp_geometry=True))\n",
+            encoding="utf-8",
+        )
+        report = audit_geometry_implementations(root)
+        self.assertFalse(any("no recognizable native dispatch" in item
+                             for item in report["structural_issues"]))
+        cpp = report["cases"][0]["implementations"][1]
+        self.assertEqual(cpp["native_dispatch"], "CONNECTED")
+        self.assertEqual(cpp["native_build_status"], "REGISTERED_SHARED_KERNEL")
+
+    def test_per_case_cpp_compile_is_reported_as_build_registration_gap(self):
+        root = self._repository()
+        runner = root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/run_case.py"
+        runner.write_text("from native_builder import run_case\n", encoding="utf-8")
+        (root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/native_builder.py").write_text(
+            "from pathlib import Path\nimport subprocess\n"
+            "SOURCE = Path('fixture.cpp')\n"
+            "def discover_compiler(): return 'c++'\n"
+            "def build():\n"
+            "    compiler = discover_compiler()\n"
+            "    subprocess.run([compiler, '-std=c++17', str(SOURCE)])\n",
+            encoding="utf-8",
+        )
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["summary"]["status"], "INCOMPLETE")
+        self.assertEqual(report["summary"]["native_build_registration_gaps"], 1)
+        self.assertEqual(report["build_registration_gaps"][0]["case_id"], "fixture_geometry")
+        self.assertEqual(report["cases"][0]["implementations"][1]["native_build_status"],
+                         "COMPILED_AT_RUNTIME")
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1225,111 +1225,14 @@ void ValidateClosedGenusZeroStlSurface(const StlMesh& mesh, double tolerance)
     if (!std::isfinite(tolerance) || tolerance <= 0.0)
         throw std::invalid_argument("STL weld tolerance must be positive and finite");
 
-    RealField minimum(3), maximum(3);
-    for (int axis = 0; axis < 3; ++axis)
-    {
-        minimum[axis] = std::numeric_limits<Real>::max();
-        maximum[axis] = -std::numeric_limits<Real>::max();
-    }
-    for (const StlTriangle& triangle : mesh.triangles)
-        for (const Point& point : triangle.vertices)
-            for (int axis = 0; axis < 3; ++axis)
-            {
-                if (!std::isfinite(point[axis]))
-                    throw std::invalid_argument("STL surface contains a non-finite coordinate");
-                minimum[axis] = std::min(minimum[axis], static_cast<Real>(point[axis]));
-                maximum[axis] = std::max(maximum[axis], static_cast<Real>(point[axis]));
-            }
-
-    PointLocator locator;
-    locator.Initialize(minimum, maximum, static_cast<Real>(tolerance));
-    struct EdgeUse { int count = 0; int direction = 0; };
-    std::map<Edge, EdgeUse> edges;
-    std::map<int, std::vector<int>> adjacency;
-    std::set<std::array<int, 3>> uniqueFaces;
-    std::size_t vertexCount = 0;
-    double signedVolume = 0.0;
-
-    for (const StlTriangle& triangle : mesh.triangles)
-    {
-        std::array<int, 3> ids{};
-        for (int vertex = 0; vertex < 3; ++vertex)
-        {
-            const Point& point = triangle.vertices[vertex];
-            ids[vertex] = locator.AddPoint(
-                static_cast<Real>(point[0]),
-                static_cast<Real>(point[1]),
-                static_cast<Real>(point[2]));
-            if (ids[vertex] < 0)
-                throw std::runtime_error("STL vertex welding returned an invalid point ID");
-        }
-        if (ids[0] == ids[1] || ids[1] == ids[2] || ids[2] == ids[0])
-            throw std::invalid_argument("STL contains a degenerate triangle after vertex welding");
-
-        const Point& a = triangle.vertices[0];
-        const Point& b = triangle.vertices[1];
-        const Point& d = triangle.vertices[2];
-        const std::array<double, 3> ab{{b[0]-a[0], b[1]-a[1], b[2]-a[2]}};
-        const std::array<double, 3> ac{{d[0]-a[0], d[1]-a[1], d[2]-a[2]}};
-        const std::array<double, 3> cross{{
-            ab[1]*ac[2]-ab[2]*ac[1],
-            ab[2]*ac[0]-ab[0]*ac[2],
-            ab[0]*ac[1]-ab[1]*ac[0]}};
-        const double area2 = std::sqrt(
-            cross[0]*cross[0] + cross[1]*cross[1] + cross[2]*cross[2]);
-        if (!std::isfinite(area2) || area2 <= tolerance*tolerance)
-            throw std::invalid_argument("STL contains a zero-area triangle");
-
-        std::array<int, 3> face = ids;
-        std::sort(face.begin(), face.end());
-        if (!uniqueFaces.insert(face).second)
-            throw std::invalid_argument("STL contains a duplicate triangle");
-
-        for (int edge = 0; edge < 3; ++edge)
-        {
-            const int from = ids[edge];
-            const int to = ids[(edge + 1) % 3];
-            const Edge key{std::min(from, to), std::max(from, to)};
-            EdgeUse& use = edges[key];
-            ++use.count;
-            use.direction += from < to ? 1 : -1;
-            adjacency[from].push_back(to);
-            adjacency[to].push_back(from);
-        }
-        signedVolume += (
-            a[0]*(b[1]*d[2]-b[2]*d[1]) +
-            a[1]*(b[2]*d[0]-b[0]*d[2]) +
-            a[2]*(b[0]*d[1]-b[1]*d[0])) / 6.0;
-    }
-
-    vertexCount = adjacency.size();
-    if (vertexCount == 0 || edges.empty())
-        throw std::invalid_argument("STL surface has no usable topology");
-    for (const auto& item : edges)
-        if (item.second.count != 2 || item.second.direction != 0)
-            throw std::invalid_argument(
-                "STL surface must be closed, two-manifold and consistently oriented");
-
-    std::set<int> visited;
-    std::vector<int> pending{adjacency.begin()->first};
-    while (!pending.empty())
-    {
-        const int current = pending.back();
-        pending.pop_back();
-        if (!visited.insert(current).second) continue;
-        for (int next : adjacency[current])
-            if (!visited.contains(next)) pending.push_back(next);
-    }
-    if (visited.size() != vertexCount)
-        throw std::invalid_argument("STL surface must contain exactly one connected component");
-
-    const long long euler = static_cast<long long>(vertexCount) -
-        static_cast<long long>(edges.size()) +
-        static_cast<long long>(mesh.triangles.size());
-    if (euler != 2)
-        throw std::invalid_argument("STL surface must have genus-zero closed-surface topology");
-    if (!std::isfinite(signedVolume) || signedVolume <= tolerance*tolerance*tolerance)
-        throw std::invalid_argument("STL triangle winding must point outward and enclose positive volume");
+    const StlSurfaceTopologyReport report = AnalyzeStlSurface(mesh, tolerance);
+    if (!report.IsClosedGenusZeroShell())
+        throw std::invalid_argument(
+            "STL surface must be one closed, connected, genus-zero two-manifold "
+            "without duplicate triangles");
+    if (!report.HasConsistentOutwardOrientation(tolerance * tolerance * tolerance))
+        throw std::invalid_argument(
+            "STL triangle winding must point outward and enclose positive volume");
 }
 
 void ConvertStlSurfaceVolumeToGmsh(

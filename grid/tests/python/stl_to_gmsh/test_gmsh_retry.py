@@ -74,6 +74,31 @@ class GmshRetryPolicyTest(unittest.TestCase):
         self.assertEqual(raised.exception.gmsh_attempts[0]["error_type"], "TimeoutExpired")
         self.assertIn("still running", raised.exception.gmsh_attempts[0]["stderr_tail"])
 
+    def test_geometric_containment_failure_is_terminal(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "mesh.msh"
+            command = ["gmsh", "input.geo", "-3"]
+            completed = subprocess.CompletedProcess(command, 0, "mesh generated", "")
+            failure = generate_volume_mesh.MeshGeometryValidationError(
+                "Tetrahedron 17 has a sample outside the Boolean-union fluid domain"
+            )
+            with (
+                mock.patch.object(
+                    generate_volume_mesh.subprocess, "run", return_value=completed,
+                ) as run,
+                mock.patch.object(
+                    generate_volume_mesh, "inspect_msh4", side_effect=failure,
+                ),
+            ):
+                with self.assertRaises(
+                    generate_volume_mesh.MeshGeometryValidationError
+                ) as raised:
+                    generate_volume_mesh._run_gmsh_until_valid_mesh(command, output, 30)
+
+        run.assert_called_once()
+        self.assertEqual(len(raised.exception.gmsh_attempts), 1)
+        self.assertIn("outside the Boolean-union", raised.exception.gmsh_attempts[0]["error"])
+
     def test_windows_heap_corruption_is_terminal(self):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "mesh.msh"

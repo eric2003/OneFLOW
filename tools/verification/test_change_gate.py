@@ -94,6 +94,12 @@ class ChangeGateSelectionTest(unittest.TestCase):
         selected = select_test_commands(("tools/oneflow_gui/home_window.py",), self.registry)
         self.assertEqual(tuple(label for label, _ in selected), ("GUI mesh", "GUI unrelated"))
 
+    def test_changed_gui_test_file_selects_only_itself(self):
+        selected = select_test_commands(
+            ("tools/oneflow_gui/test_mesh_validation.py",), self.registry
+        )
+        self.assertEqual(tuple(label for label, _ in selected), ("GUI mesh",))
+
     def test_unknown_code_area_falls_back_to_full_registry(self):
         selected = select_test_commands(("codes/solver/new_solver.cpp",), self.registry)
         self.assertEqual(tuple(label for label, _ in selected),

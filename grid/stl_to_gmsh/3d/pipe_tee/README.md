@@ -1,8 +1,9 @@
 # Pipe Tee Mesh Benchmarks
 
 The pipe-tee suite separates geometry family, geometry-generation route, and
-validation scope. It contains **nine independent mesh-generation Cases**:
-three geometry families, each with three geometry-source routes.
+validation scope. It contains **eleven independent mesh-generation Cases**:
+three geometry families; circular duct and OECD/NEA–Vattenfall each have four
+routes, while square duct has three.
 
 ## Directory structure
 
@@ -19,20 +20,23 @@ grid/stl_to_gmsh/3d/pipe_tee/
 │   └── automatic_tetrahedra/
 │       ├── occ_native/
 │       ├── occ_to_stl/
-│       └── manual_stl/
+│       ├── manual_stl/
+│       └── generic_planar_cut/
 └── oecd_nea_vattenfall/
     ├── geometry/
     └── automatic_tetrahedra/
         ├── occ_native/
         ├── occ_to_stl/
-        └── manual_stl/
+        ├── manual_stl/
+        └── generic_planar_cut/
 ```
 
-The three routes have distinct meanings:
+The geometry-source routes have distinct meanings:
 
 - **OCC Native**: construct the fluid volume with OpenCASCADE and mesh it directly.
-- **OCC → STL**: construct the geometry with OCC, export a closed faceted surface, then re-import it through the generic STL mesher.
-- **Manual STL**: construct an independent surface without using OCC geometry construction, then use the same generic STL mesher.
+- **OCC → STL**: construct the geometry with OCC, export a closed faceted surface, then re-import it through the region-aware STL mesher.
+- **Manual STL**: independently construct the analytic cylinder-wall surface without OCC. For the circular case, Gmsh explicitly creates parametrizable wall patches and remeshes the wall before the original named port caps are reattached.
+- **Generic Planar Cut**: start from an OCC-generated source shell extended slightly beyond its terminals, cut the three ports at their exact nominal end planes with the shared geometry-agnostic multi-plane cutter, then use the region-aware STL mesher. The circular comparison route uses its canonical millimetre geometry; the OECD/NEA–Vattenfall route uses the benchmark's 140/100 mm bores and 1.220/1.220/0.693 m terminal locations.
 
 ## Geometry families
 
@@ -46,30 +50,31 @@ All three square-duct routes are the established reference implementations. Thei
 geometry, meshing settings, and expected behavior must not be changed to work
 around circular-duct defects.
 
-### Circular-duct comparison geometry
+### Circular-duct canonical geometry
 
-The circular comparison geometry matches the square case's overall envelope
-and port positions while changing only the cross-section shape:
+The circular case uses the canonical unequal-radius two-cylinder T-junction
+shared by OCC Native and OCC → STL. All dimensions are in millimetres:
 
-| Parameter | Square reference | Circular comparison |
-| --- | ---: | ---: |
-| Main duct length | 4.0 m | 4.0 m |
-| Main cross-section | 1.0 × 1.0 m | diameter 1.0 m |
-| Branch extension above main duct | 2.0 m | 2.0 m |
-| Branch cross-section | 1.0 × 1.0 m | diameter 1.0 m |
-| Main axis | +X | +X |
-| Branch axis | +Z | +Z |
-| Initial target volume mesh size | 0.75 m | **0.75 m** |
+| Parameter | Canonical circular geometry |
+| --- | ---: |
+| Main duct radius | 10 mm |
+| Main duct length | 60 mm |
+| Main duct x range | -30 to +30 mm |
+| Branch duct radius | 8 mm |
+| Branch axis range | z=0 to z=40 mm |
+| Branch exposed length above main cylinder | 30 mm |
+| Initial target volume mesh size | **3 mm** |
 
-The main circular cylinder spans x=-2.0 to x=+2.0 m and is centered at y=z=0.
-The branch cylinder spans z=0.0 to z=+2.5 m and is centered at x=y=0, so its lower cap is fully internal to the main bore.
-Its upper cap therefore matches the square reference's z=+2.5 m endpoint.
-The Manual STL surface approximation is controlled independently from the
-0.75 m target volume-mesh size; the surface grid must not silently redefine
-the requested tetrahedral size.
+The branch cylinder starts at the main-cylinder axis and its lower end is
+embedded in the main bore. The three terminal ports are main-left, main-right
+and branch. This geometry is a numerical comparison/debugging case; it is
+not the OECD/NEA–Vattenfall experimental geometry and is not the former
+same-scale square-duct comparison geometry.
 
-This geometry is a numerical comparison/debugging case. It is **not** the
-OECD/NEA–Vattenfall experimental geometry.
+The Manual STL source wall uses a 1.5 mm maximum edge length. Its dedicated
+Gmsh parametrizable-patch wall remesh targets 0.75 mm. The tetrahedral volume
+mesh uses the same selected size range as OCC-to-STL (half the selected size
+to the selected size), with a 3 mm maximum cap.
 
 ### OECD/NEA–Vattenfall experimental geometry
 
@@ -82,7 +87,7 @@ and validation roadmap:
 - Branch inlet length: 0.693 m.
 
 Do not scale, overwrite, or rename this geometry to make it resemble the
-same-scale circular comparison case. Experimental validation remains a
+canonical circular comparison case. Experimental validation remains a
 separate future task.
 
 ## Shared operating modes
@@ -100,7 +105,9 @@ manifest.
 
 ## Validation and refinement policy
 
-Each geometry family has three independent Case IDs and separate workspaces.
+Each geometry family has independent Case IDs and separate workspaces: three
+for square duct, four for circular duct and four for OECD/NEA–Vattenfall.
+
 The validation sequence is:
 
 1. Surface closure, connectedness, orientation, and port-plane checks.
@@ -109,9 +116,9 @@ The validation sequence is:
 4. Gmsh-to-CGNS conversion and OneFLOW mesh ingestion.
 5. Bounded two-step CFD smoke test.
 
-The first circular comparison target is the same coarse **0.75 m volume mesh
-size** as the square reference. Do not refine the circular mesh to conceal a
-surface or topology defect. Once all three circular routes pass at coarse
+The circular comparison target is the canonical 3 mm volume-mesh size from
+the OCC benchmark. Do not refine the circular mesh to conceal a surface or
+topology defect. Once all four circular routes pass at the reference
 resolution, medium/fine refinement can be introduced as a separate study.
 
 A two-step CFD smoke test checks execution and data handoff only; it does not

@@ -15,6 +15,7 @@ reconstruction, analytic geometry generation, or volume meshing.
 - `surface.py`: shared topology operations and vertex welding.
 - `surface_cut.py`: blind-input triangle/plane clipping and simple cap triangulation.
 - `surface_regions.py`: STL artifact writing and named-region manifest serialization.
+- The region-aware Gmsh converter welds vertices across all imported region patches with the configured tolerance, then rewrites every patch as binary STL using the same canonical coordinates and float32 serialization. This prevents mixed ASCII/binary-float32 inputs from leaving near-coincident, disconnected region boundaries.
 - `inspect.py`: standalone JSON report command. It never repairs the source,
   assigns inlet/outlet/wall semantics, or generates a mesh.
 - `run_case.py`: Python reference runner for focused STL reader Cases.
@@ -82,6 +83,27 @@ The blind-input workflow separates three responsibilities:
   operation report. Case runners can reuse the geometry and serialization
   layers without duplicating file-writing or manifest rules.
 
+The cutter is tested against four plane/topology relationships: triangle
+interior intersections, existing-vertex coincidence, existing-edge
+coincidence, and complete sampled-station-ring coincidence. A station-aligned
+cut must preserve the original ring coordinates and cap area; it must not be
+moved to an interval midpoint. If a cut plane coincides with a complete,
+correctly oriented source end cap, the cutter reuses that cap and does not
+append a duplicate. A coplanar patch is reused only when its complete perimeter
+matches the retained side surface; partial, branched, multiply connected or
+wrongly oriented patches are rejected rather than silently relabelled.
+
+The source STL is an immutable input; the cutter writes a derived result and
+does not move or overwrite the original inlet/outlet geometry. Case-defined
+port positions and cut-plane positions remain separate inputs. The cutter
+consumes the exact cut-plane coordinates supplied by the case runner and
+never snaps a new cut to a nearby source port. For example, a source inlet at
+`x = 0.0` can remain unchanged in the input asset while a new cut at `x = 0.1`
+becomes the generated `inflow` region. If a cut exactly coincides with a source
+cap, that cap may be reused as geometry, but the resulting region name still
+comes from the configured cut role. `inflow`/`outflow` are provisional mesh
+region labels; the CFD case may assign its actual boundary conditions later.
+
 The current cap triangulator supports exactly one simple closed boundary loop
 per cutting plane. Non-circular loops (including oblique elliptical sections)
 and different inlet/outlet sizes are supported. Holes, multiple loops on one
@@ -91,6 +113,7 @@ plane and self-intersecting loops are not supported and are rejected.
 
 ```sh
 python -m unittest grid.tests.python.stl_import.test_surface_validation
+python -m unittest grid.tests.python.stl_import.test_surface_cut_topology_cases
 ```
 
 Do not run a checked-in Case in place; generated results must remain outside
@@ -145,3 +168,13 @@ The Mesh Generation Workbench exposes a dedicated **Cylinder Cutting & CFD** ent
 The volume mesh is not generated from that open STL. Instead, the same explicit analytic cylinder parameters are used to construct the truncated OpenCASCADE cylinder volume in Gmsh. Gmsh assigns `wall`, `inflow`, `outflow` and `fluid_domain` Physical Groups, and the MSH4 output is checked before it can be handed to OneFLOW. This separation is deliberate: an open lateral surface is not itself a closed fluid volume.
 
 All generated artifacts are stored under `.oneflow/mesh-generation/cylinder_internal_flow/cut_workflow` by default. The **Run OneFLOW** action opens the existing Mesh-to-CFD Validation path for the current MSH: MSH staging, CGNS conversion, OneFLOW grid ingestion and a short solver smoke test. The currently registered CFD consumer is a smoke template only; it is not a cylinder-specific physical-accuracy validation.
+
+
+## Plane-cut geometry contract
+
+The normative geometry, tolerance, short-edge, minimum/maximum edge, and
+failure rules for blind-input plane cutting are maintained in
+[PLANAR_CUT_GEOMETRY_RULES.md](PLANAR_CUT_GEOMETRY_RULES.md). Read this contract
+before changing plane classification or clipping tolerances. The document
+separates case-defined plane placement from numerical classification
+tolerance and records the staged implementation/verification sequence.

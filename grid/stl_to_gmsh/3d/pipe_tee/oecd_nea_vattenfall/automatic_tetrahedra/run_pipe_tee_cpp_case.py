@@ -17,7 +17,7 @@ if str(ROOT) not in sys.path:
 if str(CASE_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(CASE_DIRECTORY))
 
-from run_pipe_tee_case import mesh_occ_volume
+from run_pipe_tee_case import build_geometry_contract, mesh_occ_volume
 
 SOURCE = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/geometry/cpp/generate_pipe_tee.cpp"
 EXTRACTOR = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/geometry/python/generate_pipe_tee.py"
@@ -84,10 +84,15 @@ def run_case(case_directory: Path, *, gmsh: str, mesh_size: float = 0.05,
         from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 
         report = generate_volume_mesh(
-            stl, mesh, gmsh_executable, mesh_size, mesh_size
+            stl, mesh, gmsh_executable, mesh_size, mesh_size,
+            region_surface_topology="preserve",
+            geometry_contract=build_geometry_contract(geometry),
         )
         if report.get("validated") is not True:
-            raise RuntimeError("Generic STL-derived T-junction volume meshing failed.")
+            raise RuntimeError(
+                "OECD/NEA-Vattenfall native C++ OCC-to-STL volume mesh failed "
+                f"analytic containment validation; see {mesh.with_suffix('.report.json')}"
+            )
     else:
         mesh_occ_volume(stl.with_suffix(".geo"), mesh, gmsh, geometry, operating_mode)
     return mesh

@@ -49,13 +49,18 @@ def _geometry(geometry_id: str) -> dict:
     data = json.loads(source.read_text(encoding="utf-8"))
     if geometry_id == "circular_duct":
         g = data["geometry"]
-        main_d = float(g["main_duct"]["diameter"])
-        branch_d = float(g["branch_duct"]["diameter"])
+        # The canonical circular-duct benchmark is authored in millimetres;
+        # this isolated cross-over experiment uses SI metres internally.
+        scale_to_m = 1.0e-3 if g.get("units") == "mm" else 1.0
+        main_radius = float(g["main_duct"]["radius"])
+        branch_radius = float(g["branch_duct"]["radius"])
+        main_d = 2.0 * main_radius * scale_to_m
+        branch_d = 2.0 * branch_radius * scale_to_m
         return {
             "id": geometry_id, "main_diameter": main_d, "branch_diameter": branch_d,
-            "main_left": abs(float(g["main_duct"]["x_min"])),
-            "main_right": float(g["main_duct"]["x_max"]),
-            "branch_end": float(g["branch_duct"]["z_max"]),
+            "main_left": abs(float(g["main_duct"]["x_min"])) * scale_to_m,
+            "main_right": float(g["main_duct"]["x_max"]) * scale_to_m,
+            "branch_end": float(g["branch_duct"]["z_max"]) * scale_to_m,
             "mesh_size": CROSS_OVER_MESH_SIZE_RATIO * min(main_d, branch_d),
         }
     g = data["geometry"]

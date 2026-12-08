@@ -7,6 +7,7 @@ ROOT=Path(__file__).resolve().parents[4]
 sys.path.insert(0,str(ROOT/"grid/stl_to_gmsh/3d/pipe_bend/s_bend/geometry/python"))
 from generate_s_bend import DEFAULT_PARAMETERS,build_centerline,build_surface,generate,inspect_surface
 from grid.stl_import.cut_surface_cli import main as cut_surface_main
+from grid.stl_to_gmsh.converter import inspect_msh4
 
 PATCH_EXPERIMENT_PATH = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/parametrization/run_gmsh_patch_experiment.py"
 PATCH_EXPERIMENT_SPEC = importlib.util.spec_from_file_location("s_bend_gmsh_patch_experiment", PATCH_EXPERIMENT_PATH)
@@ -75,11 +76,23 @@ class SBendGeometryTest(unittest.TestCase):
             geo_text = geo.read_text(encoding="utf-8")
             self.assertIn("CreateGeometry;", geo_text)
             self.assertNotIn("CreateTopology{0,1};", geo_text)
+            source_directory = geo.parent / "s_bend_regions"
             for name in ("wall", "inflow", "outflow"):
-                patch = geo.parent / "s_bend_regions" / f"{name}.stl"
-                self.assertTrue(patch.is_file())
+                source_patch = source_directory / f"{name}.stl"
+                self.assertTrue(source_patch.is_file())
+                self.assertNotIn(source_patch.as_posix(), geo_text)
+            normalized_patches = sorted(source_directory.glob("gmsh_patch_*.stl"))
+            self.assertEqual(len(normalized_patches), report["gmsh_import_patch_count"])
+            self.assertGreaterEqual(len(normalized_patches), 3)
+            for region in ("wall", "inflow", "outflow"):
+                self.assertTrue(any(f"_{region}_" in patch.name for patch in normalized_patches))
+            for patch in normalized_patches:
                 self.assertIn(patch.as_posix(), geo_text)
                 self.assertGreater(patch.stat().st_size, 84)
+            self.assertEqual(
+                report["gmsh_import_stl_encoding"],
+                "binary_float32_shared_node_canonicalized",
+            )
             self.assertIn('Physical Surface("wall")', geo_text)
             self.assertIn('Physical Surface("inflow")', geo_text)
             self.assertIn('Physical Surface("outflow")', geo_text)
@@ -122,7 +135,7 @@ class SBendGeometryTest(unittest.TestCase):
             self.assertEqual(cut_surface_main(arguments), 0)
         return json.loads((output / "cut_report.json").read_text(encoding="utf-8"))
 
-    def test_generic_circular_cut_creates_fresh_s_bend_ports_without_geometry_metadata(self):
+    def test_generic_planar_cut_creates_fresh_s_bend_ports_without_geometry_metadata(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             source = root / "source" / "s_bend.stl"
@@ -279,7 +292,7 @@ class SBendGeometryTest(unittest.TestCase):
         and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
         "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for the generic-cut S-bend integration test",
     )
-    def test_gmsh_generates_s_bend_volume_after_generic_circular_cut(self):
+    def test_gmsh_generates_s_bend_volume_after_generic_planar_cut(self):
         route_directory = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra"
         sys.path.insert(0, str(route_directory))
         from run_s_bend_route import run_case
@@ -289,8 +302,8 @@ class SBendGeometryTest(unittest.TestCase):
             gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
             try:
                 mesh_path = run_case(
-                    root / "generic_circular_cut", gmsh,
-                    "generic_circular_cut", mesh_size=0.30,
+                    root / "generic_planar_cut", gmsh,
+                    "generic_planar_cut", mesh_size=0.30,
                 )
                 route_report = json.loads(
                     mesh_path.with_suffix(".route-report.json").read_text(encoding="utf-8")
@@ -331,7 +344,7 @@ class SBendGeometryTest(unittest.TestCase):
                 self.assertTrue(all(groups[group] > 0 for group in expected))
 
                 cut_report = json.loads(
-                    (mesh_path.parent.parent / "input/generic_circular_cut/cut_report.json")
+                    (mesh_path.parent.parent / "input/generic_planar_cut/cut_report.json")
                     .read_text(encoding="utf-8")
                 )
                 self.assertNotEqual(
@@ -347,7 +360,7 @@ class SBendGeometryTest(unittest.TestCase):
                 route_source = (route_directory / "run_s_bend_route.py").read_text(encoding="utf-8")
                 self.assertNotIn('region_surface_topology="preserve"', route_source)
             finally:
-                self._preserve_gmsh_diagnostics(root, gmsh, "generic_circular_cut")
+                self._preserve_gmsh_diagnostics(root, gmsh, "generic_planar_cut")
 
     def test_occ_native_geo_is_an_inspectable_open_cascade_sweep(self):
         route_directory = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra"
@@ -378,7 +391,7 @@ class SBendGeometryTest(unittest.TestCase):
     def test_four_s_bend_routes_are_independent_mesh_to_cfd_cases(self):
         root = ROOT
         catalog = json.loads((root / "grid/case_catalog.json").read_text(encoding="utf-8"))
-        routes = ("occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut")
+        routes = ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
         entries = {
             item["geometry_source"]: item
             for item in catalog["cases"]
@@ -400,8 +413,11 @@ class SBendGeometryTest(unittest.TestCase):
             self.assertTrue((case_directory / "expected.json").is_file())
             self.assertTrue((case_directory / "run_case.py").is_file())
         from tools.oneflow_gui.mesh_validation import build_mesh_validation_cases
-        for entry in entries.values():
-            steps = build_mesh_validation_cases(root, entry["id"], "laminar_flat_plate")
+        for route, entry in entries.items():
+            steps = build_mesh_validation_cases(
+                root, entry["id"], "laminar_flat_plate",
+                implementation_id="python_reference",
+            )
             self.assertEqual(
                 [step["id"] for step in steps],
                 ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
@@ -460,7 +476,7 @@ class SBendGeometryTest(unittest.TestCase):
         gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
         occ_native_elapsed_seconds = None
         failures = []
-        for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_circular_cut"):
+        for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"):
             with self.subTest(route=route), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 try:
@@ -480,7 +496,7 @@ class SBendGeometryTest(unittest.TestCase):
                     )
                     if route == "manual_stl":
                         # The shared STL converter report contains the generated
-                        # GEO path. Generic Circular Cut uses a different report
+                        # GEO path. Generic Planar Cut uses a different report
                         # schema from the classified-patch worker; its detailed
                         # parametrization contract is tested independently below.
                         mesh_report = json.loads(
@@ -492,7 +508,6 @@ class SBendGeometryTest(unittest.TestCase):
                         self.assertEqual(mesh_report["region_surface_topology"], "reparametrize")
                         self.assertIn("CreateTopology;", generated_geo)
                         self.assertIn("CreateGeometry;", generated_geo)
-                    from grid.stl_to_gmsh.converter import inspect_msh4
                     summary = inspect_msh4(mesh_path)
                     self.assertGreater(summary["tetrahedron_elements"], 0)
                     groups = {
@@ -511,6 +526,47 @@ class SBendGeometryTest(unittest.TestCase):
         if failures:
             self.fail("S-bend route failures (remaining routes were still attempted): " + "; ".join(failures))
 
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
+        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh to run native S-bend routes",
+    )
+    def test_all_s_bend_native_cpp_routes_generate_valid_volume_meshes(self):
+        from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
+        route_directory = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra"
+        sys.path.insert(0, str(route_directory))
+        from run_s_bend_route import run_case
+        try:
+            geometry_executable = discover_geometry_executable()
+        except RuntimeError as error:
+            self.skipTest(str(error))
+        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"):
+            with self.subTest(route=route), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                mesh_path = run_case(
+                    root / route, gmsh, route, 0.30,
+                    geometry_executable=geometry_executable,
+                )
+                self.assertTrue(mesh_path.is_file())
+                summary = inspect_msh4(mesh_path)
+                self.assertGreater(summary["tetrahedron_elements"], 0)
+                groups = {
+                    (item["dimension"], item["name"]): item.get("element_count", 0)
+                    for item in summary["physical_groups"]
+                }
+                self.assertEqual(set(groups), {
+                    (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")
+                })
+                self.assertTrue(all(value > 0 for value in groups.values()))
+                if route == "generic_planar_cut":
+                    cut_report = json.loads(
+                        (root / route / "input/generic_planar_cut/cut_report.json").read_text(
+                            encoding="utf-8"
+                        )
+                    )
+                    self.assertFalse(cut_report["analytic_geometry_metadata_read"])
+
     def test_s_bend_timeout_scales_from_occ_native_with_two_minute_floor(self):
         route_directory = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra"
         sys.path.insert(0, str(route_directory))
@@ -523,6 +579,117 @@ class SBendGeometryTest(unittest.TestCase):
         for invalid in (-0.1, float("nan"), float("inf")):
             with self.assertRaises(ValueError):
                 s_bend_gmsh_timeout_seconds(invalid)
+
+    def test_cpp_s_bend_cli_writes_shared_sweep_geometry_contract(self):
+        from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
+
+        try:
+            executable = discover_geometry_executable()
+        except RuntimeError as error:
+            self.skipTest(str(error))
+
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "s_bend.stl"
+            result = subprocess.run(
+                [str(executable), "s-bend", "--output", str(output)],
+                check=True, capture_output=True, text=True,
+            )
+            self.assertIn("PASS:", result.stdout)
+            self.assertTrue(output.is_file())
+            manifest = json.loads(output.with_suffix(".geometry.json").read_text())
+            regions = json.loads((output.parent / "region_manifest.json").read_text())
+            self.assertEqual(manifest["asset_id"], "geometry.pipe_bend.s_bend.constant_diameter")
+            self.assertEqual(manifest["generator"]["name"], "oneflow_s_bend_geometry")
+            self.assertEqual(manifest["geometry"], "pipe_bend_s_bend_constant_diameter")
+            self.assertEqual(manifest["parameters"], DEFAULT_PARAMETERS)
+            self.assertEqual(set(regions["regions"]), {"wall", "inflow", "outflow"})
+            self.assertEqual(
+                sum(item["triangle_count"] for item in regions["regions"].values()),
+                manifest["surface"]["triangle_count"],
+            )
+
+    def test_cpp_s_bend_parameters_match_python_contract_for_defaults_and_overrides(self):
+        from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
+
+        try:
+            executable = discover_geometry_executable()
+        except RuntimeError as error:
+            self.skipTest(str(error))
+
+        overrides = {
+            "radius": 0.4,
+            "centerline_radius": 7.0,
+            "inlet_length": 4.2,
+            "outlet_length": 5.1,
+            "arc_angle_degrees": 22.0,
+            "circumferential_divisions": 36,
+            "arc_divisions": 18,
+            "inlet_divisions": 9,
+            "outlet_divisions": 11,
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "s_bend_custom.stl"
+            arguments = [str(executable), "s-bend", "--output", str(output)]
+            for name, value in overrides.items():
+                arguments.extend(("--" + name.replace("_", "-"), str(value)))
+            result = subprocess.run(arguments, check=True, capture_output=True, text=True)
+            self.assertIn("PASS:", result.stdout)
+            manifest = json.loads(output.with_suffix(".geometry.json").read_text(encoding="utf-8"))
+            expected = {**DEFAULT_PARAMETERS, **overrides}
+            self.assertEqual(manifest["parameters"], expected)
+
+            # The same parameter document must drive the Python surface and
+            # cut-plane adapter; this prevents a C++ default/CLI drift from
+            # silently moving the inlet or outlet away from the generated shell.
+            from cut_planes import build_s_bend_cut_planes
+            planes = build_s_bend_cut_planes(manifest["parameters"])
+            inlet = planes["inlet"]["point"]
+            outlet = planes["outlet"]["point"]
+            self.assertAlmostEqual(inlet[0], -expected["inlet_length"] +
+                                   expected["inlet_length"] / expected["inlet_divisions"])
+            self.assertAlmostEqual(outlet[0],
+                                   2.0 * expected["centerline_radius"] *
+                                   math.sin(math.radians(expected["arc_angle_degrees"])) +
+                                   expected["outlet_length"] -
+                                   expected["outlet_length"] / expected["outlet_divisions"])
+            self.assertAlmostEqual(outlet[1],
+                                   2.0 * expected["centerline_radius"] *
+                                   (1.0 - math.cos(math.radians(expected["arc_angle_degrees"]))))
+
+    def test_cpp_s_bend_occ_geo_cli_uses_the_shared_centerline(self):
+        from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
+
+        try:
+            executable = discover_geometry_executable()
+        except RuntimeError as error:
+            self.skipTest(str(error))
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "s_bend_occ.geo"
+            result = subprocess.run(
+                [str(executable), "occ-geo", "--geometry", "s-bend", "--output", str(output),
+                 "--mesh-size", "0.30", "--msh-version", "4.1"],
+                check=True, capture_output=True, text=True,
+            )
+            self.assertIn("s-bend OCC geometry", result.stdout)
+            geo = output.read_text(encoding="ascii")
+            self.assertIn('SetFactory("OpenCASCADE")', geo)
+            self.assertIn('Physical Surface("wall", 1)', geo)
+            self.assertIn('Physical Surface("inflow", 2)', geo)
+            self.assertIn('Physical Surface("outflow", 3)', geo)
+            self.assertIn('Physical Volume("fluid_domain", 1)', geo)
+
+    def test_s_bend_native_cpp_routes_are_registered_without_per_case_builders(self):
+        catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
+        for route in ("occ_native", "occ_to_stl", "generic_planar_cut"):
+            case_id = f"stl_to_gmsh_pipe_bend_s_bend_{route}"
+            entry = next(item for item in catalog["cases"] if item["id"] == case_id)
+            implementation = next(
+                item for item in entry["execution"]["implementations"]
+                if item["id"] == "native_cpp_geometry"
+            )
+            self.assertEqual(implementation["status"], "Implemented")
+            self.assertTrue(implementation["script"].endswith("/cpp/run_case.py"))
+            self.assertTrue((ROOT / implementation["script"]).is_file())
 
     def test_invalid_parameters_are_rejected(self):
         with self.assertRaisesRegex(ValueError,"centerline_radius must exceed"): build_surface(centerline_radius=.4)

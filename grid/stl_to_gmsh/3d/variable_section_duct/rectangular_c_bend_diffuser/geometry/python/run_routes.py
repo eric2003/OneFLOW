@@ -9,6 +9,8 @@ from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from generate_c_bend import build_occ_geo, generate as generate_manual_surface
 
+CONTRACT_PATH = ROOT / "tools/mesh_contracts/examples/pipe_c_bend_rectangular_diffuser.json"
+
 EXPECTED_GROUPS={(2,"wall"),(2,"inflow"),(2,"outflow"),(3,"fluid_domain")}
 DIFFUSER_GEOMETRY=ROOT/"grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/geometry/python/occ_to_stl.py"
 
@@ -58,7 +60,7 @@ def _cut_manual_surface(source, output_dir, planes):
         raise RuntimeError("Generic Planar Cut did not produce the required named regions")
     return report
 
-def run_route(route, case_directory, gmsh, mesh_size=0.02):
+def run_route(route, case_directory, gmsh, mesh_size=0.02, geometry_executable=None):
     if route not in {"occ_native","occ_to_stl","manual_stl","generic_planar_cut"}:
         raise ValueError(f"Unsupported C-bend route: {route}")
     if not math.isfinite(mesh_size) or mesh_size<=0: raise ValueError("mesh_size must be finite and positive")
@@ -74,11 +76,17 @@ def run_route(route, case_directory, gmsh, mesh_size=0.02):
 
     if route=="occ_native":
         geometry_file=inputs/"rectangular_c_bend_occ_native.geo"
-        geometry_file.write_text(build_occ_geo(mesh_size,msh_version=4.1),encoding="utf-8")
+        if geometry_executable is None:
+            geometry_file.write_text(build_occ_geo(mesh_size,msh_version=4.1),encoding="utf-8")
+        else:
+            _run([str(geometry_executable),"rectangular-c-bend-diffuser-occ-geo","--config",str(CONTRACT_PATH),"--output",str(geometry_file),"--mesh-size",str(mesh_size),"--msh-version","4.1"],"Native C++ OCC GEO generation",ROOT)
         gmsh_report=_run([executable,str(geometry_file),"-3","-format","msh4","-o",str(mesh)],"OCC Native volume meshing",root)
     elif route=="occ_to_stl":
         geometry_file=inputs/"rectangular_c_bend_occ_to_stl.geo"
-        geometry_file.write_text(build_occ_geo(mesh_size,msh_version=2.2),encoding="utf-8")
+        if geometry_executable is None:
+            geometry_file.write_text(build_occ_geo(mesh_size,msh_version=2.2),encoding="utf-8")
+        else:
+            _run([str(geometry_executable),"rectangular-c-bend-diffuser-occ-geo","--config",str(CONTRACT_PATH),"--output",str(geometry_file),"--mesh-size",str(mesh_size),"--msh-version","2.2"],"Native C++ OCC GEO generation",ROOT)
         surface_msh=inputs/"rectangular_c_bend_occ_surface.msh"
         surface_file=inputs/"rectangular_c_bend_occ.stl"
         surface_msh.unlink(missing_ok=True); surface_file.unlink(missing_ok=True)
@@ -88,14 +96,34 @@ def run_route(route, case_directory, gmsh, mesh_size=0.02):
         if volume.get("validated") is not True: raise RuntimeError("OCC-to-STL volume meshing failed the shared mesh contract")
     elif route=="manual_stl":
         surface_file=inputs/"rectangular_c_bend_manual.stl"
-        geometry_report=generate_manual_surface(surface_file)
+        if geometry_executable is None:
+            geometry_report=generate_manual_surface(surface_file)
+        else:
+            _run([str(geometry_executable),"rectangular-c-bend-diffuser","--config",str(CONTRACT_PATH),"--output",str(surface_file)],"Native C++ Manual STL generation",ROOT)
+            sidecar=surface_file.with_suffix(".geometry.json")
+            region_manifest=inputs/"region_manifest.json"
+            if not surface_file.is_file() or not sidecar.is_file() or not region_manifest.is_file():
+                raise RuntimeError("Native C++ C-bend producer did not create STL and region manifests")
+            geometry_report=json.loads(sidecar.read_text(encoding="utf-8"))
+            regions=json.loads(region_manifest.read_text(encoding="utf-8"))
+            if geometry_report.get("surface",{}).get("watertight") is not True:
+                raise RuntimeError("Native C++ C-bend producer did not validate a watertight shell")
+            if set(regions.get("regions",{}))!={"wall","inflow","outflow"}:
+                raise RuntimeError("Native C++ C-bend producer omitted named boundary regions")
         volume=generate_volume_mesh(surface_file,mesh,executable,mesh_size,mesh_size,region_surface_topology="reparametrize",gmsh_timeout_seconds=600)
         if volume.get("validated") is not True: raise RuntimeError("Manual STL volume meshing failed the shared mesh contract")
     elif route=="generic_planar_cut":
         # A peer route: create its own blind-input source shell and never
         # consume the Manual STL route's generated files.
         source_surface=inputs/"generic_planar_cut_source.stl"
-        geometry_report=generate_manual_surface(source_surface)
+        if geometry_executable is None:
+            geometry_report=generate_manual_surface(source_surface)
+        else:
+            _run([str(geometry_executable),"rectangular-c-bend-diffuser","--config",str(CONTRACT_PATH),"--output",str(source_surface)],"Native C++ Generic Planar Cut source generation",ROOT)
+            sidecar=source_surface.with_suffix(".geometry.json")
+            if not source_surface.is_file() or not sidecar.is_file():
+                raise RuntimeError("Native C++ Generic Planar Cut source STL or manifest is missing")
+            geometry_report=json.loads(sidecar.read_text(encoding="utf-8"))
         cut_dir=inputs/"generic_planar_cut"
         if cut_dir.exists(): shutil.rmtree(cut_dir)
         from cut_planes import build_c_bend_cut_planes

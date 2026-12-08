@@ -21,6 +21,7 @@ License
 \*---------------------------------------------------------------------------*/
 
 #include "StlSurfaceCut.h"
+#include "StlVertexWelding.h"
 
 #include <algorithm>
 #include <array>
@@ -68,50 +69,6 @@ double SignedDistance(const Point& p, const StlCutPlane& plane, const Point& nor
     return Dot(Sub(p,plane.point),normal);
 }
 
-struct WeldKey
-{
-    long long x,y,z;
-    bool operator<(const WeldKey& other) const
-    {
-        return std::tie(x,y,z) < std::tie(other.x,other.y,other.z);
-    }
-};
-
-WeldKey Key(const Point& p, double tolerance)
-{
-    return {
-        static_cast<long long>(std::floor(p[0]/tolerance)),
-        static_cast<long long>(std::floor(p[1]/tolerance)),
-        static_cast<long long>(std::floor(p[2]/tolerance))
-    };
-}
-
-struct WeldedPoints
-{
-    std::vector<Point> points;
-    std::map<WeldKey,std::vector<std::size_t>> buckets;
-    std::size_t Insert(const Point& point, double tolerance)
-    {
-        const WeldKey key = Key(point,tolerance);
-        std::size_t best = points.size();
-        for (long long x=-1;x<=1;++x)
-        for (long long y=-1;y<=1;++y)
-        for (long long z=-1;z<=1;++z)
-        {
-            const auto found=buckets.find({key.x+x,key.y+y,key.z+z});
-            if(found==buckets.end()) continue;
-            for(std::size_t id:found->second)
-                if(Distance2(point,points[id])<tolerance*tolerance) best=std::min(best,id);
-        }
-        if(best==points.size())
-        {
-            best=points.size();
-            points.push_back(point);
-            buckets[key].push_back(best);
-        }
-        return best;
-    }
-};
 
 std::vector<Point> ClipPolygon(
     const std::vector<Point>& polygon, const StlCutPlane& plane,
@@ -137,10 +94,17 @@ std::vector<Point> ClipPolygon(
             if(std::abs(denominator)>std::numeric_limits<double>::epsilon())
             {
                 const double t=std::clamp(previousDistance/denominator,0.0,1.0);
-                output.push_back(Add(previous,Mul(Sub(current,previous),t)));
+                const Point intersection=Add(previous,Mul(Sub(current,previous),t));
+                const double signedDistance=SignedDistance(intersection,plane,normal);
+                output.push_back(Sub(intersection,Mul(normal,signedDistance)));
             }
         }
-        if(currentInside) output.push_back(current);
+        if(currentInside)
+        {
+            const double signedDistance=SignedDistance(current,plane,normal);
+            output.push_back(std::abs(signedDistance)<=tolerance
+                ? Sub(current,Mul(normal,signedDistance)) : current);
+        }
         previous=current;
         previousDistance=currentDistance;
         previousInside=currentInside;
@@ -154,7 +118,8 @@ std::vector<Point> ClipPolygon(
     return clean;
 }
 
-void AddPolygon(StlMesh& mesh,const std::vector<Point>& polygon)
+void AddPolygon(
+    StlMesh& mesh,const std::vector<Point>& polygon,double tolerance)
 {
     if(polygon.size()<3) return;
     for(std::size_t i=1;i+1<polygon.size();++i)
@@ -163,7 +128,8 @@ void AddPolygon(StlMesh& mesh,const std::vector<Point>& polygon)
         tri.vertices={polygon[0],polygon[i],polygon[i+1]};
         const Point n=Cross(Sub(tri.vertices[1],tri.vertices[0]),Sub(tri.vertices[2],tri.vertices[0]));
         const double length=Norm(n);
-        if(length>0.0) tri.normal=Mul(n,1.0/length);
+        if(!std::isfinite(length)||length<=tolerance*tolerance) continue;
+        tri.normal=Mul(n,1.0/length);
         mesh.triangles.push_back(tri);
     }
 }
@@ -198,6 +164,134 @@ std::vector<Point> ExtractLoop(
     std::vector<Point> loop;
     for(std::size_t id:ids) loop.push_back(points[id]);
     return loop;
+}
+
+std::vector<std::size_t> FindExistingCap(
+    const StlMesh& mesh,
+    const StlCutPlane& plane,
+    const Point& normal,
+    const Point& outward,
+    double tolerance,
+    const char* label)
+{
+    std::vector<bool> isCap(mesh.triangles.size(), false);
+    std::size_t candidateCount = 0;
+    for (std::size_t i = 0; i < mesh.triangles.size(); ++i)
+    {
+        const auto& triangle = mesh.triangles[i];
+        isCap[i] = std::all_of(
+            triangle.vertices.begin(), triangle.vertices.end(),
+            [&](const Point& point)
+            {
+                return std::abs(SignedDistance(point, plane, normal)) <= tolerance;
+            });
+        if (isCap[i]) ++candidateCount;
+    }
+    if (candidateCount == 0) return {};
+
+    // Match Python's strict cap-reuse contract: the candidate patch must have
+    // one complete perimeter, that perimeter must be exactly the boundary
+    // shared with the retained side wall, and every cap face must already
+    // have the required outward winding.
+    StlVertexWelder welder(tolerance);
+    std::vector<std::array<std::size_t, 3>> triangleIds;
+    triangleIds.reserve(mesh.triangles.size());
+    for (const StlTriangle& triangle : mesh.triangles)
+    {
+        std::array<std::size_t, 3> ids{};
+        for (std::size_t i = 0; i < 3; ++i)
+            ids[i] = welder.Insert(triangle.vertices[i]);
+        triangleIds.push_back(ids);
+    }
+
+    std::map<Edge, std::size_t> capEdges;
+    std::map<Edge, std::size_t> sideEdges;
+    for (std::size_t i = 0; i < triangleIds.size(); ++i)
+    {
+        auto& counts = isCap[i] ? capEdges : sideEdges;
+        for (std::size_t edgeIndex = 0; edgeIndex < 3; ++edgeIndex)
+        {
+            const std::size_t a = triangleIds[i][edgeIndex];
+            const std::size_t b = triangleIds[i][(edgeIndex + 1) % 3];
+            ++counts[std::minmax(a, b)];
+        }
+    }
+
+    std::set<Edge> boundaryEdges;
+    for (const auto& [edge, count] : capEdges)
+    {
+        if (count > 2)
+            throw std::runtime_error(
+                std::string(label) + " coincident cap contains non-manifold edges");
+        if (count == 1) boundaryEdges.insert(edge);
+    }
+    if (boundaryEdges.size() < 3)
+        throw std::runtime_error(
+            std::string(label) + " coincident cap has no valid perimeter");
+
+    std::set<Edge> sharedBoundary;
+    for (const auto& [edge, count] : sideEdges)
+    {
+        if (count != 1) continue;
+        const Point& a = welder.Points()[edge.first];
+        const Point& b = welder.Points()[edge.second];
+        if (std::abs(SignedDistance(a, plane, normal)) <= 2.0 * tolerance &&
+            std::abs(SignedDistance(b, plane, normal)) <= 2.0 * tolerance)
+            sharedBoundary.insert(edge);
+    }
+    if (boundaryEdges != sharedBoundary)
+        throw std::runtime_error(
+            std::string(label) +
+            " coplanar triangles do not form a complete reusable cap");
+
+    for (std::size_t i = 0; i < triangleIds.size(); ++i)
+    {
+        if (!isCap[i]) continue;
+        const auto& ids = triangleIds[i];
+        const Point& a = welder.Points()[ids[0]];
+        const Point& b = welder.Points()[ids[1]];
+        const Point& c = welder.Points()[ids[2]];
+        const double orientedArea = Dot(Cross(Sub(b, a), Sub(c, a)), outward);
+        if (orientedArea <= tolerance * tolerance)
+            throw std::runtime_error(
+                std::string(label) +
+                " coincident cap winding does not match the required outward direction");
+    }
+
+    const std::vector<Edge> perimeter(boundaryEdges.begin(), boundaryEdges.end());
+    ExtractLoop(perimeter, welder.Points(), label);
+
+    std::vector<std::size_t> indices;
+    indices.reserve(candidateCount);
+    for (std::size_t i = 0; i < isCap.size(); ++i)
+        if (isCap[i]) indices.push_back(i);
+    return indices;
+}
+
+void ReuseExistingCap(
+    StlMesh& wall,
+    StlMesh& cap,
+    const StlCutPlane& plane,
+    const Point& normal,
+    const Point& outward,
+    double tolerance,
+    const char* label)
+{
+    const std::vector<std::size_t> indices =
+        FindExistingCap(wall, plane, normal, outward, tolerance, label);
+    if (indices.empty()) return;
+
+    std::vector<bool> remove(wall.triangles.size(), false);
+    for (std::size_t index : indices)
+    {
+        remove[index] = true;
+        cap.triangles.push_back(wall.triangles[index]);
+    }
+    std::vector<StlTriangle> retained;
+    retained.reserve(wall.triangles.size() - indices.size());
+    for (std::size_t i = 0; i < wall.triangles.size(); ++i)
+        if (!remove[i]) retained.push_back(wall.triangles[i]);
+    wall.triangles = std::move(retained);
 }
 
 double Orient2(const Point2& a,const Point2& b,const Point2& c)
@@ -303,17 +397,68 @@ StlSurfaceCutResult CutStlSurfaceBetweenPlanes(
         std::vector<Point> polygon(triangle.vertices.begin(),triangle.vertices.end());
         polygon=ClipPolygon(polygon,options.inlet,inletNormal,options.tolerance);
         polygon=ClipPolygon(polygon,options.outlet,outletNormal,options.tolerance);
-        AddPolygon(result.wall,polygon);
+        AddPolygon(result.wall,polygon,options.tolerance);
     }
     if(result.wall.triangles.empty())
         throw std::runtime_error("Cutting planes removed the complete STL surface");
 
-    WeldedPoints welded;
-    std::map<Edge,std::size_t> edgeUses;
-    for(const StlTriangle& tri:result.wall.triangles)
+    const Point inletOutward =
+        Mul(inletNormal, options.inlet.keepPositive ? -1.0 : 1.0);
+    const Point outletOutward =
+        Mul(outletNormal, options.outlet.keepPositive ? -1.0 : 1.0);
+
+    // Reuse complete, correctly oriented source caps when a cut plane
+    // coincides with an existing planar patch. This is deliberately stricter
+    // than a coplanarity test: its entire perimeter must match the retained
+    // wall boundary and its winding must already be outward-facing.
+    ReuseExistingCap(
+        result.wall, result.inletCap, options.inlet, inletNormal,
+        inletOutward, options.tolerance, "Inlet");
+    ReuseExistingCap(
+        result.wall, result.outletCap, options.outlet, outletNormal,
+        outletOutward, options.tolerance, "Outlet");
+
+    // Canonicalize wall and reused caps through one welder so their shared
+    // perimeter vertices have identical coordinates. Count wall edges only:
+    // reused cap triangles must not hide the newly exposed wall perimeter.
+    StlVertexWelder welded(options.tolerance);
+    std::vector<std::array<std::size_t,3>> canonicalIds;
+    auto canonicalize = [&](StlMesh& mesh, bool recordWallEdges)
     {
-        std::array<std::size_t,3> ids{};
-        for(std::size_t i=0;i<3;++i) ids[i]=welded.Insert(tri.vertices[i],options.tolerance);
+        std::vector<StlTriangle> canonicalTriangles;
+        canonicalTriangles.reserve(mesh.triangles.size());
+        for (const StlTriangle& triangle : mesh.triangles)
+        {
+            std::array<std::size_t,3> ids{};
+            for (std::size_t i = 0; i < 3; ++i)
+                ids[i] = welded.Insert(triangle.vertices[i]);
+            if (ids[0] == ids[1] || ids[1] == ids[2] || ids[2] == ids[0])
+                continue;
+            const auto& points = welded.Points();
+            const Point normal = Cross(
+                Sub(points[ids[1]], points[ids[0]]),
+                Sub(points[ids[2]], points[ids[0]]));
+            const double areaTwice = Norm(normal);
+            if (!std::isfinite(areaTwice) ||
+                areaTwice <= options.tolerance * options.tolerance)
+                continue;
+            StlTriangle canonical = triangle;
+            canonical.vertices = {points[ids[0]], points[ids[1]], points[ids[2]]};
+            canonical.normal = Mul(normal, 1.0 / areaTwice);
+            canonicalTriangles.push_back(canonical);
+            if (recordWallEdges) canonicalIds.push_back(ids);
+        }
+        mesh.triangles = std::move(canonicalTriangles);
+    };
+    canonicalize(result.wall, true);
+    canonicalize(result.inletCap, false);
+    canonicalize(result.outletCap, false);
+    if (result.wall.triangles.empty())
+        throw std::runtime_error("Cutting planes produced no non-degenerate wall triangles");
+
+    std::map<Edge,std::size_t> edgeUses;
+    for(const auto& ids:canonicalIds)
+    {
         for(std::size_t i=0;i<3;++i)
         {
             const std::size_t a=ids[i],b=ids[(i+1)%3];
@@ -321,35 +466,62 @@ StlSurfaceCutResult CutStlSurfaceBetweenPlanes(
         }
     }
     std::vector<Edge> inletEdges,outletEdges;
+    std::size_t boundaryEdgeCount=0,unclassifiedBoundaryEdgeCount=0;
     for(const auto& [edge,count]:edgeUses)
     {
-        if(count!=1) continue;
-        const Point midpoint=Mul(Add(welded.points[edge.first],welded.points[edge.second]),0.5);
-        if(std::abs(SignedDistance(midpoint,options.inlet,inletNormal))<=options.tolerance*4.0)
-            inletEdges.push_back(edge);
-        else if(std::abs(SignedDistance(midpoint,options.outlet,outletNormal))<=options.tolerance*4.0)
-            outletEdges.push_back(edge);
-        else
-            throw std::runtime_error("Clipped STL contains an unclassified boundary edge");
+        if(count==2) continue;
+        if(count!=1)
+            throw std::runtime_error("Clipped STL contains a non-manifold edge");
+        ++boundaryEdgeCount;
+        const Point& a=welded.Points()[edge.first];
+        const Point& b=welded.Points()[edge.second];
+        const auto onPlane=[&](const Point& point,const StlCutPlane& plane,const Point& normal)
+        {
+            return std::abs(SignedDistance(point,plane,normal))<=options.tolerance*2.0;
+        };
+        const bool onInlet=onPlane(a,options.inlet,inletNormal)&&
+                           onPlane(b,options.inlet,inletNormal);
+        const bool onOutlet=onPlane(a,options.outlet,outletNormal)&&
+                            onPlane(b,options.outlet,outletNormal);
+        if(onInlet&&!onOutlet) inletEdges.push_back(edge);
+        else if(onOutlet&&!onInlet) outletEdges.push_back(edge);
+        else ++unclassifiedBoundaryEdgeCount;
     }
-    result.inletLoop=ExtractLoop(inletEdges,welded.points,"Inlet");
-    result.outletLoop=ExtractLoop(outletEdges,welded.points,"Outlet");
+    if(unclassifiedBoundaryEdgeCount!=0)
+        throw std::runtime_error(
+            "Clipped STL has "+std::to_string(unclassifiedBoundaryEdgeCount)+
+            " open boundary edges not lying on exactly one cutting plane "+
+            "(total boundary edges="+std::to_string(boundaryEdgeCount)+")");
+    result.inletLoop=ExtractLoop(inletEdges,welded.Points(),"Inlet");
+    result.outletLoop=ExtractLoop(outletEdges,welded.Points(),"Outlet");
 
-    if(options.capBoundaries)
+    if (options.capBoundaries)
     {
-        const Point inletOutward=Mul(inletNormal,options.inlet.keepPositive? -1.0:1.0);
-        const Point outletOutward=Mul(outletNormal,options.outlet.keepPositive? -1.0:1.0);
-        for(const auto& tri:TriangulateCap(result.inletLoop,inletNormal,inletOutward,options.tolerance))
+        if (result.inletCap.triangles.empty())
         {
-            StlTriangle item; item.vertices=tri;
-            const Point n=Unit(Cross(Sub(tri[1],tri[0]),Sub(tri[2],tri[0])),"inlet cap normal");
-            item.normal=n; result.inletCap.triangles.push_back(item);
+            for (const auto& tri : TriangulateCap(
+                result.inletLoop, inletNormal, inletOutward, options.tolerance))
+            {
+                StlTriangle item;
+                item.vertices = tri;
+                item.normal = Unit(
+                    Cross(Sub(tri[1], tri[0]), Sub(tri[2], tri[0])),
+                    "inlet cap normal");
+                result.inletCap.triangles.push_back(item);
+            }
         }
-        for(const auto& tri:TriangulateCap(result.outletLoop,outletNormal,outletOutward,options.tolerance))
+        if (result.outletCap.triangles.empty())
         {
-            StlTriangle item; item.vertices=tri;
-            const Point n=Unit(Cross(Sub(tri[1],tri[0]),Sub(tri[2],tri[0])),"outlet cap normal");
-            item.normal=n; result.outletCap.triangles.push_back(item);
+            for (const auto& tri : TriangulateCap(
+                result.outletLoop, outletNormal, outletOutward, options.tolerance))
+            {
+                StlTriangle item;
+                item.vertices = tri;
+                item.normal = Unit(
+                    Cross(Sub(tri[1], tri[0]), Sub(tri[2], tri[0])),
+                    "outlet cap normal");
+                result.outletCap.triangles.push_back(item);
+            }
         }
     }
     result.closedSurface=result.wall;

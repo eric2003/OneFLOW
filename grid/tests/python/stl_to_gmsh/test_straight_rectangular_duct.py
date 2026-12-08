@@ -5,12 +5,14 @@ from collections import Counter
 import json
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
-GEN = ROOT / "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/geometry/python/generate_rectangular_duct.py"
+GEN = ROOT / "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/geometry/python/generate_rectangular_duct.py"
 spec = importlib.util.spec_from_file_location("rectangular_duct_generator_test", GEN)
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
@@ -118,6 +120,15 @@ $EndElements
         )
         for entry in entries:
             self.assertEqual(entry["mesh_validation"], "cfd_smoke")
+            implementations = entry["execution"]["implementations"]
+            self.assertEqual(
+                {item["id"] for item in implementations},
+                {"python_reference", "native_cpp_geometry"},
+            )
+            cpp = next(item for item in implementations if item["id"] == "native_cpp_geometry")
+            self.assertEqual(cpp["kind"], "cpp")
+            self.assertEqual(cpp["geometry_executable_argument"], "--geometry-executable")
+            self.assertTrue((ROOT / cpp["script"]).is_file())
             self.assertEqual(entry["required_physical_groups"], [
                 {"name": "wall", "dimension": 2},
                 {"name": "inflow", "dimension": 2},
@@ -126,23 +137,143 @@ $EndElements
             ])
             script = ROOT / entry["execution"]["script"]
             self.assertTrue(script.is_file(), script)
-            self.assertTrue((script.parent / "expected.json").is_file())
+            self.assertTrue((ROOT / entry["directory"] / "expected.json").is_file())
 
         from tools.oneflow_gui.mesh_validation import build_mesh_validation_cases, mesh_validation_workspace
         workspaces = set()
+        from tools.oneflow_gui.mesh_validation import mesh_case_implementation_options
         for entry in entries:
-            steps = build_mesh_validation_cases(ROOT, entry["id"], "laminar_flat_plate")
-            self.assertEqual(steps[0]["outputs"][0]["path"], "results/rectangular_duct.msh")
-            self.assertEqual(steps[-1]["id"], "oneflow_cfd_solve")
-            workspaces.add(str(mesh_validation_workspace(ROOT, entry["id"])))
-        self.assertEqual(len(workspaces), 4)
+            self.assertEqual(
+                {item[0] for item in mesh_case_implementation_options(ROOT, entry["id"])},
+                {"python_reference", "native_cpp_geometry"},
+            )
+            for implementation_id in ("python_reference", "native_cpp_geometry"):
+                steps = build_mesh_validation_cases(
+                    ROOT, entry["id"], "laminar_flat_plate", implementation_id
+                )
+                self.assertEqual(steps[0]["outputs"][0]["path"], "results/rectangular_duct.msh")
+                self.assertEqual(steps[-1]["id"], "oneflow_cfd_solve")
+                workspaces.add(str(mesh_validation_workspace(
+                    ROOT, entry["id"], implementation_id=implementation_id
+                )))
+        self.assertEqual(len(workspaces), 8)
         generic = next(item for item in entries if item["id"].endswith("generic_planar_cut"))
         self.assertEqual(generic["geometry_source"], "generic_planar_cut")
         self.assertNotIn("surface_operation", generic)
 
+    def test_generic_cut_planes_follow_shared_stage_parameters(self):
+        shared = ROOT / "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/run_case.py"
+        route_spec = importlib.util.spec_from_file_location("rectangular_duct_cut_contract", shared)
+        route_module = importlib.util.module_from_spec(route_spec)
+        route_spec.loader.exec_module(route_module)
+        stage = json.loads((ROOT / "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/stage.json").read_text())
+        stage["generator"]["parameters"]["length"] = 5.2
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "stage.json"
+            config.write_text(json.dumps(stage), encoding="utf-8")
+            arguments = route_module.generic_cut_arguments(
+                Path(tmp) / "source.stl", Path(tmp) / "cut", config
+            )
+        self.assertEqual(arguments[arguments.index("--inlet-point") + 1], "0.065")
+        self.assertEqual(arguments[arguments.index("--outlet-point") + 1], "5.135")
+
+    def test_cpp_builder_reads_shared_stage_parameters_and_matches_python_contract(self):
+        from tools.oneflow_gui.executable_discovery import discover_geometry_executable
+
+        try:
+            executable = discover_geometry_executable(ROOT)
+        except FileNotFoundError:
+            self.skipTest("Unified OneFLOWGeometry executable is not built")
+
+        stage = json.loads((ROOT / "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/stage.json").read_text())
+        parameters = {
+            "length": 5.2,
+            "width": 1.3,
+            "height": 0.6,
+            "axial_divisions": 7,
+        }
+        stage["generator"]["parameters"] = parameters
+        with tempfile.TemporaryDirectory() as tmp:
+            temporary = Path(tmp)
+            config = temporary / "stage.json"
+            config.write_text(json.dumps(stage, indent=2) + "\n", encoding="utf-8")
+            cpp_output = temporary / "cpp" / "rectangular_duct.stl"
+            python_output = temporary / "python" / "rectangular_duct.stl"
+            subprocess.run(
+                [
+                    str(executable), "rectangular-duct",
+                    "--config", str(config), "--output", str(cpp_output),
+                ],
+                cwd=ROOT, check=True, capture_output=True, text=True,
+                timeout=30.0,
+            )
+            python_result = module.generate(python_output, **parameters)
+            cpp_manifest = json.loads(cpp_output.with_suffix(".geometry.json").read_text())
+            python_manifest = json.loads(python_result["manifest"].read_text())
+            expected_parameters = {**parameters, "units": stage["generator"]["units"]}
+            self.assertEqual(cpp_manifest["parameters"], expected_parameters)
+            self.assertEqual(cpp_manifest["parameters"], python_manifest["parameters"])
+            self.assertEqual(
+                cpp_manifest["definition_sha256"],
+                python_manifest["definition_sha256"],
+            )
+            self.assertAlmostEqual(
+                cpp_manifest["surface"]["signed_volume"],
+                python_manifest["surface"]["signed_volume"],
+                places=8,
+            )
+            self.assertAlmostEqual(
+                cpp_manifest["surface"]["signed_volume"],
+                parameters["length"] * parameters["width"] * parameters["height"],
+                places=8,
+            )
+            self.assertTrue(cpp_manifest["surface"]["watertight"])
+            cpp_regions = json.loads((cpp_output.parent / "region_manifest.json").read_text())
+            python_regions = json.loads((python_output.parent / "region_manifest.json").read_text())
+            self.assertEqual(
+                set(cpp_regions["regions"]),
+                {"wall", "inflow", "outflow"},
+            )
+            self.assertEqual(
+                cpp_regions["regions"]["wall"]["triangle_count"],
+                python_regions["regions"]["wall"]["triangle_count"],
+            )
+            for name in ("inflow", "outflow"):
+                self.assertGreater(cpp_regions["regions"][name]["triangle_count"], 0)
+                self.assertGreater(python_regions["regions"][name]["triangle_count"], 0)
+
+    @unittest.skipUnless(shutil.which("gmsh"), "Gmsh integration requires the Gmsh executable")
+    def test_all_four_native_cpp_routes_generate_valid_volume_meshes(self):
+        from tools.oneflow_gui.executable_discovery import discover_geometry_executable
+
+        try:
+            geometry_executable = discover_geometry_executable(ROOT)
+        except FileNotFoundError:
+            self.skipTest("Unified OneFLOWGeometry executable is not built")
+        case_root = ROOT / "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct"
+        for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"):
+            with self.subTest(route=route), tempfile.TemporaryDirectory() as tmp:
+                runner = case_root / route / "automatic_tetrahedra" / "cpp" / "run_case.py"
+                subprocess.run(
+                    [
+                        sys.executable, str(runner),
+                        "--case-directory", tmp,
+                        "--gmsh", shutil.which("gmsh"),
+                        "--geometry-executable", str(geometry_executable),
+                    ],
+                    cwd=ROOT, check=True, capture_output=True, text=True,
+                    timeout=300.0,
+                )
+                mesh = Path(tmp) / "results" / "rectangular_duct.msh"
+                self.assertTrue(mesh.is_file())
+                report = json.loads((mesh.parent / "rectangular_duct.route-report.json").read_text())
+                self.assertEqual(report["geometry_implementation"], "cpp")
+                self.assertTrue(report["validated"])
+                self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+
     @unittest.skipUnless(shutil.which("gmsh"), "Gmsh integration requires the Gmsh executable")
     def test_manual_stl_delaunay_algorithm_diagnostic(self):
-        shared = ROOT / "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/run_case.py"
+        shared = ROOT / "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/run_case.py"
         route_spec = importlib.util.spec_from_file_location("rectangular_duct_route_runner_diagnostic", shared)
         route_module = importlib.util.module_from_spec(route_spec)
         route_spec.loader.exec_module(route_module)
@@ -163,7 +294,7 @@ $EndElements
 
     @unittest.skipUnless(shutil.which("gmsh"), "Gmsh integration requires the Gmsh executable")
     def test_all_four_routes_generate_valid_volume_meshes(self):
-        shared = ROOT / "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/run_case.py"
+        shared = ROOT / "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/run_case.py"
         route_spec = importlib.util.spec_from_file_location("rectangular_duct_route_runner", shared)
         route_module = importlib.util.module_from_spec(route_spec)
         route_spec.loader.exec_module(route_module)
@@ -249,10 +380,11 @@ $EndElements
         from tools.oneflow_gui.mesh_stage_registry import discover_mesh_stage_cases
 
         cases = discover_mesh_stage_cases(ROOT)
-        case = next(item for item in cases if item["id"] == "pipe_straight_rectangular_duct")
+        case = next(item for item in cases if item["id"] == "straight_duct_rectangular_duct")
+        self.assertEqual(case["group"], "Straight Ducts")
         self.assertEqual(
             case["generator"]["script"],
-            "grid/stl_to_gmsh/3d/pipe/straight_rectangular_duct/geometry/python/generate_rectangular_duct.py",
+            "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/geometry/python/generate_rectangular_duct.py",
         )
         self.assertEqual(case["stages"][0]["status"], "READY")
 

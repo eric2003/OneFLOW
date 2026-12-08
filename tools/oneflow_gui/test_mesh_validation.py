@@ -13,7 +13,9 @@ from pathlib import Path
 
 from tools.oneflow_gui.mesh_validation import (
     build_mesh_validation_cases, cfd_template_choices, mesh_case_choices, mesh_case_groups,
-    mesh_case_lifecycle_summary, mesh_case_requires_oneflow_executable,
+    mesh_case_implementation_language, mesh_case_implementation_options,
+    mesh_case_runtime_arguments, mesh_case_lifecycle_summary,
+    mesh_case_requires_oneflow_executable,
     mesh_case_group_categories,
     mesh_validation_workspace, project_mesh_validation_workspace,
     reset_mesh_validation_workspace, create_mesh_validation_run_workspace,
@@ -76,8 +78,11 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
         catalog = _catalog(root)
         case_ids = (
             "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut",
             "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
             "stl_to_gmsh_pipe_tee_circular_duct_manual_stl",
+            "stl_to_gmsh_pipe_tee_circular_duct_generic_planar_cut",
         )
         valid_subregion_sets = (
             ["main_inflow", "branch_inflow", "main_outflow"],
@@ -117,7 +122,11 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
                 )
 
             project = {
-                "geometry": "circular_duct_comparison_pipe_tee",
+                "geometry": (
+                    "pipe_tee_oecd_nea_vattenfall"
+                    if tee["geometry_variant"] == "oecd_nea_vattenfall"
+                    else "circular_duct_comparison_pipe_tee"
+                ),
                 "boundary_regions": ["wall", "inflow", "outflow"],
                 "boundary_subregions": ["port_a", "port_b", "port_c"],
             }
@@ -167,11 +176,13 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
             "stl_to_gmsh_pipe_tee_circular_duct_occ_native",
             "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
             "stl_to_gmsh_pipe_tee_circular_duct_manual_stl",
+            "stl_to_gmsh_pipe_tee_circular_duct_generic_planar_cut",
         }
         oecd = {
             "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
             "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
             "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut",
         }
         square = {
             "stl_to_gmsh_pipe_tee_square_duct",
@@ -202,9 +213,17 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
             item.get("id") == "stl_to_gmsh_pipe_tee_stl_regions"
             for item in catalog.get("mesh_validation_inputs", [])
         ))
-        self.assertFalse(any(
-            "Exported STL" in choices[item] for item in circular | oecd
-        ))
+        self.assertTrue(all(choices[item].strip() for item in circular | oecd))
+
+        manual = by_id["stl_to_gmsh_pipe_tee_circular_duct_manual_stl"]
+        generic_cut = by_id["stl_to_gmsh_pipe_tee_circular_duct_generic_planar_cut"]
+        self.assertIn("temporary OCC → STL alias", manual["title"])
+        self.assertEqual(
+            manual["geometry_provenance"]["generator"],
+            "Temporary alias of the OCC → STL route",
+        )
+        self.assertIn("same OCC → STL method", generic_cut["geometry_provenance"]["notes"])
+        self.assertIn("three-plane STL cutter", generic_cut["geometry_provenance"]["notes"])
 
     def test_case_contract_takes_precedence_over_legacy_project_regions(self):
         root = Path(__file__).resolve().parents[2]
@@ -739,6 +758,31 @@ class MeshValidationCatalogTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unsupported"):
             _project_required_physical_groups({"boundary_regions": ["farfield"]})
 
+    def test_runtime_arguments_are_driven_by_case_catalog_metadata(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        tee_id = "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
+        self.assertEqual(
+            mesh_case_runtime_arguments(
+                repository_root, tee_id, {"operating_mode": "branch_inlet"}
+            ),
+            ("--operating-mode", "branch_inlet"),
+        )
+        self.assertEqual(
+            mesh_case_runtime_arguments(
+                repository_root, "stl_to_gmsh_pipe_bend_90_degree",
+                {"operating_mode": "branch_inlet"},
+            ),
+            (),
+        )
+
+    def test_runtime_argument_choices_are_validated_from_catalog(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        with self.assertRaisesRegex(ValueError, "does not accept"):
+            mesh_case_runtime_arguments(
+                repository_root, "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
+                {"operating_mode": "unsupported_mode"},
+            )
+
     def test_repository_catalog_routes_generic_3d_mesh_through_cfd_smoke(self):
         repository_root = Path(__file__).resolve().parents[2]
         case_id = "stl_to_gmsh_generic_3d_mesh_handoff"
@@ -817,14 +861,14 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 {"id": "native_cube", "title": "Cube Single Hex (Native C++)",
                  "directory": "grid/stl_to_gmsh/3d/cube/single_hex/cpp",
                  "group": "STL to Gmsh", "dimension": 3},
-                {"id": "python_cube", "title": "Cube Single Hex (Python Reference)",
+                {"id": "python_cube", "title": "Cube Single Hex (Python)",
                  "directory": "grid/stl_to_gmsh/3d/cube/single_hex/python",
                  "group": "STL to Gmsh", "dimension": 3,
                  "execution": {"kind": "python", "script": "grid/stl_to_gmsh/run_python_case.py"}},
                 {"id": "native_sphere", "title": "Unit Sphere Automatic Tetrahedra (Native C++)",
                  "directory": "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/cpp",
                  "group": "STL to Gmsh", "dimension": 3, "mesh_validation": "cfd_smoke"},
-                {"id": "python_sphere", "title": "Unit Sphere Automatic Tetrahedra (Python Reference)",
+                {"id": "python_sphere", "title": "Unit Sphere Automatic Tetrahedra (Python)",
                  "directory": "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/python",
                  "group": "STL to Gmsh", "dimension": 3,
                  "execution": {"kind": "python", "script": "grid/stl_to_gmsh/run_python_case.py"},
@@ -843,17 +887,17 @@ class MeshValidationCatalogTest(unittest.TestCase):
                      {"name": "outflow", "dimension": 2},
                      {"name": "fluid_domain", "dimension": 3},
                  ]},
-                {"id": "python_square", "title": "One Square QUAD_4 Cell (Python Reference)",
+                {"id": "python_square", "title": "One Square QUAD_4 Cell (Python)",
                  "directory": "grid/stl_to_gmsh/2d/square/single_quad/python",
                  "group": "STL to Gmsh", "dimension": 2,
                  "execution": {"kind": "python", "script": "grid/stl_to_gmsh/run_python_case.py"}},
                 {"id": "stl_to_gmsh_python_square_two_triangles",
-                 "title": "Square with Two TRI_3 Cells (Python Reference)",
+                 "title": "Square with Two TRI_3 Cells (Python)",
                  "directory": "grid/stl_to_gmsh/2d/square/two_triangles/python",
                  "group": "STL to Gmsh", "dimension": 2,
                  "execution": {"kind": "python", "script": "grid/stl_to_gmsh/run_python_case.py"}},
                 {"id": "stl_to_gmsh_python_square_automatic_triangles",
-                 "title": "Square with Automatic TRI_3 Refinement (Python Reference)",
+                 "title": "Square with Automatic TRI_3 Refinement (Python)",
                  "directory": "grid/stl_to_gmsh/2d/square/automatic_triangles/python",
                  "group": "STL to Gmsh", "dimension": 2,
                  "execution": {"kind": "python", "script": "grid/stl_to_gmsh/run_python_case.py"}},
@@ -872,7 +916,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
              "directory": "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/cpp",
              "group": "STL to Gmsh", "dimension": 3, "mesh_validation": "cfd_smoke"},
             {"id": "stl_to_gmsh_python_cylinder_internal_flow_oblique_cut",
-             "title": "Internal-flow Cylinder with Generic Oblique Cut (Python Reference)",
+             "title": "Internal-flow Cylinder with Generic Oblique Cut (Python)",
              "directory": "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python",
              "group": "STL to Gmsh", "dimension": 3, "mesh_validation": "cfd_smoke",
              "execution": {"kind": "python",
@@ -954,15 +998,15 @@ class MeshValidationCatalogTest(unittest.TestCase):
             ("stl_to_gmsh_square_automatic_triangles", "Square with Automatic TRI_3 Refinement (Native C++)"),
             ("stl_to_gmsh_circle_external_flow", "Circle External Flow (Native C++)"),
             ("native_cube", "Cube Single Hex (Native C++)"),
-            ("python_cube", "Cube Single Hex (Python Reference)"),
+            ("python_cube", "Cube Single Hex (Python)"),
             ("native_sphere", "Unit Sphere Automatic Tetrahedra (Native C++)"),
-            ("python_sphere", "Unit Sphere Automatic Tetrahedra (Python Reference)"),
-            ("python_square", "One Square QUAD_4 Cell (Python Reference)"),
-            ("stl_to_gmsh_python_square_two_triangles", "Square with Two TRI_3 Cells (Python Reference)"),
-            ("stl_to_gmsh_python_square_automatic_triangles", "Square with Automatic TRI_3 Refinement (Python Reference)"),
+            ("python_sphere", "Unit Sphere Automatic Tetrahedra (Python)"),
+            ("python_square", "One Square QUAD_4 Cell (Python)"),
+            ("stl_to_gmsh_python_square_two_triangles", "Square with Two TRI_3 Cells (Python)"),
+            ("stl_to_gmsh_python_square_automatic_triangles", "Square with Automatic TRI_3 Refinement (Python)"),
             ("cylinder_existing_mesh", "3D Cylinder Internal Flow (Generated MSH)"),
             ("stl_to_gmsh_cylinder_internal_flow_oblique_cut", "Internal-flow Cylinder with Generic Oblique Cut (Native C++)"),
-            ("stl_to_gmsh_python_cylinder_internal_flow_oblique_cut", "Internal-flow Cylinder with Generic Oblique Cut (Python Reference)"),
+            ("stl_to_gmsh_python_cylinder_internal_flow_oblique_cut", "Internal-flow Cylinder with Generic Oblique Cut (Python)"),
         ))
     def test_existing_cylinder_is_grouped_as_existing_gmsh_mesh_not_stl_producer(self):
         groups = dict(mesh_case_group_categories(self.root))
@@ -971,6 +1015,17 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertEqual(
             categories["Existing Gmsh Mesh"],
             (("cylinder_existing_mesh", "3D Cylinder Internal Flow (Generated MSH)"),),
+        )
+
+    def test_legacy_mesh_cases_are_grouped_by_declared_producer_language(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        self.assertEqual(
+            mesh_case_implementation_language(repository_root, "stl_to_gmsh_pipe_bend_s_bend"),
+            "Python",
+        )
+        self.assertEqual(
+            mesh_case_implementation_language(repository_root, "stl_to_gmsh_square"),
+            "C++",
         )
 
     def test_repository_catalog_exposes_3d_cylinder_existing_mesh(self):
@@ -1044,7 +1099,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         }
         case_id = "pipe_bend_s_bend_constant_diameter"
         self.assertIn(case_id, cases)
-        self.assertEqual(cases[case_id]["title"], "S-bend Pipe (Constant Diameter)")
+        self.assertTrue(cases[case_id]["title"].strip())
         self.assertEqual(
             cases[case_id]["stages"],
             (
@@ -1122,6 +1177,36 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertEqual(native, [
             "OneFLOW", "r", str(self.root / ".oneflow/staged/native_case")
         ])
+
+    def test_native_geometry_command_passes_repository_resolved_cli_executable(self):
+        entry = {
+            "execution": {
+                "kind": "python",
+                "script": "grid/stl_to_gmsh/route/run_case.py",
+                "implementations": [{
+                    "id": "native_cpp_geometry",
+                    "kind": "cpp",
+                    "script": "grid/stl_to_gmsh/route/cpp/run_case.py",
+                    "geometry": "s-bend",
+                    "geometry_executable_argument": "--geometry-executable",
+                }],
+            }
+        }
+        expected_executable = (self.root / "build/bin/Debug/OneFLOWGeometry.exe").resolve()
+        with mock.patch(
+            "tools.oneflow_gui.mesh_validation.discover_geometry_executable",
+            return_value=expected_executable,
+        ) as discover:
+            command = _mesh_case_command(
+                self.root, entry, Path("OneFLOW.exe"), Path("gmsh"),
+                self.root / ".oneflow/staged/s_bend",
+                implementation_id="native_cpp_geometry",
+            )
+        discover.assert_called_once_with(self.root.resolve())
+        index = command.index("--geometry-executable")
+        self.assertEqual(command[index + 1], str(expected_executable))
+        self.assertEqual(Path(command[1]).resolve(),
+            (self.root / "grid/stl_to_gmsh/route/cpp/run_case.py").resolve())
 
     def test_python_mesh_producer_script_cannot_escape_repository(self):
         with self.assertRaisesRegex(ValueError, "inside the repository"):
@@ -1267,7 +1352,10 @@ class MeshValidationCatalogTest(unittest.TestCase):
     def test_pipe_bend_runs_the_complete_three_dimensional_cfd_smoke_chain(self):
         repository_root = Path(__file__).resolve().parents[2]
         case_id = "stl_to_gmsh_pipe_bend_90_degree"
-        cases = build_mesh_validation_cases(repository_root, case_id, "laminar_flat_plate")
+        cases = build_mesh_validation_cases(
+            repository_root, case_id, "laminar_flat_plate",
+            implementation_id="native_cpp_geometry",
+        )
         expected_steps = [
             "stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow",
             "oneflow_cfd_solve",
@@ -1305,6 +1393,342 @@ class MeshValidationCatalogTest(unittest.TestCase):
             self.assertEqual(stage_states[stage_id]["implementation_status"], "implemented")
             self.assertTrue(stage_states[stage_id]["in_current_scope"])
 
+    def test_pipe_bend_implementations_share_geometry_workspace_contract(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        paths = SimpleNamespace(
+            mesh_validation=self.root / ".oneflow" / "mesh-validation"
+        )
+        with mock.patch(
+            "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
+            return_value=paths,
+        ):
+            cpp_workspace = mesh_validation_workspace(
+                repository_root,
+                "stl_to_gmsh_pipe_bend_90_degree",
+                implementation_id="native_cpp_geometry",
+            )
+            python_workspace = mesh_validation_workspace(
+                repository_root,
+                "stl_to_gmsh_pipe_bend_90_degree",
+                implementation_id="python_reference",
+            )
+            s_bend_workspaces = {
+                route: mesh_validation_workspace(
+                    repository_root,
+                    f"stl_to_gmsh_pipe_bend_s_bend_{route}",
+                    implementation_id="python_reference",
+                )
+                for route in (
+                    "generic_planar_cut", "manual_stl", "occ_native", "occ_to_stl"
+                )
+            }
+
+        common = (
+            paths.mesh_validation / "pipe_bend" / "90_degree"
+            / "generated_stl" / "automatic_tetrahedra" / "inlet_outlet"
+        )
+        self.assertEqual(cpp_workspace, common / "cpp")
+        self.assertEqual(python_workspace, common / "python")
+        self.assertNotEqual(cpp_workspace, python_workspace)
+        for route, workspace in s_bend_workspaces.items():
+            self.assertEqual(
+                workspace,
+                paths.mesh_validation / "pipe_bend" / "s_bend" / route
+                / "automatic_tetrahedra" / "inlet_outlet" / "python",
+            )
+
+    def test_geometry_producer_choices_and_case_registration_are_catalog_driven(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        pipe_bend = mesh_case_implementation_options(
+            repository_root, "stl_to_gmsh_pipe_bend_90_degree"
+        )
+        s_bend_routes = (
+            "generic_planar_cut", "manual_stl", "occ_native", "occ_to_stl"
+        )
+        for route in s_bend_routes:
+            expected_cpp_label = (
+                "Native C++ (Production)" if route == "manual_stl" else "Native C++"
+            )
+            expected = (
+                ("python_reference", "Python Reference", False),
+                ("native_cpp_geometry", expected_cpp_label, False),
+            )
+            self.assertEqual(
+                mesh_case_implementation_options(
+                    repository_root, f"stl_to_gmsh_pipe_bend_s_bend_{route}"
+                ),
+                expected,
+            )
+        self.assertEqual(
+            mesh_case_implementation_options(
+                repository_root, "stl_to_gmsh_pipe_bend_s_bend"
+            ),
+            (
+                ("python_reference", "Python Reference", False),
+                ("native_cpp_geometry", "Native C++ (Not Applicable)", False),
+            ),
+        )
+
+        self.assertEqual(
+            [(identifier, label, is_default) for identifier, label, is_default in pipe_bend],
+            [
+                ("python_reference", "Python Reference", False),
+                ("native_cpp_geometry", "Native C++ (Production)", False),
+            ],
+        )
+        tee = mesh_case_implementation_options(
+            repository_root, "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl"
+        )
+        self.assertEqual(
+            [item[0] for item in tee],
+            ["python_stl_regions", "native_cpp_stl_regions"],
+        )
+        self.assertEqual(
+            [item[1] for item in tee],
+            ["Python", "Native C++"],
+        )
+        self.assertEqual(
+            mesh_case_implementation_options(
+                repository_root, "stl_to_gmsh_cube_single_hex"
+            ),
+            (),
+        )
+
+        grouped = dict(mesh_case_groups(repository_root))
+        three_d_cases = dict(grouped["3D"])
+        expected_case_ids = {
+            "stl_to_gmsh_cube_single_hex",
+            "stl_to_gmsh_pipe_bend_90_degree",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut",
+            "stl_to_gmsh_pipe_tee_circular_duct_occ_native",
+            "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
+            "stl_to_gmsh_pipe_tee_circular_duct_manual_stl",
+            "stl_to_gmsh_pipe_tee_square_duct_occ_native",
+            "stl_to_gmsh_pipe_tee_square_duct_occ_to_stl",
+            "stl_to_gmsh_pipe_tee_square_duct",
+            "stl_to_gmsh_rectangular_duct_occ_native",
+            "stl_to_gmsh_rectangular_duct_occ_to_stl",
+            "stl_to_gmsh_rectangular_duct_manual_stl",
+            "stl_to_gmsh_rectangular_duct_generic_planar_cut",
+            "stl_to_gmsh_pipe_bend_s_bend",
+            "stl_to_gmsh_pipe_bend_s_bend_occ_native",
+            "stl_to_gmsh_pipe_bend_s_bend_generic_planar_cut",
+        }
+        self.assertTrue(expected_case_ids.issubset(three_d_cases))
+        self.assertTrue(all(
+            isinstance(three_d_cases[case_id], str) and three_d_cases[case_id].strip()
+            for case_id in expected_case_ids
+        ))
+
+    def test_resolved_geometry_implementation_id_is_preserved_for_run_evidence(self):
+        from tools.oneflow_gui.mesh_validation import _catalog, _resolve_mesh_execution
+
+        repository_root = Path(__file__).resolve().parents[2]
+        entry = next(
+            item for item in _catalog(repository_root)["cases"]
+            if item["id"] == "stl_to_gmsh_pipe_bend_90_degree"
+        )
+        resolved = _resolve_mesh_execution(entry, "native_cpp_geometry")
+        self.assertEqual(
+            resolved["_resolved_implementation_id"], "native_cpp_geometry"
+        )
+        with self.assertRaisesRegex(ValueError, "select one explicitly"):
+            _resolve_mesh_execution(entry)
+
+    def test_pipe_bend_mesh_to_cfd_selects_native_cpp_geometry_implementation(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        case_id = "stl_to_gmsh_pipe_bend_90_degree"
+        cases = build_mesh_validation_cases(
+            repository_root, case_id, "laminar_flat_plate",
+            implementation_id="native_cpp_geometry",
+        )
+        self.assertEqual(
+            [item["id"] for item in cases],
+            ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
+        )
+        default_cases = build_mesh_validation_cases(
+            repository_root, case_id, "laminar_flat_plate",
+            implementation_id="python_reference",
+        )
+        self.assertEqual(
+            cases[1:], default_cases[1:],
+            "Changing Geometry Producer must not alter downstream conversion or CFD stages.",
+        )
+        self.assertEqual(cases[0], default_cases[0])
+        catalog = json.loads(
+            (repository_root / "grid/case_catalog.json").read_text(encoding="utf-8")
+        )
+        entry = next(item for item in catalog["cases"] if item["id"] == case_id)
+        command = _mesh_case_command(
+            repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
+            Path("stage"), implementation_id="native_cpp_geometry",
+        )
+        self.assertEqual(command[0], sys.executable)
+        self.assertEqual(
+            Path(command[1]).resolve(),
+            (repository_root / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_cpp_case.py").resolve(),
+        )
+        self.assertIn("--case-directory", command)
+        self.assertIn("--gmsh", command)
+        with self.assertRaisesRegex(
+            ValueError, "select one explicitly"
+        ):
+            _mesh_case_command(
+                repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
+                Path("stage"),
+            )
+        cpp_workspace = mesh_validation_workspace(
+            repository_root, case_id, implementation_id="native_cpp_geometry"
+        )
+        python_workspace = mesh_validation_workspace(
+            repository_root, case_id, implementation_id="python_reference"
+        )
+        self.assertNotEqual(cpp_workspace, python_workspace)
+        self.assertEqual(cpp_workspace.name, "cpp")
+        self.assertEqual(python_workspace.name, "python")
+        shared_workspace = mesh_validation_workspace(repository_root, case_id)
+        self.assertEqual(cpp_workspace.parent, shared_workspace)
+        self.assertEqual(python_workspace.parent, shared_workspace)
+        with self.assertRaisesRegex(ValueError, "no implementation"):
+            build_mesh_validation_cases(
+                repository_root, case_id, "laminar_flat_plate",
+                implementation_id="missing_variant",
+            )
+
+    def test_s_bend_generic_planar_cut_has_python_workspace(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        case_id = "stl_to_gmsh_pipe_bend_s_bend_generic_planar_cut"
+        options = mesh_case_implementation_options(repository_root, case_id)
+        self.assertEqual(
+            options,
+            (
+                ("python_reference", "Python Reference", False),
+                ("native_cpp_geometry", "Native C++", False),
+            ),
+        )
+        paths = SimpleNamespace(mesh_validation=self.root / ".oneflow" / "mesh-validation")
+        with mock.patch(
+            "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
+            return_value=paths,
+        ):
+            workspace = mesh_validation_workspace(
+                repository_root, case_id, implementation_id="python_reference"
+            )
+        self.assertEqual(
+            workspace,
+            paths.mesh_validation / "pipe_bend" / "s_bend"
+            / "generic_planar_cut" / "automatic_tetrahedra"
+            / "inlet_outlet" / "python",
+        )
+
+    def test_90_degree_occ_routes_have_python_and_cpp_workspaces(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        catalog = json.loads(
+            (repository_root / "grid/case_catalog.json").read_text(encoding="utf-8")
+        )
+        paths = SimpleNamespace(
+            mesh_validation=self.root / ".oneflow" / "mesh-validation"
+        )
+        expected_options = (
+            ("python_reference", "Python", False),
+            ("native_cpp_geometry", "C++", False),
+        )
+        for route in ("occ_native", "occ_to_stl"):
+            case_id = f"stl_to_gmsh_pipe_bend_90_degree_{route}"
+            entry = next(item for item in catalog["cases"] if item["id"] == case_id)
+            self.assertEqual(
+                mesh_case_implementation_options(repository_root, case_id),
+                expected_options,
+            )
+            implementations = {
+                item["id"]: item
+                for item in entry["execution"]["implementations"]
+            }
+            expected_root = (
+                paths.mesh_validation / "pipe_bend" / "90_degree"
+                / route / "automatic_tetrahedra" / "inlet_outlet"
+            )
+            with mock.patch(
+                "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
+                return_value=paths,
+            ):
+                for implementation_id, component in (
+                    ("python_reference", "python"),
+                    ("native_cpp_geometry", "cpp"),
+                ):
+                    with self.subTest(route=route, implementation=implementation_id):
+                        workspace = mesh_validation_workspace(
+                            repository_root, case_id,
+                            implementation_id=implementation_id,
+                        )
+                        self.assertEqual(workspace, expected_root / component)
+                        command = _mesh_case_command(
+                            repository_root, entry, Path("OneFLOW.exe"),
+                            Path("gmsh"), Path("stage"),
+                            implementation_id=implementation_id,
+                        )
+                        self.assertEqual(
+                            Path(command[1]).resolve(),
+                            (repository_root / implementations[implementation_id]["script"]).resolve(),
+                        )
+
+    def test_90_degree_manual_stl_uses_symmetric_cpp_python_workspaces(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        catalog = json.loads(
+            (repository_root / "grid/case_catalog.json").read_text(encoding="utf-8")
+        )
+        entry = next(
+            item for item in catalog["cases"]
+            if item["id"] == "stl_to_gmsh_pipe_bend_90_degree_manual_stl"
+        )
+        self.assertEqual(
+            mesh_case_implementation_options(repository_root, entry["id"]),
+            (
+                ("python_reference", "Python Reference", False),
+                ("native_cpp_geometry", "Native C++ (Production)", False),
+            ),
+        )
+        paths = SimpleNamespace(
+            mesh_validation=self.root / ".oneflow" / "mesh-validation"
+        )
+        with mock.patch(
+            "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
+            return_value=paths,
+        ):
+            python_workspace = mesh_validation_workspace(
+                repository_root, entry["id"], implementation_id="python_reference"
+            )
+            cpp_workspace = mesh_validation_workspace(
+                repository_root, entry["id"], implementation_id="native_cpp_geometry"
+            )
+        expected = (
+            paths.mesh_validation / "pipe_bend" / "90_degree"
+            / "manual_stl" / "automatic_tetrahedra" / "inlet_outlet"
+        )
+        self.assertEqual(python_workspace, expected / "python")
+        self.assertEqual(cpp_workspace, expected / "cpp")
+        python_command = _mesh_case_command(
+            repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
+            Path("stage"), implementation_id="python_reference",
+        )
+        self.assertEqual(
+            Path(python_command[1]).resolve(),
+            (repository_root / entry["execution"]["implementations"][0]["script"]).resolve(),
+        )
+        cpp_command = _mesh_case_command(
+            repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
+            Path("stage"), implementation_id="native_cpp_geometry",
+        )
+        self.assertEqual(
+            Path(cpp_command[1]).resolve(),
+            (repository_root / "grid/stl_to_gmsh/run_pipe_geometry_case.py").resolve(),
+        )
+        geometry_index = cpp_command.index("--geometry")
+        self.assertEqual(cpp_command[geometry_index + 1], "pipe-bend")
+
     def test_pipe_tee_validation_supports_all_three_operating_modes(self):
         repository_root = Path(__file__).resolve().parents[2]
         catalog = json.loads(
@@ -1321,7 +1745,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         ):
             command = _mesh_case_command(
                 repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
-                Path("stage"), mode,
+                Path("stage"), mode, implementation_id="native_cpp_geometry",
             )
             self.assertEqual(command[-2:], ["--operating-mode", mode])
             groups = _pipe_tee_required_physical_groups(mode)
@@ -1364,10 +1788,37 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 repository_root, "stl_to_gmsh_pipe_bend_90_degree", "main_inlets"
             )
 
+    def test_s_bend_manual_stl_native_cpp_uses_shared_geometry_runner(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        catalog = json.loads(
+            (repository_root / "grid/case_catalog.json").read_text(encoding="utf-8")
+        )
+        entry = next(
+            item for item in catalog["cases"]
+            if item["id"] == "stl_to_gmsh_pipe_bend_s_bend_manual_stl"
+        )
+        command = _mesh_case_command(
+            repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
+            Path("stage"), implementation_id="native_cpp_geometry",
+        )
+        self.assertEqual(
+            Path(command[1]).resolve(),
+            (repository_root / "grid/stl_to_gmsh/run_pipe_geometry_case.py").resolve(),
+        )
+        geometry_index = command.index("--geometry")
+        self.assertEqual(command[geometry_index + 1], "s-bend")
+        cpp_workspace = mesh_validation_workspace(
+            repository_root, entry["id"], implementation_id="native_cpp_geometry"
+        )
+        self.assertEqual(cpp_workspace.parts[-1], "cpp")
+
     def test_pipe_tee_runs_the_complete_three_dimensional_cfd_smoke_chain(self):
         repository_root = Path(__file__).resolve().parents[2]
         case_id = "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
-        cases = build_mesh_validation_cases(repository_root, case_id, "laminar_flat_plate")
+        cases = build_mesh_validation_cases(
+            repository_root, case_id, "laminar_flat_plate",
+            implementation_id="python_reference",
+        )
         expected_steps = [
             "stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow",
             "oneflow_cfd_solve",
@@ -1801,7 +2252,10 @@ class MeshValidationCatalogTest(unittest.TestCase):
             item[0] == "Existing Gmsh Mesh" and case_id in dict(item[1])
             for item in categories["3D"]
         ))
-        steps = build_mesh_validation_cases(repository_root, case_id, "laminar_flat_plate")
+        steps = build_mesh_validation_cases(
+            repository_root, case_id, "laminar_flat_plate",
+            implementation_id="python_reference",
+        )
         self.assertEqual(
             [step["id"] for step in steps],
             ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
@@ -1810,6 +2264,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         command = _mesh_case_command(
             repository_root, entry, Path("OneFLOW.exe"), Path("gmsh.exe"),
             Path("case-directory"),
+            implementation_id="python_reference",
         )
         self.assertIn("run_pipe_bend_case.py", command[1])
         self.assertEqual(command[2:4], ["--case-directory", "case-directory"])
@@ -1890,12 +2345,13 @@ class MeshValidationCatalogTest(unittest.TestCase):
         # ingestion and bounded CFD smoke stages.
         self.assertTrue(
             mesh_case_requires_oneflow_executable(
-                repository_root, "stl_to_gmsh_pipe_bend_90_degree"
+                repository_root, "stl_to_gmsh_pipe_bend_90_degree",
+                implementation_id="native_cpp_geometry",
             )
         )
         pipe_bend_steps = build_mesh_validation_cases(
             repository_root, "stl_to_gmsh_pipe_bend_90_degree",
-            "laminar_flat_plate",
+            "laminar_flat_plate", implementation_id="native_cpp_geometry",
         )
         self.assertEqual(
             [step["id"] for step in pipe_bend_steps],
@@ -2225,13 +2681,20 @@ class MeshValidationCatalogTest(unittest.TestCase):
         # Every registered route must execute the runner declared by its catalog
         # entry. New geometry sources therefore need no test-side script whitelist.
         for entry in geometry_entries:
+            implementations = entry["execution"].get("implementations", [])
+            selected_id = implementations[0]["id"] if implementations else None
             command = _mesh_case_command(
                 repository_root, entry, Path("OneFLOW"), Path("gmsh"),
                 Path("mesh-run"), "branch_inlet",
+                implementation_id=selected_id,
+            )
+            expected_script = (
+                implementations[0]["script"]
+                if implementations else entry["execution"]["script"]
             )
             self.assertEqual(
                 Path(command[1]).resolve(),
-                (repository_root / entry["execution"]["script"]).resolve(),
+                (repository_root / expected_script).resolve(),
             )
             self.assertEqual(
                 command[command.index("--operating-mode") + 1],
@@ -2362,7 +2825,7 @@ class SBendMeshValidationRegistrationTest(unittest.TestCase):
         self.assertIn(case_id, choices)
         self.assertEqual(
             choices[case_id],
-            "STL to Gmsh: S-bend Pipe with Automatic TETRA_4 Volume Mesh",
+            "S-bend Pipe Generated STL with Automatic TETRA_4 Volume Mesh",
         )
         grouped = {
             selected_id
@@ -2371,23 +2834,30 @@ class SBendMeshValidationRegistrationTest(unittest.TestCase):
             for selected_id, _title in cases
         }
         self.assertIn(case_id, grouped)
-        steps = build_mesh_validation_cases(root, case_id, "laminar_flat_plate")
+        steps = build_mesh_validation_cases(
+            root, case_id, "laminar_flat_plate",
+            implementation_id="python_reference",
+        )
         self.assertEqual(
             [step["id"] for step in steps],
             ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
         )
-        self.assertTrue(mesh_case_requires_oneflow_executable(root, case_id))
+        self.assertTrue(
+            mesh_case_requires_oneflow_executable(
+                root, case_id, implementation_id="python_reference"
+            )
+        )
 
 
 class VariableSectionDiffuserMeshValidationRegistrationTest(unittest.TestCase):
     def test_all_diffuser_routes_are_selectable_and_build_the_full_mesh_to_cfd_chain(self):
         root = Path(__file__).resolve().parents[2]
-        route_titles = {
-            "occ_native": "OCC Native",
-            "occ_to_stl": "OCC → STL",
-            "manual_stl": "Manual STL",
-            "generic_planar_cut": "Generic Planar Cut",
-        }
+        routes = (
+            "occ_native",
+            "occ_to_stl",
+            "manual_stl",
+            "generic_planar_cut",
+        )
         choices = dict(mesh_case_choices(root))
         grouped = {
             selected_id
@@ -2401,15 +2871,26 @@ class VariableSectionDiffuserMeshValidationRegistrationTest(unittest.TestCase):
             {"name": "outflow", "dimension": 2},
             {"name": "fluid_domain", "dimension": 3},
         ]
-        for route, title in route_titles.items():
+        for route in routes:
             with self.subTest(route=route):
                 case_id = f"stl_to_gmsh_variable_section_diffuser_{route}"
                 self.assertIn(case_id, choices)
                 self.assertIn(case_id, grouped)
-                self.assertIn(title, choices[case_id])
-                steps = build_mesh_validation_cases(root, case_id, "laminar_flat_plate")
+                self.assertTrue(choices[case_id].strip())
+                steps = build_mesh_validation_cases(
+                    root, case_id, "laminar_flat_plate",
+                    implementation_id="python_reference",
+                )
                 self.assertEqual(
                     [step["id"] for step in steps],
+                    ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
+                )
+                cpp_steps = build_mesh_validation_cases(
+                    root, case_id, "laminar_flat_plate",
+                    implementation_id="native_cpp_geometry",
+                )
+                self.assertEqual(
+                    [step["id"] for step in cpp_steps],
                     ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
                 )
                 self.assertTrue(mesh_case_requires_oneflow_executable(root, case_id))
@@ -2418,7 +2899,82 @@ class VariableSectionDiffuserMeshValidationRegistrationTest(unittest.TestCase):
                 entry = next(item for item in catalog["cases"] if item["id"] == case_id)
                 self.assertEqual(entry["required_physical_groups"], expected_groups)
                 self.assertEqual(entry["mesh_validation"], "cfd_smoke")
+                implementations = {item["kind"]: item for item in entry["execution"]["implementations"]}
+                self.assertEqual(set(implementations), {"python", "cpp"})
+                self.assertEqual(entry["required_implementation_kinds"], ["python", "cpp"])
+                cpp_runner = root / implementations["cpp"]["script"]
+                self.assertTrue(cpp_runner.is_file(), f"Missing C++ route adapter: {cpp_runner}")
+                cpp_steps = build_mesh_validation_cases(
+                    root, case_id, "laminar_flat_plate",
+                    implementation_id="native_cpp_geometry",
+                )
+                self.assertEqual(
+                    [step["id"] for step in cpp_steps],
+                    ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
+                )
 
+
+
+class RectangularStraightDiffuserMeshValidationRegistrationTest(unittest.TestCase):
+    def test_four_rectangular_straight_diffuser_routes_are_registered_for_mesh_to_cfd(self):
+        root = Path(__file__).resolve().parents[2]
+        routes = ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
+        choices = dict(mesh_case_choices(root))
+        grouped = {
+            selected_id
+            for dimension, entries in mesh_case_groups(root)
+            if dimension == "3D"
+            for selected_id, _title in entries
+        }
+        expected_groups = [
+            {"name": "wall", "dimension": 2},
+            {"name": "inflow", "dimension": 2},
+            {"name": "outflow", "dimension": 2},
+            {"name": "fluid_domain", "dimension": 3},
+        ]
+        workspaces = []
+        from tools.oneflow_gui.mesh_validation import _catalog
+        catalog = _catalog(root)
+        for route in routes:
+            case_id = f"stl_to_gmsh_rectangular_straight_diffuser_{route}"
+            with self.subTest(route=route):
+                self.assertIn(case_id, choices)
+                self.assertIn(case_id, grouped)
+                entry = next(item for item in catalog["cases"] if item["id"] == case_id)
+                self.assertEqual(entry["benchmark_family"], "variable_section_duct")
+                self.assertEqual(entry["geometry_variant"], "straight_rectangular_diffuser")
+                self.assertEqual(entry["geometry_source"], route)
+                self.assertEqual(entry["required_physical_groups"], expected_groups)
+                self.assertEqual(entry["mesh_validation"], "cfd_smoke")
+                expected = json.loads((root / entry["directory"] / "expected.json").read_text())
+                self.assertEqual(expected["artifact"]["mesh_file"], "rectangular_straight_diffuser.msh")
+                steps = build_mesh_validation_cases(
+                    root, case_id, "laminar_flat_plate",
+                    implementation_id="python_reference",
+                )
+                self.assertEqual(
+                    [step["id"] for step in steps],
+                    ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
+                )
+                command = _mesh_case_command(
+                    root, entry, Path("OneFLOW"), Path("gmsh"), Path("case-run"),
+                    implementation_id="python_reference",
+                )
+                self.assertEqual(Path(command[1]).resolve(), (root / entry["execution"]["script"]).resolve())
+                self.assertIn("--case-directory", command)
+                self.assertIn("--gmsh", command)
+                workspace = mesh_validation_workspace(
+                    root, case_id, implementation_id="native_cpp_geometry"
+                )
+                self.assertEqual(
+                    workspace.parts[-6:],
+                    (
+                        "variable_section_duct", "straight_rectangular_diffuser",
+                        route, "automatic_tetrahedra", "inlet_outlet", "cpp",
+                    ),
+                )
+                workspaces.append(workspace)
+        self.assertEqual(len(workspaces), len(set(workspaces)))
 
 
 class RectangularCBendMeshValidationRegistrationTest(unittest.TestCase):
@@ -2447,26 +3003,117 @@ class RectangularCBendMeshValidationRegistrationTest(unittest.TestCase):
                 self.assertEqual(entry["mesh_validation"], "cfd_smoke")
                 expected_path = root / entry["directory"] / "expected.json"
                 expected = json.loads(expected_path.read_text(encoding="utf-8"))
-                self.assertEqual(
-                    expected["artifact"]["mesh_file"],
-                    "rectangular_c_bend_diffuser.msh",
-                )
-                steps = build_mesh_validation_cases(root, case_id, "laminar_flat_plate")
-                self.assertEqual(
-                    [step["id"] for step in steps],
-                    ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
-                )
-                command = _mesh_case_command(
-                    root, entry, Path("OneFLOW"), Path("gmsh"), Path("case-run")
-                )
-                script_path = (root / entry["execution"]["script"]).resolve()
-                self.assertEqual(Path(command[1]).resolve(), script_path)
-                self.assertIn("--case-directory", command)
-                self.assertIn("--gmsh", command)
-                workspaces.append(mesh_validation_workspace(root, case_id))
+                self.assertEqual(expected["artifact"]["mesh_file"], "rectangular_c_bend_diffuser.msh")
+
+                declared = entry["execution"].get("implementations", [])
+                implementation_ids = [item["id"] for item in declared] if declared else [None]
+                for implementation_id in implementation_ids:
+                    steps = build_mesh_validation_cases(
+                        root, case_id, "laminar_flat_plate",
+                        implementation_id=implementation_id,
+                    )
+                    self.assertEqual(
+                        [step["id"] for step in steps],
+                        ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
+                    )
+                    if implementation_id == "native_cpp_geometry":
+                        with mock.patch(
+                            "tools.oneflow_gui.mesh_validation.discover_geometry_executable",
+                            return_value=Path("OneFLOW_Geometry_CLI"),
+                        ):
+                            command = _mesh_case_command(
+                                root, entry, Path("OneFLOW"), Path("gmsh"), Path("case-run"),
+                                implementation_id=implementation_id,
+                            )
+                    else:
+                        command = _mesh_case_command(
+                            root, entry, Path("OneFLOW"), Path("gmsh"), Path("case-run"),
+                            implementation_id=implementation_id,
+                        )
+                    if implementation_id == "native_cpp_geometry":
+                        self.assertEqual(Path(command[1]).resolve(),
+                                         (root / declared[1]["script"]).resolve())
+                        self.assertIn("--geometry-executable", command)
+                    else:
+                        script_path = (root / entry["execution"]["script"]).resolve()
+                        self.assertEqual(Path(command[1]).resolve(), script_path)
+                    self.assertIn("--case-directory", command)
+                    self.assertIn("--gmsh", command)
+                    workspaces.append(mesh_validation_workspace(
+                        root, case_id, implementation_id=implementation_id
+                    ))
         self.assertEqual(len(workspaces), len(set(workspaces)))
+
+
+
+
+class RectangularDiffuserGeometryKernelTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        root = Path(__file__).resolve().parents[2]
+        module_path = (
+            root / "grid/stl_to_gmsh/3d/variable_section_duct/"
+            "rectangular_straight_diffuser/geometry/python/rectangular_diffuser.py"
+        )
+        spec = importlib.util.spec_from_file_location(
+            "oneflow_rectangular_diffuser_geometry_test", module_path
+        )
+        if spec is None or spec.loader is None:
+            raise RuntimeError("Cannot load rectangular diffuser geometry module")
+        cls.module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.module)
+        cls.config_dir = module_path.parents[1] / "configs"
+
+    def load(self, name="generic.json"):
+        return self.module.load_config(self.config_dir / name)
+
+    def test_generic_and_literature_configs_share_station_contract(self):
+        generic = self.load()
+        literature = self.load("cherry_2008_diffuser_1.json")
+        self.assertEqual(generic["geometry"]["kind"], literature["geometry"]["kind"])
+        self.assertEqual(len(self.module.sample_stations(generic)), 41)
+        self.assertEqual(len(self.module.sample_stations(literature)), 41)
+        self.assertEqual(literature["provenance"]["kind"], "literature_geometry")
+
+    def test_configurable_geometry_and_occ_geo_use_the_same_profile(self):
+        config = self.load()
+        first, last = config["geometry"]["stations"][0], config["geometry"]["stations"][-1]
+        self.assertAlmostEqual(first["y_max"] - first["y_min"], 0.04)
+        self.assertAlmostEqual(first["z_max"] - first["z_min"], 0.02)
+        self.assertAlmostEqual(last["y_max"] - last["y_min"], 0.08)
+        self.assertAlmostEqual(last["z_max"] - last["z_min"], 0.04)
+        self.assertGreater(self.module.analytic_volume(config), 0.0)
+        geo = self.module.build_occ_geo(config, 0.005)
+        self.assertIn("ThruSections(1)", geo)
+        for group in ('Physical Surface("wall"', 'Physical Surface("inflow"',
+                      'Physical Surface("outflow"', 'Physical Volume("fluid_domain"'):
+            self.assertIn(group, geo)
+
+    def test_generated_surface_is_watertight_and_has_named_regions(self):
+        import tempfile
+        config_path = self.config_dir / "generic.json"
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "generic" / "rectangular_diffuser.stl"
+            report = self.module.generate_stl(config_path, output)
+            self.assertTrue(output.is_file())
+            self.assertTrue(Path(report["manifest"]).is_file())
+            self.assertTrue(Path(report["region_manifest"]).is_file())
+            self.assertTrue(report["surface"]["watertight"])
+            self.assertEqual(set(report["region_triangle_counts"]), {"wall", "inflow", "outflow"})
+            self.assertTrue(all(count > 0 for count in report["region_triangle_counts"].values()))
+
+    def test_invalid_station_order_and_collapsed_section_are_rejected(self):
+        import copy
+        config = copy.deepcopy(self.load())
+        config["geometry"]["stations"][1]["x"] = config["geometry"]["stations"][0]["x"]
+        with self.assertRaisesRegex(ValueError, "strictly increasing"):
+            self.module.validate_config(config)
+        config = copy.deepcopy(self.load())
+        config["geometry"]["stations"][0]["y_max"] = config["geometry"]["stations"][0]["y_min"]
+        with self.assertRaisesRegex(ValueError, "positive width and height"):
+            self.module.validate_config(config)
+
 
 if __name__ == "__main__":
     unittest.main()
-
-

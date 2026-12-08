@@ -1,0 +1,604 @@
+"""Repository-wide static inventory of geometry implementation completeness."""
+from __future__ import annotations
+import argparse
+import ast
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+try:
+    from .geometry_compatibility_policy import (
+        implementation_is_legacy, is_exempt, load_geometry_compatibility_policy,
+    )
+except ImportError:  # Direct script execution from tools/verification.
+    from geometry_compatibility_policy import (
+        implementation_is_legacy, is_exempt, load_geometry_compatibility_policy,
+    )
+
+GEOMETRY_CASE_PREFIX = "grid/stl_to_gmsh/3d/"
+NATIVE_DISPATCH_MARKERS = (
+    "OneFLOW_Geometry_CLI", "run_pipe_geometry_case", "ONEFLOW_GEOMETRY_EXECUTABLE",
+    "geometry_cli", "discover_geometry_executable", "use_cpp_geometry=True",
+)
+
+def _read_json(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ValueError(f"cannot read {path}: {error}") from error
+    if not isinstance(value, dict):
+        raise ValueError(f"expected JSON object in {path}")
+    return value
+
+def _repo_file(root: Path, relative: Any) -> Path | None:
+    if not isinstance(relative, str) or not relative.strip():
+        return None
+    candidate = (root / relative.replace("\\", "/")).resolve()
+    try:
+        candidate.relative_to(root.resolve())
+    except ValueError:
+        return None
+    return candidate if candidate.is_file() else None
+
+def _native_kernel_status(root: Path) -> dict[str, Any]:
+    """Inspect the shared geometry kernel without naming individual geometries."""
+    required_files = (
+        "codes/geometry/stl/include/StlSurfaceSweep.h",
+        "codes/geometry/stl/src/StlSurfaceSweep.cpp",
+        "codes/geometry/stl/include/StlSurfaceCut.h",
+        "codes/geometry/stl/src/StlSurfaceCut.cpp",
+        "codes/geometry/constructors/include/PipeGeometryConstructors.h",
+        "codes/geometry/constructors/src/PipeGeometryConstructors.cpp",
+        "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp",
+    )
+    missing = [item for item in required_files if not (root / item).is_file()]
+    cmake_path = root / "codes/CMakeLists.txt"
+    cmake_text = cmake_path.read_text(encoding="utf-8-sig") if cmake_path.is_file() else ""
+    cli_directory = root / "tools/geometry_cli"
+    cli_sources = sorted(cli_directory.glob("*.cpp")) if cli_directory.is_dir() else []
+    cli_text = "\n".join(
+        path.read_text(encoding="utf-8", errors="replace")
+        for path in cli_sources
+    )
+
+    source_directories = (
+        root / "codes/geometry/stl/src",
+        root / "codes/geometry/constructors/src",
+    )
+    kernel_sources = sorted(
+        source for directory in source_directories if directory.is_dir()
+        for source in directory.rglob("*.cpp")
+    )
+    unregistered_sources = [
+        source.relative_to(root).as_posix()
+        for source in [*kernel_sources, *cli_sources]
+        if source.name not in cmake_text
+    ]
+    target_requirements = (
+        "add_library ( OneFLOW_Geometry",
+        "add_executable ( OneFLOW_Geometry_CLI",
+        "target_link_libraries ( OneFLOW_Geometry_CLI PRIVATE OneFLOW_Geometry )",
+    )
+    missing_targets = [item for item in target_requirements if item not in cmake_text]
+
+    # Discover public algorithm declarations from the shared geometry headers.
+    # New APIs are automatically included; no per-geometry symbol list exists.
+    import re
+    public_algorithms: set[str] = set()
+    missing_definitions: list[str] = []
+    for include_root, source_root in (
+        (root / "codes/geometry/stl/include", root / "codes/geometry/stl/src"),
+        (root / "codes/geometry/constructors/include", root / "codes/geometry/constructors/src"),
+    ):
+        source_texts = [
+            source.read_text(encoding="utf-8", errors="replace")
+            for source in source_root.rglob("*.cpp")
+        ] if source_root.is_dir() else []
+        for header in include_root.rglob("*.h") if include_root.is_dir() else ():
+            header_text = header.read_text(encoding="utf-8", errors="replace")
+            for name in re.findall(r"\b((?:Build|Cut)[A-Za-z0-9_]+)\s*\(", header_text):
+                public_algorithms.add(name)
+                if not any(name in source_text for source_text in source_texts):
+                    missing_definitions.append(name)
+
+    constructor_include = root / "codes/geometry/constructors/include"
+    constructor_text = "\n".join(
+        header.read_text(encoding="utf-8", errors="replace")
+        for header in constructor_include.rglob("*.h")
+    ) if constructor_include.is_dir() else ""
+    public_builders = sorted(set(re.findall(r"\b(Build[A-Za-z0-9_]+)\s*\(", constructor_text)))
+    missing_cli_dispatch = [name for name in public_builders if name not in cli_text]
+    if "occ-geo" not in cli_text:
+        missing_cli_dispatch.append("geometry CLI operation: occ-geo")
+
+    missing_build_registration = unregistered_sources + missing_targets
+    return {
+        "status": "CONNECTED" if not (
+            missing or missing_build_registration or missing_definitions or missing_cli_dispatch
+        ) else "INCOMPLETE",
+        "missing_files": missing,
+        "missing_build_registrations": missing_build_registration,
+        "unregistered_kernel_sources": unregistered_sources,
+        "missing_public_algorithm_definitions": sorted(set(missing_definitions)),
+        "missing_cli_algorithm_dispatch": missing_cli_dispatch,
+        "public_geometry_algorithms": sorted(public_algorithms),
+        "public_geometry_builders": public_builders,
+        "build_target": "OneFLOW_Geometry_CLI", "kernel_target": "OneFLOW_Geometry",
+    }
+
+def _implementation_records(case: dict[str, Any]) -> list[dict[str, Any]]:
+    execution = case.get("execution")
+    if not isinstance(execution, dict):
+        return []
+    declared = execution.get("implementations")
+    if isinstance(declared, list) and declared:
+        return [item for item in declared if isinstance(item, dict)]
+    kind, script = execution.get("kind"), execution.get("script")
+    if kind in {"python", "cpp"} and script:
+        return [{"id": f"legacy_{kind}", "kind": kind, "script": script,
+                 "status": "Implemented", "declaration_source": "legacy execution.kind/script"}]
+    return []
+
+def _expected_kinds(case: dict[str, Any], root: Path) -> list[str]:
+    required = case.get("required_implementation_kinds")
+    if isinstance(required, list) and required:
+        return sorted({kind for kind in required if kind in {"python", "cpp"}})
+    directory = case.get("directory")
+    if not isinstance(directory, str):
+        return []
+    normalized = directory.replace("\\", "/").strip("/")
+    tail = normalized.rsplit("/", 1)[-1].lower()
+    if tail in {"python", "cpp"}:
+        return [tail]
+    case_dir = root / normalized
+    if case_dir.is_dir():
+        children = [kind for kind in ("python", "cpp") if (case_dir / kind).is_dir()]
+        if children:
+            return children
+    parts = normalized.lower().split("/")
+    return [kind for kind in ("python", "cpp") if kind in parts]
+
+def _discovered_runner_kinds(case_directory: Path) -> list[str]:
+    """Infer producer languages only from actual route runner files.
+
+    A directory named cpp can also be a native OneFLOW solver case with
+    checked-in mesh inputs and no geometry producer. Such a directory alone
+    must not be mistaken for a missing geometry-generation declaration.
+    """
+    kinds: set[str] = set()
+    if not case_directory.is_dir():
+        return []
+    case_parts = {part.lower() for part in case_directory.parts}
+    for runner in case_directory.rglob("*.py"):
+        if runner.name != "run_case.py" and not (
+            runner.name.startswith("run_") and runner.name.endswith("_case.py")
+        ):
+            continue
+        parts = case_parts | {part.lower() for part in runner.relative_to(case_directory).parts}
+        if "cpp" in parts:
+            kinds.add("cpp")
+        elif "python" in parts:
+            kinds.add("python")
+        elif "_cpp_" in runner.name or runner.name.endswith("_cpp_case.py"):
+            kinds.add("cpp")
+        else:
+            kinds.add("python")
+    return sorted(kinds)
+
+
+def _runner_layout(root: Path, case: dict[str, Any], implementation: dict[str, Any],
+                   script_path: str, script_file: Path) -> str:
+    declared_directory = implementation.get("runner_directory")
+    if isinstance(declared_directory, str) and declared_directory.strip():
+        expected = (root / declared_directory.replace("\\", "/")).resolve()
+        try:
+            script_file.relative_to(expected)
+        except ValueError:
+            return "MISMATCH"
+
+    case_directory = case.get("directory")
+    if isinstance(case_directory, str):
+        case_root = (root / case_directory.replace("\\", "/")).resolve()
+        try:
+            script_file.relative_to(case_root)
+        except ValueError:
+            pass
+        else:
+            kind = implementation.get("kind")
+            python_directory, cpp_directory = case_root / "python", case_root / "cpp"
+            if python_directory.is_dir() and cpp_directory.is_dir() and kind in {"python", "cpp"}:
+                expected = case_root / kind
+                try:
+                    script_file.relative_to(expected)
+                    return "LOCAL"
+                except ValueError:
+                    source = script_file.read_text(encoding="utf-8", errors="replace")
+                    # A single Python adapter may intentionally dispatch both
+                    # languages, but only when the C++ branch is explicit.
+                    if kind == "cpp" and _supports_shared_cpp_mode(source):
+                        return "SHARED_LANGUAGE_DISPATCH"
+                    return "MISMATCH"
+            return "LOCAL"
+
+    if implementation.get("shared_runner") is True or script_path.startswith("grid/stl_to_gmsh/"):
+        return "SHARED"
+    return "EXTERNAL"
+
+
+def _supports_shared_cpp_mode(source: str) -> bool:
+    return (
+        "--implementation" in source
+        and "implementation" in source
+        and "cpp" in source
+        and "subprocess.run" in source
+    )
+
+
+
+def _imported_python_sources(root: Path, entry: Path) -> list[str]:
+    """Resolve local Python imports to inspect shared runner call chains."""
+    pending = [entry.resolve()]
+    visited: set[Path] = set()
+    sources: list[str] = []
+    while pending:
+        path = pending.pop()
+        if path in visited or not path.is_file():
+            continue
+        visited.add(path)
+        source = path.read_text(encoding="utf-8", errors="replace")
+        sources.append(source)
+        try:
+            tree = ast.parse(source)
+        except SyntaxError:
+            continue
+        modules: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                modules.update(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                modules.add(node.module)
+        for module in modules:
+            module_path = Path(*module.split("."))
+            for base in (path.parent, *path.parents):
+                try:
+                    base.relative_to(root)
+                except ValueError:
+                    continue
+                candidates = (
+                    base / module_path.with_suffix(".py"),
+                    base / module_path / "__init__.py",
+                )
+                match = next((item.resolve() for item in candidates if item.is_file()), None)
+                if match is not None and match not in visited:
+                    pending.append(match)
+                    break
+    return sources
+
+
+def _uses_per_case_compiler(sources: list[str]) -> bool:
+    """Detect adapters that compile a case-specific C++ source at run time."""
+    return any(
+        ("def build(" in source or "def build_" in source)
+        and ("discover_compiler" in source or "CXX" in source or "compiler" in source)
+        and ".cpp" in source
+        and ("-std=c++" in source or "/std:c++" in source)
+        for source in sources
+    )
+
+
+
+def _discover_geometry_runner_directories(root: Path, catalog: dict[str, Any]) -> list[str]:
+    """Find route runners not covered by Case directories or declared runner paths."""
+    geometry_root = root / GEOMETRY_CASE_PREFIX
+    if not geometry_root.is_dir():
+        return []
+    catalog_directories: set[Path] = set()
+    declared_runner_files: set[Path] = set()
+    declared_runner_directories: set[Path] = set()
+    for case in catalog.get("cases", []):
+        if not isinstance(case, dict):
+            continue
+        directory = case.get("directory")
+        if isinstance(directory, str) and directory.replace("\\", "/").startswith(GEOMETRY_CASE_PREFIX):
+            catalog_directories.add((root / directory.replace("\\", "/")).resolve())
+        execution = case.get("execution")
+        if isinstance(execution, dict):
+            shared_scripts = execution.get("shared_runner_scripts", [])
+            if isinstance(shared_scripts, list):
+                for shared_script in shared_scripts:
+                    script = _repo_file(root, shared_script)
+                    if script is not None:
+                        declared_runner_files.add(script.resolve())
+        for implementation in _implementation_records(case):
+            script = _repo_file(root, implementation.get("script"))
+            if script is not None:
+                declared_runner_files.add(script.resolve())
+            runner_directory = implementation.get("runner_directory")
+            if isinstance(runner_directory, str) and runner_directory.strip():
+                declared_runner_directories.add(
+                    (root / runner_directory.replace("\\", "/")).resolve()
+                )
+
+    discovered: set[Path] = set()
+    geometry_root_resolved = geometry_root.resolve()
+    for runner in geometry_root.rglob("*.py"):
+        if runner.name != "run_case.py" and not (
+            runner.name.startswith("run_") and runner.name.endswith("_case.py")
+        ):
+            continue
+        if runner.resolve() in declared_runner_files:
+            continue
+        if any(
+            runner.resolve() == directory or directory in runner.resolve().parents
+            for directory in declared_runner_directories
+        ):
+            continue
+        current = runner.parent.resolve()
+        covered = False
+        while current != geometry_root_resolved and geometry_root_resolved in current.parents:
+            if current in catalog_directories:
+                covered = True
+                break
+            current = current.parent
+        if not covered:
+            candidate = runner.parent.resolve()
+            if candidate.name in {"python", "cpp"}:
+                candidate = candidate.parent
+            discovered.add(candidate)
+    return sorted(item.relative_to(root).as_posix() for item in discovered)
+
+
+def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
+    root = Path(repository_root).resolve()
+    catalog = _read_json(root / "grid/case_catalog.json")
+    compatibility = load_geometry_compatibility_policy(root)
+    cases = catalog.get("cases")
+    if not isinstance(cases, list):
+        raise ValueError("grid/case_catalog.json: 'cases' must be an array")
+    inventory, formal_omissions, unimplemented, not_applicable, structural_issues = [], [], [], [], []
+    build_registration_gaps: list[dict[str, str]] = []
+    kernel = _native_kernel_status(root)
+    unregistered_directories = _discover_geometry_runner_directories(root, catalog)
+    skipped = 0
+    for case in cases:
+        if not isinstance(case, dict):
+            continue
+        directory = case.get("directory")
+        if not isinstance(directory, str) or not directory.replace("\\", "/").startswith(GEOMETRY_CASE_PREFIX):
+            continue
+        case_id = str(case.get("id", "<missing-id>"))
+        case_classification = "LEGACY" if case_id in compatibility["_baseline_case_ids"] else "STRICT_NEW"
+        case_dir = (root / directory.replace("\\", "/")).resolve()
+        try:
+            case_dir.relative_to(root)
+        except ValueError:
+            structural_issues.append(f"{case_id}: case directory escapes repository: {directory}")
+            continue
+        directory_exists = case_dir.is_dir()
+        if not directory_exists:
+            structural_issues.append(f"{case_id}: case directory does not exist: {directory}")
+        execution_value = case.get("execution")
+        if not isinstance(execution_value, dict):
+            discovered_kinds = _discovered_runner_kinds(case_dir)
+            if discovered_kinds:
+                for kind in discovered_kinds:
+                    formal_omissions.append({"case_id": case_id, "kind": kind})
+                inventory.append({
+                    "case_id": case_id, "directory": directory.replace("\\", "/"),
+                    "classification": case_classification,
+                    "directory_exists": directory_exists,
+                    "expected_kinds": discovered_kinds, "declared_kinds": [],
+                    "missing_declarations": discovered_kinds, "implementations": [],
+                })
+            else:
+                # No producer runner exists: this is a native OneFLOW solver
+                # Case, not an undeclared Python/C++ geometry generator.
+                skipped += 1
+                inventory.append({
+                    "case_id": case_id, "directory": directory.replace("\\", "/"),
+                    "classification": "NATIVE_ONEFLOW_CASE_NO_GEOMETRY_RUNNER",
+                    "directory_exists": directory_exists,
+                    "expected_kinds": [], "declared_kinds": [],
+                    "missing_declarations": [], "implementations": [],
+                    "case_type": "NATIVE_ONEFLOW_CASE_NO_GEOMETRY_RUNNER",
+                })
+            continue
+        implementations = _implementation_records(case)
+        declared_kinds = {item.get("kind") for item in implementations}
+        expected_kinds = _expected_kinds(case, root)
+        missing_kinds = sorted(set(expected_kinds) - declared_kinds)
+        for kind in missing_kinds:
+            if not is_exempt(compatibility, case_id, "*", "IMPLEMENTATION_DECLARATION", kind=kind):
+                formal_omissions.append({"case_id": case_id, "kind": kind})
+        implementation_results = []
+        for implementation in implementations:
+            implementation_id = str(implementation.get("id", "<missing-id>"))
+            kind, status, script = implementation.get("kind"), implementation.get("status", "Implemented"), implementation.get("script")
+            if kind not in {"python", "cpp"}:
+                structural_issues.append(f"{case_id}/{implementation_id}: unsupported implementation kind {kind!r}")
+                continue
+            if status not in {"Not Implemented", "Implemented", "Not Verified", "Blocked", "Ready", "Not Applicable"}:
+                structural_issues.append(f"{case_id}/{implementation_id}: unsupported status {status!r}")
+                continue
+            if status in {"Not Implemented", "Not Applicable"}:
+                if script:
+                    structural_issues.append(f"{case_id}/{implementation_id}: unavailable implementation must not declare a runner")
+                reason = implementation.get("reason")
+                if not isinstance(reason, str) or not reason.strip():
+                    structural_issues.append(f"{case_id}/{implementation_id}: unavailable implementation requires a reason")
+                record = {"case_id": case_id, "implementation_id": implementation_id,
+                          "kind": kind, "status": status, "reason": reason}
+                if status == "Not Applicable":
+                    not_applicable.append(record)
+                    result_status = "NOT_APPLICABLE"
+                else:
+                    unimplemented.append(record)
+                    result_status = "NOT_IMPLEMENTED"
+                implementation_results.append({"id": implementation_id, "kind": kind, "status": result_status,
+                                                "classification": "LEGACY" if implementation_is_legacy(compatibility, case_id, implementation) else "STRICT_NEW",
+                                                "runner": None, "layout": "NOT_APPLICABLE", "native_dispatch": "NOT_APPLICABLE"})
+                continue
+            runner = _repo_file(root, script)
+            if runner is None:
+                structural_issues.append(f"{case_id}/{implementation_id}: declared runner is missing or escapes repository: {script!r}")
+                implementation_results.append({"id": implementation_id, "kind": kind, "status": "RUNNER_MISSING",
+                                                "classification": "LEGACY" if implementation_is_legacy(compatibility, case_id, implementation) else "STRICT_NEW",
+                                                "runner": script, "layout": "INVALID", "native_dispatch": "NOT_CHECKED"})
+                continue
+            normalized_script = str(script).replace("\\", "/")
+            layout = _runner_layout(root, case, implementation, normalized_script, runner)
+            case_components = {
+                part.lower().replace("-", "_")
+                for part in Path(str(case.get("directory", ""))).parts
+            }
+            declared_geometry = implementation.get("geometry")
+            if isinstance(declared_geometry, str) and declared_geometry.strip():
+                geometry_component = declared_geometry.strip().lower().replace("-", "_")
+                if geometry_component not in case_components and not is_exempt(
+                    compatibility, case_id, implementation_id, "CASE_ROUTE_DECLARATION",
+                    kind=kind, script=normalized_script
+                ):
+                    structural_issues.append(
+                        f"{case_id}/{implementation_id}: declared geometry {declared_geometry!r} "
+                        "does not match the Case directory"
+                    )
+            declared_method = implementation.get("generation_method") or implementation.get("route")
+            if isinstance(declared_method, str) and declared_method.strip():
+                method_component = declared_method.strip().lower().replace("-", "_")
+                if method_component not in case_components and not is_exempt(
+                    compatibility, case_id, implementation_id, "CASE_ROUTE_DECLARATION",
+                    kind=kind, script=normalized_script
+                ):
+                    structural_issues.append(
+                        f"{case_id}/{implementation_id}: declared generation method/route "
+                        f"{declared_method!r} does not match the Case directory"
+                    )
+            if layout == "MISMATCH" and not is_exempt(compatibility, case_id, implementation_id, "RUNNER_LAYOUT", kind=kind, script=normalized_script):
+                structural_issues.append(f"{case_id}/{implementation_id}: runner does not match runner_directory: {script}")
+            source = runner.read_text(encoding="utf-8", errors="replace")
+            native_dispatch = "NOT_REQUIRED"
+            native_build_status = "NOT_REQUIRED"
+            if kind == "cpp":
+                call_chain = _imported_python_sources(root, runner)
+                runtime_compile = _uses_per_case_compiler(call_chain)
+                native_dispatch = "CONNECTED" if (
+                    runtime_compile or any(
+                        marker in text for text in call_chain for marker in NATIVE_DISPATCH_MARKERS
+                    )
+                ) else "UNCONFIRMED"
+                if native_dispatch == "UNCONFIRMED" and not is_exempt(compatibility, case_id, implementation_id, "CPP_NATIVE_DISPATCH", kind=kind, script=normalized_script):
+                    structural_issues.append(f"{case_id}/{implementation_id}: C++ runner has no recognizable native dispatch to a C++ geometry entry")
+                elif runtime_compile:
+                    native_build_status = "COMPILED_AT_RUNTIME"
+                    build_registration_gaps.append({
+                        "case_id": case_id,
+                        "implementation_id": implementation_id,
+                        "reason": "The native adapter compiles a case-specific C++ source at runtime instead of using a registered shared CMake target.",
+                    })
+                else:
+                    native_build_status = "REGISTERED_SHARED_KERNEL" if kernel["status"] == "CONNECTED" else "SHARED_KERNEL_REGISTRATION_INCOMPLETE"
+            implementation_results.append({
+                "id": implementation_id, "kind": kind,
+                "status": "IMPLEMENTED_STATICALLY_CONNECTED" if kind == "python" or native_dispatch == "CONNECTED" else "IMPLEMENTED_RUNNER_ONLY",
+                "classification": "LEGACY" if implementation_is_legacy(compatibility, case_id, implementation) else "STRICT_NEW",
+                "runner": normalized_script, "layout": layout,
+                "native_dispatch": native_dispatch, "native_build_status": native_build_status,
+            })
+        inventory.append({
+            "case_id": case_id, "directory": directory.replace("\\", "/"),
+            "classification": case_classification,
+            "directory_exists": directory_exists, "expected_kinds": expected_kinds,
+            "declared_kinds": sorted(kind for kind in declared_kinds if kind in {"python", "cpp"}),
+            "missing_declarations": missing_kinds, "implementations": implementation_results,
+        })
+    if kernel["status"] != "CONNECTED":
+        structural_issues.extend(
+            [f"native kernel source missing: {item}" for item in kernel["missing_files"]]
+            + [f"CMake build registration missing: {item}" for item in kernel["missing_build_registrations"]]
+            + [f"native CLI algorithm dispatch missing: {item}" for item in kernel["missing_cli_algorithm_dispatch"]]
+        )
+    return {
+        "schema": "oneflow.geometry-implementation-audit", "version": 1,
+        "scope": GEOMETRY_CASE_PREFIX, "audit_type": "static",
+        "compatibility_policy": {
+            "baseline_ref": compatibility.get("baseline_ref"),
+            "allowlist_missing": compatibility.get("allowlist_missing", False),
+            "allowlist_entries": len(compatibility.get("entries", [])),
+            "active_exemptions": sum(len(item.get("exemptions", [])) for item in compatibility.get("entries", [])),
+            "legacy_cases": sum(item.get("classification") == "LEGACY" for item in inventory),
+            "strict_new_cases": sum(item.get("classification") == "STRICT_NEW" for item in inventory),
+            "legacy_implementations": sum(impl.get("classification") == "LEGACY" for item in inventory for impl in item.get("implementations", [])),
+            "strict_new_implementations": sum(impl.get("classification") == "STRICT_NEW" for item in inventory for impl in item.get("implementations", [])),
+        },
+        "summary": {
+            "cases_scanned": len(inventory), "catalog_records_without_execution": skipped,
+            "formal_missing_declarations": len(formal_omissions), "explicitly_unimplemented": len(unimplemented), "not_applicable": len(not_applicable),
+            "structural_issue_count": len(set(structural_issues)), "native_build_registration_gaps": len(build_registration_gaps), "native_kernel_status": kernel["status"],
+            "unregistered_geometry_directories": len(unregistered_directories),
+            "status": "FAIL" if structural_issues else ("INCOMPLETE" if formal_omissions or unimplemented or build_registration_gaps or unregistered_directories else "PASS"),
+        },
+        "cases": inventory, "formal_omissions": formal_omissions, "unimplemented": unimplemented, "not_applicable": not_applicable,
+        "native_kernel": kernel, "build_registration_gaps": build_registration_gaps,
+        "unregistered_geometry_directories": unregistered_directories,
+        "structural_issues": sorted(set(structural_issues)),
+        "interpretation": {
+            "formal_omission": "A discovered implementation kind has no catalog declaration.",
+            "not_implemented": "The catalog explicitly declares the implementation unavailable; this is not a missing declaration.",
+            "implemented_static_connection": "The runner exists and native adapter is statically recognizable; runtime correctness is not implied.",
+            "runtime_validation": "Only a successful case execution and its evidence can establish runtime validation.",
+        },
+    }
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repository-root", type=Path, default=Path(__file__).resolve().parents[2])
+    parser.add_argument("--format", choices=("text", "json"), default="text")
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--strict", action="store_true", help="fail when declarations or implementations are incomplete")
+    args = parser.parse_args(argv)
+    try:
+        report = audit_geometry_implementations(args.repository_root)
+    except ValueError as error:
+        parser.exit(2, f"Geometry implementation audit failed: {error}\n")
+    if args.format == "json":
+        rendered = json.dumps(report, indent=2, ensure_ascii=False) + "\n"
+    else:
+        summary = report["summary"]
+        lines = [
+            "OneFLOW Geometry Implementation Audit", f"Status: {summary['status']}",
+            f"Cases scanned: {summary['cases_scanned']}",
+            f"Formal missing declarations: {summary['formal_missing_declarations']}",
+            f"Explicitly not implemented: {summary['explicitly_unimplemented']}",
+            f"Structural issues: {summary['structural_issue_count']}",
+            f"Native build-registration gaps: {summary['native_build_registration_gaps']}",
+            f"Unregistered geometry directories: {summary['unregistered_geometry_directories']}",
+            f"Native kernel: {summary['native_kernel_status']}",
+            f"Legacy cases: {report['compatibility_policy']['legacy_cases']}",
+            f"Strict new cases: {report['compatibility_policy']['strict_new_cases']}",
+            f"Allowlist entries / configured exemptions: {report['compatibility_policy']['allowlist_entries']} / {report['compatibility_policy']['active_exemptions']}",
+        ]
+        lines.extend(f"  MISSING DECLARATION: {item['case_id']} [{item['kind']}]" for item in report["formal_omissions"])
+        lines.extend(f"  NOT IMPLEMENTED: {item['case_id']} [{item['kind']}]" for item in report["unimplemented"])
+        lines.extend(f"  NOT APPLICABLE: {item['case_id']} [{item['kind']}]" for item in report["not_applicable"])
+        lines.extend(
+            f"  BUILD NOT REGISTERED: {item['case_id']}/{item['implementation_id']}: {item['reason']}"
+            for item in report["build_registration_gaps"]
+        )
+        lines.extend(
+            f"  UNREGISTERED GEOMETRY DIRECTORY: {item}"
+            for item in report["unregistered_geometry_directories"]
+        )
+        lines.extend(f"  FAIL: {item}" for item in report["structural_issues"])
+        rendered = "\n".join(lines) + "\n"
+    if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(rendered, encoding="utf-8")
+    else:
+        sys.stdout.write(rendered)
+    incomplete = report["summary"]["status"] == "INCOMPLETE"
+    failed = report["summary"]["status"] == "FAIL"
+    return 1 if failed or (args.strict and incomplete) else 0
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -60,6 +60,14 @@ License
 #define ONEFLOW_BUILD_CONFIGURATION "unknown"
 #endif
 
+#if defined(ONEFLOW_FLOATING_POINT_MODE_FAST)
+#define ONEFLOW_FLOATING_POINT_MODE_NAME "FAST"
+#define ONEFLOW_RELAXED_FLOATING_POINT 1
+#else
+#define ONEFLOW_FLOATING_POINT_MODE_NAME "STRICT"
+#define ONEFLOW_RELAXED_FLOATING_POINT 0
+#endif
+
 namespace ONEFLOW
 {
 namespace
@@ -420,7 +428,9 @@ Json QueryRuntimeEnvironment()
         {"build", {
             {"compiler", ONEFLOW_COMPILER_ID},
             {"compiler_version", ONEFLOW_COMPILER_VERSION},
-            {"configuration", ONEFLOW_BUILD_CONFIGURATION}
+            {"configuration", ONEFLOW_BUILD_CONFIGURATION},
+            {"floating_point_mode", ONEFLOW_FLOATING_POINT_MODE_NAME},
+            {"relaxed_floating_point", ONEFLOW_RELAXED_FLOATING_POINT != 0}
         }},
         {"dependencies", dependencies}
     };
@@ -439,6 +449,11 @@ void WriteRuntimeEnvironmentText(
            << environment["build"]["compiler_version"].get<std::string>() << '\n';
     output << "Configuration : "
            << environment["build"]["configuration"].get<std::string>() << '\n';
+    output << "Floating-point mode : "
+           << environment["build"]["floating_point_mode"].get<std::string>()
+           << (environment["build"]["relaxed_floating_point"].get<bool>()
+                   ? " (relaxed)" : " (strict)")
+           << '\n';
     output << "\nDependencies\n";
     output << "----------------------------------------\n";
 

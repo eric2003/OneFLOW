@@ -61,6 +61,21 @@ class PythonCaseCommandTest(unittest.TestCase):
         )
         self.assertNotIn("--gmsh", command)
 
+    def test_multi_implementation_case_requires_explicit_id_before_command_build(self) -> None:
+        repository_root = Path(__file__).resolve().parents[2]
+        case = next(
+            item for item in load_cases(repository_root)
+            if item.case_id == "stl_to_gmsh_pipe_bend_90_degree"
+        )
+        self.assertIsNone(case.default_implementation)
+        with self.assertRaisesRegex(ValueError, "select one explicitly"):
+            build_case_command(
+                case,
+                Path("/workspace/pipe-bend"),
+                python_executable="python",
+                gmsh_executable="gmsh",
+            )
+
     def test_pipe_bend_native_cpp_implementation_uses_python_runner_adapter(self) -> None:
         repository_root = Path(__file__).resolve().parents[2]
         case = next(
@@ -78,6 +93,21 @@ class PythonCaseCommandTest(unittest.TestCase):
         self.assertIn("--case-directory", command)
         self.assertIn("--gmsh", command)
         self.assertNotIn("OneFLOW.exe", command)
+
+    def test_s_bend_not_implemented_cpp_is_valid_but_not_executable(self) -> None:
+        repository_root = Path(__file__).resolve().parents[2]
+        cases = load_cases(repository_root)
+        s_bend = next(
+            case for case in cases if case.case_id == "stl_to_gmsh_pipe_bend_s_bend"
+        )
+        self.assertEqual(
+            [item.implementation_id for item in s_bend.implementations],
+            ["python_reference"],
+        )
+        self.assertEqual(
+            s_bend.default_implementation,
+            "python_reference",
+        )
 
     def test_pipe_bend_catalog_declares_gmsh_requirement(self) -> None:
         repository_root = Path(__file__).resolve().parents[2]

@@ -34,6 +34,14 @@ class PipeGeometryContractTest(unittest.TestCase):
         self.assertEqual(a["surface_operations"], b["surface_operations"])
         self.assertEqual(a["stages"], b["stages"])
 
+    def test_generic_planar_cut_is_a_supported_route_and_surface_operation(self):
+        s_bend = self.load("pipe_s_bend.json")
+        c_bend = self.load("pipe_c_bend_rectangular_diffuser.json")
+        self.assertIn("generic_planar_cut", s_bend["surface_operations"])
+        self.assertIn("generic_planar_cut", c_bend["routes"])
+        self.validate(s_bend)
+        self.validate(c_bend)
+
     def test_rectangular_c_bend_uses_published_experimental_geometry(self):
         d = self.load("pipe_c_bend_rectangular_diffuser.json")
         self.validate(d)
@@ -148,7 +156,7 @@ class PipeGeometryContractTest(unittest.TestCase):
 
     def test_rejects_unknown_geometry_route(self):
         d = self.load("pipe_s_bend.json")
-        d["routes"].append("generic_circular_cut")
+        d["routes"].append("case_specific_magic")
         with self.assertRaisesRegex(PipeGeometryContractError, "unknown geometry route"):
             self.validate(d)
 

@@ -61,8 +61,95 @@ def _tetrahedron_volume(a, b, c, d):
     return abs(determinant) / 6.0
 
 
+class CircularTeeReferenceIsolationTest(unittest.TestCase):
+    def test_standalone_reference_fixture_keeps_frozen_analytic_generator(self):
+        from grid.stl_to_gmsh.remesh_sparse_surface import (
+            read_stl_surface_statistics,
+            write_circular_tee_intersection_wall,
+        )
+
+        repository_root = Path(__file__).resolve().parents[4]
+        generator_path = (
+            repository_root / "grid" / "stl_to_gmsh" / "3d" / "pipe_tee"
+            / "circular_duct" / "geometry" / "python"
+            / "generate_circular_tee_reference.py"
+        )
+        generator_bytes = generator_path.read_bytes().replace(b"\r\n", b"\n")
+        git_blob = hashlib.sha1(
+            b"blob " + str(len(generator_bytes)).encode("ascii") + b"\0"
+            + generator_bytes
+        ).hexdigest()
+        self.assertEqual(
+            git_blob,
+            "0de6fcf0f537902e36995ae7ad3520059687b50e",
+            "The standalone remeshing reference generator is a frozen analytic baseline",
+        )
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "circular_tee_intersection_wall.stl"
+            write_circular_tee_intersection_wall(source)
+
+            fixture = json.loads(
+                source.with_suffix(".fixture.json").read_text(encoding="utf-8")
+            )
+            geometry_path = Path(fixture["source_geometry_manifest"])
+            geometry = json.loads(geometry_path.read_text(encoding="utf-8"))
+
+            self.assertEqual(fixture["source_edge_length"], 0.12)
+            self.assertEqual(
+                fixture["source_discretization"]["requested_max_edge_length"],
+                0.12,
+            )
+            self.assertLessEqual(
+                fixture["source_discretization"]["actual_max_edge_length"],
+                0.12 * 1.05,
+            )
+            self.assertEqual(geometry["units"], "m")
+            self.assertAlmostEqual(geometry["parameters"]["main_pipe_diameter"], 1.0)
+            self.assertAlmostEqual(geometry["parameters"]["branch_pipe_diameter"], 1.0)
+            self.assertAlmostEqual(geometry["parameters"]["main_length"], 4.0)
+            self.assertAlmostEqual(geometry["parameters"]["branch_start_plane_z"], 0.0)
+            self.assertAlmostEqual(geometry["parameters"]["branch_end_plane_z"], 2.5)
+            self.assertEqual(
+                geometry["generator"]["kind"],
+                "analytic_cylinder_intersection_parametric_triangulation",
+            )
+            self.assertEqual(
+                geometry["generator"]["surface_method"],
+                "analytic_cylinder_intersection_parametric_triangulation",
+            )
+            self.assertEqual(
+                fixture["source_surface_topology"]["euler_characteristic"],
+                2,
+            )
+
+            statistics = read_stl_surface_statistics(source)
+            self.assertEqual(
+                statistics["triangle_count"],
+                15264,
+                "The frozen analytic reference wall must retain the historical known-good source discretization",
+            )
+
+
 @unittest.skipUnless(shutil.which("gmsh"), "Gmsh integration requires the Gmsh executable")
 class GenericStlRemeshingTest(unittest.TestCase):
+    def test_geo_preserves_boundary_derived_sizes_for_discrete_surfaces(self):
+        from grid.stl_to_gmsh.remesh_sparse_surface import write_geo
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            geo = root / "boundary_aware.geo"
+            write_geo(
+                root / "input.stl",
+                root / "output.msh",
+                geo,
+                mesh_size=0.5,
+            )
+            generated = geo.read_text(encoding="utf-8")
+            self.assertIn("Mesh.MeshSizeFromPoints = 1;", generated)
+            self.assertIn("Mesh.MeshSizeExtendFromBoundary = 1;", generated)
+
     def test_closed_surface_validator_accepts_minimal_twelve_triangle_box(self):
         from grid.stl_to_gmsh.converter import validate_closed_genus_zero_surface
 
@@ -369,6 +456,54 @@ class GenericStlRemeshingTest(unittest.TestCase):
             finally:
                 if initialized:
                     gmsh.finalize()
+
+
+    def test_cli_remesh_roundtrip_checks_msh_and_stl_outputs(self):
+        from grid.stl_to_gmsh.remesh_sparse_surface import (
+            run, write_radial_fan_rectangle,
+        )
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "radial_fan.stl"
+            output = root / "remeshed"
+            write_radial_fan_rectangle(source)
+            original_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+
+            report = run(source, output, shutil.which("gmsh"), 0.5)
+
+            self.assertEqual(report["status"], "PASS")
+            self.assertEqual(
+                report["method"],
+                "Gmsh ClassifySurfaces + CreateGeometry + Mesh 2",
+            )
+            self.assertGreater(
+                report["mesh_statistics"]["triangle_count"],
+                report["input_mesh_statistics"]["triangle_count"],
+            )
+            self.assertEqual(
+                report["output_stl_statistics"]["triangle_count"],
+                report["mesh_statistics"]["triangle_count"],
+            )
+            self.assertTrue(report["output_consistency"]["msh_stl_triangle_count_equal"])
+            self.assertLessEqual(
+                report["output_consistency"]["surface_area_relative_error"],
+                report["output_consistency"]["surface_area_relative_error_tolerance"],
+            )
+            self.assertEqual(
+                hashlib.sha256(source.read_bytes()).hexdigest(), original_hash,
+                "Gmsh remeshing must never overwrite or mutate the original STL",
+            )
+            self.assertTrue(Path(report["output_stl"]).is_file())
+            self.assertTrue(Path(report["output_msh"]).is_file())
+            persisted = json.loads(
+                Path(report["output_stl"]).with_suffix(".report.json").read_text(
+                    encoding="utf-8"
+                )
+            )
+            self.assertEqual(
+                persisted["output_consistency"], report["output_consistency"]
+            )
 
 
 if __name__ == "__main__":

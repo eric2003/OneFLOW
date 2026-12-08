@@ -17,6 +17,20 @@ set ( CMAKE_CXX_STANDARD 20 )
 set ( CMAKE_CXX_STANDARD_REQUIRED ON )
 set ( CMAKE_CXX_EXTENSIONS OFF )
 
+# Floating-point semantics are an explicit project-wide build choice.
+# STRICT is the default; FAST opts into compiler-specific relaxed math flags.
+set ( ONEFLOW_FLOATING_POINT_MODE "STRICT" CACHE STRING
+      "Floating-point mode: STRICT (IEEE special-value semantics) or FAST (performance first)" )
+set_property ( CACHE ONEFLOW_FLOATING_POINT_MODE PROPERTY STRINGS STRICT FAST )
+string ( TOUPPER "${ONEFLOW_FLOATING_POINT_MODE}" ONEFLOW_FLOATING_POINT_MODE_UPPER )
+if ( NOT ONEFLOW_FLOATING_POINT_MODE_UPPER MATCHES "^(STRICT|FAST)$" )
+    message ( FATAL_ERROR
+        "ONEFLOW_FLOATING_POINT_MODE must be STRICT or FAST; got '${ONEFLOW_FLOATING_POINT_MODE}'." )
+endif()
+set ( ONEFLOW_FLOATING_POINT_MODE "${ONEFLOW_FLOATING_POINT_MODE_UPPER}" CACHE STRING
+      "Floating-point mode: STRICT (IEEE special-value semantics) or FAST (performance first)" FORCE )
+message ( STATUS "ONEFLOW_FLOATING_POINT_MODE=${ONEFLOW_FLOATING_POINT_MODE}" )
+
 if ( MSVC )
     add_compile_options ( /MP )
 endif()
@@ -87,6 +101,15 @@ if ( ONEFLOW_ENABLE_HIP_TESTS )
 endif()
 
 add_subdirectory ( ThirdParty ${THIRD_PARTY_DIR} )
+
+# Apply the selected mode to OneFLOW and its tests, without changing the
+# floating-point semantics used to build bundled third-party dependencies.
+if ( ONEFLOW_FLOATING_POINT_MODE STREQUAL "FAST" )
+    add_compile_definitions ( ONEFLOW_FLOATING_POINT_MODE_FAST )
+else()
+    add_compile_definitions ( ONEFLOW_FLOATING_POINT_MODE_STRICT )
+endif()
+
 add_subdirectory ( codes      ${CMAKE_PROJECT_NAME} )
 add_subdirectory ( tests )
 add_subdirectory ( gui  )

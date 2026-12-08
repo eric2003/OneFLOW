@@ -71,7 +71,16 @@ def build_stage_generator_command(
     )
     output = destination / definition["id"] / generator["output"]
     arguments = [str(script), "--output", str(output)]
-    for name, value in generator.get("parameters", {}).items():
-        arguments.extend((f"--{name.replace('_', '-')}", str(value)))
-    arguments.extend(("--units", generator.get("units", "m")))
+    config_value = generator.get("config")
+    if config_value is not None:
+        if not isinstance(config_value, str) or not config_value.strip():
+            raise ValueError("Mesh generator config must be a non-empty repository-relative path.")
+        config_path = (root / config_value).resolve()
+        if root not in config_path.parents or not config_path.is_file():
+            raise ValueError(f"Mesh generator config is missing or outside repository: {config_path}")
+        arguments.extend(("--config", str(config_path)))
+    else:
+        for name, value in generator.get("parameters", {}).items():
+            arguments.extend((f"--{name.replace('_', '-')}", str(value)))
+        arguments.extend(("--units", generator.get("units", "m")))
     return script, tuple(arguments), output

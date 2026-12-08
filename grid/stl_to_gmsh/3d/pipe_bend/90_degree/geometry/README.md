@@ -1,7 +1,7 @@
 # 90-degree circular pipe bend — geometry asset
 
-This is the first curved-pipe geometry asset in the 3-D STL database. It is
-a controlled analytic reference for the generic region-aware STL-to-Gmsh
+This is the first reusable pipe-geometry family in the 3-D STL database. It contains
+a curved bend and a straight circular pipe. The bend is a controlled analytic reference for the generic region-aware STL-to-Gmsh
 volume-mesh route. Its generated MSH is registered as an existing-mesh input
 for the Mesh-to-CFD Validation workflow.
 
@@ -74,28 +74,59 @@ Python (binary STL plus checksum-bound JSON manifest with definition and generat
 python grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/python/generate_pipe_bend.py --output "$env:USERPROFILE/.oneflow/mesh-generation/generated_stl/pipe_bend_90_degree/pipe_bend_90_degree.stl"
 ```
 
-C++17 on Windows (run from a Visual Studio Developer PowerShell):
+Native C++ geometry is built once with the project CMake build. From the repository root:
 
 ```powershell
-cl /std:c++17 /EHsc /O2 /Z7 /Fo"$env:USERPROFILE/.oneflow/mesh-generation/pipe_bend_generator.obj" /Fe"$env:USERPROFILE/.oneflow/mesh-generation/pipe_bend_generator.exe" grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/cpp/generate_pipe_bend.cpp
-& "$env:USERPROFILE/.oneflow/mesh-generation/pipe_bend_generator.exe" --output "$env:USERPROFILE/.oneflow/mesh-generation/generated_stl/pipe_bend_90_degree/pipe_bend_90_degree_cpp.stl"
+cmake --build build --config Debug --target OneFLOWGeometry
+& ".\\build\\bin\\Debug\\OneFLOWGeometry.exe" pipe-bend --output "$env:USERPROFILE/.oneflow/mesh-generation/generated_stl/pipe_bend_90_degree/pipe_bend_90_degree_cpp.stl"
 ```
 
-C++17 on Linux:
+The Python Runner only locates and invokes this prebuilt executable. It never invokes a compiler. Set `ONEFLOW_GEOMETRY_EXECUTABLE` when the executable is outside the standard CMake build locations.
 
-```bash
-c++ -std=c++17 -O2 grid/stl_to_gmsh/3d/pipe_bend/90_degree/geometry/cpp/generate_pipe_bend.cpp -o "$HOME/.oneflow/mesh-generation/pipe_bend_generator"
-"$HOME/.oneflow/mesh-generation/pipe_bend_generator" --output "$HOME/.oneflow/mesh-generation/generated_stl/pipe_bend_90_degree/pipe_bend_90_degree_cpp.stl"
+`OneFLOWGeometry list` reports registered geometry commands (`pipe-bend`, `s-bend` and `circular-pipe`) and `OneFLOWGeometry --help` displays command usage. The S-bend constructor is part of the same shared `OneFLOW_Geometry` kernel; see [`../s_bend/geometry/README.md`](../../s_bend/geometry/README.md).
+
+A straight circular pipe uses the same constructor family and sweep kernel:
+
+```powershell
+& ".\\build\\bin\\Debug\\OneFLOWGeometry.exe" circular-pipe --radius 0.5 --length 3.0 --circumferential-divisions 48 --axial-divisions 24 --output "$env:USERPROFILE/.oneflow/mesh-generation/generated_stl/circular_pipe/circular_pipe.stl"
 ```
 
-Both generators accept the same parameter names: `--radius`,
-`--bend-radius`, `--inlet-length`, `--outlet-length`,
-`--angle-degrees`, `--circumferential-divisions`, `--bend-divisions`,
-`--inlet-divisions`, `--outlet-divisions` and `--units` (`m`, `mm`, `cm`,
-`in`). STL serialization differs
-(binary Python, ASCII C++), so byte equality is not expected. Geometry,
-triangle counts, boundary-patch counts and analytic dimensions are the
-comparison contract.
+Both constructors emit the same `wall`, `inflow` and `outflow` semantic patches and the same checksum-bound region-manifest contract.
+
+`pipe-bend` accepts `--radius`, `--bend-radius`, `--inlet-length`,
+`--outlet-length`, `--angle-degrees`, `--circumferential-divisions`,
+`--bend-divisions`, `--inlet-divisions`, `--outlet-divisions` and `--units`
+(`m`, `mm`, `cm`, `in`). `circular-pipe` accepts `--radius`, `--length`,
+`--circumferential-divisions`, `--axial-divisions` and `--units`. STL
+serialization differs (binary Python reference, ASCII native C++), so byte
+equality is not expected. Geometry, triangle counts, boundary-patch counts
+and analytic dimensions are the comparison contract.
+
+## OCC generation routes
+
+The 90-degree bend now has two independent OpenCASCADE routes, matching the
+S-bend route taxonomy:
+
+- **OCC Native** writes an inspectable `.geo` file, asks Gmsh's OpenCASCADE
+  kernel to sweep the circular profile, and meshes the volume directly to
+  MSH4. It does not create or consume an STL file.
+- **OCC → STL** builds the same OCC solid, creates a classified MSH2 surface
+  mesh, exports `closed_surface.stl` plus the `wall`, `inflow` and
+  `outflow` patch files and checksum-bound region manifest, then invokes
+  the shared region-aware STL volume mesher.
+
+Both routes use the canonical 90-degree parameters above and preserve the
+same four Physical Groups. Their project artifacts are written under the
+selected Case workspace's `input/` and `results/` directories. The route
+runner is shared at
+`grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_route.py`;
+the route-specific Python entry points are thin adapters.
+
+The current OCC routes use Gmsh's OpenCASCADE implementation through the
+Python workflow adapter. They are not registered as C++ implementations:
+the existing `OneFLOWGeometry` C++ STL constructor does not itself provide
+an OCC-native volume route. This distinction is intentional; no placeholder
+C++ option is exposed in the GUI.
 
 ## Mesh-to-CFD Validation registration
 
@@ -122,17 +153,17 @@ triangles).
 
 ## Scope boundary
 
-The Python geometry generator writes three patch STL files and the existing
-`oneflow.stl-surface-regions` `region_manifest.json` contract beside the closed
-STL. `generate_volume_mesh.py` detects that manifest and dispatches to the
-existing geometry-independent `_region_aware_closed_surface_volume_geo`
-route. It merges the three patch files, coheres shared nodes, creates discrete
-geometry, constructs one surface loop and one fluid volume, and assigns the
-four required Physical Groups. Before meshing, the converter compares the
-patch triangle geometry against the closed STL to verify an exact partition.
-The adapter does not read the bend equations, angle or radius. Mesh-project
-import copies the region manifest and all three patch files into the user's
-project.
+The Python reference generator and the native `OneFLOWGeometry` CLI both write
+the three patch STL files and the `oneflow.stl-surface-regions`
+`region_manifest.json` contract beside the closed STL. `generate_volume_mesh.py`
+detects that manifest and dispatches to the existing geometry-independent
+`_region_aware_closed_surface_volume_geo` route. It merges the three patch files,
+coheres shared nodes, creates discrete geometry, constructs one surface loop
+and one fluid volume, and assigns the four required Physical Groups. Before
+meshing, the converter compares the patch triangle geometry against the closed
+STL to verify an exact partition. The adapter does not read bend equations,
+angle or radius. Mesh-project import copies the region manifest and all three
+patch files into the user's project.
 
 This is a generic STL-to-Gmsh route, not a pipe-bend-specific mesher. A real
 Gmsh volume-mesh integration test is part of the existing Linux/Windows Gmsh
@@ -141,7 +172,30 @@ Validation and exercises CGNS and OneFLOW CFD smoke handoff after the user
 creates the mesh in the GUI. Keep MSH 4.1 element/quality evidence with the
 project; future work should promote the generation steps into a reproducible
 mesh-producer Case only if the Case model can express the geometry parameters
-and region-manifest handoff without duplicating the generic mesher. The C++17
-geometry generator currently writes an ASCII STL and a parameter/patch-count
-report; the region-manifest handoff is currently emitted by the Python
-generator.
+and region-manifest handoff without duplicating the generic mesher. The C++20 `OneFLOWGeometry` executable writes an ASCII STL, three semantic
+patch STL files, a region manifest and a geometry manifest. The Python geometry
+generator remains an independent reference implementation.
+
+
+## Mesh-to-CFD validation implementations
+
+The shared Mesh-to-CFD Validation GUI exposes both the Python reference and native C++ geometry producer for this Case. Select **Native C++ geometry** to invoke the CMake-built `OneFLOWGeometry` executable, then continue through the same Gmsh MSH4 checks, CGNS conversion, OneFLOW ingestion and bounded CFD smoke workflow. The Python script is only the process/workflow adapter; it does not compile C++ or duplicate the geometry algorithm.
+
+## Shared native geometry Case runner
+
+The process adapter is shared by all pipe geometries at
+`grid/stl_to_gmsh/run_pipe_geometry_case.py`. It accepts the geometry command
+as configuration and delegates both geometry generation and volume meshing to
+the existing native CLI and generic Gmsh adapter:
+
+```powershell
+python grid/stl_to_gmsh/run_pipe_geometry_case.py --geometry pipe-bend --case-directory "$env:USERPROFILE/.oneflow/mesh-generation/pipe_bend" --gmsh "C:/software/gmsh-4.15.2/gmsh.EXE"
+python grid/stl_to_gmsh/run_pipe_geometry_case.py --geometry circular-pipe --case-directory "$env:USERPROFILE/.oneflow/mesh-generation/circular_pipe" --gmsh "C:/software/gmsh-4.15.2/gmsh.EXE"
+```
+
+The legacy `automatic_tetrahedra/run_pipe_bend_cpp_case.py` path remains as a
+compatibility entry point for existing Case and GUI registrations; its
+functions are imported directly from the shared runner. New pipe geometries
+should use the shared runner rather than adding another geometry-specific
+Python process adapter. The runner validates geometry selection and mesh size,
+locates the prebuilt executable, and never invokes CMake or a compiler.

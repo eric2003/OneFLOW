@@ -28,6 +28,7 @@
 | Phase A–F 路线图与稳定编号 | [开发计划](plans/oneflow-development-plan.md) |
 | 当前工作切片、验收步骤与证据 | [开发 TODO](plans/oneflow-development-todo.md) |
 | 持续交接：环境、固定路径、启动顺序与问题记录 | [当前交接](handoff/oneflow-current-handoff.md) |
+| 浮点构建语义与 Strict/Fast 模式选择 | [浮点模式说明](runbooks/oneflow-floating-point-modes.md) |
 | 昆山工作区固定路径、作业规范与清理规则 | [昆山工作区操作手册](runbooks/oneflow-kunshan-workspace-runbook.md) |
 | DCU 移植方法：契约 → oracle → 门禁 → benchmark | [DCU 移植手册](runbooks/oneflow-dcu-porting-playbook-20260903.md) |
 | 主 solver 加速器架构与接入边界 | [DCU 架构审计](architecture/oneflow-1d-euler-dcu-architecture-audit-20260904.md) |

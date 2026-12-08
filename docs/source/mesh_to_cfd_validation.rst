@@ -20,6 +20,11 @@ Case-specific MSH artifact contract. Native Cases declare the artifact path in
 ``script/grid.txt``; Python Cases declare the mesh filename in
 ``expected.json``. The language-specific producer is selected from the Case
 Catalog, while the downstream conversion and validation graph is shared.
+Mesh Case labels use the full geometry, construction route, and volume-mesh
+method (for example, ``90-Degree Pipe Bend OCC Native with Automatic TETRA_4
+Volume Mesh``). When a Case has multiple producers, each producer is listed
+separately and its leaf label ends in ``(Python)`` or ``(C++)``; the languages
+are never combined into one ambiguous suffix.
 
 The first CFD consumer is the existing ``test/cfd/plateuns2dslau2`` Laminar
 Flat Plate Case. Each source Case is copied into a unique directory under
@@ -169,10 +174,68 @@ Each operating mode has its own validation output directory under
 ``<geometry_variant>/<geometry_source>/<volume_mesh_method>/<operating_mode>/``;
 for example, ``circular_duct/occ_native/automatic_tetrahedra/main_left_branch_inlets/``.
 The Case ID remains report metadata and does not create another directory
-level. The three geometry-source routes (``occ_native``, ``occ_to_stl`` and
-``manual_stl``) therefore have parallel, independently isolated workspaces.
+level. Both the circular-comparison and OECD/NEA–Vattenfall geometry variants
+now expose four parallel routes: ``occ_native``, ``occ_to_stl``,
+``manual_stl`` and ``generic_planar_cut``. Each has an independently
+isolated workspace. OCC-to-STL and Generic Planar Cut use the shared
+region-aware ``reparametrize`` policy. Circular Manual STL performs its own
+wall-only parametrizable-patch remesh first, then uses ``preserve`` during
+volume meshing so that the accepted wall triangulation and reattached port
+caps are not remeshed a second time. Generic Planar Cut remains a blind-input
+three-plane operation and retains the three named port subregions.
 Changing either the route or port assignment therefore cannot silently reuse
 or overwrite another run's generated mesh and CFD evidence.
+
+The circular-duct **Manual STL** route uses the canonical OCC comparison
+geometry: a 20 mm diameter, 60 mm long main duct (radius 10 mm) and a
+perpendicular 16 mm diameter branch (radius 8 mm) extending from the main
+axis to z=40 mm. It does not use OCC to construct or discretize the source
+wall. The Python geometry generator samples both unequal-radius analytic
+cylinder surfaces and shares the exact intersection-loop nodes, producing a
+connected wall patch and three named port caps.
+
+Before volume meshing, Manual STL runs the dedicated Gmsh parametrizable-patch
+wall remesher. It imports only the wall STL, calls
+``classifySurfaces(..., forReparametrization=True)``, creates the discrete
+surface geometry, and remeshes the wall in 2-D. The route then reattaches the
+original named port caps and requires the resulting closed shell to have no
+boundary edges, non-manifold edges, duplicate triangles or disconnected
+components, and its Euler characteristic must remain 2. The wall remeshing report records surface-patch count, triangle
+quality, edge-length statistics, analytic wall deviation and the three
+remaining port loops.
+
+The four circular-duct geometry routes therefore have distinct pipelines:
+
+* **OCC Native** constructs and meshes the Boolean-unioned OCC fluid volume
+  directly; there is no STL surface-remeshing stage.
+* **OCC → STL** constructs the same OCC fluid volume, discretizes and exports
+  its named surface patches, then reimports and remeshes those patches through
+  the shared region-aware STL volume-mesh pipeline.
+* **Manual STL** builds the source wall independently from the analytic
+  unequal-radius cylinder intersection, explicitly forces Gmsh parametrizable
+  patches on the wall-only STL, remeshes that wall, and rejoins the three
+  original port caps before the shared region-aware volume-mesh pipeline.
+
+Generic Planar Cut is the fourth, geometry-neutral route: it creates an OCC
+source shell extended beyond its three terminal planes, exports that shell to
+STL, and applies the shared three-plane cutter without using analytic cylinder
+metadata. For the OECD/NEA–Vattenfall variant, the source uses the benchmark's
+140 mm and 100 mm bore diameters and 1.220 m / 1.220 m / 0.693 m terminal
+locations. Only the source terminals are extended (0.12 mm); the cutter
+restores the exact benchmark end planes. Its default mesh size is deliberately
+coarse at 0.030 m, and its output is validated through the same region-aware
+STL-to-volume-mesh contract.
+
+The Manual STL route uses a 1.5 mm source-wall maximum edge length and a
+0.75 mm target edge length for the dedicated wall reparametrization. Its
+tetrahedral volume-mesh size follows the selected Case mesh-size control and
+is capped at 3 mm, matching the canonical OCC Case scale. These are
+deliberately recorded as separate surface and volume controls: the same
+physical geometry and port assignment do not imply identical surface
+discretization strategies. All
+four circular-duct routes retain the same operating-mode choices, named port identities,
+Physical Group contract, and downstream CFD smoke lifecycle.
+
 The current solver stage remains a short smoke test. Successful generation,
 CGNS conversion, OneFLOW ingestion or a few solver steps do not establish
 T-junction flow accuracy or reproduce the experimental benchmark.
@@ -385,3 +448,38 @@ Run history and retention
 Each new validation execution is stored in its own timestamped run directory below the Case validation workspace. Starting a new run no longer deletes previous reports, logs, meshes or solver outputs. The **Run History** tab lists completed reports and interrupted runs with readable run metadata; double-clicking an entry opens the recorded report or reconstructs an evidence-only view from its durable stage logs.
 
 The history list is a filesystem view, not a second source of truth. It is rebuilt by scanning run directories, so deleting or corrupting an optional index cannot orphan a run. A completed report determines its recorded status; a directory with metadata or stage logs but no readable report is labelled ``RECOVERABLE`` until opened and reconstructed. Older runs stored directly in the validation workspace remain discoverable. Run directories are retained until the user explicitly removes them outside the application; automatic cleanup is intentionally not performed.
+
+
+Separate C++ and Python producer trees
+----------------------------------------
+
+The Mesh-to-CFD Validation Case tree groups geometry producers by implementation
+language. Under each mesh dimension and geometry category, **C++** and
+**Python** are independent branches. Each leaf is one registered Case and one
+producer implementation; a Case that declares both implementations therefore
+appears once under each language branch, rather than showing two checkboxes in
+a shared row. Cases with only one implementation appear only under that
+language. Legacy single-producer Cases are classified using their catalog
+execution kind and, where needed, their explicit title metadata.
+
+The **C++ only**, **Python only**, and **C++ + Python** shortcuts select the
+corresponding language branches without changing the independent Case tree
+structure. Multi-implementation Cases remain opt-in until a producer is
+selected; single-implementation Cases retain their normal initial selection.
+Existing Gmsh meshes remain in their own **Existing Gmsh Mesh** category and
+are not mislabeled as a geometry producer language. The two producer branches
+invoke independent geometry-generation workflows and write independent
+validation evidence. MSH4 inspection, Gmsh-to-CGNS conversion,
+CGNS-to-OneFLOW ingestion, and bounded CFD smoke stages continue to use the
+shared downstream validation pipeline.
+
+Native C++ producers are launched through thin workflow adapters and reuse the
+shared C++ geometry kernels; Python producers remain independent reference
+implementations. The Case tree uses concise names without redundant category
+prefixes or long mesh-element/milestone annotations. Distinct reference
+geometries retain identifying names: the OECD/NEA–Vattenfall circular-duct
+T-junction remains explicitly distinguishable from general circular-duct
+T-junction cases. Verification milestone scope and lifecycle-stage details
+belong in case documentation and structured run reports, not in the Case
+tree.
+

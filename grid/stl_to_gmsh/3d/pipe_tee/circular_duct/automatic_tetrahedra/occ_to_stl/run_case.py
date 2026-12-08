@@ -1,11 +1,21 @@
 #!/usr/bin/env python3
-"""Entry point for the circular comparison OCC-to-STL route."""
+"""Python occ_to_stl route for the circular-duct T-junction."""
 from pathlib import Path
 import sys
+sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[7]
 PARENT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(PARENT))
-from run_circular_tee_occ_to_stl_case import main
+GEOMETRY = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/geometry/python"
+for entry in (ROOT, PARENT, GEOMETRY):
+    if str(entry) not in sys.path:
+        sys.path.insert(0, str(entry))
+from run_routes import main as _main, run_route
+
+ROUTE = "occ_to_stl"
+
+def run_case(case_directory: Path, gmsh: str, mesh_size: float = 0.75,
+             operating_mode: str = "main_left_branch_inlets"):
+    return run_route(ROUTE, case_directory, gmsh, mesh_size, operating_mode)
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(_main(ROUTE))

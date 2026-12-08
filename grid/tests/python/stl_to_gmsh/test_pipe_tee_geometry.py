@@ -21,6 +21,34 @@ SPEC.loader.exec_module(MODULE)
 
 
 class PipeTeeGeometryTest(unittest.TestCase):
+    def test_containment_tolerance_accounts_for_binary_stl_float32_rounding(self):
+        from grid.stl_to_gmsh.converter import (
+            _geometry_coordinate_tolerance,
+            _t_junction_sample_membership,
+        )
+
+        # Binary STL stores 1.22 m as 1.2200000286102295 m. The resulting
+        # 28.6 nm endpoint offset is a representation error, not an exterior
+        # tetrahedron, and must fit within half a float32 ULP.
+        endpoint = 1.2200000286102295
+        coordinates = [(-endpoint, 0.0, 0.0), (endpoint, 0.0, 0.0)]
+        tolerance = _geometry_coordinate_tolerance(coordinates, 2.0 * endpoint)
+        self.assertGreater(tolerance, endpoint - 1.220)
+        self.assertLess(tolerance, 1.0e-6)
+
+        membership = _t_junction_sample_membership(
+            (endpoint, -0.0332148782909, 0.0113969901577),
+            main_radius=0.070,
+            branch_radius=0.050,
+            main_inlet=1.220,
+            main_outlet=1.220,
+            branch_length=0.693,
+            tolerance=tolerance,
+        )
+        self.assertTrue(membership["inside_main_bore"])
+        self.assertTrue(membership["inside_union"])
+
+
     def test_benchmark_dimensions_and_derived_bulk_velocities_are_preserved(self):
         p = MODULE.DEFAULTS
         self.assertAlmostEqual(p["main_diameter"], 0.140)
@@ -91,6 +119,74 @@ class PipeTeeGeometryTest(unittest.TestCase):
         self.assertIn('Physical Surface("branch_inflow"', text)
         self.assertIn('Physical Surface("outflow"', text)
         self.assertIn("Surface In BoundingBox", text)
+
+    def test_generate_passes_independent_axial_lengths_to_geo_and_exporter(self):
+        from unittest.mock import patch
+
+        parameters = dict(MODULE.DEFAULTS)
+        parameters.update({
+            "main_inlet_length": 0.420,
+            "main_outlet_length": 0.840,
+            "branch_inlet_length": 0.500,
+        })
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "length_variant.stl"
+            with (
+                patch.object(MODULE.shutil, "which", return_value="/usr/bin/gmsh"),
+                patch.object(MODULE.subprocess, "run") as run_gmsh,
+                patch.object(MODULE, "export_surface", return_value={"stl": output}) as exporter,
+            ):
+                MODULE.generate(
+                    output, "gmsh", mesh_size=0.020,
+                    geometry_parameters=parameters,
+                )
+            geo = output.with_suffix(".geo").read_text(encoding="ascii")
+            self.assertIn("Cylinder(1) = {-0.42, 0, 0, 1.26, 0, 0, 0.07};", geo)
+            self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 0.5, 0.05};", geo)
+            selectors = {}
+            for line in geo.splitlines():
+                for name in ("inlet", "outlet", "branch_inlet"):
+                    prefix = f"{name}[] = Surface In BoundingBox{{"
+                    if line.startswith(prefix):
+                        values = line.split("BoundingBox{", 1)[1].split("}", 1)[0]
+                        selectors[name] = tuple(
+                            float(value.strip()) for value in values.split(",")
+                        )
+            epsilon = max(1.0e-5, 0.020 * 1.0e-3)
+            expected_selectors = {
+                "inlet": (
+                    -0.420 - epsilon, -0.070 - epsilon, -0.070 - epsilon,
+                    -0.420 + epsilon, 0.070 + epsilon, 0.070 + epsilon,
+                ),
+                "outlet": (
+                    0.840 - epsilon, -0.070 - epsilon, -0.070 - epsilon,
+                    0.840 + epsilon, 0.070 + epsilon, 0.070 + epsilon,
+                ),
+                "branch_inlet": (
+                    -0.050 - epsilon, -0.050 - epsilon, 0.500 - epsilon,
+                    0.050 + epsilon, 0.050 + epsilon, 0.500 + epsilon,
+                ),
+            }
+            self.assertEqual(set(selectors), set(expected_selectors))
+            for name, expected in expected_selectors.items():
+                for actual_value, expected_value in zip(selectors[name], expected):
+                    self.assertTrue(
+                        math.isclose(actual_value, expected_value, rel_tol=0.0, abs_tol=1.0e-12),
+                        f"{name} selector bounds differ: {selectors[name]}",
+                    )
+            self.assertTrue(run_gmsh.called)
+            self.assertEqual(
+                exporter.call_args.kwargs["geometry_parameters"]["main_inlet_length"],
+                0.420,
+            )
+            self.assertEqual(
+                exporter.call_args.kwargs["geometry_parameters"]["main_outlet_length"],
+                0.840,
+            )
+            self.assertEqual(
+                exporter.call_args.kwargs["geometry_parameters"]["branch_inlet_length"],
+                0.500,
+            )
 
     def test_surface_geometry_validator_checks_three_orthogonal_ports(self):
         nodes = {}
@@ -448,7 +544,22 @@ class PipeTeeGeometryTest(unittest.TestCase):
                 operating_mode="branch_inlet",
                 meshing_route="stl",
             )
-            python_summary = inspect_msh4(python_mesh)
+            python_geometry_contract = {
+                "main_diameter": benchmark_geometry["main_pipe"]["inner_diameter"],
+                "branch_diameter": benchmark_geometry["branch_pipe"]["inner_diameter"],
+                "main_inlet_length": benchmark_geometry["main_pipe"]["inlet_length"],
+                "main_outlet_length": benchmark_geometry["main_pipe"]["outlet_length"],
+                "branch_inlet_length": benchmark_geometry["branch_pipe"]["inlet_length"],
+            }
+            python_summary = inspect_msh4(
+                python_mesh, geometry_contract=python_geometry_contract
+            )
+            self.assertEqual(python_summary["geometry_validation"]["status"], "PASS")
+            self.assertEqual(python_summary["geometry_validation"]["outside_samples"], 0)
+            python_report = json.loads(
+                python_mesh.with_suffix(".report.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(python_report["region_surface_topology"], "preserve")
             self.assertEqual(
                 {
                     (item["dimension"], item["name"])
@@ -496,7 +607,15 @@ class PipeTeeGeometryTest(unittest.TestCase):
                 operating_mode="main_inlets",
                 meshing_route="stl",
             )
-            cpp_summary = inspect_msh4(cpp_mesh)
+            cpp_summary = inspect_msh4(
+                cpp_mesh, geometry_contract=python_geometry_contract
+            )
+            self.assertEqual(cpp_summary["geometry_validation"]["status"], "PASS")
+            self.assertEqual(cpp_summary["geometry_validation"]["outside_samples"], 0)
+            cpp_report = json.loads(
+                cpp_mesh.with_suffix(".report.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(cpp_report["region_surface_topology"], "preserve")
             self.assertEqual(
                 {
                     (item["dimension"], item["name"])

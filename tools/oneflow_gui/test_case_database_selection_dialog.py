@@ -165,7 +165,7 @@ class CaseDatabaseSelectionDialogLayoutTest(unittest.TestCase):
         for _ in range(25):
             dialog = CaseDatabaseSelectionDialog([case], [case])
             try:
-                self._select_implementation_through_view(dialog, 1)
+                self._select_implementation_through_view(dialog, 2)
                 self.assertEqual(
                     dialog.selected_implementations()["pipe-bend"],
                     "native_cpp_geometry",
@@ -189,7 +189,7 @@ class CaseDatabaseSelectionDialogLayoutTest(unittest.TestCase):
             self.assertEqual(
                 dialog.selected_implementations()["pipe-bend"], "native_cpp_geometry"
             )
-            self._select_implementation_through_view(dialog, 0)
+            self._select_implementation_through_view(dialog, 1)
             self.assertEqual(item.text(2), "Python reference")
             self.assertEqual(
                 dialog.selected_implementations()["pipe-bend"], "python_reference"
@@ -198,6 +198,28 @@ class CaseDatabaseSelectionDialogLayoutTest(unittest.TestCase):
             dialog.close()
             dialog.deleteLater()
             self._flush_deferred_deletes()
+
+
+    def test_multi_implementation_case_starts_without_an_implicit_choice(self) -> None:
+        if os.environ.get("ONEFLOW_QT_TEST_CHILD") != "1":
+            self._run_isolated_test("test_multi_implementation_case_starts_without_an_implicit_choice")
+            return
+        case = self._pipe_bend_case()
+        dialog = CaseDatabaseSelectionDialog([case], [case])
+        try:
+            item = dialog.case_tree.topLevelItem(0).child(0).child(0)
+            self.assertEqual(item.text(2), "Select implementation")
+            self.assertIsNone(dialog.selected_implementations()["pipe-bend"])
+            self._select_implementation_through_view(dialog, 2)
+            self.assertEqual(
+                dialog.selected_implementations()["pipe-bend"],
+                "native_cpp_geometry",
+            )
+        finally:
+            dialog.close()
+            dialog.deleteLater()
+            self._flush_deferred_deletes()
+
 
 
 if __name__ == "__main__":

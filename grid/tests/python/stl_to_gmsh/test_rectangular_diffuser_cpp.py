@@ -1,0 +1,229 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[4]
+CONFIG = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/configs/generic.json"
+
+
+def geometry_executable() -> Path | None:
+    configured = os.environ.get("ONEFLOW_GEOMETRY_EXECUTABLE", "").strip()
+    candidates = [Path(configured)] if configured else []
+    suffix = ".exe" if os.name == "nt" else ""
+    for relative in ("build/bin/Debug", "build/bin/Release", "build/bin",
+                     "build/Debug", "build/Release", "build", "bin"):
+        candidates.append(ROOT / relative / f"OneFLOW_Geometry_CLI{suffix}")
+    located = shutil.which("OneFLOW_Geometry_CLI") or shutil.which("OneFLOW_Geometry_CLI.exe")
+    if located:
+        candidates.append(Path(located))
+    return next((p.resolve() for p in candidates if p.expanduser().is_file()), None)
+
+
+class RectangularDiffuserCppTests(unittest.TestCase):
+    def test_all_four_routes_declare_native_cpp_adapters(self):
+        catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
+        expected = {
+            "occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"
+        }
+        cases = [
+            item for item in catalog["cases"]
+            if item.get("geometry_variant") == "straight_rectangular_diffuser"
+        ]
+        self.assertEqual({item.get("geometry_source") for item in cases}, expected)
+        for item in cases:
+            implementations = item["execution"]["implementations"]
+            cpp = next(entry for entry in implementations if entry["kind"] == "cpp")
+            self.assertEqual(cpp["status"], "Implemented", item["id"])
+            self.assertEqual(cpp["label"], "Native C++", item["id"])
+            self.assertTrue((ROOT / cpp["script"]).is_file(), item["id"])
+            self.assertTrue(cpp.get("compiler_standard"), item["id"])
+            self.assertIn("Straight Rectangular Diffuser:", item["title"])
+            self.assertNotIn("Rectangular Straight Diffuser", item["title"])
+
+    def test_cmake_geometry_targets_follow_layered_names(self):
+        cmake = (ROOT / "codes/CMakeLists.txt").read_text(encoding="utf-8")
+        self.assertIn("add_library ( OneFLOW_Geometry STATIC", cmake)
+        self.assertIn("add_executable ( OneFLOW_Geometry_CLI", cmake)
+        self.assertIn("target_link_libraries ( OneFLOW_Geometry_CLI PRIVATE OneFLOW_Geometry )", cmake)
+        self.assertNotIn("add_executable ( OneFLOWGeometry", cmake)
+
+    def test_cpp_route_runner_supports_all_registered_routes(self):
+        runner = (ROOT / "grid/stl_to_gmsh/run_rectangular_diffuser_cpp_case.py").read_text(
+            encoding="utf-8"
+        )
+        for route in ("manual_stl", "occ_native", "occ_to_stl", "generic_planar_cut"):
+            with self.subTest(route=route):
+                self.assertIn(f'"{route}"', runner)
+        self.assertIn('"rectangular-diffuser-occ-geo"', runner)
+        self.assertIn('"cut"', runner)
+        self.assertIn("export_msh2_surface", runner)
+        self.assertIn("native_cpp_geometry_and_cut_kernel", runner)
+
+    def test_generic_planar_cut_uses_compact_windows_safe_source_paths(self):
+        runner = (ROOT / "grid/stl_to_gmsh/run_rectangular_diffuser_cpp_case.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('source_dir = input_dir / "source"', runner)
+        self.assertIn('source_stl = source_dir / "source.stl"', runner)
+        self.assertNotIn("generic_planar_cut_source", runner)
+        self.assertNotIn("rectangular_straight_diffuser_untrimmed_source.stl", runner)
+
+    def test_native_cpp_sweep_writes_closed_shell_and_named_patches(self):
+        executable = geometry_executable()
+        if executable is None:
+            self.skipTest("OneFLOW_Geometry_CLI has not been built in this test environment")
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "diffuser.stl"
+            subprocess.run([
+                str(executable), "rectangular-diffuser",
+                "--config", str(CONFIG), "--output", str(output),
+            ], cwd=ROOT, check=True, capture_output=True, text=True)
+            self.assertTrue(output.is_file())
+            manifest = json.loads(output.with_suffix(".geometry.json").read_text(encoding="utf-8"))
+            self.assertEqual(manifest["geometry"], "straight_rectangular_diffuser")
+            self.assertTrue(manifest["surface"]["watertight"])
+            self.assertAlmostEqual(manifest["surface"]["signed_volume"], 0.0003866666666666667, places=9)
+            self.assertEqual(manifest["surface"]["triangle_count"], 328)
+            regions = json.loads((output.parent / "region_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(set(regions["regions"]), {"wall", "inflow", "outflow"})
+            region_files = set()
+            for region in regions["regions"].values():
+                region_path = output.parent / region["file"]
+                self.assertTrue(region_path.is_file())
+                self.assertEqual(hashlib.sha256(region_path.read_bytes()).hexdigest(), region["sha256"])
+                region_files.add(region_path.name)
+            patches = json.loads((output.parent / "surface_patch_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(set(patches["patches"]),
+                             {"wall_bottom", "wall_right", "wall_top", "wall_left", "inflow", "outflow"})
+            patch_files = set()
+            for patch in patches["patches"].values():
+                patch_path = output.parent / patch["file"]
+                self.assertGreater(patch["triangle_count"], 0)
+                self.assertTrue(patch_path.is_file())
+                self.assertEqual(hashlib.sha256(patch_path.read_bytes()).hexdigest(), patch["sha256"])
+                patch_files.add(patch_path.name)
+            self.assertTrue(region_files.isdisjoint(patch_files))
+
+    def test_all_native_cpp_routes_complete_gmsh_volume_mesh_when_available(self):
+        executable = geometry_executable()
+        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        if executable is None:
+            self.skipTest("OneFLOW_Geometry_CLI has not been built in this test environment")
+        if gmsh is None:
+            self.skipTest("Gmsh is not installed in this test environment")
+        runner = ROOT / "grid/stl_to_gmsh/run_rectangular_diffuser_cpp_case.py"
+        routes = ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
+        with tempfile.TemporaryDirectory() as temporary:
+            workspace = Path(temporary)
+            environment = os.environ.copy()
+            environment["ONEFLOW_HOME"] = str(workspace / "oneflow")
+            for route in routes:
+                with self.subTest(route=route):
+                    subprocess.run([
+                        sys.executable, str(runner),
+                        "--case-directory", str(workspace / route),
+                        "--route", route, "--gmsh", gmsh,
+                        "--config", str(CONFIG), "--mesh-size", "0.02",
+                        "--executable", str(executable),
+                    ], cwd=ROOT, env=environment, check=True, capture_output=True, text=True)
+                    report_path = (
+                        workspace / route / "results" /
+                        "rectangular_straight_diffuser.cpp-route-report.json"
+                    )
+                    report = json.loads(report_path.read_text(encoding="utf-8"))
+                    self.assertTrue((workspace / route / "results" / "rectangular_straight_diffuser.msh").is_file())
+                    self.assertTrue(report["validated"])
+                    self.assertEqual(report["route"], route)
+                    self.assertAlmostEqual(report["mesh_size"], 0.02)
+                    runtime_config = Path(report["runtime_configuration_file"])
+                    self.assertTrue(runtime_config.is_file())
+                    runtime_data = json.loads(runtime_config.read_text(encoding="utf-8"))
+                    self.assertAlmostEqual(runtime_data["discretization"]["mesh_size"], 0.02)
+                    if route in {"occ_native", "occ_to_stl"}:
+                        self.assertNotIn("--mesh-size", report["commands"]["geometry"])
+                    self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+            self.assertFalse((workspace / "oneflow" / "mesh-validation").exists())
+
+    def test_native_cpp_generic_planar_cut_uses_shared_cut_kernel(self):
+        executable = geometry_executable()
+        if executable is None:
+            self.skipTest("OneFLOW_Geometry_CLI has not been built in this test environment")
+        import sys
+        geometry_dir = CONFIG.parent.parent / "python"
+        sys.path.insert(0, str(geometry_dir))
+        from cut_planes import build_cut_planes
+
+        config = json.loads(CONFIG.read_text(encoding="utf-8"))
+        planes = build_cut_planes(config)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "untrimmed_source.stl"
+            cut_dir = root / "cut"
+            subprocess.run([
+                str(executable), "rectangular-diffuser",
+                "--config", str(CONFIG), "--output", str(source),
+            ], cwd=ROOT, check=True, capture_output=True, text=True)
+            command = [
+                str(executable), "cut", "--input", str(source),
+                "--output-directory", str(cut_dir),
+                "--inlet-point", *(str(value) for value in planes["inlet"]["point"]),
+                "--inlet-normal", *(str(value) for value in planes["inlet"]["normal"]),
+                "--outlet-point", *(str(value) for value in planes["outlet"]["point"]),
+                "--outlet-normal", *(str(value) for value in planes["outlet"]["normal"]),
+                "--inlet-keep", "positive", "--outlet-keep", "negative",
+                "--units", config.get("units", "m"),
+            ]
+            subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True)
+            report = json.loads((cut_dir / "cut_report.json").read_text(encoding="utf-8"))
+            self.assertFalse(report["analytic_geometry_metadata_read"])
+            self.assertTrue(report["closed_surface_is_closed"])
+            self.assertTrue((cut_dir / "closed_surface.stl").is_file())
+            regions = json.loads((cut_dir / "region_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(set(regions["regions"]), {"wall", "inflow", "outflow"})
+
+    def test_occ_native_cli_uses_the_same_interpolated_sections(self):
+        executable = geometry_executable()
+        if executable is None:
+            self.skipTest("OneFLOW_Geometry_CLI has not been built in this test environment")
+        with tempfile.TemporaryDirectory() as temporary:
+            geo = Path(temporary) / "rectangular_diffuser.geo"
+            subprocess.run([
+                str(executable), "rectangular-diffuser-occ-geo",
+                "--config", str(CONFIG), "--output", str(geo), "--mesh-size", "0.0125",
+            ], cwd=ROOT, check=True, capture_output=True, text=True)
+            source = geo.read_text(encoding="utf-8")
+            self.assertEqual(source.count("Point("), 164)
+            self.assertIn("ThruSections(1)", source)
+            mesh_size_min = re.search(
+                r"^\s*Mesh\.MeshSizeMin\s*=\s*([+0-9.eE-]+)\s*;",
+                source,
+                re.MULTILINE,
+            )
+            mesh_size_max = re.search(
+                r"^\s*Mesh\.MeshSizeMax\s*=\s*([+0-9.eE-]+)\s*;",
+                source,
+                re.MULTILINE,
+            )
+            self.assertIsNotNone(mesh_size_min, "GEO must declare Mesh.MeshSizeMin")
+            self.assertIsNotNone(mesh_size_max, "GEO must declare Mesh.MeshSizeMax")
+            self.assertAlmostEqual(float(mesh_size_min.group(1)), 0.0125)
+            self.assertAlmostEqual(float(mesh_size_max.group(1)), 0.0125)
+            self.assertIn("};\noutlet[]", source)
+            self.assertNotIn("\\n", source)
+            self.assertIn('Physical Surface("wall", 1)', source)
+            self.assertIn('Physical Surface("inflow", 2)', source)
+            self.assertIn('Physical Surface("outflow", 3)', source)
+            self.assertIn('Physical Volume("fluid_domain", 1)', source)
+
+
+if __name__ == "__main__":
+    unittest.main()

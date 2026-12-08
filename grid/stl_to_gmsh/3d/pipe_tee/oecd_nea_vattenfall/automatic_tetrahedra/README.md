@@ -166,13 +166,14 @@ not claim physical validation against the OECD/NEA–Vattenfall measurements.
 
 ## Geometry-source route organization
 
-The OECD/NEA–Vattenfall geometry is kept separate from the same-scale
-`circular_duct` comparison geometry. Its three producers have independent
+The OECD/NEA–Vattenfall geometry is kept separate from the canonical unequal-
+radius `circular_duct` numerical comparison geometry. Its four routes have independent
 entry points and workspaces under this directory:
 
 - `occ_native/run_case.py`: direct OCC volume meshing.
 - `occ_to_stl/run_case.py`: OCC surface export followed by generic STL volume meshing.
-- `manual_stl/run_case.py`: independent manual STL surface followed by generic STL volume meshing.
+- `manual_stl/run_case.py`: temporary alias of the exact `occ_to_stl` route for this OECD/NEA–Vattenfall geometry only; it uses the same OCC surface export, parameters and generic STL volume mesher. This avoids introducing a second, approximate surface for this difficult benchmark. Other Manual STL cases are unchanged.
+- `generic_planar_cut/run_case.py`: OCC source shell, blind-input three-plane cut at the OECD terminal planes, then shared region-aware STL volume meshing.
 
 The native C++ OCC implementation is exposed alongside the Python reference
 entry point in `occ_native/run_cpp_case.py`. The native C++ STL-region producer
@@ -180,3 +181,41 @@ remains available as an implementation of the `occ_to_stl` route. These routes
 retain the OECD/NEA–Vattenfall dimensions in `benchmark.json`; none uses the
 1 m diameter same-scale circular comparison geometry.
 
+
+
+## Generic Planar Cut Python route
+
+`generic_planar_cut/run_case.py` follows the
+circular-comparison T-junction's geometry-neutral three-plane workflow while
+retaining the OECD/NEA–Vattenfall dimensions from `benchmark.json`:
+
+1. Build an OCC BooleanUnion source shell with the benchmark diameters and
+   source terminals extended by 0.12 mm.
+2. Export the source shell as STL with the existing OECD port identities.
+3. Invoke `grid.stl_import.cut_surface_cli` with three blind-input planes at
+   x = -1.220 m, x = +1.220 m and z = +0.693 m. The cutter does not read the
+   source geometry sidecar or region manifest.
+4. Reconstruct the complete closed cut STL as one shell using
+   `CreateTopology`, `ClassifySurfaces{3e-4, 1, 1, 1e-3}` and
+   `CreateGeometry`. The classification angles are in radians. Recover the
+   inlet/outlet Physical Groups from the cutter's named planar port patches
+   using their measured STL bounds; do not reuse entity tags that classification
+   may split or replace.
+5. Generate the volume with Gmsh HXT (`Mesh.Algorithm3D = 10`) and the
+   benchmark-scale coarse target of 0.030 m. Independently check each
+   tetrahedron's vertices, edge midpoints and centroid against the Boolean
+   union of the actual 0.14 m main bore and 0.10 m branch bore, with a
+   documented 1 micrometre geometric tolerance. A non-empty TETRA_4 section
+   or populated Physical Groups alone is not sufficient. A containment
+   violation is deterministic for the generated MSH and fails immediately;
+   it is not retried with the same mesh-generation command.
+6. Validate non-empty `wall`, `inflow`, `outflow` and
+   `fluid_domain` Physical Groups, boundary triangles and TETRA_4 elements.
+
+The source-terminal extension is removed by the cutter and is not a change to
+the benchmark geometry. All geometric lengths and mesh sizes are in metres.
+The route has an independent workspace and report; it does not reuse another
+route's STL or mesh. This route is a mesh-pipeline smoke test, not a physical
+validation of the OECD/NEA–Vattenfall experiment. The classified whole-shell
+path is awaiting cross-platform Gmsh integration evidence before being
+considered a verified production baseline.

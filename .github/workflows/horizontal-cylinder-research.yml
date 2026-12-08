@@ -1,0 +1,71 @@
+name: Circular Tee STL Surface Remeshing Research
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_engineering_study:
+        description: "Run the long full-scale OECD/NEA engineering-geometry comparison"
+        required: false
+        type: boolean
+        default: false
+  push:
+    branches:
+      - hexin
+    paths:
+      - ".github/workflows/horizontal-cylinder-research.yml"
+      - "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/**"
+      - "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/geometry/python/generate_circular_tee_*.py"
+      - "grid/stl_to_gmsh/remesh_sparse_surface.py"
+      - "grid/stl_import/reader.py"
+
+permissions:
+  contents: read
+
+jobs:
+  surface-remeshing-comparison:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install Gmsh runtime dependency
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libglu1-mesa
+      - name: Install Python dependencies
+        run: python -m pip install --upgrade numpy gmsh
+      - name: Run historical known-good geometry comparison
+        continue-on-error: true
+        run: |
+          python grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/compare_cylinder_intersection.py \
+            --output-directory "$RUNNER_TEMP/stl-remeshing/historical-equal-radius" \
+            --geometry-variant historical_equal_radius \
+            --routes force_parametrizable_patches classifier_default make_simply_connected_topology
+      - name: Establish truncated OECD 70/50 similarity baseline before length study
+        run: |
+          python grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/compare_cylinder_intersection.py \
+            --output-directory "$RUNNER_TEMP/stl-remeshing/oecd-nea-vattenfall-70-50-ratio-baseline" \
+            --geometry-variant oecd_nea_vattenfall_70_50_ratio_baseline \
+            --source-edge-lengths 10.5 \
+            --target-mesh-size 5.25 \
+            --routes force_parametrizable_patches classifier_default make_simply_connected_topology
+      - name: Compare OECD-NEA engineering lengths at matched 70/50 mesh density (opt-in, long-running)
+        if: github.event_name == 'workflow_dispatch' && inputs.run_engineering_study == true
+        continue-on-error: true
+        run: |
+          python grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/compare_cylinder_intersection.py \
+            --output-directory "$RUNNER_TEMP/stl-remeshing/oecd-nea-vattenfall-70-50-matched-density" \
+            --geometry-variant oecd_nea_vattenfall_70_50 \
+            --source-edge-lengths 10.5 \
+            --target-mesh-size 5.25 \
+            --routes force_parametrizable_patches classifier_default make_simply_connected_topology
+      - name: Upload STL remeshing comparison evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: circular-tee-stl-remeshing-comparison
+          path: ${{ runner.temp }}/stl-remeshing/
+          if-no-files-found: warn
+          retention-days: 14

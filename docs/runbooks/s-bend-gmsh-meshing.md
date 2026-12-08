@@ -14,7 +14,7 @@ The S-bend routes are independent geometry-to-volume-mesh paths:
 - `occ_to_stl`: construct with OpenCASCADE, export the named boundary patches
   to STL, then create the volume mesh from those patches.
 - `manual_stl`: generate the closed S-bend STL directly, then mesh that STL.
-- `generic_circular_cut`: generate a source surface, discover new inlet and
+- `generic_planar_cut`: generate a source surface, discover new inlet and
   outlet loops with the generic surface cutter, then mesh the resulting
   region-aware STL.
 
@@ -146,7 +146,7 @@ Both Generic STL volume-meshing jobs passed:
 
 - Windows job `141861022290`: all four S-bend routes printed PASS. The route
   mesh counts were 1,821 tetrahedra for OCC Native, 2,123 for OCC → STL,
-  2,138 for Manual STL, and 2,076 for Generic Circular Cut.
+  2,138 for Manual STL, and 2,076 for Generic Planar Cut.
 - Linux job `141861022745`: all four S-bend routes printed PASS. The route
   mesh counts were 1,841, 2,205, 2,260, and 1,954 tetrahedra respectively.
 - Both logs ran the direct region-aware S-bend test, the repeated-run test,
@@ -203,14 +203,14 @@ are consistent with a bad interaction, but are not proof by themselves.
 The subsequent commit `52bfaf057030` added the separate
 `region_surface_topology` choice. Current Manual STL remains on
 `reparametrize` (`CreateTopology;` + `CreateGeometry;`), as in the green
-baseline. Current Generic Circular Cut explicitly uses `preserve`
+baseline. Current Generic Planar Cut explicitly uses `preserve`
 (`CreateTopology{0,1};`) and also has a different cut-generated input
-surface. Therefore Generic Circular Cut's success cannot be attributed to one
+surface. Therefore Generic Planar Cut's success cannot be attributed to one
 parameter without a same-input experiment.
 
 #### Parameter matrix
 
-| Setting | Green Manual STL baseline | Failing Manual STL before correction | Manual STL after correction | Current Generic Circular Cut |
+| Setting | Green Manual STL baseline | Failing Manual STL before correction | Manual STL after correction | Current Generic Planar Cut |
 |---|---|---|---|---|
 | Input geometry | Full generated S-bend STL | Same full STL | Same full STL | Cutter-produced closed surface |
 | Mesh size | 0.30 | 0.30 | 0.30 | 0.30 |
@@ -228,7 +228,7 @@ The first controlled regression test changed **only**
 `Mesh.MeshOnlyEmpty` for Manual STL: it leaves the option unset (Gmsh
 default), matching the historical GEO. It did not switch Manual STL to
 Frontal, single-threaded execution, fixed random settings, or preserved
-topology. Generic Circular Cut's settings were left unchanged.
+topology. Generic Planar Cut's settings were left unchanged.
 
 Run [46556070417](https://github.com/eric2003/OneFLOW/actions/runs/46556070417)
 on commit `2e0681e5e94987afe0d609cfc8177431981807e5` confirms the result:
@@ -240,7 +240,7 @@ on commit `2e0681e5e94987afe0d609cfc8177431981807e5` confirms the result:
   1,312 boundary triangles, and passed the same checks. Minimum
   surface-triangle quality was 0.41128.
 - The all-four-route integration step passed on both platforms. The direct
-  Generic Circular Cut integration step also passed on both platforms.
+  Generic Planar Cut integration step also passed on both platforms.
 - Both Manual STL runs produced a valid mesh on the first Gmsh attempt.
 
 This is a strong controlled confirmation that the global
@@ -252,7 +252,7 @@ is that imported STL boundary elements are remeshable by default; topology
 preservation and element preservation are independent choices.
 
 Keep topology handling route-scoped, but distinguish permission from
-actual remeshing. Both Manual STL and Generic Circular Cut leave
+actual remeshing. Both Manual STL and Generic Planar Cut leave
 `Mesh.MeshOnlyEmpty` unset. Manual STL uses `CreateTopology;` +
 `CreateGeometry;` and demonstrably regenerates its boundary mesh. Generic
 Circular Cut currently uses `CreateTopology{0,1};` without `CreateGeometry;`.
@@ -263,7 +263,7 @@ This is confirmed by the Linux diagnostics artifact from run
 [46557500049](https://github.com/eric2003/OneFLOW/actions/runs/46557500049):
 the cut STL and output MSH both contain 6,812 surface triangles, and a
 coordinate-based comparison of the complete triangle multisets found them
-identical. Thus Generic Circular Cut currently creates a valid volume mesh but
+identical. Thus Generic Planar Cut currently creates a valid volume mesh but
 does **not** remesh its boundary. This is a known limitation, not the intended
 long-term default and not evidence that `Mesh.MeshOnlyEmpty=0` is ineffective.
 
@@ -279,7 +279,7 @@ multiset changes without losing geometric fidelity or Physical Groups. Do not
 replace the currently passing route until that experiment passes on both
 platforms.
 
-Generic Circular Cut continues to use its cut-generated geometry, preserved
+Generic Planar Cut continues to use its cut-generated geometry, preserved
 discrete topology, Frontal algorithm 4, single thread, and fixed random
 factor/seed. A future workflow that genuinely needs frozen boundary elements
 must opt in explicitly and document why.
@@ -310,7 +310,7 @@ single isolated S-bend algorithm change; it includes diffuser integration
 work, a combined test-command expansion, and shared mesh/report changes.
 The first failures were distinct:
 
-- Windows direct Generic Circular Cut S-bend test: Gmsh exited with code 0,
+- Windows direct Generic Planar Cut S-bend test: Gmsh exited with code 0,
   but the output had 38 nodes, 72 elements, 72 surface triangles, and zero
   tetrahedra. The mesh-structure validator correctly rejected it.
 - Windows and Linux all-four-routes test: import failed before the route loop
@@ -319,7 +319,7 @@ The first failures were distinct:
   `straight_circular_diffuser/geometry/python/cut_planes.py`. That module
   does not export `build_s_bend_cut_planes`. This is a Python module-isolation
   defect, not a Gmsh meshing failure.
-- The inspected Linux direct Generic Circular Cut test did not show the same
+- The inspected Linux direct Generic Planar Cut test did not show the same
   zero-tetrahedron failure in this run.
 
 This establishes two independent regression classes after the known-good
@@ -372,7 +372,7 @@ change the S-bend mesh algorithm to compensate for this import error.
 ### Separate mesh-generation observation in the first failing run
 
 The same Windows job `141910884143` also recorded a direct
-`generic_circular_cut` S-bend run where Gmsh exited with code 0 but
+`generic_planar_cut` S-bend run where Gmsh exited with code 0 but
 `generate_volume_mesh.py` rejected the result because it contained no
 `TETRA_4` elements. The test process then reported two errors: this
 zero-tetrahedron validation failure and the independent import error above.
@@ -398,7 +398,7 @@ The run `46535831848` (commit `2f2ceab287`) and the later run
 - `manual_stl` reached the configured Gmsh process timeout (600 seconds) on
   both Windows and Linux. The log included
   `Warning : 88 elements remain invalid in surface 1`.
-- `generic_circular_cut` succeeded on Windows in both inspected runs. On
+- `generic_planar_cut` succeeded on Windows in both inspected runs. On
   Linux, Gmsh returned exit code 0 but the resulting MSH contained 1,004
   surface triangles and zero tetrahedra. This is a validation failure, not a
   successful volume mesh.
@@ -450,7 +450,7 @@ diagnostics; a passing core CI run is not a substitute.
 
 - The `region_surface_topology="preserve"` option is not a global fix and
   must not become the shared default. However, a route-specific S-bend finding
-  is now established: the successful direct Generic Circular Cut test and
+  is now established: the successful direct Generic Planar Cut test and
   failing route-runner test used the same cut STL (SHA-256
   `a7db3ee5d4fc504cbb1fed59231dcb81c6b3204e7a49a67f57d55d439404f29a`),
   Gmsh 4.15.2, mesh size 0.30, algorithm 4, one thread, random factor 0.0,
@@ -458,7 +458,7 @@ diagnostics; a passing core CI run is not a substitute.
   `preserve`; the failing GEO used `CreateTopology;` plus
   `CreateGeometry;` and reported `reparametrize`. The latter produced
   hundreds of intersecting-element warnings and zero tetrahedra. Therefore
-  the S-bend Generic Circular Cut route runner now explicitly requests
+  the S-bend Generic Planar Cut route runner now explicitly requests
   `preserve`, and its integration test asserts that route setting. This is a
   route-scoped correction, not a change to other geometries or the shared
   default.
@@ -533,7 +533,7 @@ reports all attempts if the three-attempt limit is exhausted.
       most twice with unchanged inputs and options.
 - [ ] Confirm each S-bend Gmsh process is bounded by max(120 seconds, 10 × measured OCC Native elapsed time) and the
       four-route CI step is bounded to 10 minutes.
-- [ ] Confirm `generic_circular_cut` creates fresh inlet/outlet loops and
+- [ ] Confirm `generic_planar_cut` creates fresh inlet/outlet loops and
       that its volume mesh contains tetrahedra on both operating systems.
 - [ ] Confirm all four independent routes produce valid volume meshes and
       the expected Physical Groups.

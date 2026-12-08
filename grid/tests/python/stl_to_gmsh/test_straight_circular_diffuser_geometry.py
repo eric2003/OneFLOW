@@ -226,6 +226,82 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
             self.assertEqual(groups, {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")})
             self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
 
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
+        and shutil.which("gmsh")
+        and os.environ.get("ONEFLOW_GEOMETRY_EXECUTABLE"),
+        "C++ Gmsh integration is enabled in the dedicated geometry CI job",
+    )
+    def test_cpp_manual_stl_route_matches_python_and_generates_valid_gmsh_volume_mesh(self):
+        from grid.stl_to_gmsh.run_variable_section_pipe_cpp_case import run_case
+
+        with tempfile.TemporaryDirectory() as temp:
+            mesh = run_case(
+                Path(temp),
+                gmsh=shutil.which("gmsh"),
+                mesh_size=0.25,
+                executable=Path(os.environ["ONEFLOW_GEOMETRY_EXECUTABLE"]),
+            )
+            self.assertTrue(mesh.is_file())
+            self.assertEqual(mesh.name, "diffuser.msh")
+            report = json.loads(
+                mesh.with_suffix(".route-report.json").read_text(encoding="utf-8")
+            )
+            self.assertTrue(report["validated"])
+            self.assertTrue(report["python_reference_parity"]["matched"])
+            self.assertEqual(report["route"], "manual_stl")
+            groups = {
+                (item["dimension"], item["name"])
+                for item in report["mesh_summary"]["physical_groups"]
+            }
+            self.assertEqual(
+                groups,
+                {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")},
+            )
+            self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
+        and shutil.which("gmsh")
+        and os.environ.get("ONEFLOW_GEOMETRY_EXECUTABLE"),
+        "Native C++ route integration is enabled in the dedicated geometry CI job",
+    )
+    def test_all_four_native_cpp_routes_generate_valid_gmsh_volume_meshes(self):
+        from grid.stl_to_gmsh.run_variable_section_pipe_cpp_case import run_case
+
+        executable = Path(os.environ["ONEFLOW_GEOMETRY_EXECUTABLE"])
+        for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"):
+            with self.subTest(route=route), tempfile.TemporaryDirectory() as temporary:
+                mesh = run_case(
+                    Path(temporary), route=route, gmsh=shutil.which("gmsh"),
+                    mesh_size=0.25, executable=executable,
+                )
+                self.assertTrue(mesh.is_file())
+                report = json.loads(
+                    mesh.with_suffix(".route-report.json").read_text(encoding="utf-8")
+                )
+                self.assertTrue(report["validated"])
+                self.assertEqual(report["route"], route)
+                groups = {
+                    (item["dimension"], item["name"])
+                    for item in report["mesh_summary"]["physical_groups"]
+                }
+                self.assertEqual(
+                    groups,
+                    {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")},
+                )
+                self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+                if route == "manual_stl":
+                    self.assertTrue(report["python_reference_parity"]["matched"])
+                elif route == "occ_to_stl":
+                    self.assertEqual(
+                        set(report["artifacts"]["surface_export_report"]["region_triangle_counts"]),
+                        {"wall", "inflow", "outflow"},
+                    )
+                elif route == "generic_planar_cut":
+                    self.assertTrue(report["python_reference_parity"]["blind_input_contract"])
+
+
     def test_generic_planar_cut_adapter_defines_ordered_transverse_planes(self):
         planes = build_diffuser_cut_planes(DEFAULT_PARAMETERS)
         self.assertEqual(planes["inlet"]["normal"], [1.0, 0.0, 0.0])

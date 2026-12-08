@@ -75,6 +75,7 @@ Developer resources
 * `Development principles and regression-prevention checklist <https://github.com/eric2003/OneFLOW/blob/hexin/doc/DEVELOPMENT_PRINCIPLES.md>`_ — durable engineering rules, recurring defect patterns, and pre/post-change checks.
 * :doc:`architecture_priority_roadmap` — ranked investment sequence by system-wide return, verification cost, and cross-subsystem leverage.
 * :doc:`verification_evidence_lifecycle` — how claims, tests, runs, artifacts, numerical results, and references form an auditable evidence chain.
+* :doc:`geometry_audit` — deterministic static checks for geometry assets and executable mesh-case declarations.
 * `AI project context and refactoring handoff <https://github.com/eric2003/OneFLOW/blob/hexin/doc/AI_CONTEXT.md>`_ — current focus, verified findings, open gaps, and next actions for continuing work.
 * :doc:`workbench_architecture` — Workbench concepts, service boundaries, run lifecycle, and shared Parameter contracts.
 * :doc:`contract_workbench_information_architecture` — shared Contract Workbench navigation with typed Formula, Case, Runtime, Workflow, Mesh, Geometry, and Algorithm knowledge.
@@ -174,6 +175,7 @@ The existing reference library covers programming languages, build systems, para
    run_result_reporting
    stl_geometry_generation
    stl_pipe_bend
+   stl_generic_surface_cutting
    mesh_stl_geometry_pipeline
    stl_to_gmsh_sphere
    stl_to_gmsh_prolate_spheroid

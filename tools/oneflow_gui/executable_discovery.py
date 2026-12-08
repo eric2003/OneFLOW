@@ -79,3 +79,55 @@ def executable_candidates(
             unique_candidates.append(candidate.resolve())
 
     return unique_candidates
+
+
+def discover_geometry_executable(
+    repository_root: Path,
+    environ: Mapping[str, str] | None = None,
+    *,
+    platform_name: str | None = None,
+    path_lookup: Callable[[str, str | None], str | None] | None = None,
+) -> Path:
+    """Resolve the prebuilt shared OneFLOW_Geometry_CLI CLI from the repository root."""
+    environment = os.environ if environ is None else environ
+    root = repository_root.expanduser().resolve()
+    is_windows = (platform_name or os.name).lower() in {"nt", "windows"}
+    suffixes = (".exe", "") if is_windows else ("",)
+    candidates: list[Path] = []
+    configured = environment.get("ONEFLOW_GEOMETRY_EXECUTABLE", "").strip()
+    if configured:
+        candidates.append(Path(configured).expanduser())
+    directories = (
+        "build/bin/Debug", "build/bin/Release", "build/bin/RelWithDebInfo",
+        "build/bin/MinSizeRel", "build/bin", "build/Debug", "build/Release",
+        "build", "bin",
+    )
+    for suffix in suffixes:
+        name = f"OneFLOW_Geometry_CLI{suffix}"
+        candidates.extend(root / directory / name for directory in directories)
+    for suffix in suffixes:
+        name = f"OneFLOW_Geometry_CLI{suffix}"
+        if path_lookup is None:
+            # shutil.which's second positional parameter is mode (an int),
+            # not PATH. Always pass PATH by keyword.
+            found = shutil.which(name, path=environment.get("PATH"))
+        else:
+            found = path_lookup(name, environment.get("PATH"))
+        if found:
+            candidates.append(Path(found))
+    searched: list[str] = []
+    seen: set[str] = set()
+    for candidate in candidates:
+        resolved = candidate.expanduser().resolve()
+        key = os.path.normcase(str(resolved))
+        if key in seen:
+            continue
+        seen.add(key)
+        searched.append(str(resolved))
+        if resolved.is_file():
+            return resolved
+    raise FileNotFoundError(
+        "Prebuilt OneFLOW_Geometry_CLI executable was not found. Build the "
+        "OneFLOW_Geometry_CLI CMake target once or set ONEFLOW_GEOMETRY_EXECUTABLE. "
+        "Searched:\n" + "\n".join(f"  - {item}" for item in searched)
+    )

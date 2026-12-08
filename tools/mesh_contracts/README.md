@@ -40,10 +40,12 @@ geometry and workflow intent; it does not itself construct geometry, infer
 port locations, prove surface closure, validate transported frame continuity,
 run Gmsh, convert CGNS or execute OneFLOW.
 
-Geometry/source routes are `occ_native`, `occ_to_stl`, and `manual_stl`.
-`generic_circular_cut` is an optional surface operation, not a geometry
-source or a peer route. This separation allows a compatible source route to
-use the same surface-preparation operation.
+Base geometry-construction methods are `occ_native`, `occ_to_stl`, and
+`manual_stl`. `generic_planar_cut` is implemented by a reusable, blind-input
+surface operation. A case may expose it as a peer geometry-to-mesh route only
+when it owns an independent source shell, route workspace, runner and report;
+the cutter itself remains geometry-agnostic and does not become the source
+geometry's provenance.
 
 Run focused tests from the repository root:
 

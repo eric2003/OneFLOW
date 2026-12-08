@@ -143,15 +143,21 @@ if ( OpenACC_CXX_FOUND AND AUTO_ACC )
     list ( APPEND PRJ_COMPILE_DEF ENABLE_OPENACC )
     message ( STATUS "ENV{NVCC_COMPILER}  = $ENV{NVCC_COMPILER}" )
     if ( $ENV{NVCC_COMPILER} MATCHES "NVCC_COMPILER" )
-        #set( ACC_FLAG "-fast -Minfo=accel -gpu=cc60,cc70,cc75,cc80" )
-        set( ACC_FLAG "-fast ${GPUFLAGS}" )
         list ( APPEND PRJ_COMPILE_DEF NVCC_COMPILER_ENABLED )
+        if ( ONEFLOW_FLOATING_POINT_MODE STREQUAL "FAST" )
+            set ( ACC_FLAG "-fast ${GPUFLAGS}" )
+        else()
+            set ( ACC_FLAG "${GPUFLAGS}" )
+        endif()
     else()
-        #set( ACC_FLAG "-Ofast" )
-        #set( ACC_FLAG "-Ofast ${GPUFLAGS}" )
-        #set( ACC_FLAG "-Ofast -foffload=disable" )
-        set( ACC_FLAG "-Ofast -foffload=disable" )
+        if ( ONEFLOW_FLOATING_POINT_MODE STREQUAL "FAST" )
+            set ( ACC_FLAG "-Ofast -foffload=disable" )
+        else()
+            # Keep OpenACC enabled without silently enabling relaxed FP semantics.
+            set ( ACC_FLAG "-foffload=disable" )
+        endif()
     endif()
+    message ( STATUS "OpenACC floating-point mode = ${ONEFLOW_FLOATING_POINT_MODE}" )
     set ( OpenACC_CXX_FLAGS "${OpenACC_CXX_FLAGS} ${ACC_FLAG}" )
 endif ()
 
@@ -418,6 +424,75 @@ if ( NOT CGNS_ENABLE )
     list ( FILTER PRJ_INCLUDE_DIRS EXCLUDE REGEX "/codes/cgns/" )
 endif()
 
+# Build the reusable STL geometry kernel once. Both the OneFLOW application
+# and future geometry frontends link this library instead of compiling the
+# same implementation files into separate executables.
+set ( ONEFLOW_STL_GEOMETRY_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/GeometryHash.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlMeshIO.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceCut.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceSweep.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceTopology.cpp
+)
+set ( ONEFLOW_STL_GEOMETRY_HEADERS
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/GeometryHash.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlMeshIO.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceCut.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceSweep.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceTopology.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlVertexWelding.h
+)
+list ( REMOVE_ITEM PRJ_SRC_LIST ${ONEFLOW_STL_GEOMETRY_SOURCES} )
+list ( REMOVE_ITEM PRJ_HEADER_LIST ${ONEFLOW_STL_GEOMETRY_HEADERS} )
+
+add_library ( OneFLOW_Geometry STATIC
+    ${ONEFLOW_STL_GEOMETRY_SOURCES}
+    ${ONEFLOW_STL_GEOMETRY_HEADERS}
+)
+target_include_directories ( OneFLOW_Geometry
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include
+)
+target_compile_features ( OneFLOW_Geometry
+    PUBLIC
+        cxx_std_20
+)
+
+# Reusable analytic geometry constructors are part of the geometry kernel.
+target_sources ( OneFLOW_Geometry PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/src/PipeGeometryConstructors.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/include/PipeGeometryConstructors.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/src/RectangularDuctGeometryConstructors.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/include/RectangularDuctGeometryConstructors.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/src/HexagonalDuctGeometryConstructors.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/include/HexagonalDuctGeometryConstructors.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/src/RectangularDiffuserGeometryConstructors.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/include/RectangularDiffuserGeometryConstructors.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/src/RectangularCBendDiffuserGeometryConstructors.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/include/RectangularCBendDiffuserGeometryConstructors.h
+)
+target_include_directories ( OneFLOW_Geometry PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/include
+)
+
+# Shared native geometry command-line frontend.
+add_executable ( OneFLOW_Geometry_CLI
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/OneFLOW_Geometry_CLI.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularDuctGeometryCLI.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularDuctGeometryCLI.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/HexagonalDuctGeometryCLI.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/HexagonalDuctGeometryCLI.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularDiffuserGeometryCLI.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularDiffuserGeometryCLI.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularCBendDiffuserGeometryCLI.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularCBendDiffuserGeometryCLI.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/VariableSectionPipeGeometryCLI.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/VariableSectionPipeGeometryCLI.h
+)
+target_link_libraries ( OneFLOW_Geometry_CLI PRIVATE OneFLOW_Geometry )
+target_link_libraries ( OneFLOW_Geometry_CLI PRIVATE nlohmann_json::nlohmann_json )
+target_compile_features ( OneFLOW_Geometry_CLI PRIVATE cxx_std_20 )
+
 GetGlobalValue ( THIRD_PROPERTY::INCLUDE_DIRS THIRD_INCLUDE_DIRS )
 
 list ( APPEND PRJ_INCLUDE_DIRS ${THIRD_INCLUDE_DIRS} )
@@ -468,6 +543,7 @@ target_link_directories ( OneFLOW_RuntimeObjects
 target_link_libraries ( OneFLOW_RuntimeObjects
     PUBLIC
         ${PRJ_LIBRARIES}
+        OneFLOW_Geometry
 )
 
 target_compile_features ( OneFLOW_RuntimeObjects
@@ -522,7 +598,7 @@ endif()
 set ( PRJ_SYSTEM_DIR ${PRJ_ROOT_DIR}/system/ )
 set ( PRJ_DOCUMENT_DIR ${PRJ_ROOT_DIR}/docs/ )
 
-install ( TARGETS ${PROJECT_NAME} ${USER_LIBS} ${THIRD_LIBRARIES}
+install ( TARGETS ${PROJECT_NAME} OneFLOW_Geometry OneFLOW_Geometry_CLI ${USER_LIBS} ${THIRD_LIBRARIES}
     RUNTIME DESTINATION bin 
     LIBRARY DESTINATION lib
     ARCHIVE DESTINATION lib

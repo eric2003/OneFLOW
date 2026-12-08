@@ -114,6 +114,73 @@ def _repository_directory(root: Path, relative: str, label: str, issues: list[st
     return candidate
 
 
+
+def _supports_cpp_mode(tree: ast.AST) -> bool:
+    """Check that a shared Python adapter explicitly dispatches to native C++."""
+    declares_both_modes = False
+    has_cpp_dispatch = False
+    has_subprocess_in_cpp_branch = False
+    has_implementation_parameter = False
+
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            arguments = node.args.posonlyargs + node.args.args + node.args.kwonlyargs
+            if any(argument.arg == "implementation" for argument in arguments):
+                has_implementation_parameter = True
+
+        if isinstance(node, ast.Call):
+            function = node.func
+            if (
+                isinstance(function, ast.Attribute)
+                and function.attr == "add_argument"
+                and any(
+                    isinstance(argument, ast.Constant)
+                    and argument.value == "--implementation"
+                    for argument in node.args
+                )
+            ):
+                choices = next(
+                    (keyword.value for keyword in node.keywords if keyword.arg == "choices"),
+                    None,
+                )
+                try:
+                    declares_both_modes = {"python", "cpp"}.issubset(
+                        set(ast.literal_eval(choices))
+                    )
+                except (ValueError, TypeError):
+                    pass
+
+        if isinstance(node, ast.If):
+            test = node.test
+            is_cpp_branch = (
+                isinstance(test, ast.Compare)
+                and isinstance(test.left, ast.Name)
+                and test.left.id == "implementation"
+                and any(
+                    isinstance(value, ast.Constant) and value.value == "cpp"
+                    for value in test.comparators
+                )
+            )
+            if is_cpp_branch:
+                has_cpp_dispatch = True
+                for branch_node in node.body:
+                    for descendant in ast.walk(branch_node):
+                        if (
+                            isinstance(descendant, ast.Call)
+                            and isinstance(descendant.func, ast.Attribute)
+                            and isinstance(descendant.func.value, ast.Name)
+                            and descendant.func.value.id == "subprocess"
+                            and descendant.func.attr == "run"
+                        ):
+                            has_subprocess_in_cpp_branch = True
+
+    return (
+        declares_both_modes
+        and has_cpp_dispatch
+        and has_subprocess_in_cpp_branch
+        and has_implementation_parameter
+    )
+
 def _audit_case_catalog(
     root: Path, issues: list[str], selected: str | None
 ) -> tuple[int, int]:
@@ -159,6 +226,7 @@ def _audit_case_catalog(
             _unique_ids(implementations, f"{case_id} implementations", issues)
 
         python_scripts: set[str] = set()
+        python_runner_trees: dict[str, ast.AST] = {}
 
         def check_runner(kind: Any, script: Any, label: str) -> str | None:
             if kind not in ("python", "cpp"):
@@ -169,40 +237,99 @@ def _audit_case_catalog(
                 return None
             normalized = str(script).replace("\\", "/")
             if kind == "python":
-                python_scripts.add(normalized.casefold())
+                key = normalized.casefold()
+                python_scripts.add(key)
                 try:
-                    ast.parse(resolved.read_text(encoding="utf-8"), filename=normalized)
+                    python_runner_trees[key] = ast.parse(
+                        resolved.read_text(encoding="utf-8"), filename=normalized
+                    )
                 except (OSError, UnicodeDecodeError, SyntaxError) as error:
                     issues.append(f"{case_id}: invalid Python runner {normalized}: {error}")
             return normalized
 
-        # Validate the default entry point as well as each selectable
-        # implementation. For legacy records the default is the sole runner.
+        # Validate the default entry point as well as each selectable implementation.
+        # With explicit implementations, per-entry kinds are authoritative; the
+        # top-level script is a compatibility/default path and may not be a Python
+        # implementation (for example, a C++-only case).
         if explicit_implementations and execution.get("script"):
-            # The top-level kind is a legacy/default selector and may not
-            # describe the implementation-specific runner when the explicit
-            # implementations array is authoritative (for example, a C++-only
-            # case whose default script field is retained for compatibility).
             _repository_file(
                 root, execution.get("script"), f"{case_id} default runner", issues
             )
 
         cpp_scripts: list[tuple[str, str]] = []
+        declared_kinds: set[str] = set()
+        allowed_statuses = {
+            "Not Implemented", "Implemented", "Not Verified", "Blocked",
+            "Ready", "Not Applicable",
+        }
         for implementation in implementations:
             if not isinstance(implementation, dict):
                 issues.append(f"{case_id}: implementation entry must be an object")
                 continue
             kind = implementation.get("kind", execution.get("kind"))
+            status = implementation.get("status", "Implemented")
+            implementation_id = str(implementation.get("id", "<unknown>"))
+            if kind in ("python", "cpp"):
+                declared_kinds.add(kind)
+            if status not in allowed_statuses:
+                issues.append(
+                    f"{case_id}: implementation {implementation_id} has "
+                    f"unsupported status {status!r}"
+                )
+                continue
+            implementation_mode = implementation.get("implementation")
+            if implementation_mode and implementation_mode != kind:
+                issues.append(
+                    f"{case_id}: implementation {implementation_id} "
+                    f"declares mode {implementation_mode!r} but kind is {kind!r}"
+                )
             script = implementation.get("script")
-            normalized = check_runner(kind, script, str(implementation.get("id", "implementation")))
+            if status in {"Not Implemented", "Not Applicable"}:
+                if script is not None:
+                    issues.append(
+                        f"{case_id}: {status} implementation {implementation_id} "
+                        "must not declare an executable script"
+                    )
+                reason = implementation.get("reason")
+                if not isinstance(reason, str) or not reason.strip():
+                    issues.append(
+                        f"{case_id}: {status} implementation {implementation_id} "
+                        "must explain why it is unavailable"
+                    )
+                if kind not in ("python", "cpp"):
+                    issues.append(
+                        f"{case_id}: unsupported implementation kind {kind!r}"
+                    )
+                continue
+            normalized = check_runner(kind, script, implementation_id)
             if normalized is not None and kind == "cpp":
-                cpp_scripts.append((str(implementation.get("id", "<unknown>")), normalized))
+                cpp_scripts.append((implementation_id, normalized))
+
+        required_kinds = case.get("required_implementation_kinds")
+        if required_kinds is not None:
+            if (
+                not isinstance(required_kinds, list)
+                or not required_kinds
+                or any(kind not in ("python", "cpp") for kind in required_kinds)
+                or len(required_kinds) != len(set(required_kinds))
+            ):
+                issues.append(f"{case_id}: required_implementation_kinds must be a unique python/cpp list")
+            else:
+                missing_kinds = sorted(set(required_kinds) - declared_kinds)
+                if missing_kinds:
+                    issues.append(
+                        f"{case_id}: missing required implementation kinds: "
+                        + ", ".join(missing_kinds)
+                    )
 
         for implementation_id, cpp_script in cpp_scripts:
-            if cpp_script.casefold() in python_scripts:
+            key = cpp_script.casefold()
+            if key in python_scripts and not _supports_cpp_mode(
+                python_runner_trees.get(key, ast.Module(body=[], type_ignores=[]))
+            ):
                 issues.append(
-                    f"{case_id}: C++ implementation {implementation_id} "
-                    f"points to the same runner as a Python implementation: {cpp_script}"
+                    f"{case_id}: C++ implementation {implementation_id} shares a Python "
+                    f"runner without an explicit --implementation cpp dispatch: {cpp_script}"
                 )
     return checked, skipped
 

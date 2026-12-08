@@ -8,6 +8,7 @@ from pathlib import Path
 from tools.mesh_cases import load_catalog, validate_case
 
 from .models import CaseDefinition, CaseImplementation
+from .implementation_selection import resolve_case_implementation
 
 
 def _case_dimension(entry: dict, case_directory: Path) -> int | None:
@@ -80,16 +81,14 @@ def load_cases(repository_root: Path) -> list[CaseDefinition]:
             and isinstance(item.get("kind"), str)
             and isinstance(item.get("script"), str)
         )
-        default_implementation = execution.get("default_implementation")
-        if implementations and default_implementation is None:
-            default_implementation = next(
-                (
-                    item["id"] for item in raw_implementations
-                    if isinstance(item, dict) and item.get("default")
-                    and isinstance(item.get("id"), str)
-                ),
-                implementations[0].implementation_id,
-            )
+        # A Case with exactly one registered producer can select it
+        # automatically. Multiple producers must remain an explicit choice:
+        # neither catalog order nor a legacy "default" flag may silently
+        # select Python or C++.
+        default_implementation = (
+            next(iter(implementations)).implementation_id
+            if len(implementations) == 1 else None
+        )
         directory_parts = Path(entry["directory"]).parts
         workspace_relative_directory = (
             Path(*directory_parts[1:])
@@ -197,16 +196,11 @@ def build_case_command(
     implementation_id: str | None = None,
 ) -> tuple[str, ...]:
     """Build the selected implementation's runner command for one staged Case."""
-    selected_id = implementation_id or case.default_implementation
-    if case.implementations:
-        implementation = next(
-            (item for item in case.implementations if item.implementation_id == selected_id),
-            None,
-        )
-        if implementation is None:
-            raise ValueError(
-                f"{case.case_id}: unknown implementation {selected_id!r}"
-            )
+    selection = resolve_case_implementation(
+        case.case_id, case.implementations, implementation_id
+    )
+    if selection.implementation is not None:
+        implementation = selection.implementation
         if case.requires_gmsh and not gmsh_executable:
             raise ValueError(
                 f"{case.case_id}: Gmsh is required. Install Gmsh, add it to PATH, "

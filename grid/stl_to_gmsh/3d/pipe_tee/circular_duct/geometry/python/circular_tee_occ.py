@@ -32,11 +32,30 @@ def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def geo_text(mesh_size: float, operating_mode: str, *, preserve_ports: bool) -> str:
+def geo_text(
+    mesh_size: float, operating_mode: str, *, preserve_ports: bool,
+    terminal_extension: float = 0.0, mesh_size_from_curvature: bool = True,
+) -> str:
+    """Return the canonical millimetre-scale circular T-junction OCC model.
+
+    mesh_size is the requested maximum characteristic length. The minimum
+    defaults to half that value, matching the reference 1.5--3.0 mm setup.
+    """
     if operating_mode not in OPERATING_MODES:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
     if not math.isfinite(mesh_size) or mesh_size <= 0:
         raise ValueError("Mesh size must be positive and finite.")
+    if not math.isfinite(terminal_extension) or terminal_extension < 0.0:
+        raise ValueError("Terminal extension must be finite and non-negative.")
+    r_main, r_branch = 10.0, 8.0
+    main_length, branch_length = 60.0, 40.0
+    main_start = -main_length / 2.0 - terminal_extension
+    main_total_length = main_length + 2.0 * terminal_extension
+    branch_total_length = branch_length + terminal_extension
+    left_terminal = -main_length / 2.0 - terminal_extension
+    right_terminal = main_length / 2.0 + terminal_extension
+    branch_terminal = branch_length + terminal_extension
+    mesh_min = mesh_size * 0.5
     groups = []
     if preserve_ports:
         groups = [
@@ -49,25 +68,29 @@ def geo_text(mesh_size: float, operating_mode: str, *, preserve_ports: bool) -> 
         selector_arrays = {"main_left": "left", "main_right": "right", "branch": "branch"}
         for tag, port in enumerate(("main_left", "main_right", "branch"), 2):
             _region, name = mapping[port]
-            selector = selector_arrays[port]
-            groups.append(f'Physical Surface("{name}", {tag}) = {{{selector}[]}};')
+            groups.append(f'Physical Surface("{name}", {tag}) = {{{selector_arrays[port]}[]}};')
     return f"""SetFactory("OpenCASCADE");
 Geometry.OCCBooleanPreserveNumbering = 0;
 Mesh.MshFileVersion = 2.2;
-Mesh.MeshSizeMin = {mesh_size:.12g};
+Mesh.MeshSizeMin = {mesh_min:.12g};
 Mesh.MeshSizeMax = {mesh_size:.12g};
-Mesh.MeshSizeFromCurvature = 16;
+Mesh.MeshSizeFromCurvature = {12 if mesh_size_from_curvature else 0};
 Mesh.MeshSizeExtendFromBoundary = 1;
-// Circular main duct: length 4 m, diameter 1 m. Branch diameter 1 m,
-// overlapping the main duct by 0.5 m to form one connected fluid volume.
-Cylinder(1) = {{-2.0, 0, 0, 4.0, 0, 0, 0.5}};
-Cylinder(2) = {{0, 0, 0.0, 0, 0, 2.5, 0.5}};
+Mesh.Algorithm = 6;
+Mesh.Algorithm3D = 10;
+Mesh.Optimize = 1;
+Mesh.OptimizeNetgen = 1;
+// Canonical circular T-junction geometry (mm).
+// Main cylinder: X axis, radius 10, length 60, x=-30..+30.
+// Branch cylinder: +Z axis, radius 8, z=0..40.
+Cylinder(1) = {{{main_start:.12g}, 0, 0, {main_total_length:.12g}, 0, 0, {r_main:.12g}}};
+Cylinder(2) = {{0, 0, 0, 0, 0, {branch_total_length:.12g}, {r_branch:.12g}}};
 fluid[] = BooleanUnion{{ Volume{{1}}; Delete; }}{{ Volume{{2}}; Delete; }};
 surfaces[] = Boundary{{ Volume{{fluid[]}}; }};
 eps = 1e-7;
-left[] = Surface In BoundingBox{{-2-eps,-0.5-eps,-0.5-eps,-2+eps,0.5+eps,0.5+eps}};
-right[] = Surface In BoundingBox{{2-eps,-0.5-eps,-0.5-eps,2+eps,0.5+eps,0.5+eps}};
-branch[] = Surface In BoundingBox{{-0.5-eps,-0.5-eps,2.5-eps,0.5+eps,0.5+eps,2.5+eps}};
+left[] = Surface In BoundingBox{{{left_terminal:.12g}-eps,-{r_main}-eps,-{r_main}-eps,{left_terminal:.12g}+eps,{r_main}+eps,{r_main}+eps}};
+right[] = Surface In BoundingBox{{{right_terminal:.12g}-eps,-{r_main}-eps,-{r_main}-eps,{right_terminal:.12g}+eps,{r_main}+eps,{r_main}+eps}};
+branch[] = Surface In BoundingBox{{-{r_branch}-eps,-{r_branch}-eps,{branch_terminal:.12g}-eps,{r_branch}+eps,{r_branch}+eps,{branch_terminal:.12g}+eps}};
 wall[] = surfaces[];
 wall[] -= left[];
 wall[] -= right[];
@@ -76,7 +99,6 @@ Physical Surface("wall", 1) = {{wall[]}};
 {chr(10).join(groups)}
 Physical Volume("fluid_domain", 1) = {{fluid[]}};
 """
-
 
 def _parse_msh2(path: Path):
     lines = path.read_text(encoding="utf-8").splitlines()
@@ -235,13 +257,17 @@ def _orient_surface_groups(nodes: dict, groups: dict):
     return oriented
 
 
-def export_surface(msh: Path, output: Path, operating_mode: str) -> dict:
+def export_surface(
+    msh: Path, output: Path, operating_mode: str, *, refinement_levels: int = 0,
+) -> dict:
     if operating_mode not in OPERATING_MODES:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
     output = output.expanduser().resolve()
     nodes, ports = _parse_msh2(msh)
     original_node_count = len(nodes)
-    nodes, ports = _subdivide_surface(nodes, ports, levels=2)
+    if isinstance(refinement_levels, bool) or not isinstance(refinement_levels, int) or refinement_levels < 0:
+        raise ValueError("refinement_levels must be a non-negative integer")
+    nodes, ports = _subdivide_surface(nodes, ports, levels=refinement_levels)
     ports = _orient_surface_groups(nodes, ports)
     mapping = OPERATING_MODES[operating_mode]
     regions = {"wall": list(ports["wall"]), "inflow": [], "outflow": []}
@@ -271,19 +297,22 @@ def export_surface(msh: Path, output: Path, operating_mode: str) -> dict:
     }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     geometry = {
         "schema": "oneflow.generated-geometry", "version": 1,
-        "geometry": "circular_duct_comparison_pipe_tee", "geometry_source": "occ_to_stl",
-        "operating_mode": operating_mode, "units": "m",
+        "geometry": "circular_duct_t_junction", "geometry_source": "occ_to_stl",
+        "operating_mode": operating_mode, "units": "mm",
         "parameters": {
-            "main_length": 4.0, "main_diameter": 1.0, "branch_start_plane_z": 0.0, "branch_extension_above_main": 2.0, "branch_end_plane_z": 2.5, "branch_diameter": 1.0,
-            "diameter": 1.0, "main_axis": "+X", "branch_axis": "+Z",
-            "junction": "OpenCASCADE BooleanUnion of overlapping cylinders",
+            "main_radius": 10.0, "branch_radius": 8.0,
+            "main_length": 60.0, "branch_length_from_main_axis": 40.0,
+            "main_x_min": -30.0, "main_x_max": 30.0,
+            "branch_z_min": 0.0, "branch_z_max": 40.0,
+            "main_axis": "+X", "branch_axis": "+Z",
+            "junction": "OpenCASCADE BooleanUnion of intersecting cylinders",
         },
         "generator": {"kind": "gmsh_occ", "method": "BooleanUnion"},
         "surface_mesh": {
             "file": msh.name, "sha256": _sha(msh),
             "gmsh_node_count": original_node_count,
             "refined_node_count": len(nodes),
-            "uniform_refinement_levels": 2,
+            "uniform_refinement_levels": refinement_levels,
         },
         "region_manifest": manifest_path.name, "stl_file": output.name,
         "stl_sha256": _sha(output),

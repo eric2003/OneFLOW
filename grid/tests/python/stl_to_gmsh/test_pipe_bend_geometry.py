@@ -1,12 +1,14 @@
 """Regression tests for the 90-degree pipe-bend STL geometry asset."""
 from __future__ import annotations
 
+import importlib
 import importlib.util
 import hashlib
 import json
 import os
 import shutil
 import subprocess
+import sys
 import math
 import tempfile
 import unittest
@@ -143,10 +145,321 @@ class PipeBendGeometryTest(unittest.TestCase):
         and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
         "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for this integration test",
     )
+    def test_cpp_generic_cut_cli_writes_cfd_region_contract(self):
+        from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
+
+        try:
+            executable = discover_geometry_executable()
+        except RuntimeError as error:
+            self.skipTest(str(error))
+
+        with tempfile.TemporaryDirectory() as temporary:
+            temporary = Path(temporary)
+            source_directory = temporary / "source"
+            output_directory = temporary / "cut"
+            source_directory.mkdir()
+            source_stl = source_directory / "pipe_bend_source.stl"
+            subprocess.run(
+                [
+                    sys.executable, str(GENERATOR),
+                    "--output", str(source_stl),
+                    "--inlet-length", "1.7",
+                    "--outlet-length", "1.7",
+                ],
+                check=True, capture_output=True, text=True,
+            )
+            command = [
+                str(executable), "cut",
+                "--input", str(source_stl),
+                "--output-directory", str(output_directory),
+                "--inlet-point", "-1.5", "0", "0",
+                "--inlet-normal", "1", "0", "0",
+                "--outlet-point", "1.0", "2.5", "0",
+                "--outlet-normal", "0", "1", "0",
+                "--inlet-keep", "positive",
+                "--outlet-keep", "negative",
+            ]
+            result = subprocess.run(
+                command, check=True, capture_output=True, text=True
+            )
+            self.assertIn("PASS:", result.stdout)
+            report = json.loads(
+                (output_directory / "cut_report.json").read_text(encoding="utf-8")
+            )
+            manifest = json.loads(
+                (output_directory / "region_manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertFalse(report["analytic_geometry_metadata_read"])
+            self.assertFalse(report["source_region_manifest_read"])
+            self.assertTrue(report["closed_surface_is_closed"])
+            self.assertTrue(report["caps"]["inlet"]["generated"])
+            self.assertTrue(report["caps"]["outlet"]["generated"])
+            self.assertEqual(set(manifest["regions"]), {"wall", "inflow", "outflow"})
+            for region in manifest["regions"].values():
+                artifact = output_directory / region["file"]
+                self.assertTrue(artifact.is_file())
+                self.assertEqual(
+                    hashlib.sha256(artifact.read_bytes()).hexdigest(),
+                    region["sha256"],
+                )
+
+    def test_90_degree_occ_routes_are_catalogued_and_build_distinct_geo_profiles(self):
+        import importlib.util
+
+        runner_path = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/"
+            "automatic_tetrahedra/run_pipe_bend_route.py"
+        )
+        spec = importlib.util.spec_from_file_location(
+            "oneflow_pipe_bend_90_occ_route_test_runner", runner_path
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        geo_native = module.build_occ_geo(mesh_size=0.25, msh_version=4.1)
+        geo_stl = module.build_occ_geo(mesh_size=0.25, msh_version=2.2)
+        self.assertIn('SetFactory("OpenCASCADE")', geo_native)
+        self.assertIn('Physical Surface("wall"', geo_native)
+        self.assertIn('Physical Surface("inflow"', geo_native)
+        self.assertIn('Physical Surface("outflow"', geo_native)
+        self.assertIn('Physical Volume("fluid_domain"', geo_native)
+        self.assertIn("Mesh.MshFileVersion = 4.1", geo_native)
+        self.assertIn("Mesh.MshFileVersion = 2.2", geo_stl)
+        catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
+        for route in ("occ_native", "occ_to_stl"):
+            entry = next(
+                item for item in catalog["cases"]
+                if item["id"] == f"stl_to_gmsh_pipe_bend_90_degree_{route}"
+            )
+            self.assertEqual(entry["geometry_source"], route)
+            self.assertEqual(entry["geometry_variant"], "90_degree")
+            implementations = {
+                item["id"]: item for item in entry["execution"]["implementations"]
+            }
+            self.assertEqual(set(implementations), {"python_reference", "native_cpp_geometry"})
+            self.assertEqual(implementations["python_reference"]["kind"], "python")
+            self.assertEqual(implementations["native_cpp_geometry"]["kind"], "cpp")
+            self.assertEqual(
+                implementations["native_cpp_geometry"]["workspace_component"], "cpp"
+            )
+            self.assertEqual(
+                implementations["python_reference"]["workspace_component"], "python"
+            )
+            for implementation in implementations.values():
+                self.assertTrue((ROOT / implementation["script"]).is_file())
+
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
+        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for this integration test",
+    )
+    def test_gmsh_generates_90_degree_occ_native_volume(self):
+        import importlib.util
+
+        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        runner_path = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/"
+            "automatic_tetrahedra/run_pipe_bend_route.py"
+        )
+        spec = importlib.util.spec_from_file_location(
+            "oneflow_pipe_bend_90_occ_native_gmsh_test_runner", runner_path
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as temporary:
+            mesh = module.run_case(
+                Path(temporary), gmsh=gmsh, route="occ_native", mesh_size=0.25
+            )
+            summary = module._validate_volume_mesh(mesh)
+            self.assertGreater(summary["tetrahedron_elements"], 0)
+            self.assertTrue((Path(temporary) / "input" / "pipe_bend_90_degree_occ.geo").is_file())
+            self.assertFalse((Path(temporary) / "input" / "pipe_bend_90_degree_occ.stl").exists())
+
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
+        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for this integration test",
+    )
+    def test_gmsh_generates_90_degree_occ_to_stl_volume(self):
+        import importlib.util
+
+        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        runner_path = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/"
+            "automatic_tetrahedra/run_pipe_bend_route.py"
+        )
+        spec = importlib.util.spec_from_file_location(
+            "oneflow_pipe_bend_90_occ_to_stl_gmsh_test_runner", runner_path
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as temporary:
+            mesh = module.run_case(
+                Path(temporary), gmsh=gmsh, route="occ_to_stl", mesh_size=0.25
+            )
+            summary = module._validate_volume_mesh(mesh)
+            self.assertGreater(summary["tetrahedron_elements"], 0)
+            input_dir = Path(temporary) / "input"
+            self.assertTrue((input_dir / "pipe_bend_90_degree_occ.stl").is_file())
+            manifest = json.loads((input_dir / "region_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(set(manifest["regions"]), {"wall", "inflow", "outflow"})
+            self.assertTrue((input_dir / "pipe_bend_90_degree_occ.geometry.json").is_file())
+
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
+        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for this integration test",
+    )
+    def test_cpp_occ_routes_generate_inspectable_geo_and_tetrahedra(self):
+        from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
+
+        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        try:
+            executable = discover_geometry_executable()
+        except RuntimeError as error:
+            self.skipTest(str(error))
+        runner_path = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/"
+            "automatic_tetrahedra/run_pipe_bend_route.py"
+        )
+        spec = importlib.util.spec_from_file_location(
+            "oneflow_pipe_bend_cpp_occ_integration_runner", runner_path
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        for route in ("occ_native", "occ_to_stl"):
+            with self.subTest(route=route), tempfile.TemporaryDirectory() as temporary:
+                mesh = module.run_case(
+                    Path(temporary), gmsh=gmsh, route=route, mesh_size=0.25,
+                    geometry_executable=executable,
+                )
+                input_dir = Path(temporary) / "input"
+                geo = input_dir / "pipe_bend_90_degree_occ.geo"
+                self.assertTrue(geo.is_file())
+                geo_text = geo.read_text(encoding="ascii")
+                self.assertIn('SetFactory("OpenCASCADE")', geo_text)
+                self.assertIn('Physical Surface("wall"', geo_text)
+                self.assertIn('Physical Surface("inflow"', geo_text)
+                self.assertIn('Physical Surface("outflow"', geo_text)
+                self.assertIn('Physical Volume("fluid_domain"', geo_text)
+                self.assertTrue(mesh.is_file())
+                summary = module._validate_volume_mesh(mesh)
+                self.assertGreater(summary["tetrahedron_elements"], 0)
+                if route == "occ_native":
+                    self.assertFalse((input_dir / "pipe_bend_90_degree_occ.stl").exists())
+                else:
+                    stl = input_dir / "pipe_bend_90_degree_occ.stl"
+                    manifest = json.loads(
+                        (input_dir / "region_manifest.json").read_text(encoding="utf-8")
+                    )
+                    self.assertTrue(stl.is_file())
+                    self.assertEqual(set(manifest["regions"]), {"wall", "inflow", "outflow"})
+                    self.assertTrue(stl.with_suffix(".geometry.json").is_file())
+
+    def test_90_degree_generic_planar_cut_creates_new_caps_without_metadata(self):
+        import importlib.util
+
+        runner_path = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/"
+            "generic_planar_cut/automatic_tetrahedra/python/run_case.py"
+        )
+        spec = importlib.util.spec_from_file_location(
+            "oneflow_pipe_bend_90_generic_cut_test_runner", runner_path
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as temporary:
+            prepared = module.prepare_cut_surface(Path(temporary) / "input")
+            report = prepared["cut_report"]
+            self.assertFalse(report["analytic_geometry_metadata_read"])
+            self.assertFalse(report["source_region_manifest_read"])
+            self.assertTrue(report["closed_surface_is_closed"])
+            self.assertTrue(report["caps"]["inlet"]["generated"])
+            self.assertTrue(report["caps"]["outlet"]["generated"])
+            self.assertEqual(
+                set(prepared["region_manifest"]["regions"]),
+                {"wall", "inflow", "outflow"},
+            )
+
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
+        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for this integration test",
+    )
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
+        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for this integration test",
+    )
+    def test_gmsh_generates_90_degree_generic_planar_cut_cpp_volume(self):
+        import importlib.util
+        from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
+
+        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        if not gmsh:
+            self.skipTest("Gmsh is not available on PATH in this test process")
+        try:
+            executable = discover_geometry_executable()
+        except RuntimeError as error:
+            self.skipTest(str(error))
+        runner_path = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/"
+            "generic_planar_cut/automatic_tetrahedra/python/run_case.py"
+        )
+        spec = importlib.util.spec_from_file_location(
+            "oneflow_pipe_bend_90_generic_cut_cpp_gmsh_test_runner", runner_path
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as temporary:
+            mesh = module.run_case(
+                Path(temporary), gmsh=gmsh, mesh_size=0.25,
+                implementation="cpp", executable=executable,
+            )
+            from grid.stl_to_gmsh.converter import inspect_msh4
+            summary = inspect_msh4(mesh)
+            groups = {
+                (item["dimension"], item["name"])
+                for item in summary["physical_groups"]
+            }
+            self.assertEqual(groups, {
+                (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")
+            })
+            self.assertGreater(summary["tetrahedron_elements"], 0)
+
+    def test_gmsh_generates_90_degree_generic_planar_cut_volume(self):
+        import importlib.util
+
+        runner_path = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/"
+            "generic_planar_cut/automatic_tetrahedra/python/run_case.py"
+        )
+        spec = importlib.util.spec_from_file_location(
+            "oneflow_pipe_bend_90_generic_cut_gmsh_test_runner", runner_path
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        if not gmsh:
+            self.skipTest("Gmsh is not available on PATH in this test process")
+        with tempfile.TemporaryDirectory() as temporary:
+            mesh = module.run_case(Path(temporary), gmsh=gmsh, mesh_size=0.25)
+            from grid.stl_to_gmsh.converter import inspect_msh4
+            summary = inspect_msh4(mesh)
+            groups = {
+                (item["dimension"], item["name"])
+                for item in summary["physical_groups"]
+            }
+            self.assertEqual(groups, {
+                (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")
+            })
+            self.assertGreater(summary["tetrahedron_elements"], 0)
+
     def test_gmsh_generates_pipe_bend_volume_with_named_physical_groups(self):
         from grid.stl_to_gmsh.generate_volume_mesh import generate
 
         gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        if not gmsh:
+            self.skipTest("Gmsh is not available on PATH in this test process")
         with tempfile.TemporaryDirectory() as temporary:
             stl = Path(temporary) / "pipe_bend_90_degree.stl"
             MODULE.generate(stl)
@@ -194,7 +507,7 @@ class PipeBendGeometryTest(unittest.TestCase):
         )
         self.assertEqual(
             cpp_geometry_manifest["generator"]["source"],
-            "generate_pipe_bend.cpp",
+            "OneFLOWGeometry.cpp",
         )
         self.assertEqual(
             len(cpp_geometry_manifest["generator"]["source_sha256"]), 64
@@ -267,30 +580,100 @@ class PipeBendGeometryTest(unittest.TestCase):
         if configured_stl:
             self._assert_cpp_generator_matches_python_geometry(Path(configured_stl))
             return
-        source = (
+        runner_path = (
             ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree"
-            / "geometry/cpp/generate_pipe_bend.cpp"
+            / "automatic_tetrahedra/run_pipe_bend_cpp_case.py"
         )
-        compiler = next(
-            (shutil.which(name) for name in ("c++", "g++", "clang++") if shutil.which(name)),
-            None,
+        runner_spec = importlib.util.spec_from_file_location(
+            "oneflow_pipe_bend_cli_test_runner", runner_path
         )
-        if not compiler:
-            self.skipTest("A C++17 compiler or ONEFLOW_PIPE_BEND_CPP_STL is required")
-        with tempfile.TemporaryDirectory() as build_directory:
-            executable = Path(build_directory) / "pipe_bend_generator"
+        runner = importlib.util.module_from_spec(runner_spec)
+        runner_spec.loader.exec_module(runner)
+        try:
+            executable = runner.discover_geometry_executable()
+        except RuntimeError as error:
+            self.skipTest(str(error))
+        with tempfile.TemporaryDirectory() as temporary:
+            cpp_stl = Path(temporary) / "pipe_bend_90_degree.stl"
             subprocess.run(
-                [compiler, "-std=c++17", str(source), "-o", str(executable)],
-                check=True, capture_output=True, text=True,
-            )
-            cpp_stl = Path(build_directory) / "cpp" / "pipe_bend_90_degree.stl"
-            cpp_stl.parent.mkdir(parents=True)
-            subprocess.run(
-                [str(executable), "--output", str(cpp_stl)],
+                [str(executable), "pipe-bend", "--output", str(cpp_stl)],
                 check=True, capture_output=True, text=True,
             )
             self._assert_cpp_generator_matches_python_geometry(cpp_stl)
 
+    def test_cpp_circular_pipe_reuses_sweep_kernel_and_writes_region_manifest(self):
+        runner_path = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree"
+            / "automatic_tetrahedra/run_pipe_bend_cpp_case.py"
+        )
+        runner_spec = importlib.util.spec_from_file_location(
+            "oneflow_circular_pipe_cli_test_runner", runner_path
+        )
+        runner = importlib.util.module_from_spec(runner_spec)
+        runner_spec.loader.exec_module(runner)
+        try:
+            executable = runner.discover_geometry_executable()
+        except RuntimeError as error:
+            self.skipTest(str(error))
+        with tempfile.TemporaryDirectory() as temporary:
+            stl = Path(temporary) / "circular_pipe.stl"
+            subprocess.run(
+                [str(executable), "circular-pipe", "--length", "3.0",
+                 "--radius", "0.5", "--circumferential-divisions", "32",
+                 "--axial-divisions", "12", "--output", str(stl)],
+                check=True, capture_output=True, text=True,
+            )
+            self.assertTrue(stl.is_file())
+            region_manifest = json.loads(
+                (stl.parent / "region_manifest.json").read_text(encoding="utf-8")
+            )
+            geometry_manifest = json.loads(
+                stl.with_suffix(".geometry.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(geometry_manifest["asset_id"], "geometry.pipe.circular_pipe")
+            self.assertEqual(geometry_manifest["generator"]["name"], "oneflow_circular_pipe_geometry")
+            self.assertEqual(region_manifest["schema"], "oneflow.stl-surface-regions")
+            self.assertEqual(set(region_manifest["regions"]), {"wall", "inflow", "outflow"})
+            metrics = analyze_surface(read_stl(stl))
+            self.assertEqual(metrics["status"], "valid")
+            self.assertTrue(metrics["closed"])
+            self.assertTrue(metrics["edge_manifold"])
+            self.assertTrue(metrics["consistently_oriented"])
+            self.assertEqual(metrics["connected_component_count"], 1)
+            self.assertGreater(metrics["components"][0]["signed_volume"], 0.0)
+
+
+    def test_90_degree_generic_planar_cut_route_is_registered(self):
+        catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
+        entry = next(
+            item for item in catalog["cases"]
+            if item["id"] == "stl_to_gmsh_pipe_bend_90_degree_generic_planar_cut"
+        )
+        self.assertEqual(entry["geometry_source"], "generic_planar_cut")
+        implementations = {
+            item["id"]: item for item in entry["execution"]["implementations"]
+        }
+        self.assertEqual(set(implementations), {"python_reference", "native_cpp_geometry"})
+        self.assertEqual(implementations["python_reference"]["implementation"], "python")
+        self.assertEqual(implementations["native_cpp_geometry"]["implementation"], "cpp")
+        self.assertTrue((ROOT / entry["execution"]["script"]).is_file())
+
+    def test_90_degree_manual_stl_route_registers_python_and_cpp(self):
+        catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
+        entry = next(
+            item for item in catalog["cases"]
+            if item["id"] == "stl_to_gmsh_pipe_bend_90_degree_manual_stl"
+        )
+        self.assertEqual(entry["geometry_source"], "manual_stl")
+        implementations = {
+            item["id"]: item for item in entry["execution"]["implementations"]
+        }
+        self.assertEqual(set(implementations), {"python_reference", "native_cpp_geometry"})
+        self.assertEqual(implementations["python_reference"]["kind"], "python")
+        self.assertEqual(implementations["native_cpp_geometry"]["kind"], "cpp")
+        self.assertEqual(implementations["native_cpp_geometry"]["geometry"], "pipe-bend")
+        for implementation in implementations.values():
+            self.assertTrue((ROOT / implementation["script"]).is_file())
 
     def test_pipe_bend_catalog_exposes_both_geometry_implementations(self):
         catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
@@ -302,11 +685,12 @@ class PipeBendGeometryTest(unittest.TestCase):
             item["id"]: item for item in entry["execution"]["implementations"]
         }
         self.assertEqual(set(implementations), {"python_reference", "native_cpp_geometry"})
-        self.assertTrue(implementations["python_reference"]["default"])
+        self.assertNotIn("default", implementations["python_reference"])
+        self.assertNotIn("default", implementations["native_cpp_geometry"])
         self.assertEqual(implementations["python_reference"]["kind"], "python")
         self.assertEqual(implementations["native_cpp_geometry"]["kind"], "cpp")
         self.assertEqual(
-            implementations["native_cpp_geometry"]["compiler_standard"], "c++17"
+            implementations["native_cpp_geometry"]["compiler_standard"], "c++20"
         )
         self.assertTrue(
             (ROOT / implementations["native_cpp_geometry"]["script"]).is_file()
@@ -331,7 +715,7 @@ class PipeBendGeometryTest(unittest.TestCase):
         runner = importlib.util.module_from_spec(runner_spec)
         runner_spec.loader.exec_module(runner)
         try:
-            compiler = runner.discover_cpp_compiler()
+            executable = runner.discover_geometry_executable()
         except RuntimeError as error:
             self.skipTest(str(error))
         gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
@@ -340,7 +724,7 @@ class PipeBendGeometryTest(unittest.TestCase):
                 Path(temporary) / "case",
                 gmsh=gmsh,
                 mesh_size=0.25,
-                compiler=compiler,
+                executable=executable,
             )
             self.assertTrue(mesh.is_file())
             self.assertGreater(mesh.stat().st_size, 0)
@@ -360,7 +744,7 @@ class PipeBendGeometryTest(unittest.TestCase):
             )
             self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
 
-    def test_cpp_case_runner_builds_the_native_geometry_in_workspace(self):
+    def test_cpp_case_runner_uses_prebuilt_geometry_cli(self):
         runner_path = (
             ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree"
             / "automatic_tetrahedra/run_pipe_bend_cpp_case.py"
@@ -373,19 +757,15 @@ class PipeBendGeometryTest(unittest.TestCase):
         runner = importlib.util.module_from_spec(runner_spec)
         runner_spec.loader.exec_module(runner)
         try:
-            compiler = runner.discover_cpp_compiler()
+            executable = runner.discover_geometry_executable()
         except RuntimeError as error:
             self.skipTest(str(error))
         with tempfile.TemporaryDirectory() as temporary:
             workspace = Path(temporary)
-            executable = runner.build_cpp_generator(
-                workspace / "build", compiler=compiler
-            )
-            self.assertTrue(executable.is_file())
             stl = workspace / "input" / "pipe_bend_90_degree.stl"
             stl.parent.mkdir(parents=True)
             subprocess.run(
-                [str(executable), "--output", str(stl)],
+                [str(executable), "pipe-bend", "--output", str(stl)],
                 cwd=ROOT, check=True, capture_output=True, text=True,
             )
             self.assertTrue(stl.is_file())
@@ -400,6 +780,39 @@ class PipeBendGeometryTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "outside the OneFLOW source tree"):
                 MODULE.generate(ROOT / "build" / "forbidden_pipe_bend.stl")
 
+
+    def test_native_pipe_geometry_runner_is_shared_by_legacy_entry_point(self):
+        # Import the shared runner through its canonical package name. The legacy
+        # shim imports this same module; loading the file under an ad-hoc spec name
+        # would create a second module object and make function identity differ.
+        shared = importlib.import_module("grid.stl_to_gmsh.run_pipe_geometry_case")
+
+        legacy_path = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree"
+            / "automatic_tetrahedra/run_pipe_bend_cpp_case.py"
+        )
+        legacy_spec = importlib.util.spec_from_file_location(
+            "oneflow_legacy_pipe_bend_runner", legacy_path
+        )
+        self.assertIsNotNone(legacy_spec)
+        self.assertIsNotNone(legacy_spec.loader)
+        legacy = importlib.util.module_from_spec(legacy_spec)
+        legacy_spec.loader.exec_module(legacy)
+
+        self.assertIs(legacy.run_case, shared.run_case)
+        self.assertIs(legacy.discover_geometry_executable, shared.discover_geometry_executable)
+        self.assertEqual(
+            shared.GEOMETRY_ASSETS,
+            {
+                "pipe-bend": "pipe_bend_90_degree",
+                "s-bend": "s_bend",
+                "circular-pipe": "circular_pipe",
+            },
+        )
+        with self.assertRaisesRegex(ValueError, "Unsupported geometry"):
+            shared.run_case(Path("unused"), gmsh="gmsh", geometry="unknown")
+        with self.assertRaisesRegex(ValueError, "mesh_size"):
+            shared.run_case(Path("unused"), gmsh="gmsh", mesh_size=0)
 
 if __name__ == "__main__":
     unittest.main()

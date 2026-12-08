@@ -1,9 +1,10 @@
 # Square-duct T-junction comparison reference
 
 The square-duct T-junction is the established reference geometry for comparing
-three independent geometry-generation routes. It is paired with the
-same-envelope `circular_duct` comparison geometry; it is not derived from or
-dimensioned after the OECD/NEA–Vattenfall experimental benchmark.
+three independent geometry-generation routes. It is paired with the canonical
+unequal-radius `circular_duct` comparison geometry; the two families have
+different physical scales and neither is derived from or dimensioned after the
+OECD/NEA–Vattenfall experimental benchmark.
 
 ## Geometry
 
