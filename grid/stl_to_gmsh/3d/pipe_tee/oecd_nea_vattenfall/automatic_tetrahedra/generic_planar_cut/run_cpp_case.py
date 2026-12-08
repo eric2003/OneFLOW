@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import shutil
 import subprocess
 import sys
@@ -38,6 +39,11 @@ def run_case(
         raise ValueError("Generated T-junction assets must stay outside the OneFLOW source tree.")
     if operating_mode not in {"main_left_branch_inlets", "main_inlets", "branch_inlet"}:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
+    if (not math.isfinite(volume_mesh_size) or volume_mesh_size <= 0.0
+            or not math.isfinite(source_surface_mesh_size) or source_surface_mesh_size <= 0.0):
+        raise ValueError("source_surface_mesh_size and volume_mesh_size must be positive and finite")
+    if not math.isfinite(cut_inset_diameter_factor) or cut_inset_diameter_factor < 0.0:
+        raise ValueError("cut_inset_diameter_factor must be finite and non-negative")
     gmsh_executable = shutil.which(gmsh) or (
         str(Path(gmsh).expanduser().resolve())
         if Path(gmsh).expanduser().is_file() else None
@@ -69,7 +75,7 @@ def run_case(
         "--branch-inlet-length", str(geometry["branch_pipe"]["inlet_length"]),
         "--operating-mode", operating_mode,
     ]
-    subprocess.run(command, cwd=ROOT, check=True)
+    subprocess.run(command, cwd=ROOT, check=True, timeout=600)
 
     return run_generic_planar_cut(
         case_root,
@@ -107,7 +113,7 @@ def main() -> int:
             operating_mode=args.operating_mode,
             executable=args.executable,
         )
-    except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
+    except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
         parser.exit(2, f"Native C++ Generic Planar Cut failed: {error}\\n")
     print(f"PASS: native C++ source + shared three-plane cut generated {mesh}")
     return 0
