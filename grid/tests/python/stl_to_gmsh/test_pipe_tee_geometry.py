@@ -109,6 +109,22 @@ class PipeTeeGeometryTest(unittest.TestCase):
             "The removed duplicate GUI entry must not be reintroduced.",
         )
 
+    def test_implementation_workspaces_use_language_directory_names(self):
+        catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
+        case_ids = (
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut",
+        )
+        for case_id in case_ids:
+            entry = next(item for item in catalog["cases"] if item["id"] == case_id)
+            components = {
+                item["kind"]: item.get("workspace_component")
+                for item in entry["execution"]["implementations"]
+            }
+            self.assertEqual(components, {"python": "python", "cpp": "cpp"})
+
     def test_cpp_route_uses_the_prebuilt_shared_geometry_cli(self):
         root = Path(__file__).resolve().parents[4]
         runner = (
