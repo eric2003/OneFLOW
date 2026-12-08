@@ -15,11 +15,13 @@ requested cutting plane.
 
 A cutting plane is a geometric request, not a tolerance-based suggestion.
 
-- A case may place a plane on an existing terminal face or at a deliberate
-  location close to that face.
+- A case may place a plane on an existing terminal face or deliberately
+  inside the source geometry. The case must state the intended offset explicitly;
+  benchmark/demo cases may use an inset to make the generated section visible.
 - The case owns the plane point, normal, retained side, and semantic region.
 - The cutter uses the supplied plane as-is. It must not extend the source,
-  shift the plane to an interval midpoint, or snap it to a nearby ring.
+  shift the plane to an interval midpoint, or snap it to a nearby ring. Any
+  intentional inset is computed by the case before invoking the generic cutter.
 - Tolerance controls numerical classification around that plane; it does not
   define or change the intended cut location.
 - If the requested plane is outside the source or creates an invalid/empty
@@ -142,7 +144,7 @@ The cut report should eventually record:
 
 ## 8. Implementation sequence
 
-1. Keep the current plane locations and no-extension behavior unchanged.
+1. Keep case-owned plane placement explicit and preserve the cutter no-extension/no-auto-shift behavior.
 2. Add source-mesh scale and edge-distribution diagnostics.
 3. Implement tolerance derivation and admissibility checks without changing
    clipping topology.
