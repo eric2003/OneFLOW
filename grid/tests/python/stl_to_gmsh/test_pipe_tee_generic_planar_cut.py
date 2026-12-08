@@ -36,7 +36,7 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
                 "automatic_tetrahedra/benchmark.json"
             ).read_text(encoding="utf-8")
         )["geometry"]
-        parameters = MODULE.build_source_parameters(0.030)
+        parameters = MODULE.build_source_parameters(0.050)
         self.assertEqual(parameters["main_diameter"], benchmark["main_pipe"]["inner_diameter"])
         self.assertEqual(parameters["branch_diameter"], benchmark["branch_pipe"]["inner_diameter"])
         self.assertEqual(parameters["main_inlet_length"], benchmark["main_pipe"]["inlet_length"])
