@@ -247,9 +247,10 @@ def _audit_case_catalog(
                     issues.append(f"{case_id}: invalid Python runner {normalized}: {error}")
             return normalized
 
-        # With explicit implementations, per-entry kinds are authoritative.
-        # The top-level script is a compatibility/default path, not necessarily
-        # a Python implementation (the circular-pipe case is C++-only).
+        # Validate the default entry point as well as each selectable implementation.
+        # With explicit implementations, per-entry kinds are authoritative; the
+        # top-level script is a compatibility/default path and may not be a Python
+        # implementation (for example, a C++-only case).
         if explicit_implementations and execution.get("script"):
             _repository_file(
                 root, execution.get("script"), f"{case_id} default runner", issues
@@ -329,6 +330,7 @@ def _audit_case_catalog(
                 issues.append(
                     f"{case_id}: C++ implementation {implementation_id} shares a Python "
                     f"runner without an explicit --implementation cpp dispatch: {cpp_script}"
+                )
                 )
     return checked, skipped
 
