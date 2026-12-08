@@ -45,6 +45,7 @@ def _is_fatal_gmsh_process_failure(error: Exception) -> bool:
 
 def _run_gmsh_until_valid_mesh(
     command: list[str], output: Path, timeout_seconds: float,
+    geometry_contract: dict | None = None,
 ) -> tuple[subprocess.CompletedProcess, dict, list[dict]]:
     """Run Gmsh once normally; retry only failed/empty-volume attempts, at most twice."""
     attempts: list[dict] = []
@@ -56,7 +57,7 @@ def _run_gmsh_until_valid_mesh(
                 command, check=True, cwd=output.parent, capture_output=True,
                 text=True, timeout=timeout_seconds,
             )
-            mesh = inspect_msh4(output)
+            mesh = inspect_msh4(output, geometry_contract=geometry_contract)
             if mesh["tetrahedron_elements"] <= 0:
                 error = RuntimeError(
                     "Gmsh completed but produced no TETRA_4 volume elements"
@@ -154,6 +155,7 @@ def generate(
     region_surface_topology: str = "reparametrize",
     gmsh_mesh_only_empty: bool = False,
     surface_organization: str = "partitioned",
+    geometry_contract: dict | None = None,
 ) -> dict:
     from grid.stl_to_gmsh.run_report import build_run_report, format_run_summary, stage_result, write_run_report
 
@@ -219,6 +221,7 @@ def generate(
             "region_surface_topology":region_surface_topology,
             "gmsh_mesh_only_empty":gmsh_mesh_only_empty,
             "surface_organization":surface_organization,
+            "geometry_contract":geometry_contract,
             "gmsh_command":gmsh_command,
             "gmsh_attempts":gmsh_attempts,
             "gmsh_max_attempts":MAX_GMSH_ATTEMPTS,
@@ -262,10 +265,28 @@ def generate(
             raise ValueError("gmsh_random_seed must be a non-negative integer or None")
         if (not math.isfinite(gmsh_timeout_seconds) or gmsh_timeout_seconds <= 0):
             raise ValueError("gmsh_timeout_seconds must be positive and finite")
-        if region_surface_topology not in {"reparametrize", "preserve"}:
+        if region_surface_topology not in {"reparametrize", "preserve", "classify_reparametrize"}:
             raise ValueError(
-                "region_surface_topology must be 'reparametrize' or 'preserve'"
+                "region_surface_topology must be 'reparametrize', 'preserve', or 'classify_reparametrize'"
             )
+        if geometry_contract is not None:
+            if not isinstance(geometry_contract, dict):
+                raise ValueError("geometry_contract must be a dictionary or None")
+            required_geometry_values = (
+                "main_diameter", "branch_diameter", "main_inlet_length",
+                "main_outlet_length", "branch_inlet_length",
+            )
+            try:
+                geometry_values = [float(geometry_contract[key]) for key in required_geometry_values]
+                containment_tolerance = float(
+                    geometry_contract.get("containment_tolerance_m", 1.0e-7)
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError("geometry_contract is missing valid T-junction dimensions") from exc
+            if not all(math.isfinite(value) and value > 0.0 for value in geometry_values):
+                raise ValueError("geometry_contract dimensions must be positive and finite")
+            if not math.isfinite(containment_tolerance) or containment_tolerance <= 0.0:
+                raise ValueError("geometry_contract containment_tolerance_m must be positive and finite")
         if not isinstance(gmsh_mesh_only_empty, bool):
             raise ValueError("gmsh_mesh_only_empty must be a boolean")
         if surface_organization not in {"partitioned", "unified"}:
@@ -324,7 +345,7 @@ def generate(
         # Apply all option overrides before requesting mesh generation.
         gmsh_command.extend(["-3", "-format", "msh4", "-o", str(output)])
         gmsh_result, mesh, gmsh_attempts = _run_gmsh_until_valid_mesh(
-            gmsh_command, output, gmsh_timeout_seconds,
+            gmsh_command, output, gmsh_timeout_seconds, geometry_contract,
         )
         gmsh_stdout = _captured_text(getattr(gmsh_result, "stdout", None))
         gmsh_stderr = _captured_text(getattr(gmsh_result, "stderr", None))
