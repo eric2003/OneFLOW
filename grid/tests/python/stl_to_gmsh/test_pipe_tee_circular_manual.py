@@ -70,8 +70,9 @@ class CircularPipeTeeManualStlTest(unittest.TestCase):
             geometry = json.loads(
                 source_stl.with_suffix(".geometry.json").read_text(encoding="utf-8")
             )
-            self.assertEqual(geometry["geometry_source"], "occ_to_stl")
-            self.assertEqual(geometry["geometry_variant"], "oecd_nea_vattenfall")
+            self.assertEqual(geometry["geometry"], "pipe_tee_oecd_nea_vattenfall")
+            source_geo = source_stl.with_suffix(".geo").read_text(encoding="ascii")
+            self.assertIn("BooleanUnion", source_geo)
             report = json.loads(
                 mesh.with_suffix(".report.json").read_text(encoding="utf-8")
             )
