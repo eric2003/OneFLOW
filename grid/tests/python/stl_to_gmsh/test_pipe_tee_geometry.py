@@ -569,7 +569,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
     def test_gmsh_surface_mesh_contains_the_benchmark_physical_groups(self):
         with tempfile.TemporaryDirectory() as temporary:
             stl = Path(temporary) / "pipe_tee.stl"
-            result = MODULE.generate(stl, shutil.which("gmsh"), source_surface_mesh_size=0.045)
+            result = MODULE.generate(stl, shutil.which("gmsh"), source_surface_mesh_size=0.03)
             self.assertTrue(stl.is_file())
             manifest = json.loads(result["manifest"].read_text(encoding="utf-8"))
             self.assertEqual(manifest["asset_id"], "geometry.pipe_tee.oecd_nea_vattenfall")
@@ -717,8 +717,8 @@ class PipeTeeGeometryTest(unittest.TestCase):
                 },
                 {
                     "main_left_inflow": "inflow",
-                    "main_right_inflow": "inflow",
-                    "branch_outflow": "outflow",
+                    "branch_inflow": "inflow",
+                    "main_right_outflow": "outflow",
                 },
             )
 
