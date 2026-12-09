@@ -9,7 +9,7 @@
     "manual_stl": "temporary_occ_to_stl_alias",
     "cfd_smoke": "pending_coarse_route_validation",
     "physical_validation": "not_applicable_comparison_geometry",
-    "generic_planar_cut": "deferred_new_geometry_contract"
+    "generic_planar_cut": "implemented"
   },
   "geometry": {
     "units": "mm",
@@ -60,7 +60,7 @@
     "element_type": "TETRA_4",
     "initial_volume_mesh_size": 3,
     "manual_stl_surface_mesh_size": 3,
-    "scope": "OCC Native meshes the canonical OCC solid directly. OCC-to-STL exports and reparametrizes the OCC surface. For this circular-duct case only, the Manual STL validation entry is a temporary alias of the same OCC-to-STL export, shared region-aware STL remeshing, and TETRA_4 volume-meshing pipeline; the independent analytic Manual STL generator is deferred. The OECD/NEA–Vattenfall circular-duct validation entry follows this same case-specific temporary alias policy. This policy does not apply to other T-junction geometries.",
+    "scope": "OCC Native meshes the canonical OCC solid directly. OCC-to-STL exports and reparametrizes the OCC surface. For this circular-duct case only, the Manual STL validation entry is a temporary alias of the same OCC-to-STL export, shared region-aware STL remeshing, and TETRA_4 volume-meshing pipeline; the independent analytic Manual STL generator is deferred. The OECD/NEA–Vattenfall circular-duct validation entry follows this same case-specific temporary alias policy. This policy does not apply to other T-junction geometries. Native C++ OCC-to-STL and temporary Manual STL adapters generate the OCC source surface through OneFLOW_Geometry_CLI, then call the same public T-junction surface exporter and shared region-aware volume mesher as the Python reference. Native C++ Generic Planar Cut uses the same source exporter and the native blind-input three-plane STL cutter.",
     "generic_planar_cut_source_terminal_extension": 0,
     "generic_planar_cut_plane_locations": {
       "main_left_x": -30,
