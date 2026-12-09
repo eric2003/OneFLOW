@@ -178,13 +178,26 @@ level. Both the circular-comparison and OECD/NEA–Vattenfall geometry variants
 now expose four parallel routes: ``occ_native``, ``occ_to_stl``,
 ``manual_stl`` and ``generic_planar_cut``. Each has an independently
 isolated workspace. OCC-to-STL and Generic Planar Cut use the shared
-region-aware ``reparametrize`` policy. Circular Manual STL performs its own
-wall-only parametrizable-patch remesh first, then uses ``preserve`` during
-volume meshing so that the accepted wall triangulation and reattached port
-caps are not remeshed a second time. Generic Planar Cut remains a blind-input
-three-plane operation and retains the three named port subregions.
+region-aware ``reparametrize`` policy. For the circular-duct comparison,
+Manual STL is currently a temporary OCC-to-STL alias: it uses the same OCC
+surface export and shared region-aware volume mesher. The independent analytic
+Manual STL generator is deferred for this unequal-radius circular T-junction.
+Generic Planar Cut uses the same OCC source surface as a blind STL input and
+cuts the three exact terminal planes, retaining the three named port subregions.
 Changing either the route or port assignment therefore cannot silently reuse
 or overwrite another run's generated mesh and CFD evidence.
+
+The circular-duct OCC-to-STL and temporary Manual STL entries also expose
+Native C++ producers in the GUI. C++ generates the OCC source surface through
+the native geometry CLI, then calls the public T-junction surface exporter for
+the checksum-bound closed STL, aggregate regions and three named port
+subregions. The shared region-aware ``reparametrize`` volume mesher is used
+after export. Native C++ Generic Planar Cut uses the same source-generation
+and export contract, then performs the blind-input three-plane operation with
+the native ``cut-three`` service before invoking the shared volume mesher.
+The cutter receives only the STL and plane definitions; it does not read the
+source geometry sidecar or source region manifest. The Python reference
+implementations remain independently selectable.
 
 The square-duct T-junction now exposes the same four-way comparison in
 Mesh-to-CFD Validation: ``occ_native``, ``occ_to_stl``, ``manual_stl``
