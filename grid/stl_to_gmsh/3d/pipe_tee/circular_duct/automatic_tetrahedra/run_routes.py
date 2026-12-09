@@ -712,7 +712,7 @@ def run_route(
             encoding="ascii",
         )
         surface_msh = inputs / "circular_tee_occ_surface.msh"
-        surface_file = inputs / "circular_tee_occ.stl"
+        surface_file = inputs / ("circular_tee_manual.stl" if route == "manual_stl" else "circular_tee_occ.stl")
         surface_msh.unlink(missing_ok=True)
         surface_file.unlink(missing_ok=True)
         gmsh_report = _run(
