@@ -28,14 +28,16 @@ class OecdPipeTeeManualStlTest(unittest.TestCase):
             result = MODULE.run_case(
                 case_directory,
                 "gmsh",
-                0.04,
-                "main_inlets",
+                volume_mesh_size=0.04,
+                source_surface_mesh_size=0.03,
+                operating_mode="main_inlets",
             )
         self.assertEqual(result, Path("mesh.msh"))
         run_python.assert_called_once_with(
             case_directory,
             gmsh="gmsh",
-            mesh_size=0.04,
+            volume_mesh_size=0.04,
+            source_surface_mesh_size=0.03,
             operating_mode="main_inlets",
             meshing_route="stl",
         )
