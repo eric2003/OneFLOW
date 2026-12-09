@@ -297,22 +297,10 @@ int RunOccExport(int argc,char** argv) {
     std::ifstream in(input);
     if(!in) throw std::runtime_error("cannot open Gmsh MSH2 surface mesh: "+input.string());
     std::map<int,V> nodes;
-    std::map<int,std::string> physicalNames;
     std::vector<NamedTriangle> named;
     std::string line;
     while(std::getline(in,line)) {
-        if(line=="$PhysicalNames") {
-            std::getline(in,line); const int count=std::stoi(line);
-            for(int k=0;k<count;++k) {
-                std::getline(in,line); std::istringstream row(line);
-                int dim=0,tag=0; row>>dim>>tag;
-                std::string name; std::getline(row,name);
-                const auto first=name.find('"'),last=name.rfind('"');
-                if(first!=std::string::npos&&last>first) name=name.substr(first+1,last-first-1);
-                else name.clear();
-                if(dim==2) physicalNames[tag]=name;
-            }
-        } else if(line=="$Nodes") {
+        if(line=="$Nodes") {
             std::getline(in,line); const int count=std::stoi(line);
             for(int k=0;k<count;++k) {
                 std::getline(in,line); std::istringstream row(line);
@@ -323,22 +311,10 @@ int RunOccExport(int argc,char** argv) {
             for(int k=0;k<count;++k) {
                 std::getline(in,line); std::istringstream row(line);
                 int element=0,type=0,tagCount=0; row>>element>>type>>tagCount;
-                std::vector<int> tags(tagCount); for(int& tag:tags) row>>tag;
+                for(int q=0;q<tagCount;++q) { int ignoredTag=0; row>>ignoredTag; }
                 if(type!=2) continue;
                 int ids[3]{}; row>>ids[0]>>ids[1]>>ids[2];
-                const int physicalTag = tagCount>0 ? tags[0] : 0;
                 std::string patch;
-                const auto found=physicalNames.find(physicalTag);
-                if(found!=physicalNames.end()) patch=found->second;
-                if(patch.empty()) {
-                    switch(physicalTag) {
-                    case 1: patch="wall"; break;
-                    case 2: patch="main_left"; break;
-                    case 3: patch="main_right"; break;
-                    case 4: patch="branch"; break;
-                    default: break;
-                    }
-                }
                 ONEFLOW::StlTriangle t;
                 for(int q=0;q<3;++q) {
                     const auto node=nodes.find(ids[q]);
@@ -354,8 +330,7 @@ int RunOccExport(int argc,char** argv) {
                 if(allOn(0,-2.0)) patch="main_left";
                 else if(allOn(0,2.0)) patch="main_right";
                 else if(allOn(2,2.5)) patch="branch";
-                else if(patch!="wall"&&patch!="main_left"&&patch!="main_right"&&patch!="branch")
-                    patch="wall";
+                else patch="wall";
                 t.normal=Normal(t);
                 named.push_back({t,patch});
             }
