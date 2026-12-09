@@ -43,6 +43,67 @@ def _test_output_directory(name: str):
 
 
 class CircularTeeComparisonGeometryTest(unittest.TestCase):
+    def test_occ_surface_export_delegates_regions_to_shared_t_junction_exporter(self):
+        from unittest.mock import patch
+
+        module = load_module("oneflow_circular_tee_occ_shared_export", OCC_PATH)
+        nodes = {
+            1: (0.0, 0.0, 0.0), 2: (1.0, 0.0, 0.0), 3: (0.0, 1.0, 0.0),
+            4: (0.0, 0.0, 1.0), 5: (1.0, 0.0, 1.0), 6: (0.0, 1.0, 1.0),
+            7: (0.0, 0.0, 2.0), 8: (1.0, 0.0, 2.0), 9: (0.0, 1.0, 2.0),
+            10: (0.0, 0.0, 3.0), 11: (1.0, 0.0, 3.0), 12: (0.0, 1.0, 3.0),
+        }
+        groups = {
+            "wall": [(1, 2, 3)],
+            "main_left": [(4, 5, 6)],
+            "main_right": [(7, 8, 9)],
+            "branch": [(10, 11, 12)],
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            msh = root / "surface.msh"
+            msh.write_text("synthetic MSH2 fixture", encoding="ascii")
+            output = root / "circular_tee.stl"
+            with (
+                patch.object(module, "_parse_msh2", return_value=(nodes, groups)),
+                patch.object(module, "_orient_surface_groups", side_effect=lambda _nodes, faces: faces),
+                patch.object(
+                    module, "export_pipe_tee_surface_regions",
+                    wraps=module.export_pipe_tee_surface_regions,
+                ) as shared_exporter,
+            ):
+                exported = module.export_surface(
+                    msh, output, "main_left_branch_inlets", refinement_levels=0,
+                )
+
+            self.assertTrue(output.is_file())
+            self.assertTrue(exported["region_manifest"].is_file())
+            self.assertTrue(exported["geometry_manifest"].is_file())
+            self.assertEqual(
+                set(shared_exporter.call_args.args[2]),
+                {"main_left", "main_right", "branch"},
+            )
+            self.assertEqual(
+                shared_exporter.call_args.args[3], "main_left_branch_inlets"
+            )
+            geometry = json.loads(
+                exported["geometry_manifest"].read_text(encoding="utf-8")
+            )
+            self.assertEqual(geometry["surface"]["triangle_count"], 4)
+            self.assertEqual(
+                geometry["surface"]["region_triangle_counts"],
+                {"wall": 1, "inflow": 2, "outflow": 1},
+            )
+            manifest = json.loads(
+                exported["region_manifest"].read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                set(manifest["subregions"]),
+                {"main_left_inflow", "main_right_outflow", "branch_inflow"},
+            )
+        self.assertFalse(hasattr(module, "_write_stl"))
+        self.assertFalse(hasattr(module, "_sha"))
+
     def test_canonical_geometry_uses_reference_dimensions_and_meshing_settings(self):
         module = load_module("oneflow_circular_tee_occ", OCC_PATH)
         geo = module.geo_text(3.0, "main_left_branch_inlets", preserve_ports=False)
