@@ -234,6 +234,17 @@ class MeshValidationDialog(QDialog):
         )
         introduction.setWordWrap(True)
         layout.addWidget(introduction)
+        self.repository_catalog_label = QLabel(
+            "Catalog: " + str(self._repository_root / "grid" / "case_catalog.json")
+        )
+        self.repository_catalog_label.setObjectName("repository_catalog_label")
+        self.repository_catalog_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        self.repository_catalog_label.setToolTip(
+            "This is the exact Case catalog loaded to build the list below."
+        )
+        layout.addWidget(self.repository_catalog_label)
 
         self.current_mesh_label = QLabel(
             "Current mesh: " + str(self._mesh_file) if self._mesh_file is not None else ""
