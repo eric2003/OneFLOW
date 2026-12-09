@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Native C++ source generation and three-port blind-input STL cutting."""
+"""Native C++ OCC source generation and native three-port blind-input STL cutting."""
 from __future__ import annotations
 
 import argparse
@@ -19,7 +19,6 @@ for item in (ROOT, PARENT, ROUTE_DIR):
         sys.path.insert(0, str(item))
 
 from grid.stl_import.reader import read_stl
-from grid.stl_import.surface_regions import write_multi_cut_artifacts
 from grid.stl_import.validation import analyze_surface
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
@@ -58,36 +57,32 @@ def _run(command: list[str], label: str, cwd: Path) -> dict:
     }
 
 
-def _on_plane(triangle, plane: dict, tolerance: float) -> bool:
-    point = plane["point"]
-    normal = plane["normal"]
-    return all(
-        abs(sum((vertex[axis] - point[axis]) * normal[axis] for axis in range(3)))
-        <= 2.0 * tolerance
-        for vertex in triangle
-    )
-
-
 def _native_cut_command(
     geometry_cli: Path,
     source_stl: Path,
     output_directory: Path,
-    inlet: dict,
-    outlet: dict,
+    planes: list[dict],
+    operating_mode: str,
 ) -> list[str]:
-    return [
-        str(geometry_cli), "cut",
+    by_name = {plane["name"]: plane for plane in planes}
+    command = [
+        str(geometry_cli), "cut-three",
         "--input", str(source_stl),
         "--output-directory", str(output_directory),
-        "--inlet-point", *(str(value) for value in inlet["point"]),
-        "--inlet-normal", *(str(value) for value in inlet["normal"]),
-        "--inlet-keep", "positive" if inlet["keep_positive"] else "negative",
-        "--outlet-point", *(str(value) for value in outlet["point"]),
-        "--outlet-normal", *(str(value) for value in outlet["normal"]),
-        "--outlet-keep", "positive" if outlet["keep_positive"] else "negative",
+        "--operating-mode", operating_mode,
         "--tolerance", str(CUT_TOLERANCE),
         "--units", "m",
     ]
+    for name in ("main_left", "main_right", "branch"):
+        plane = by_name[name]
+        option = name.replace("_", "-")
+        command.extend((f"--{option}-point", *(str(value) for value in plane["point"])))
+        command.extend((f"--{option}-normal", *(str(value) for value in plane["normal"])))
+        command.extend((
+            f"--{option}-keep",
+            "positive" if plane["keep_positive"] else "negative",
+        ))
+    return command
 
 
 def run_case(
@@ -128,7 +123,6 @@ def run_case(
     source_msh = source_stl.with_suffix(".surface.msh")
     planes_file = inputs / "generic_planar_cut_planes.json"
     cut_directory = inputs / "generic_planar_cut"
-    pass_directories = [inputs / f"native_cut_pass_{index}" for index in range(1, 4)]
     mesh = results / "pipe_tee_oecd_nea_vattenfall.msh"
     route_report_path = results / "oecd_nea_vattenfall_generic_planar_cut.route-report.json"
 
@@ -138,9 +132,8 @@ def run_case(
         mesh.with_suffix(".report.json"), route_report_path, planes_file,
     ):
         stale.unlink(missing_ok=True)
-    for directory in (*pass_directories, cut_directory):
-        if directory.exists():
-            shutil.rmtree(directory)
+    if cut_directory.exists():
+        shutil.rmtree(cut_directory)
 
     benchmark_path = PARENT / "benchmark.json"
     benchmark = json.loads(benchmark_path.read_text(encoding="utf-8"))
@@ -179,118 +172,52 @@ def run_case(
         raise RuntimeError(f"Native C++ source STL is missing or empty: {source_stl}")
     stage_timings["native_cpp_source_generation"] = time.perf_counter() - started
 
-    # The native cutter currently exposes a robust two-plane primitive. Apply
-    # it successively to the three orthogonal port planes. Each pass consumes
-    # only the preceding closed STL; no analytic sidecar or source region
-    # manifest is read. Coincident caps are strictly validated and reused by
-    # the native cutter on the later passes.
-    by_name = {plane["name"]: plane for plane in planes}
-    left = by_name["main_left"]
-    right = by_name["main_right"]
-    branch = by_name["branch"]
+    print("Cutting all three OECD ports with the native C++ STL cutter...", flush=True)
+    cut_directory.mkdir(parents=True, exist_ok=True)
     started = time.perf_counter()
-    pass_specs = (
-        (source_stl, pass_directories[0], left, right),
-        (pass_directories[0] / "closed_surface.stl", pass_directories[1], left, branch),
-        (pass_directories[1] / "closed_surface.stl", pass_directories[2], right, branch),
+    cut_execution = _run(
+        _native_cut_command(
+            geometry_cli, source_stl, cut_directory, planes, operating_mode,
+        ),
+        "Native C++ three-plane STL cut",
+        ROOT,
     )
-    cut_execution = []
-    for index, (input_stl, output_dir, inlet_plane, outlet_plane) in enumerate(pass_specs, 1):
-        print(f"Native C++ generic cut pass {index}/3...", flush=True)
-        output_dir.mkdir(parents=True, exist_ok=True)
-        cut_execution.append(_run(
-            _native_cut_command(
-                geometry_cli, input_stl, output_dir, inlet_plane, outlet_plane,
-            ),
-            f"Native C++ three-plane cut pass {index}",
-            ROOT,
-        ))
-        if not (output_dir / "closed_surface.stl").is_file():
-            raise RuntimeError(f"Native C++ cut pass {index} did not create a closed STL")
-        print(f"Native C++ generic cut pass {index}/3 completed.", flush=True)
     stage_timings["native_cpp_three_plane_cut"] = time.perf_counter() - started
 
-    # Pass 3 contains all three caps. The left cap is still part of its wall
-    # output because it is not one of that pass's two active planes; remove
-    # all three planar cap patches from the final shell explicitly, then use
-    # the named caps recovered from the native cutter passes.
-    final_triangles = read_stl(pass_directories[2] / "closed_surface.stl")
-    cap_triangles = {
-        left["subregion"]: read_stl(pass_directories[1] / "inlet.stl"),
-        right["subregion"]: read_stl(pass_directories[2] / "inlet.stl"),
-        branch["subregion"]: read_stl(pass_directories[2] / "outlet.stl"),
-    }
-    cap_regions = {plane["subregion"]: plane["parent_region"] for plane in planes}
-    wall_triangles = [
-        triangle for triangle in final_triangles
-        if not any(_on_plane(triangle, plane, CUT_TOLERANCE) for plane in planes)
-    ]
-    cut_directory.mkdir(parents=True, exist_ok=True)
-    artifacts = write_multi_cut_artifacts(
-        cut_directory, wall_triangles, cap_triangles, cap_regions,
-    )
-    cut_manifest = json.loads((cut_directory / "region_manifest.json").read_text(encoding="utf-8"))
-    cut_surface_validation = analyze_surface(
-        read_stl(cut_directory / "closed_surface.stl")
-    )
+    cut_stl = cut_directory / "closed_surface.stl"
+    cut_report_path = cut_directory / "cut_report.json"
+    manifest_path = cut_directory / "region_manifest.json"
+    if not cut_stl.is_file() or not manifest_path.is_file() or not cut_report_path.is_file():
+        raise RuntimeError("Native C++ three-plane cutter did not create its complete artifact set")
+    cut_report = json.loads(cut_report_path.read_text(encoding="utf-8"))
+    cut_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    cut_surface_validation = analyze_surface(read_stl(cut_stl))
     if (
-        cut_surface_validation.get("status") != "valid"
+        cut_report.get("analytic_geometry_metadata_read") is not False
+        or cut_report.get("source_region_manifest_read") is not False
+        or cut_report.get("closed_surface_is_closed") is not True
+        or cut_surface_validation.get("status") != "valid"
         or cut_surface_validation.get("closed") is not True
         or cut_surface_validation.get("edge_manifold") is not True
         or cut_surface_validation.get("consistently_oriented") is not True
         or cut_surface_validation.get("connected_component_count") != 1
     ):
         raise RuntimeError(
-            "Native C++ three-plane cut assembly failed closed, connected, "
-            "consistently-oriented surface validation"
+            "Native C++ three-plane cut failed its blind-input closed-shell validation"
         )
     if set(cut_manifest.get("regions", {})) != {"wall", "inflow", "outflow"}:
         raise RuntimeError("Native C++ three-plane cutter did not produce wall/inflow/outflow regions")
     if set(cut_manifest.get("subregions", {})) != {plane["subregion"] for plane in planes}:
         raise RuntimeError("Native C++ three-plane cutter did not produce the selected port subregions")
-
-    source_triangle_count = len(read_stl(source_stl))
-    cut_report = {
-        "operation": "native_cpp_generic_three_plane_stl_surface_cut",
-        "input_stl": str(source_stl),
-        "analytic_geometry_metadata_read": False,
-        "source_region_manifest_read": False,
-        "generate_caps": True,
-        "closed_surface_is_closed": cut_surface_validation["closed"],
-        "closed_surface_validation": cut_surface_validation,
-        "cutting_planes": {
-            plane["name"]: {
-                "point": plane["point"],
-                "normal": plane["normal"],
-                "keep_positive": plane["keep_positive"],
-                "subregion": plane["subregion"],
-                "parent_region": plane["parent_region"],
-            }
-            for plane in planes
-        },
-        "port_parent_regions": cap_regions,
-        "tolerance": CUT_TOLERANCE,
-        "native_cut_passes": [
-            str(directory / "cut_report.json") for directory in pass_directories
-        ],
-        "counts": {
-            "source_triangle_count": source_triangle_count,
-            "side_triangle_count": len(wall_triangles),
-            "removed_degenerate_triangle_count": 0,
-        },
-        "artifacts": artifacts,
-    }
-    cut_report_path = cut_directory / "cut_report.json"
-    cut_report_path.write_text(
-        json.dumps(cut_report, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
+    if cut_manifest.get("closed_surface_sha256") != _sha256(cut_stl):
+        raise RuntimeError("Native C++ three-plane region manifest has a stale closed-surface checksum")
+    stage_timings["native_cpp_cut_validation"] = time.perf_counter() - started
 
     geometry_contract = build_geometry_contract()
     print("Reconstructing and tetrahedralizing the native C++ cut shell...", flush=True)
     started = time.perf_counter()
     volume_report = generate_volume_mesh(
-        cut_directory / "closed_surface.stl",
+        cut_stl,
         mesh,
         gmsh_executable,
         volume_mesh_size,
@@ -311,7 +238,7 @@ def run_case(
     print("Native C++ Generic Planar Cut stage timings (seconds):", flush=True)
     for stage_name, elapsed in stage_timings.items():
         print(f"  {stage_name}: {elapsed:.3f}", flush=True)
-    print(f"  source_surface_triangles: {source_triangle_count}", flush=True)
+    print(f"  source_surface_triangles: {source_geometry_manifest['surface']['triangle_count']}", flush=True)
     print(f"  final_surface_triangles: {summary['triangle_elements']}", flush=True)
     print(f"  final_tetrahedra: {summary['tetrahedron_elements']}", flush=True)
 
@@ -349,8 +276,9 @@ def run_case(
         "cutting_planes": planes,
         "planes_file": str(planes_file),
         "cut_report": str(cut_report_path),
-        "cut_counts": cut_report["counts"],
+        "cut_counts": cut_report.get("counts", {}),
         "cut_execution": cut_execution,
+        "cut_surface_validation": cut_surface_validation,
         "volume_mesh_report": str(mesh.with_suffix(".report.json")),
         "mesh_file": str(mesh),
         "mesh_sha256": _sha256(mesh),
