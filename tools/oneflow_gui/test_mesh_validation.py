@@ -1933,7 +1933,8 @@ class MeshValidationCatalogTest(unittest.TestCase):
             repository_root, "stl_to_gmsh_pipe_tee_circular_duct_occ_native"
         )
         stl_workspace = mesh_validation_workspace(
-            repository_root, "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl"
+            repository_root, "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
+            implementation_id="python_reference",
         )
         self.assertEqual(occ_workspace.parts[-4:], (
             "circular_duct", "occ_native", "automatic_tetrahedra", "main_left_branch_inlets",
