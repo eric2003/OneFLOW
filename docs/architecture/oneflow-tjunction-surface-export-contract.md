@@ -1,0 +1,99 @@
+# T-Junction Surface Export Contract
+
+## Purpose
+
+The T-junction surface-region exporter is a geometry-independent boundary shared
+by Square, Circular, and OECD/NEA geometry providers. Geometry providers remain
+responsible for constructing and validating their surfaces. The exporter owns
+the common port-role mapping and the STL/region artifacts.
+
+The current Python implementation is an intentional transition layer. It is
+not the target language architecture. The request/result contract is designed
+to remain usable when the exporter is reimplemented in native C++.
+
+## Ownership
+
+| Responsibility | Geometry provider | Common exporter |
+|---|---:|---:|
+| Geometry construction and triangulation | Yes | No |
+| Analytic and topology validation | Yes | No |
+| Stable port identities (main_left, main_right, branch) | Supplies | Validates |
+| Operating-mode role mapping | No | Yes |
+| Closed STL serialization | No | Yes |
+| wall, inflow, outflow aggregation | No | Yes |
+| Port subregion serialization | No | Yes |
+| Optional geometry-specific wall_* annotations | Supplies | Serializes |
+| Region manifest and SHA256 records | No | Yes |
+
+There must not be a second C++ implementation of common STL serialization,
+region aggregation, port mapping, or manifest generation. C++ providers may
+retain geometry construction, source-mesh parsing, and geometry-specific
+validation.
+
+## Wire contract, version 1
+
+The JSON request has this shape:
+
+```json
+{
+  "schema": "oneflow.tjunction-surface-export-request",
+  "version": 1,
+  "output": "absolute-or-working-directory-relative/path/to/surface.stl",
+  "operating_mode": "main_left_branch_inlets",
+  "wall_faces": [[[0, 0, 0], [1, 0, 0], [0, 1, 0]]],
+  "port_faces": {
+    "main_left": [[[0, 0, 1], [1, 0, 1], [0, 1, 1]]],
+    "main_right": [[[0, 0, 2], [1, 0, 2], [0, 1, 2]]],
+    "branch": [[[0, 0, 3], [1, 0, 3], [0, 1, 3]]]
+  },
+  "additional_subregions": {}
+}
+```
+
+All three stable port identities are required. wall_faces and each port face
+array must be non-empty, and each triangle must contain three finite 3D points.
+The exporter validates triangle degeneracy and operating mode. Geometry-specific
+closed-shell, orientation, and analytic checks remain the provider's
+responsibility.
+
+additional_subregions is optional. Names must be unique and use the wall_
+prefix. These annotations do not change the aggregate wall/inflow/outflow
+partition.
+
+The result has schema oneflow.tjunction-surface-export-result, version 1,
+and contains status, STL and manifest paths, closed-surface SHA256, region
+and subregion records, and surface triangle counts. Each region record carries
+its file name, SHA256, and triangle count. Each subregion additionally carries
+its parent region.
+
+## Current implementation and migration
+
+The current executable boundary is
+grid/stl_to_gmsh/pipe_tee_surface_export_contract.py:
+
+```text
+C++ geometry provider
+  -> versioned JSON request
+  -> Python contract adapter
+  -> pipe_tee_surface_regions.py (single authoritative exporter)
+  -> versioned JSON result
+```
+
+The adapter is independently testable and is the intended C++ integration
+boundary. Until C++ callers have been migrated, this document describes the
+contract and the Python adapter, not a claim that all C++ paths already use it.
+
+The future native C++ exporter must consume and produce the same logical
+request/result schema and pass the same contract tests. The migration must not
+change verified OECD/NEA output behavior. Square-specific failures remain
+separate defects and must be diagnosed against the Python reference rather
+than hidden by changing the common exporter.
+
+## Verification
+
+Run the focused tests from the repository root:
+
+```bash
+python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_surface_export_contract
+python -m unittest grid.tests.python.stl_to_gmsh.test_square_pipe_tee
+```
