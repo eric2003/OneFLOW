@@ -489,6 +489,8 @@ add_executable ( OneFLOW_Geometry_CLI
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/VariableSectionPipeGeometryCLI.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/VariableSectionPipeGeometryCLI.h
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/OECDNEAVattenfallTeeGeometryCLI.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/SquarePipeTeeGeometryCLI.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/SquarePipeTeeGeometryCLI.h
     ${CMAKE_CURRENT_SOURCE_DIR}/../grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/geometry/cpp/generate_pipe_tee.cpp
 )
 target_link_libraries ( OneFLOW_Geometry_CLI PRIVATE OneFLOW_Geometry )

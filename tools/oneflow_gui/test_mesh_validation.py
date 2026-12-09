@@ -253,6 +253,15 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
             {by_id[item]["geometry_variant"] for item in square},
             {"square_duct"},
         )
+        for case_id in square:
+            implementations = by_id[case_id]["execution"]["implementations"]
+            self.assertEqual(
+                {item["id"] for item in implementations},
+                {"python_reference", "native_cpp_geometry"},
+            )
+            cpp = next(item for item in implementations if item["id"] == "native_cpp_geometry")
+            self.assertEqual(cpp["kind"], "cpp")
+            self.assertTrue((root / cpp["script"]).is_file())
         ordered_3d_ids = [
             case_id
             for case_id, _title in next(

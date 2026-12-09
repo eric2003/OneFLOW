@@ -9,6 +9,7 @@
 #include "RectangularCBendDiffuserGeometryCLI.h"
 #include "VariableSectionPipeGeometryCLI.h"
 #include "OECDNEAVattenfallTeeGeometryCLI.h"
+#include "SquarePipeTeeGeometryCLI.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -801,6 +802,12 @@ int main(int argc,char** argv){
  try{
   if(argc>1 && std::string(argv[1])=="oecd-nea-vattenfall-tee")
     return RunOECDNEAVattenfallTeeCommand(argc,argv);
+  if(argc>1 && std::string(argv[1])=="square-tee-stl")
+    return RunSquarePipeTeeManualStlCommand(argc,argv);
+  if(argc>1 && std::string(argv[1])=="square-tee-occ-geo")
+    return RunSquarePipeTeeOccGeoCommand(argc,argv);
+  if(argc>1 && std::string(argv[1])=="square-tee-export")
+    return RunSquarePipeTeeOccExportCommand(argc,argv);
   int firstOption=1;
   if(argc>1 && std::string(argv[1])=="hexagonal-duct")
     return RunHexagonalDuctCommand(argc,argv);
@@ -828,7 +835,7 @@ int main(int argc,char** argv){
    if(argc>1 && std::string(argv[1])=="s-bend-occ-geo") return run_occ_geo(argc,argv,"s-bend");
    if(argc>1 && std::string(argv[1])=="occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
   if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\ns-bend\ncircular-pipe\nrectangular-duct\nhexagonal-duct\nrectangular-diffuser\nrectangular-c-bend-diffuser\nvariable-section-pipe\noecd-nea-vattenfall-tee\n";return 0;}
-  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | cut-three [three-port cut options] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, rectangular-c-bend-diffuser, variable-section-pipe\nOperations: oecd-nea-vattenfall-tee, rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, rectangular-c-bend-diffuser, rectangular-c-bend-diffuser-occ-geo, variable-section-pipe-occ-geo, cut, cut-three, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | cut-three [three-port cut options] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, rectangular-c-bend-diffuser, variable-section-pipe\nOperations: oecd-nea-vattenfall-tee, square-tee-stl, square-tee-occ-geo, square-tee-export, rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, rectangular-c-bend-diffuser, rectangular-c-bend-diffuser-occ-geo, variable-section-pipe-occ-geo, cut, cut-three, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
   Config c;
   if(argc>1 && (std::string(argv[1])=="pipe-bend"||std::string(argv[1])=="s-bend"||std::string(argv[1])=="circular-pipe")){
     c.geometry=argv[1];firstOption=2;

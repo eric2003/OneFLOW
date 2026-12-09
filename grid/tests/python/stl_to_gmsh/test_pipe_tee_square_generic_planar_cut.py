@@ -62,7 +62,7 @@ class SquarePipeTeeGenericPlanarCutTest(unittest.TestCase):
             mesh=MODULE.run_case(Path(temporary),shutil.which("gmsh"),0.75,"main_left_branch_inlets")
             summary=MODULE.inspect_msh4(mesh)
             groups={(x["dimension"],x["name"]) for x in summary["physical_groups"]}
-            self.assertEqual(groups,{(2,"wall"),(2,"inflow"),(2,"outflow"),(3,"fluid_domain")})
+            self.assertEqual(groups,{(2,"wall"),(2,"main_left_inflow"),(2,"main_right_outflow"),(2,"branch_inflow"),(3,"fluid_domain")})
             self.assertGreater(summary["tetrahedron_elements"],0)
             self.assertGreater(summary["triangle_elements"],0)
             report=json.loads(mesh.with_suffix(".geometry-validation.json").read_text(encoding="utf-8"))
@@ -85,5 +85,24 @@ class SquarePipeTeeGenericPlanarCutTest(unittest.TestCase):
             self.assertEqual(tolerance["coordinate_precision"],"binary_stl_float32")
             self.assertLess(tolerance["effective_tolerance"],
                             0.5 * tolerance["protected_minimum_feature"])
+    def test_all_square_tee_routes_register_native_cpp_implementations(self):
+        catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
+        routes = {
+            "stl_to_gmsh_pipe_tee_square_duct": "manual_stl",
+            "stl_to_gmsh_pipe_tee_square_duct_occ_native": "occ_native",
+            "stl_to_gmsh_pipe_tee_square_duct_occ_to_stl": "occ_to_stl",
+            "stl_to_gmsh_pipe_tee_square_duct_generic_planar_cut": "generic_planar_cut",
+        }
+        cases = {item["id"]: item for item in catalog["cases"]}
+        for case_id, route in routes.items():
+            implementations = cases[case_id]["execution"]["implementations"]
+            selected = {item["id"]: item for item in implementations}
+            self.assertEqual(set(selected), {"python_reference", "native_cpp_geometry"})
+            cpp = selected["native_cpp_geometry"]
+            self.assertEqual(cpp["kind"], "cpp")
+            self.assertEqual(cpp["geometry"], route)
+            self.assertEqual(cpp["compiler_standard"], "c++20")
+            self.assertTrue((ROOT / cpp["script"]).is_file())
+
 if __name__ == "__main__":
     unittest.main()

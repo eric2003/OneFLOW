@@ -1,0 +1,87 @@
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[4]
+RUNNER = (
+    ROOT / "grid/stl_to_gmsh/3d/pipe_tee/square_duct/"
+    "automatic_tetrahedra/run_square_tee_cpp_case.py"
+)
+SPEC = importlib.util.spec_from_file_location("square_tee_cpp_case", RUNNER)
+assert SPEC and SPEC.loader
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+
+CLI = os.environ.get("ONEFLOW_GEOMETRY_EXECUTABLE", "")
+HAS_NATIVE_CLI = bool(CLI and Path(CLI).is_file())
+HAS_GMSH = bool(shutil.which("gmsh"))
+
+
+@unittest.skipUnless(HAS_NATIVE_CLI and HAS_GMSH, "Native geometry CLI and Gmsh are required")
+class SquarePipeTeeNativeCppTest(unittest.TestCase):
+    def _run(self, route: str, mode: str) -> Path:
+        with tempfile.TemporaryDirectory() as temporary:
+            mesh = MODULE.run_case(
+                Path(temporary), gmsh=shutil.which("gmsh"), mesh_size=0.75,
+                operating_mode=mode, route=route, executable=Path(CLI),
+            )
+            summary = MODULE.inspect_msh4(mesh)
+            actual = {(item["dimension"], item["name"]) for item in summary["physical_groups"]}
+            self.assertEqual(actual, MODULE.expected_physical_groups(mode))
+            self.assertGreater(summary["tetrahedron_elements"], 0)
+            self.assertGreater(summary["triangle_elements"], 0)
+            report = json.loads(
+                mesh.with_suffix(".geometry-validation.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(report["implementation"], "native_cpp_geometry")
+            self.assertEqual(report["operating_mode"], mode)
+            self.assertEqual(report["boundary_geometry"]["status"], "PASS")
+            # Keep all assertions within the temporary-directory lifetime.
+            return mesh
+
+    def test_native_cpp_manual_stl_route(self):
+        self._run("manual_stl", "main_left_branch_inlets")
+
+    def test_native_cpp_occ_native_route(self):
+        self._run("occ_native", "main_inlets")
+
+    def test_native_cpp_occ_to_stl_route(self):
+        self._run("occ_to_stl", "branch_inlet")
+
+    def test_native_cpp_generic_planar_cut_is_blind_and_preserves_ports(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            mesh = MODULE.run_case(
+                root, gmsh=shutil.which("gmsh"), mesh_size=0.75,
+                operating_mode="main_left_branch_inlets",
+                route="generic_planar_cut", executable=Path(CLI),
+            )
+            summary = MODULE.inspect_msh4(mesh)
+            self.assertEqual(
+                {(item["dimension"], item["name"]) for item in summary["physical_groups"]},
+                MODULE.expected_physical_groups("main_left_branch_inlets"),
+            )
+            cut_report = json.loads(
+                (root / "input" / "generic_planar_cut" / "cut_report.json")
+                .read_text(encoding="utf-8")
+            )
+            self.assertFalse(cut_report["analytic_geometry_metadata_read"])
+            self.assertFalse(cut_report["source_region_manifest_read"])
+            manifest = json.loads(
+                (root / "input" / "generic_planar_cut" / "region_manifest.json")
+                .read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                {name for name in manifest["subregions"] if not name.startswith("wall_")},
+                {"main_left_inflow", "main_right_outflow", "branch_inflow"},
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
