@@ -417,14 +417,28 @@ end distances are 1220 mm on the main pipe and 693 mm on the branch. The referen
 the main inlet and 6 L/s at 36 °C in the branch inlet.
 
 The Python reference and C++17 geometry driver both use Gmsh/OpenCASCADE to
-form the Boolean-union fluid domain. They export the same closed STL and
-checksum-bound `wall`, `inflow` and `outflow` regions, then use the shared
-region-aware volume mesher. The C++ driver uses the shared Python MSH2-to-STL
-serializer for identical patch manifests; it is not a second meshing pipeline.
-The native runner supports both the direct OpenCASCADE volume route and the
-generic STL-derived route. Select the latter with `--meshing-route stl`;
-select either symmetric flow assignment with
-`--operating-mode main_inlets` or `--operating-mode branch_inlet`.
+form the Boolean-union fluid domain. For the Python OCC → STL route, the
+geometry producer writes a Gmsh MSH2 surface mesh. Its OECD-specific MSH2
+parser retains the physical-group interpretation, and the analytic validator
+checks the three port planes, circular areas/radii, wall-cylinder membership
+and removal of internal overlap faces. The producer then converts those four
+physical groups to the stable geometric port identities `main_left`,
+`main_right` and `branch`, and calls
+`grid/stl_to_gmsh/pipe_tee_surface_regions.py` to write the closed STL,
+`wall`/`inflow`/`outflow` patches, named port subregions and
+`region_manifest.json`. The OECD geometry manifest remains owned by the
+geometry producer; region artifact serialization and role mapping are shared.
+
+The OCC → STL runner is
+`automatic_tetrahedra/occ_to_stl/run_case.py`, which delegates to
+`run_pipe_tee_stl_case.py` and then
+`run_pipe_tee_case.run_case(..., meshing_route="stl")`. The runner passes the
+exported STL and region manifest to the shared generic volume mesher and
+retains the analytic union-of-cylinders containment validation. The separate
+direct OCC route continues to mesh the original Boolean volume directly.
+Select the STL-derived route with `--meshing-route stl`; select either
+symmetric flow assignment with `--operating-mode main_inlets` or
+`--operating-mode branch_inlet`.
 
 The unified **STL to Gmsh** Geometry preset now also exposes this benchmark as
 a genuine STL-derived volume-mesh path. It generates the fluid-domain STL and
