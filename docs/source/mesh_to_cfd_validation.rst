@@ -186,6 +186,16 @@ three-plane operation and retains the three named port subregions.
 Changing either the route or port assignment therefore cannot silently reuse
 or overwrite another run's generated mesh and CFD evidence.
 
+The square-duct T-junction now exposes the same four-way comparison in
+Mesh-to-CFD Validation: ``occ_native``, ``occ_to_stl``, ``manual_stl``
+and ``generic_planar_cut``. Its Generic Planar Cut Python route starts from
+the coarse OCC source STL but treats that STL as blind input during cutting.
+It applies the three exact terminal planes without extending the geometry,
+reuses the complete coplanar source caps, and rebuilds the named
+``wall``, ``inflow`` and ``outflow`` regions. The source-surface and
+volume-mesh targets both remain 0.75 m; the route is intended for topology and
+workflow smoke validation, not mesh-quality or physical-accuracy acceptance.
+
 The circular-duct **Manual STL** route uses the canonical OCC comparison
 geometry: a 20 mm diameter, 60 mm long main duct (radius 10 mm) and a
 perpendicular 16 mm diameter branch (radius 8 mm) extending from the main
