@@ -1793,7 +1793,28 @@
           }
         ],
         "shared_runner_scripts": [
-          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_routes.py"
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_routes.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_cpp_route.py"
+        ],
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python",
+            "workspace_component": "python",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_to_stl/run_case.py",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "workspace_component": "cpp",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_to_stl/cpp/run_case.py",
+            "geometry_executable_argument": "--executable",
+            "compiler_standard": "c++20",
+            "status": "Implemented"
+          }
         ]
       },
       "dimension": 3,
@@ -1831,7 +1852,11 @@
         "main_right",
         "branch"
       ],
-      "geometry_shape": "circular_duct"
+      "geometry_shape": "circular_duct",
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_tee_circular_duct_manual_stl",
@@ -1855,7 +1880,28 @@
           }
         ],
         "shared_runner_scripts": [
-          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_routes.py"
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_routes.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_cpp_route.py"
+        ],
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python",
+            "workspace_component": "python",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/manual_stl/run_case.py",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "workspace_component": "cpp",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/manual_stl/cpp/run_case.py",
+            "geometry_executable_argument": "--executable",
+            "compiler_standard": "c++20",
+            "status": "Implemented"
+          }
         ]
       },
       "dimension": 3,
@@ -1893,7 +1939,11 @@
         "main_right",
         "branch"
       ],
-      "geometry_shape": "circular_duct"
+      "geometry_shape": "circular_duct",
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_tee_circular_duct_generic_planar_cut",
@@ -1917,7 +1967,28 @@
           }
         ],
         "shared_runner_scripts": [
-          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_routes.py"
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_routes.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_cpp_route.py"
+        ],
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python",
+            "workspace_component": "python",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/generic_planar_cut/run_case.py",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "workspace_component": "cpp",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/generic_planar_cut/cpp/run_case.py",
+            "geometry_executable_argument": "--executable",
+            "compiler_standard": "c++20",
+            "status": "Implemented"
+          }
         ]
       },
       "dimension": 3,
@@ -1955,7 +2026,11 @@
         "main_right",
         "branch"
       ],
-      "geometry_shape": "circular_duct"
+      "geometry_shape": "circular_duct",
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_bend_s_bend_occ_native",
