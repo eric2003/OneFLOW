@@ -4,12 +4,20 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import sys
 import tempfile
 import unittest
 from unittest import mock
 from types import SimpleNamespace
 from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication
+
+_QT_APPLICATION = QApplication.instance() or QApplication([])
 
 from tools.oneflow_gui.mesh_validation import (
     build_mesh_validation_cases, cfd_template_choices, mesh_case_choices, mesh_case_groups,
@@ -1588,6 +1596,38 @@ class MeshValidationCatalogTest(unittest.TestCase):
             if item["id"] == square_generic_id
         )
         self.assertEqual(square_generic_entry["execution"]["kind"], "python")
+
+    def test_square_generic_planar_cut_is_present_in_actual_validation_tree(self):
+        from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
+
+        repository_root = Path(__file__).resolve().parents[2]
+        case_id = "stl_to_gmsh_pipe_tee_square_duct_generic_planar_cut"
+        dialog = MeshValidationDialog(repository_root)
+        try:
+            self.assertEqual(
+                dialog.repository_catalog_label.text(),
+                "Catalog: " + str(repository_root / "grid" / "case_catalog.json"),
+            )
+            pending = [dialog.case_tree.invisibleRootItem()]
+            matches = []
+            while pending:
+                parent = pending.pop()
+                for index in range(parent.childCount()):
+                    child = parent.child(index)
+                    if child.data(0, Qt.ItemDataRole.UserRole) == case_id:
+                        matches.append(child)
+                    pending.append(child)
+
+            self.assertEqual(len(matches), 1)
+            item = matches[0]
+            self.assertIn("Generic Planar Cut", item.text(0))
+            self.assertEqual(item.parent().text(0), "Python")
+            self.assertEqual(item.parent().parent().text(0), "STL to Gmsh")
+            self.assertEqual(item.parent().parent().parent().text(0), "3D")
+            self.assertTrue(item.flags() & Qt.ItemFlag.ItemIsUserCheckable)
+        finally:
+            dialog.close()
+            dialog.deleteLater()
 
     def test_resolved_geometry_implementation_id_is_preserved_for_run_evidence(self):
         from tools.oneflow_gui.mesh_validation import _catalog, _resolve_mesh_execution
