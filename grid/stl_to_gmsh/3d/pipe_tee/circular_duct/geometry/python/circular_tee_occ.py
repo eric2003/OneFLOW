@@ -17,6 +17,7 @@ from grid.stl_to_gmsh.pipe_tee_surface_export_contract import (
     export_request,
 )
 from grid.stl_to_gmsh.gmsh_mesh_reader import read_msh2_surface
+from grid.stl_to_gmsh.gmsh_mesh_reader import read_msh2_surface
 from grid.stl_to_gmsh.pipe_tee_surface_regions import (
     OPERATING_MODES,
     sha256_file,
@@ -93,8 +94,7 @@ Physical Volume("fluid_domain", 1) = {{fluid[]}};
 
 def _parse_msh2(path: Path):
     """Compatibility wrapper around the shared MSH2.2 surface reader."""
-    required_groups = ("wall", "main_left", "main_right", "branch")
-    return read_msh2_surface(path, required_groups)
+    return read_msh2_surface(path, ("wall", "main_left", "main_right", "branch"))
 
 
 def _subdivide_surface(nodes: dict, groups: dict, levels: int = 2):
