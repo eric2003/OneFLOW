@@ -19,7 +19,9 @@ for entry in (ROOT, PARENT, GEOMETRY):
 
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
-from run_routes import DEFAULT_MESH_SIZE, OPERATING_MODES, _validate_mesh
+from run_routes import OPERATING_MODES, _validate_mesh
+
+DEFAULT_MESH_SIZE = 0.75
 
 
 def run_case(case_directory: Path, *, gmsh: str, mesh_size: float = DEFAULT_MESH_SIZE,

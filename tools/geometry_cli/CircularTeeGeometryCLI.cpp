@@ -95,7 +95,7 @@ int RunCircularTeeOccNativeCommand(int argc, char** argv) {
         throw std::invalid_argument(std::string("required option missing: ") + key);
 
     const double mesh_size = args.count("--mesh-size")
-        ? std::stod(args.at("--mesh-size")) : 3.0;
+        ? std::stod(args.at("--mesh-size")) : 0.75;
     if (!std::isfinite(mesh_size) || mesh_size <= 0.0)
       throw std::invalid_argument("mesh size must be positive and finite");
 

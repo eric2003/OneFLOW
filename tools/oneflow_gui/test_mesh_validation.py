@@ -3284,8 +3284,6 @@ class RectangularDiffuserGeometryKernelTest(unittest.TestCase):
             self.module.validate_config(config)
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class CircularDuctWorkspaceLayoutTest(unittest.TestCase):
@@ -3332,3 +3330,5 @@ class CircularDuctWorkspaceLayoutTest(unittest.TestCase):
             workspace.parts[-4:],
             ("occ_native", "automatic_tetrahedra", "main_left_branch_inlets", "cpp"),
         )
+if __name__ == "__main__":
+    unittest.main()
