@@ -31,7 +31,7 @@ EXPECTED_STL_GROUPS = {
     (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain"),
 }
 ROUTES = ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
-GENERIC_SOURCE_TERMINAL_EXTENSION = 0.12
+GENERIC_SOURCE_TERMINAL_EXTENSION = 0.0
 DEFAULT_MESH_SIZE = 3.0
 GENERIC_SOURCE_SURFACE_SIZE_CAP = DEFAULT_MESH_SIZE
 MANUAL_STL_SURFACE_MAX_EDGE_LENGTH = 1.5
@@ -566,8 +566,8 @@ def _validate_mesh(mesh: Path, route: str, mode: str) -> dict:
 def _run_generic_planar_cut(
     inputs: Path, mode: str, gmsh: str, mesh_size: float,
 ) -> tuple[Path, dict, dict]:
-    # Generate a clean OCC shell, extend its terminals, then let the
-    # geometry-agnostic multi-plane cutter construct the three end caps.
+    # Generate the OCC shell with its original terminal caps, then let the
+    # geometry-agnostic multi-plane cutter reuse those coincident caps.
     # This avoids the legacy T-junction SDF/marching-tetrahedra surface generator.
     source_surface = inputs / "generic_planar_cut_source.stl"
     geometry_file = inputs / "generic_planar_cut_source.geo"
