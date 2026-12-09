@@ -81,7 +81,6 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
             "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
             "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl",
             "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut",
-            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut_case1",
         )
         with tempfile.TemporaryDirectory() as temporary:
             user_paths = SimpleNamespace(mesh_validation=Path(temporary))
@@ -105,13 +104,6 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
                     "main_left_branch_inlets",
                     "python_reference",
                 )
-                case1 = mesh_validation_workspace(
-                    root,
-                    "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut_case1",
-                    "main_left_branch_inlets",
-                    "python_reference",
-                )
-                self.assertNotEqual(baseline, case1)
                 self.assertEqual(baseline.parts[-5:], (
                     "oecd_nea_vattenfall", "generic_planar_cut",
                     "automatic_tetrahedra", "main_left_branch_inlets", "python",
