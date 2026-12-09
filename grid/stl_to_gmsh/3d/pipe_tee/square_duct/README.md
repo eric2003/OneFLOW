@@ -24,6 +24,14 @@ All four routes are implemented and form the reference set:
   that volume directly.
 - `occ_to_stl`: construct the same OCC volume, export its boundary to STL,
   re-import the STL, and generate tetrahedra with the generic STL mesher.
+  The OCC-specific MSH2 parser, uniform surface subdivision, shell orientation
+  and closed-manifold checks remain in `pipe_tee_square_occ.py`. Its validated
+  coordinate triangles are passed to the shared
+  `pipe_tee_surface_regions.py` exporter, which owns the closed STL, aggregate
+  regions, three operating-mode port subregions, checksums and
+  `region_manifest.json`. Square-specific connected coplanar wall patches are
+  retained through the exporter's `additional_subregions` interface as
+  `wall_planar_*` annotations.
 - `generic_planar_cut`: generate a coarse OCC source shell with the exact
   terminal faces, export it to STL, then invoke the geometry-agnostic
   multi-plane cutter using only the STL and three explicit terminal planes.
