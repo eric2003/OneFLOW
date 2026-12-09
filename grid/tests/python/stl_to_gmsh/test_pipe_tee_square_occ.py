@@ -15,6 +15,66 @@ SPEC.loader.exec_module(MODULE)
 
 
 class SquarePipeTeeOccTest(unittest.TestCase):
+    def test_occ_to_stl_export_delegates_common_regions_and_keeps_wall_patches(self):
+        from unittest.mock import patch
+        from grid.stl_to_gmsh import pipe_tee_square_occ as module
+
+        nodes = {
+            1: (0.0, 0.0, 0.0), 2: (1.0, 0.0, 0.0),
+            3: (1.0, 1.0, 0.0), 4: (0.0, 1.0, 0.0),
+            5: (0.0, 0.0, 1.0), 6: (1.0, 0.0, 1.0),
+            7: (0.0, 1.0, 1.0), 8: (0.0, 0.0, 2.0),
+            9: (1.0, 0.0, 2.0), 10: (0.0, 1.0, 2.0),
+            11: (0.0, 0.0, 3.0), 12: (1.0, 0.0, 3.0),
+            13: (0.0, 1.0, 3.0),
+        }
+        groups = {
+            "wall": [(1, 2, 3), (1, 3, 4)],
+            "main_left": [(5, 6, 7)],
+            "main_right": [(8, 9, 10)],
+            "branch": [(11, 12, 13)],
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            msh = root / "surface.msh"
+            msh.write_text("synthetic MSH2 fixture", encoding="ascii")
+            output = root / "square_tee.stl"
+            with (
+                patch.object(module, "_parse_msh2", return_value=(nodes, groups)),
+                patch.object(module, "_subdivide_surface", side_effect=lambda n, g, levels: (n, g)),
+                patch.object(module, "_orient_surface_groups", side_effect=lambda _n, g: g),
+                patch.object(
+                    module, "export_pipe_tee_surface_regions",
+                    wraps=module.export_pipe_tee_surface_regions,
+                ) as shared_exporter,
+            ):
+                exported = module.export_surface(
+                    msh, output, "main_left_branch_inlets", refinement_levels=0,
+                )
+
+            self.assertTrue(output.is_file())
+            self.assertTrue(exported["region_manifest"].is_file())
+            self.assertTrue(exported["geometry_manifest"].is_file())
+            kwargs = shared_exporter.call_args.kwargs
+            self.assertEqual(set(shared_exporter.call_args.args[2]),
+                             {"main_left", "main_right", "branch"})
+            self.assertEqual(shared_exporter.call_args.args[3], "main_left_branch_inlets")
+            self.assertEqual(set(kwargs["additional_subregions"]), {"wall_planar_000"})
+            manifest = json.loads(
+                exported["region_manifest"].read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                set(manifest["subregions"]),
+                {"main_left_inflow", "main_right_outflow", "branch_inflow", "wall_planar_000"},
+            )
+            geometry = json.loads(
+                exported["geometry_manifest"].read_text(encoding="utf-8")
+            )
+            self.assertEqual(geometry["surface"]["wall_planar_patch_count"], 1)
+            self.assertEqual(geometry["surface"]["triangle_count"], 5)
+        self.assertFalse(hasattr(module, "_write_stl"))
+        self.assertFalse(hasattr(module, "_sha"))
+
     def test_planar_patch_grouping_splits_sharp_edges_and_disconnected_faces(self):
         from grid.stl_to_gmsh.region_surface_patches import (
             group_coplanar_connected_triangles,
