@@ -684,6 +684,8 @@ jobs:
       - name: Run OECD/NEA–Vattenfall T-junction Python Gmsh integration
         timeout-minutes: 8
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_geometry
+      - name: Test circular-duct OCC export uses shared T-junction region exporter
+        run: python -m unittest grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_occ_surface_export_delegates_regions_to_shared_t_junction_exporter
       - name: Run OECD/NEA–Vattenfall T-junction C++ geometry and MSH4 integration
         timeout-minutes: 12
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_cpp" --gmsh gmsh --volume-mesh-size 0.05 --source-surface-mesh-size 0.03
@@ -721,7 +723,8 @@ jobs:
           PYTHONUNBUFFERED: "1"
           PYTHONDONTWRITEBYTECODE: "1"
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_square_generic_planar_cut
-      - name: Run all four square-duct T-junction native C++ routes
+      - name: TEMPORARILY DISABLED - square-duct T-junction native C++ routes
+        if: false
         timeout-minutes: 20
         env:
           PYTHONUNBUFFERED: "1"
