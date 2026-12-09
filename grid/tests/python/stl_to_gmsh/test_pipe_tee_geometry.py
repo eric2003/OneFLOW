@@ -670,8 +670,8 @@ class PipeTeeGeometryTest(unittest.TestCase):
             python_mesh = python_run_case(
                 Path(temporary) / "python_stl_route",
                 gmsh=shutil.which("gmsh"),
-                source_surface_mesh_size=0.045,
-                operating_mode="main_inlets",
+                source_surface_mesh_size=0.03,
+                operating_mode="main_left_branch_inlets",
                 meshing_route="stl",
             )
             python_geometry_contract = {
@@ -705,7 +705,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
                 (Path(temporary) / "python_stl_route" / "input"
                  / "pipe_tee_oecd_nea_vattenfall.geometry.json").read_text(encoding="utf-8")
             )
-            self.assertEqual(python_geometry_manifest["operating_mode"], "main_inlets")
+            self.assertEqual(python_geometry_manifest["operating_mode"], "main_left_branch_inlets")
             python_region_manifest = json.loads(
                 (Path(temporary) / "python_stl_route" / "input"
                  / "region_manifest.json").read_text(encoding="utf-8")
@@ -733,8 +733,8 @@ class PipeTeeGeometryTest(unittest.TestCase):
             cpp_mesh = cpp_run_case(
                 Path(temporary) / "cpp_stl_route",
                 gmsh=shutil.which("gmsh"),
-                source_surface_mesh_size=0.045,
-                operating_mode="main_inlets",
+                source_surface_mesh_size=0.03,
+                operating_mode="main_left_branch_inlets",
                 meshing_route="stl",
             )
             cpp_summary = inspect_msh4(
