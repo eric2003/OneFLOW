@@ -149,6 +149,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         )
         self.assertIn('str(executable), "cut-three"', (automatic / "run_cpp_route.py").read_text(encoding="utf-8"))
         self.assertEqual(runner.GENERIC_SOURCE_TERMINAL_EXTENSION, 0.0)
+        self.assertEqual(runner.DEFAULT_MESH_SIZE, 3.0)
 
         for route in runner.ROUTES:
             wrapper = automatic / route / "cpp" / "run_case.py"
