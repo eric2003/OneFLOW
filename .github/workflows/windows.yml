@@ -214,7 +214,7 @@ jobs:
           $teeCaseRoot = Join-Path $env:RUNNER_TEMP "oneflow-pipe-tee-case"
           $teeHome = Join-Path $env:RUNNER_TEMP "oneflow-pipe-tee-home"
           $env:ONEFLOW_HOME = $teeHome
-          python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_case.py --case-directory $teeCaseRoot --gmsh $gmsh.Source --volume-mesh-size 0.03 --source-surface-mesh-size 0.03 --operating-mode main_inlets
+          python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_case.py --case-directory $teeCaseRoot --gmsh $gmsh.Source --volume-mesh-size 0.05 --source-surface-mesh-size 0.03 --operating-mode main_left_branch_inlets
           if ($LASTEXITCODE -ne 0) { throw "T-junction Python geometry and volume-mesh generation failed." }
 
           $teeStl = Join-Path $teeCaseRoot "input/pipe_tee_oecd_nea_vattenfall.stl"
@@ -235,7 +235,7 @@ jobs:
           Copy-Item $teeMesh $teeProjectMesh -Force
 
           $teeStageRoot = Join-Path $env:RUNNER_TEMP "oneflow-pipe-tee-validation"
-          python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_tee_oecd_nea_vattenfall --mesh-file $teeProjectMesh --project-directory $teeProjectRoot --stage-root $teeStageRoot --operating-mode main_inlets --cfd-template-id laminar_flat_plate --max-steps 2
+          python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_tee_oecd_nea_vattenfall --mesh-file $teeProjectMesh --project-directory $teeProjectRoot --stage-root $teeStageRoot --operating-mode main_left_branch_inlets --cfd-template-id laminar_flat_plate --max-steps 2
           if ($LASTEXITCODE -ne 0) { throw "T-junction Mesh-to-CFD two-step smoke test failed." }
 
           $teeReportPath = Join-Path $teeStageRoot "mesh-validation-report.json"
@@ -275,7 +275,7 @@ jobs:
           $teeStlCaseRoot = Join-Path $env:RUNNER_TEMP "oneflow-pipe-tee-occ-to-stl-case"
           $teeStlHome = Join-Path $env:RUNNER_TEMP "oneflow-pipe-tee-occ-to-stl-home"
           $env:ONEFLOW_HOME = $teeStlHome
-          python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_stl_case.py --case-directory $teeStlCaseRoot --gmsh $gmsh.Source --volume-mesh-size 0.03 --source-surface-mesh-size 0.03 --operating-mode main_inlets
+          python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_stl_case.py --case-directory $teeStlCaseRoot --gmsh $gmsh.Source --volume-mesh-size 0.05 --source-surface-mesh-size 0.03 --operating-mode main_left_branch_inlets
           if ($LASTEXITCODE -ne 0) { throw "OCC-exported STL T-junction remeshing failed." }
           $teeStlSource = Join-Path $teeStlCaseRoot "input/pipe_tee_oecd_nea_vattenfall.stl"
           $teeStlMesh = Join-Path $teeStlCaseRoot "results/pipe_tee_oecd_nea_vattenfall.msh"
@@ -291,7 +291,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path (Split-Path $teeStlProjectMesh) | Out-Null
           Copy-Item $teeStlMesh $teeStlProjectMesh -Force
           $teeStlStageRoot = Join-Path $env:RUNNER_TEMP "oneflow-pipe-tee-occ-to-stl-validation"
-          python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl --mesh-file $teeStlProjectMesh --project-directory $teeStlProjectRoot --stage-root $teeStlStageRoot --cfd-template-id laminar_flat_plate --max-steps 2
+          python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl --mesh-file $teeStlProjectMesh --project-directory $teeStlProjectRoot --stage-root $teeStlStageRoot --operating-mode main_left_branch_inlets --cfd-template-id laminar_flat_plate --max-steps 2
           if ($LASTEXITCODE -ne 0) { throw "OCC-to-STL T-junction Mesh-to-CFD smoke test failed." }
           $teeStlReportPath = Join-Path $teeStlStageRoot "mesh-validation-report.json"
           if (-not (Test-Path $teeStlReportPath)) { throw "OCC-to-STL T-junction validation report is missing." }
