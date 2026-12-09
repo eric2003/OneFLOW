@@ -143,13 +143,13 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertIn("RunCircularTeeOccSurfaceCommand", cpp_source)
         self.assertIn('"-2", "-format", "msh2"', cpp_source)
         self.assertIn('"circular-tee-occ-surface"', dispatcher)
-        self.assertIn('wall.header = "oneflow_" + geometryLabel + "_wall";', dispatcher)
-        self.assertIn('std::string geometryLabel = "oecd_nea_vattenfall";', dispatcher)
+        self.assertIn('wall.header = "oneflow_oecd_nea_vattenfall_wall";', dispatcher)
+        self.assertIn('"oneflow.tjunction-surface-export-request"', dispatcher)
         self.assertIn('native_cpp_generic_three_plane_stl_surface_cut', dispatcher)
-        self.assertIn(
-            "from circular_tee_occ import OPERATING_MODES, export_surface",
-            (automatic / "run_cpp_route.py").read_text(encoding="utf-8"),
-        )
+        cpp_runner_source = (automatic / "run_cpp_route.py").read_text(encoding="utf-8")
+        self.assertIn("from circular_tee_occ import OPERATING_MODES, export_surface", cpp_runner_source)
+        self.assertIn("from grid.stl_to_gmsh.pipe_tee_surface_export_contract import export_request", cpp_runner_source)
+        self.assertIn("export_request(request)", cpp_runner_source)
         self.assertIn('str(executable), "cut-three"', (automatic / "run_cpp_route.py").read_text(encoding="utf-8"))
         self.assertEqual(runner.GENERIC_SOURCE_TERMINAL_EXTENSION, 0.0)
         self.assertEqual(runner.DEFAULT_MESH_SIZE, 3.0)
@@ -162,8 +162,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             "main_left_branch_inlets",
         )
         self.assertIn("--units", command)
-        self.assertIn("--geometry-label", command)
-        self.assertEqual(command[command.index("--geometry-label") + 1], "circular_t_junction")
+        self.assertIn("--export-request", command)
         self.assertEqual(command[command.index("--units") + 1], "mm")
         self.assertIn("--main-left-point", command)
         self.assertEqual(
