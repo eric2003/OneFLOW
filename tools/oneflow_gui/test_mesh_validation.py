@@ -1503,6 +1503,8 @@ class MeshValidationCatalogTest(unittest.TestCase):
             )
 
     def test_geometry_producer_choices_and_case_registration_are_catalog_driven(self):
+        from tools.oneflow_gui.mesh_validation import _catalog
+
         repository_root = Path(__file__).resolve().parents[2]
         pipe_bend = mesh_case_implementation_options(
             repository_root, "stl_to_gmsh_pipe_bend_90_degree"
