@@ -253,6 +253,25 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
             {by_id[item]["geometry_variant"] for item in square},
             {"square_duct"},
         )
+        ordered_3d_ids = [
+            case_id
+            for case_id, _title in next(
+                cases for dimension, cases in mesh_case_groups(root)
+                if dimension == "3D"
+            )
+        ]
+        square_routes_in_display_order = (
+            "stl_to_gmsh_pipe_tee_square_duct",
+            "stl_to_gmsh_pipe_tee_square_duct_occ_native",
+            "stl_to_gmsh_pipe_tee_square_duct_occ_to_stl",
+            "stl_to_gmsh_pipe_tee_square_duct_generic_planar_cut",
+        )
+        square_start = ordered_3d_ids.index(square_routes_in_display_order[0])
+        self.assertEqual(
+            ordered_3d_ids[square_start:square_start + len(square_routes_in_display_order)],
+            list(square_routes_in_display_order),
+            "Square Duct routes must be adjacent and ordered together in Mesh-to-CFD Validation.",
+        )
         self.assertTrue(all("/circular_duct/automatic_tetrahedra/" in by_id[item]["directory"] for item in circular))
         self.assertTrue(all("/oecd_nea_vattenfall/automatic_tetrahedra/" in by_id[item]["directory"] for item in oecd))
         self.assertFalse(any(
