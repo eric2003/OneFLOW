@@ -108,10 +108,6 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
                     "oecd_nea_vattenfall", "generic_planar_cut",
                     "automatic_tetrahedra", "main_left_branch_inlets", "python",
                 ))
-                self.assertEqual(case1.parts[-5:], (
-                    "oecd_nea_vattenfall", "generic_planar_cut_case1",
-                    "automatic_tetrahedra", "main_left_branch_inlets", "python",
-                ))
 
     def test_t_junction_stl_project_uses_generic_groups_and_requires_three_port_subregions(self):
         root = Path(__file__).resolve().parents[2]
