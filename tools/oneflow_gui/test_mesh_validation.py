@@ -3357,7 +3357,7 @@ class CircularDuctWorkspaceLayoutTest(unittest.TestCase):
             return_value=user_paths,
         ):
             for case_id, source in expected.items():
-                implementation_id = "python_reference" if source == "occ_native" else None
+                implementation_id = "python_reference"
                 workspace = mesh_validation_workspace(
                     root, case_id, "main_left_branch_inlets", implementation_id
                 )
