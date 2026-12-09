@@ -8,7 +8,8 @@
     "occ_native": "implemented",
     "occ_to_stl": "implemented",
     "cfd_smoke": "smoke_test_only",
-    "physical_validation": "not_started"
+    "physical_validation": "not_started",
+    "generic_planar_cut": "implemented"
   },
   "geometry": {
     "units": "m",
@@ -51,7 +52,20 @@
     "default_route": "occ_native",
     "element_type": "TETRA_4",
     "initial_mesh_size": 0.75,
-    "scope": "Coarse smoke-test mesh; no boundary layers or local refinement."
+    "scope": "Coarse smoke-test mesh; no boundary layers or local refinement.",
+    "routes": [
+      "occ_native",
+      "occ_to_stl",
+      "manual_stl",
+      "generic_planar_cut"
+    ],
+    "generic_planar_cut": {
+      "source_surface_mesh_size": 0.75,
+      "volume_mesh_size": 0.75,
+      "cut_tolerance": 1e-7,
+      "terminal_extension": 0,
+      "cap_policy": "reuse_exact_coplanar_source_terminal_faces"
+    }
   },
   "cfd_scope": "Two-step runtime smoke test only; no physical-accuracy claim."
 }

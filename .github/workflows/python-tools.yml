@@ -715,6 +715,12 @@ jobs:
       - name: Run square-duct T-junction OCC and OCC-to-STL Gmsh integration
         timeout-minutes: 12
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_square_occ
+      - name: Run square-duct T-junction Generic Planar Cut integration
+        timeout-minutes: 12
+        env:
+          PYTHONUNBUFFERED: "1"
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_square_generic_planar_cut
       - name: Run circular-duct Manual STL reparametrization and OCC route integration
         timeout-minutes: 15
         env:

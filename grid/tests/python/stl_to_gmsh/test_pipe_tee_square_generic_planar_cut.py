@@ -1,0 +1,68 @@
+from __future__ import annotations
+import importlib.util, json, shutil, tempfile, unittest
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[4]
+RUNNER = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_generic_planar_cut_case.py"
+SPEC = importlib.util.spec_from_file_location("square_tee_generic_planar_cut", RUNNER)
+assert SPEC and SPEC.loader
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+class SquarePipeTeeGenericPlanarCutTest(unittest.TestCase):
+    def test_cut_planes_match_all_operating_modes_and_exact_terminal_faces(self):
+        points={"main_left":(-2.0,0.0,0.0),"main_right":(2.0,0.0,0.0),"branch":(0.0,0.0,2.5)}
+        normals={"main_left":(1.0,0.0,0.0),"main_right":(1.0,0.0,0.0),"branch":(0.0,0.0,1.0)}
+        keeps={"main_left":True,"main_right":False,"branch":False}
+        regions={
+            "main_left_branch_inlets":{"main_left":"inflow","main_right":"outflow","branch":"inflow"},
+            "main_inlets":{"main_left":"inflow","main_right":"inflow","branch":"outflow"},
+            "branch_inlet":{"main_left":"outflow","main_right":"outflow","branch":"inflow"},
+        }
+        for mode, expected_regions in regions.items():
+            planes=MODULE.build_cut_planes(mode)
+            self.assertEqual([p["name"] for p in planes],["main_left","main_right","branch"])
+            for plane in planes:
+                name=plane["name"]
+                self.assertEqual(tuple(plane["point"]),points[name])
+                self.assertEqual(tuple(plane["normal"]),normals[name])
+                self.assertEqual(plane["keep_positive"],keeps[name])
+                self.assertEqual(plane["parent_region"],expected_regions[name])
+                self.assertTrue(plane["subregion"])
+    def test_default_mesh_and_cut_tolerance_are_coarse_and_explicit(self):
+        self.assertEqual(MODULE.DEFAULT_MESH_SIZE,0.75)
+        self.assertEqual(MODULE.CUT_TOLERANCE,1.0e-7)
+    def test_catalog_registers_python_generic_planar_cut_route(self):
+        catalog=json.loads((ROOT/"grid/case_catalog.json").read_text(encoding="utf-8"))
+        case=next(x for x in catalog["cases"] if x["id"]=="stl_to_gmsh_pipe_tee_square_duct_generic_planar_cut")
+        self.assertEqual(case["geometry_variant"],"square_duct")
+        self.assertEqual(case["geometry_source"],"generic_planar_cut")
+        self.assertEqual(case["execution"]["kind"],"python")
+        self.assertTrue((ROOT/case["execution"]["script"]).is_file())
+        expected=json.loads((ROOT/case["directory"]/"expected.json").read_text(encoding="utf-8"))
+        self.assertEqual(expected["artifact"]["mesh_file"],"square_tee.msh")
+    @unittest.skipUnless(shutil.which("gmsh"),"Gmsh is required for Generic Planar Cut integration")
+    def test_generic_planar_cut_builds_closed_tetrahedral_mesh_and_reuses_all_caps(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            mesh=MODULE.run_case(Path(temporary),shutil.which("gmsh"),0.75,"main_left_branch_inlets")
+            summary=MODULE.inspect_msh4(mesh)
+            groups={(x["dimension"],x["name"]) for x in summary["physical_groups"]}
+            self.assertEqual(groups,{(2,"wall"),(2,"inflow"),(2,"outflow"),(3,"fluid_domain")})
+            self.assertGreater(summary["tetrahedron_elements"],0)
+            self.assertGreater(summary["triangle_elements"],0)
+            report=json.loads(mesh.with_suffix(".geometry-validation.json").read_text(encoding="utf-8"))
+            self.assertEqual(report["route"],"generic_planar_cut")
+            self.assertEqual(report["geometry_input_policy"],"blind_input_no_geometry_metadata_or_source_region_manifest")
+            self.assertEqual(report["boundary_geometry"]["status"],"PASS")
+            self.assertAlmostEqual(report["boundary_geometry"]["boundary_area"],26.0,places=7)
+            self.assertEqual(report["boundary_geometry"]["coordinate_bounds"],{
+                "xmin":-2.0,"xmax":2.0,"ymin":-0.5,"ymax":0.5,"zmin":-0.5,"zmax":2.5})
+            caps=report["cut_report"]["caps"]
+            self.assertEqual(set(caps),{"main_left_inflow","main_right_outflow","branch_inflow"})
+            for name, cap in caps.items():
+                with self.subTest(cap=name):
+                    self.assertTrue(cap["reused_from_source"])
+                    self.assertFalse(cap["generated"])
+                    self.assertFalse(cap["omitted"])
+            self.assertFalse(report["cut_report"]["analytic_geometry_metadata_read"])
+            self.assertFalse(report["cut_report"]["source_region_manifest_read"])
+if __name__ == "__main__":
+    unittest.main()

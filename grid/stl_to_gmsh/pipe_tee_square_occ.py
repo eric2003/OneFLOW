@@ -237,13 +237,17 @@ def _orient_surface_groups(nodes: dict, groups: dict):
     return oriented
 
 
-def export_surface(msh: Path, output: Path, operating_mode: str) -> dict:
+def export_surface(
+    msh: Path, output: Path, operating_mode: str, *, refinement_levels: int = 2,
+) -> dict:
     if operating_mode not in OPERATING_MODES:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
     output = output.expanduser().resolve()
     nodes, ports = _parse_msh2(msh)
     original_node_count = len(nodes)
-    nodes, ports = _subdivide_surface(nodes, ports, levels=2)
+    if isinstance(refinement_levels, bool) or not isinstance(refinement_levels, int) or refinement_levels < 0:
+        raise ValueError("refinement_levels must be a non-negative integer")
+    nodes, ports = _subdivide_surface(nodes, ports, levels=refinement_levels)
     ports = _orient_surface_groups(nodes, ports)
     mapping = OPERATING_MODES[operating_mode]
     regions = {"wall": list(ports["wall"]), "inflow": [], "outflow": []}

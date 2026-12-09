@@ -1278,7 +1278,11 @@
           {
             "value_key": "cut_inset_diameter_factor",
             "flag": "--cut-inset-diameter-factor",
-            "choices": [0, 0.25, 0.5]
+            "choices": [
+              0,
+              0.25,
+              0.5
+            ]
           }
         ],
         "implementations": [
@@ -3372,6 +3376,69 @@
         "python",
         "cpp"
       ]
+    },
+    {
+      "id": "stl_to_gmsh_pipe_tee_square_duct_generic_planar_cut",
+      "title": "T-Junction: Square Duct: Generic Planar Cut with Automatic TETRA_4 Volume Mesh",
+      "directory": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/generic_planar_cut",
+      "group": "STL to Gmsh",
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "mesh_project_template": true,
+      "benchmark_family": "pipe_tee",
+      "geometry_variant": "square_duct",
+      "geometry_source": "generic_planar_cut",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "port_identities": [
+        "main_left",
+        "main_right",
+        "branch"
+      ],
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/generic_planar_cut/run_case.py",
+        "generates_input": true,
+        "requires_gmsh": true,
+        "runtime_arguments": [
+          {
+            "value_key": "operating_mode",
+            "flag": "--operating-mode",
+            "choices": [
+              "main_left_branch_inlets",
+              "main_inlets",
+              "branch_inlet"
+            ]
+          }
+        ],
+        "shared_runner_scripts": [
+          "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_generic_planar_cut_case.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_occ_case.py"
+        ]
+      },
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "geometry_provenance": {
+        "kind": "generated",
+        "generator": "OCC source surface + blind-input generic multi-plane STL cutter",
+        "notes": "The cutter consumes only the exported closed STL and explicit terminal planes. It does not read the analytic geometry sidecar or source region manifest; exact source terminal caps are reused and wall/inflow/outflow groups are rebuilt from the cut output."
+      },
+      "geometry_stl_filename": "generic_planar_cut_source.stl"
     }
   ],
   "mesh_validation_inputs": [
