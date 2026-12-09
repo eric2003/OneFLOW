@@ -427,6 +427,38 @@ jobs:
           $geometryExecutable = Get-ChildItem -Path (Join-Path $env:GITHUB_WORKSPACE "build") -Filter "OneFLOWGeometry.exe" -Recurse | Select-Object -First 1 -ExpandProperty FullName
           if (-not $geometryExecutable) { throw "CMake-built OneFLOWGeometry.exe is required for native S-bend route validation." }
           $env:ONEFLOW_GEOMETRY_EXECUTABLE = $geometryExecutable
+
+          # Validate the three Circular Duct STL-derived routes through their
+          # catalogued native C++ adapters. The public exporter and volume
+          # mesher remain shared services; Generic Planar Cut must use the
+          # native blind-input cut-three command.
+          $circularCppBaseRoot = Join-Path $env:RUNNER_TEMP "oneflow-circular-tee-native-cpp-routes"
+          foreach ($route in @("occ_to_stl", "manual_stl", "generic_planar_cut")) {
+              $caseRoot = Join-Path $circularCppBaseRoot $route
+              $cppRunner = "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/$route/cpp/run_case.py"
+              Write-Host "===== Circular Duct native C++ route: $route ====="
+              python $cppRunner --case-directory $caseRoot --gmsh $gmsh.Source --executable $geometryExecutable --operating-mode main_left_branch_inlets
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Circular Duct native C++ route '$route' failed."
+              }
+              $routeMesh = Join-Path $caseRoot "results/circular_tee.msh"
+              $routeReportPath = Join-Path $caseRoot "results/circular_tee.route-report.json"
+              if (-not (Test-Path $routeMesh) -or -not (Test-Path $routeReportPath)) {
+                  throw "Circular Duct native C++ route '$route' did not produce its mesh and route report."
+              }
+              $routeReport = Get-Content -Raw $routeReportPath | ConvertFrom-Json
+              if (-not $routeReport.validated -or $routeReport.implementation -ne "native_cpp_geometry" -or $routeReport.route -ne $route) {
+                  throw "Circular Duct native C++ route '$route' report has an invalid implementation or route identity."
+              }
+              if ($routeReport.mesh_summary.tetrahedron_elements -le 0 -or $routeReport.mesh_summary.triangle_elements -le 0) {
+                  throw "Circular Duct native C++ route '$route' produced an empty volume or boundary mesh."
+              }
+              if ($route -eq "generic_planar_cut") {
+                  if ($routeReport.cut_report.analytic_geometry_metadata_read -ne $false -or $routeReport.cut_report.source_region_manifest_read -ne $false) {
+                      throw "Circular Duct native Generic Planar Cut did not preserve blind-input behavior."
+                  }
+              }
+          }
           $sbendBaseHome = Join-Path $env:RUNNER_TEMP "oneflow-s-bend-route-home"
           $sbendImplementations = @("python_reference", "native_cpp_geometry")
           $sbendRoutes = @("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
@@ -581,6 +613,7 @@ jobs:
             ${{ runner.temp }}/oneflow-circular-pipe-tee-manual-stl-case
             ${{ runner.temp }}/oneflow-circular-pipe-tee-manual-stl-home
             ${{ runner.temp }}/oneflow-circular-pipe-tee-manual-stl-validation
+            ${{ runner.temp }}/oneflow-circular-tee-native-cpp-routes
             ${{ runner.temp }}/oneflow-s-bend-route-home
           if-no-files-found: ignore
 
