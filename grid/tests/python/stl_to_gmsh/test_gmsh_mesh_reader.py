@@ -57,7 +57,7 @@ class GmshMeshReaderTest(unittest.TestCase):
             self.read_fixture(MSH2.replace("2.2 0 8", "2.2 1 8"))
 
     def test_rejects_missing_required_physical_group(self):
-        content = MSH2.replace('2 2 "main_left"\n', "")
+        content = MSH2.replace("$PhysicalNames\n2\n", "$PhysicalNames\n1\n").replace('2 2 "main_left"\n', "")
         with self.assertRaisesRegex(ValueError, "required MSH2 Physical Surface groups are empty"):
             self.read_fixture(content)
 
