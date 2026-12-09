@@ -236,6 +236,7 @@ _PYTHON_UNIT_TESTS = (
     ("Pipe-tee benchmark geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_tee_geometry")),
     ("T-junction shared surface region tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_tee_surface_regions")),
     ("T-junction surface export contract tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_tee_surface_export_contract")),
+    ("Shared Gmsh MSH2.2 reader tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_gmsh_mesh_reader")),
     ("Circular-tee comparison geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_circular_tee_comparison")),
     ("Circular-tee Generic Planar Cut placement tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_circular_tee_cut_planes")),
     ("Cylinder-intersection Gmsh reparametrization tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_cylinder_intersection_parametrization")),
