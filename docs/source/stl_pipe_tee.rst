@@ -164,8 +164,9 @@ benchmark route with its own plane locations and float32-aware tolerance.
 These tolerances are case-specific and do not extend the pipes or shift the
 ports. The generic cutter's vertex identity, intersection-consistency and
 mesh-quality principles are documented in :doc:`stl_generic_surface_cutting`.
-All four Circular Duct routes and the corresponding OECD/NEA routes expose
-separate Python and Native C++ producer choices in Mesh-to-CFD Validation.
+All four Circular Duct routes now expose separate Python and Native C++
+producer choices in Mesh-to-CFD Validation. The OECD/NEA–Vattenfall route
+matrix retains its own independently registered implementation status.
 The three operating modes are ``main_left_branch_inlets``, ``main_inlets``
 and ``branch_inlet``; they are not geometry-source labels. After mesh
 generation, ``Mesh-to-CFD Validation...`` opens validation for the selected
