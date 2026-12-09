@@ -225,6 +225,7 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
             "stl_to_gmsh_pipe_tee_square_duct",
             "stl_to_gmsh_pipe_tee_square_duct_occ_native",
             "stl_to_gmsh_pipe_tee_square_duct_occ_to_stl",
+            "stl_to_gmsh_pipe_tee_square_duct_generic_planar_cut",
         }
         pipe_tee_ids = {
             case_id for case_id in choices
@@ -1560,6 +1561,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             "stl_to_gmsh_pipe_tee_square_duct_occ_native",
             "stl_to_gmsh_pipe_tee_square_duct_occ_to_stl",
             "stl_to_gmsh_pipe_tee_square_duct",
+            "stl_to_gmsh_pipe_tee_square_duct_generic_planar_cut",
             "stl_to_gmsh_rectangular_duct_occ_native",
             "stl_to_gmsh_rectangular_duct_occ_to_stl",
             "stl_to_gmsh_rectangular_duct_manual_stl",
