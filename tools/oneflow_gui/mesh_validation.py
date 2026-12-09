@@ -1763,6 +1763,14 @@ def _effective_required_physical_groups(mesh_entry: dict, project_data: dict) ->
     # regions, but that manifest must never rewrite the native MSH contract.
     if (
         geometry.get("benchmark_family") == "pipe_tee"
+        and geometry.get("geometry_variant") == "square_duct"
+    ):
+        declared = mesh_entry.get("required_physical_groups")
+        return list(declared) if declared else _pipe_tee_required_physical_groups(
+            DEFAULT_PIPE_TEE_OPERATING_MODE
+        )
+    if (
+        geometry.get("benchmark_family") == "pipe_tee"
         and geometry.get("geometry_source") in {"occ_to_stl", "manual_stl", "generic_planar_cut"}
         and set(project_data.get("boundary_regions") or []) == {"wall", "inflow", "outflow"}
     ):
@@ -1903,7 +1911,10 @@ def run_mesh_validation(
         operating_mode = operating_mode or DEFAULT_PIPE_TEE_OPERATING_MODE
         if operating_mode not in PIPE_TEE_OPERATING_MODES:
             raise ValueError(f"Unsupported T-junction operating mode: {operating_mode!r}")
-        if geometry_contract["geometry_source"] == "occ_native":
+        if (
+            geometry_contract["geometry_source"] == "occ_native"
+            or geometry_contract.get("geometry_variant") == "square_duct"
+        ):
             required_groups = _pipe_tee_required_physical_groups(operating_mode)
         else:
             required_groups = [
@@ -1936,7 +1947,10 @@ def run_mesh_validation(
                 if geometry_contract.get("benchmark_family") == "pipe_tee":
                     project_required_groups = (
                         _pipe_tee_required_physical_groups(operating_mode)
-                        if geometry_contract["geometry_source"] == "occ_native"
+                        if (
+                            geometry_contract["geometry_source"] == "occ_native"
+                            or geometry_contract.get("geometry_variant") == "square_duct"
+                        )
                         else [
                             {"name": "wall", "dimension": 2},
                             {"name": "inflow", "dimension": 2},

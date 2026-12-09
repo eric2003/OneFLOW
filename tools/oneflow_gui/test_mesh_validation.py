@@ -315,6 +315,36 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
         )
 
 
+    def test_square_duct_stl_routes_require_mode_specific_port_physical_groups(self):
+        from tools.oneflow_gui.mesh_validation import _catalog
+
+        root = Path(__file__).resolve().parents[2]
+        catalog = _catalog(root)
+        route_ids = (
+            "stl_to_gmsh_pipe_tee_square_duct",
+            "stl_to_gmsh_pipe_tee_square_duct_occ_to_stl",
+            "stl_to_gmsh_pipe_tee_square_duct_generic_planar_cut",
+        )
+        for mode in ("main_left_branch_inlets", "main_inlets", "branch_inlet"):
+            expected = _pipe_tee_required_physical_groups(mode)
+            for case_id in route_ids:
+                entry = next(item for item in catalog["cases"] if item["id"] == case_id)
+                selected_entry = {**entry, "required_physical_groups": expected}
+                project = {
+                    **entry,
+                    "boundary_regions": ["wall", "inflow", "outflow"],
+                    "boundary_subregions": [
+                        item["name"] for item in expected
+                        if item["dimension"] == 2 and item["name"] != "wall"
+                    ],
+                }
+                self.assertEqual(
+                    _effective_required_physical_groups(selected_entry, project),
+                    expected,
+                    f"{case_id} / {mode}",
+                )
+
+
 class RunArtifactInventoryTest(unittest.TestCase):
     def test_inventory_records_relative_paths_sizes_hashes_and_categories(self):
         with tempfile.TemporaryDirectory() as directory:
