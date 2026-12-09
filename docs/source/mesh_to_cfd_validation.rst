@@ -212,35 +212,25 @@ binary-STL float32 precision, then checked against the smallest protected
 feature. The route is intended for topology and workflow smoke validation, not
 mesh-quality or physical-accuracy acceptance.
 
-The circular-duct **Manual STL** route uses the canonical OCC comparison
-geometry: a 20 mm diameter, 60 mm long main duct (radius 10 mm) and a
-perpendicular 16 mm diameter branch (radius 8 mm) extending from the main
-axis to z=40 mm. It does not use OCC to construct or discretize the source
-wall. The Python geometry generator samples both unequal-radius analytic
-cylinder surfaces and shares the exact intersection-loop nodes, producing a
-connected wall patch and three named port caps.
+The circular-duct **Manual STL** route is currently a temporary alias of
+OCC → STL. It uses the same OCC source surface, public T-junction exporter,
+checksum-bound wall/inflow/outflow regions and named port subregions, followed
+by the shared region-aware ``reparametrize`` volume mesher. It does not run
+the deferred independent analytic Manual STL generator or the former
+wall-only parametrizable-patch remeshing experiment.
 
-Before volume meshing, Manual STL runs the dedicated Gmsh parametrizable-patch
-wall remesher. It imports only the wall STL, calls
-``classifySurfaces(..., forReparametrization=True)``, creates the discrete
-surface geometry, and remeshes the wall in 2-D. The route then reattaches the
-original named port caps and requires the resulting closed shell to have no
-boundary edges, non-manifold edges, duplicate triangles or disconnected
-components, and its Euler characteristic must remain 2. The wall remeshing report records surface-patch count, triangle
-quality, edge-length statistics, analytic wall deviation and the three
-remaining port loops.
-
-The four circular-duct geometry routes therefore have distinct pipelines:
+The four circular-duct routes therefore have these distinct pipelines:
 
 * **OCC Native** constructs and meshes the Boolean-unioned OCC fluid volume
   directly; there is no STL surface-remeshing stage.
-* **OCC → STL** constructs the same OCC fluid volume, discretizes and exports
-  its named surface patches, then reimports and remeshes those patches through
-  the shared region-aware STL volume-mesh pipeline.
-* **Manual STL** builds the source wall independently from the analytic
-  unequal-radius cylinder intersection, explicitly forces Gmsh parametrizable
-  patches on the wall-only STL, remeshes that wall, and rejoins the three
-  original port caps before the shared region-aware volume-mesh pipeline.
+* **OCC → STL** constructs the OCC fluid volume, discretizes and exports its
+  named surface patches through the public T-junction exporter, then uses the
+  shared region-aware STL volume-meshing pipeline.
+* **Manual STL** currently follows the same OCC → STL pipeline as a temporary
+  alias. The independent analytic STL generator remains deferred.
+* **Generic Planar Cut** starts from the same OCC-exported closed STL, treats
+  it as blind input, and cuts the three exact terminal planes while reusing
+  complete coplanar source caps.
 
 Generic Planar Cut is the fourth, geometry-neutral route: it exports an OCC
 source shell to STL, then applies the shared three-plane cutter without using
