@@ -175,10 +175,11 @@ def run_case(
     print("Cutting all three OECD ports with the native C++ STL cutter...", flush=True)
     cut_directory.mkdir(parents=True, exist_ok=True)
     started = time.perf_counter()
+    cut_command = _native_cut_command(
+        geometry_cli, source_stl, cut_directory, planes, operating_mode,
+    )
     cut_execution = _run(
-        _native_cut_command(
-            geometry_cli, source_stl, cut_directory, planes, operating_mode,
-        ),
+        cut_command,
         "Native C++ three-plane STL cut",
         ROOT,
     )
@@ -279,6 +280,10 @@ def run_case(
         "source_surface_stl": str(source_stl),
         "source_surface_sha256": _sha256(source_stl),
         "source_surface_export": source_geometry_manifest.get("surface", {}),
+        "commands": {
+            "source_geometry": source_command,
+            "native_three_plane_cut": cut_command,
+        },
         "cut_plane_inset": {
             "diameter_factor": cut_inset_diameter_factor,
             "main_inset_m": cut_inset_diameter_factor * geometry["main_pipe"]["inner_diameter"],
