@@ -497,6 +497,295 @@ int run_cut(int argc, char** argv) {
             << result.closedSurface.triangles.size() << " triangles)\n";
   return 0;
 }
+
+int run_cut_three(int argc, char** argv) {
+  std::filesystem::path input;
+  std::filesystem::path outputDirectory;
+  V leftPoint{}, leftNormal{1.0, 0.0, 0.0};
+  V rightPoint{}, rightNormal{1.0, 0.0, 0.0};
+  V branchPoint{}, branchNormal{0.0, 0.0, 1.0};
+  bool haveLeftPoint = false, haveLeftNormal = false;
+  bool haveRightPoint = false, haveRightNormal = false;
+  bool haveBranchPoint = false, haveBranchNormal = false;
+  bool leftKeepPositive = true, rightKeepPositive = false, branchKeepPositive = false;
+  double tolerance = 1.0e-7;
+  std::string operatingMode = "main_left_branch_inlets";
+  std::string units = "m";
+
+  auto readVector = [&](int& index, const std::string& option) {
+    V value{};
+    for (double& component : value) {
+      if (index + 1 >= argc)
+        throw std::invalid_argument("missing three coordinates for " + option);
+      component = std::stod(argv[++index]);
+    }
+    return value;
+  };
+  auto readKeep = [&](const std::string& option, bool& keepPositive) {
+    if (option != "positive" && option != "negative")
+      throw std::invalid_argument("keep direction must be positive or negative");
+    keepPositive = option == "positive";
+  };
+
+  for (int i = 2; i < argc; ++i) {
+    const std::string option = argv[i];
+    auto value = [&]() {
+      if (i + 1 >= argc)
+        throw std::invalid_argument("missing value for " + option);
+      return std::string(argv[++i]);
+    };
+    if (option == "--input") input = value();
+    else if (option == "--output-directory") outputDirectory = value();
+    else if (option == "--main-left-point") {
+      leftPoint = readVector(i, option); haveLeftPoint = true;
+    } else if (option == "--main-left-normal") {
+      leftNormal = readVector(i, option); haveLeftNormal = true;
+    } else if (option == "--main-left-keep") {
+      readKeep(value(), leftKeepPositive);
+    } else if (option == "--main-right-point") {
+      rightPoint = readVector(i, option); haveRightPoint = true;
+    } else if (option == "--main-right-normal") {
+      rightNormal = readVector(i, option); haveRightNormal = true;
+    } else if (option == "--main-right-keep") {
+      readKeep(value(), rightKeepPositive);
+    } else if (option == "--branch-point") {
+      branchPoint = readVector(i, option); haveBranchPoint = true;
+    } else if (option == "--branch-normal") {
+      branchNormal = readVector(i, option); haveBranchNormal = true;
+    } else if (option == "--branch-keep") {
+      readKeep(value(), branchKeepPositive);
+    } else if (option == "--operating-mode") {
+      operatingMode = value();
+    } else if (option == "--tolerance") {
+      tolerance = std::stod(value());
+    } else if (option == "--units") {
+      units = value();
+    } else {
+      throw std::invalid_argument("unknown three-plane cut option: " + option);
+    }
+  }
+
+  if (input.empty() || outputDirectory.empty() ||
+      !haveLeftPoint || !haveLeftNormal ||
+      !haveRightPoint || !haveRightNormal ||
+      !haveBranchPoint || !haveBranchNormal) {
+    throw std::invalid_argument(
+        "cut-three requires input/output and point/normal for all three ports");
+  }
+  if (operatingMode != "main_left_branch_inlets" &&
+      operatingMode != "main_inlets" && operatingMode != "branch_inlet")
+    throw std::invalid_argument("unsupported OECD/NEA-Vattenfall operating mode");
+  if (!std::isfinite(tolerance) || tolerance <= 0.0)
+    throw std::invalid_argument("three-plane cut tolerance must be positive and finite");
+  if (units != "m" && units != "mm" && units != "cm" && units != "in")
+    throw std::invalid_argument("--units must be one of m, mm, cm, in");
+  for (const double coordinate : {
+      leftPoint[0], leftPoint[1], leftPoint[2],
+      rightPoint[0], rightPoint[1], rightPoint[2],
+      branchPoint[0], branchPoint[1], branchPoint[2]}) {
+    if (!std::isfinite(coordinate))
+      throw std::invalid_argument("three-plane cut points must be finite");
+  }
+
+  input = std::filesystem::absolute(input);
+  outputDirectory = std::filesystem::absolute(outputDirectory);
+  const auto root = find_repository_root();
+  const auto target = std::filesystem::weakly_canonical(outputDirectory);
+  const auto relative = target.lexically_relative(root);
+  if (!relative.empty() && *relative.begin() != std::filesystem::path(".."))
+    throw std::invalid_argument("cut output must be outside the current source working tree");
+
+  const ONEFLOW::StlMesh source = ONEFLOW::StlMeshReader::Read(input.string());
+  auto makeOptions = [&](const V& inletPoint, const V& inletNormal, bool inletKeep,
+                         const V& outletPoint, const V& outletNormal, bool outletKeep) {
+    ONEFLOW::StlSurfaceCutOptions options;
+    options.inlet = {inletPoint, inletNormal, inletKeep};
+    options.outlet = {outletPoint, outletNormal, outletKeep};
+    options.tolerance = tolerance;
+    options.capBoundaries = true;
+    return options;
+  };
+
+  // Compose the reusable native two-plane cutter. The second and third
+  // passes deliberately reuse already validated coincident caps, so the
+  // final result is equivalent to the intersection of all three retained
+  // half-spaces while keeping each port cap as a separate native STL patch.
+  const auto first = ONEFLOW::CutStlSurfaceBetweenPlanes(
+      source, makeOptions(leftPoint, leftNormal, leftKeepPositive,
+                          rightPoint, rightNormal, rightKeepPositive));
+  const auto second = ONEFLOW::CutStlSurfaceBetweenPlanes(
+      first.closedSurface,
+      makeOptions(leftPoint, leftNormal, leftKeepPositive,
+                  branchPoint, branchNormal, branchKeepPositive));
+  const auto third = ONEFLOW::CutStlSurfaceBetweenPlanes(
+      second.closedSurface,
+      makeOptions(rightPoint, rightNormal, rightKeepPositive,
+                  branchPoint, branchNormal, branchKeepPositive));
+
+  auto onPlane = [&](const ONEFLOW::StlTriangle& triangle,
+                     const V& point, const V& normal) {
+    for (const V& vertex : triangle.vertices) {
+      const double distance =
+          (vertex[0] - point[0]) * normal[0] +
+          (vertex[1] - point[1]) * normal[1] +
+          (vertex[2] - point[2]) * normal[2];
+      if (std::abs(distance) > 2.0 * tolerance) return false;
+    }
+    return true;
+  };
+
+  ONEFLOW::StlMesh wall;
+  wall.header = "oneflow_oecd_nea_vattenfall_wall";
+  for (const auto& triangle : third.wall.triangles) {
+    // The left cap is not one of the last pass's two active planes and is
+    // therefore retained in third.wall. Remove that cap from the wall patch;
+    // it is restored below as the named main-left subregion.
+    if (!onPlane(triangle, leftPoint, leftNormal))
+      wall.triangles.push_back(triangle);
+  }
+  if (wall.triangles.empty())
+    throw std::runtime_error("native three-plane cut produced an empty wall patch");
+
+  struct NamedPatch {
+    std::string parent;
+    ONEFLOW::StlMesh mesh;
+  };
+  std::map<std::string, NamedPatch> subregions;
+  auto addPatch = [&](const std::string& name, const std::string& parent,
+                      const ONEFLOW::StlMesh& mesh) {
+    if (mesh.triangles.empty())
+      throw std::runtime_error("native three-plane cut produced an empty cap: " + name);
+    NamedPatch patch;
+    patch.parent = parent;
+    patch.mesh = mesh;
+    patch.mesh.header = name;
+    subregions.emplace(name, std::move(patch));
+  };
+
+  if (operatingMode == "main_left_branch_inlets") {
+    addPatch("main_left_inflow", "inflow", second.inletCap);
+    addPatch("branch_inflow", "inflow", third.outletCap);
+    addPatch("main_right_outflow", "outflow", third.inletCap);
+  } else if (operatingMode == "main_inlets") {
+    addPatch("main_left_inflow", "inflow", second.inletCap);
+    addPatch("main_right_inflow", "inflow", third.inletCap);
+    addPatch("branch_outflow", "outflow", third.outletCap);
+  } else {
+    addPatch("main_left_outflow", "outflow", second.inletCap);
+    addPatch("main_right_outflow", "outflow", third.inletCap);
+    addPatch("branch_inflow", "inflow", third.outletCap);
+  }
+
+  ONEFLOW::StlMesh inflow;
+  ONEFLOW::StlMesh outflow;
+  inflow.header = "oneflow_oecd_nea_vattenfall_inflow";
+  outflow.header = "oneflow_oecd_nea_vattenfall_outflow";
+  for (const auto& [name, patch] : subregions) {
+    auto& aggregate = patch.parent == "inflow" ? inflow : outflow;
+    aggregate.triangles.insert(
+        aggregate.triangles.end(),
+        patch.mesh.triangles.begin(), patch.mesh.triangles.end());
+  }
+  if (inflow.triangles.empty() || outflow.triangles.empty())
+    throw std::runtime_error("native three-plane cut must produce inflow and outflow patches");
+
+  ONEFLOW::StlMesh closed;
+  closed.header = "oneflow_oecd_nea_vattenfall_closed_surface";
+  closed.triangles = wall.triangles;
+  closed.triangles.insert(closed.triangles.end(), inflow.triangles.begin(), inflow.triangles.end());
+  closed.triangles.insert(closed.triangles.end(), outflow.triangles.begin(), outflow.triangles.end());
+  const auto topology = ONEFLOW::AnalyzeStlSurface(closed, tolerance);
+  if (!topology.IsClosedGenusZeroShell() ||
+      !topology.HasConsistentOutwardOrientation() ||
+      topology.connectedComponentCount != 1 ||
+      topology.signedVolume <= tolerance * tolerance * tolerance) {
+    throw std::runtime_error("native three-plane cap assembly failed closed genus-zero shell validation");
+  }
+
+  std::filesystem::create_directories(outputDirectory);
+  const auto wallPath = outputDirectory / "wall.stl";
+  const auto inflowPath = outputDirectory / "inflow.stl";
+  const auto outflowPath = outputDirectory / "outflow.stl";
+  const auto closedPath = outputDirectory / "closed_surface.stl";
+  ONEFLOW::StlMeshWriter::WriteASCII(wallPath.string(), wall);
+  ONEFLOW::StlMeshWriter::WriteASCII(inflowPath.string(), inflow);
+  ONEFLOW::StlMeshWriter::WriteASCII(outflowPath.string(), outflow);
+  ONEFLOW::StlMeshWriter::WriteASCII(closedPath.string(), closed);
+
+  const auto hashFile = [&](const std::filesystem::path& file) {
+    return sha256(read_bytes(file));
+  };
+  const std::string closedHash = hashFile(closedPath);
+  const std::string wallHash = hashFile(wallPath);
+  const std::string inflowHash = hashFile(inflowPath);
+  const std::string outflowHash = hashFile(outflowPath);
+
+  const auto manifestPath = outputDirectory / "region_manifest.json";
+  {
+    std::ofstream manifest(manifestPath);
+    if (!manifest) throw std::runtime_error("cannot write native three-plane region manifest");
+    manifest << "{\n  \"schema\": \"oneflow.stl-surface-regions\",\n"
+      << "  \"version\": 1,\n  \"closed_surface_file\": \"closed_surface.stl\",\n"
+      << "  \"closed_surface_sha256\": \"" << closedHash << "\",\n"
+      << "  \"regions\": {\n"
+      << "    \"wall\": { \"file\": \"wall.stl\", \"sha256\": \"" << wallHash
+      << "\", \"triangle_count\": " << wall.triangles.size() << " },\n"
+      << "    \"inflow\": { \"file\": \"inflow.stl\", \"sha256\": \"" << inflowHash
+      << "\", \"triangle_count\": " << inflow.triangles.size() << " },\n"
+      << "    \"outflow\": { \"file\": \"outflow.stl\", \"sha256\": \"" << outflowHash
+      << "\", \"triangle_count\": " << outflow.triangles.size() << " }\n"
+      << "  },\n  \"subregions\": {\n";
+    std::size_t patchIndex = 0;
+    for (const auto& [name, patch] : subregions) {
+      const auto patchPath = outputDirectory / (name + ".stl");
+      ONEFLOW::StlMeshWriter::WriteASCII(patchPath.string(), patch.mesh);
+      const std::string patchHash = hashFile(patchPath);
+      manifest << "    \"" << name << "\": { \"file\": \"" << name
+        << ".stl\", \"sha256\": \"" << patchHash
+        << "\", \"triangle_count\": " << patch.mesh.triangles.size()
+        << ", \"parent_region\": \"" << patch.parent << "\" }"
+        << (++patchIndex < subregions.size() ? ",\n" : "\n");
+    }
+    manifest << "  }\n}\n";
+  }
+
+  const auto reportPath = outputDirectory / "cut_report.json";
+  {
+    std::ofstream report(reportPath);
+    if (!report) throw std::runtime_error("cannot write native three-plane cut report");
+    report << std::setprecision(17)
+      << "{\n  \"operation\": \"native_cpp_generic_three_plane_stl_surface_cut\",\n"
+      << "  \"input_stl\": \"" << json_escape(input.string()) << "\",\n"
+      << "  \"analytic_geometry_metadata_read\": false,\n"
+      << "  \"source_region_manifest_read\": false,\n"
+      << "  \"generate_caps\": true,\n"
+      << "  \"closed_surface_is_closed\": true,\n"
+      << "  \"closed_surface_signed_volume\": " << topology.signedVolume << ",\n"
+      << "  \"operating_mode\": \"" << operatingMode << "\",\n"
+      << "  \"tolerance\": " << tolerance << ",\n"
+      << "  \"cutting_planes\": {\n"
+      << "    \"main_left\": { \"point\": [" << leftPoint[0] << ", " << leftPoint[1] << ", " << leftPoint[2]
+      << "], \"normal\": [" << leftNormal[0] << ", " << leftNormal[1] << ", " << leftNormal[2]
+      << "], \"keep\": \"" << (leftKeepPositive ? "positive" : "negative") << "\" },\n"
+      << "    \"main_right\": { \"point\": [" << rightPoint[0] << ", " << rightPoint[1] << ", " << rightPoint[2]
+      << "], \"normal\": [" << rightNormal[0] << ", " << rightNormal[1] << ", " << rightNormal[2]
+      << "], \"keep\": \"" << (rightKeepPositive ? "positive" : "negative") << "\" },\n"
+      << "    \"branch\": { \"point\": [" << branchPoint[0] << ", " << branchPoint[1] << ", " << branchPoint[2]
+      << "], \"normal\": [" << branchNormal[0] << ", " << branchNormal[1] << ", " << branchNormal[2]
+      << "], \"keep\": \"" << (branchKeepPositive ? "positive" : "negative") << "\" }\n"
+      << "  },\n  \"counts\": { \"source_triangle_count\": " << source.triangles.size()
+      << ", \"side_triangle_count\": " << wall.triangles.size()
+      << ", \"main_left_cap_triangle_count\": " << subregions.begin()->second.mesh.triangles.size()
+      << ", \"closed_surface_triangle_count\": " << closed.triangles.size() << " },\n"
+      << "  \"artifacts\": { \"wall\": \"wall.stl\", \"inflow\": \"inflow.stl\","
+      << " \"outflow\": \"outflow.stl\", \"closed_surface\": \"closed_surface.stl\","
+      << " \"region_manifest\": \"region_manifest.json\" }\n}\n";
+  }
+
+  std::cout << "PASS: native C++ three-plane cut wrote " << closedPath
+            << " (" << closed.triangles.size() << " triangles)\n";
+  return 0;
+}
 int main(int argc,char** argv){
  try{
   if(argc>1 && std::string(argv[1])=="oecd-nea-vattenfall-tee")
@@ -523,6 +812,7 @@ int main(int argc,char** argv){
   if(argc>1 && std::string(argv[1])=="rectangular-c-bend-diffuser-occ-geo")
     return RunRectangularCBendDiffuserOccGeoCommand(argc,argv);
   if(argc>1 && std::string(argv[1])=="cut") return run_cut(argc,argv);
+  if(argc>1 && std::string(argv[1])=="cut-three") return run_cut_three(argc,argv);
   if(argc>1 && std::string(argv[1])=="pipe-bend-occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
    if(argc>1 && std::string(argv[1])=="s-bend-occ-geo") return run_occ_geo(argc,argv,"s-bend");
    if(argc>1 && std::string(argv[1])=="occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
