@@ -140,10 +140,11 @@ a separate selector from the operating mode:
   meshed directly.
 * ``Circular duct / OCC → STL`` — the same circular OCC geometry exported to
   STL and passed through the generic STL volume mesher.
-* ``Circular duct / Manual STL`` — an independently generated analytic
-  circular-bore surface, sampled on a Cartesian grid and triangulated with
-  marching tetrahedra. This is an explicitly faceted approximation, not an
-  OCC export or exact CAD representation.
+* ``Circular duct / Manual STL`` — currently a temporary alias of
+  OCC → STL. The independent analytic Manual STL generator is deferred.
+* ``Circular duct / Generic Planar Cut`` — cut the OCC-exported closed STL
+  with three geometry-neutral terminal planes, treating the source as blind
+  input and retaining the three named port subregions.
 * ``Square duct / OCC Native`` — overlapping OCC box primitives are
   Boolean-unioned and meshed directly as one connected volume.
 * ``Square duct / OCC → STL`` — the square OCC surface is exported with
@@ -153,21 +154,24 @@ a separate selector from the operating mode:
   reference STL, passed through the generic STL volume mesher.
 
 The geometry variant and geometry source are separate selectors. Only
-registered combinations are offered. The circular manual-STL route is a
-separate, faceted geometry implementation and must not be interpreted as an
-exact reconstruction of the OCC surface. The page previews the command,
-output directory and all three port assignments. The OECD/NEA circular route
-also exposes ``Generic Planar Cut`` as a peer route: it starts from the
-unextended Manual STL, clips the closed shell with three blind-input planes,
-and reconstructs the volume mesh from the resulting named wall and port
-surfaces. Binary STL coordinates are float32; the current experiment uses a
-case-specific 1e-7 m plane-classification tolerance to account for endpoint
-coordinate quantization at the 1.22 m main-pipe terminals. This value is not a
-global vertex-welding tolerance or a universal cutting default. The cutting
-planes remain at the exact benchmark coordinates: the tolerance does not
-extend the pipes or shift the ports. The generic cutter's separate vertex
-identity, intersection-consistency and mesh-quality principles are documented
-in :doc:`stl_generic_surface_cutting`.
+registered combinations are offered. For the canonical circular comparison
+geometry, Manual STL remains an explicitly temporary OCC → STL alias; it is
+not the deferred independent analytic STL generator. Circular Generic Planar
+Cut starts from the same closed OCC-exported STL and reuses its complete
+coplanar terminal caps at the exact three port planes without extending the
+source geometry. The OECD/NEA–Vattenfall Generic Planar Cut remains a separate
+benchmark route with its own plane locations and float32-aware tolerance.
+These tolerances are case-specific and do not extend the pipes or shift the
+ports. The generic cutter's vertex identity, intersection-consistency and
+mesh-quality principles are documented in :doc:`stl_generic_surface_cutting`.
+All four Circular Duct routes and the corresponding OECD/NEA routes expose
+separate Python and Native C++ producer choices in Mesh-to-CFD Validation.
+The three operating modes are ``main_left_branch_inlets``, ``main_inlets``
+and ``branch_inlet``; they are not geometry-source labels. After mesh
+generation, ``Mesh-to-CFD Validation...`` opens validation for the selected
+catalog Case and mode. Its output is directed to the canonical
+``pipe_tee/<geometry_variant>/<geometry_source>/automatic_tetrahedra/<mode>``
+workspace under the user's OneFLOW mesh-validation directory.
 The three operating modes are ``main_left_branch_inlets``, ``main_inlets``
 and ``branch_inlet``; they are not geometry-source labels. After mesh
 generation, ``Mesh-to-CFD Validation...`` opens validation for the selected
@@ -175,9 +179,9 @@ catalog Case and mode. Its output is directed to the canonical
 ``pipe_tee/<geometry_variant>/<geometry_source>/automatic_tetrahedra/<mode>``
 workspace under the user's OneFLOW mesh-validation directory.
 
-The UI uses a coarse 0.75 m target for the square-duct routes and 0.03 m
-for the circular-duct routes as starting volume-mesh controls. The circular
-manual-STL generator also uses an explicitly recorded Cartesian surface step. These are
+The canonical Circular Duct comparison uses millimetre-scale geometry
+and route-specific surface/volume sizing. The OECD/NEA–Vattenfall benchmark
+uses its own metre-scale geometry and 0.030 m starting mesh target. These are
 mesh-generation defaults, not mesh-convergence or physical-accuracy settings.
 
 
