@@ -231,6 +231,7 @@ def run_case(
         "cut_execution": cut_execution,
         "mesh_file": str(mesh),
         "mesh_summary": summary,
+        "geometry_metrics": exported["surface"],
         "volume_mesh_report": str(mesh.with_suffix(".report.json")),
         "volume_mesh_validation": volume_report,
         "stage_timings_seconds": timings,
@@ -240,8 +241,24 @@ def run_case(
             "source_terminal_extension": extension,
         },
         "surface_remeshing": {
-            "region_surface_topology": "reparametrize",
+            "applies": True,
+            "method": (
+                "OCC source STL + native blind-input three-plane cut + shared "
+                "region-aware STL remesher" if generic else
+                "Temporary Manual STL alias: OCC surface discretization/export + "
+                "shared region-aware STL remesher" if route == "manual_stl" else
+                "OCC surface discretization/export + shared region-aware STL remesher"
+            ),
             "target_mesh_size": mesh_size,
+            "length_units": "mm",
+            "generic_source_surface_mesh_size": mesh_size if generic else None,
+            "requested_volume_mesh_size": mesh_size,
+            "effective_volume_mesh_size_min": mesh_size,
+            "effective_volume_mesh_size": mesh_size,
+            "region_surface_topology": "reparametrize",
+            "wall_remeshing_strategy": None,
+            "wall_remeshing": None,
+            "wall_remeshing_artifacts": None,
         },
         "validated": True,
     }
