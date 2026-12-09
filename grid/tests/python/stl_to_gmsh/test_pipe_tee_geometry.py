@@ -461,7 +461,23 @@ class PipeTeeGeometryTest(unittest.TestCase):
                         index+=1
                 f.write("$EndElements\n")
             output = root / "cube.stl"
-            result = MODULE.export_surface(msh, output)
+            from unittest.mock import patch
+
+            with patch.object(
+                MODULE,
+                "export_pipe_tee_surface_regions",
+                wraps=MODULE.export_pipe_tee_surface_regions,
+            ) as shared_exporter:
+                result = MODULE.export_surface(msh, output)
+            shared_args = shared_exporter.call_args.args
+            self.assertEqual(
+                set(shared_args[2]),
+                {"main_left", "main_right", "branch"},
+            )
+            self.assertEqual(
+                {name: len(faces) for name, faces in shared_args[2].items()},
+                {"main_left": 1, "main_right": 2, "branch": 1},
+            )
             self.assertTrue(output.is_file())
             self.assertEqual(set(result["surface"]["region_triangle_counts"]), {"wall", "inflow", "outflow"})
             manifest = json.loads((root / "region_manifest.json").read_text(encoding="utf-8"))
