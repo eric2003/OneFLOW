@@ -1,6 +1,6 @@
 # Python T-Junction Surface Pipeline Unification
 
-**Status:** Shared exporter implemented; Square Duct integrated first on `hexin`.  
+**Status:** Shared exporter implemented; Square Duct integrated first on `hexin`; test execution registry updated.  
 **Scope:** Circular Duct, OECD/NEA–Vattenfall Circular Duct, and Square Duct.
 
 ## Goal

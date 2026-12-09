@@ -234,6 +234,7 @@ _PYTHON_UNIT_TESTS = (
     ("Rectangular straight diffuser geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_rectangular_straight_diffuser_geometry")),
     ("Rectangular diffuser native C++ route tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_rectangular_diffuser_cpp")),
     ("Pipe-tee benchmark geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_tee_geometry")),
+    ("T-junction shared surface region tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_tee_surface_regions")),
     ("Circular-tee comparison geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_circular_tee_comparison")),
     ("Circular-tee Generic Planar Cut placement tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_circular_tee_cut_planes")),
     ("Cylinder-intersection Gmsh reparametrization tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_cylinder_intersection_parametrization")),
