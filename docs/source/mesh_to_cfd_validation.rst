@@ -194,10 +194,13 @@ the checksum-bound closed STL, aggregate regions and three named port
 subregions. The shared region-aware ``reparametrize`` volume mesher is used
 after export. Native C++ Generic Planar Cut uses the same source-generation
 and export contract, then performs the blind-input three-plane operation with
-the native ``cut-three`` service before invoking the shared volume mesher.
-The cutter receives only the STL and plane definitions; it does not read the
-source geometry sidecar or source region manifest. The Python reference
-implementations remain independently selectable.
+the native ``cut-three`` service. C++ returns a versioned raw-triangle
+request; the public Python T-junction exporter serializes the final closed STL,
+aggregate regions, named port subregions and checksum-bound region manifest
+before the shared volume mesher runs. The cutter receives only the STL and
+plane definitions; it does not read the source geometry sidecar or source
+region manifest. The Python reference implementations remain independently
+selectable.
 
 The square-duct T-junction now exposes the same four-way comparison in
 Mesh-to-CFD Validation: ``occ_native``, ``occ_to_stl``, ``manual_stl``
