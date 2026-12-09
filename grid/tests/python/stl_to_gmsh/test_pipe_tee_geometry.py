@@ -184,7 +184,8 @@ class PipeTeeGeometryTest(unittest.TestCase):
         }
         self.assertEqual(default_planes["main_left"], [-1.15, 0.0, 0.0])
         self.assertEqual(default_planes["main_right"], [1.15, 0.0, 0.0])
-        self.assertEqual(default_planes["branch"], [0.0, 0.0, 0.643])
+        self.assertEqual(default_planes["branch"][:2], [0.0, 0.0])
+        self.assertAlmostEqual(default_planes["branch"][2], 0.643)
         exact_planes = {
             plane["name"]: plane["point"]
             for plane in build_cut_planes(
@@ -542,7 +543,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
                 self.assertEqual(record["triangle_count"], len(read_stl(root / record["file"])))
             metrics = analyze_surface(read_stl(output))
             geometry_manifest = json.loads(output.with_suffix(".geometry.json").read_text(encoding="utf-8"))
-            self.assertEqual(geometry_manifest["mesh_generation"]["surface_source_surface_mesh_size_m"], MODULE.DEFAULTS["source_surface_mesh_size"])
+            self.assertEqual(geometry_manifest["mesh_generation"]["source_surface_mesh_size_m"], MODULE.DEFAULTS["source_surface_mesh_size"])
             self.assertEqual(geometry_manifest["generator"]["kind"], "python")
             self.assertEqual(metrics["status"], "valid")
             self.assertTrue(metrics["closed"])
