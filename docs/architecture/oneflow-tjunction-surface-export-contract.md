@@ -77,25 +77,30 @@ The current transition has provider-specific geometry front ends and one shared 
 | Circular | Python OCC route creates MSH2.2 | Shared Python MSH2.2 reader; Circular provider orients the shell and checks topology | Python provider constructs Request v1 and calls this adapter |
 | Square | Python/C++ geometry routes | Provider-specific | Migration remains pending |
 
-For OECD/NEA, the native C++ executable currently delegates MSH2 parsing and
-OECD-specific analytic validation to its Python extraction command. That is an
-explicit transitional ownership boundary: Python translates the validated MSH2
-data into the versioned request; the shared exporter does not parse MSH files
-or infer geometry identity. The Circular provider uses the same request/result
-contract, but there is not yet a native Circular T-junction C++ geometry CLI.
-It must be implemented and tested before claiming Circular C++ parity.
+For OECD/NEA, the native C++ executable currently delegates MSH2.2 parsing
+and OECD-specific analytic validation to its Python extraction command. The
+parser call now uses the same shared MSH reader as Circular; the providers only
+supply their required physical-group names and retain their own geometry checks.
+The shared reader does not perform geometry validation or STL export. The
+Circular provider uses the same request/result contract, but there is not yet
+a native Circular T-junction C++ geometry CLI. It must be implemented and
+tested before claiming Circular C++ parity.
 
 The current contract adapter is
-grid/stl_to_gmsh/pipe_tee_surface_export_contract.py:
+grid/stl_to_gmsh/pipe_tee_surface_export_contract.py.
+
+### MSH format migration policy
+
+- **Current:** generate and read ASCII Gmsh MSH 2.2 so the existing provider
+  workflows remain stable during this refactor. The shared reader rejects
+  other versions and binary MSH2 files explicitly.
+- **Next:** add MSH 4.1 support through the same reader API and common data
+  model. Its Entity-to-Physical-Group associations must be parsed correctly;
+  MSH2 tag-position assumptions must not be reused.
+- **Target default:** after both readers and providers are verified, make MSH
+  4.1 the default and retain MSH 2.2 as a compatibility/fallback format.
 
 ```text
-Current MSH format policy:
-  - Generate and read ASCII Gmsh MSH 2.2 for the current migration.
-  - The shared reader rejects other versions and binary MSH2 files explicitly.
-  - Add MSH 4.1 support later through the same reader API and shared data model.
-  - Once both readers and providers are verified, make MSH 4.1 the default;
-    retain MSH 2.2 as a compatibility/fallback format.
-
 OECD/NEA:
   C++ OCC driver -> Gmsh MSH2.2 -> shared Python MSH2.2 reader
   -> OECD analytic validation -> Request v1 -> contract adapter -> exporter -> Result v1
