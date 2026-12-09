@@ -13,7 +13,10 @@ for entry in (GEOMETRY, ROUTE_RUNNER):
         sys.path.insert(0, str(entry))
 
 from cut_planes import build_circular_tee_cut_planes
-from run_routes import GENERIC_SOURCE_SURFACE_SIZE_CAP, build_parser
+from run_routes import (
+    DEFAULT_MESH_SIZE, GENERIC_SOURCE_SURFACE_SIZE_CAP,
+    GENERIC_SOURCE_TERMINAL_EXTENSION, build_parser,
+)
 
 
 class CircularTeeCutPlanePlacementTest(unittest.TestCase):
@@ -23,9 +26,11 @@ class CircularTeeCutPlanePlacementTest(unittest.TestCase):
             "--case-directory", "case",
             "--gmsh", "gmsh",
         ])
+        self.assertEqual(args.mesh_size, DEFAULT_MESH_SIZE)
         self.assertEqual(args.mesh_size, 3.0)
+        self.assertEqual(GENERIC_SOURCE_TERMINAL_EXTENSION, 0.0)
 
-    def test_planes_trim_only_the_extended_terminal_sections(self):
+    def test_planes_match_original_terminal_caps_without_extension(self):
         planes = build_circular_tee_cut_planes()
         by_name = {plane["name"]: plane for plane in planes}
 
