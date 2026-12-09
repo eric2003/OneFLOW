@@ -119,10 +119,10 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertNotIn("Box(", geo)
         generic_geo = module.geo_text(
             0.25, "main_left_branch_inlets", preserve_ports=True,
-            terminal_extension=0.12, mesh_size_from_curvature=False,
+            terminal_extension=0.0, mesh_size_from_curvature=False,
         )
-        self.assertIn("Cylinder(1) = {-30.12, 0, 0, 60.24, 0, 0, 10};", generic_geo)
-        self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 40.12, 8};", generic_geo)
+        self.assertIn("Cylinder(1) = {-30, 0, 0, 60, 0, 0, 10};", generic_geo)
+        self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 40, 8};", generic_geo)
         self.assertIn("Mesh.MeshSizeFromCurvature = 0;", generic_geo)
         self.assertIn("Mesh.MeshSizeMin = 1.5;", geo)
         self.assertIn("Mesh.MeshSizeMax = 3;", geo)
@@ -356,12 +356,13 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             benchmark["meshing"]["scope"],
         )
 
-    def test_generic_planar_cut_route_is_explicitly_deferred(self):
+    def test_generic_planar_cut_route_is_implemented_with_exact_terminal_planes(self):
         benchmark = json.loads(
             (ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/benchmark.json")
             .read_text(encoding="utf-8")
         )
-        self.assertEqual(benchmark["status"]["generic_planar_cut"], "deferred_new_geometry_contract")
+        self.assertEqual(benchmark["status"]["generic_planar_cut"], "implemented")
+        self.assertEqual(benchmark["meshing"]["generic_planar_cut_source_terminal_extension"], 0)
 
     def test_occ_native_and_occ_to_stl_routes_generate_valid_volume_meshes(self):
         original_path = sys.path[:]
@@ -466,7 +467,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         finally:
             sys.path[:] = original_path
 
-    def test_route_contract_uses_reference_mesh_size_and_only_defers_generic_cut(self):
+    def test_route_contract_uses_reference_mesh_size_and_declares_all_four_routes(self):
         benchmark = json.loads(
             (ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/benchmark.json")
             .read_text(encoding="utf-8")
@@ -479,7 +480,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertEqual(
             benchmark["status"]["manual_stl"], "temporary_occ_to_stl_alias"
         )
-        self.assertEqual(benchmark["status"]["generic_planar_cut"], "deferred_new_geometry_contract")
+        self.assertEqual(benchmark["status"]["generic_planar_cut"], "implemented")
         self.assertEqual(benchmark["meshing"]["generic_planar_cut_source_terminal_extension"], 0)
         self.assertEqual(
             benchmark["meshing"]["generic_planar_cut_plane_locations"],
