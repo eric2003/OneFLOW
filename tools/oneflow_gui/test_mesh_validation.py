@@ -1954,6 +1954,28 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertEqual(cpp_workspace, occ_workspace / "cpp")
         self.assertEqual(occ_workspace.parts[-5], "pipe_tee")
         self.assertEqual(stl_workspace.parts[-6], "pipe_tee")
+        for route in ("occ_to_stl", "manual_stl", "generic_planar_cut"):
+            case_id = f"stl_to_gmsh_pipe_tee_circular_duct_{route}"
+            route_entry = next(item for item in catalog["cases"] if item["id"] == case_id)
+            implementations = {
+                item["id"]: item for item in route_entry["execution"]["implementations"]
+            }
+            self.assertEqual(set(implementations), {"python_reference", "native_cpp_geometry"})
+            cpp = implementations["native_cpp_geometry"]
+            cpp_script = repository_root / cpp["script"]
+            self.assertTrue(cpp_script.is_file(), case_id)
+            self.assertEqual(cpp["kind"], "cpp")
+            command = _mesh_case_command(
+                repository_root, route_entry, Path("OneFLOW.exe"), Path("gmsh"),
+                Path("stage"), implementation_id="native_cpp_geometry",
+            )
+            self.assertEqual(Path(command[1]).resolve(), cpp_script.resolve())
+            self.assertIn("--executable", command)
+            self.assertEqual(command[-2:], ["--operating-mode", "main_left_branch_inlets"])
+            cpp_route_workspace = mesh_validation_workspace(
+                repository_root, case_id, implementation_id="native_cpp_geometry",
+            )
+            self.assertEqual(cpp_route_workspace.parts[-1], "cpp")
         self.assertNotIn("stl_to_gmsh_pipe_tee_oecd_nea_vattenfall", occ_workspace.parts)
         self.assertNotEqual(
             mesh_validation_workspace(
