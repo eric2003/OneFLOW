@@ -57,9 +57,11 @@ surface as MSH2. Their workflow adapters then call the same public
 T-junction surface exporter and shared region-aware volume mesher as the
 Python reference. Generic Planar Cut additionally invokes the native
 `cut-three` operation, which composes the validated native two-plane cutter
-for the three terminal planes. The C++ adapters own route orchestration and
-native geometry/cutting; they do not duplicate the shared STL region serializer
-or volume mesher.
+for the three terminal planes and emits a versioned raw-triangle export request.
+The Python T-junction export contract owns final STL serialization, aggregate
+regions, named port subregions and the checksum-bound region manifest. The C++
+adapters own route orchestration and native geometry/cutting; they do not
+duplicate the shared STL region serializer or volume mesher.
 
 The temporary Manual STL alias policy applies only to this unequal-radius
 circular-duct comparison geometry. It does not change Manual STL behavior for
