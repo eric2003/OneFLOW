@@ -266,7 +266,7 @@ def export_surface(
         },
         "generator": {"kind": "gmsh_occ", "method": "BooleanUnion"},
         "surface_mesh": {
-            "file": msh.name, "sha256": _sha(msh),
+            "file": msh.name, "sha256": sha256_file(msh),
             "gmsh_node_count": original_node_count,
             "refined_node_count": len(nodes),
             "uniform_refinement_levels": refinement_levels,
