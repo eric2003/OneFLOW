@@ -62,6 +62,30 @@ class SquarePipeTeeOccTest(unittest.TestCase):
                 {(2, "wall"), *ports, (3, "fluid_domain")},
             )
 
+    @unittest.skipUnless(shutil.which("gmsh"), "Gmsh is required for Square Duct Manual STL integration tests")
+    def test_manual_stl_route_preserves_three_mode_specific_port_groups(self):
+        manual_script = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/square_duct/"
+            "automatic_tetrahedra/run_square_tee_case.py"
+        )
+        manual_spec = importlib.util.spec_from_file_location("square_tee_manual_case", manual_script)
+        self.assertIsNotNone(manual_spec)
+        manual_module = importlib.util.module_from_spec(manual_spec)
+        manual_spec.loader.exec_module(manual_module)
+        with tempfile.TemporaryDirectory() as temporary:
+            mesh = manual_module.run_case(
+                Path(temporary), gmsh=shutil.which("gmsh"), mesh_size=0.75,
+                operating_mode="main_inlets",
+            )
+            summary = MODULE.inspect_msh4(mesh)
+            groups = {(item["dimension"], item["name"]) for item in summary["physical_groups"]}
+            self.assertEqual(
+                groups,
+                {(2, "wall"), (2, "main_left_inflow"), (2, "main_right_inflow"),
+                 (2, "branch_outflow"), (3, "fluid_domain")},
+            )
+            self.assertGreater(summary["tetrahedron_elements"], 0)
+
     @unittest.skipUnless(shutil.which("gmsh"), "Gmsh is required for OCC T-junction integration tests")
     def test_direct_occ_route_generates_tetrahedral_volume_mesh(self):
         import json
