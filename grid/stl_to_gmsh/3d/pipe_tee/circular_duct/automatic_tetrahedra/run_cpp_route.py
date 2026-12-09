@@ -67,7 +67,7 @@ def _native_cut_command(
         "--operating-mode", operating_mode,
         "--tolerance", str(CUT_TOLERANCE),
         "--units", "mm",
-        "--geometry-label", "circular_t_junction",
+        "--export-request",
     ]
     for plane in build_circular_tee_cut_planes():
         option = plane["name"].replace("_", "-")
