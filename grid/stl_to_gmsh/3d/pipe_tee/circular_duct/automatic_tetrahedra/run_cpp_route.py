@@ -166,6 +166,7 @@ def run_case(
     )
 
     cut_report = None
+    cut_command = None
     if generic:
         started = time.perf_counter()
         cut_directory.mkdir(parents=True, exist_ok=True)
@@ -221,7 +222,7 @@ def run_case(
         "geometry_file": str(source_geo),
         "native_geometry_command": native_geometry_command,
         "native_geometry_execution": native_geometry_execution,
-        "cut_command": cut_command if generic else None,
+        "cut_command": cut_command,
         "source_surface_mesh": str(source_msh),
         "source_surface_file": str(source_stl),
         "surface_file": str(volume_surface),
