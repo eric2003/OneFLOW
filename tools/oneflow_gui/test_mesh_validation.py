@@ -1937,8 +1937,8 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertEqual(occ_workspace.parts[-4:], (
             "circular_duct", "occ_native", "automatic_tetrahedra", "main_left_branch_inlets",
         ))
-        self.assertEqual(stl_workspace.parts[-4:], (
-            "circular_duct", "occ_to_stl", "automatic_tetrahedra", "main_left_branch_inlets",
+        self.assertEqual(stl_workspace.parts[-5:], (
+            "occ_to_stl", "automatic_tetrahedra", "main_left_branch_inlets", "python",
         ))
         self.assertNotEqual(occ_workspace, stl_workspace)
         python_workspace = mesh_validation_workspace(
