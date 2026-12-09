@@ -152,6 +152,9 @@ int RunCircularTeeOccNativeCommand(int argc, char** argv) {
         << "Mesh.Algorithm3D = 10;\n"
         << "Mesh.Optimize = 1;\n"
         << "Mesh.OptimizeNetgen = 1;\n"
+        << "Mesh.Algorithm3D = 10;\n"
+        << "Mesh.Optimize = 1;\n"
+        << "Mesh.OptimizeNetgen = 1;\n"
         << "// Canonical circular T-junction geometry (mm).\n"
         << "// Main cylinder: X axis, radius 10, length 60, x=-30..+30.\n"
         << "// Branch cylinder: +Z axis, radius 8, z=0..40.\n"
@@ -220,7 +223,7 @@ int RunCircularTeeOccSurfaceCommand(int argc, char** argv) {
         throw std::invalid_argument(std::string("required option missing: ") + key);
 
     const double mesh_size = args.count("--mesh-size")
-        ? std::stod(args.at("--mesh-size")) : 0.75;
+        ? std::stod(args.at("--mesh-size")) : 3.0;
     const double extension = args.count("--terminal-extension")
         ? std::stod(args.at("--terminal-extension")) : 0.0;
     const bool curvature_sizing = !args.count("--mesh-size-from-curvature") ||
