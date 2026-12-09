@@ -14,8 +14,8 @@ cutting service on the square-duct T-junction.
    existing complete terminal face. The cutter receives only the STL and plane
    request; it does not read analytic geometry metadata or the source region
    manifest.
-5. Generate a TETRA_4 volume mesh from the cut result and validate wall, inflow,
-   outflow, and fluid_domain Physical Groups.
+5. Generate a TETRA_4 volume mesh from the cut result and validate wall, the
+   three mode-specific port Physical Surface groups, and fluid_domain.
 6. Verify the exact square-tee boundary envelope and analytic face areas.
 
 ## Reference parameters
@@ -29,3 +29,15 @@ cutting service on the square-duct T-junction.
 
 The three supported operating modes match the other square-duct routes.
 Generated files are written only under the requested case directory.
+
+## Physical port identity
+
+The cut result keeps `main_left`, `main_right`, and `branch` as independent
+subregions. The shared volume mesher promotes them to the mode-specific
+Physical Surface names listed in the parent Square-duct T-junction README.
+The aggregate parent regions `inflow` and `outflow` remain in the region
+manifest only; they are not overlapping final Physical Surface groups.
+
+The native C++ implementation performs the three-plane cut through the
+Geometry CLI `cut-three` command and follows the same manifest and Physical
+Surface contract as the Python reference route.
