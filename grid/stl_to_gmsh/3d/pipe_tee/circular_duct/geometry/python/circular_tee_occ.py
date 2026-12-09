@@ -17,7 +17,6 @@ from grid.stl_to_gmsh.pipe_tee_surface_export_contract import (
     export_request,
 )
 from grid.stl_to_gmsh.gmsh_mesh_reader import read_msh2_surface
-from grid.stl_to_gmsh.gmsh_mesh_reader import read_msh2_surface
 from grid.stl_to_gmsh.pipe_tee_surface_regions import (
     OPERATING_MODES,
     sha256_file,
