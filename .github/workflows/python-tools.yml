@@ -136,6 +136,10 @@ jobs:
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry
       - name: Test OECD T-junction Generic Planar Cut route contract
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_generic_planar_cut
+      - name: Test T-junction common surface export contract
+        run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_surface_export_contract
+      - name: Test Square T-junction Python reference geometry
+        run: python -m unittest grid.tests.python.stl_to_gmsh.test_square_pipe_tee
       - name: Test OECD OCC-to-STL classified reconstruction experiment contract
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_oecd_occ_to_stl_reconstruction
       - name: Test variable-diameter pipe geometry and GUI registration
