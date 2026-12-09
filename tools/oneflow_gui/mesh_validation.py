@@ -866,6 +866,7 @@ def mesh_validation_workspace(
         and geometry.get("benchmark_family") == "pipe_tee"
         and geometry.get("geometry_variant") == "circular_duct"
         and execution.get("kind") == "python"
+        and len(implementations) <= 1
     ):
         # Single-implementation Circular Duct routes still need an explicit
         # language component so Python evidence cannot collide with C++ runs.
