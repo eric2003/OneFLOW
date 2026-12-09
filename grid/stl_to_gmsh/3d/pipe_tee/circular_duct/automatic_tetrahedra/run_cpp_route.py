@@ -200,6 +200,13 @@ def run_case(
             raise RuntimeError("Generic Planar Cut must not read analytic geometry metadata")
         if cut_report.get("source_region_manifest_read") is not False:
             raise RuntimeError("Generic Planar Cut must treat its source STL as blind input")
+        if cut_report.get("artifacts") != {
+            "surface_export_request": "surface_export_request.json"
+        }:
+            raise RuntimeError(
+                "Native C++ cutter must emit only the raw export request; "
+                "final STL/region serialization belongs to the public exporter"
+            )
 
         started = time.perf_counter()
         request = json.loads(export_request_path.read_text(encoding="utf-8"))
