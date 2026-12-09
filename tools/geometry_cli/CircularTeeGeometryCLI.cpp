@@ -204,3 +204,126 @@ int RunCircularTeeOccNativeCommand(int argc, char** argv) {
   }
   return 0;
 }
+
+
+int RunCircularTeeOccSurfaceCommand(int argc, char** argv) {
+  try {
+    std::map<std::string, std::string> args;
+    for (int i = 2; i < argc; ++i) {
+      const std::string option = argv[i];
+      if (option.rfind("--", 0) != 0)
+        throw std::invalid_argument("unexpected argument: " + option);
+      args[option] = option_value(i, argc, argv);
+    }
+    for (const auto* key : {"--output", "--geometry-output", "--gmsh"})
+      if (!args.count(key))
+        throw std::invalid_argument(std::string("required option missing: ") + key);
+
+    const double mesh_size = args.count("--mesh-size")
+        ? std::stod(args.at("--mesh-size")) : 0.75;
+    const double extension = args.count("--terminal-extension")
+        ? std::stod(args.at("--terminal-extension")) : 0.0;
+    const bool curvature_sizing = !args.count("--mesh-size-from-curvature") ||
+        args.at("--mesh-size-from-curvature") == "true" ||
+        args.at("--mesh-size-from-curvature") == "1";
+    if (!std::isfinite(mesh_size) || mesh_size <= 0.0)
+      throw std::invalid_argument("mesh size must be positive and finite");
+    if (!std::isfinite(extension) || extension < 0.0)
+      throw std::invalid_argument("terminal extension must be finite and non-negative");
+
+    const std::string mode = args.count("--operating-mode")
+        ? args.at("--operating-mode") : "main_left_branch_inlets";
+    const std::map<std::string, std::map<std::string, std::string>> modes = {
+      {"main_left_branch_inlets", {
+        {"main_left", "main_left_inflow"}, {"main_right", "main_right_outflow"},
+        {"branch", "branch_inflow"}}},
+      {"main_inlets", {
+        {"main_left", "main_left_inflow"}, {"main_right", "main_right_inflow"},
+        {"branch", "branch_outflow"}}},
+      {"branch_inlet", {
+        {"main_left", "main_left_outflow"}, {"main_right", "main_right_outflow"},
+        {"branch", "branch_inflow"}}}
+    };
+    const auto mode_entry = modes.find(mode);
+    if (mode_entry == modes.end())
+      throw std::invalid_argument("unsupported circular T-junction operating mode");
+
+    const std::filesystem::path output =
+        std::filesystem::absolute(args.at("--output")).lexically_normal();
+    const std::filesystem::path geometry =
+        std::filesystem::absolute(args.at("--geometry-output")).lexically_normal();
+    const auto root = repository_root();
+    require_external_output(output, root, "surface mesh output");
+    require_external_output(geometry, root, "geometry output");
+    std::filesystem::create_directories(output.parent_path());
+    std::filesystem::create_directories(geometry.parent_path());
+
+    constexpr double main_radius = 10.0;
+    constexpr double branch_radius = 8.0;
+    constexpr double main_length = 60.0;
+    constexpr double branch_length = 40.0;
+    const double left_terminal = -main_length / 2.0 - extension;
+    const double right_terminal = main_length / 2.0 + extension;
+    const double branch_terminal = branch_length + extension;
+    const double main_total_length = main_length + 2.0 * extension;
+    const double branch_total_length = branch_length + extension;
+    constexpr double epsilon = 1.0e-7;
+
+    std::ofstream geo(geometry);
+    if (!geo) throw std::runtime_error("cannot create Circular T-junction OCC surface GEO");
+    geo << std::setprecision(12)
+        << "SetFactory(\"OpenCASCADE\");\n"
+        << "Geometry.OCCBooleanPreserveNumbering = 0;\n"
+        << "Mesh.MshFileVersion = 2.2;\n"
+        << "Mesh.MeshSizeMin = " << mesh_size * 0.5 << ";\n"
+        << "Mesh.MeshSizeMax = " << mesh_size << ";\n"
+        << "Mesh.MeshSizeFromCurvature = " << (curvature_sizing ? 12 : 0) << ";\n"
+        << "Mesh.MeshSizeExtendFromBoundary = 1;\n"
+        << "Mesh.Algorithm = 6;\n"
+        << "// Canonical circular T-junction source shell (mm).\n"
+        << "Cylinder(1) = {" << left_terminal << ", 0, 0, " << main_total_length
+        << ", 0, 0, " << main_radius << "};\n"
+        << "Cylinder(2) = {0, 0, 0, 0, 0, " << branch_total_length
+        << ", " << branch_radius << "};\n"
+        << "fluid[] = BooleanUnion{ Volume{1}; Delete; }{ Volume{2}; Delete; };\n"
+        << "surfaces[] = Boundary{ Volume{fluid[]}; };\n"
+        << "eps = " << epsilon << ";\n"
+        << "left[] = Surface In BoundingBox{" << left_terminal
+        << "-eps,-" << main_radius << "-eps,-" << main_radius << "-eps,"
+        << left_terminal << "+eps," << main_radius << "+eps," << main_radius << "+eps};\n"
+        << "right[] = Surface In BoundingBox{" << right_terminal
+        << "-eps,-" << main_radius << "-eps,-" << main_radius << "-eps,"
+        << right_terminal << "+eps," << main_radius << "+eps," << main_radius << "+eps};\n"
+        << "branch[] = Surface In BoundingBox{-" << branch_radius
+        << "-eps,-" << branch_radius << "-eps," << branch_terminal
+        << "-eps," << branch_radius << "+eps," << branch_radius
+        << "+eps," << branch_terminal << "+eps};\n"
+        << "wall[] = surfaces[];\n"
+        << "wall[] -= left[];\nwall[] -= right[];\nwall[] -= branch[];\n"
+        << "Physical Surface(\"wall\", 1) = {wall[]};\n"
+        << "Physical Surface(\"main_left\", 2) = {left[]};\n"
+        << "Physical Surface(\"main_right\", 3) = {right[]};\n"
+        << "Physical Surface(\"branch\", 4) = {branch[]};\n"
+        << "Physical Volume(\"fluid_domain\", 1) = {fluid[]};\n";
+    geo.close();
+    if (!geo) throw std::runtime_error("failed writing Circular T-junction OCC surface GEO");
+
+    const int result = run_program(args.at("--gmsh"), {
+      geometry.string(), "-2", "-format", "msh2", "-o", output.string(), "-v", "2"
+    });
+    if (result != 0)
+      throw std::runtime_error("Gmsh Circular T-junction OCC surface meshing failed with exit code " +
+                               std::to_string(result));
+    if (!std::filesystem::is_regular_file(output) ||
+        std::filesystem::file_size(output) == 0)
+      throw std::runtime_error("Gmsh did not produce a non-empty MSH2 surface mesh");
+
+    std::cout << "PASS: native C++ Circular T-junction OCC surface mesh generated "
+              << output << '\n';
+  } catch (const std::exception& error) {
+    std::cerr << "Circular T-junction OCC surface C++ failed: "
+              << error.what() << '\n';
+    return 2;
+  }
+  return 0;
+}
