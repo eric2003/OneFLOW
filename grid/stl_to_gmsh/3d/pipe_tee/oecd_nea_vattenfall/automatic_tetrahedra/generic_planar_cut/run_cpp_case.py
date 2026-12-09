@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import math
 import shutil
@@ -22,7 +21,6 @@ for item in (ROOT, PARENT, ROUTE_DIR):
 from grid.stl_import.reader import read_stl
 from grid.stl_import.surface_regions import write_multi_cut_artifacts
 from grid.stl_import.validation import analyze_surface
-from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
 from run_pipe_tee_cpp_case import EXTRACTOR
