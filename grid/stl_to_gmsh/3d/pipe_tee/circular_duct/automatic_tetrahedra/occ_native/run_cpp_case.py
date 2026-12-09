@@ -12,7 +12,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[7]
 PARENT = Path(__file__).resolve().parents[1]
-for entry in (ROOT, PARENT):
+GEOMETRY = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/geometry/python"
+for entry in (ROOT, PARENT, GEOMETRY):
     if str(entry) not in sys.path:
         sys.path.insert(0, str(entry))
 
