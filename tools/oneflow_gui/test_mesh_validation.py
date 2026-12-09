@@ -1604,10 +1604,13 @@ class MeshValidationCatalogTest(unittest.TestCase):
         case_id = "stl_to_gmsh_pipe_tee_square_duct_generic_planar_cut"
         dialog = MeshValidationDialog(repository_root)
         try:
-            self.assertEqual(
-                dialog.repository_catalog_label.text(),
+            diagnostic = dialog.repository_catalog_label.text()
+            self.assertIn(
                 "Catalog: " + str(repository_root / "grid" / "case_catalog.json"),
+                diagnostic,
             )
+            self.assertIn("Square Generic Planar Cut: FOUND in catalog", diagnostic)
+            self.assertIn("INCLUDED in GUI grouping", diagnostic)
             pending = [dialog.case_tree.invisibleRootItem()]
             matches = []
             while pending:
