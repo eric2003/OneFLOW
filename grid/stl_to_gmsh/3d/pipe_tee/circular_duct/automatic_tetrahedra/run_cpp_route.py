@@ -245,6 +245,7 @@ def run_case(
             "generator": {
                 "kind": "native_cpp_stl_surface_cut",
                 "method": "three_plane_blind_input",
+                "export_contract": "oneflow.tjunction-surface-export-request",
             },
             "source_surface": {
                 "file": source_stl.name,
