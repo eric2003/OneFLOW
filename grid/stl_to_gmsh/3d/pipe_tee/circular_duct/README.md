@@ -19,6 +19,14 @@ Native and OCC-to-STL. All dimensions and mesh sizes are in millimetres.
 - `occ_to_stl`: construct the same OCC fluid volume, export its named surface
   patches to STL, then reimport and remesh the exported surface before volume
   meshing.
+  The OCC MSH2 parser, uniform surface subdivision and closed-shell orientation
+  validator remain Circular-Duct-specific. Once the three geometric port groups
+  are converted to coordinates, the route calls
+  `grid/stl_to_gmsh/pipe_tee_surface_regions.py` for the closed STL, aggregate
+  `wall`/`inflow`/`outflow` files, named port STL files and checksum-bound
+  `region_manifest.json`. The Circular-Duct `.geometry.json` remains owned by
+  its geometry producer and records the OCC dimensions, MSH2 hash and
+  refinement level.
 - `manual_stl`: independently triangulate the unequal-radius analytic
   cylinder surfaces with a shared intersection loop. The coarse combined
   source is allowed to have unmatched shell edges; its wall-only STL must
