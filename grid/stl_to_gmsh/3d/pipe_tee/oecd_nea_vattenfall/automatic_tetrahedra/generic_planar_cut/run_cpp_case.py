@@ -160,6 +160,7 @@ def run_case(
     )
 
     stage_timings: dict[str, float] = {}
+    print("Generating OECD/NEA-Vattenfall source STL with native C++ OCC...", flush=True)
     started = time.perf_counter()
     source_command = [
         str(geometry_cli), "oecd-nea-vattenfall-tee",
@@ -197,6 +198,7 @@ def run_case(
     )
     cut_execution = []
     for index, (input_stl, output_dir, inlet_plane, outlet_plane) in enumerate(pass_specs, 1):
+        print(f"Native C++ generic cut pass {index}/3...", flush=True)
         output_dir.mkdir(parents=True, exist_ok=True)
         cut_execution.append(_run(
             _native_cut_command(
@@ -207,6 +209,7 @@ def run_case(
         ))
         if not (output_dir / "closed_surface.stl").is_file():
             raise RuntimeError(f"Native C++ cut pass {index} did not create a closed STL")
+        print(f"Native C++ generic cut pass {index}/3 completed.", flush=True)
     stage_timings["native_cpp_three_plane_cut"] = time.perf_counter() - started
 
     # Pass 3 contains all three caps. The left cap is still part of its wall
@@ -286,6 +289,7 @@ def run_case(
     )
 
     geometry_contract = build_geometry_contract()
+    print("Reconstructing and tetrahedralizing the native C++ cut shell...", flush=True)
     started = time.perf_counter()
     volume_report = generate_volume_mesh(
         cut_directory / "closed_surface.stl",
