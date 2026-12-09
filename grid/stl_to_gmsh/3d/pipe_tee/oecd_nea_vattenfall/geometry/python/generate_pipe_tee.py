@@ -25,7 +25,6 @@ from grid.stl_to_gmsh.pipe_tee_surface_export_contract import (
     export_request,
 )
 from grid.stl_to_gmsh.gmsh_mesh_reader import read_msh2_surface
-from grid.stl_to_gmsh.gmsh_mesh_reader import read_msh2_surface
 from grid.stl_to_gmsh.pipe_tee_surface_regions import sha256_file
 
 CASE_DIRECTORY = Path(__file__).resolve().parents[2] / "automatic_tetrahedra"
