@@ -131,6 +131,48 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertIn("Mesh.Algorithm = 6;", geo)
         self.assertIn("Mesh.Algorithm3D = 10;", geo)
 
+    def test_native_cpp_stl_routes_use_shared_exporter_and_blind_native_cutter(self):
+        automatic = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra"
+        runner = load_module("oneflow_circular_tee_cpp_route_runner", automatic / "run_cpp_route.py")
+        cpp_source = (
+            ROOT / "tools/geometry_cli/CircularTeeGeometryCLI.cpp"
+        ).read_text(encoding="utf-8")
+        dispatcher = (
+            ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
+        ).read_text(encoding="utf-8")
+        self.assertIn("RunCircularTeeOccSurfaceCommand", cpp_source)
+        self.assertIn('"-2", "-format", "msh2"', cpp_source)
+        self.assertIn('"circular-tee-occ-surface"', dispatcher)
+        self.assertIn(
+            "from circular_tee_occ import OPERATING_MODES, export_surface",
+            (automatic / "run_cpp_route.py").read_text(encoding="utf-8"),
+        )
+        self.assertIn('str(executable), "cut-three"', (automatic / "run_cpp_route.py").read_text(encoding="utf-8"))
+        self.assertEqual(runner.GENERIC_SOURCE_TERMINAL_EXTENSION, 0.0)
+
+        for route in runner.ROUTES:
+            wrapper = automatic / route / "cpp" / "run_case.py"
+            self.assertTrue(wrapper.is_file(), route)
+        command = runner._native_cut_command(
+            Path("OneFLOW_Geometry_CLI"), Path("source.stl"), Path("cut-output"),
+            "main_left_branch_inlets",
+        )
+        self.assertIn("--units", command)
+        self.assertEqual(command[command.index("--units") + 1], "mm")
+        self.assertIn("--main-left-point", command)
+        self.assertEqual(
+            command[command.index("--main-left-point") + 1:command.index("--main-left-point") + 4],
+            ["-30.0", "0.0", "0.0"],
+        )
+        self.assertEqual(
+            command[command.index("--main-right-point") + 1:command.index("--main-right-point") + 4],
+            ["30.0", "0.0", "0.0"],
+        )
+        self.assertEqual(
+            command[command.index("--branch-point") + 1:command.index("--branch-point") + 4],
+            ["0.0", "0.0", "40.0"],
+        )
+
     def test_manual_stl_coarse_wall_is_open_and_ready_for_gmsh_reparametrization(self):
         generator = load_module(
             "oneflow_circular_tee_manual_generator",
