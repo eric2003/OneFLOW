@@ -209,6 +209,8 @@ def run_case(
         volume_surface = Path(exported_result["stl"]).expanduser().resolve()
         final_region_manifest = Path(exported_result["region_manifest"]).expanduser().resolve()
         final_geometry_manifest = volume_surface.with_suffix(".geometry.json")
+        if not volume_surface.is_file() or not final_region_manifest.is_file():
+            raise RuntimeError("Public T-junction exporter did not create the cut STL and region manifest")
 
         def _sha256(path: Path) -> str:
             return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -240,6 +242,10 @@ def run_case(
             "source_surface": {
                 "file": source_stl.name,
                 "sha256": _sha256(source_stl),
+            },
+            "source_surface_mesh": {
+                "file": source_msh.name,
+                "sha256": _sha256(source_msh),
             },
             "cut_report": {
                 "file": cut_report_path.name,
