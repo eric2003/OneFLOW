@@ -261,6 +261,7 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
             )
             cpp = next(item for item in implementations if item["id"] == "native_cpp_geometry")
             self.assertEqual(cpp["kind"], "cpp")
+            self.assertEqual(cpp["status"], "Implemented")
             self.assertTrue((root / cpp["script"]).is_file())
         ordered_3d_ids = [
             case_id
@@ -1954,7 +1955,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertEqual(cpp_workspace, occ_workspace / "cpp")
         self.assertEqual(occ_workspace.parts[-5], "pipe_tee")
         self.assertEqual(stl_workspace.parts[-6], "pipe_tee")
-        for route in ("occ_to_stl", "manual_stl", "generic_planar_cut"):
+        for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"):
             case_id = f"stl_to_gmsh_pipe_tee_circular_duct_{route}"
             route_entry = next(item for item in catalog["cases"] if item["id"] == case_id)
             implementations = {
