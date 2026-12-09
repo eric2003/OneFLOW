@@ -587,6 +587,16 @@ int run_cut_three(int argc, char** argv) {
       throw std::invalid_argument("three-plane cut points must be finite");
   }
 
+  auto normalize = [](const V& normal, const char* label) {
+    const double length = norm(normal);
+    if (!std::isfinite(length) || length <= 1.0e-15)
+      throw std::invalid_argument(std::string("invalid ") + label + " normal");
+    return mul(normal, 1.0 / length);
+  };
+  leftNormal = normalize(leftNormal, "main-left");
+  rightNormal = normalize(rightNormal, "main-right");
+  branchNormal = normalize(branchNormal, "branch");
+
   input = std::filesystem::absolute(input);
   outputDirectory = std::filesystem::absolute(outputDirectory);
   const auto root = find_repository_root();
@@ -634,6 +644,7 @@ int run_cut_three(int argc, char** argv) {
     return true;
   };
 
+  const std::size_t leftCapTriangleCount = second.inletCap.triangles.size();
   ONEFLOW::StlMesh wall;
   wall.header = "oneflow_oecd_nea_vattenfall_wall";
   for (const auto& triangle : third.wall.triangles) {
