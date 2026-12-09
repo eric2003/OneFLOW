@@ -3286,3 +3286,49 @@ class RectangularDiffuserGeometryKernelTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CircularDuctWorkspaceLayoutTest(unittest.TestCase):
+    def test_all_four_circular_duct_python_routes_have_python_workspace_component(self):
+        root = Path(__file__).resolve().parents[2]
+        user_paths = SimpleNamespace(
+            mesh_validation=Path(tempfile.gettempdir()) / "oneflow-circular-duct-workspace-test"
+        )
+        expected = {
+            "stl_to_gmsh_pipe_tee_circular_duct_manual_stl": "manual_stl",
+            "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl": "occ_to_stl",
+            "stl_to_gmsh_pipe_tee_circular_duct_occ_native": "occ_native",
+            "stl_to_gmsh_pipe_tee_circular_duct_generic_planar_cut": "generic_planar_cut",
+        }
+        with mock.patch(
+            "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
+            return_value=user_paths,
+        ):
+            for case_id, source in expected.items():
+                implementation_id = "python_reference" if source == "occ_native" else None
+                workspace = mesh_validation_workspace(
+                    root, case_id, "main_left_branch_inlets", implementation_id
+                )
+                self.assertEqual(
+                    workspace.parts[-4:],
+                    (source, "automatic_tetrahedra", "main_left_branch_inlets", "python"),
+                    msg=f"Unexpected Python workspace for {case_id}: {workspace}",
+                )
+
+    def test_circular_duct_occ_native_cpp_workspace_remains_separate(self):
+        root = Path(__file__).resolve().parents[2]
+        user_paths = SimpleNamespace(
+            mesh_validation=Path(tempfile.gettempdir()) / "oneflow-circular-duct-workspace-test"
+        )
+        with mock.patch(
+            "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
+            return_value=user_paths,
+        ):
+            workspace = mesh_validation_workspace(
+                root, "stl_to_gmsh_pipe_tee_circular_duct_occ_native",
+                "main_left_branch_inlets", "native_cpp_geometry",
+            )
+        self.assertEqual(
+            workspace.parts[-4:],
+            ("occ_native", "automatic_tetrahedra", "main_left_branch_inlets", "cpp"),
+        )

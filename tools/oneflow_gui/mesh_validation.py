@@ -860,6 +860,16 @@ def mesh_validation_workspace(
         )
 
     geometry = _mesh_geometry_contract(entry)
+    # Keep the four Circular Duct validation routes in language-specific
+    # workspaces. The Python routes use a "python" component; OCC Native C++
+    # keeps its separately declared "cpp" component.
+    if (
+        implementation_component is None
+        and geometry.get("benchmark_family") == "pipe_tee"
+        and geometry.get("geometry_variant") == "circular_duct"
+        and (entry.get("execution") or {}).get("kind") == "python"
+    ):
+        implementation_component = "python"
     if (
         operating_mode is not None
         and geometry.get("benchmark_family") != "pipe_tee"
