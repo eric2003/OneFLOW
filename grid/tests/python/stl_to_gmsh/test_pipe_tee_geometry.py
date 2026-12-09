@@ -150,6 +150,26 @@ class PipeTeeGeometryTest(unittest.TestCase):
         self.assertEqual(inset["flag"], "--cut-inset-diameter-factor")
         self.assertEqual(inset["choices"], [0, 0.25, 0.5])
 
+    def test_all_four_cpp_route_adapters_parse_help(self):
+        scripts = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_native/run_cpp_case.py",
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_to_stl/run_cpp_case.py",
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/manual_stl/run_cpp_case.py",
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_cpp_case.py",
+        )
+        for script in scripts:
+            result = subprocess.run(
+                [sys.executable, str(script), "--help"],
+                check=True, capture_output=True, text=True,
+            )
+            self.assertIn("--case-directory", result.stdout, str(script))
+            self.assertIn("--volume-mesh-size", result.stdout, str(script))
+        generic_help = subprocess.run(
+            [sys.executable, str(scripts[-1]), "--help"],
+            check=True, capture_output=True, text=True,
+        ).stdout
+        self.assertIn("--cut-inset-diameter-factor", generic_help)
+
     def test_generic_cut_planes_match_python_inset_contract(self):
         import runpy
 
