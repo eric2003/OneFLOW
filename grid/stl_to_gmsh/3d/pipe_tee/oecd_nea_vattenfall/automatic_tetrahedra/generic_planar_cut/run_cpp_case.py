@@ -207,8 +207,20 @@ def run_case(
         )
     if set(cut_manifest.get("regions", {})) != {"wall", "inflow", "outflow"}:
         raise RuntimeError("Native C++ three-plane cutter did not produce wall/inflow/outflow regions")
-    if set(cut_manifest.get("subregions", {})) != {plane["subregion"] for plane in planes}:
-        raise RuntimeError("Native C++ three-plane cutter did not produce the selected port subregions")
+    expected_subregions = {
+        plane["subregion"]: plane["parent_region"] for plane in planes
+    }
+    actual_subregions = {
+        name: record.get("parent_region")
+        for name, record in cut_manifest.get("subregions", {}).items()
+    }
+    if actual_subregions != expected_subregions:
+        raise RuntimeError(
+            "Native C++ three-plane cutter port subregions do not match the selected operating mode"
+        )
+    for region_name, record in cut_manifest["regions"].items():
+        if int(record.get("triangle_count", 0)) <= 0:
+            raise RuntimeError(f"Native C++ three-plane cutter produced an empty {region_name} region")
     if cut_manifest.get("closed_surface_sha256") != _sha256(cut_stl):
         raise RuntimeError("Native C++ three-plane region manifest has a stale closed-surface checksum")
     stage_timings["native_cpp_cut_validation"] = time.perf_counter() - started
