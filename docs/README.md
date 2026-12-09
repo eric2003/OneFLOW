@@ -144,6 +144,7 @@ Useful related entry points:
 | Topic | Document |
 |---|---|
 | Case lifecycle and incremental verification contract | [Case lifecycle contract](architecture/oneflow-case-lifecycle-contract.md) |
+| T-junction surface export ownership and cross-language wire contract | [T-junction surface export contract](architecture/oneflow-tjunction-surface-export-contract.md) |
 | System architecture review | [Architecture review](source/architecture_review.rst) |
 | Runtime architecture | [Runtime architecture](source/runtime_architecture.rst) |
 | Mesh, grid topology, and Workbench architecture | [Mesh architecture](source/mesh_architecture.rst), [grid topology](source/grid_topology.rst), [Workbench architecture](source/workbench_architecture.rst) |
