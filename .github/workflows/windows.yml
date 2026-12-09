@@ -443,9 +443,15 @@ jobs:
               if ($routeReport.mesh_summary.tetrahedron_elements -le 0 -or $routeReport.mesh_summary.triangle_elements -le 0) {
                   throw "Circular Duct native C++ route '$route' produced an empty volume or boundary mesh."
               }
+              if (-not (Test-Path $routeReport.surface_export.stl) -or -not (Test-Path $routeReport.surface_export.region_manifest) -or -not (Test-Path $routeReport.geometry_manifest)) {
+                  throw "Circular Duct native C++ route '$route' did not use the complete shared surface-export contract."
+              }
               if ($route -eq "generic_planar_cut") {
                   if ($routeReport.cut_report.analytic_geometry_metadata_read -ne $false -or $routeReport.cut_report.source_region_manifest_read -ne $false) {
                       throw "Circular Duct native Generic Planar Cut did not preserve blind-input behavior."
+                  }
+                  if ($routeReport.cut_report.artifacts.surface_export_request -ne "surface_export_request.json") {
+                      throw "Circular Duct native Generic Planar Cut did not hand raw triangles to the public T-junction exporter."
                   }
               }
           }
