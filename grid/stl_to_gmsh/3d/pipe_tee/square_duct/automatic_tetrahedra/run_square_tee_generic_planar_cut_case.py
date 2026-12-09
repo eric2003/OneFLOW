@@ -8,11 +8,140 @@ ROOT = Path(__file__).resolve().parents[6]
 if str(ROOT) not in sys.path: sys.path.insert(0, str(ROOT))
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
+from grid.stl_import.reader import read_stl
 from grid.stl_to_gmsh.pipe_tee_square_occ import OPERATING_MODES, export_surface, geo_text, validate_square_tee_msh_geometry
 
 DEFAULT_MESH_SIZE = 0.75
-CUT_TOLERANCE = 1.0e-7
 EXPECTED_GROUPS = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")}
+
+
+def _edge_length_statistics(values: list[float]) -> dict:
+    ordered = sorted(values)
+    if not ordered:
+        return {"count": 0, "minimum": None, "q10": None, "median": None,
+                "q90": None, "maximum": None}
+
+    def quantile(fraction: float) -> float:
+        position = (len(ordered) - 1) * fraction
+        lower, upper = int(math.floor(position)), int(math.ceil(position))
+        weight = position - lower
+        return ordered[lower] * (1.0 - weight) + ordered[upper] * weight
+
+    return {
+        "count": len(ordered), "minimum": ordered[0],
+        "q10": quantile(0.10), "median": quantile(0.50),
+        "q90": quantile(0.90), "maximum": ordered[-1],
+    }
+
+
+def derive_cut_tolerance(triangles: list, planes: list[dict]) -> dict:
+    """Derive an admissible STL tolerance from coordinate precision and local mesh scales."""
+    if not triangles:
+        raise ValueError("Cannot derive a cut tolerance from an empty source STL")
+    coordinates = [point for triangle in triangles for point in triangle]
+    bounds = [
+        (min(point[axis] for point in coordinates),
+         max(point[axis] for point in coordinates))
+        for axis in range(3)
+    ]
+    spans = [upper - lower for lower, upper in bounds]
+    diagonal = math.sqrt(sum(span * span for span in spans))
+    magnitude = max(abs(value) for point in coordinates for value in point)
+
+    unique_edges = {}
+    local_edges = {plane["name"]: {} for plane in planes}
+    local_altitudes = {plane["name"]: [] for plane in planes}
+    for triangle in triangles:
+        triangle_edges = []
+        for index in range(3):
+            first, second = triangle[index], triangle[(index + 1) % 3]
+            key = tuple(sorted((tuple(first), tuple(second))))
+            length = math.dist(first, second)
+            if length <= 0.0 or not math.isfinite(length):
+                raise ValueError("Source STL contains a zero-length or non-finite edge")
+            unique_edges[key] = length
+            triangle_edges.append((key, length))
+        longest = max(length for _key, length in triangle_edges)
+        a, b, c = triangle
+        ab = tuple(b[i] - a[i] for i in range(3))
+        ac = tuple(c[i] - a[i] for i in range(3))
+        cross = (
+            ab[1] * ac[2] - ab[2] * ac[1],
+            ab[2] * ac[0] - ab[0] * ac[2],
+            ab[0] * ac[1] - ab[1] * ac[0],
+        )
+        twice_area = math.sqrt(sum(value * value for value in cross))
+        altitude = twice_area / longest
+        if altitude <= 0.0 or not math.isfinite(altitude):
+            raise ValueError("Source STL contains a degenerate triangle")
+        for plane in planes:
+            normal, origin = plane["normal"], plane["point"]
+            distances = [
+                abs(sum((point[axis] - origin[axis]) * normal[axis] for axis in range(3)))
+                for point in triangle
+            ]
+            if min(distances) <= longest:
+                target = local_edges[plane["name"]]
+                for key, length in triangle_edges:
+                    target[key] = length
+                local_altitudes[plane["name"]].append(altitude)
+
+    edge_stats = _edge_length_statistics(list(unique_edges.values()))
+    if edge_stats["count"] == 0:
+        raise ValueError("Source STL contains no measurable edges")
+    local_stats = {
+        name: _edge_length_statistics(list(values.values()))
+        for name, values in local_edges.items()
+    }
+    altitude_stats = {
+        name: _edge_length_statistics(values)
+        for name, values in local_altitudes.items()
+    }
+
+    # The source is emitted as binary STL, whose vertex coordinates are float32.
+    # Half an ULP bounds representation error; an arithmetic bound is added
+    # using the global coordinate and bounding-box scales.
+    float32_ulp = (
+        math.ldexp(1.0, math.frexp(magnitude)[1] - 24)
+        if magnitude > 0.0 else 0.0
+    )
+    representation_error = 0.5 * float32_ulp
+    arithmetic_error = 8.0 * math.ulp(max(diagonal, magnitude, 1.0))
+    effective = max(representation_error, arithmetic_error)
+    protected_scales = [edge_stats["minimum"]]
+    protected_scales.extend(
+        item["minimum"] for item in local_stats.values()
+        if item["minimum"] is not None
+    )
+    protected_scales.extend(
+        item["minimum"] for item in altitude_stats.values()
+        if item["minimum"] is not None
+    )
+    protected_minimum = min(protected_scales)
+    if effective >= 0.5 * protected_minimum:
+        raise ValueError(
+            "Source STL coordinate precision cannot be reconciled with its "
+            "smallest protected edge/altitude: derived tolerance "
+            f"{effective:.9g} m, minimum feature {protected_minimum:.9g} m"
+        )
+    return {
+        "coordinate_precision": "binary_stl_float32",
+        "bounding_box": {
+            "xmin": bounds[0][0], "xmax": bounds[0][1],
+            "ymin": bounds[1][0], "ymax": bounds[1][1],
+            "zmin": bounds[2][0], "zmax": bounds[2][1],
+        },
+        "bounding_box_diagonal": diagonal,
+        "maximum_coordinate_magnitude": magnitude,
+        "source_edge_lengths": edge_stats,
+        "near_plane_edge_lengths": local_stats,
+        "near_plane_triangle_altitudes": altitude_stats,
+        "float32_coordinate_ulp": float32_ulp,
+        "representation_error_bound": representation_error,
+        "arithmetic_error_bound": arithmetic_error,
+        "protected_minimum_feature": protected_minimum,
+        "effective_tolerance": effective,
+    }
 
 def build_cut_planes(operating_mode: str) -> list[dict]:
     """Describe exact terminal planes without consulting source metadata."""
@@ -102,9 +231,11 @@ def run_case(case_directory: Path, gmsh: str, mesh_size: float = DEFAULT_MESH_SI
     timings["source_stl_export"] = time.perf_counter() - started
 
     planes = build_cut_planes(operating_mode)
+    tolerance_diagnostics = derive_cut_tolerance(read_stl(source_stl), planes)
+    cut_tolerance = tolerance_diagnostics["effective_tolerance"]
     planes_file.write_text(json.dumps({
         "schema": "oneflow.generic-multi-plane-cut-request", "version": 1,
-        "planes": planes, "tolerance": CUT_TOLERANCE,
+        "planes": planes, "tolerance": cut_tolerance,
     }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
     print("Generic Planar Cut: cut three terminal planes from STL", flush=True)
@@ -112,13 +243,15 @@ def run_case(case_directory: Path, gmsh: str, mesh_size: float = DEFAULT_MESH_SI
     cut_execution = _run([
         sys.executable, "-B", "-m", "grid.stl_import.cut_surface_cli",
         "--input", str(source_stl), "--output-directory", str(cut_directory),
-        "--planes-json", str(planes_file), "--tolerance", str(CUT_TOLERANCE),
+        "--planes-json", str(planes_file), "--tolerance", str(cut_tolerance),
     ], "Square-duct Generic Planar Cut", ROOT)
     timings["multi_plane_cut"] = time.perf_counter() - started
     cut_report_path = cut_directory / "cut_report.json"
     if not cut_report_path.is_file():
         raise RuntimeError("Generic Planar Cut CLI completed without writing cut_report.json")
     cut_report = json.loads(cut_report_path.read_text(encoding="utf-8"))
+    cut_report["tolerance_derivation"] = tolerance_diagnostics
+    cut_report_path.write_text(json.dumps(cut_report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     if cut_report.get("analytic_geometry_metadata_read") is not False:
         raise RuntimeError("Generic Planar Cut must not read analytic geometry metadata")
     if cut_report.get("source_region_manifest_read") is not False:
@@ -152,7 +285,8 @@ def run_case(case_directory: Path, gmsh: str, mesh_size: float = DEFAULT_MESH_SI
         "geometry_variant": "square_duct",
         "geometry_input_policy": "blind_input_no_geometry_metadata_or_source_region_manifest",
         "operating_mode": operating_mode, "mesh_size": mesh_size,
-        "cut_tolerance": CUT_TOLERANCE, "source_surface_file": str(source_stl),
+        "cut_tolerance": cut_tolerance, "tolerance_derivation": tolerance_diagnostics,
+        "source_surface_file": str(source_stl),
         "cut_surface_file": str(cut_surface), "mesh": str(mesh),
         "mesh_summary": summary, "boundary_geometry": boundary_geometry,
         "cut_report": cut_report, "source_surface": exported["surface"],

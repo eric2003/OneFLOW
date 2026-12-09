@@ -22,7 +22,7 @@ cutting service on the square-duct T-junction.
 
 - Source surface mesh size: 0.75 m
 - Volume mesh size: 0.75 m
-- Cut tolerance: 1e-7 m
+- Cut tolerance: derived from source bounds, edge-length distribution, local triangle altitudes, and binary-STL float32 coordinate precision
 - Terminal extension: 0 m
 - Cap policy: reuse complete coplanar source terminal faces
 - MSH output: Gmsh 4.1

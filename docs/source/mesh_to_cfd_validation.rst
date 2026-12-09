@@ -193,8 +193,11 @@ the coarse OCC source STL but treats that STL as blind input during cutting.
 It applies the three exact terminal planes without extending the geometry,
 reuses the complete coplanar source caps, and rebuilds the named
 ``wall``, ``inflow`` and ``outflow`` regions. The source-surface and
-volume-mesh targets both remain 0.75 m; the route is intended for topology and
-workflow smoke validation, not mesh-quality or physical-accuracy acceptance.
+volume-mesh targets both remain 0.75 m. Its cut tolerance is derived from the
+source bounds, edge-length distribution, local triangle altitudes and
+binary-STL float32 precision, then checked against the smallest protected
+feature. The route is intended for topology and workflow smoke validation, not
+mesh-quality or physical-accuracy acceptance.
 
 The circular-duct **Manual STL** route uses the canonical OCC comparison
 geometry: a 20 mm diameter, 60 mm long main duct (radius 10 mm) and a

@@ -27,9 +27,25 @@ class SquarePipeTeeGenericPlanarCutTest(unittest.TestCase):
                 self.assertEqual(plane["keep_positive"],keeps[name])
                 self.assertEqual(plane["parent_region"],expected_regions[name])
                 self.assertTrue(plane["subregion"])
-    def test_default_mesh_and_cut_tolerance_are_coarse_and_explicit(self):
+    def test_cut_tolerance_is_derived_from_float32_precision_and_local_mesh_scale(self):
+        triangles = [
+            ((0.0,0.0,0.0),(1.0,0.0,0.0),(0.0,1.0,0.0)),
+            ((0.0,0.0,0.0),(0.0,1.0,0.0),(0.0,0.0,1.0)),
+            ((0.0,0.0,0.0),(0.0,0.0,1.0),(1.0,0.0,0.0)),
+            ((1.0,0.0,0.0),(0.0,0.0,1.0),(0.0,1.0,0.0)),
+        ]
+        diagnostics = MODULE.derive_cut_tolerance(
+            triangles,
+            [{"name":"x0","point":[0.0,0.0,0.0],"normal":[1.0,0.0,0.0]}],
+        )
+        self.assertEqual(diagnostics["coordinate_precision"],"binary_stl_float32")
+        self.assertGreater(diagnostics["effective_tolerance"],0.0)
+        self.assertLess(diagnostics["effective_tolerance"],
+                        0.5 * diagnostics["protected_minimum_feature"])
+        self.assertEqual(diagnostics["source_edge_lengths"]["count"],6)
+        self.assertGreater(diagnostics["near_plane_edge_lengths"]["x0"]["count"],0)
+        self.assertGreater(diagnostics["near_plane_triangle_altitudes"]["x0"]["count"],0)
         self.assertEqual(MODULE.DEFAULT_MESH_SIZE,0.75)
-        self.assertEqual(MODULE.CUT_TOLERANCE,1.0e-7)
     def test_catalog_registers_python_generic_planar_cut_route(self):
         catalog=json.loads((ROOT/"grid/case_catalog.json").read_text(encoding="utf-8"))
         case=next(x for x in catalog["cases"] if x["id"]=="stl_to_gmsh_pipe_tee_square_duct_generic_planar_cut")
@@ -64,5 +80,9 @@ class SquarePipeTeeGenericPlanarCutTest(unittest.TestCase):
                     self.assertFalse(cap["omitted"])
             self.assertFalse(report["cut_report"]["analytic_geometry_metadata_read"])
             self.assertFalse(report["cut_report"]["source_region_manifest_read"])
+            tolerance = report["cut_report"]["tolerance_derivation"]
+            self.assertEqual(tolerance["coordinate_precision"],"binary_stl_float32")
+            self.assertLess(tolerance["effective_tolerance"],
+                            0.5 * tolerance["protected_minimum_feature"])
 if __name__ == "__main__":
     unittest.main()
