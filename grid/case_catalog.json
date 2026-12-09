@@ -1717,8 +1717,7 @@
             "label": "Python",
             "workspace_component": "python",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_native/run_case.py",
-            "default": true
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_native/run_case.py"
           },
           {
             "id": "native_cpp_geometry",
