@@ -79,7 +79,9 @@ std::vector<NamedTriangle> BuildManualSurface() {
     AddQuad(faces,"branch",    {{{lo,lo,2.5},{hi,lo,2.5},{hi,hi,2.5},{lo,hi,2.5}}}, {0,0,1});
 
     // Main-duct bottom and the exposed portions of its two side walls.
-    AddQuad(faces,"wall",{{{-2,lo,lo},{2,lo,lo},{2,hi,lo},{-2,hi,lo}}},{0,0,-1});
+    AddQuad(faces,"wall",{{{-2,lo,lo},{-0.5,lo,lo},{-0.5,hi,lo},{-2,hi,lo}}},{0,0,-1});
+    AddQuad(faces,"wall",{{{-0.5,lo,lo},{0.5,lo,lo},{0.5,hi,lo},{-0.5,hi,lo}}},{0,0,-1});
+    AddQuad(faces,"wall",{{{0.5,lo,lo},{2,lo,lo},{2,hi,lo},{0.5,hi,lo}}},{0,0,-1});
     for (const double y : {lo,hi}) {
         const V n = y==lo ? V{0,-1,0} : V{0,1,0};
         AddQuad(faces,"wall",{{{-2,y,lo},{-0.5,y,lo},{-0.5,y,hi},{-2,y,hi}}},n);
