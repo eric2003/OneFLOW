@@ -30,7 +30,7 @@ def main() -> int:
             operating_mode=args.operating_mode,
             meshing_route="stl",
         )
-    except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
+    except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
         parser.exit(2, f"Native C++ T-junction STL Case failed: {error}\n")
     print(f"PASS: native C++ STL-derived T-junction mesh generated {mesh}")
     return 0
