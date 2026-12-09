@@ -29,7 +29,7 @@ from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
 
 ROUTES = ("occ_to_stl", "manual_stl", "generic_planar_cut")
 DEFAULT_MESH_SIZE = 0.75
-GENERIC_SOURCE_TERMINAL_EXTENSION = 0.12
+GENERIC_SOURCE_TERMINAL_EXTENSION = 0.0
 CUT_TOLERANCE = 1.0e-8
 
 
@@ -206,8 +206,12 @@ def run_case(
         "version": 1,
         "route": route,
         "implementation": "native_cpp_geometry",
-        "geometry_source": "manual_stl" if route == "manual_stl" else route,
+        "geometry_source": "occ_to_stl" if route == "manual_stl" else route,
         "geometry_variant": "circular_duct",
+        "geometry_input_policy": (
+            "temporary_occ_to_stl_alias" if route == "manual_stl" else
+            "blind_input_no_geometry_metadata" if generic else "route_native_geometry"
+        ),
         "operating_mode": operating_mode,
         "geometry_file": str(source_geo),
         "source_surface_mesh": str(source_msh),
