@@ -428,6 +428,10 @@ physical groups to the stable geometric port identities `main_left`,
 `wall`/`inflow`/`outflow` patches, named port subregions and
 `region_manifest.json`. The OECD geometry manifest remains owned by the
 geometry producer; region artifact serialization and role mapping are shared.
+The native C++17 route produces its surface MSH2 through the prebuilt
+geometry CLI, then invokes this same `generate_pipe_tee.py` extractor with
+`--extract-msh`. Thus Python and C++ retain separate geometry producers but
+share the OECD MSH2 interpretation, analytic validation and region exporter.
 
 The OCC → STL runner is
 `automatic_tetrahedra/occ_to_stl/run_case.py`, which delegates to
