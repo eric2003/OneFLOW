@@ -92,3 +92,19 @@ same source method currently used by the temporary Manual STL alias), applies
 the generic three-plane STL cutter, and then uses the shared STL volume-mesh
 processing path. This is a deliberate temporary simplification, not a claim
 that an independent Manual STL generator is already available.
+
+
+## OCC Native C++ provider
+
+The OCC Native route has a native C++ geometry CLI command,
+`OneFLOW_Geometry_CLI circular-tee-occ-native`. It writes an inspectable
+OpenCASCADE `.geo` input using the same canonical dimensions and operating-mode
+port identities as the Python reference, then invokes Gmsh directly for the
+MSH 4.1 tetrahedral volume mesh. The Python entry under
+`automatic_tetrahedra/occ_native/run_cpp_case.py` is only a workflow adapter:
+it locates the prebuilt CLI, launches it, and validates the resulting physical
+groups and TRI_3/TETRA_4 elements. It does not generate the geometry.
+
+The Case Catalog exposes Python and Native C++ as separate implementations.
+OCC → STL, Manual STL and Generic Planar Cut remain Python-only until their
+respective native providers are implemented and verified.

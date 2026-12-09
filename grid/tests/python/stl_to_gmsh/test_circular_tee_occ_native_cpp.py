@@ -1,0 +1,69 @@
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[4]
+RUNNER = (
+    ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/"
+    "automatic_tetrahedra/occ_native/run_cpp_case.py"
+)
+SPEC = importlib.util.spec_from_file_location("circular_tee_occ_native_cpp", RUNNER)
+assert SPEC and SPEC.loader
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+
+CLI = os.environ.get("ONEFLOW_GEOMETRY_EXECUTABLE", "")
+HAS_NATIVE_CLI = bool(CLI and Path(CLI).is_file())
+HAS_GMSH = bool(shutil.which("gmsh"))
+
+
+@unittest.skipUnless(HAS_NATIVE_CLI and HAS_GMSH, "Native geometry CLI and Gmsh are required")
+class CircularTeeOccNativeCppTest(unittest.TestCase):
+    def test_native_cpp_occ_native_route_matches_all_operating_modes(self):
+        expected = {
+            "main_left_branch_inlets": {
+                (2, "wall"), (2, "main_left_inflow"),
+                (2, "branch_inflow"), (2, "main_right_outflow"),
+                (3, "fluid_domain"),
+            },
+            "main_inlets": {
+                (2, "wall"), (2, "main_left_inflow"),
+                (2, "main_right_inflow"), (2, "branch_outflow"),
+                (3, "fluid_domain"),
+            },
+            "branch_inlet": {
+                (2, "wall"), (2, "main_left_outflow"),
+                (2, "main_right_outflow"), (2, "branch_inflow"),
+                (3, "fluid_domain"),
+            },
+        }
+        for mode, groups in expected.items():
+            with self.subTest(operating_mode=mode), tempfile.TemporaryDirectory() as temporary:
+                mesh = MODULE.run_case(
+                    Path(temporary), gmsh=shutil.which("gmsh"), mesh_size=1.5,
+                    operating_mode=mode, executable=Path(CLI),
+                )
+                summary = MODULE.inspect_msh4(mesh)
+                actual = {
+                    (item["dimension"], item["name"])
+                    for item in summary["physical_groups"]
+                }
+                self.assertEqual(actual, groups)
+                self.assertGreater(summary["tetrahedron_elements"], 0)
+                self.assertGreater(summary["triangle_elements"], 0)
+                report = json.loads(
+                    mesh.with_suffix(".route-report.json").read_text(encoding="utf-8")
+                )
+                self.assertEqual(report["implementation"], "native_cpp_geometry")
+                self.assertEqual(report["operating_mode"], mode)
+                self.assertTrue(report["validated"])
+
+
+if __name__ == "__main__":
+    unittest.main()
