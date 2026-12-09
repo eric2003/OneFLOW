@@ -83,6 +83,7 @@ std::vector<NamedTriangle> BuildManualSurface() {
     for (const double y : {lo,hi}) {
         const V n = y==lo ? V{0,-1,0} : V{0,1,0};
         AddQuad(faces,"wall",{{{-2,y,lo},{-0.5,y,lo},{-0.5,y,hi},{-2,y,hi}}},n);
+        AddQuad(faces,"wall",{{{-0.5,y,lo},{0.5,y,lo},{0.5,y,hi},{-0.5,y,hi}}},n);
         AddQuad(faces,"wall",{{{0.5,y,lo},{2,y,lo},{2,y,hi},{0.5,y,hi}}},n);
         AddQuad(faces,"wall",{{{lo,y,hi},{hi,y,hi},{hi,y,2.5},{lo,y,2.5}}},n);
     }
@@ -264,7 +265,14 @@ int RunManualStl(int argc,char** argv) {
     for(const auto& item:named) closed.triangles.push_back(item.triangle);
     const auto topology=ONEFLOW::AnalyzeStlSurface(closed,1.0e-9);
     if(!topology.IsClosedGenusZeroShell()||!topology.HasConsistentOutwardOrientation())
-        throw std::runtime_error("native C++ manual square T-junction failed closed-shell validation");
+        throw std::runtime_error(
+            "native C++ manual square T-junction failed closed-shell validation: "
+            "boundary_edges="+std::to_string(topology.boundaryEdgeCount)+
+            ", non_manifold_edges="+std::to_string(topology.nonManifoldEdgeCount)+
+            ", components="+std::to_string(topology.connectedComponentCount)+
+            ", duplicate_triangles="+std::to_string(topology.duplicateTriangleCount)+
+            ", euler="+std::to_string(topology.eulerCharacteristic)+
+            ", signed_volume="+std::to_string(topology.signedVolume));
     std::filesystem::create_directories(output.parent_path());
     WriteRegionArtifacts(output,named,mode,"manual_stl_cpp");
     std::cout<<"PASS: native C++ Manual STL square T-junction "<<output
@@ -318,19 +326,37 @@ int RunOccExport(int argc,char** argv) {
                 std::vector<int> tags(tagCount); for(int& tag:tags) row>>tag;
                 if(type!=2) continue;
                 int ids[3]{}; row>>ids[0]>>ids[1]>>ids[2];
-                if(tagCount<1) continue;
-                const auto found=physicalNames.find(tags[0]);
-                if(found==physicalNames.end()) continue;
-                if(found->second!="wall"&&found->second!="main_left"&&
-                   found->second!="main_right"&&found->second!="branch") continue;
+                const int physicalTag = tagCount>0 ? tags[0] : 0;
+                std::string patch;
+                const auto found=physicalNames.find(physicalTag);
+                if(found!=physicalNames.end()) patch=found->second;
+                if(patch.empty()) {
+                    switch(physicalTag) {
+                    case 1: patch="wall"; break;
+                    case 2: patch="main_left"; break;
+                    case 3: patch="main_right"; break;
+                    case 4: patch="branch"; break;
+                    default: break;
+                    }
+                }
                 ONEFLOW::StlTriangle t;
                 for(int q=0;q<3;++q) {
                     const auto node=nodes.find(ids[q]);
                     if(node==nodes.end()) throw std::runtime_error("MSH2 triangle references a missing node");
                     t.vertices[q]=node->second;
                 }
+                if(patch!="wall"&&patch!="main_left"&&patch!="main_right"&&patch!="branch") {
+                    const auto allOn=[&](int axis,double value) {
+                        return std::all_of(t.vertices.begin(),t.vertices.end(),
+                            [&](const V& p){ return std::abs(p[axis]-value)<=1.0e-7; });
+                    };
+                    if(allOn(0,-2.0)) patch="main_left";
+                    else if(allOn(0,2.0)) patch="main_right";
+                    else if(allOn(2,2.5)) patch="branch";
+                    else patch="wall";
+                }
                 t.normal=Normal(t);
-                named.push_back({t,found->second});
+                named.push_back({t,patch});
             }
         }
     }
