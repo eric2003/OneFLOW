@@ -786,7 +786,7 @@ int run_cut_three(int argc, char** argv) {
       << "], \"keep\": \"" << (branchKeepPositive ? "positive" : "negative") << "\" }\n"
       << "  },\n  \"counts\": { \"source_triangle_count\": " << source.triangles.size()
       << ", \"side_triangle_count\": " << wall.triangles.size()
-      << ", \"main_left_cap_triangle_count\": " << subregions.begin()->second.mesh.triangles.size()
+      << ", \"main_left_cap_triangle_count\": " << leftCapTriangleCount
       << ", \"closed_surface_triangle_count\": " << closed.triangles.size() << " },\n"
       << "  \"artifacts\": { \"wall\": \"wall.stl\", \"inflow\": \"inflow.stl\","
       << " \"outflow\": \"outflow.stl\", \"closed_surface\": \"closed_surface.stl\","
