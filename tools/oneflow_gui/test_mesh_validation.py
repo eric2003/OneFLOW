@@ -1941,6 +1941,16 @@ class MeshValidationCatalogTest(unittest.TestCase):
             "circular_duct", "occ_to_stl", "automatic_tetrahedra", "main_left_branch_inlets",
         ))
         self.assertNotEqual(occ_workspace, stl_workspace)
+        python_workspace = mesh_validation_workspace(
+            repository_root, "stl_to_gmsh_pipe_tee_circular_duct_occ_native",
+            implementation_id="python_reference",
+        )
+        cpp_workspace = mesh_validation_workspace(
+            repository_root, "stl_to_gmsh_pipe_tee_circular_duct_occ_native",
+            implementation_id="native_cpp_geometry",
+        )
+        self.assertEqual(python_workspace, occ_workspace / "python")
+        self.assertEqual(cpp_workspace, occ_workspace / "cpp")
         self.assertEqual(occ_workspace.parts[-5], "pipe_tee")
         self.assertEqual(stl_workspace.parts[-5], "pipe_tee")
         self.assertNotIn("stl_to_gmsh_pipe_tee_oecd_nea_vattenfall", occ_workspace.parts)
