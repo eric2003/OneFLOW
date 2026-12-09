@@ -348,6 +348,8 @@ int run_cut(int argc, char** argv) {
       options.tolerance = std::stod(value());
     } else if (option == "--units") {
       units = value();
+    } else if (option == "--geometry-label") {
+      geometryLabel = value();
     } else {
       throw std::invalid_argument("unknown cut option: " + option);
     }
@@ -361,6 +363,11 @@ int run_cut(int argc, char** argv) {
   }
   if (units != "m" && units != "mm" && units != "cm" && units != "in")
     throw std::invalid_argument("--units must be one of m, mm, cm, in");
+  if (geometryLabel.empty() || !std::all_of(
+          geometryLabel.begin(), geometryLabel.end(), [](unsigned char ch) {
+            return (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '_';
+          }))
+    throw std::invalid_argument("--geometry-label must contain lowercase letters, digits or underscores");
 
   input = std::filesystem::absolute(input);
   outputDirectory = std::filesystem::absolute(outputDirectory);
@@ -513,6 +520,9 @@ int run_cut_three(int argc, char** argv) {
   double tolerance = 1.0e-7;
   std::string operatingMode = "main_left_branch_inlets";
   std::string units = "m";
+  // Preserve the historical OECD/NEA STL headers unless a route supplies
+  // its own stable geometry label.
+  std::string geometryLabel = "oecd_nea_vattenfall";
 
   auto readVector = [&](int& index, const std::string& option) {
     V value{};
@@ -648,7 +658,7 @@ int run_cut_three(int argc, char** argv) {
 
   const std::size_t leftCapTriangleCount = second.inletCap.triangles.size();
   ONEFLOW::StlMesh wall;
-  wall.header = "oneflow_t_junction_wall";
+  wall.header = "oneflow_" + geometryLabel + "_wall";
   for (const auto& triangle : third.wall.triangles) {
     // The left cap is not one of the last pass's two active planes and is
     // therefore retained in third.wall. Remove that cap from the wall patch;
@@ -691,8 +701,8 @@ int run_cut_three(int argc, char** argv) {
 
   ONEFLOW::StlMesh inflow;
   ONEFLOW::StlMesh outflow;
-  inflow.header = "oneflow_t_junction_inflow";
-  outflow.header = "oneflow_t_junction_outflow";
+  inflow.header = "oneflow_" + geometryLabel + "_inflow";
+  outflow.header = "oneflow_" + geometryLabel + "_outflow";
   for (const auto& [name, patch] : subregions) {
     auto& aggregate = patch.parent == "inflow" ? inflow : outflow;
     aggregate.triangles.insert(
@@ -703,7 +713,7 @@ int run_cut_three(int argc, char** argv) {
     throw std::runtime_error("native three-plane cut must produce inflow and outflow patches");
 
   ONEFLOW::StlMesh closed;
-  closed.header = "oneflow_t_junction_closed_surface";
+  closed.header = "oneflow_" + geometryLabel + "_closed_surface";
   closed.triangles = wall.triangles;
   closed.triangles.insert(closed.triangles.end(), inflow.triangles.begin(), inflow.triangles.end());
   closed.triangles.insert(closed.triangles.end(), outflow.triangles.begin(), outflow.triangles.end());
