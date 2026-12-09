@@ -242,15 +242,17 @@ The four circular-duct geometry routes therefore have distinct pipelines:
   patches on the wall-only STL, remeshes that wall, and rejoins the three
   original port caps before the shared region-aware volume-mesh pipeline.
 
-Generic Planar Cut is the fourth, geometry-neutral route: it creates an OCC
-source shell extended beyond its three terminal planes, exports that shell to
-STL, and applies the shared three-plane cutter without using analytic cylinder
-metadata. For the OECD/NEA–Vattenfall variant, the source uses the benchmark's
-140 mm and 100 mm bore diameters and 1.220 m / 1.220 m / 0.693 m terminal
-locations. Only the source terminals are extended (0.12 mm); the cutter
-restores the exact benchmark end planes. Its default mesh size is deliberately
-coarse at 0.030 m, and its output is validated through the same region-aware
-STL-to-volume-mesh contract.
+Generic Planar Cut is the fourth, geometry-neutral route: it exports an OCC
+source shell to STL, then applies the shared three-plane cutter without using
+analytic cylinder metadata. For the circular-duct comparison geometry, the
+source is the same OCC-to-STL shell with its original terminal caps; the cutter
+uses the exact terminal planes and reuses the complete coplanar caps without
+extending the source geometry. For the OECD/NEA–Vattenfall variant, the source
+uses the benchmark's 140 mm and 100 mm bore diameters and
+1.220 m / 1.220 m / 0.693 m terminal locations. Its case-specific terminal
+planes and tolerances remain defined by that benchmark's cut contract. The
+OECD route's default mesh size is deliberately coarse at 0.030 m, and its
+output is validated through the same region-aware STL-to-volume-mesh contract.
 
 The Manual STL route uses a 1.5 mm source-wall maximum edge length and a
 0.75 mm target edge length for the dedicated wall reparametrization. Its
