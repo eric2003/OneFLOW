@@ -164,6 +164,7 @@ def generate(
     gmsh_mesh_only_empty: bool = False,
     surface_organization: str = "partitioned",
     geometry_contract: dict | None = None,
+    physical_subregions: list[str] | None = None,
 ) -> dict:
     from grid.stl_to_gmsh.run_report import build_run_report, format_run_summary, stage_result, write_run_report
 
@@ -333,6 +334,7 @@ def generate(
             "curve_angle_degrees":curve_angle_degrees,
             "region_surface_topology":region_surface_topology,
             "gmsh_mesh_only_empty":gmsh_mesh_only_empty,
+            "physical_subregions": physical_subregions or [],
         }
         with tempfile.TemporaryDirectory(prefix="oneflow-stl-to-gmsh-") as temporary:
             sidecar = Path(temporary) / "layout.json"
@@ -404,9 +406,17 @@ def generate(
 
         active_stage = "physical_groups"
         groups = {(item["dimension"],item["name"]) for item in mesh["physical_groups"]}
-        expected = ({(2,"wall"),(2,"inflow"),(2,"outflow"),(3,"fluid_domain")}
-                    if volume_mesh_kind in {"cylinder_internal_flow", "region_aware_closed_surface_automatic_tetrahedra"}
-                    else {(2,boundary_name),(3,volume_name)})
+        selected_subregions = set(physical_subregions or [])
+        if volume_mesh_kind == "region_aware_closed_surface_automatic_tetrahedra":
+            expected = {(2, "wall"), (3, volume_name)}
+            if selected_subregions:
+                expected.update((2, name) for name in selected_subregions)
+            else:
+                expected.update({(2, "inflow"), (2, "outflow")})
+        elif volume_mesh_kind == "cylinder_internal_flow":
+            expected = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, volume_name)}
+        else:
+            expected = {(2, boundary_name), (3, volume_name)}
         if groups != expected:
             raise RuntimeError(f"Physical Groups {sorted(groups)} do not match {sorted(expected)}")
         group_counts = {

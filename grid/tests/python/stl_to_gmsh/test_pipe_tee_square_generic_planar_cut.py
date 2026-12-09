@@ -55,6 +55,7 @@ class SquarePipeTeeGenericPlanarCutTest(unittest.TestCase):
         self.assertTrue((ROOT/case["execution"]["script"]).is_file())
         expected=json.loads((ROOT/case["directory"]/"expected.json").read_text(encoding="utf-8"))
         self.assertEqual(expected["artifact"]["mesh_file"],"square_tee.msh")
+        self.assertEqual(case["required_physical_groups"], expected["physical_groups"])
     @unittest.skipUnless(shutil.which("gmsh"),"Gmsh is required for Generic Planar Cut integration")
     def test_generic_planar_cut_builds_closed_tetrahedral_mesh_and_reuses_all_caps(self):
         with tempfile.TemporaryDirectory() as temporary:

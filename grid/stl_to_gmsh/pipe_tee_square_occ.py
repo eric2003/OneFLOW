@@ -30,6 +30,22 @@ OPERATING_MODES = {
 }
 
 
+def physical_port_names(operating_mode: str) -> list[str]:
+    """Return the three independent terminal Physical Surface names for a mode."""
+    if operating_mode not in OPERATING_MODES:
+        raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
+    return [OPERATING_MODES[operating_mode][port][1]
+            for port in ("main_left", "main_right", "branch")]
+
+
+def expected_physical_groups(operating_mode: str) -> set[tuple[int, str]]:
+    return {
+        (2, "wall"),
+        *((2, name) for name in physical_port_names(operating_mode)),
+        (3, "fluid_domain"),
+    }
+
+
 def _sha(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 

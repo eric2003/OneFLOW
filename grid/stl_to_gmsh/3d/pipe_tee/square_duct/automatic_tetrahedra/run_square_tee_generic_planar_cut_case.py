@@ -9,10 +9,9 @@ if str(ROOT) not in sys.path: sys.path.insert(0, str(ROOT))
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_import.reader import read_stl
-from grid.stl_to_gmsh.pipe_tee_square_occ import OPERATING_MODES, export_surface, geo_text, validate_square_tee_msh_geometry
+from grid.stl_to_gmsh.pipe_tee_square_occ import OPERATING_MODES, expected_physical_groups, physical_port_names, export_surface, geo_text, validate_square_tee_msh_geometry
 
 DEFAULT_MESH_SIZE = 0.75
-EXPECTED_GROUPS = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")}
 
 
 def _edge_length_statistics(values: list[float]) -> dict:
@@ -172,16 +171,17 @@ def _run(command: list[str], label: str, cwd: Path, timeout: float = 600.0) -> d
     return {"command": command, "stdout_tail": result.stdout[-6000:],
             "stderr_tail": result.stderr[-6000:]}
 
-def _validate_mesh(mesh: Path) -> dict:
+def _validate_mesh(mesh: Path, operating_mode: str) -> dict:
     if not mesh.is_file():
         raise RuntimeError(f"Generic Planar Cut did not produce the expected mesh: {mesh}")
     summary = inspect_msh4(mesh)
     actual = {(item["dimension"], item["name"]) for item in summary["physical_groups"]}
-    if actual != EXPECTED_GROUPS:
-        raise RuntimeError(f"Generic Planar Cut Physical Groups {sorted(actual)} do not match {sorted(EXPECTED_GROUPS)}")
+    expected_groups = expected_physical_groups(operating_mode)
+    if actual != expected_groups:
+        raise RuntimeError(f"Generic Planar Cut Physical Groups {sorted(actual)} do not match {sorted(expected_groups)}")
     counts = {(item["dimension"], item["name"]): item.get("element_count", 0)
               for item in summary["physical_groups"]}
-    empty = sorted(f"{dim}:{name}" for dim, name in EXPECTED_GROUPS if counts.get((dim, name), 0) <= 0)
+    empty = sorted(f"{dim}:{name}" for dim, name in expected_groups if counts.get((dim, name), 0) <= 0)
     if empty:
         raise RuntimeError(f"Generic Planar Cut has empty Physical Groups: {empty}")
     if summary["tetrahedron_elements"] <= 0 or summary["triangle_elements"] <= 0:
@@ -271,13 +271,14 @@ def run_case(case_directory: Path, gmsh: str, mesh_size: float = DEFAULT_MESH_SI
     volume_report = generate_volume_mesh(
         cut_surface, mesh, executable, mesh_size, mesh_size,
         region_surface_topology="reparametrize", gmsh_timeout_seconds=600.0,
+        physical_subregions=physical_port_names(operating_mode),
     )
     timings["volume_mesh_generation"] = time.perf_counter() - started
     if volume_report.get("validated") is not True:
         raise RuntimeError("Generic Planar Cut square T-junction volume meshing failed")
 
     print("Generic Planar Cut: validate Physical Groups and analytic boundary", flush=True)
-    summary = _validate_mesh(mesh)
+    summary = _validate_mesh(mesh, operating_mode)
     boundary_geometry = validate_square_tee_msh_geometry(mesh)
     validation = {
         "schema": "oneflow.square-pipe-tee-boundary-validation", "version": 1,

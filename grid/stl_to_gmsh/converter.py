@@ -716,6 +716,27 @@ def _region_aware_closed_surface_volume_geo(
         subregion_keys[parent].update(keys)
         region_counts[f"{parent}/{name}"] = count
 
+    requested_physical_subregions = config.get("physical_subregions", [])
+    if (not isinstance(requested_physical_subregions, list)
+            or any(not isinstance(name, str) for name in requested_physical_subregions)
+            or len(set(requested_physical_subregions)) != len(requested_physical_subregions)):
+        raise Stl2DError("physical_subregions must be a list of unique subregion names")
+    manifest_subregion_names = set(subregions)
+    unknown_physical_subregions = set(requested_physical_subregions) - manifest_subregion_names
+    if unknown_physical_subregions:
+        raise Stl2DError(
+            f"requested Physical Surface subregions are missing from the manifest: {sorted(unknown_physical_subregions)}"
+        )
+    selected_by_parent: dict[str, set[str]] = {name: set() for name in regions}
+    for name in requested_physical_subregions:
+        parent = subregions[name]["parent_region"]
+        selected_by_parent[parent].add(name)
+    for parent, selected in selected_by_parent.items():
+        if selected and selected != {name for name, _path in subregion_paths[parent]}:
+            raise Stl2DError(
+                f"Physical Surface subregions for {parent} must cover every child patch exactly"
+            )
+
     for parent, patches in subregion_paths.items():
         if patches and subregion_keys[parent] != region_keys[parent]:
             raise Stl2DError(
@@ -941,6 +962,7 @@ def _region_aware_closed_surface_volume_geo(
         # Explicit opt-in only: skip entities that already contain mesh elements.
         lines.append("Mesh.MeshOnlyEmpty = 1;")
     region_patch_variables: dict[str, list[str]] = {name: [] for name in regions}
+    named_patch_variables: dict[str, str] = {}
     for index, (region, patch_name, path) in enumerate(patch_inputs):
         path_text = path.as_posix()
         if '"' in path_text:
@@ -959,6 +981,7 @@ def _region_aware_closed_surface_volume_geo(
                 f"importedSurfaces[] += {variable}[];",
             ))
         region_patch_variables[region].append(variable)
+        named_patch_variables[patch_name] = variable
 
     for region in ("wall", "inflow", "outflow"):
         variables = region_patch_variables[region]
@@ -991,8 +1014,21 @@ def _region_aware_closed_surface_volume_geo(
         "Mesh.MeshSizeFromPoints = 1;",
         "Mesh.MeshSizeExtendFromBoundary = 1;",
         'Physical Surface("wall") = {wall[]};',
-        'Physical Surface("inflow") = {inflow[]};',
-        'Physical Surface("outflow") = {outflow[]};',
+    ))
+    physical_group_names = ["wall"]
+    for parent in ("inflow", "outflow"):
+        selected = selected_by_parent[parent]
+        if selected:
+            for name in sorted(selected):
+                variable = named_patch_variables.get(name)
+                if variable is None:
+                    raise Stl2DError(f"missing imported Gmsh surface variable for subregion {name}")
+                lines.append(f'Physical Surface("{name}") = {{{variable}[]}};')
+                physical_group_names.append(name)
+        else:
+            lines.append(f'Physical Surface("{parent}") = {{{parent}[]}};')
+            physical_group_names.append(parent)
+    lines.extend((
         'Physical Volume("fluid_domain") = {1};',
         "",
     ))
@@ -1001,7 +1037,8 @@ def _region_aware_closed_surface_volume_geo(
         "geometry": "region_aware_generic_stl",
         "surface_organization": organization,
         "region_triangle_counts": region_counts,
-        "physical_groups": ["wall", "inflow", "outflow", "fluid_domain"],
+        "physical_groups": [*physical_group_names, "fluid_domain"],
+        "physical_subregions": sorted(requested_physical_subregions),
         "mesh_size_min": mesh_size_min,
         "mesh_size_max": mesh_size_max,
         "region_manifest": str(manifest_path),

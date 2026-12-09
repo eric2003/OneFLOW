@@ -42,6 +42,26 @@ class SquarePipeTeeOccTest(unittest.TestCase):
         self.assertIn('Physical Surface("branch", 4)', text)
         self.assertIn('Physical Volume("fluid_domain", 1)', text)
 
+    def test_operating_modes_define_three_distinct_physical_port_groups(self):
+        from grid.stl_to_gmsh.pipe_tee_square_occ import expected_physical_groups
+
+        expected = {
+            "main_left_branch_inlets": {
+                (2, "main_left_inflow"), (2, "branch_inflow"), (2, "main_right_outflow"),
+            },
+            "main_inlets": {
+                (2, "main_left_inflow"), (2, "main_right_inflow"), (2, "branch_outflow"),
+            },
+            "branch_inlet": {
+                (2, "main_left_outflow"), (2, "main_right_outflow"), (2, "branch_inflow"),
+            },
+        }
+        for mode, ports in expected.items():
+            self.assertEqual(
+                expected_physical_groups(mode),
+                {(2, "wall"), *ports, (3, "fluid_domain")},
+            )
+
     @unittest.skipUnless(shutil.which("gmsh"), "Gmsh is required for OCC T-junction integration tests")
     def test_direct_occ_route_generates_tetrahedral_volume_mesh(self):
         import json
@@ -116,7 +136,8 @@ class SquarePipeTeeOccTest(unittest.TestCase):
             summary = inspect_msh4(mesh)
             groups = {(item["dimension"], item["name"]) for item in summary["physical_groups"]}
             self.assertEqual(groups, {
-                (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain"),
+                (2, "wall"), (2, "main_left_outflow"), (2, "main_right_outflow"),
+                (2, "branch_inflow"), (3, "fluid_domain"),
             })
             self.assertGreater(summary["tetrahedron_elements"], 0)
             manifest = json.loads(

@@ -20,10 +20,7 @@ from grid.stl_to_gmsh.pipe_tee_square_occ import (
 
 
 def _expected_groups(mode: str):
-    groups = {(2, "wall"), (3, "fluid_domain")}
-    for _port, (_region, subregion) in OPERATING_MODES[mode].items():
-        groups.add((2, subregion))
-    return groups
+    return expected_physical_groups(mode)
 
 
 def run_case(case_directory: Path, gmsh: str, mesh_size: float = 0.75,
