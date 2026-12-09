@@ -296,7 +296,7 @@ def export_surface(msh: Path, output: Path, *, generator_kind: str = "python",
         "geometry_validation": geometry_validation,
         "surface": {
             "node_count": len(nodes),
-            "triangle_count": len(all_faces),
+            "triangle_count": exported_surface["triangle_count"],
             "region_triangle_counts": exported_surface["region_triangle_counts"],
             "inlet_subregion_triangle_counts": {
                 "main_inflow": len(groups["main_inflow"]),
@@ -310,7 +310,7 @@ def export_surface(msh: Path, output: Path, *, generator_kind: str = "python",
         "intended_gmsh_physical_groups": {
             "surface": ["wall", "main_inflow", "branch_inflow", "outflow"],
             "stl_surface": ["wall", "inflow", "outflow"],
-            "stl_surface_subregions": sorted(named_subregions),
+            "stl_surface_subregions": sorted(exported_surface["port_subregion_triangle_counts"]),
             "direct_occ_volume_mesh_surface_groups": ["wall", "main_inflow", "branch_inflow", "outflow"],
             "volume": ["fluid_domain"],
         },
