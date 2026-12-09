@@ -303,6 +303,7 @@ int run_occ_geo(int argc, char** argv, std::string geometry) {
 int run_cut(int argc, char** argv) {
   std::filesystem::path input;
   std::filesystem::path outputDirectory;
+  bool writeExportRequest = false;
   ONEFLOW::StlSurfaceCutOptions options;
   std::string units = "m";
   bool haveInletPoint = false, haveInletNormal = false;
@@ -326,6 +327,7 @@ int run_cut(int argc, char** argv) {
     };
     if (option == "--input") input = value();
     else if (option == "--output-directory") outputDirectory = value();
+    else if (option == "--export-request") writeExportRequest = true;
     else if (option == "--inlet-point") {
       options.inlet.point = readVector(i, option); haveInletPoint = true;
     } else if (option == "--inlet-normal") {
@@ -730,46 +732,88 @@ int run_cut_three(int argc, char** argv) {
   const auto inflowPath = outputDirectory / "inflow.stl";
   const auto outflowPath = outputDirectory / "outflow.stl";
   const auto closedPath = outputDirectory / "closed_surface.stl";
-  ONEFLOW::StlMeshWriter::WriteASCII(wallPath.string(), wall);
-  ONEFLOW::StlMeshWriter::WriteASCII(inflowPath.string(), inflow);
-  ONEFLOW::StlMeshWriter::WriteASCII(outflowPath.string(), outflow);
-  ONEFLOW::StlMeshWriter::WriteASCII(closedPath.string(), closed);
+  const auto requestPath = outputDirectory / "surface_export_request.json";
 
-  const auto hashFile = [&](const std::filesystem::path& file) {
-    return sha256(read_bytes(file));
-  };
-  const std::string closedHash = hashFile(closedPath);
-  const std::string wallHash = hashFile(wallPath);
-  const std::string inflowHash = hashFile(inflowPath);
-  const std::string outflowHash = hashFile(outflowPath);
+  if (writeExportRequest) {
+    auto findPortPatch = [&](const std::string& prefix) -> const ONEFLOW::StlMesh& {
+      for (const auto& [name, patch] : subregions) {
+        if (name.rfind(prefix + "_", 0) == 0) return patch.mesh;
+      }
+      throw std::runtime_error("native three-plane cut is missing port patch: " + prefix);
+    };
+    std::ofstream request(requestPath);
+    if (!request) throw std::runtime_error("cannot write T-junction surface export request");
+    request << std::setprecision(17)
+      << "{\n  \"schema\": \"oneflow.tjunction-surface-export-request\",\n"
+      << "  \"version\": 1,\n"
+      << "  \"output\": \"" << json_escape(closedPath.string()) << "\",\n"
+      << "  \"operating_mode\": \"" << operatingMode << "\",\n"
+      << "  \"wall_faces\": ";
+    auto writeFaces = [&](const ONEFLOW::StlMesh& patch) {
+      request << "[";
+      for (std::size_t faceIndex = 0; faceIndex < patch.triangles.size(); ++faceIndex) {
+        if (faceIndex) request << ",";
+        request << "[";
+        for (std::size_t vertexIndex = 0; vertexIndex < 3; ++vertexIndex) {
+          if (vertexIndex) request << ",";
+          const V& point = patch.triangles[faceIndex].vertices[vertexIndex];
+          request << "[" << point[0] << "," << point[1] << "," << point[2] << "]";
+        }
+        request << "]";
+      }
+      request << "]";
+    };
+    writeFaces(wall);
+    request << ",\n  \"port_faces\": {\n    \"main_left\": ";
+    writeFaces(findPortPatch("main_left"));
+    request << ",\n    \"main_right\": ";
+    writeFaces(findPortPatch("main_right"));
+    request << ",\n    \"branch\": ";
+    writeFaces(findPortPatch("branch"));
+    request << "\n  }\n}\n";
+    if (!request) throw std::runtime_error("failed writing T-junction surface export request");
+  } else {
+    ONEFLOW::StlMeshWriter::WriteASCII(wallPath.string(), wall);
+    ONEFLOW::StlMeshWriter::WriteASCII(inflowPath.string(), inflow);
+    ONEFLOW::StlMeshWriter::WriteASCII(outflowPath.string(), outflow);
+    ONEFLOW::StlMeshWriter::WriteASCII(closedPath.string(), closed);
 
-  const auto manifestPath = outputDirectory / "region_manifest.json";
-  {
-    std::ofstream manifest(manifestPath);
-    if (!manifest) throw std::runtime_error("cannot write native three-plane region manifest");
-    manifest << "{\n  \"schema\": \"oneflow.stl-surface-regions\",\n"
-      << "  \"version\": 1,\n  \"closed_surface_file\": \"closed_surface.stl\",\n"
-      << "  \"closed_surface_sha256\": \"" << closedHash << "\",\n"
-      << "  \"regions\": {\n"
-      << "    \"wall\": { \"file\": \"wall.stl\", \"sha256\": \"" << wallHash
-      << "\", \"triangle_count\": " << wall.triangles.size() << " },\n"
-      << "    \"inflow\": { \"file\": \"inflow.stl\", \"sha256\": \"" << inflowHash
-      << "\", \"triangle_count\": " << inflow.triangles.size() << " },\n"
-      << "    \"outflow\": { \"file\": \"outflow.stl\", \"sha256\": \"" << outflowHash
-      << "\", \"triangle_count\": " << outflow.triangles.size() << " }\n"
-      << "  },\n  \"subregions\": {\n";
-    std::size_t patchIndex = 0;
-    for (const auto& [name, patch] : subregions) {
-      const auto patchPath = outputDirectory / (name + ".stl");
-      ONEFLOW::StlMeshWriter::WriteASCII(patchPath.string(), patch.mesh);
-      const std::string patchHash = hashFile(patchPath);
-      manifest << "    \"" << name << "\": { \"file\": \"" << name
-        << ".stl\", \"sha256\": \"" << patchHash
-        << "\", \"triangle_count\": " << patch.mesh.triangles.size()
-        << ", \"parent_region\": \"" << patch.parent << "\" }"
-        << (++patchIndex < subregions.size() ? ",\n" : "\n");
+    const auto hashFile = [&](const std::filesystem::path& file) {
+      return sha256(read_bytes(file));
+    };
+    const std::string closedHash = hashFile(closedPath);
+    const std::string wallHash = hashFile(wallPath);
+    const std::string inflowHash = hashFile(inflowPath);
+    const std::string outflowHash = hashFile(outflowPath);
+
+    const auto manifestPath = outputDirectory / "region_manifest.json";
+    {
+      std::ofstream manifest(manifestPath);
+      if (!manifest) throw std::runtime_error("cannot write native three-plane region manifest");
+      manifest << "{\n  \"schema\": \"oneflow.stl-surface-regions\",\n"
+        << "  \"version\": 1,\n  \"closed_surface_file\": \"closed_surface.stl\",\n"
+        << "  \"closed_surface_sha256\": \"" << closedHash << "\",\n"
+        << "  \"regions\": {\n"
+        << "    \"wall\": { \"file\": \"wall.stl\", \"sha256\": \"" << wallHash
+        << "\", \"triangle_count\": " << wall.triangles.size() << " },\n"
+        << "    \"inflow\": { \"file\": \"inflow.stl\", \"sha256\": \"" << inflowHash
+        << "\", \"triangle_count\": " << inflow.triangles.size() << " },\n"
+        << "    \"outflow\": { \"file\": \"outflow.stl\", \"sha256\": \"" << outflowHash
+        << "\", \"triangle_count\": " << outflow.triangles.size() << " }\n"
+        << "  },\n  \"subregions\": {\n";
+      std::size_t patchIndex = 0;
+      for (const auto& [name, patch] : subregions) {
+        const auto patchPath = outputDirectory / (name + ".stl");
+        ONEFLOW::StlMeshWriter::WriteASCII(patchPath.string(), patch.mesh);
+        const std::string patchHash = hashFile(patchPath);
+        manifest << "    \"" << name << "\": { \"file\": \"" << name
+          << ".stl\", \"sha256\": \"" << patchHash
+          << "\", \"triangle_count\": " << patch.mesh.triangles.size()
+          << ", \"parent_region\": \"" << patch.parent << "\" }"
+          << (++patchIndex < subregions.size() ? ",\n" : "\n");
+      }
+      manifest << "  }\n}\n";
     }
-    manifest << "  }\n}\n";
   }
 
   const auto reportPath = outputDirectory / "cut_report.json";
