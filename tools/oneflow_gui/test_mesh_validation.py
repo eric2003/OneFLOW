@@ -1681,13 +1681,13 @@ class MeshValidationCatalogTest(unittest.TestCase):
                         matches.append(child)
                     pending.append(child)
 
-            self.assertEqual(len(matches), 1)
-            item = matches[0]
-            self.assertIn("Generic Planar Cut", item.text(0))
-            self.assertEqual(item.parent().text(0), "Python")
-            self.assertEqual(item.parent().parent().text(0), "STL to Gmsh")
-            self.assertEqual(item.parent().parent().parent().text(0), "3D")
-            self.assertTrue(item.flags() & Qt.ItemFlag.ItemIsUserCheckable)
+            self.assertEqual(len(matches), 2)
+            self.assertEqual({item.parent().text(0) for item in matches}, {"Python", "C++"})
+            for item in matches:
+                self.assertIn("Generic Planar Cut", item.text(0))
+                self.assertEqual(item.parent().parent().text(0), "STL to Gmsh")
+                self.assertEqual(item.parent().parent().parent().text(0), "3D")
+                self.assertTrue(item.flags() & Qt.ItemFlag.ItemIsUserCheckable)
         finally:
             dialog.close()
             dialog.deleteLater()
