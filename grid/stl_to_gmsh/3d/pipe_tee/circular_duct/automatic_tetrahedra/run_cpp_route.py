@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+"""Native C++ Circular T-junction STL-derived routes with shared export/meshing."""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+
+ROOT = Path(__file__).resolve().parents[6]
+AUTO = Path(__file__).resolve().parent
+GEOMETRY = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/geometry/python"
+for entry in (ROOT, AUTO, GEOMETRY):
+    if str(entry) not in sys.path:
+        sys.path.insert(0, str(entry))
+
+from circular_tee_occ import OPERATING_MODES, export_surface
+from cut_planes import build_circular_tee_cut_planes
+from run_routes import _validate_mesh
+from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
+from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
+
+
+ROUTES = ("occ_to_stl", "manual_stl", "generic_planar_cut")
+DEFAULT_MESH_SIZE = 0.75
+GENERIC_SOURCE_TERMINAL_EXTENSION = 0.12
+CUT_TOLERANCE = 1.0e-8
+
+
+def _run(command: list[str], label: str, cwd: Path) -> dict:
+    print(f"[{label}] starting", flush=True)
+    try:
+        result = subprocess.run(
+            command, cwd=cwd, check=True, capture_output=True, text=True,
+            timeout=600,
+        )
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        detail = (
+            getattr(error, "stderr", None)
+            or getattr(error, "stdout", None)
+            or str(error)
+        )
+        raise RuntimeError(f"{label} failed: {str(detail)[-8000:]}") from error
+    if result.stdout:
+        print(result.stdout[-4000:], end="" if result.stdout.endswith("\n") else "\n", flush=True)
+    if result.stderr:
+        print(result.stderr[-2000:], end="" if result.stderr.endswith("\n") else "\n", file=sys.stderr, flush=True)
+    return {"stdout_tail": result.stdout[-4000:], "stderr_tail": result.stderr[-4000:]}
+
+
+def _native_cut_command(
+    executable: Path, source_stl: Path, output_directory: Path,
+    operating_mode: str,
+) -> list[str]:
+    command = [
+        str(executable), "cut-three",
+        "--input", str(source_stl),
+        "--output-directory", str(output_directory),
+        "--operating-mode", operating_mode,
+        "--tolerance", str(CUT_TOLERANCE),
+        "--units", "mm",
+    ]
+    for plane in build_circular_tee_cut_planes():
+        option = plane["name"].replace("_", "-")
+        command.extend((f"--{option}-point", *(str(value) for value in plane["point"])))
+        command.extend((f"--{option}-normal", *(str(value) for value in plane["normal"])))
+        command.extend((
+            f"--{option}-keep",
+            "positive" if plane["keep_positive"] else "negative",
+        ))
+    return command
+
+
+def run_case(
+    route: str,
+    case_directory: Path,
+    *,
+    gmsh: str,
+    mesh_size: float = DEFAULT_MESH_SIZE,
+    operating_mode: str = "main_left_branch_inlets",
+    executable: Path | None = None,
+) -> Path:
+    if route not in ROUTES:
+        raise ValueError(f"Unsupported native C++ circular T-junction route: {route}")
+    if operating_mode not in OPERATING_MODES:
+        raise ValueError(f"Unsupported Circular T-junction operating mode: {operating_mode}")
+    if not math.isfinite(mesh_size) or mesh_size <= 0.0:
+        raise ValueError("mesh_size must be positive and finite")
+
+    gmsh_executable = shutil.which(gmsh) or (
+        str(Path(gmsh).expanduser().resolve())
+        if Path(gmsh).expanduser().is_file() else None
+    )
+    if not gmsh_executable:
+        raise FileNotFoundError(f"Gmsh executable was not found: {gmsh}")
+    geometry_cli = (executable or discover_geometry_executable()).expanduser().resolve()
+    if not geometry_cli.is_file():
+        raise FileNotFoundError(f"OneFLOW_Geometry_CLI executable does not exist: {geometry_cli}")
+
+    root = Path(case_directory).expanduser().resolve()
+    if root == ROOT or ROOT in root.parents:
+        raise ValueError("Generated Circular T-junction assets must stay outside the source tree.")
+    inputs, results = root / "input", root / "results"
+    inputs.mkdir(parents=True, exist_ok=True)
+    results.mkdir(parents=True, exist_ok=True)
+
+    generic = route == "generic_planar_cut"
+    extension = GENERIC_SOURCE_TERMINAL_EXTENSION if generic else 0.0
+    curvature_sizing = not generic
+    source_stem = "generic_planar_cut_source" if generic else (
+        "circular_tee_manual" if route == "manual_stl" else "circular_tee_occ"
+    )
+    source_stl = inputs / f"{source_stem}.stl"
+    source_msh = inputs / f"{source_stem}.surface.msh"
+    source_geo = inputs / f"{source_stem}.geo"
+    mesh = results / "circular_tee.msh"
+    route_report_path = results / "circular_tee.route-report.json"
+    cut_directory = inputs / "generic_planar_cut"
+
+    for stale in (
+        source_stl, source_msh, source_geo, source_stl.with_suffix(".geometry.json"),
+        inputs / "region_manifest.json", mesh, mesh.with_suffix(".report.json"),
+        route_report_path,
+    ):
+        stale.unlink(missing_ok=True)
+    if generic and cut_directory.exists():
+        shutil.rmtree(cut_directory)
+
+    timings: dict[str, float] = {}
+    started = time.perf_counter()
+    _run(
+        [
+            str(geometry_cli), "circular-tee-occ-surface",
+            "--geometry-output", str(source_geo),
+            "--output", str(source_msh),
+            "--gmsh", gmsh_executable,
+            "--mesh-size", str(mesh_size),
+            "--operating-mode", operating_mode,
+            "--terminal-extension", str(extension),
+            "--mesh-size-from-curvature", "true" if curvature_sizing else "false",
+        ],
+        "Native C++ OCC source-surface generation",
+        ROOT,
+    )
+    if not source_msh.is_file() or source_msh.stat().st_size == 0:
+        raise RuntimeError(f"Native C++ OCC source MSH2 is missing or empty: {source_msh}")
+    timings["native_cpp_occ_surface_generation"] = time.perf_counter() - started
+
+    started = time.perf_counter()
+    exported = export_surface(
+        source_msh, source_stl, operating_mode, refinement_levels=0,
+    )
+    timings["shared_t_junction_surface_export"] = time.perf_counter() - started
+    print(
+        "Shared T-junction exporter wrote the closed STL and checksum-bound "
+        "wall/inflow/outflow patches with three named port subregions.",
+        flush=True,
+    )
+
+    cut_report = None
+    if generic:
+        started = time.perf_counter()
+        cut_directory.mkdir(parents=True, exist_ok=True)
+        cut_execution = _run(
+            _native_cut_command(geometry_cli, source_stl, cut_directory, operating_mode),
+            "Native C++ generic three-plane STL cut",
+            ROOT,
+        )
+        timings["native_cpp_three_plane_cut"] = time.perf_counter() - started
+        cut_report_path = cut_directory / "cut_report.json"
+        cut_manifest_path = cut_directory / "region_manifest.json"
+        volume_surface = cut_directory / "closed_surface.stl"
+        if not volume_surface.is_file() or not cut_report_path.is_file() or not cut_manifest_path.is_file():
+            raise RuntimeError("Native C++ three-plane cutter did not create its complete artifact set")
+        cut_report = json.loads(cut_report_path.read_text(encoding="utf-8"))
+        if cut_report.get("analytic_geometry_metadata_read") is not False:
+            raise RuntimeError("Generic Planar Cut must not read analytic geometry metadata")
+        if cut_report.get("source_region_manifest_read") is not False:
+            raise RuntimeError("Generic Planar Cut must treat its source STL as blind input")
+    else:
+        volume_surface = source_stl
+        cut_execution = None
+
+    started = time.perf_counter()
+    volume_report = generate_volume_mesh(
+        volume_surface, mesh, gmsh_executable, mesh_size, mesh_size,
+        region_surface_topology="reparametrize",
+        gmsh_timeout_seconds=600,
+    )
+    timings["shared_region_aware_volume_meshing"] = time.perf_counter() - started
+    if volume_report.get("validated") is not True:
+        raise RuntimeError(
+            f"Native C++ {route} Circular T-junction failed the shared volume-mesh contract; "
+            f"see {mesh.with_suffix('.report.json')}"
+        )
+
+    summary = _validate_mesh(mesh, route, operating_mode)
+    report = {
+        "schema": "oneflow.circular-tee.route-validation",
+        "version": 1,
+        "route": route,
+        "implementation": "native_cpp_geometry",
+        "geometry_source": "manual_stl" if route == "manual_stl" else route,
+        "geometry_variant": "circular_duct",
+        "operating_mode": operating_mode,
+        "geometry_file": str(source_geo),
+        "source_surface_mesh": str(source_msh),
+        "source_surface_file": str(source_stl),
+        "surface_file": str(volume_surface),
+        "region_manifest": str(
+            (cut_directory / "region_manifest.json") if generic
+            else exported["region_manifest"]
+        ),
+        "surface_export": {
+            "stl": str(exported["stl"]),
+            "region_manifest": str(exported["region_manifest"]),
+            "surface": exported["surface"],
+        },
+        "cut_report": cut_report,
+        "cut_execution": cut_execution,
+        "mesh_file": str(mesh),
+        "mesh_summary": summary,
+        "volume_mesh_report": str(mesh.with_suffix(".report.json")),
+        "volume_mesh_validation": volume_report,
+        "stage_timings_seconds": timings,
+        "geometry_parameters": {
+            "units": "mm", "main_radius": 10.0, "branch_radius": 8.0,
+            "main_length": 60.0, "branch_length": 40.0,
+            "source_terminal_extension": extension,
+        },
+        "surface_remeshing": {
+            "region_surface_topology": "reparametrize",
+            "target_mesh_size": mesh_size,
+        },
+        "validated": True,
+    }
+    route_report_path.write_text(
+        json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8",
+    )
+    print(f"PASS: native C++ circular T-junction {route} mesh validated: {mesh}", flush=True)
+    return mesh
+
+
+def main(route: str) -> int:
+    parser = argparse.ArgumentParser(description=f"Run native C++ circular T-junction {route}.")
+    parser.add_argument("--case-directory", type=Path, required=True)
+    parser.add_argument("--gmsh", required=True)
+    parser.add_argument("--mesh-size", type=float, default=DEFAULT_MESH_SIZE)
+    parser.add_argument(
+        "--operating-mode", choices=tuple(OPERATING_MODES),
+        default="main_left_branch_inlets",
+    )
+    parser.add_argument("--executable", type=Path, help="prebuilt OneFLOW_Geometry_CLI executable")
+    args = parser.parse_args()
+    try:
+        run_case(
+            route, args.case_directory, gmsh=args.gmsh, mesh_size=args.mesh_size,
+            operating_mode=args.operating_mode, executable=args.executable,
+        )
+    except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError,
+            subprocess.TimeoutExpired) as error:
+        parser.exit(2, f"Native C++ Circular T-junction {route} failed: {error}\n")
+    return 0
