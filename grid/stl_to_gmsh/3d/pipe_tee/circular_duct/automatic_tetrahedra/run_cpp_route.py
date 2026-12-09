@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import shutil
@@ -24,6 +25,7 @@ from circular_tee_occ import OPERATING_MODES, export_surface
 from cut_planes import build_circular_tee_cut_planes
 from run_routes import _validate_mesh
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
+from grid.stl_to_gmsh.pipe_tee_surface_export_contract import export_request
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
 
 
@@ -155,18 +157,24 @@ def run_case(
     timings["native_cpp_occ_surface_generation"] = time.perf_counter() - started
 
     started = time.perf_counter()
-    exported = export_surface(
+    source_export = export_surface(
         source_msh, source_stl, operating_mode, refinement_levels=0,
     )
-    timings["shared_t_junction_surface_export"] = time.perf_counter() - started
+    timings["shared_t_junction_source_surface_export"] = time.perf_counter() - started
     print(
-        "Shared T-junction exporter wrote the closed STL and checksum-bound "
-        "wall/inflow/outflow patches with three named port subregions.",
+        "Shared T-junction exporter wrote the source closed STL and its "
+        "checksum-bound regions and named port subregions.",
         flush=True,
     )
 
     cut_report = None
     cut_command = None
+    cut_execution = None
+    final_export = source_export
+    final_geometry_manifest = Path(source_export["geometry_manifest"])
+    final_region_manifest = Path(source_export["region_manifest"])
+    volume_surface = Path(source_export["stl"])
+
     if generic:
         started = time.perf_counter()
         cut_directory.mkdir(parents=True, exist_ok=True)
@@ -179,19 +187,80 @@ def run_case(
             ROOT,
         )
         timings["native_cpp_three_plane_cut"] = time.perf_counter() - started
+
         cut_report_path = cut_directory / "cut_report.json"
-        cut_manifest_path = cut_directory / "region_manifest.json"
-        volume_surface = cut_directory / "closed_surface.stl"
-        if not volume_surface.is_file() or not cut_report_path.is_file() or not cut_manifest_path.is_file():
-            raise RuntimeError("Native C++ three-plane cutter did not create its complete artifact set")
+        export_request_path = cut_directory / "surface_export_request.json"
+        if not cut_report_path.is_file() or not export_request_path.is_file():
+            raise RuntimeError(
+                "Native C++ three-plane cutter did not create its report and "
+                "shared-exporter request"
+            )
         cut_report = json.loads(cut_report_path.read_text(encoding="utf-8"))
         if cut_report.get("analytic_geometry_metadata_read") is not False:
             raise RuntimeError("Generic Planar Cut must not read analytic geometry metadata")
         if cut_report.get("source_region_manifest_read") is not False:
             raise RuntimeError("Generic Planar Cut must treat its source STL as blind input")
-    else:
-        volume_surface = source_stl
-        cut_execution = None
+
+        started = time.perf_counter()
+        request = json.loads(export_request_path.read_text(encoding="utf-8"))
+        exported_result = export_request(request)
+        if exported_result.get("status") != "success":
+            raise RuntimeError("Public T-junction exporter did not accept the native cut request")
+        volume_surface = Path(exported_result["stl"]).expanduser().resolve()
+        final_region_manifest = Path(exported_result["region_manifest"]).expanduser().resolve()
+        final_geometry_manifest = volume_surface.with_suffix(".geometry.json")
+
+        def _sha256(path: Path) -> str:
+            return hashlib.sha256(path.read_bytes()).hexdigest()
+
+        geometry_manifest = {
+            "schema": "oneflow.generated-geometry",
+            "version": 1,
+            "geometry": "circular_duct_t_junction",
+            "geometry_source": "generic_planar_cut",
+            "operating_mode": operating_mode,
+            "units": "mm",
+            "parameters": {
+                "main_radius": 10.0,
+                "branch_radius": 8.0,
+                "main_length": 60.0,
+                "branch_length_from_main_axis": 40.0,
+                "main_x_min": -30.0,
+                "main_x_max": 30.0,
+                "branch_z_min": 0.0,
+                "branch_z_max": 40.0,
+                "main_axis": "+X",
+                "branch_axis": "+Z",
+                "junction": "OpenCASCADE BooleanUnion of intersecting cylinders",
+            },
+            "generator": {
+                "kind": "native_cpp_stl_surface_cut",
+                "method": "three_plane_blind_input",
+            },
+            "source_surface": {
+                "file": source_stl.name,
+                "sha256": _sha256(source_stl),
+            },
+            "cut_report": {
+                "file": cut_report_path.name,
+                "sha256": _sha256(cut_report_path),
+            },
+            "region_manifest": final_region_manifest.name,
+            "stl_file": volume_surface.name,
+            "stl_sha256": _sha256(volume_surface),
+            "surface": exported_result["surface"],
+        }
+        final_geometry_manifest.write_text(
+            json.dumps(geometry_manifest, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+        final_export = {
+            "stl": volume_surface,
+            "region_manifest": final_region_manifest,
+            "geometry_manifest": final_geometry_manifest,
+            "surface": exported_result["surface"],
+        }
+        timings["shared_t_junction_cut_surface_export"] = time.perf_counter() - started
 
     started = time.perf_counter()
     volume_report = generate_volume_mesh(
@@ -226,20 +295,25 @@ def run_case(
         "source_surface_mesh": str(source_msh),
         "source_surface_file": str(source_stl),
         "surface_file": str(volume_surface),
-        "region_manifest": str(
-            (cut_directory / "region_manifest.json") if generic
-            else exported["region_manifest"]
-        ),
+        "geometry_manifest": str(final_geometry_manifest),
+        "region_manifest": str(final_region_manifest),
         "surface_export": {
-            "stl": str(exported["stl"]),
-            "region_manifest": str(exported["region_manifest"]),
-            "surface": exported["surface"],
+            "stl": str(final_export["stl"]),
+            "geometry_manifest": str(final_geometry_manifest),
+            "region_manifest": str(final_region_manifest),
+            "surface": final_export["surface"],
+        },
+        "source_surface_export": {
+            "stl": str(source_export["stl"]),
+            "geometry_manifest": str(source_export["geometry_manifest"]),
+            "region_manifest": str(source_export["region_manifest"]),
+            "surface": source_export["surface"],
         },
         "cut_report": cut_report,
         "cut_execution": cut_execution,
         "mesh_file": str(mesh),
         "mesh_summary": summary,
-        "geometry_metrics": exported["surface"],
+        "geometry_metrics": final_export["surface"],
         "volume_mesh_report": str(mesh.with_suffix(".report.json")),
         "volume_mesh_validation": volume_report,
         "stage_timings_seconds": timings,
