@@ -443,6 +443,29 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             sys.path[:] = original_path
 
 
+    def test_occ_native_python_and_cpp_defaults_match_reference_mesh_size(self):
+        original_path = sys.path[:]
+        try:
+            automatic = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra"
+            native = automatic / "occ_native"
+            sys.path[:0] = [str(GEOMETRY), str(automatic), str(native)]
+            from run_routes import DEFAULT_MESH_SIZE
+            from run_case import run_case as python_run_case
+            from run_cpp_case import DEFAULT_MESH_SIZE as cpp_default
+
+            self.assertEqual(DEFAULT_MESH_SIZE, 3.0)
+            self.assertEqual(python_run_case.__defaults__[0], DEFAULT_MESH_SIZE)
+            self.assertEqual(cpp_default, DEFAULT_MESH_SIZE)
+            cpp_source = (
+                ROOT / "tools/geometry_cli/CircularTeeGeometryCLI.cpp"
+            ).read_text(encoding="utf-8")
+            self.assertIn(
+                '? std::stod(args.at("--mesh-size")) : 3.0;',
+                cpp_source,
+            )
+        finally:
+            sys.path[:] = original_path
+
     def test_route_contract_uses_reference_mesh_size_and_only_defers_generic_cut(self):
         benchmark = json.loads(
             (ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/benchmark.json")
