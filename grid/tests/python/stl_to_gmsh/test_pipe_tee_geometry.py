@@ -465,17 +465,19 @@ class PipeTeeGeometryTest(unittest.TestCase):
 
             with patch.object(
                 MODULE,
-                "export_pipe_tee_surface_regions",
-                wraps=MODULE.export_pipe_tee_surface_regions,
-            ) as shared_exporter:
+                "export_request",
+                wraps=MODULE.export_request,
+            ) as contract_adapter:
                 result = MODULE.export_surface(msh, output)
-            shared_args = shared_exporter.call_args.args
+            request = contract_adapter.call_args.args[0]
+            self.assertEqual(request["schema"], "oneflow.tjunction-surface-export-request")
+            self.assertEqual(request["version"], 1)
             self.assertEqual(
-                set(shared_args[2]),
+                set(request["port_faces"]),
                 {"main_left", "main_right", "branch"},
             )
             self.assertEqual(
-                {name: len(faces) for name, faces in shared_args[2].items()},
+                {name: len(faces) for name, faces in request["port_faces"].items()},
                 {"main_left": 1, "main_right": 2, "branch": 1},
             )
             self.assertTrue(output.is_file())
