@@ -576,7 +576,7 @@ int run_cut_three(int argc, char** argv) {
   }
   if (operatingMode != "main_left_branch_inlets" &&
       operatingMode != "main_inlets" && operatingMode != "branch_inlet")
-    throw std::invalid_argument("unsupported OECD/NEA-Vattenfall operating mode");
+    throw std::invalid_argument("unsupported three-port T-junction operating mode");
   if (!std::isfinite(tolerance) || tolerance <= 0.0)
     throw std::invalid_argument("three-plane cut tolerance must be positive and finite");
   if (units != "m" && units != "mm" && units != "cm" && units != "in")
@@ -648,7 +648,7 @@ int run_cut_three(int argc, char** argv) {
 
   const std::size_t leftCapTriangleCount = second.inletCap.triangles.size();
   ONEFLOW::StlMesh wall;
-  wall.header = "oneflow_oecd_nea_vattenfall_wall";
+  wall.header = "oneflow_t_junction_wall";
   for (const auto& triangle : third.wall.triangles) {
     // The left cap is not one of the last pass's two active planes and is
     // therefore retained in third.wall. Remove that cap from the wall patch;
@@ -691,8 +691,8 @@ int run_cut_three(int argc, char** argv) {
 
   ONEFLOW::StlMesh inflow;
   ONEFLOW::StlMesh outflow;
-  inflow.header = "oneflow_oecd_nea_vattenfall_inflow";
-  outflow.header = "oneflow_oecd_nea_vattenfall_outflow";
+  inflow.header = "oneflow_t_junction_inflow";
+  outflow.header = "oneflow_t_junction_outflow";
   for (const auto& [name, patch] : subregions) {
     auto& aggregate = patch.parent == "inflow" ? inflow : outflow;
     aggregate.triangles.insert(
@@ -703,7 +703,7 @@ int run_cut_three(int argc, char** argv) {
     throw std::runtime_error("native three-plane cut must produce inflow and outflow patches");
 
   ONEFLOW::StlMesh closed;
-  closed.header = "oneflow_oecd_nea_vattenfall_closed_surface";
+  closed.header = "oneflow_t_junction_closed_surface";
   closed.triangles = wall.triangles;
   closed.triangles.insert(closed.triangles.end(), inflow.triangles.begin(), inflow.triangles.end());
   closed.triangles.insert(closed.triangles.end(), outflow.triangles.begin(), outflow.triangles.end());
