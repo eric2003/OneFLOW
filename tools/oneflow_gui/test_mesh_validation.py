@@ -1963,6 +1963,12 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 item["id"]: item for item in route_entry["execution"]["implementations"]
             }
             self.assertEqual(set(implementations), {"python_reference", "native_cpp_geometry"})
+            options = mesh_case_implementation_options(repository_root, case_id)
+            self.assertEqual(
+                [item[0] for item in options],
+                ["python_reference", "native_cpp_geometry"],
+                case_id,
+            )
             cpp = implementations["native_cpp_geometry"]
             cpp_script = repository_root / cpp["script"]
             self.assertTrue(cpp_script.is_file(), case_id)
