@@ -380,6 +380,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
                     report["mesh_summary"]["tetrahedron_elements"], 0
                 )
                 self.assertTrue(Path(report["surface_export"]["stl"]).is_file())
+                self.assertEqual(Path(report["surface_export"]["stl"]).name, "circular_tee_manual.stl")
         finally:
             sys.path[:] = original_path
 
