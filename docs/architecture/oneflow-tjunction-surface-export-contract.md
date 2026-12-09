@@ -26,8 +26,8 @@ to remain usable when the exporter is reimplemented in native C++.
 | Region manifest and SHA256 records | No | Yes |
 
 There must not be a second C++ implementation of common STL serialization,
-region aggregation, port mapping, or manifest generation. C++ providers may
-retain geometry construction, source-mesh parsing, and geometry-specific
+region aggregation, port mapping, or manifest generation. Geometry providers
+may retain geometry construction, source-mesh parsing, and geometry-specific
 validation.
 
 ## Wire contract, version 1
@@ -68,27 +68,44 @@ its parent region.
 
 ## Current implementation and migration
 
-The current executable boundary is
+The current transition has provider-specific front ends:
+
+| Provider | Geometry driver | MSH reader and geometry checks | Contract adapter |
+|---|---|---|---|
+| OECD/NEA | Native C++ driver creates OCC GEO and invokes Gmsh for MSH2 | Python OECD extractor parses MSH2 and runs analytic T-junction checks | Python extractor constructs Request v1 and calls this adapter |
+| Circular | Python OCC route creates MSH2 | Python Circular provider parses MSH2, orients the shell, and checks topology | Python provider constructs Request v1 and calls this adapter |
+| Square | Python/C++ geometry routes | Provider-specific | Migration remains pending |
+
+For OECD/NEA, the native C++ executable currently delegates MSH2 parsing and
+OECD-specific analytic validation to its Python extraction command. That is an
+explicit transitional ownership boundary: Python translates the validated MSH2
+data into the versioned request; the shared exporter does not parse MSH files
+or infer geometry identity. The Circular provider uses the same request/result
+contract, but there is not yet a native Circular T-junction C++ geometry CLI.
+It must be implemented and tested before claiming Circular C++ parity.
+
+The current contract adapter is
 grid/stl_to_gmsh/pipe_tee_surface_export_contract.py:
 
 ```text
-C++ geometry provider
-  -> versioned JSON request
-  -> Python contract adapter
-  -> pipe_tee_surface_regions.py (single authoritative exporter)
-  -> versioned JSON result
+OECD/NEA:
+  C++ OCC driver -> Gmsh MSH2 -> Python MSH2 reader + analytic validation
+  -> Request v1 -> Python contract adapter -> common exporter -> Result v1
+
+Circular (current):
+  Python OCC driver -> Gmsh MSH2 -> Python MSH2 reader + topology/orientation checks
+  -> Request v1 -> Python contract adapter -> common exporter -> Result v1
+
+Future native implementation:
+  C++ geometry provider + MSH reader/validator -> the same logical Request/Result
+  -> native C++ exporter implementation
 ```
 
-The adapter is independently testable and is the intended C++ integration
-boundary. Until C++ callers have been migrated, this document describes the
-contract and the Python adapter, not a claim that all C++ paths already use it.
-
+The current integration must not change verified OECD/NEA output behavior.
 The future native C++ exporter must consume and produce the same logical
-request/result schema and pass the same contract tests. The migration must not
-change verified OECD/NEA output behavior. Square-specific failures remain
-separate defects and must be diagnosed against the Python reference rather
-than hidden by changing the common exporter.
-
+request/result schema and pass the same contract tests. Square-specific
+failures remain separate defects and must be diagnosed against the Python
+reference rather than hidden by changing the common exporter.
 ## Verification
 
 Run the focused tests from the repository root:
