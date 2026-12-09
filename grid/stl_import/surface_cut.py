@@ -524,14 +524,28 @@ def cut_closed_surface_by_planes(
     for plane in normalized:
         normal = plane["normal"]
         outward = tuple(-value for value in normal) if plane["keep_positive"] else normal
+        # Previously accepted caps remain part of the retained shell boundary.
+        # A later coplanar cap can share perimeter edges with those caps (for
+        # example, a side face meeting both terminal end caps). Validate against
+        # that complete retained surface, but remove candidates only from the
+        # still-unassigned triangles.
+        retained_surface = [
+            *remaining,
+            *(triangle for cap in reused_caps.values() for triangle in cap),
+        ]
         candidates = _find_existing_cap(
-            remaining, plane["point"], normal, outward, tolerance, plane["name"]
+            retained_surface, plane["point"], normal, outward, tolerance, plane["name"]
         )
+        remaining_candidates = {
+            index for index in candidates if index < len(remaining)
+        }
         reused_caps[plane["name"]] = [
-            triangle for index, triangle in enumerate(remaining) if index in candidates
+            triangle for index, triangle in enumerate(remaining)
+            if index in remaining_candidates
         ]
         remaining = [
-            triangle for index, triangle in enumerate(remaining) if index not in candidates
+            triangle for index, triangle in enumerate(remaining)
+            if index not in remaining_candidates
         ]
 
     if not remaining:
