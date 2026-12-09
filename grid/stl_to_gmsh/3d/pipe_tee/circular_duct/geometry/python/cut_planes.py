@@ -5,9 +5,9 @@ from __future__ import annotations
 def build_circular_tee_cut_planes() -> list[dict]:
     """Cut the three terminal ports at the canonical benchmark envelope.
 
-    The OCC source shell is extended 0.12 mm beyond the nominal terminal
-    planes. Cutting at the nominal locations therefore removes only the short
-    terminal extensions and reconstructs the three intended port caps.
+    The OCC-to-STL source retains its original terminal caps. The cutter treats
+    the STL as blind input and reuses complete coplanar caps at the three
+    nominal terminal planes.
     """
     return [
         {
