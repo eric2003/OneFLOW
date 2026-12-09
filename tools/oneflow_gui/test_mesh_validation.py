@@ -1576,6 +1576,19 @@ class MeshValidationCatalogTest(unittest.TestCase):
             for case_id in expected_case_ids
         ))
 
+        square_generic_id = "stl_to_gmsh_pipe_tee_square_duct_generic_planar_cut"
+        choices = dict(mesh_case_choices(repository_root))
+        self.assertIn(square_generic_id, choices)
+        self.assertEqual(
+            mesh_case_implementation_language(repository_root, square_generic_id),
+            "Python",
+        )
+        square_generic_entry = next(
+            item for item in _catalog(repository_root)["cases"]
+            if item["id"] == square_generic_id
+        )
+        self.assertEqual(square_generic_entry["execution"]["kind"], "python")
+
     def test_resolved_geometry_implementation_id_is_preserved_for_run_evidence(self):
         from tools.oneflow_gui.mesh_validation import _catalog, _resolve_mesh_execution
 
