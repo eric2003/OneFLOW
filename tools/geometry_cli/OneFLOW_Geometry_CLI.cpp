@@ -805,6 +805,8 @@ int main(int argc,char** argv){
     return RunOECDNEAVattenfallTeeCommand(argc,argv);
   if(argc>1 && std::string(argv[1])=="circular-tee-occ-native")
     return RunCircularTeeOccNativeCommand(argc,argv);
+  if(argc>1 && std::string(argv[1])=="circular-tee-occ-surface")
+    return RunCircularTeeOccSurfaceCommand(argc,argv);
   if(argc>1 && std::string(argv[1])=="square-tee-stl")
     return RunSquarePipeTeeManualStlCommand(argc,argv);
   if(argc>1 && std::string(argv[1])=="square-tee-occ-geo")
