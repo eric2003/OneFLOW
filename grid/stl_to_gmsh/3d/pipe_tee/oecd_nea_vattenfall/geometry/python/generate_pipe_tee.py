@@ -24,6 +24,7 @@ from grid.stl_to_gmsh.pipe_tee_surface_export_contract import (
     REQUEST_SCHEMA,
     export_request,
 )
+from grid.stl_to_gmsh.gmsh_mesh_reader import read_msh2_surface
 from grid.stl_to_gmsh.pipe_tee_surface_regions import sha256_file
 
 CASE_DIRECTORY = Path(__file__).resolve().parents[2] / "automatic_tetrahedra"
@@ -182,50 +183,9 @@ def _validate_pipe_tee_surface_geometry(nodes: dict, groups: dict, parameters: d
     }
 
 
-def _parse_msh2(path: Path) -> tuple[dict[int, tuple[float, float, float]], dict[str, list[tuple[int, int, int]]]]:
-    lines = path.read_text(encoding="utf-8", errors="strict").splitlines()
-    physical_names: dict[tuple[int, int], str] = {}
-    nodes: dict[int, tuple[float, float, float]] = {}
-    triangles: dict[str, list[tuple[int, int, int]]] = {name: [] for name in GROUPS}
-    i = 0
-    while i < len(lines):
-        marker = lines[i].strip()
-        if marker == "$PhysicalNames":
-            count = int(lines[i + 1].strip())
-            for line in lines[i + 2:i + 2 + count]:
-                dim_text, tag_text, name_text = line.split(maxsplit=2)
-                physical_names[(int(dim_text), int(tag_text))] = name_text.strip().strip('"')
-            i += count + 3
-            continue
-        if marker == "$Nodes":
-            count = int(lines[i + 1].strip())
-            for line in lines[i + 2:i + 2 + count]:
-                fields = line.split()
-                nodes[int(fields[0])] = tuple(map(float, fields[1:4]))
-            i += count + 3
-            continue
-        if marker == "$Elements":
-            count = int(lines[i + 1].strip())
-            for line in lines[i + 2:i + 2 + count]:
-                fields = list(map(int, line.split()))
-                element_type, tag_count = fields[1], fields[2]
-                if element_type != 2 or tag_count < 1:
-                    continue
-                name = physical_names.get((2, fields[3]))
-                if name in triangles:
-                    node_ids = fields[3 + tag_count:]
-                    if len(node_ids) != 3:
-                        raise ValueError("Unexpected non-triangular surface element in MSH2 output.")
-                    triangles[name].append(tuple(node_ids))
-            i += count + 3
-            continue
-        i += 1
-    if not nodes:
-        raise ValueError(f"No nodes were found in Gmsh surface mesh: {path}")
-    if any(not triangles[name] for name in GROUPS):
-        counts = {name: len(items) for name, items in triangles.items()}
-        raise ValueError(f"One or more T-junction Physical Surface groups are empty: {counts}")
-    return nodes, triangles
+def _parse_msh2(path: Path):
+    """Compatibility wrapper around the shared MSH2.2 surface reader."""
+    return read_msh2_surface(path, GROUPS)
 
 
 def export_surface(msh: Path, output: Path, *, generator_kind: str = "python",
