@@ -1976,6 +1976,26 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 repository_root, case_id, implementation_id="native_cpp_geometry",
             )
             self.assertEqual(cpp_route_workspace.parts[-1], "cpp")
+            for shared_script in route_entry["execution"]["shared_runner_scripts"]:
+                self.assertTrue((repository_root / shared_script).is_file(), shared_script)
+        ordered_3d_ids = [
+            case_id
+            for dimension, cases in mesh_case_groups(repository_root)
+            if dimension == "3D"
+            for case_id, _title in cases
+        ]
+        circular_route_order = (
+            "stl_to_gmsh_pipe_tee_circular_duct_occ_native",
+            "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
+            "stl_to_gmsh_pipe_tee_circular_duct_manual_stl",
+            "stl_to_gmsh_pipe_tee_circular_duct_generic_planar_cut",
+        )
+        circular_start = ordered_3d_ids.index(circular_route_order[0])
+        self.assertEqual(
+            ordered_3d_ids[circular_start:circular_start + len(circular_route_order)],
+            list(circular_route_order),
+            "Circular Duct routes must remain adjacent in Mesh-to-CFD Validation.",
+        )
         self.assertNotIn("stl_to_gmsh_pipe_tee_oecd_nea_vattenfall", occ_workspace.parts)
         self.assertNotEqual(
             mesh_validation_workspace(
