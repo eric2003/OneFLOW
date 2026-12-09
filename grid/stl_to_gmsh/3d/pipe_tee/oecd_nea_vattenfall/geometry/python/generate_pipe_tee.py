@@ -12,11 +12,19 @@ import hashlib
 import json
 import math
 import shutil
-import struct
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[7]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from grid.stl_to_gmsh.pipe_tee_surface_regions import (
+    export_pipe_tee_surface_regions,
+    sha256_file,
+)
+
 CASE_DIRECTORY = Path(__file__).resolve().parents[2] / "automatic_tetrahedra"
 _BENCHMARK = json.loads((CASE_DIRECTORY / "benchmark.json").read_text(encoding="utf-8"))
 _GEOMETRY = _BENCHMARK["geometry"]
@@ -29,10 +37,6 @@ DEFAULTS = {
     "source_surface_mesh_size": 0.030,
 }
 GROUPS = {"wall": 1, "main_inflow": 2, "branch_inflow": 3, "outflow": 4}
-
-
-def _sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def _geo_text(p: dict) -> str:
@@ -223,21 +227,6 @@ def _parse_msh2(path: Path) -> tuple[dict[int, tuple[float, float, float]], dict
     return nodes, triangles
 
 
-def _write_stl(path: Path, nodes: dict, faces: list[tuple[int, int, int]], label: str) -> None:
-    with path.open("wb") as stream:
-        stream.write((f"OneFLOW OECD Vattenfall T-junction {label}").encode("ascii").ljust(80, b"\0")[:80])
-        stream.write(struct.pack("<I", len(faces)))
-        for face in faces:
-            a, b, c = (nodes[index] for index in face)
-            ab = (b[0]-a[0], b[1]-a[1], b[2]-a[2])
-            ac = (c[0]-a[0], c[1]-a[1], c[2]-a[2])
-            normal = (ab[1]*ac[2]-ab[2]*ac[1], ab[2]*ac[0]-ab[0]*ac[2], ab[0]*ac[1]-ab[1]*ac[0])
-            length = math.sqrt(sum(value*value for value in normal))
-            if length:
-                normal = tuple(value/length for value in normal)
-            stream.write(struct.pack("<12fH", *normal, *a, *b, *c, 0))
-
-
 def export_surface(msh: Path, output: Path, *, generator_kind: str = "python",
                    generator_source: Path | None = None, source_surface_mesh_size: float | None = None,
                    geometry_parameters: dict | None = None,
@@ -254,68 +243,24 @@ def export_surface(msh: Path, output: Path, *, generator_kind: str = "python",
                            if geometry_parameters is not None else None)
     if operating_mode not in {"main_left_branch_inlets", "main_inlets", "branch_inlet"}:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
-    port_faces = {
-        "main_left": groups["main_inflow"],
-        "main_right": groups["outflow"],
-        "branch": groups["branch_inflow"],
-    }
-    if operating_mode == "main_left_branch_inlets":
-        final_regions = {
-            "wall": groups["wall"],
-            "inflow": port_faces["main_left"] + port_faces["branch"],
-            "outflow": port_faces["main_right"],
-        }
-        named_subregions = {
-            "main_left_inflow": ("inflow", port_faces["main_left"]),
-            "branch_inflow": ("inflow", port_faces["branch"]),
-            "main_right_outflow": ("outflow", port_faces["main_right"]),
-        }
-    elif operating_mode == "main_inlets":
-        final_regions = {
-            "wall": groups["wall"],
-            "inflow": port_faces["main_left"] + port_faces["main_right"],
-            "outflow": port_faces["branch"],
-        }
-        named_subregions = {
-            "main_left_inflow": ("inflow", port_faces["main_left"]),
-            "main_right_inflow": ("inflow", port_faces["main_right"]),
-            "branch_outflow": ("outflow", port_faces["branch"]),
-        }
-    elif operating_mode == "branch_inlet":
-        final_regions = {
-            "wall": groups["wall"],
-            "inflow": port_faces["branch"],
-            "outflow": port_faces["main_left"] + port_faces["main_right"],
-        }
-        named_subregions = {
-            "branch_inflow": ("inflow", port_faces["branch"]),
-            "main_left_outflow": ("outflow", port_faces["main_left"]),
-            "main_right_outflow": ("outflow", port_faces["main_right"]),
-        }
-    all_faces = final_regions["wall"] + final_regions["inflow"] + final_regions["outflow"]
-    _write_stl(output, nodes, all_faces, "closed-fluid-domain")
-    records = {}
-    for name, faces in final_regions.items():
-        patch = output.parent / f"{output.stem}.{name}.stl"
-        _write_stl(patch, nodes, faces, name)
-        records[name] = {"file": patch.name, "sha256": _sha(patch), "triangle_count": len(faces)}
-    subregions = {}
-    for name, (parent_region, faces) in named_subregions.items():
-        patch = output.parent / f"{output.stem}.{name}.stl"
-        _write_stl(patch, nodes, faces, name)
-        subregions[name] = {
-            "file": patch.name, "sha256": _sha(patch),
-            "triangle_count": len(faces), "parent_region": parent_region,
-        }
-    region_path = output.parent / "region_manifest.json"
-    region_manifest = {
-        "schema": "oneflow.stl-surface-regions",
-        "version": 1,
-        "closed_surface_sha256": _sha(output),
-        "regions": records,
-        "subregions": subregions,
-    }
-    region_path.write_text(json.dumps(region_manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    # Keep OECD-specific physical-group parsing and analytic checks above.
+    # Convert MSH2 node-index faces to coordinate triangles, then delegate all
+    # region/port STL artifacts and the region manifest to the shared exporter.
+    def coordinate_faces(faces: list[tuple[int, int, int]]) -> list[tuple[tuple[float, float, float], ...]]:
+        return [tuple(nodes[node_id] for node_id in face) for face in faces]
+
+    exported = export_pipe_tee_surface_regions(
+        output,
+        coordinate_faces(groups["wall"]),
+        {
+            "main_left": coordinate_faces(groups["main_inflow"]),
+            "main_right": coordinate_faces(groups["outflow"]),
+            "branch": coordinate_faces(groups["branch_inflow"]),
+        },
+        operating_mode,
+    )
+    region_path = exported["region_manifest"]
+    exported_surface = exported["surface"]
     parameters = dict(DEFAULTS)
     parameters.pop("source_surface_mesh_size")
     definition = {
@@ -352,14 +297,12 @@ def export_surface(msh: Path, output: Path, *, generator_kind: str = "python",
         "surface": {
             "node_count": len(nodes),
             "triangle_count": len(all_faces),
-            "region_triangle_counts": {name: len(faces) for name, faces in final_regions.items()},
+            "region_triangle_counts": exported_surface["region_triangle_counts"],
             "inlet_subregion_triangle_counts": {
                 "main_inflow": len(groups["main_inflow"]),
                 "branch_inflow": len(groups["branch_inflow"]),
             },
-            "port_subregion_triangle_counts": {
-                name: len(faces) for name, (_parent, faces) in named_subregions.items()
-            },
+            "port_subregion_triangle_counts": exported_surface["port_subregion_triangle_counts"],
         },
         "region_manifest": region_path.name,
         "stl_file": output.name,
