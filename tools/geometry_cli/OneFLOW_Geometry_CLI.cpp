@@ -843,14 +843,24 @@ int run_cut_three(int argc, char** argv) {
       << "  },\n  \"counts\": { \"source_triangle_count\": " << source.triangles.size()
       << ", \"side_triangle_count\": " << wall.triangles.size()
       << ", \"main_left_cap_triangle_count\": " << leftCapTriangleCount
-      << ", \"closed_surface_triangle_count\": " << closed.triangles.size() << " },\n"
-      << "  \"artifacts\": { \"wall\": \"wall.stl\", \"inflow\": \"inflow.stl\","
-      << " \"outflow\": \"outflow.stl\", \"closed_surface\": \"closed_surface.stl\","
-      << " \"region_manifest\": \"region_manifest.json\" }\n}\n";
+      << ", \"closed_surface_triangle_count\": " << closed.triangles.size() << " },\n";
+    if (writeExportRequest) {
+      report << "  \"artifacts\": { \"surface_export_request\": \"surface_export_request.json\" }\n";
+    } else {
+      report << "  \"artifacts\": { \"wall\": \"wall.stl\", \"inflow\": \"inflow.stl\","
+        << " \"outflow\": \"outflow.stl\", \"closed_surface\": \"closed_surface.stl\","
+        << " \"region_manifest\": \"region_manifest.json\" }\n";
+    }
+    report << "}\n";
   }
 
-  std::cout << "PASS: native C++ three-plane cut wrote " << closedPath
-            << " (" << closed.triangles.size() << " triangles)\n";
+  if (writeExportRequest) {
+    std::cout << "PASS: native C++ three-plane cut produced shared-exporter request "
+              << requestPath << " (" << closed.triangles.size() << " triangles)\n";
+  } else {
+    std::cout << "PASS: native C++ three-plane cut wrote " << closedPath
+              << " (" << closed.triangles.size() << " triangles)\n";
+  }
   return 0;
 }
 int main(int argc,char** argv){
