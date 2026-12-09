@@ -68,9 +68,9 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
                 patch.object(module, "_parse_msh2", return_value=(nodes, groups)),
                 patch.object(module, "_orient_surface_groups", side_effect=lambda _nodes, faces: faces),
                 patch.object(
-                    module, "export_pipe_tee_surface_regions",
-                    wraps=module.export_pipe_tee_surface_regions,
-                ) as shared_exporter,
+                    module, "export_request",
+                    wraps=module.export_request,
+                ) as contract_adapter,
             ):
                 exported = module.export_surface(
                     msh, output, "main_left_branch_inlets", refinement_levels=0,
@@ -80,11 +80,15 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             self.assertTrue(exported["region_manifest"].is_file())
             self.assertTrue(exported["geometry_manifest"].is_file())
             self.assertEqual(
-                set(shared_exporter.call_args.args[2]),
+                set(contract_adapter.call_args.args[0]["port_faces"]),
                 {"main_left", "main_right", "branch"},
             )
             self.assertEqual(
-                shared_exporter.call_args.args[3], "main_left_branch_inlets"
+                contract_adapter.call_args.args[0]["operating_mode"], "main_left_branch_inlets"
+            )
+            self.assertEqual(
+                contract_adapter.call_args.args[0]["schema"],
+                "oneflow.tjunction-surface-export-request",
             )
             geometry = json.loads(
                 exported["geometry_manifest"].read_text(encoding="utf-8")
