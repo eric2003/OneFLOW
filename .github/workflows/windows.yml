@@ -392,34 +392,24 @@ jobs:
               if ($null -eq $stage -or $stage.status -ne "PASS") { throw "Square OCC-to-STL stage '$stageName' did not pass." }
           }
 
-          # Circular-duct Manual STL route: independent analytic wall surface,
-          # Gmsh parametrizable-patch remeshing, then named port-cap reattachment.
-          $circularManualRoot = Join-Path $env:RUNNER_TEMP "oneflow-circular-pipe-tee-manual-stl-case"
+          # Circular Duct Manual STL is currently a catalogued OCC → STL alias.
+          # Exercise the actual Python GUI implementation rather than the
+          # deferred independent analytic wall-remeshing experiment.
           $circularManualHome = Join-Path $env:RUNNER_TEMP "oneflow-circular-pipe-tee-manual-stl-home"
           $env:ONEFLOW_HOME = $circularManualHome
-          python grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_circular_tee_manual_stl_case.py --case-directory $circularManualRoot --gmsh $gmsh.Source --mesh-size 3.0 --operating-mode main_inlets
-          if ($LASTEXITCODE -ne 0) { throw "Circular-duct Manual STL T-junction mesh generation failed." }
-          $circularManualMesh = Join-Path $circularManualRoot "results/circular_tee.msh"
-          $circularManualStl = Join-Path $circularManualRoot "input/circular_tee_manual.stl"
-          if (-not (Test-Path $circularManualMesh) -or -not (Test-Path $circularManualStl)) { throw "Circular manual STL T-junction artifacts are missing." }
-          $circularManualRouteReportPath = Join-Path $circularManualRoot "results/circular_tee.route-report.json"
-          if (-not (Test-Path $circularManualRouteReportPath)) { throw "Circular Manual STL route report is missing." }
-          $circularManualRouteReport = Get-Content -Raw $circularManualRouteReportPath | ConvertFrom-Json
-          $wallRemeshing = $circularManualRouteReport.surface_remeshing.wall_remeshing
-          if ($wallRemeshing.status -ne "PASS" -or $wallRemeshing.mesh_metrics.surface_patch_count -lt 2 -or $wallRemeshing.mesh_metrics.analytic_intersection_curve.node_count -le 0) { throw "Circular Manual STL parametrizable-patch wall remeshing contract failed." }
-          if ($circularManualRouteReport.surface_remeshing.region_surface_topology -ne "preserve") { throw "Circular Manual STL volume mesher must preserve the explicitly remeshed wall." }
+          $circularManualRoot = Join-Path $circularManualHome "mesh-validation/pipe_tee/circular_duct/manual_stl/automatic_tetrahedra/main_inlets/python"
           $circularManualStage = Join-Path $env:RUNNER_TEMP "oneflow-circular-pipe-tee-manual-stl-validation"
-          python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_tee_circular_duct_manual_stl --mesh-file $circularManualMesh --project-directory $circularManualRoot --stage-root $circularManualStage --operating-mode main_inlets --cfd-template-id laminar_flat_plate --max-steps 2
-          if ($LASTEXITCODE -ne 0) { throw "Circular manual STL T-junction two-step CFD smoke test failed." }
+          python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_tee_circular_duct_manual_stl --implementation-id python_reference --stage-root $circularManualStage --operating-mode main_inlets --cfd-template-id laminar_flat_plate --max-steps 2
+          if ($LASTEXITCODE -ne 0) { throw "Circular Manual STL (temporary OCC → STL alias) Mesh-to-CFD smoke test failed." }
           $circularManualReportPath = Join-Path $circularManualStage "mesh-validation-report.json"
-          if (-not (Test-Path $circularManualReportPath)) { throw "Circular manual STL validation report is missing." }
+          if (-not (Test-Path $circularManualReportPath)) { throw "Circular Manual STL validation report is missing." }
           $circularManualReport = Get-Content -Raw $circularManualReportPath | ConvertFrom-Json
-          if ($circularManualReport.exit_code -ne 0) { throw "Circular manual STL validation report has non-zero exit code." }
-          if ($circularManualReport.geometry_source -ne "manual_stl" -or $circularManualReport.geometry_variant -ne "circular_duct") { throw "Circular manual STL report lost its geometry identity." }
-          if (($circularManualReport.port_identities -join ",") -ne "main_left,main_right,branch") { throw "Circular manual STL report lost stable port identities." }
-          foreach ($stageName in @("existing_msh_input", "gmsh_to_cgns", "cgns_to_oneflow", "cfd_smoke")) {
+          if ($circularManualReport.exit_code -ne 0) { throw "Circular Manual STL validation report has non-zero exit code." }
+          if ($circularManualReport.geometry_source -ne "manual_stl" -or $circularManualReport.geometry_variant -ne "circular_duct") { throw "Circular Manual STL report lost its catalog geometry identity." }
+          if ($circularManualReport.geometry_implementation_id -ne "python_reference") { throw "Circular Manual STL did not use its declared Python reference implementation." }
+          foreach ($stageName in @("mesh_generation", "gmsh_to_cgns", "cgns_to_oneflow", "cfd_smoke")) {
               $stage = $circularManualReport.stages.PSObject.Properties[$stageName].Value
-              if ($null -eq $stage -or $stage.status -ne "PASS") { throw "Circular manual STL stage '$stageName' did not pass." }
+              if ($null -eq $stage -or $stage.status -ne "PASS") { throw "Circular Manual STL stage '$stageName' did not pass." }
           }
 
 
