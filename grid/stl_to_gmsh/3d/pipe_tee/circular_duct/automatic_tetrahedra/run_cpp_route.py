@@ -135,17 +135,18 @@ def run_case(
 
     timings: dict[str, float] = {}
     started = time.perf_counter()
-    _run(
-        [
-            str(geometry_cli), "circular-tee-occ-surface",
-            "--geometry-output", str(source_geo),
-            "--output", str(source_msh),
-            "--gmsh", gmsh_executable,
-            "--mesh-size", str(mesh_size),
-            "--operating-mode", operating_mode,
-            "--terminal-extension", str(extension),
-            "--mesh-size-from-curvature", "true" if curvature_sizing else "false",
-        ],
+    native_geometry_command = [
+        str(geometry_cli), "circular-tee-occ-surface",
+        "--geometry-output", str(source_geo),
+        "--output", str(source_msh),
+        "--gmsh", gmsh_executable,
+        "--mesh-size", str(mesh_size),
+        "--operating-mode", operating_mode,
+        "--terminal-extension", str(extension),
+        "--mesh-size-from-curvature", "true" if curvature_sizing else "false",
+    ]
+    native_geometry_execution = _run(
+        native_geometry_command,
         "Native C++ OCC source-surface generation",
         ROOT,
     )
@@ -168,8 +169,11 @@ def run_case(
     if generic:
         started = time.perf_counter()
         cut_directory.mkdir(parents=True, exist_ok=True)
+        cut_command = _native_cut_command(
+            geometry_cli, source_stl, cut_directory, operating_mode,
+        )
         cut_execution = _run(
-            _native_cut_command(geometry_cli, source_stl, cut_directory, operating_mode),
+            cut_command,
             "Native C++ generic three-plane STL cut",
             ROOT,
         )
@@ -215,6 +219,9 @@ def run_case(
         ),
         "operating_mode": operating_mode,
         "geometry_file": str(source_geo),
+        "native_geometry_command": native_geometry_command,
+        "native_geometry_execution": native_geometry_execution,
+        "cut_command": cut_command if generic else None,
         "source_surface_mesh": str(source_msh),
         "source_surface_file": str(source_stl),
         "surface_file": str(volume_surface),
