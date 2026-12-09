@@ -109,7 +109,7 @@ std::string HashFile(const std::filesystem::path& path) {
 void WriteMesh(const std::filesystem::path& path, const std::vector<ONEFLOW::StlTriangle>& triangles,
                const std::string& header) {
     ONEFLOW::StlMesh mesh; mesh.header=header; mesh.triangles=triangles;
-    ONEFLOW::StlMeshWriter::WriteASCII(path.string(),mesh);
+    ONEFLOW::StlMeshWriter::WriteBinary(path.string(),mesh);
 }
 
 void WriteRegionArtifacts(const std::filesystem::path& output,
