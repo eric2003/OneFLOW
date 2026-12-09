@@ -1727,7 +1727,7 @@
             "workspace_component": "cpp",
             "compiler_standard": "c++20",
             "geometry_executable_argument": "--executable",
-            "status": "Not Verified"
+            "status": "Implemented"
           }
         ]
       },
@@ -1769,7 +1769,11 @@
         "main_right",
         "branch"
       ],
-      "geometry_shape": "circular_duct"
+      "geometry_shape": "circular_duct",
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
