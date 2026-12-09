@@ -1953,7 +1953,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertEqual(python_workspace, occ_workspace / "python")
         self.assertEqual(cpp_workspace, occ_workspace / "cpp")
         self.assertEqual(occ_workspace.parts[-5], "pipe_tee")
-        self.assertEqual(stl_workspace.parts[-5], "pipe_tee")
+        self.assertEqual(stl_workspace.parts[-6], "pipe_tee")
         self.assertNotIn("stl_to_gmsh_pipe_tee_oecd_nea_vattenfall", occ_workspace.parts)
         self.assertNotEqual(
             mesh_validation_workspace(
