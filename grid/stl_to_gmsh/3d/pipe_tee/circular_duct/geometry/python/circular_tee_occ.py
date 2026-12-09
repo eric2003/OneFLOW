@@ -12,9 +12,12 @@ ROOT = Path(__file__).resolve().parents[7]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from grid.stl_to_gmsh.pipe_tee_surface_export_contract import (
+    REQUEST_SCHEMA,
+    export_request,
+)
 from grid.stl_to_gmsh.pipe_tee_surface_regions import (
     OPERATING_MODES,
-    export_pipe_tee_surface_regions,
     sha256_file,
 )
 
@@ -241,16 +244,29 @@ def export_surface(
     def coordinate_faces(faces):
         return [tuple(nodes[node_id] for node_id in face) for face in faces]
 
-    exported = export_pipe_tee_surface_regions(
-        output,
-        coordinate_faces(ports["wall"]),
-        {
-            "main_left": coordinate_faces(ports["main_left"]),
-            "main_right": coordinate_faces(ports["main_right"]),
-            "branch": coordinate_faces(ports["branch"]),
+    request = {
+        "schema": REQUEST_SCHEMA,
+        "version": 1,
+        "output": str(output),
+        "operating_mode": operating_mode,
+        "wall_faces": [
+            [list(point) for point in face]
+            for face in coordinate_faces(ports["wall"])
+        ],
+        "port_faces": {
+            name: [
+                [list(point) for point in face]
+                for face in coordinate_faces(ports[name])
+            ]
+            for name in ("main_left", "main_right", "branch")
         },
-        operating_mode,
-    )
+    }
+    contract_result = export_request(request)
+    exported = {
+        "stl": Path(contract_result["stl"]),
+        "region_manifest": Path(contract_result["region_manifest"]),
+        "surface": contract_result["surface"],
+    }
     manifest_path = exported["region_manifest"]
     geometry = {
         "schema": "oneflow.generated-geometry", "version": 1,
