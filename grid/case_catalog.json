@@ -1727,7 +1727,8 @@
             "workspace_component": "cpp",
             "compiler_standard": "c++20",
             "geometry_executable_argument": "--executable",
-            "status": "Implemented"
+            "status": "Implemented",
+            "notes": "Native C++ OCC BooleanUnion volume meshing; preserves the mode-specific main_left, main_right and branch Physical Groups."
           }
         ]
       },
@@ -1817,7 +1818,8 @@
             "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_to_stl/cpp/run_case.py",
             "geometry_executable_argument": "--executable",
             "compiler_standard": "c++20",
-            "status": "Implemented"
+            "status": "Implemented",
+            "notes": "Native C++ OCC source-surface meshing; delegates STL/region serialization to the public T-junction exporter and volume meshing to the shared reparametrize pipeline."
           }
         ]
       },
@@ -1904,7 +1906,8 @@
             "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/manual_stl/cpp/run_case.py",
             "geometry_executable_argument": "--executable",
             "compiler_standard": "c++20",
-            "status": "Implemented"
+            "status": "Implemented",
+            "notes": "Temporary OCC-to-STL alias in C++; uses the same public exporter and shared region-aware volume mesher. Independent analytic Manual STL generation remains deferred."
           }
         ]
       },
@@ -1991,7 +1994,8 @@
             "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/generic_planar_cut/cpp/run_case.py",
             "geometry_executable_argument": "--executable",
             "compiler_standard": "c++20",
-            "status": "Implemented"
+            "status": "Implemented",
+            "notes": "Native C++ OCC source-surface generation and blind-input cut-three operation; uses the public T-junction exporter and shared region-aware volume mesher."
           }
         ]
       },
