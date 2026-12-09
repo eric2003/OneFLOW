@@ -28,7 +28,7 @@ from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
 
 
 ROUTES = ("occ_to_stl", "manual_stl", "generic_planar_cut")
-DEFAULT_MESH_SIZE = 0.75
+DEFAULT_MESH_SIZE = 3.0
 GENERIC_SOURCE_TERMINAL_EXTENSION = 0.0
 CUT_TOLERANCE = 1.0e-8
 
