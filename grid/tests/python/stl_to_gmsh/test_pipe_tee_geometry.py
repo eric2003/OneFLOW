@@ -150,6 +150,31 @@ class PipeTeeGeometryTest(unittest.TestCase):
         self.assertEqual(inset["flag"], "--cut-inset-diameter-factor")
         self.assertEqual(inset["choices"], [0, 0.25, 0.5])
 
+    def test_generic_cut_planes_match_python_inset_contract(self):
+        import runpy
+
+        route = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall"
+            / "automatic_tetrahedra/generic_planar_cut/run_case.py"
+        )
+        build_cut_planes = runpy.run_path(str(route))["build_cut_planes"]
+        default_planes = {
+            plane["name"]: plane["point"]
+            for plane in build_cut_planes("main_left_branch_inlets")
+        }
+        self.assertEqual(default_planes["main_left"], [-1.15, 0.0, 0.0])
+        self.assertEqual(default_planes["main_right"], [1.15, 0.0, 0.0])
+        self.assertEqual(default_planes["branch"], [0.0, 0.0, 0.643])
+        exact_planes = {
+            plane["name"]: plane["point"]
+            for plane in build_cut_planes(
+                "main_left_branch_inlets", inset_diameter_factor=0.0
+            )
+        }
+        self.assertEqual(exact_planes["main_left"], [-1.22, 0.0, 0.0])
+        self.assertEqual(exact_planes["main_right"], [1.22, 0.0, 0.0])
+        self.assertEqual(exact_planes["branch"], [0.0, 0.0, 0.693])
+
     def test_cpp_stl_routes_match_python_reconstruction_and_cut_controls(self):
         base = (
             ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall"
