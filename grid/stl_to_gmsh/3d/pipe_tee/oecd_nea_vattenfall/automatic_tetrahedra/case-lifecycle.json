@@ -197,7 +197,7 @@
           "kind": "cpp",
           "status": "implemented",
           "entrypoint": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py",
-          "notes": "Native C++ generates the same OCC source shell; the Generic Planar Cut C++ route composes three validated native two-plane cutter passes to create the three port caps and named subregions. Shared STL serialization and the region-aware Gmsh volume mesher remain common pipeline services."
+          "notes": "Native C++ generates the OCC source shell and reuses the shared MSH2-to-STL exporter for the source asset. Generic Planar Cut invokes the native cut-three command, which composes three validated two-plane cutter passes and writes checksum-bound wall/inflow/outflow plus named port subregions. The region-aware Gmsh volume mesher remains a shared pipeline service."
         }
       ],
       "inputs": [
