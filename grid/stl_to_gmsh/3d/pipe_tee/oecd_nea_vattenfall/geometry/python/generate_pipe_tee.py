@@ -20,10 +20,11 @@ ROOT = Path(__file__).resolve().parents[7]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from grid.stl_to_gmsh.pipe_tee_surface_regions import (
-    export_pipe_tee_surface_regions,
-    sha256_file,
+from grid.stl_to_gmsh.pipe_tee_surface_export_contract import (
+    REQUEST_SCHEMA,
+    export_request,
 )
+from grid.stl_to_gmsh.pipe_tee_surface_regions import sha256_file
 
 CASE_DIRECTORY = Path(__file__).resolve().parents[2] / "automatic_tetrahedra"
 _BENCHMARK = json.loads((CASE_DIRECTORY / "benchmark.json").read_text(encoding="utf-8"))
@@ -249,16 +250,36 @@ def export_surface(msh: Path, output: Path, *, generator_kind: str = "python",
     def coordinate_faces(faces: list[tuple[int, int, int]]) -> list[tuple[tuple[float, float, float], ...]]:
         return [tuple(nodes[node_id] for node_id in face) for face in faces]
 
-    exported = export_pipe_tee_surface_regions(
-        output,
-        coordinate_faces(groups["wall"]),
-        {
-            "main_left": coordinate_faces(groups["main_inflow"]),
-            "main_right": coordinate_faces(groups["outflow"]),
-            "branch": coordinate_faces(groups["branch_inflow"]),
+    request = {
+        "schema": REQUEST_SCHEMA,
+        "version": 1,
+        "output": str(output),
+        "operating_mode": operating_mode,
+        "wall_faces": [
+            [list(point) for point in face]
+            for face in coordinate_faces(groups["wall"])
+        ],
+        "port_faces": {
+            "main_left": [
+                [list(point) for point in face]
+                for face in coordinate_faces(groups["main_inflow"])
+            ],
+            "main_right": [
+                [list(point) for point in face]
+                for face in coordinate_faces(groups["outflow"])
+            ],
+            "branch": [
+                [list(point) for point in face]
+                for face in coordinate_faces(groups["branch_inflow"])
+            ],
         },
-        operating_mode,
-    )
+    }
+    contract_result = export_request(request)
+    exported = {
+        "stl": Path(contract_result["stl"]),
+        "region_manifest": Path(contract_result["region_manifest"]),
+        "surface": contract_result["surface"],
+    }
     region_path = exported["region_manifest"]
     exported_surface = exported["surface"]
     parameters = dict(DEFAULTS)
