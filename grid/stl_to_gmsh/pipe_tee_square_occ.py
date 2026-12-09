@@ -2,32 +2,17 @@
 """Build the square-duct T-junction with OCC and optionally export its surface."""
 from __future__ import annotations
 
-import hashlib
 import json
 import math
-import struct
 import subprocess
 from pathlib import Path
 
+from grid.stl_to_gmsh.pipe_tee_surface_regions import (
+    OPERATING_MODES,
+    export_pipe_tee_surface_regions,
+    sha256_file,
+)
 from grid.stl_to_gmsh.region_surface_patches import group_coplanar_connected_triangles
-
-OPERATING_MODES = {
-    "main_left_branch_inlets": {
-        "main_left": ("inflow", "main_left_inflow"),
-        "main_right": ("outflow", "main_right_outflow"),
-        "branch": ("inflow", "branch_inflow"),
-    },
-    "main_inlets": {
-        "main_left": ("inflow", "main_left_inflow"),
-        "main_right": ("inflow", "main_right_inflow"),
-        "branch": ("outflow", "branch_outflow"),
-    },
-    "branch_inlet": {
-        "main_left": ("outflow", "main_left_outflow"),
-        "main_right": ("outflow", "main_right_outflow"),
-        "branch": ("inflow", "branch_inflow"),
-    },
-}
 
 
 def physical_port_names(operating_mode: str) -> list[str]:
@@ -46,8 +31,6 @@ def expected_physical_groups(operating_mode: str) -> set[tuple[int, str]]:
     }
 
 
-def _sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def geo_text(mesh_size: float, operating_mode: str, *, preserve_ports: bool) -> str:
@@ -167,24 +150,6 @@ def _subdivide_surface(nodes: dict, groups: dict, levels: int = 2):
     return nodes, groups
 
 
-def _write_stl(path: Path, nodes: dict, faces: list[tuple[int, int, int]], label: str) -> None:
-    with path.open("wb") as stream:
-        stream.write((f"OneFLOW OCC square T-junction {label}").encode("ascii")[:80].ljust(80, b"\0"))
-        stream.write(struct.pack("<I", len(faces)))
-        for face in faces:
-            a, b, c = (nodes[index] for index in face)
-            ab = tuple(b[k] - a[k] for k in range(3))
-            ac = tuple(c[k] - a[k] for k in range(3))
-            normal = (
-                ab[1]*ac[2]-ab[2]*ac[1],
-                ab[2]*ac[0]-ab[0]*ac[2],
-                ab[0]*ac[1]-ab[1]*ac[0],
-            )
-            length = math.sqrt(sum(value*value for value in normal))
-            if length:
-                normal = tuple(value/length for value in normal)
-            stream.write(struct.pack("<12fH", *normal, *a, *b, *c, 0))
-
 
 def _orient_surface_groups(nodes: dict, groups: dict):
     """Orient all OCC boundary triangles consistently and verify a closed shell."""
@@ -265,46 +230,34 @@ def export_surface(
         raise ValueError("refinement_levels must be a non-negative integer")
     nodes, ports = _subdivide_surface(nodes, ports, levels=refinement_levels)
     ports = _orient_surface_groups(nodes, ports)
-    mapping = OPERATING_MODES[operating_mode]
-    regions = {"wall": list(ports["wall"]), "inflow": [], "outflow": []}
-    subregions = {}
-    for port, (region, subregion) in mapping.items():
-        regions[region].extend(ports[port])
-        subregions[subregion] = (region, ports[port])
-
-    # A single wall STL can contain many perpendicular planar faces. Keep
-    # each connected plane as its own manifest subregion so Gmsh's discrete
-    # surface reconstruction cannot bridge a sharp edge between them.
+    # Square-specific wall patches are retained as annotations. The common
+    # exporter owns the aggregate regions, port mapping, STL files and manifest.
     wall_triangles = [
-        tuple(nodes[node_id] for node_id in face) for face in regions["wall"]
+        tuple(nodes[node_id] for node_id in face) for face in ports["wall"]
     ]
     wall_patches = group_coplanar_connected_triangles(wall_triangles)
-    for patch_index, triangle_indices in enumerate(wall_patches):
-        patch_name = f"wall_planar_{patch_index:03d}"
-        subregions[patch_name] = (
-            "wall", [regions["wall"][index] for index in triangle_indices]
-        )
+    additional_subregions = {
+        f"wall_planar_{patch_index:03d}": [
+            wall_triangles[index] for index in triangle_indices
+        ]
+        for patch_index, triangle_indices in enumerate(wall_patches)
+    }
 
-    all_faces = regions["wall"] + regions["inflow"] + regions["outflow"]
-    _write_stl(output, nodes, all_faces, "closed-fluid-domain")
-    records = {}
-    for name, faces in regions.items():
-        patch = output.parent / f"{output.stem}.{name}.stl"
-        _write_stl(patch, nodes, faces, name)
-        records[name] = {"file": patch.name, "sha256": _sha(patch), "triangle_count": len(faces)}
-    named = {}
-    for name, (parent, faces) in subregions.items():
-        patch = output.parent / f"{output.stem}.{name}.stl"
-        _write_stl(patch, nodes, faces, name)
-        named[name] = {
-            "file": patch.name, "sha256": _sha(patch),
-            "triangle_count": len(faces), "parent_region": parent,
-        }
-    manifest_path = output.parent / "region_manifest.json"
-    manifest_path.write_text(json.dumps({
-        "schema": "oneflow.stl-surface-regions", "version": 1,
-        "closed_surface_sha256": _sha(output), "regions": records, "subregions": named,
-    }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    def coordinate_faces(faces):
+        return [tuple(nodes[node_id] for node_id in face) for face in faces]
+
+    exported = export_pipe_tee_surface_regions(
+        output,
+        coordinate_faces(ports["wall"]),
+        {
+            "main_left": coordinate_faces(ports["main_left"]),
+            "main_right": coordinate_faces(ports["main_right"]),
+            "branch": coordinate_faces(ports["branch"]),
+        },
+        operating_mode,
+        additional_subregions=additional_subregions,
+    )
+    manifest_path = exported["region_manifest"]
     geometry = {
         "schema": "oneflow.generated-geometry", "version": 1,
         "geometry": "square_duct_pipe_tee", "geometry_source": "occ_to_stl",
@@ -316,19 +269,17 @@ def export_surface(
         },
         "generator": {"kind": "gmsh_occ", "method": "BooleanUnion"},
         "surface_mesh": {
-            "file": msh.name, "sha256": _sha(msh),
+            "file": msh.name, "sha256": sha256_file(msh),
             "gmsh_node_count": original_node_count,
             "refined_node_count": len(nodes),
-            "uniform_refinement_levels": 2,
+            "uniform_refinement_levels": refinement_levels,
         },
         "region_manifest": manifest_path.name, "stl_file": output.name,
-        "stl_sha256": _sha(output),
-        "surface": {"triangle_count": len(all_faces),
-                    "region_triangle_counts": {k: len(v) for k, v in regions.items()},
-                    "port_subregion_triangle_counts": {
-                         k: len(v[1]) for k, v in subregions.items()
-                         if not k.startswith("wall_planar_")},
-                     "wall_planar_patch_count": len(wall_patches)},
+        "stl_sha256": sha256_file(output),
+        "surface": {
+            **exported["surface"],
+            "wall_planar_patch_count": len(wall_patches),
+        },
     }
     sidecar = output.with_suffix(".geometry.json")
     sidecar.write_text(json.dumps(geometry, indent=2, sort_keys=True) + "\n", encoding="utf-8")
