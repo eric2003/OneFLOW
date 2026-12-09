@@ -345,16 +345,17 @@ int RunOccExport(int argc,char** argv) {
                     if(node==nodes.end()) throw std::runtime_error("MSH2 triangle references a missing node");
                     t.vertices[q]=node->second;
                 }
-                if(patch!="wall"&&patch!="main_left"&&patch!="main_right"&&patch!="branch") {
-                    const auto allOn=[&](int axis,double value) {
-                        return std::all_of(t.vertices.begin(),t.vertices.end(),
-                            [&](const V& p){ return std::abs(p[axis]-value)<=1.0e-7; });
-                    };
-                    if(allOn(0,-2.0)) patch="main_left";
-                    else if(allOn(0,2.0)) patch="main_right";
-                    else if(allOn(2,2.5)) patch="branch";
-                    else patch="wall";
-                }
+                const auto allOn=[&](int axis,double value) {
+                    return std::all_of(t.vertices.begin(),t.vertices.end(),
+                        [&](const V& p){ return std::abs(p[axis]-value)<=1.0e-7; });
+                };
+                // Terminal faces have exact analytic planes. Use them as a
+                // deterministic fallback even if an MSH2 writer omits names.
+                if(allOn(0,-2.0)) patch="main_left";
+                else if(allOn(0,2.0)) patch="main_right";
+                else if(allOn(2,2.5)) patch="branch";
+                else if(patch!="wall"&&patch!="main_left"&&patch!="main_right"&&patch!="branch")
+                    patch="wall";
                 t.normal=Normal(t);
                 named.push_back({t,patch});
             }
