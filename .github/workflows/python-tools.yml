@@ -467,12 +467,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libglu1-mesa
-      - name: Install Python dependency for circular T-junction route validation
-        run: python -m pip install numpy gmsh==4.15.2
       - name: Restore cached Gmsh 4.15.2 or install on cache miss
         id: gmsh_setup
         uses: ./.github/actions/setup-gmsh
+      - name: Install Python dependency for circular T-junction route validation
         if: steps.gmsh_setup.outputs.available == 'true'
+        run: python -m pip install numpy gmsh==4.15.2
       - name: Configure MSVC developer environment (Windows)
         if: steps.gmsh_setup.outputs.available == 'true' && (runner.os == 'Windows')
         uses: ilammy/msvc-dev-cmd@v1
