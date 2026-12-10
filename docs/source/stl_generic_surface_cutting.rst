@@ -11,7 +11,7 @@ cylinder equation. The cylinder is a convenient first fixture, not a special
 geometry type.
 
 The implementation is in grid/stl_import/surface_cut.py. It is a geometry
-operation over STL triangles and two user-supplied planes.
+operation over STL triangles and one or more user-supplied cutting planes. The C++/Python target interfaces, data contracts, and migration sequence are defined in :doc:`stl_geometry_processing_framework`.
 
 Input contract
 --------------
@@ -31,11 +31,12 @@ Each plane supplies:
 * at the CLI/region-export layer, a unique `subregion` name and a
   `parent_region` of `inflow` or `outflow`.
 
-The number of planes is not fixed at two. Multiple named inlet ports can map
-to the aggregate `inflow` group, and multiple named outlet ports can map to
-the aggregate `outflow` group. The `wall` group is the retained source
-surface between the cuts. Boundary roles are explicit input configuration;
-they are not inferred from STL shape or triangle winding.
+The number of planes is not fixed at two. Multiple named ports can map to
+aggregate parent regions; the current CFD example maps inlet ports to
+`inflow` and outlet ports to `outflow`. The `wall` group is the retained
+surface in the current CFD export convention. Boundary roles are explicit
+configuration; they are not inferred from STL shape or triangle winding.
+The cutter itself must not restrict the number or names of boundary roles.
 
 Separate numerical policies are required for global vertex identity, plane
 classification, edge-intersection consistency and post-cut quality checks.
@@ -60,8 +61,9 @@ surface. Otherwise the loop is projected into a local two-dimensional basis
 and triangulated with boundary coordinates preserved.
 
 The output contains the retained wall, one cap patch per named plane, the
-combined closed surface, and a report for every plane. Named cap subregions
-are aggregated into the two CFD parent groups `inflow` and `outflow`.
+combined closed surface, and a report for every plane. Named cap subregions are mapped by the workflow to configured parent
+regions. Current CFD cases use `inflow` and `outflow`; other workflows may
+define additional region roles.
 Open output is explicitly reported as unsuitable for tetrahedral volume
 meshing. A closed result is validated as a connected, outward-oriented shell
 before Gmsh volume meshing.
@@ -266,8 +268,8 @@ Current scope and limitations
   path is exercised by an opt-in integration test on Linux and Windows using
   Gmsh 4.15.2. CGNS conversion and the OneFLOW CFD smoke run remain downstream
   Mesh-to-CFD Validation stages.
-* The separate wall/inlet/outlet STL artifacts retain the three surface
-  regions. The project importer carries their checksummed manifest and patch
+* The current CFD export convention writes wall/inflow/outflow surface
+  artifacts. The project importer carries their checksummed manifest and patch
   files into the mesh project, where the region-aware converter assigns
   distinct Gmsh Physical Surface groups.
 
