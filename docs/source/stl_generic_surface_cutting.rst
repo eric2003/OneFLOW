@@ -28,8 +28,9 @@ Each plane supplies:
 * a unique, stable `name`;
 * a point on the plane and a non-zero normal direction;
 * `keep_positive`, selecting the retained signed-distance half-space;
-* at the CLI/region-export layer, a unique `subregion` name and a
-  `parent_region` of `inflow` or `outflow`.
+* at the CLI/region-export layer, an optional unique `subregion` name and a
+  configured `parent_region`. The current multi-port writer accepts `inflow`
+  and `outflow`; the generic target contract makes region IDs extensible.
 
 The number of planes is not fixed at two. Multiple named ports can map to
 aggregate parent regions; the current CFD example maps inlet ports to
