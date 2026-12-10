@@ -144,7 +144,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertIn('"-2", "-format", "msh2"', cpp_source)
         self.assertIn('"circular-tee-occ-surface"', dispatcher)
         self.assertIn('wall.header = "oneflow_oecd_nea_vattenfall_wall";', dispatcher)
-        self.assertIn('"oneflow.tjunction-surface-export-request"', dispatcher)
+        self.assertIn("oneflow.tjunction-surface-export-request", dispatcher)
         self.assertIn('native_cpp_generic_three_plane_stl_surface_cut', dispatcher)
         cpp_runner_source = (automatic / "run_cpp_route.py").read_text(encoding="utf-8")
         self.assertIn("from circular_tee_occ import OPERATING_MODES, export_surface", cpp_runner_source)
