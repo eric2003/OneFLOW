@@ -46,6 +46,7 @@ runs:
 
         if [[ "$available" == true ]]; then
           dirname "$gmsh_bin" >> "$GITHUB_PATH"
+          echo "GMSH_EXECUTABLE=$gmsh_bin" >> "$GITHUB_ENV"
           echo "Gmsh 4.15.2 is ready: $gmsh_bin"
           echo "available=true" >> "$GITHUB_OUTPUT"
           echo "Gmsh 4.15.2 is available; Gmsh integration tests will run." >> "$GITHUB_STEP_SUMMARY"
@@ -104,6 +105,7 @@ runs:
 
         if ($available) {
             $gmsh.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+            "GMSH_EXECUTABLE=$($gmsh.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
             Write-Host "Gmsh 4.15.2 is ready: $($gmsh.FullName)"
             "available=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
             "Gmsh 4.15.2 is available; Gmsh integration tests will run." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
