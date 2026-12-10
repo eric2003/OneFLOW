@@ -163,7 +163,8 @@ def run_case(
             "--operating-mode", operating_mode, "--preserve-ports", "true",
         ], "Native C++ OCC source geometry generation", ROOT)
         _run([
-            gmsh_executable, str(surface_geo), "-2", "-format", "msh2",
+            gmsh_executable, str(surface_geo), "-2", "-format", "msh4",
+            "-setnumber", "Mesh.MshFileVersion", "4.1",
             "-o", str(surface_msh),
         ], "Gmsh OCC source surface meshing", inputs)
         _run([
