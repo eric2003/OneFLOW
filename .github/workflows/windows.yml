@@ -66,9 +66,11 @@ jobs:
 
 
       - name: Restore cached Gmsh 4.15.2 or install on cache miss
+        id: gmsh_setup
         uses: ./.github/actions/setup-gmsh
 
       - name: Install STL geometry and Gmsh Python API dependencies
+        if: steps.gmsh_setup.outputs.available == 'true'
         shell: pwsh
         run: python -m pip install numpy gmsh==4.15.2
 
@@ -123,6 +125,7 @@ jobs:
 
 
       - name: Run generic STL to Gmsh to CGNS to OneFLOW handoff
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 45
         env:
           ONEFLOW_RUN_EXTENDED_MESH_VALIDATION: ${{ inputs.run_extended_mesh_validation || contains(github.event.head_commit.message, '[run-sbend-cpp-validation]') }}
