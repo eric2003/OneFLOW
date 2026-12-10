@@ -505,6 +505,7 @@ int run_cut(int argc, char** argv) {
 int run_cut_three(int argc, char** argv) {
   std::filesystem::path input;
   std::filesystem::path outputDirectory;
+  bool writeExportRequest = false;
   V leftPoint{}, leftNormal{1.0, 0.0, 0.0};
   V rightPoint{}, rightNormal{1.0, 0.0, 0.0};
   V branchPoint{}, branchNormal{0.0, 0.0, 1.0};
@@ -540,6 +541,7 @@ int run_cut_three(int argc, char** argv) {
     };
     if (option == "--input") input = value();
     else if (option == "--output-directory") outputDirectory = value();
+    else if (option == "--export-request") writeExportRequest = true;
     else if (option == "--main-left-point") {
       leftPoint = readVector(i, option); haveLeftPoint = true;
     } else if (option == "--main-left-normal") {
