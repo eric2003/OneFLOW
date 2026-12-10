@@ -303,99 +303,195 @@ int RunOccExport(int argc,char** argv) {
     }
     ValidateMode(mode);
     if(input.empty()||output.empty()) throw std::invalid_argument("square-tee-export requires --input and --output");
-    std::ifstream in(input);
-    if(!in) throw std::runtime_error("cannot open Gmsh MSH2 surface mesh: "+input.string());
-
-    // Normalize section markers because ASCII MSH2 files can use CRLF.
-    // Comparing raw getline() strings against "$Nodes"/"$Elements" leaves
-    // the trailing carriage return on Windows-produced files.
-    std::map<long long,V> nodes;
-    std::vector<NamedTriangle> named;
+    std::ifstream file(input,std::ios::binary);
+    if(!file) throw std::runtime_error("cannot open Gmsh surface mesh: "+input.string());
+    const std::string meshText(std::istreambuf_iterator<char>(file),{});
+    std::istringstream lines(meshText);
     std::string line;
-    std::size_t nodeCount=0, elementCount=0, triangleCount=0, skippedElementCount=0;
-    bool sawMeshFormat=false, sawNodes=false, sawElements=false;
-    while(std::getline(in,line)) {
-        const std::string marker=TrimLine(line);
-        if(marker=="$MeshFormat") {
-            sawMeshFormat=true;
-        } else if(marker=="$Nodes") {
-            sawNodes=true;
-            if(!std::getline(in,line)) throw std::runtime_error("truncated MSH2 $Nodes count");
-            const long long count=std::stoll(TrimLine(line));
-            if(count<0) throw std::runtime_error("negative MSH2 node count");
-            nodeCount=static_cast<std::size_t>(count);
-            for(long long k=0;k<count;++k) {
-                if(!std::getline(in,line)) throw std::runtime_error("truncated MSH2 node records");
-                std::istringstream row(TrimLine(line));
-                long long tag=0; V p{};
-                if(!(row>>tag>>p[0]>>p[1]>>p[2]) || tag<=0 ||
-                   !std::all_of(p.begin(),p.end(),[](double value){return std::isfinite(value);}))
-                    throw std::runtime_error("invalid MSH2 node record at index "+std::to_string(k));
-                if(!nodes.emplace(tag,p).second)
-                    throw std::runtime_error("duplicate MSH2 node tag "+std::to_string(tag));
-            }
-        } else if(marker=="$Elements") {
-            sawElements=true;
-            if(!std::getline(in,line)) throw std::runtime_error("truncated MSH2 $Elements count");
-            const long long count=std::stoll(TrimLine(line));
-            if(count<0) throw std::runtime_error("negative MSH2 element count");
-            elementCount=static_cast<std::size_t>(count);
-            for(long long k=0;k<count;++k) {
-                if(!std::getline(in,line)) throw std::runtime_error("truncated MSH2 element records");
-                std::istringstream row(TrimLine(line));
-                long long element=0; int type=0,tagCount=0;
-                if(!(row>>element>>type>>tagCount) || element<=0 || tagCount<0)
-                    throw std::runtime_error("invalid MSH2 element record at index "+std::to_string(k));
-                std::vector<long long> tags(static_cast<std::size_t>(tagCount));
-                for(auto& tag:tags) if(!(row>>tag))
-                    throw std::runtime_error("truncated MSH2 element tags for element "+std::to_string(element));
-                if(type!=2) { ++skippedElementCount; continue; }
-                ++triangleCount;
-                long long ids[3]{};
-                if(!(row>>ids[0]>>ids[1]>>ids[2]))
-                    throw std::runtime_error("truncated MSH2 TRI_3 connectivity for element "+std::to_string(element));
-                ONEFLOW::StlTriangle t;
-                for(int q=0;q<3;++q) {
-                    const auto node=nodes.find(ids[q]);
-                    if(node==nodes.end())
-                        throw std::runtime_error("MSH2 triangle "+std::to_string(element)+
-                                                 " references missing node "+std::to_string(ids[q]));
-                    t.vertices[q]=node->second;
-                }
-                const auto allOn=[&](int axis,double value) {
-                    return std::all_of(t.vertices.begin(),t.vertices.end(),
-                        [&](const V& p){ return std::abs(p[axis]-value)<=1.0e-7; });
-                };
-                std::string patch;
-                if(allOn(0,-2.0)) patch="main_left";
-                else if(allOn(0,2.0)) patch="main_right";
-                else if(allOn(2,2.5)) patch="branch";
-                else patch="wall";
+    std::vector<std::string> records;
+    while(std::getline(lines,line)) records.push_back(TrimLine(line));
 
-                const V cross=Cross(Sub(t.vertices[1],t.vertices[0]),
-                                    Sub(t.vertices[2],t.vertices[0]));
-                const double twiceArea=Norm(cross);
-                if(!std::isfinite(twiceArea) || !(twiceArea>0.0)) {
-                    std::ostringstream message;
-                    message<<"degenerate OCC surface triangle: element="<<element
-                           <<", node_tags=["<<ids[0]<<","<<ids[1]<<","<<ids[2]<<"]"
-                           <<", twice_area="<<twiceArea<<", patch="<<patch;
-                    throw std::runtime_error(message.str());
-                }
-                t.normal={cross[0]/twiceArea,cross[1]/twiceArea,cross[2]/twiceArea};
-                named.push_back({t,patch});
-            }
+    double meshVersion=0.0;
+    bool binary=false, sawMeshFormat=false, sawNodes=false, sawElements=false;
+    for(std::size_t i=0;i<records.size();++i) {
+        if(records[i]=="$MeshFormat") {
+            sawMeshFormat=true;
+            if(i+1>=records.size()) throw std::runtime_error("truncated $MeshFormat section");
+            std::istringstream format(records[i+1]);
+            int fileType=0, dataSize=0;
+            if(!(format>>meshVersion>>fileType>>dataSize))
+                throw std::runtime_error("invalid Gmsh $MeshFormat record");
+            binary=(fileType!=0);
+            if(binary) throw std::runtime_error("binary Gmsh MSH files are not supported; use ASCII MSH 4.1");
         }
     }
-    if(!sawMeshFormat||!sawNodes||!sawElements) {
-        throw std::runtime_error(
-            "incomplete MSH2 surface file: mesh_format="+std::to_string(sawMeshFormat)+
-            ", nodes_section="+std::to_string(sawNodes)+
-            ", elements_section="+std::to_string(sawElements));
+    if(!sawMeshFormat) throw std::runtime_error("Gmsh surface file has no $MeshFormat section");
+    if(meshVersion<2.0 || meshVersion>=5.0)
+        throw std::runtime_error("unsupported Gmsh MSH version: "+std::to_string(meshVersion));
+
+    std::map<long long,V> nodes;
+    std::vector<NamedTriangle> named;
+    std::size_t nodeCount=0, elementCount=0, triangleCount=0, skippedElementCount=0;
+    auto sectionBody=[&](const std::string& begin,const std::string& finish)->std::string {
+        const auto first=std::find(records.begin(),records.end(),begin);
+        if(first==records.end()) return {};
+        const auto last=std::find(first+1,records.end(),finish);
+        if(last==records.end()) throw std::runtime_error("unterminated Gmsh section "+begin);
+        std::ostringstream body;
+        for(auto it=first+1;it!=last;++it) body<<*it<<'\n';
+        return body.str();
+    };
+    const std::string nodeBody=sectionBody("$Nodes","$EndNodes");
+    const std::string elementBody=sectionBody("$Elements","$EndElements");
+    sawNodes=!nodeBody.empty(); sawElements=!elementBody.empty();
+    if(!sawNodes||!sawElements)
+        throw std::runtime_error("Gmsh surface file is missing $Nodes or $Elements");
+
+    if(meshVersion<4.0) {
+        std::istringstream nodeRows(nodeBody);
+        long long count=0;
+        if(!(nodeRows>>count)||count<0) throw std::runtime_error("invalid MSH2 node count");
+        nodeCount=static_cast<std::size_t>(count);
+        for(long long k=0;k<count;++k) {
+            long long tag=0; V point{};
+            if(!(nodeRows>>tag>>point[0]>>point[1]>>point[2])||tag<=0||
+               !std::all_of(point.begin(),point.end(),[](double x){return std::isfinite(x);}))
+                throw std::runtime_error("invalid MSH2 node record at index "+std::to_string(k));
+            if(!nodes.emplace(tag,point).second)
+                throw std::runtime_error("duplicate MSH2 node tag "+std::to_string(tag));
+        }
+        std::istringstream elementRows(elementBody);
+        long long countElements=0;
+        if(!(elementRows>>countElements)||countElements<0)
+            throw std::runtime_error("invalid MSH2 element count");
+        elementCount=static_cast<std::size_t>(countElements);
+        for(long long k=0;k<countElements;++k) {
+            long long element=0; int type=0,tagCount=0;
+            if(!(elementRows>>element>>type>>tagCount)||element<=0||tagCount<0)
+                throw std::runtime_error("invalid MSH2 element record at index "+std::to_string(k));
+            std::vector<long long> tags(static_cast<std::size_t>(tagCount));
+            for(auto& tag:tags) if(!(elementRows>>tag))
+                throw std::runtime_error("truncated MSH2 element tags");
+            if(type!=2) { ++skippedElementCount; continue; }
+            long long ids[3]{};
+            if(!(elementRows>>ids[0]>>ids[1]>>ids[2]))
+                throw std::runtime_error("truncated MSH2 TRI_3 connectivity");
+            ONEFLOW::StlTriangle triangle;
+            for(int q=0;q<3;++q) {
+                const auto found=nodes.find(ids[q]);
+                if(found==nodes.end()) throw std::runtime_error("MSH2 triangle references missing node "+std::to_string(ids[q]));
+                triangle.vertices[q]=found->second;
+            }
+            const auto allOn=[&](int axis,double value) {
+                return std::all_of(triangle.vertices.begin(),triangle.vertices.end(),
+                    [&](const V& point){return std::abs(point[axis]-value)<=1.0e-7;});
+            };
+            std::string patch=allOn(0,-2.0)?"main_left":
+                allOn(0,2.0)?"main_right":allOn(2,2.5)?"branch":"wall";
+            const V cross=Cross(Sub(triangle.vertices[1],triangle.vertices[0]),
+                                Sub(triangle.vertices[2],triangle.vertices[0]));
+            const double area2=Norm(cross);
+            if(!std::isfinite(area2)||!(area2>0.0))
+                throw std::runtime_error("degenerate MSH2 OCC surface triangle "+std::to_string(element));
+            triangle.normal={cross[0]/area2,cross[1]/area2,cross[2]/area2};
+            named.push_back({triangle,patch}); ++triangleCount;
+        }
+    } else {
+        std::istringstream nodeRows(nodeBody);
+        long long blocks=0,total=0,minTag=0,maxTag=0;
+        if(!(nodeRows>>blocks>>total>>minTag>>maxTag)||blocks<0||total<0)
+            throw std::runtime_error("invalid MSH4 $Nodes header");
+        nodeCount=static_cast<std::size_t>(total);
+        for(long long b=0;b<blocks;++b) {
+            int entityDim=0,entityTag=0,parametric=0; long long inBlock=0;
+            if(!(nodeRows>>entityDim>>entityTag>>parametric>>inBlock)||
+               entityDim<0||entityDim>3||(parametric!=0&&parametric!=1)||inBlock<0)
+                throw std::runtime_error("invalid MSH4 node block header "+std::to_string(b));
+            std::vector<long long> tags(static_cast<std::size_t>(inBlock));
+            for(auto& tag:tags) if(!(nodeRows>>tag)||tag<=0)
+                throw std::runtime_error("truncated/invalid MSH4 node tags in block "+std::to_string(b));
+            for(long long tag:tags) {
+                V point{};
+                if(!(nodeRows>>point[0]>>point[1]>>point[2])||
+                   !std::all_of(point.begin(),point.end(),[](double x){return std::isfinite(x);}))
+                    throw std::runtime_error("invalid MSH4 node coordinates for tag "+std::to_string(tag));
+                if(parametric) {
+                    double parameter=0.0;
+                    for(int d=0;d<entityDim;++d)
+                        if(!(nodeRows>>parameter)||!std::isfinite(parameter))
+                            throw std::runtime_error("invalid MSH4 parametric coordinate for node "+std::to_string(tag));
+                }
+                if(!nodes.emplace(tag,point).second)
+                    throw std::runtime_error("duplicate MSH4 node tag "+std::to_string(tag));
+            }
+        }
+        if(nodes.size()!=nodeCount)
+            throw std::runtime_error("MSH4 node count mismatch: header="+std::to_string(nodeCount)+
+                                     ", parsed="+std::to_string(nodes.size()));
+
+        std::istringstream elementRows(elementBody);
+        long long elementBlocks=0,totalElements=0,minElement=0,maxElement=0;
+        if(!(elementRows>>elementBlocks>>totalElements>>minElement>>maxElement)||
+           elementBlocks<0||totalElements<0)
+            throw std::runtime_error("invalid MSH4 $Elements header");
+        elementCount=static_cast<std::size_t>(totalElements);
+        long long parsedElements=0;
+        auto nodesPerElement=[](int type)->int {
+            switch(type) {
+                case 1: return 2;   // 2-node line
+                case 2: return 3;   // 3-node triangle
+                case 3: return 4;   // 4-node quadrangle
+                case 15: return 1;  // point
+                default: return -1;
+            }
+        };
+        for(long long b=0;b<elementBlocks;++b) {
+            int entityDim=0,entityTag=0,type=0; long long inBlock=0;
+            if(!(elementRows>>entityDim>>entityTag>>type>>inBlock)||inBlock<0)
+                throw std::runtime_error("invalid MSH4 element block header "+std::to_string(b));
+            const int width=nodesPerElement(type);
+            if(width<0)
+                throw std::runtime_error("unsupported Gmsh element type "+std::to_string(type)+
+                                         " in MSH4 block; expected linear point/line/triangle/quadrangle");
+            for(long long k=0;k<inBlock;++k) {
+                long long element=0;
+                if(!(elementRows>>element)||element<=0)
+                    throw std::runtime_error("invalid MSH4 element tag in block "+std::to_string(b));
+                std::vector<long long> ids(static_cast<std::size_t>(width));
+                for(auto& id:ids) if(!(elementRows>>id))
+                    throw std::runtime_error("truncated MSH4 element connectivity for element "+std::to_string(element));
+                ++parsedElements;
+                if(type!=2) { ++skippedElementCount; continue; }
+                ONEFLOW::StlTriangle triangle;
+                for(int q=0;q<3;++q) {
+                    const auto found=nodes.find(ids[q]);
+                    if(found==nodes.end())
+                        throw std::runtime_error("MSH4 triangle "+std::to_string(element)+
+                                                 " references missing node "+std::to_string(ids[q]));
+                    triangle.vertices[q]=found->second;
+                }
+                const auto allOn=[&](int axis,double value) {
+                    return std::all_of(triangle.vertices.begin(),triangle.vertices.end(),
+                        [&](const V& point){return std::abs(point[axis]-value)<=1.0e-7;});
+                };
+                std::string patch=allOn(0,-2.0)?"main_left":
+                    allOn(0,2.0)?"main_right":allOn(2,2.5)?"branch":"wall";
+                const V cross=Cross(Sub(triangle.vertices[1],triangle.vertices[0]),
+                                    Sub(triangle.vertices[2],triangle.vertices[0]));
+                const double area2=Norm(cross);
+                if(!std::isfinite(area2)||!(area2>0.0))
+                    throw std::runtime_error("degenerate MSH4 OCC surface triangle "+std::to_string(element));
+                triangle.normal={cross[0]/area2,cross[1]/area2,cross[2]/area2};
+                named.push_back({triangle,patch}); ++triangleCount;
+            }
+        }
+        if(parsedElements!=totalElements)
+            throw std::runtime_error("MSH4 element count mismatch: header="+
+                std::to_string(totalElements)+", parsed="+std::to_string(parsedElements));
     }
     if(named.empty()) {
         throw std::runtime_error(
-            "MSH2 file contains no TRI_3 surface elements: nodes="+std::to_string(nodeCount)+
+            "Gmsh file contains no TRI_3 surface elements: nodes="+std::to_string(nodeCount)+
             ", elements="+std::to_string(elementCount)+
             ", triangles="+std::to_string(triangleCount)+
             ", skipped_elements="+std::to_string(skippedElementCount)+
