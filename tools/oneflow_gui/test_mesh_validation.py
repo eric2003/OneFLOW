@@ -1973,10 +1973,14 @@ class MeshValidationCatalogTest(unittest.TestCase):
             cpp_script = repository_root / cpp["script"]
             self.assertTrue(cpp_script.is_file(), case_id)
             self.assertEqual(cpp["kind"], "cpp")
-            command = _mesh_case_command(
-                repository_root, route_entry, Path("OneFLOW.exe"), Path("gmsh"),
-                Path("stage"), implementation_id="native_cpp_geometry",
-            )
+            with mock.patch(
+                "tools.oneflow_gui.mesh_validation.discover_geometry_executable",
+                return_value=Path("OneFLOW_Geometry_CLI.exe"),
+            ):
+                command = _mesh_case_command(
+                    repository_root, route_entry, Path("OneFLOW.exe"), Path("gmsh"),
+                    Path("stage"), implementation_id="native_cpp_geometry",
+                )
             self.assertEqual(Path(command[1]).resolve(), cpp_script.resolve())
             self.assertIn("--executable", command)
             self.assertEqual(command[-2:], ["--operating-mode", "main_left_branch_inlets"])
