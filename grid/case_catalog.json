@@ -1388,7 +1388,8 @@
             "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_cpp_case.py",
             "geometry": "manual_stl",
             "geometry_executable_argument": "--executable",
-            "compiler_standard": "c++20"
+            "compiler_standard": "c++20",
+            "status": "Implemented"
           }
         ]
       },
@@ -1480,7 +1481,8 @@
             "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_cpp_case.py",
             "geometry": "occ_native",
             "geometry_executable_argument": "--executable",
-            "compiler_standard": "c++20"
+            "compiler_standard": "c++20",
+            "status": "Implemented"
           }
         ],
         "shared_runner_scripts": [
@@ -1563,7 +1565,8 @@
             "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_cpp_case.py",
             "geometry": "occ_to_stl",
             "geometry_executable_argument": "--executable",
-            "compiler_standard": "c++20"
+            "compiler_standard": "c++20",
+            "status": "Implemented"
           }
         ],
         "shared_runner_scripts": [
@@ -1653,7 +1656,8 @@
             "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_cpp_case.py",
             "geometry": "generic_planar_cut",
             "geometry_executable_argument": "--executable",
-            "compiler_standard": "c++20"
+            "compiler_standard": "c++20",
+            "status": "Implemented"
           }
         ]
       },
