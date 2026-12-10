@@ -322,6 +322,7 @@ int RunOccExport(int argc,char** argv) {
             if(!(format>>meshVersion>>fileType>>dataSize))
                 throw std::runtime_error("invalid Gmsh $MeshFormat record");
             binary=(fileType!=0);
+            if(dataSize!=4&&dataSize!=8) throw std::runtime_error("unsupported Gmsh floating-point data size");
             if(binary) throw std::runtime_error("binary Gmsh MSH files are not supported; use ASCII MSH 4.1");
         }
     }
@@ -407,6 +408,7 @@ int RunOccExport(int argc,char** argv) {
             if(!(nodeRows>>entityDim>>entityTag>>parametric>>inBlock)||
                entityDim<0||entityDim>3||(parametric!=0&&parametric!=1)||inBlock<0)
                 throw std::runtime_error("invalid MSH4 node block header "+std::to_string(b));
+            (void)entityTag;
             std::vector<long long> tags(static_cast<std::size_t>(inBlock));
             for(auto& tag:tags) if(!(nodeRows>>tag)||tag<=0)
                 throw std::runtime_error("truncated/invalid MSH4 node tags in block "+std::to_string(b));
@@ -428,6 +430,8 @@ int RunOccExport(int argc,char** argv) {
         if(nodes.size()!=nodeCount)
             throw std::runtime_error("MSH4 node count mismatch: header="+std::to_string(nodeCount)+
                                      ", parsed="+std::to_string(nodes.size()));
+        if(!nodes.empty()&&(nodes.begin()->first<minTag||nodes.rbegin()->first>maxTag))
+            throw std::runtime_error("MSH4 node tags fall outside the declared min/max range");
 
         std::istringstream elementRows(elementBody);
         long long elementBlocks=0,totalElements=0,minElement=0,maxElement=0;
@@ -449,10 +453,14 @@ int RunOccExport(int argc,char** argv) {
             int entityDim=0,entityTag=0,type=0; long long inBlock=0;
             if(!(elementRows>>entityDim>>entityTag>>type>>inBlock)||inBlock<0)
                 throw std::runtime_error("invalid MSH4 element block header "+std::to_string(b));
+            (void)entityTag;
             const int width=nodesPerElement(type);
             if(width<0)
                 throw std::runtime_error("unsupported Gmsh element type "+std::to_string(type)+
                                          " in MSH4 block; expected linear point/line/triangle/quadrangle");
+            const int expectedDimension=type==15?0:(type==1?1:2);
+            if(entityDim!=expectedDimension)
+                throw std::runtime_error("MSH4 element block dimension does not match element type "+std::to_string(type));
             for(long long k=0;k<inBlock;++k) {
                 long long element=0;
                 if(!(elementRows>>element)||element<=0)
@@ -488,6 +496,7 @@ int RunOccExport(int argc,char** argv) {
         if(parsedElements!=totalElements)
             throw std::runtime_error("MSH4 element count mismatch: header="+
                 std::to_string(totalElements)+", parsed="+std::to_string(parsedElements));
+        (void)minElement; (void)maxElement;
     }
     if(named.empty()) {
         throw std::runtime_error(
