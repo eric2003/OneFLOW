@@ -18,6 +18,7 @@ from pathlib import Path
 
 from grid.stl_to_gmsh.converter import validate_closed_genus_zero_surface
 from grid.stl_import.cut_surface_cli import main as cut_surface_main
+from grid.stl_import.reader import read_stl
 from grid.stl_import.surface_cut import (
     cut_closed_surface_between_planes,
     cut_closed_surface_by_planes,
