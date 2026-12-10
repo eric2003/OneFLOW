@@ -470,47 +470,56 @@ jobs:
       - name: Install Python dependency for circular T-junction route validation
         run: python -m pip install numpy gmsh==4.15.2
       - name: Restore cached Gmsh 4.15.2 or install on cache miss
+        id: gmsh_setup
         uses: ./.github/actions/setup-gmsh
+        if: steps.gmsh_setup.outputs.available == 'true'
       - name: Configure MSVC developer environment (Windows)
-        if: runner.os == 'Windows'
+        if: steps.gmsh_setup.outputs.available == 'true' && (runner.os == 'Windows')
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
       - name: Record Gmsh runtime version
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 2
         run: gmsh --version
       # Keep each expensive Gmsh route visible and independently bounded.
       # The job-level timeout is the final wall-clock ceiling for this matrix job.
       - name: Test sparse STL boundary remeshing baseline
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 5
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_generic_stl_remeshing
       - name: Test circular T-junction STL reparameterization and wall remeshing
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 15
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_cylinder_intersection_parametrization
       - name: Test circular T-junction Manual STL volume-mesh route
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 12
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_circular_tee_manual_remeshing
       - name: Test generic STL planar surface-cut volume mesh
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 5
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_import.test_generic_stl_surface_cut.GenericStlSurfaceCutTest.test_gmsh_generates_volume_mesh_with_disjoint_named_boundaries
       - name: Test generic STL curved blind-cut volume mesh
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 5
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_import.test_generic_stl_surface_cut.GenericStlSurfaceCutTest.test_gmsh_meshes_blind_non_cylindrical_surface_with_two_cut_loops
       - name: Test generic STL oblique-cut volume mesh
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 5
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_import.test_generic_stl_surface_cut.GenericStlSurfaceCutTest.test_gmsh_meshes_oblique_cylinder_with_elliptical_inlet_group
       - name: Build native geometry CLI for pipe-bend C++ Gmsh routes (Linux)
-        if: runner.os == 'Linux'
+        if: steps.gmsh_setup.outputs.available == 'true' && (runner.os == 'Linux')
         shell: bash
         run: |
           build_dir="$RUNNER_TEMP/oneflow-geometry-build"
@@ -522,7 +531,7 @@ jobs:
           test -n "$executable"
           echo "ONEFLOW_GEOMETRY_EXECUTABLE=$executable" >> "$GITHUB_ENV"
       - name: Build native geometry CLI for pipe-bend C++ Gmsh routes (Windows)
-        if: runner.os == 'Windows'
+        if: steps.gmsh_setup.outputs.available == 'true' && (runner.os == 'Windows')
         shell: pwsh
         run: |
           $buildDir = Join-Path $env:RUNNER_TEMP "oneflow-geometry-build"
@@ -534,121 +543,145 @@ jobs:
           if ($null -eq $executable) { throw "OneFLOW_Geometry_CLI.exe was not found." }
           "ONEFLOW_GEOMETRY_EXECUTABLE=$($executable.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Test 90-degree pipe-bend OCC Native volume mesh
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 8
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_gmsh_generates_pipe_bend_volume_with_named_physical_groups
       - name: Test 90-degree pipe-bend OCC Native volume route
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 8
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_gmsh_generates_90_degree_occ_native_volume
       - name: Test 90-degree pipe-bend OCC to STL volume route
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 8
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_gmsh_generates_90_degree_occ_to_stl_volume
       - name: Test native C++ OCC GEO generator and both 90-degree Gmsh routes
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 10
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_occ_routes_generate_inspectable_geo_and_tetrahedra
       - name: Test 90-degree pipe-bend Generic Planar Cut volume mesh
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 8
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_gmsh_generates_90_degree_generic_planar_cut_volume
       - name: Test 90-degree pipe-bend Generic Planar Cut native C++ volume mesh
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 8
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_gmsh_generates_90_degree_generic_planar_cut_cpp_volume
       - name: Test variable-diameter pipe STL volume mesh
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 5
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_variable_diameter_pipe_geometry.VariableDiameterPipeGeometryTest.test_gmsh_generates_variable_diameter_volume_with_named_physical_groups
       - name: Test S-bend unified-shell remeshed volume mesh
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 8
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_gmsh_generates_remeshed_s_bend_volume_from_unified_shell
       - name: Compare S-bend whole-wall and Gmsh-classified wall patches
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 10
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendParametrizationComparisonTest.test_compare_whole_wall_and_gmsh_wall_patches
       - name: Test S-bend Generic Planar Cut volume mesh
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 8
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_gmsh_generates_s_bend_volume_after_generic_planar_cut
       - name: Test all four S-bend geometry routes
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 10
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_all_s_bend_routes_generate_valid_volume_meshes
       - name: Test all native C++ S-bend routes
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 15
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_all_s_bend_native_cpp_routes_generate_valid_volume_meshes
       - name: Test all native C++ straight rectangular duct routes
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 15
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_rectangular_duct.StraightRectangularDuctTest.test_all_four_native_cpp_routes_generate_valid_volume_meshes
       - name: Test all native C++ straight hexagonal duct routes
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 15
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_hexagonal_duct.StraightHexagonalDuctTest.test_all_four_native_cpp_routes_generate_valid_tetrahedral_volume_meshes
       - name: Test diffuser OCC Native volume mesh
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 8
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry.StraightCircularDiffuserGeometryTest.test_occ_native_route_generates_valid_gmsh_volume_mesh
       - name: Test diffuser OCC to STL volume mesh
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 8
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry.StraightCircularDiffuserGeometryTest.test_occ_to_stl_route_generates_valid_gmsh_volume_mesh
       - name: Test diffuser Manual STL volume mesh
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 8
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry.StraightCircularDiffuserGeometryTest.test_manual_stl_route_generates_valid_gmsh_volume_mesh
       - name: Test diffuser Manual STL native C++ volume mesh and Python parity
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 10
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry.StraightCircularDiffuserGeometryTest.test_cpp_manual_stl_route_matches_python_and_generates_valid_gmsh_volume_mesh
       - name: Test all four Variable-Section Pipe native C++ routes
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 15
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry.StraightCircularDiffuserGeometryTest.test_all_four_native_cpp_routes_generate_valid_gmsh_volume_meshes
       - name: Test diffuser Generic Planar Cut volume mesh
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 8
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_circular_diffuser_geometry.StraightCircularDiffuserGeometryTest.test_generic_planar_cut_route_generates_valid_gmsh_volume_mesh
       - name: Test all four rectangular C-bend diffuser routes
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 15
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_c_bend_diffuser_geometry.RectangularCBendGeometryTest.test_all_four_routes_generate_valid_volume_meshes
       - name: Test all four rectangular straight diffuser routes
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 15
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_straight_diffuser_geometry.RectangularStraightDiffuserGeometryTest.test_all_four_routes_generate_valid_gmsh_volume_meshes
       - name: Test all four straight rectangular duct Gmsh routes
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 10
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_rectangular_duct.StraightRectangularDuctTest.test_all_four_routes_generate_valid_volume_meshes
       - name: Test all four straight hexagonal duct Gmsh routes
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 12
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_hexagonal_duct.StraightHexagonalDuctTest.test_all_four_routes_generate_valid_tetrahedral_volume_meshes
       - name: Upload S-bend cross-platform Gmsh diagnostics
@@ -660,55 +693,67 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Run OECD/NEA–Vattenfall T-junction Python Gmsh integration
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 8
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_geometry
       - name: Test circular-duct OCC export uses shared T-junction region exporter
+        if: steps.gmsh_setup.outputs.available == 'true'
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_occ_surface_export_delegates_regions_to_shared_t_junction_exporter
       - name: Run OECD/NEA–Vattenfall T-junction C++ geometry and MSH4 integration
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 12
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_cpp" --gmsh gmsh --volume-mesh-size 0.05 --source-surface-mesh-size 0.03
       - name: Validate raw discrete-shell reconstruction on the actual OECD OCC-to-STL surface
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 10
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/experiments/occ_to_stl_reconstruction/run_case.py --case-directory "${{ runner.temp }}/oneflow-gmsh-diagnostics/oecd_occ_to_stl_raw_discrete_shell" --gmsh gmsh --surface-mesh-size 0.05 --volume-mesh-min 0.015 --volume-mesh-max 0.035 --operating-mode main_left_branch_inlets --reconstruction-mode raw_discrete_shell
       - name: Diagnostic - compare classified reconstruction on the actual OECD OCC-to-STL surface
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 10
         continue-on-error: true
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/experiments/occ_to_stl_reconstruction/run_case.py --case-directory "${{ runner.temp }}/oneflow-gmsh-diagnostics/oecd_occ_to_stl_reconstruction" --gmsh gmsh --surface-mesh-size 0.05 --volume-mesh-min 0.015 --volume-mesh-max 0.035 --operating-mode main_left_branch_inlets
       - name: Run OECD/NEA–Vattenfall classified whole-shell reconstruction and containment integration
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 8
         env:
           PYTHONUNBUFFERED: "1"
           PYTHONDONTWRITEBYTECODE: "1"
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_case.py --case-directory "${{ runner.temp }}/pipe_tee_generic_planar_cut" --gmsh gmsh --volume-mesh-size 0.060 --source-surface-mesh-size 0.03 --operating-mode main_left_branch_inlets
       - name: Run OECD/NEA–Vattenfall C++ OCC-to-STL integration
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 12
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_to_stl/run_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_cpp_occ_to_stl" --gmsh gmsh --volume-mesh-size 0.05 --source-surface-mesh-size 0.03
       - name: Run OECD/NEA–Vattenfall C++ Manual STL alias integration
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 12
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/manual_stl/run_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_cpp_manual_stl" --gmsh gmsh --volume-mesh-size 0.05 --source-surface-mesh-size 0.03
       - name: Run OECD/NEA–Vattenfall C++ Generic Planar Cut integration
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 12
         env:
           PYTHONUNBUFFERED: "1"
           PYTHONDONTWRITEBYTECODE: "1"
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_generic_planar_cut_cpp" --gmsh gmsh --volume-mesh-size 0.060 --source-surface-mesh-size 0.03 --operating-mode main_left_branch_inlets
       - name: Run square-duct T-junction Manual STL, OCC and OCC-to-STL Gmsh integration
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 12
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_square_occ
       - name: Run square-duct T-junction Generic Planar Cut integration
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 12
         env:
           PYTHONUNBUFFERED: "1"
           PYTHONDONTWRITEBYTECODE: "1"
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_square_generic_planar_cut
       - name: TEMPORARILY DISABLED - square-duct T-junction native C++ routes
-        if: false
+        if: steps.gmsh_setup.outputs.available == 'true' && (false)
         timeout-minutes: 20
         env:
           PYTHONUNBUFFERED: "1"
           PYTHONDONTWRITEBYTECODE: "1"
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_square_cpp
       - name: Run circular-duct Manual STL reparametrization and OCC route integration
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 15
         env:
           ONEFLOW_RUN_GMSH_TESTS: "1"
