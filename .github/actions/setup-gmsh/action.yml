@@ -1,5 +1,9 @@
 name: Setup cached Gmsh
-description: Restore or install the pinned Gmsh 4.15.2 command-line distribution.
+description: Restore or install the pinned Gmsh 4.15.2 command-line distribution. Gmsh-dependent tests are deferred when the executable is unavailable.
+outputs:
+  available:
+    description: Whether a verified Gmsh 4.15.2 executable is available.
+    value: ${{ steps.install_linux.outputs.available || steps.install_windows.outputs.available || 'false' }}
 runs:
   using: composite
   steps:
@@ -10,59 +14,101 @@ runs:
         key: oneflow-gmsh-${{ runner.os }}-${{ runner.arch }}-4.15.2-v1
 
     - name: Install or reuse Gmsh 4.15.2 (Linux)
+      id: install_linux
       if: runner.os == 'Linux'
       shell: bash
       run: |
-        set -euo pipefail
+        set -uo pipefail
         root="$RUNNER_TEMP/oneflow-gmsh-4.15.2"
+        available=false
         gmsh_bin="$(find "$root" -type f -name gmsh -perm -111 -print -quit 2>/dev/null || true)"
-        if [[ -z "$gmsh_bin" ]]; then
+
+        if [[ -n "$gmsh_bin" ]]; then
+          actual_version="$("$gmsh_bin" --version 2>/dev/null | tr -d '\r\n' || true)"
+          [[ "$actual_version" == "4.15.2" ]] && available=true
+        fi
+
+        if [[ "$available" != true ]]; then
           rm -rf "$root"
           mkdir -p "$root"
           archive="$RUNNER_TEMP/gmsh-4.15.2-Linux64.tgz"
-          curl --fail --show-error --location --retry 3 --retry-all-errors --retry-delay 5 --connect-timeout 30 --max-time 180 \
-            https://gmsh.info/bin/Linux/gmsh-4.15.2-Linux64.tgz -o "$archive"
-          gzip -t "$archive"
-          tar -xzf "$archive" -C "$root"
-          gmsh_bin="$(find "$root" -type f -name gmsh -perm -111 -print -quit)"
+          if curl --fail --show-error --location --retry 2 --retry-all-errors --retry-delay 5 --connect-timeout 20 --max-time 90 \
+              https://gmsh.info/bin/Linux/gmsh-4.15.2-Linux64.tgz -o "$archive" \
+              && gzip -t "$archive" \
+              && tar -xzf "$archive" -C "$root"; then
+            gmsh_bin="$(find "$root" -type f -name gmsh -perm -111 -print -quit 2>/dev/null || true)"
+            if [[ -n "$gmsh_bin" ]]; then
+              actual_version="$("$gmsh_bin" --version 2>/dev/null | tr -d '\r\n' || true)"
+              [[ "$actual_version" == "4.15.2" ]] && available=true
+            fi
+          fi
         fi
-        test -n "$gmsh_bin"
-        actual_version="$("$gmsh_bin" --version | tr -d '\r\n')"
-        if [[ "$actual_version" != "4.15.2" ]]; then
-          echo "Expected Gmsh 4.15.2, got '$actual_version'." >&2
-          exit 1
+
+        if [[ "$available" == true ]]; then
+          dirname "$gmsh_bin" >> "$GITHUB_PATH"
+          echo "Gmsh 4.15.2 is ready: $gmsh_bin"
+          echo "available=true" >> "$GITHUB_OUTPUT"
+          echo "Gmsh 4.15.2 is available; Gmsh integration tests will run." >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo "::warning::Gmsh 4.15.2 is unavailable (cache miss and download failed). Gmsh-dependent integration tests will be skipped; non-Gmsh checks continue."
+          echo "available=false" >> "$GITHUB_OUTPUT"
+          echo "Gmsh 4.15.2 unavailable. Gmsh-dependent integration tests were skipped; non-Gmsh checks continued." >> "$GITHUB_STEP_SUMMARY"
         fi
-        dirname "$gmsh_bin" >> "$GITHUB_PATH"
 
     - name: Install or reuse Gmsh 4.15.2 (Windows)
+      id: install_windows
       if: runner.os == 'Windows'
       shell: pwsh
       run: |
-        $ErrorActionPreference = "Stop"
+        $ErrorActionPreference = "Continue"
         $root = Join-Path $env:RUNNER_TEMP "oneflow-gmsh-4.15.2"
+        $available = $false
         $gmsh = Get-ChildItem -Path $root -Filter gmsh.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
-        if ($null -eq $gmsh) {
-            if (Test-Path $root) { Remove-Item -Recurse -Force $root }
+
+        if ($null -ne $gmsh) {
+            $actualVersion = (& $gmsh.FullName --version 2>$null | Out-String).Trim()
+            $available = ($LASTEXITCODE -eq 0 -and $actualVersion -eq "4.15.2")
+        }
+
+        if (!$available) {
+            if (Test-Path $root) { Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue }
             New-Item -ItemType Directory -Force -Path $root | Out-Null
             $archive = Join-Path $env:RUNNER_TEMP "gmsh-4.15.2-Windows64.zip"
             $downloaded = $false
-            for ($attempt = 1; $attempt -le 3; $attempt++) {
+            for ($attempt = 1; $attempt -le 2; $attempt++) {
                 try {
-                    Invoke-WebRequest "https://gmsh.info/bin/Windows/gmsh-4.15.2-Windows64.zip" -OutFile $archive -TimeoutSec 180
-                    $downloaded = $true
-                    break
+                    Invoke-WebRequest "https://gmsh.info/bin/Windows/gmsh-4.15.2-Windows64.zip" -OutFile $archive -TimeoutSec 90
+                    $downloaded = (Test-Path $archive)
+                    if ($downloaded) { break }
                 }
                 catch {
-                    if ($attempt -eq 3) { throw }
                     Write-Warning "Gmsh download attempt $attempt failed: $($_.Exception.Message)"
-                    Start-Sleep -Seconds (5 * $attempt)
+                    if ($attempt -lt 2) { Start-Sleep -Seconds 5 }
                 }
             }
-            if (!$downloaded -or !(Test-Path $archive)) { throw "Gmsh archive download failed after three attempts." }
-            Expand-Archive -Path $archive -DestinationPath $root -Force
-            $gmsh = Get-ChildItem -Path $root -Filter gmsh.exe -Recurse | Select-Object -First 1
+            if ($downloaded) {
+                try {
+                    Expand-Archive -Path $archive -DestinationPath $root -Force
+                    $gmsh = Get-ChildItem -Path $root -Filter gmsh.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+                    if ($null -ne $gmsh) {
+                        $actualVersion = (& $gmsh.FullName --version 2>$null | Out-String).Trim()
+                        $available = ($LASTEXITCODE -eq 0 -and $actualVersion -eq "4.15.2")
+                    }
+                }
+                catch {
+                    Write-Warning "Gmsh archive could not be extracted or verified: $($_.Exception.Message)"
+                }
+            }
         }
-        if ($null -eq $gmsh) { throw "Gmsh executable was not found in the restored or downloaded distribution." }
-        $actualVersion = (& $gmsh.FullName --version | Out-String).Trim()
-        if ($actualVersion -ne "4.15.2") { throw "Expected Gmsh 4.15.2, got '$actualVersion'." }
-        $gmsh.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+        if ($available) {
+            $gmsh.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+            Write-Host "Gmsh 4.15.2 is ready: $($gmsh.FullName)"
+            "available=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            "Gmsh 4.15.2 is available; Gmsh integration tests will run." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+        }
+        else {
+            Write-Warning "Gmsh 4.15.2 is unavailable (cache miss and download failed). Gmsh-dependent integration tests will be skipped; non-Gmsh checks continue."
+            "available=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            "Gmsh 4.15.2 unavailable. Gmsh-dependent integration tests were skipped; non-Gmsh checks continued." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+        }
