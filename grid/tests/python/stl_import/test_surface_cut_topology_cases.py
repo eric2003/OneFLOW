@@ -19,6 +19,8 @@ from pathlib import Path
 from grid.stl_to_gmsh.converter import validate_closed_genus_zero_surface
 from grid.stl_import.cut_surface_cli import main as cut_surface_main
 from grid.stl_import.reader import read_stl
+from grid.stl_import.stl_cut_contracts import StlCutPlane, StlCutRequest
+from grid.stl_import.stl_cutters import PlaneSetStlCutter
 from grid.stl_import.surface_cut import (
     cut_closed_surface_between_planes,
     cut_closed_surface_by_planes,
@@ -378,6 +380,73 @@ class SurfaceCutTopologyCoincidenceTest(unittest.TestCase):
             "Three-plane source-face reuse must not duplicate any facets",
         )
 
+
+
+    def test_typed_plane_set_cutter_matches_multi_plane_kernel(self):
+        records = [
+            {
+                "name": "main_left",
+                "point": (0.0, 0.0, 0.0),
+                "normal": (1.0, 0.0, 0.0),
+                "keep_positive": True,
+            },
+            {
+                "name": "main_right",
+                "point": (3.0, 0.0, 0.0),
+                "normal": (1.0, 0.0, 0.0),
+                "keep_positive": False,
+            },
+            {
+                "name": "branch",
+                "point": (0.0, 0.0, 0.0),
+                "normal": (0.0, 1.0, 0.0),
+                "keep_positive": True,
+            },
+        ]
+        request = StlCutRequest(
+            planes=tuple(
+                StlCutPlane(
+                    name=record["name"],
+                    point=record["point"],
+                    normal=record["normal"],
+                    keep_positive=record["keep_positive"],
+                )
+                for record in records
+            ),
+            tolerance=TOLERANCE,
+        )
+        legacy = cut_closed_surface_by_planes(
+            self.source, records, tolerance=TOLERANCE, generate_caps=True
+        )
+        typed = PlaneSetStlCutter().execute(self.source, request)
+
+        self.assertTrue(typed.closed_surface_is_closed)
+        self.assertEqual(typed.side_triangles, tuple(legacy["side_triangles"]))
+        self.assertEqual(
+            typed.closed_triangles, tuple(legacy["closed_triangles"])
+        )
+        self.assertEqual(
+            set(typed.cap_triangles), set(legacy["cap_triangles"])
+        )
+        self.assertEqual(
+            {name: len(cap) for name, cap in typed.cap_triangles.items()},
+            {name: len(cap) for name, cap in legacy["cap_triangles"].items()},
+        )
+        self.assertEqual(
+            {name: report.loop_vertex_count
+             for name, report in typed.plane_reports.items()},
+            {name: report["loop_vertex_count"]
+             for name, report in legacy["planes"].items()},
+        )
+
+    def test_typed_cut_request_rejects_duplicate_plane_names(self):
+        plane = StlCutPlane(
+            name="duplicate",
+            point=(0.0, 0.0, 0.0),
+            normal=(1.0, 0.0, 0.0),
+        )
+        with self.assertRaisesRegex(ValueError, "unique"):
+            StlCutRequest(planes=(plane, plane), tolerance=TOLERANCE)
 
     def test_multi_port_cli_preserves_named_inlet_and_outlet_subregions(self):
         # A closed STL is supplied without geometry or region sidecars. Three
