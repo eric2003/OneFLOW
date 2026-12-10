@@ -99,9 +99,9 @@ std::vector<NamedTriangle> BuildManualSurface() {
 }
 
 std::string TrimLine(std::string line) {
-    const auto first=line.find_first_not_of(" \\t\\r\\n");
+    const auto first=line.find_first_not_of(" \t\r\n");
     if(first==std::string::npos) return {};
-    const auto last=line.find_last_not_of(" \\t\\r\\n");
+    const auto last=line.find_last_not_of(" \t\r\n");
     return line.substr(first,last-first+1);
 }
 
