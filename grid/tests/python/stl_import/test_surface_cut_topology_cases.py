@@ -7,15 +7,22 @@ station rings.
 """
 from __future__ import annotations
 
+import contextlib
+import io
+import json
 import math
 import struct
+import tempfile
 import unittest
+from pathlib import Path
 
 from grid.stl_to_gmsh.converter import validate_closed_genus_zero_surface
+from grid.stl_import.cut_surface_cli import main as cut_surface_main
 from grid.stl_import.surface_cut import (
     cut_closed_surface_between_planes,
     cut_closed_surface_by_planes,
 )
+from grid.stl_import.surface_regions import write_ascii_stl
 
 
 TOLERANCE = 1.0e-9
@@ -369,6 +376,92 @@ class SurfaceCutTopologyCoincidenceTest(unittest.TestCase):
             len(set(tuple(sorted(triangle)) for triangle in result["closed_triangles"])),
             "Three-plane source-face reuse must not duplicate any facets",
         )
+
+
+    def test_multi_port_cli_preserves_named_inlet_and_outlet_subregions(self):
+        # A closed STL is supplied without geometry or region sidecars. Three
+        # independently named cut planes are classified into two aggregate
+        # CFD boundary roles: two inflow ports and one outflow port.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source_path = root / "source.stl"
+            output = root / "cut"
+            planes_path = root / "planes.json"
+            write_ascii_stl(source_path, self.source, "blind_source")
+            source_bytes = source_path.read_bytes()
+            planes = [
+                {
+                    "name": "main_left_inflow",
+                    "subregion": "main_left_inflow",
+                    "parent_region": "inflow",
+                    "point": [0.0, 0.0, 0.0],
+                    "normal": [1.0, 0.0, 0.0],
+                    "keep_positive": True,
+                },
+                {
+                    "name": "main_right_outflow",
+                    "subregion": "main_right_outflow",
+                    "parent_region": "outflow",
+                    "point": [3.0, 0.0, 0.0],
+                    "normal": [1.0, 0.0, 0.0],
+                    "keep_positive": False,
+                },
+                {
+                    "name": "branch_inflow",
+                    "subregion": "branch_inflow",
+                    "parent_region": "inflow",
+                    "point": [0.0, 0.0, 0.0],
+                    "normal": [0.0, 1.0, 0.0],
+                    "keep_positive": True,
+                },
+            ]
+            planes_path.write_text(json.dumps({
+                "schema": "oneflow.generic-multi-plane-cut-request",
+                "version": 1,
+                "planes": planes,
+            }), encoding="utf-8")
+
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(cut_surface_main([
+                    "--input", str(source_path),
+                    "--output-directory", str(output),
+                    "--planes-json", str(planes_path),
+                    "--tolerance", str(TOLERANCE),
+                ]), 0)
+
+            self.assertEqual(source_path.read_bytes(), source_bytes)
+            report = json.loads((output / "cut_report.json").read_text(encoding="utf-8"))
+            self.assertTrue(report["closed_surface_is_closed"])
+            self.assertFalse(report["analytic_geometry_metadata_read"])
+            self.assertFalse(report["source_region_manifest_read"])
+            self.assertEqual(
+                set(report["port_parent_regions"].values()),
+                {"inflow", "outflow"},
+            )
+            manifest = json.loads(
+                (output / "region_manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(set(manifest["regions"]), {"wall", "inflow", "outflow"})
+            self.assertEqual(
+                set(manifest["subregions"]),
+                {"main_left_inflow", "main_right_outflow", "branch_inflow"},
+            )
+            self.assertEqual(
+                manifest["subregions"]["main_left_inflow"]["parent_region"],
+                "inflow",
+            )
+            self.assertEqual(
+                manifest["subregions"]["branch_inflow"]["parent_region"],
+                "inflow",
+            )
+            self.assertEqual(
+                manifest["subregions"]["main_right_outflow"]["parent_region"],
+                "outflow",
+            )
+            closed = read_stl(output / "closed_surface.stl")
+            topology = validate_closed_genus_zero_surface(closed, TOLERANCE)
+            self.assertEqual(topology["euler_characteristic"], 2)
+            self.assertAlmostEqual(topology["signed_volume"], 6.0, delta=1.0e-10)
 
 
 if __name__ == "__main__":
