@@ -180,24 +180,18 @@ jobs:
         
 
 
-      - name: Install Gmsh 4.15.2 for S-bend route validation
+      - name: Restore cached Gmsh 4.15.2 for optional S-bend validation
+        id: gmsh_setup
         if: github.event_name == 'workflow_dispatch' && inputs.run_extended_mesh_validation
-        run: |
-          set -euo pipefail
-          archive="$RUNNER_TEMP/gmsh-linux.tgz"
-          destination="$RUNNER_TEMP/gmsh-linux"
-          mkdir -p "$destination"
-          curl -fsSL "https://gmsh.info/bin/Linux/gmsh-4.15.2-Linux64.tgz" -o "$archive"
-          tar -xzf "$archive" -C "$destination"
-          gmsh="$(find "$destination" -type f -name gmsh -perm -u+x | head -n 1)"
-          test -n "$gmsh"
-          echo "GMSH_EXECUTABLE=$gmsh" >> "$GITHUB_ENV"
-          echo "$(dirname "$gmsh")" >> "$GITHUB_PATH"
-          python -m pip install numpy gmsh==4.15.2
+        uses: ./.github/actions/setup-gmsh
+
+      - name: Install Gmsh Python API dependencies for optional S-bend validation
+        if: steps.gmsh_setup.outputs.available == 'true'
+        run: python -m pip install numpy gmsh==4.15.2
 
       - name: Run all S-bend routes through CGNS, OneFLOW and two-step CFD smoke
         timeout-minutes: 30
-        if: github.event_name == 'workflow_dispatch' && inputs.run_extended_mesh_validation
+        if: steps.gmsh_setup.outputs.available == 'true' && github.event_name == 'workflow_dispatch' && inputs.run_extended_mesh_validation
         env:
           ONEFLOW_HOME: ${{ runner.temp }}/oneflow-s-bend-route-home
           ONEFLOW_EXE: ${{ github.workspace }}/Run/bin/OneFLOW
