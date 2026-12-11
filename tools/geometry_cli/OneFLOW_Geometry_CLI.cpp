@@ -898,39 +898,39 @@ int run_inspect_stl(int argc, char** argv) {
   const ONEFLOW::StlMeshInspectionReport report = ONEFLOW::InspectStlMesh(mesh);
   std::ostringstream json;
   json << std::setprecision(17)
-       << "{\\n"
-       << "  \\"schema\\": \\"oneflow.stl-inspection-report\\",\\n"
-       << "  \\"version\\": 1,\\n"
-       << "  \\"input\\": \\"" << json_escape(input) << "\\",\\n"
-       << "  \\"format_scope\\": \\"ASCII_or_Binary_STL\\",\\n"
-       << "  \\"triangle_count\\": " << report.triangleCount << ",\\n"
-       << "  \\"has_bounds\\": " << (report.hasBounds ? "true" : "false") << ",\\n";
+       << "{\n"
+       << "  \"schema\": \"oneflow.stl-inspection-report\",\n"
+       << "  \"version\": 1,\n"
+       << "  \"input\": \"" << json_escape(input) << "\",\n"
+       << "  \"format_scope\": \"ASCII_or_Binary_STL\",\n"
+       << "  \"triangle_count\": " << report.triangleCount << ",\n"
+       << "  \"has_bounds\": " << (report.hasBounds ? "true" : "false") << ",\n";
   auto writeVector = [&](const char* name, const std::array<double, 3>& value) {
-    json << "  \\"" << name << "\\": ["
-         << value[0] << ", " << value[1] << ", " << value[2] << "],\\n";
+    json << "  \"" << name << "\": ["
+         << value[0] << ", " << value[1] << ", " << value[2] << "],\n";
   };
   writeVector("bounds_min", report.minimum);
   writeVector("bounds_max", report.maximum);
-  json << "  \\"surface_area\\": " << report.surfaceArea << ",\\n"
-       << "  \\"degenerate_triangle_count\\": " << report.degenerateTriangleCount << ",\\n"
-       << "  \\"zero_normal_count\\": " << report.zeroNormalCount << ",\\n"
-       << "  \\"non_unit_normal_count\\": " << report.nonUnitNormalCount << ",\\n"
-       << "  \\"normal_winding_mismatch_count\\": "
-       << report.normalWindingMismatchCount << ",\\n"
-       << "  \\"nonzero_attribute_facet_count\\": "
-       << report.nonzeroAttributeFacetCount << ",\\n"
-       << "  \\"attribute_value_counts\\": {";
+  json << "  \"surface_area\": " << report.surfaceArea << ",\n"
+       << "  \"degenerate_triangle_count\": " << report.degenerateTriangleCount << ",\n"
+       << "  \"zero_normal_count\": " << report.zeroNormalCount << ",\n"
+       << "  \"non_unit_normal_count\": " << report.nonUnitNormalCount << ",\n"
+       << "  \"normal_winding_mismatch_count\": "
+       << report.normalWindingMismatchCount << ",\n"
+       << "  \"nonzero_attribute_facet_count\": "
+       << report.nonzeroAttributeFacetCount << ",\n"
+       << "  \"attribute_value_counts\": {";
   bool first = true;
   for (const auto& entry : report.attributeValueCounts) {
     if (!first) json << ",";
-    json << "\\n    \\"" << entry.first << "\\": " << entry.second;
+    json << "\n    \"" << entry.first << "\": " << entry.second;
     first = false;
   }
-  if (!first) json << "\\n  ";
-  json << "},\\n"
-       << "  \\"topology_assessment\\": \\"not_evaluated\\",\\n"
-       << "  \\"cfd_readiness\\": \\"not_assessed\\"\\n"
-       << "}\\n";
+  if (!first) json << "\n  ";
+  json << "},\n"
+       << "  \"topology_assessment\": \"not_evaluated\",\n"
+       << "  \"cfd_readiness\": \"not_assessed\"\n"
+       << "}\n";
 
   const std::string document = json.str();
   if (!output.empty()) {
