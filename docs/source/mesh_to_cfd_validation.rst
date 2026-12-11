@@ -23,9 +23,10 @@ in ``script/grid.txt``; Python Cases declare the mesh filename in
 Catalog, while the downstream conversion and validation graph is shared.
 Mesh Case labels use the full geometry, construction route, and volume-mesh
 method (for example, ``90-Degree Pipe Bend OCC Native with Automatic TETRA_4
-Volume Mesh``). When a Case has multiple producers, each producer is listed
-separately and its leaf label ends in ``(Python)``, ``(Hybrid)``, or
-``(C++)``; the languages are never combined into one ambiguous suffix.
+Volume Mesh``). When a Case has multiple producers, the GUI lists Python,
+Hybrid, and C++ as separate implementation groups. Original C++ names and
+``cpp/`` directories remain unchanged. Standalone catalogued C++ cases also
+receive a separate ``(Hybrid)`` Case with its own ``hybrid/`` directory.
 
 The first CFD consumer is the existing ``test/cfd/plateuns2dslau2`` Laminar
 Flat Plate Case. Each source Case is copied into a unique directory under
