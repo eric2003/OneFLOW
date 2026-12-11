@@ -472,8 +472,8 @@ been freshly executed in this audit.
    :widths: 22 24 34 20
 
    * - Case route
-     - C++-owned work observed
-     - Python-owned in-scope work observed
+     - C++-owned work at split point
+     - Python-owned work at split point
      - Split-point behavior copied into Hybrid
    * - OCC Native
      - OCC geometry script generation and Gmsh invocation in
@@ -486,7 +486,7 @@ been freshly executed in this audit.
      - C++ OCC geometry generation.
      - Python extraction, analytic validation, shared region-aware STL
        export, and ``generate_volume_mesh``.
-     - **Hybrid**
+     - **Mixed C++/Python baseline**
    * - Manual STL
      - No independent Manual STL algorithm in this C++ entry: it delegates
        to the same C++ OCC-to-STL runner.
@@ -496,7 +496,7 @@ been freshly executed in this audit.
      - C++ OCC source generation and native three-plane blind-input cutter.
      - Python STL reading/analysis, public export-request handling,
        region-aware STL serialization, and volume meshing.
-     - **Hybrid**
+     - **Mixed C++/Python baseline**
 
 The OECD C++ geometry driver explicitly receives a Python executable and
 extractor path. The C++ driver writes the OCC geometry script and invokes
@@ -514,9 +514,9 @@ counted as an independent Manual STL implementation.
    :widths: 22 25 33 20
 
    * - Case route
-     - C++-owned work observed
-     - Python-owned in-scope work observed
-     - Preliminary identity
+     - C++-owned work at split point
+     - Python-owned work at split point
+     - Split-point behavior copied into Hybrid
    * - OCC Native
      - ``RunCircularTeeOccNativeCommand`` in
        ``tools/geometry_cli/CircularTeeGeometryCLI.cpp`` writes the OCC GEO
@@ -536,16 +536,16 @@ counted as an independent Manual STL implementation.
      - C++ OCC source-surface generation.
      - Python source-surface export, public T-junction exporter, and
        region-aware volume meshing.
-     - **Hybrid**
+     - **Mixed C++/Python baseline**
    * - Manual STL
      - Current C++ entry generates the OCC source surface; it does not
        implement an independent analytic Manual STL generator.
      - Python export and shared region-aware volume meshing.
-     - **Hybrid alias**
+     - **Baseline alias retained in Hybrid**
    * - Generic Planar Cut
      - C++ OCC source-surface generation and native three-plane cutter.
      - Python public exporter and region-aware volume meshing.
-     - **Hybrid**
+     - **Mixed C++/Python baseline**
 
 Circular Duct OCC Native has now been checked through its concrete
 implementation. ``RunCircularTeeOccNativeCommand`` writes the OCC BooleanUnion
