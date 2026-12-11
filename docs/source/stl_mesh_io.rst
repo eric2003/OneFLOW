@@ -79,6 +79,36 @@ the ownership and data-preservation rules below are architectural invariants.
 The reader should return a value or throw a documented parse/I/O exception;
 it must not leave partially initialized global mesh state.
 
+Native CLI and first GUI operation
+------------------------------------
+
+The first end-user operation built on this module is ASCII/Binary STL format
+conversion. It is exposed by the shared ``OneFLOW_Geometry_CLI`` command::
+
+   OneFLOW_Geometry_CLI convert-stl --input source.stl \
+       --output converted.stl --format binary
+
+The destination format is explicit (``ascii`` or ``binary``); the source is
+structurally auto-detected. The command calls ``ConvertStlFile`` directly in
+the C++ geometry library. It does not invoke Python and does not depend on
+Gmsh, CGNS or Qt.
+
+The Mesh Generation & Conversion workbench exposes this operation through
+**STL Format Conversion (Native C++)...**. The GUI is an orchestration layer:
+it selects input/output paths, discovers the prebuilt geometry CLI, starts
+the process and displays its output. It never parses or rewrites STL records.
+A missing executable is reported with build guidance; the GUI does not compile
+the C++ target implicitly. Input and output paths must differ, so conversion
+cannot overwrite the selected source accidentally.
+
+The CLI integration checks run the actual executable on both Linux and
+Windows. They cover ASCII → Binary → ASCII, Binary → ASCII with an 80-byte
+binary header beginning with ``solid``, and rejection of Binary → ASCII when
+a nonzero 16-bit facet attribute would otherwise be discarded. GUI tests
+cover the workbench entry and the exact native command argument contract.
+These tests complement, rather than replace, the C++ GoogleTests linked to
+the geometry library.
+
 STL data semantics
 ------------------
 
