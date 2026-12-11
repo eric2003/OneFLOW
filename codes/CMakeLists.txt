@@ -457,6 +457,10 @@ target_compile_features ( OneFLOW_Geometry
     PUBLIC
         cxx_std_20
 )
+target_link_libraries ( OneFLOW_Geometry
+    PUBLIC
+        nlohmann_json::nlohmann_json
+)
 
 # Reusable analytic geometry constructors are part of the geometry kernel.
 target_sources ( OneFLOW_Geometry PRIVATE
