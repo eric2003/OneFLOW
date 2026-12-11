@@ -941,8 +941,28 @@ int run_inspect_stl(int argc, char** argv) {
   }
   if (!first) json << "\n  ";
   json << "},\n"
-       << "  \"topology_assessment\": \"not_evaluated\",\n"
-       << "  \"cfd_readiness\": \"not_assessed\"\n"
+       << "  \"topology_assessment\": \""
+       << (report.topologyEvaluated ? "evaluated" : "unavailable") << "\",\n"
+       << "  \"topology_weld_tolerance\": " << 1.0e-9 << ",\n"
+       << "  \"topology\": {\n"
+       << "    \"welded_vertex_count\": " << report.topology.weldedVertexCount << ",\n"
+       << "    \"edge_count\": " << report.topology.edgeCount << ",\n"
+       << "    \"boundary_edge_count\": " << report.topology.boundaryEdgeCount << ",\n"
+       << "    \"non_manifold_edge_count\": " << report.topology.nonManifoldEdgeCount << ",\n"
+       << "    \"connected_component_count\": " << report.topology.connectedComponentCount << ",\n"
+       << "    \"duplicate_triangle_count\": " << report.topology.duplicateTriangleCount << ",\n"
+       << "    \"euler_characteristic\": " << report.topology.eulerCharacteristic << ",\n"
+       << "    \"signed_volume\": " << report.topology.signedVolume << ",\n"
+       << "    \"is_closed_two_manifold\": "
+       << (report.topology.IsClosedTwoManifold() ? "true" : "false") << ",\n"
+       << "    \"is_closed_genus_zero_shell\": "
+       << (report.topology.IsClosedGenusZeroShell() ? "true" : "false") << ",\n"
+       << "    \"has_consistent_outward_orientation\": "
+       << (report.topology.HasConsistentOutwardOrientation() ? "true" : "false") << "\n"
+       << "  },\n";
+  if (!report.topologyEvaluated)
+    json << "  \"topology_error\": \"" << json_escape(report.topologyError) << "\",\n";
+  json << "  \"cfd_readiness\": \"not_assessed\"\n"
        << "}\n";
 
   const std::string document = json.str();
