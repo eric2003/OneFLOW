@@ -73,8 +73,9 @@ Use stable route identifiers in catalogs, reports, tests, and GUI metadata:
        changes to the C++ route.
    * - ``cpp``
      - C++
-     - All OneFLOW-owned algorithms in the declared workflow scope execute in
-       C++. Declared third-party libraries and external tools remain allowed.
+     - The evolving implementation track. It starts behaviorally equivalent
+       to Hybrid, then progressively replaces Python-owned OneFLOW algorithms
+       with C++. Native completion is reported separately.
 
 "Pure Python" and "pure C++" describe ownership of OneFLOW algorithms, not
 the implementation language of every dependency. For example, using Gmsh,
@@ -473,14 +474,14 @@ been freshly executed in this audit.
    * - Case route
      - C++-owned work observed
      - Python-owned in-scope work observed
-     - Preliminary identity
+     - Split-point behavior copied into Hybrid
    * - OCC Native
      - OCC geometry script generation and Gmsh invocation in
        ``geometry/cpp/generate_pipe_tee.cpp``.
      - Python MSH2-to-STL extraction/region export through
        ``geometry/python/generate_pipe_tee.py``; Python direct-OCC
        volume-mesh workflow through ``mesh_occ_volume``.
-     - **Hybrid**
+     - **Mixed C++/Python baseline**
    * - OCC → STL
      - C++ OCC geometry generation.
      - Python extraction, analytic validation, shared region-aware STL
@@ -490,7 +491,7 @@ been freshly executed in this audit.
      - No independent Manual STL algorithm in this C++ entry: it delegates
        to the same C++ OCC-to-STL runner.
      - Same Python exporter and volume-meshing pipeline as OCC → STL.
-     - **Hybrid alias**
+     - **Baseline alias retained in Hybrid**
    * - Generic Planar Cut
      - C++ OCC source generation and native three-plane blind-input cutter.
      - Python STL reading/analysis, public export-request handling,
@@ -500,9 +501,11 @@ been freshly executed in this audit.
 The OECD C++ geometry driver explicitly receives a Python executable and
 extractor path. The C++ driver writes the OCC geometry script and invokes
 Gmsh, then launches the Python extractor. The shared C++-entry runner also
-calls Python volume-meshing functions. The Manual STL C++ entry is explicitly
-documented as a temporary OCC-to-STL alias; it must not be counted as an
-independent Manual STL implementation.
+calls Python volume-meshing functions. This is the split-point behavior copied
+into Hybrid; the evolving C++ route replaces those Python-owned steps
+independently. The Manual STL C++ entry is explicitly documented as a
+temporary OCC-to-STL alias; Hybrid preserves that alias and it must not be
+counted as an independent Manual STL implementation.
 
 **Circular Duct:**
 
@@ -528,7 +531,7 @@ independent Manual STL implementation.
        MSH4 reader and shared operating-mode contract; it does not import the
        broad ``run_routes.py`` module or any Circular route-generation
        algorithm.
-     - **C++ algorithm route; verification adapter isolated**
+     - **C++ algorithm with Python verification adapter; Hybrid preserves it**
    * - OCC → STL
      - C++ OCC source-surface generation.
      - Python source-surface export, public T-junction exporter, and
@@ -589,20 +592,19 @@ not a replacement for a future C++ algorithm-conformance test.
   validation, export, and volume meshing in
   ``.../oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_cpp_case.py``.
 
-The first suitable shared replacement boundary is the **T-Junction public
-surface exporter**, not a wholesale rewrite of each route runner. Its request
-contract and region serialization should remain stable while a C++
-implementation is added and tested against the existing Python implementation.
-This gives OCC → STL, Manual STL aliases, and Generic Planar Cut a common
-migration seam. It also avoids changing the already validated OECD/NEA
+The first suitable shared replacement boundary for the C++ native rewrite is
+the **T-Junction public surface exporter**, not a wholesale rewrite of each
+route runner. Its request contract and region serialization should remain
+stable while a C++ implementation is added and tested against both the frozen
+Hybrid baseline and Python reference. This gives OCC → STL, Manual STL aliases,
+and Generic Planar Cut a common migration seam without changing the validated
 geometry construction and cutter algorithms prematurely.
 
-The next source-audit task is to verify the Circular OCC Native CLI's complete
-algorithm scope, then inventory every consumer of route identity: catalog,
-GUI, runner, tests, reports, and saved workspace paths. Preserve existing
-implementation IDs until that inventory is complete. Add explicit route
-identity and per-module ownership metadata without changing current execution,
-Case IDs, parameters, output paths, or regression fixtures.
+The route identity split is now registered in the catalog and GUI. The next
+source-audit task is to verify the Circular OCC Native CLI's complete
+algorithm scope and then migrate one bounded C++ algorithm at a time. Preserve
+all original C++ IDs, names, directories, and runners; do not redirect Hybrid
+to the evolving C++ implementation.
 
 
 Naming and compatibility decision
@@ -618,15 +620,14 @@ OneFLOW algorithm in scope is implemented without Python execution.
 
 Existing Case IDs, implementation IDs, runner paths, output directories,
 and historical result locations are compatibility-sensitive identifiers.
-Do not rename them in this documentation-only clarification. First inventory
-all catalog, GUI, runner, test, report, and saved-workspace consumers. Then
-add or map the explicit route identity while preserving legacy identifiers.
-Existing C++-entry-point workflows that invoke OneFLOW Python algorithms are
-transitional C++ implementations at the split point. Their current mixed
-behavior is preserved by the separate Hybrid baseline; the C++ route then
-replaces those Python-owned steps independently.
+The original C++ identifiers remain unchanged; the Hybrid counterparts are
+additional entries with isolated ``hybrid/`` paths. Existing C++-entry-point
+workflows that invoke OneFLOW Python algorithms are transitional C++
+implementations at the split point. Their current mixed behavior is preserved
+by the separate Hybrid baseline; the C++ route then replaces those Python-owned
+steps independently.
 
-Initial Circular Duct consumer inventory (source-level; no identifiers changed)
+Circular Duct consumer inventory (source-level; original C++ identifiers preserved)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The following consumers were confirmed for the four Circular Duct Case IDs:
