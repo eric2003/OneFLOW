@@ -50,6 +50,7 @@ class StlFormatConversionDialog(QDialog):
         self.process.readyReadStandardOutput.connect(self._stdout)
         self.process.readyReadStandardError.connect(self._stderr)
         self.process.finished.connect(self._finished)
+        self.process.errorOccurred.connect(self._process_error)
 
         root = QVBoxLayout(self)
         heading = QLabel("ASCII STL ↔ Binary STL")
@@ -172,6 +173,13 @@ class StlFormatConversionDialog(QDialog):
         text = bytes(self.process.readAllStandardError()).decode("utf-8", errors="replace")
         if text:
             self.output.appendPlainText(text.rstrip())
+
+    def _process_error(self, error) -> None:
+        if error == QProcess.ProcessError.FailedToStart:
+            self.convert_button.setEnabled(True)
+            self.output.appendPlainText(
+                f"ERROR: could not start native C++ executable: {self.process.errorString()}"
+            )
 
     def _finished(self, exit_code: int, _exit_status) -> None:
         self.convert_button.setEnabled(True)
