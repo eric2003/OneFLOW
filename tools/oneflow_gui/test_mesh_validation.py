@@ -260,7 +260,7 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
             implementations = by_id[case_id]["execution"]["implementations"]
             self.assertEqual(
                 {item["id"] for item in implementations},
-                {"python_reference", "native_cpp_geometry"},
+                {"python_reference", "hybrid", "native_cpp_geometry"},
             )
             cpp = next(item for item in implementations if item["id"] == "native_cpp_geometry")
             self.assertEqual(cpp["kind"], "cpp")
@@ -1561,6 +1561,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             )
             expected = (
                 ("python_reference", "Python Reference", False),
+                ("hybrid", "Hybrid", False),
                 ("native_cpp_geometry", expected_cpp_label, False),
             )
             self.assertEqual(
@@ -1575,6 +1576,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             ),
             (
                 ("python_reference", "Python Reference", False),
+                ("hybrid", "Hybrid (Not Applicable)", False),
                 ("native_cpp_geometry", "Native C++ (Not Applicable)", False),
             ),
         )
@@ -1583,6 +1585,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             [(identifier, label, is_default) for identifier, label, is_default in pipe_bend],
             [
                 ("python_reference", "Python Reference", False),
+                ("hybrid", "Hybrid", False),
                 ("native_cpp_geometry", "Native C++ (Production)", False),
             ],
         )
@@ -1591,17 +1594,17 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         self.assertEqual(
             [item[0] for item in tee],
-            ["python_stl_regions", "native_cpp_stl_regions"],
+            ["python_stl_regions", "hybrid", "cpp"],
         )
         self.assertEqual(
             [item[1] for item in tee],
-            ["Python", "Hybrid"],
+            ["Python", "Hybrid", "C++"],
         )
         for route, expected_ids in (
-            ("occ_native", ["python_reference", "native_cpp_geometry", "pure_cpp"]),
-            ("occ_to_stl", ["python_stl_regions", "native_cpp_stl_regions", "pure_cpp"]),
-            ("manual_stl", ["python_reference", "native_cpp_stl_alias", "pure_cpp"]),
-            ("generic_planar_cut", ["python_reference", "native_cpp_geometry", "pure_cpp"]),
+            ("occ_native", ["python_reference", "hybrid", "cpp"]),
+            ("occ_to_stl", ["python_stl_regions", "hybrid", "cpp"]),
+            ("manual_stl", ["python_reference", "hybrid", "cpp"]),
+            ("generic_planar_cut", ["python_reference", "hybrid", "cpp"]),
         ):
             options = mesh_case_implementation_options(
                 repository_root,
@@ -1611,8 +1614,10 @@ class MeshValidationCatalogTest(unittest.TestCase):
             )
             self.assertEqual([item[0] for item in options], expected_ids, route)
             self.assertEqual([item[2] for item in options], [False, False, False], route)
-            pure_cpp = next(item for item in options if item[0] == "pure_cpp")
-            self.assertEqual(pure_cpp[1], "Pure C++ (Not Implemented)")
+            hybrid = next(item for item in options if item[0] == "hybrid")
+            self.assertEqual(hybrid[1], "Hybrid")
+            cpp = next(item for item in options if item[0] == "cpp")
+            self.assertEqual(cpp[1], "C++")
             catalog_entry = next(
                 item for item in _catalog(repository_root)["cases"]
                 if item["id"] == (
@@ -1703,12 +1708,12 @@ class MeshValidationCatalogTest(unittest.TestCase):
 
             for case_id, implementations in found.items():
                 self.assertEqual(
-                    set(implementations), {"Python", "Hybrid", "Pure C++"}, case_id
+                    set(implementations), {"Python", "Hybrid", "C++"}, case_id
                 )
                 self.assertFalse(implementations["Python"].isDisabled(), case_id)
                 self.assertFalse(implementations["Hybrid"].isDisabled(), case_id)
-                self.assertTrue(implementations["Pure C++"].isDisabled(), case_id)
-                self.assertIn("Pure C++", implementations["Pure C++"].text(0))
+                self.assertFalse(implementations["C++"].isDisabled(), case_id)
+                self.assertIn("C++", implementations["C++"].text(0))
         finally:
             dialog.close()
 
@@ -1736,8 +1741,8 @@ class MeshValidationCatalogTest(unittest.TestCase):
                         matches.append(child)
                     pending.append(child)
 
-            self.assertEqual(len(matches), 2)
-            self.assertEqual({item.parent().text(0) for item in matches}, {"Python", "C++"})
+            self.assertEqual(len(matches), 3)
+            self.assertEqual({item.parent().text(0) for item in matches}, {"Python", "Hybrid", "C++"})
             for item in matches:
                 self.assertIn("Generic Planar Cut", item.text(0))
                 self.assertEqual(item.parent().parent().text(0), "STL to Gmsh")
@@ -1858,6 +1863,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         expected_options = (
             ("python_reference", "Python", False),
+            ("hybrid", "Hybrid", False),
             ("native_cpp_geometry", "C++", False),
         )
         for route in ("occ_native", "occ_to_stl"):
@@ -1881,6 +1887,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             ):
                 for implementation_id, component in (
                     ("python_reference", "python"),
+                    ("hybrid", "hybrid"),
                     ("native_cpp_geometry", "cpp"),
                 ):
                     with self.subTest(route=route, implementation=implementation_id):
@@ -1912,6 +1919,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             mesh_case_implementation_options(repository_root, entry["id"]),
             (
                 ("python_reference", "Python Reference", False),
+                ("hybrid", "Hybrid", False),
                 ("native_cpp_geometry", "Native C++ (Production)", False),
             ),
         )
@@ -2016,11 +2024,11 @@ class MeshValidationCatalogTest(unittest.TestCase):
             implementations = {
                 item["id"]: item for item in route_entry["execution"]["implementations"]
             }
-            self.assertEqual(set(implementations), {"python_reference", "native_cpp_geometry"})
+            self.assertEqual(set(implementations), {"python_reference", "hybrid", "native_cpp_geometry"})
             options = mesh_case_implementation_options(repository_root, case_id)
             self.assertEqual(
                 [item[0] for item in options],
-                ["python_reference", "native_cpp_geometry"],
+                ["python_reference", "hybrid", "native_cpp_geometry"],
                 case_id,
             )
             cpp = implementations["native_cpp_geometry"]
