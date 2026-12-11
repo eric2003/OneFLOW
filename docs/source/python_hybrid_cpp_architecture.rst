@@ -410,3 +410,49 @@ The architecture sample is established when:
 The first phase does not require converting every T-Junction algorithm to C++.
 It establishes a repeatable, evidence-based path for doing so without losing
 the working Python reference or destabilizing validated behavior.
+
+
+Initial T-Junction implementation audit
+----------------------------------------
+
+The first source inspection on ``hexin`` confirms that the existing
+implementation is already mixed in important places. This is a source-level
+ownership finding, not a claim that every execution variant has been run in
+this audit.
+
+**Observed OECD/NEA–Vattenfall OCC-to-STL path:**
+
+* ``geometry/cpp/generate_pipe_tee.cpp`` creates the OCC geometry script,
+  invokes Gmsh, and then launches the configured Python interpreter with
+  ``geometry/python/generate_pipe_tee.py`` to extract and export the STL.
+* The Python geometry exporter reads MSH2 surface groups, validates the
+  analytic T-junction geometry, builds the versioned surface-export request,
+  and delegates region serialization to
+  ``pipe_tee_surface_export_contract.py``.
+* ``pipe_tee_surface_export_contract.py`` delegates to
+  ``pipe_tee_surface_regions.py`` for the shared region-aware STL output.
+* The C++-entry-point runner ``run_pipe_tee_cpp_case.py`` invokes the
+  prebuilt ``OneFLOW_Geometry_CLI``, then uses the Python
+  ``generate_volume_mesh`` workflow for the STL volume-meshing route.
+* The catalog currently uses ``kind: cpp`` and the implementation ID
+  ``native_cpp_stl_regions`` for this C++-entry-point implementation.
+  Those fields describe the selected entry point/workspace component; by
+  themselves they do not prove that the entire workflow is C++ Native.
+
+Therefore, the current C++-entry-point OCC-to-STL workflow is **Hybrid
+Execution at workflow scope**. Its OCC geometry construction is a C++
+implementation; its MSH-to-STL extraction/region export and STL volume
+meshing still include Python-owned algorithms. Do not remove those Python
+stages until corresponding C++ implementations pass the same contracts and
+fixtures.
+
+This finding does not invalidate the existing C++ geometry work or its
+regression value. It makes the migration boundary explicit and prevents an
+entry-point language from being mistaken for end-to-end algorithm ownership.
+
+The next source-audit task is to classify each T-Junction case and each
+algorithm module separately, including OCC Native, OCC-to-STL, Manual STL,
+and Generic Planar Cut. Preserve existing implementation IDs until all
+catalog, GUI, runner, test, and report consumers have been inventoried.
+Then introduce explicit route identity and per-module ownership metadata
+without breaking current workspace paths or regression cases.
