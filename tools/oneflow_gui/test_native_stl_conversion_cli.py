@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import struct
 import subprocess
@@ -107,6 +108,39 @@ class NativeStlConversionCliTest(unittest.TestCase):
             converted = self._run(binary, ascii_output, "ascii")
             self.assertNotEqual(converted.returncode, 0)
             self.assertFalse(ascii_output.exists())
+
+    def test_inspect_stl_cli_emits_machine_readable_native_report(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "inspection_input.stl"
+            report_path = root / "reports" / "inspection.json"
+            source.write_text(ASCII_STL, encoding="ascii")
+
+            inspected = subprocess.run(
+                [
+                    str(self.executable), "inspect-stl",
+                    "--input", str(source),
+                    "--output", str(report_path),
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(inspected.returncode, 0, inspected.stdout + inspected.stderr)
+            report = json.loads(inspected.stdout)
+            self.assertEqual(report["schema"], "oneflow.stl-inspection-report")
+            self.assertEqual(report["version"], 1)
+            self.assertEqual(report["triangle_count"], 1)
+            self.assertTrue(report["has_bounds"])
+            self.assertEqual(report["bounds_min"], [0.0, 0.0, 0.0])
+            self.assertEqual(report["bounds_max"], [1.25, 2.5, 0.0])
+            self.assertAlmostEqual(report["surface_area"], 1.5625)
+            self.assertEqual(report["degenerate_triangle_count"], 0)
+            self.assertEqual(report["normal_winding_mismatch_count"], 0)
+            self.assertEqual(report["topology_assessment"], "not_evaluated")
+            self.assertEqual(report["cfd_readiness"], "not_assessed")
+            self.assertEqual(json.loads(report_path.read_text(encoding="utf-8")), report)
 
     def test_cli_rejects_in_place_conversion_and_preserves_source(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
