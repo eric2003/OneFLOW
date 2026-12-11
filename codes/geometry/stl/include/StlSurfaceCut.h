@@ -114,6 +114,23 @@ public:
 // Compatibility strategy. It adapts a named two-plane request to the proven
 // legacy implementation. It deliberately rejects other plane counts until
 // the generic multi-plane C++ kernel has passed parity tests.
+StlCutResult CutStlSurfaceByPlanes(
+    const StlMesh& source,
+    const StlCutRequest& request);
+
+class PlaneSetStlCutter final : public IStlSurfaceCutter
+{
+public:
+    StlCutResult Execute(
+        const StlMesh& source,
+        const StlCutRequest& request) const override;
+
+    std::string_view Name() const noexcept override
+    {
+        return "plane-set";
+    }
+};
+
 class LegacyTwoPlaneStlCutter final : public IStlSurfaceCutter
 {
 public:
