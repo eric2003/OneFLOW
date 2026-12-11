@@ -79,7 +79,7 @@ def _run_multi_plane(args, source_path: Path, output: Path) -> dict:
         subregion = plane.get("subregion", name)
         parent = plane.get("parent_region")
         if not isinstance(parent, str):
-            raise ValueError(f"{name} must declare parent_region as 'inflow' or 'outflow'")
+            raise ValueError(f"{name} must declare parent_region as a non-empty string")
         if subregion in cap_triangles:
             raise ValueError(f"duplicate multi-plane subregion name: {subregion}")
         cap_triangles[subregion] = result["cap_triangles"][name]
@@ -116,7 +116,7 @@ def _run_multi_plane(args, source_path: Path, output: Path) -> dict:
             for plane in planes for name in (plane.get("subregion", plane["name"]),)
         },
         "artifacts": paths,
-        "next_step": "Open closed_surface.stl in STL to Gmsh; region_manifest.json preserves wall/inflow/outflow groups and named port subregions.",
+        "next_step": "Open closed_surface.stl in STL to Gmsh; region_manifest.json preserves configured aggregate regions and named subregions.",
     }
     return report
 
