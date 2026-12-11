@@ -1675,6 +1675,40 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         self.assertEqual(square_generic_entry["execution"]["kind"], "python")
 
+    def test_oecd_tee_gui_separates_python_hybrid_and_pure_cpp(self):
+        from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
+
+        repository_root = Path(__file__).resolve().parents[2]
+        case_ids = {
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut",
+        }
+        dialog = MeshValidationDialog(repository_root)
+        try:
+            pending = [dialog.case_tree.invisibleRootItem()]
+            found = {case_id: {} for case_id in case_ids}
+            while pending:
+                parent = pending.pop()
+                for index in range(parent.childCount()):
+                    child = parent.child(index)
+                    case_id = child.data(0, Qt.ItemDataRole.UserRole)
+                    if case_id in found:
+                        found[case_id][child.parent().text(0)] = child
+                    pending.append(child)
+
+            for case_id, implementations in found.items():
+                self.assertEqual(
+                    set(implementations), {"Python", "Hybrid", "Pure C++"}, case_id
+                )
+                self.assertFalse(implementations["Python"].isDisabled(), case_id)
+                self.assertFalse(implementations["Hybrid"].isDisabled(), case_id)
+                self.assertTrue(implementations["Pure C++"].isDisabled(), case_id)
+                self.assertIn("Pure C++", implementations["Pure C++"].text(0))
+        finally:
+            dialog.close()
+
     def test_square_generic_planar_cut_is_present_in_actual_validation_tree(self):
         from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
 
