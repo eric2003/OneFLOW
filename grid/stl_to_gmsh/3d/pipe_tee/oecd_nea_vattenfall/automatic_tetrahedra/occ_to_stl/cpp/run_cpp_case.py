@@ -11,7 +11,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[8]
 PARENT = Path(__file__).resolve().parents[2]
-for item in (ROOT, PARENT):
+for item in (ROOT, PARENT, Path(__file__).resolve().parent):
     if str(item) not in sys.path:
         sys.path.insert(0, str(item))
 

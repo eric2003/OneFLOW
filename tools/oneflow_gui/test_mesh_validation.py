@@ -3475,7 +3475,13 @@ class OECDNEACircularDuctImplementationLayoutTest(unittest.TestCase):
                     workspace = mesh_validation_workspace(root, case_id, "main_left_branch_inlets", implementation["id"])
                     self.assertEqual(workspace.name, component)
                     self.assertEqual(workspace.parent.name, "main_left_branch_inlets")
+                for flavor in ("hybrid", "cpp"):
+                    implementation_dir = root / entry["directory"] / flavor
+                    self.assertTrue((implementation_dir / "run_pipe_tee_cpp_case.py").is_file())
+                    if route in {"occ_to_stl", "manual_stl"}:
+                        self.assertTrue((implementation_dir / "run_pipe_tee_cpp_stl_case.py").is_file())
                 self.assertEqual((root / implementations[1]["script"]).read_bytes(), (root / implementations[2]["script"]).read_bytes())
+                self.assertEqual((root / entry["directory"] / "hybrid" / "run_pipe_tee_cpp_case.py").read_bytes(), (root / entry["directory"] / "cpp" / "run_pipe_tee_cpp_case.py").read_bytes())
 
 if __name__ == "__main__":
     unittest.main()
