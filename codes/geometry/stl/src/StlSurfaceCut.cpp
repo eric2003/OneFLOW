@@ -541,6 +541,201 @@ StlSurfaceCutResult CutStlSurfaceBetweenPlanes(
     return result;
 }
 
+StlCutResult CutStlSurfaceByPlanes(
+    const StlMesh& source,
+    const StlCutRequest& request)
+{
+    request.Validate();
+
+    std::vector<Point> normals;
+    normals.reserve(request.planes.size());
+    for (const StlCutPlane& plane : request.planes)
+        normals.push_back(Unit(plane.normal, "cut plane normal"));
+
+    const auto inputTopology = AnalyzeStlSurface(source, request.tolerance);
+    if (!inputTopology.IsClosedTwoManifold() ||
+        inputTopology.connectedComponentCount != 1 ||
+        inputTopology.signedVolume <=
+            request.tolerance * request.tolerance * request.tolerance)
+        throw std::invalid_argument(
+            "STL cutting requires one closed, connected, outward-oriented manifold shell");
+
+    StlCutResult result;
+    result.wall.header = "oneflow_stl_cut_wall";
+    result.closedSurface.header = "oneflow_stl_cut_closed_surface";
+
+    for (const StlTriangle& triangle : source.triangles)
+    {
+        std::vector<Point> polygon(
+            triangle.vertices.begin(), triangle.vertices.end());
+        for (std::size_t planeIndex = 0;
+             planeIndex < request.planes.size() && !polygon.empty();
+             ++planeIndex)
+        {
+            polygon = ClipPolygon(
+                polygon, request.planes[planeIndex], normals[planeIndex],
+                request.tolerance);
+        }
+        AddPolygon(result.wall, polygon, request.tolerance);
+    }
+    if (result.wall.triangles.empty())
+        throw std::runtime_error(
+            "Configured cutting planes removed the complete STL surface");
+
+    std::vector<StlMesh> caps(request.planes.size());
+    std::vector<Point> outwardNormals;
+    outwardNormals.reserve(request.planes.size());
+    for (std::size_t i = 0; i < request.planes.size(); ++i)
+    {
+        const StlCutPlane& plane = request.planes[i];
+        outwardNormals.push_back(
+            Mul(normals[i], plane.keepPositive ? -1.0 : 1.0));
+        caps[i].header = "oneflow_stl_cut_" + plane.name;
+
+        ReuseExistingCap(
+            result.wall, caps[i], plane, normals[i], outwardNormals[i],
+            request.tolerance, plane.name.c_str());
+    }
+
+    // Weld the retained wall and every reused source cap with one canonical
+    // representative set. This preserves exact shared perimeter coordinates.
+    StlVertexWelder welded(request.tolerance);
+    std::vector<std::array<std::size_t, 3>> canonicalWallIds;
+    auto canonicalize = [&](StlMesh& mesh, bool recordWallEdges)
+    {
+        std::vector<StlTriangle> canonicalTriangles;
+        canonicalTriangles.reserve(mesh.triangles.size());
+        for (const StlTriangle& triangle : mesh.triangles)
+        {
+            std::array<std::size_t, 3> ids{};
+            for (std::size_t i = 0; i < 3; ++i)
+                ids[i] = welded.Insert(triangle.vertices[i]);
+            if (ids[0] == ids[1] || ids[1] == ids[2] || ids[2] == ids[0])
+                continue;
+
+            const auto& points = welded.Points();
+            const Point areaVector = Cross(
+                Sub(points[ids[1]], points[ids[0]]),
+                Sub(points[ids[2]], points[ids[0]]));
+            const double areaTwice = Norm(areaVector);
+            if (!std::isfinite(areaTwice) ||
+                areaTwice <= request.tolerance * request.tolerance)
+                continue;
+
+            StlTriangle canonical = triangle;
+            canonical.vertices = {
+                points[ids[0]], points[ids[1]], points[ids[2]]};
+            canonical.normal = Mul(areaVector, 1.0 / areaTwice);
+            canonicalTriangles.push_back(canonical);
+            if (recordWallEdges) canonicalWallIds.push_back(ids);
+        }
+        mesh.triangles = std::move(canonicalTriangles);
+    };
+
+    canonicalize(result.wall, true);
+    for (StlMesh& cap : caps)
+        canonicalize(cap, false);
+    if (result.wall.triangles.empty())
+        throw std::runtime_error(
+            "Configured cutting planes produced no non-degenerate wall triangles");
+
+    std::map<Edge, std::size_t> edgeUses;
+    for (const auto& ids : canonicalWallIds)
+    {
+        for (std::size_t i = 0; i < 3; ++i)
+            ++edgeUses[std::minmax(ids[i], ids[(i + 1) % 3])];
+    }
+
+    std::vector<std::vector<Edge>> planeEdges(request.planes.size());
+    std::size_t unclassifiedBoundaryEdgeCount = 0;
+    for (const auto& [edge, count] : edgeUses)
+    {
+        if (count == 2) continue;
+        if (count != 1)
+            throw std::runtime_error(
+                "Clipped STL contains a non-manifold edge");
+
+        const Point& a = welded.Points()[edge.first];
+        const Point& b = welded.Points()[edge.second];
+        std::vector<std::size_t> matchingPlanes;
+        for (std::size_t i = 0; i < request.planes.size(); ++i)
+        {
+            const auto onPlane = [&](const Point& point)
+            {
+                return std::abs(SignedDistance(
+                    point, request.planes[i], normals[i])) <=
+                    request.tolerance * 2.0;
+            };
+            if (onPlane(a) && onPlane(b))
+                matchingPlanes.push_back(i);
+        }
+
+        // Edges shared by two cutting planes need a separate junction-cap
+        // policy. Reject them explicitly rather than assigning them to an
+        // arbitrary port and silently creating overlapping caps.
+        if (matchingPlanes.size() != 1)
+        {
+            ++unclassifiedBoundaryEdgeCount;
+            continue;
+        }
+        planeEdges[matchingPlanes.front()].push_back(edge);
+    }
+    if (unclassifiedBoundaryEdgeCount != 0)
+        throw std::runtime_error(
+            "Clipped STL contains boundary edges that lie on zero or multiple "
+            "cutting planes; intersecting cut boundaries are not supported");
+
+    result.closedSurface = result.wall;
+    for (std::size_t i = 0; i < request.planes.size(); ++i)
+    {
+        const StlCutPlane& plane = request.planes[i];
+        StlCutPlaneResult planeResult;
+        planeResult.boundaryLoop = ExtractLoop(
+            planeEdges[i], welded.Points(), plane.name.c_str());
+
+        if (request.generateCaps && caps[i].triangles.empty())
+        {
+            for (const auto& triangle : TriangulateCap(
+                planeResult.boundaryLoop, normals[i], outwardNormals[i],
+                request.tolerance))
+            {
+                StlTriangle capTriangle;
+                capTriangle.vertices = triangle;
+                capTriangle.normal = Unit(
+                    Cross(
+                        Sub(triangle[1], triangle[0]),
+                        Sub(triangle[2], triangle[0])),
+                    "cut cap normal");
+                caps[i].triangles.push_back(capTriangle);
+            }
+        }
+
+        planeResult.cap = caps[i];
+        AppendTriangles(result.closedSurface, planeResult.cap);
+        result.planeResults.emplace(plane.name, std::move(planeResult));
+    }
+
+    if (request.generateCaps)
+    {
+        result.topology = AnalyzeStlSurface(
+            result.closedSurface, request.tolerance);
+        if (!result.topology.IsClosedTwoManifold() ||
+            result.topology.connectedComponentCount != 1 ||
+            result.topology.signedVolume <=
+                request.tolerance * request.tolerance * request.tolerance)
+            throw std::runtime_error(
+                "Multi-plane capped STL failed closed-manifold or positive-volume validation");
+    }
+    return result;
+}
+
+StlCutResult PlaneSetStlCutter::Execute(
+    const StlMesh& source,
+    const StlCutRequest& request) const
+{
+    return CutStlSurfaceByPlanes(source, request);
+}
+
 void StlCutRequest::Validate() const
 {
     if (planes.size() < 2)
