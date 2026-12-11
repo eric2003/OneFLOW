@@ -69,6 +69,68 @@ TEST(StlMeshInspectorTest, EmptyMeshHasNoBoundsAndZeroMetrics)
     EXPECT_DOUBLE_EQ(report.surfaceArea, 0.0);
 }
 
+ONEFLOW::StlMesh MakeOutwardTetrahedron()
+{
+    using Point = std::array<double, 3>;
+    const Point v0{0.0, 0.0, 0.0};
+    const Point v1{1.0, 0.0, 0.0};
+    const Point v2{0.0, 1.0, 0.0};
+    const Point v3{0.0, 0.0, 1.0};
+    ONEFLOW::StlMesh mesh;
+    for (const auto& vertices : {
+        std::array<Point, 3>{v1, v2, v3},
+        std::array<Point, 3>{v0, v1, v3},
+        std::array<Point, 3>{v0, v3, v2},
+        std::array<Point, 3>{v0, v2, v1}})
+    {
+        ONEFLOW::StlTriangle triangle;
+        triangle.vertices = vertices;
+        mesh.triangles.push_back(triangle);
+    }
+    return mesh;
+}
+
+TEST(StlMeshInspectorTest, ReportsClosedOutwardShellTopologyAlongsideFacetMetrics)
+{
+    const auto report = ONEFLOW::InspectStlMesh(MakeOutwardTetrahedron());
+    EXPECT_EQ(report.triangleCount, 4u);
+    ASSERT_TRUE(report.topologyEvaluated) << report.topologyError;
+    EXPECT_TRUE(report.topology.IsClosedTwoManifold());
+    EXPECT_TRUE(report.topology.IsClosedGenusZeroShell());
+    EXPECT_TRUE(report.topology.HasConsistentOutwardOrientation());
+    EXPECT_EQ(report.topology.boundaryEdgeCount, 0u);
+    EXPECT_EQ(report.topology.nonManifoldEdgeCount, 0u);
+    EXPECT_EQ(report.topology.connectedComponentCount, 1u);
+    EXPECT_EQ(report.topology.eulerCharacteristic, 2);
+    EXPECT_NEAR(report.topology.signedVolume, 1.0 / 6.0, 1.0e-12);
+}
+
+TEST(StlMeshInspectorTest, ReportsOpenSurfaceTopologyWithoutCallingItClosed)
+{
+    ONEFLOW::StlMesh mesh;
+    mesh.triangles.push_back(MakeTriangle());
+    const auto report = ONEFLOW::InspectStlMesh(mesh);
+    ASSERT_TRUE(report.topologyEvaluated) << report.topologyError;
+    EXPECT_EQ(report.topology.boundaryEdgeCount, 3u);
+    EXPECT_FALSE(report.topology.IsClosedTwoManifold());
+    EXPECT_FALSE(report.topology.IsClosedGenusZeroShell());
+}
+
+TEST(StlMeshInspectorTest, KeepsFacetMetricsWhenTopologyCannotAnalyzeDegenerateMesh)
+{
+    ONEFLOW::StlMesh mesh;
+    auto triangle = MakeTriangle();
+    triangle.vertices[2] = triangle.vertices[1];
+    mesh.triangles.push_back(triangle);
+
+    const auto report = ONEFLOW::InspectStlMesh(mesh);
+    EXPECT_EQ(report.triangleCount, 1u);
+    EXPECT_EQ(report.degenerateTriangleCount, 1u);
+    EXPECT_DOUBLE_EQ(report.surfaceArea, 0.0);
+    EXPECT_FALSE(report.topologyEvaluated);
+    EXPECT_FALSE(report.topologyError.empty());
+}
+
 TEST(StlMeshInspectorTest, RejectsInvalidInspectionOptions)
 {
     ONEFLOW::StlMesh mesh;
@@ -80,6 +142,10 @@ TEST(StlMeshInspectorTest, RejectsInvalidInspectionOptions)
 
     options = {};
     options.normalAlignmentCosine = 1.5;
+    EXPECT_THROW(ONEFLOW::InspectStlMesh(mesh, options), std::invalid_argument);
+
+    options = {};
+    options.topologyWeldTolerance = 0.0;
     EXPECT_THROW(ONEFLOW::InspectStlMesh(mesh, options), std::invalid_argument);
 }
 
