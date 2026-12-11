@@ -191,8 +191,15 @@ class StlInspectionDialog(QDialog):
         self.output.appendPlainText("Inspection summary")
         self.output.appendPlainText(f"Triangles: {report['triangle_count']}")
         self.output.appendPlainText(f"Surface area: {report['surface_area']:.12g}")
+        if report["has_bounds"]:
+            self.output.appendPlainText(
+                f"Bounds: {report['bounds_min']} to {report['bounds_max']}"
+            )
         self.output.appendPlainText(
-            f"Degenerate triangles: {report['degenerate_triangle_count']}"
+            f"Degenerate triangles: {report['degenerate_triangle_count']}; "
+            f"zero normals: {report['zero_normal_count']}; "
+            f"non-unit normals: {report['non_unit_normal_count']}; "
+            f"winding mismatches: {report['normal_winding_mismatch_count']}"
         )
         self.output.appendPlainText(f"Topology: {report['topology_assessment']}")
         if report["topology_assessment"] == "evaluated":
