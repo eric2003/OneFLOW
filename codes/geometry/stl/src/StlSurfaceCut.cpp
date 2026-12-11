@@ -541,7 +541,6 @@ StlSurfaceCutResult CutStlSurfaceBetweenPlanes(
     return result;
 }
 
-}
 void StlCutRequest::Validate() const
 {
     if (planes.size() < 2)
