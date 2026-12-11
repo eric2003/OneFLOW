@@ -226,6 +226,7 @@ The shared geometry CLI exposes the same implementation::
 
    OneFLOW_Geometry_CLI inspect-stl --input model.stl
    OneFLOW_Geometry_CLI inspect-stl --input model.stl --output report.json
+   OneFLOW_Geometry_CLI inspect-stl --input model.stl --topology-weld-tolerance 1.0e-8
 
 The command emits a versioned ``oneflow.stl-inspection-report`` JSON document
 to standard output and optionally writes the same document to a report file.
@@ -233,8 +234,9 @@ The report now includes the existing native ``AnalyzeStlSurface`` result:
 welded vertices, edges, boundary and non-manifold edges, connected components,
 duplicate facets, Euler characteristic, signed volume, and explicit closure,
 genus-zero-shell and outward-orientation predicates. The topology stage uses
-the default weld tolerance of ``1.0e-9``; the facet metrics remain independent
-of that tolerance.
+the default weld tolerance of ``1.0e-9`` (overridable with
+``--topology-weld-tolerance``); the facet metrics remain independent of that
+tolerance.
 
 The JSON field ``topology_assessment`` is ``evaluated`` when topology analysis
 completed and ``unavailable`` when the analyzer rejects the input or cannot
