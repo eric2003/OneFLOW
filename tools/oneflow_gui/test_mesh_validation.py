@@ -1626,13 +1626,13 @@ class MeshValidationCatalogTest(unittest.TestCase):
                     else f"stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_{route}"
                 )
             )
-            pure_cpp_entry = next(
+            cpp_entry = next(
                 item for item in catalog_entry["execution"]["implementations"]
-                if item["id"] == "pure_cpp"
+                if item["id"] == "cpp"
             )
-            self.assertEqual(pure_cpp_entry["kind"], "cpp")
-            self.assertEqual(pure_cpp_entry["status"], "Not Implemented")
-            self.assertIsNone(pure_cpp_entry["script"])
+            self.assertEqual(cpp_entry["kind"], "cpp")
+            self.assertTrue(cpp_entry["script"])
+            self.assertTrue((repository_root / cpp_entry["script"]).is_file())
         self.assertEqual(
             mesh_case_implementation_options(
                 repository_root, "stl_to_gmsh_cube_single_hex"
@@ -1835,6 +1835,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             options,
             (
                 ("python_reference", "Python Reference", False),
+                ("hybrid", "Hybrid", False),
                 ("native_cpp_geometry", "Native C++", False),
             ),
         )
@@ -1936,11 +1937,15 @@ class MeshValidationCatalogTest(unittest.TestCase):
             cpp_workspace = mesh_validation_workspace(
                 repository_root, entry["id"], implementation_id="native_cpp_geometry"
             )
+        hybrid_workspace = mesh_validation_workspace(
+            repository_root, entry["id"], implementation_id="hybrid"
+        )
         expected = (
             paths.mesh_validation / "pipe_bend" / "90_degree"
             / "manual_stl" / "automatic_tetrahedra" / "inlet_outlet"
         )
         self.assertEqual(python_workspace, expected / "python")
+        self.assertEqual(hybrid_workspace, expected / "hybrid")
         self.assertEqual(cpp_workspace, expected / "cpp")
         python_command = _mesh_case_command(
             repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
@@ -1949,6 +1954,14 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertEqual(
             Path(python_command[1]).resolve(),
             (repository_root / entry["execution"]["implementations"][0]["script"]).resolve(),
+        )
+        hybrid_command = _mesh_case_command(
+            repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
+            Path("stage"), implementation_id="hybrid",
+        )
+        self.assertEqual(
+            Path(hybrid_command[1]).resolve(),
+            (repository_root / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/manual_stl/automatic_tetrahedra/hybrid/run_case.py").resolve(),
         )
         cpp_command = _mesh_case_command(
             repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
@@ -2025,6 +2038,9 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 item["id"]: item for item in route_entry["execution"]["implementations"]
             }
             self.assertEqual(set(implementations), {"python_reference", "hybrid", "native_cpp_geometry"})
+            hybrid = implementations["hybrid"]
+            self.assertEqual(hybrid["kind"], "cpp")
+            self.assertTrue((repository_root / hybrid["script"]).is_file(), case_id)
             options = mesh_case_implementation_options(repository_root, case_id)
             self.assertEqual(
                 [item[0] for item in options],
@@ -2050,7 +2066,11 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 repository_root, case_id, implementation_id="native_cpp_geometry",
             )
             self.assertEqual(cpp_route_workspace.parts[-1], "cpp")
-            for shared_script in route_entry["execution"]["shared_runner_scripts"]:
+            hybrid_workspace = mesh_validation_workspace(
+                repository_root, case_id, implementation_id="hybrid",
+            )
+            self.assertEqual(hybrid_workspace.parts[-1], "hybrid")
+            for shared_script in route_entry["execution"]["shared_runner_scripts":
                 self.assertTrue((repository_root / shared_script).is_file(), shared_script)
         ordered_3d_ids = [
             case_id
@@ -3312,7 +3332,7 @@ class RectangularCBendMeshValidationRegistrationTest(unittest.TestCase):
                         [step["id"] for step in steps],
                         ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
                     )
-                    if implementation_id == "native_cpp_geometry":
+                    if implementation_id in {"native_cpp_geometry", "hybrid"}:
                         with mock.patch(
                             "tools.oneflow_gui.mesh_validation.discover_geometry_executable",
                             return_value=Path("OneFLOW_Geometry_CLI"),
@@ -3326,9 +3346,14 @@ class RectangularCBendMeshValidationRegistrationTest(unittest.TestCase):
                             root, entry, Path("OneFLOW"), Path("gmsh"), Path("case-run"),
                             implementation_id=implementation_id,
                         )
-                    if implementation_id == "native_cpp_geometry":
-                        self.assertEqual(Path(command[1]).resolve(),
-                                         (root / declared[1]["script"]).resolve())
+                    if implementation_id in {"native_cpp_geometry", "hybrid"}:
+                        implementation = next(
+                            item for item in declared if item["id"] == implementation_id
+                        )
+                        self.assertEqual(
+                            Path(command[1]).resolve(),
+                            (root / implementation["script"]).resolve(),
+                        )
                         self.assertIn("--geometry-executable", command)
                     else:
                         script_path = (root / entry["execution"]["script"]).resolve()
