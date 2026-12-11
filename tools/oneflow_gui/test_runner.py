@@ -323,6 +323,7 @@ _PYTHON_UNIT_TESTS = (
     ("Contract to configured CTest evidence tests", ("-m", "unittest", "tools.verification.test_ctest_evidence")),
     ("Contract Workbench dialog tests", ("-m", "unittest", "tools.oneflow_gui.test_contract_workbench_dialog")),
     ("Mesh Generation Workbench dialog tests", ("-m", "unittest", "tools.oneflow_gui.test_mesh_generation_dialog")),
+    ("Native STL conversion dialog tests", ("-m", "unittest", "tools.oneflow_gui.test_stl_format_conversion_dialog")),
     ("Sparse STL surface remeshing tests", ("-m", "unittest", "tools.oneflow_gui.test_stl_surface_remesh")),
     ("Mesh project lifecycle tests", ("-m", "unittest", "tools.oneflow_gui.test_mesh_project")),
     ("Geometry asset store tests", ("-m", "unittest", "tools.oneflow_gui.test_geometry_asset_store")),
@@ -356,6 +357,7 @@ _PYTHON_TEST_EXCLUSIONS = {
     "tools/oneflow_gui/test_main_window.py": "Qt widget/queue tests; keep in a dedicated headless GUI test group.",
     "tools/oneflow_gui/test_new_project_dialog.py": "Qt dialog tests; keep in a dedicated headless GUI test group.",
     "tools/oneflow_gui/test_workspace_dialog.py": "Qt dialog tests; keep in a dedicated headless GUI test group.",
+    "tools/oneflow_gui/test_native_stl_conversion_cli.py": "Requires a built OneFLOW_Geometry_CLI via ONEFLOW_GEOMETRY_EXECUTABLE; executed by the dedicated cross-platform native CLI integration steps in python-tools.yml.",
     "tools/verification/test_latex_preview.py": "Optional Matplotlib rendering dependency; run in the visualization-enabled test environment.",
 }
 
