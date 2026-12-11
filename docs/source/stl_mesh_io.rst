@@ -70,9 +70,10 @@ Python. A first version can expose:
   attribute value;
 * StlMesh: source header and ordered facet records;
 * StlMeshReader::Read(path, format);
-* StlMeshWriter::WriteASCII(path, mesh) and WriteBinary(path, mesh);\n* InspectStlMesh(mesh) for read-only facet and geometry diagnostics.
+* StlMeshWriter::WriteASCII(path, mesh) and WriteBinary(path, mesh).
   Both writers create missing parent directories before opening the output file,
-  so callers can write directly into nested case/workspace output layouts.
+  so callers can write directly into nested case/workspace output layouts;
+* InspectStlMesh(mesh) for read-only facet and geometry diagnostics.
 
 Exact names may be adjusted to match existing OneFLOW naming conventions, but
 the ownership and data-preservation rules below are architectural invariants.
