@@ -9,19 +9,27 @@ currently have Python implementations, C++ implementations, or mixed
 implementations. It establishes three explicit implementation routes:
 
 * **Python**: an independently executable route in which all OneFLOW-owned algorithms in scope are implemented in Python.
-* **Hybrid**: a workflow composed of explicitly identified Python and C++ algorithm modules.
-* **C++**: an independently executable route in which all OneFLOW-owned algorithms in scope are implemented in C++.
+* **Hybrid**: a preserved, independent copy of the historical C++ route. It starts with the same implementation, parameters, workflow, and behavior as the corresponding C++ Case at the time the copy is created. It is not automatically updated when C++ changes.
+* **C++**: the original C++ route, retained at its existing paths and names. It starts identical to Hybrid, then evolves independently toward a fully native C++ implementation.
 
 The three routes are an architectural target and migration policy. They do
 not imply that every existing workflow already supports all three routes.
 Implementation status must be established from code, tests, and execution
 evidence for the selected revision.
 
-The first application of this architecture is the T-Junction STL geometry
-and export workflow. It is intentionally not a repository-wide code
-migration. Existing validated routes, especially the OECD/NEA–Vattenfall
-baseline, must remain observable and protected while the common interfaces
-are established.
+Hybrid is a historical baseline, not a moving composition. For every existing
+C++ Case, create a separate Hybrid counterpart from the current C++
+implementation. Preserve the original ``cpp/`` directory, C++ Case ID, and
+``(C++)`` display name. Add a separate ``hybrid/`` workspace and ``(Hybrid)``
+display entry. At creation time, both routes must use the same source behavior,
+configuration, and acceptance criteria. After that point, changes to the C++
+route must not flow into Hybrid automatically.
+
+This policy applies to the complete existing C++ Case inventory, not only the
+four OECD/NEA–Vattenfall Circular Duct T-Junction routes. It includes existing
+STL cases, 2-D/3-D STL-to-Gmsh cases, pipe bends, T-junctions, ducts, diffusers,
+and every other catalogued C++ item. Existing validated behavior remains
+protected during the split.
 
 Core decision
 -------------
@@ -56,8 +64,10 @@ Use stable route identifiers in catalogs, reports, tests, and GUI metadata:
        tools such as Gmsh is allowed when declared by the workflow contract.
    * - ``hybrid``
      - Hybrid
-     - One or more workflow modules execute in C++ and one or more execute in
-       Python. Every cross-language handoff is explicit and reported.
+     - A separate, frozen copy of the historical C++ workflow at the split
+       point. Its existing Python orchestration, C++ executable calls, and
+       other dependencies are preserved as they were; it does not track later
+       changes to the C++ route.
    * - ``cpp``
      - C++
      - All OneFLOW-owned algorithms in the declared workflow scope execute in
@@ -197,26 +207,28 @@ Python
 Hybrid
 ~~~~~~
 
-* Declares the implementation selected for every algorithm module.
-* Uses C++ for completed native modules and Python for modules not yet
-  replaced.
-* Uses the same request/result contract and parameter source as Python
-  Reference.
-* Reports every language handoff, selected implementation, and fallback.
-* Must not hide a Python dependency behind a C++-named Case or executable.
-* Must not maintain a separate Hybrid-only copy of an algorithm.
+* Is created by copying the corresponding existing C++ Case and its
+  implementation into a separate ``hybrid/`` workspace.
+* Initially has the same source behavior, effective parameters, runner,
+  dependencies, and expected results as the C++ counterpart.
+* Is independently selectable, executable, testable, and reportable.
+* Remains unchanged when the C++ route is refactored or made fully native.
+* Must not be silently redirected to the evolving C++ implementation.
+* Keeps its original dependencies and orchestration so it remains a stable
+  historical comparison baseline.
 
 C++
 ~~~
 
-* Executes all OneFLOW-owned algorithms in the declared workflow scope in
-  C++.
-* Uses the same algorithm contract, input fixtures, semantic region names,
-  and acceptance rules as Python.
-* May use established third-party libraries through declared adapters.
-* Must have C++ unit and integration coverage; Python may orchestrate tests
-  but must not execute the algorithm under test.
-* Is promoted module by module only after parity evidence is recorded.
+* Retains the original ``cpp/`` paths, Case IDs, and ``(C++)`` display names.
+* Starts as an exact behavioral counterpart of the new Hybrid baseline.
+* Evolves independently, replacing Python-owned algorithm steps with native
+  C++ implementations one bounded module at a time.
+* Must not invoke or require OneFLOW Python algorithm modules for algorithms
+  already claimed as native C++.
+* Uses the same algorithm contracts, input fixtures, semantic region names,
+  and acceptance rules as Hybrid and Python.
+* Is promoted toward fully native C++ only after parity evidence is recorded.
 
 Cross-implementation verification
 ----------------------------------
@@ -263,22 +275,36 @@ decision.
 Migration policy
 ----------------
 
-Migrate by algorithm module, not by file, directory, or entire workflow.
+The initial route split is repository-wide across the existing C++ Case
+inventory; the subsequent native rewrite is incremental and algorithm-based.
 
-For each module:
+For the initial split:
 
-#. Identify the currently used Python and C++ implementations and their
-   callers.
-#. Freeze a known-good reference fixture and effective configuration.
-#. Write or complete the language-neutral algorithm and data contract.
-#. Add or identify Python route tests.
-#. Implement the C++ equivalent without deleting the reference implementation.
-#. Run the same fixtures through both implementations.
-#. Review differences in geometry, topology, quality, and failure behavior.
-#. Switch the Hybrid route to the C++ implementation for that module only after acceptance criteria pass.
-#. Keep Python runnable and retain a regression test.
-#. Update the implementation manifest, catalog metadata, documentation, and
-   evidence.
+#. Inventory every catalogued C++ Case and every existing ``cpp/`` case
+   directory, including items not currently exposed in Mesh-to-CFD Validation.
+#. Preserve each original C++ path, ID, runner, and ``(C++)`` display name.
+#. Create the matching Hybrid workspace and copy the corresponding C++
+   implementation and required case assets.
+#. Register Hybrid as a separate implementation with its own workspace path
+   and ``(Hybrid)`` display name.
+#. Verify that C++ and Hybrid start with equivalent inputs, parameters,
+   commands, outputs, and acceptance tests.
+#. Add inventory checks so a newly added C++ Case cannot silently omit its
+   Hybrid counterpart.
+
+For the later C++ native rewrite:
+
+#. Freeze the Hybrid baseline and its regression fixtures; do not edit it as
+   part of C++ implementation work.
+#. Identify one C++ algorithm module and its callers.
+#. Complete the language-neutral algorithm and data contract.
+#. Implement or refine that module in C++ without changing Hybrid.
+#. Run the same fixtures through Hybrid and C++ and review geometry,
+   topology, quality, and failure behavior.
+#. Keep Python runnable as an independent reference where it exists.
+#. Update the C++ implementation manifest, catalog metadata, documentation,
+   and evidence. Hybrid metadata changes only when correcting an explicitly
+   identified defect in the frozen baseline, with that correction documented.
 
 Do not translate a large Python module wholesale. Prefer small, meaningful
 algorithm boundaries with measurable outputs. A C++ implementation may use
@@ -298,10 +324,9 @@ T-Junction is the first migration target because it already has meaningful
 Python and C++ routes, shared STL/region-export responsibilities, and
 important known-good regression cases.
 
-The first scope is limited to the T-Junction public geometry/export workflow.
-Do not expand this phase to S-bend Pipe, Variable-Section Pipe, straight
-ducts, or other geometry families until the T-Junction contracts and
-cross-validation pattern are proven.
+The baseline-copy scope includes every existing C++ Case in the repository.
+The first native-rewrite target may remain T-Junction, but that does not limit
+which existing C++ Cases receive a Hybrid counterpart.
 
 Initial module inventory:
 
