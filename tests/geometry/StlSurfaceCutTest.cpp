@@ -409,3 +409,83 @@ TEST(StlSurfaceCutTest, CutsBlindCylinderFixtureAndMeasuresObliqueEllipse)
     EXPECT_NEAR(circleRatio, 1.0, 0.05);
 #endif
 }
+
+
+TEST(StlSurfaceCutTest, TypedLegacyCutterPreservesNamedPlaneIdentity)
+{
+    const auto source = MakeOutwardTetrahedron();
+    ONEFLOW::StlCutRequest request;
+    ONEFLOW::StlCutPlane first;
+    first.name = "main_left_port";
+    first.point = {0.2, 0.0, 0.0};
+    first.normal = {1.0, 0.0, 0.0};
+    first.keepPositive = true;
+    ONEFLOW::StlCutPlane second;
+    second.name = "branch_port";
+    second.point = {0.6, 0.0, 0.0};
+    second.normal = {1.0, 0.0, 0.0};
+    second.keepPositive = false;
+    request.planes = {first, second};
+
+    const ONEFLOW::LegacyTwoPlaneStlCutter cutter;
+    const auto result = cutter.Execute(source, request);
+    EXPECT_EQ(cutter.Name(), "legacy-two-plane");
+    ASSERT_EQ(result.planeResults.size(), 2u);
+    EXPECT_EQ(result.planeResults.at("main_left_port").boundaryLoop.size(), 3u);
+    EXPECT_EQ(result.planeResults.at("branch_port").boundaryLoop.size(), 3u);
+    EXPECT_TRUE(result.topology.IsClosedTwoManifold());
+}
+
+TEST(StlSurfaceCutTest, ReadsVersionedNamedPlaneConfiguration)
+{
+    const auto configPath =
+        std::filesystem::temp_directory_path() / "oneflow_stl_cut_request_test.json";
+    {
+        std::ofstream config(configPath);
+        ASSERT_TRUE(config.good());
+        config << R"({
+            "schema": "oneflow.generic-multi-plane-cut-request",
+            "version": 1,
+            "tolerance": 2.5e-8,
+            "generate_caps": false,
+            "planes": [
+                {
+                    "name": "main_left_port",
+                    "point": [0.0, 0.0, 0.0],
+                    "normal": [1.0, 0.0, 0.0],
+                    "keep_positive": true,
+                    "subregion": "main_left_inflow",
+                    "parent_region": "inflow"
+                },
+                {
+                    "name": "branch_port",
+                    "point": [0.0, 1.0, 0.0],
+                    "normal": [0.0, 1.0, 0.0],
+                    "keep_positive": true,
+                    "subregion": "branch_inflow",
+                    "parent_region": "inflow"
+                },
+                {
+                    "name": "main_right_port",
+                    "point": [2.0, 0.0, 0.0],
+                    "normal": [1.0, 0.0, 0.0],
+                    "keep_positive": false,
+                    "subregion": "main_right_outflow",
+                    "parent_region": "outflow"
+                }
+            ]
+        })";
+    }
+
+    const auto request = ONEFLOW::ReadStlCutRequestJson(configPath.string());
+    std::filesystem::remove(configPath);
+    EXPECT_EQ(request.planes.size(), 3u);
+    EXPECT_EQ(request.regionAssignments.size(), 3u);
+    EXPECT_DOUBLE_EQ(request.tolerance, 2.5e-8);
+    EXPECT_FALSE(request.generateCaps);
+    EXPECT_EQ(request.regionAssignments[1].subregionName, "branch_inflow");
+    EXPECT_EQ(request.regionAssignments[1].parentRegion, "inflow");
+    EXPECT_THROW(
+        ONEFLOW::LegacyTwoPlaneStlCutter().Execute(MakeOutwardTetrahedron(), request),
+        std::invalid_argument);
+}
