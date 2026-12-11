@@ -31,8 +31,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--outlet-normal", nargs=3, type=float)
     parser.add_argument("--inlet-keep", choices=("positive", "negative"), default="positive")
     parser.add_argument("--outlet-keep", choices=("positive", "negative"), default="negative")
-    parser.add_argument("--tolerance", type=float, default=1.0e-8)
-    parser.add_argument("--generate-caps", action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument("--tolerance", type=float, default=None)
+    parser.add_argument("--generate-caps", action=argparse.BooleanOptionalAction, default=None)
     return parser
 
 
@@ -58,8 +58,14 @@ def _run_multi_plane(args, source_path: Path, output: Path) -> dict:
     if any(not isinstance(plane, dict) for plane in planes):
         raise ValueError("every cutting-plane record must be an object")
     source = read_stl(source_path)
+    tolerance = args.tolerance if args.tolerance is not None else document.get("tolerance", 1.0e-8)
+    generate_caps = (
+        args.generate_caps
+        if args.generate_caps is not None
+        else document.get("generate_caps", True)
+    )
     result = cut_closed_surface_by_planes(
-        source, planes, tolerance=args.tolerance, generate_caps=args.generate_caps,
+        source, planes, tolerance=tolerance, generate_caps=generate_caps,
     )
     if not result["closed_surface_is_closed"]:
         raise ValueError(
@@ -88,12 +94,12 @@ def _run_multi_plane(args, source_path: Path, output: Path) -> dict:
         "planes_json": str(planes_path),
         "analytic_geometry_metadata_read": False,
         "source_region_manifest_read": False,
-        "generate_caps": args.generate_caps,
+        "generate_caps": generate_caps,
         "closed_surface_is_closed": result["closed_surface_is_closed"],
         "open_boundary_edge_count": result["open_boundary_edge_count"],
         "cutting_planes": result["planes"],
         "port_parent_regions": cap_regions,
-        "tolerance": args.tolerance,
+        "tolerance": tolerance,
         "counts": {
             key: result[key] for key in (
                 "source_triangle_count", "side_triangle_count",
@@ -124,16 +130,18 @@ def _run_two_plane(args, source_path: Path, output: Path) -> dict:
             "--outlet-point and --outlet-normal"
         )
     source = read_stl(source_path)
+    tolerance = args.tolerance if args.tolerance is not None else 1.0e-8
+    generate_caps = args.generate_caps if args.generate_caps is not None else True
     result = cut_closed_surface_between_planes(
         source,
         _vector(args.inlet_point, "inlet point"),
         _vector(args.inlet_normal, "inlet normal"),
         _vector(args.outlet_point, "outlet point"),
         _vector(args.outlet_normal, "outlet normal"),
-        tolerance=args.tolerance,
+        tolerance=tolerance,
         inlet_keep_positive=args.inlet_keep == "positive",
         outlet_keep_positive=args.outlet_keep == "positive",
-        generate_caps=args.generate_caps,
+        generate_caps=generate_caps,
     )
     if result["closed_surface_is_closed"]:
         (output / "cut_surface.stl").unlink(missing_ok=True)
@@ -164,7 +172,7 @@ def _run_two_plane(args, source_path: Path, output: Path) -> dict:
         "input_stl": str(source_path),
         "analytic_geometry_metadata_read": False,
         "source_region_manifest_read": False,
-        "generate_caps": args.generate_caps,
+        "generate_caps": generate_caps,
         "closed_surface_is_closed": result["closed_surface_is_closed"],
         "open_boundary_edge_count": result["open_boundary_edge_count"],
         "cutting_planes": {
@@ -177,7 +185,7 @@ def _run_two_plane(args, source_path: Path, output: Path) -> dict:
                 "keep": args.outlet_keep,
             },
         },
-        "tolerance": args.tolerance,
+        "tolerance": tolerance,
         "counts": {
             key: result[key] for key in (
                 "source_triangle_count", "side_triangle_count",
