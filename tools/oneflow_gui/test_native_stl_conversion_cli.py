@@ -142,6 +142,19 @@ class NativeStlConversionCliTest(unittest.TestCase):
             self.assertEqual(report["cfd_readiness"], "not_assessed")
             self.assertEqual(json.loads(report_path.read_text(encoding="utf-8")), report)
 
+    def test_inspection_report_cannot_overwrite_source_stl(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.stl"
+            source.write_text(ASCII_STL, encoding="ascii")
+            original = source.read_bytes()
+            inspected = subprocess.run(
+                [str(self.executable), "inspect-stl", "--input", str(source),
+                 "--output", str(source)],
+                check=False, capture_output=True, text=True, timeout=30,
+            )
+            self.assertNotEqual(inspected.returncode, 0)
+            self.assertEqual(source.read_bytes(), original)
+
     def test_cli_rejects_in_place_conversion_and_preserves_source(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "source.stl"
