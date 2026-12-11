@@ -1,4 +1,4 @@
-/*---------------------------------------------------------------------------*\
+/*---------------------------------------------------------------------------*\\
     OneFLOW - LargeScale Multiphysics Scientific Simulation Environment
     Copyright (C) 2017-2026 He Xin and the OneFLOW contributors.
 -------------------------------------------------------------------------------
@@ -17,8 +17,7 @@ License
 
     You should have received a copy of the GNU General Public License
     along with OneFLOW.  If not, see <http://www.gnu.org/licenses/>.
-
-\*---------------------------------------------------------------------------*/
+\\*---------------------------------------------------------------------------*/
 
 #pragma once
 
@@ -26,6 +25,9 @@ License
 #include "StlSurfaceTopology.h"
 
 #include <array>
+#include <map>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace ONEFLOW {
@@ -36,7 +38,33 @@ struct StlCutPlane
     std::array<double, 3> normal{1.0, 0.0, 0.0};
     // Retain the positive signed-distance half-space when true.
     bool keepPositive{true};
+    // Appended to preserve existing aggregate initializers.
+    std::string name;
 };
+
+struct StlRegionAssignment
+{
+    std::string planeName;
+    std::string subregionName;
+    std::string parentRegion;
+};
+
+struct StlCutRequest
+{
+    std::vector<StlCutPlane> planes;
+    std::vector<StlRegionAssignment> regionAssignments;
+    // Legacy tolerance retained until the numerical policy is split into
+    // separately named welding, classification and intersection tolerances.
+    double tolerance{1.0e-8};
+    bool generateCaps{true};
+
+    void Validate() const;
+};
+
+// Read the versioned, source-independent generic-multi-plane-cut-request JSON
+// contract. Geometry and region assignments are parsed separately into typed
+// request fields; region semantics are never passed into the clipping kernel.
+StlCutRequest ReadStlCutRequestJson(const std::string& fileName);
 
 struct StlSurfaceCutOptions
 {
@@ -55,6 +83,48 @@ struct StlSurfaceCutResult
     std::vector<std::array<double, 3>> inletLoop;
     std::vector<std::array<double, 3>> outletLoop;
     StlSurfaceTopologyReport topology;
+};
+
+struct StlCutPlaneResult
+{
+    std::vector<std::array<double, 3>> boundaryLoop;
+    StlMesh cap;
+};
+
+struct StlCutResult
+{
+    StlMesh wall;
+    std::map<std::string, StlCutPlaneResult> planeResults;
+    StlMesh closedSurface;
+    StlSurfaceTopologyReport topology;
+};
+
+class IStlSurfaceCutter
+{
+public:
+    virtual ~IStlSurfaceCutter() = default;
+
+    virtual StlCutResult Execute(
+        const StlMesh& source,
+        const StlCutRequest& request) const = 0;
+
+    virtual std::string_view Name() const noexcept = 0;
+};
+
+// Compatibility strategy. It adapts a named two-plane request to the proven
+// legacy implementation. It deliberately rejects other plane counts until
+// the generic multi-plane C++ kernel has passed parity tests.
+class LegacyTwoPlaneStlCutter final : public IStlSurfaceCutter
+{
+public:
+    StlCutResult Execute(
+        const StlMesh& source,
+        const StlCutRequest& request) const override;
+
+    std::string_view Name() const noexcept override
+    {
+        return "legacy-two-plane";
+    }
 };
 
 // Clip an arbitrary closed, connected, outward-oriented triangle shell by two
