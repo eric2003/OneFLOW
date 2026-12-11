@@ -3604,7 +3604,7 @@ class HybridCppInventoryTest(unittest.TestCase):
                 self.assertEqual(
                     hybrid_script.read_text(encoding="utf-8"),
                     expected_hybrid_source,
-                    f"Hybrid must start as a copy of its C++ route: {entry[\"id\"]}",
+                    f"Hybrid must start as a copy of its C++ route: {entry['id']}",
                 )
                 self.assertTrue(
                     "hybrid" in hybrid_script.parts
