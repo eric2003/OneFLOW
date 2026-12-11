@@ -177,6 +177,8 @@ def mesh_case_implementation_language(
     if kind in {"oneflow", "cpp", "native_cpp"}:
         return "C++"
     title = str(entry.get("title", "")).lower()
+    if "(hybrid)" in title or "hybrid" in title:
+        return "Hybrid"
     if "(python)" in title or "python reference" in title:
         return "Python"
     return "C++"
