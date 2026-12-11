@@ -246,6 +246,12 @@ important for degenerate input: the Inspector still reports its facet quality
 even though the stricter shell analyzer cannot construct a topology result.
 An empty mesh likewise has no topology result.
 
+The Mesh Generation & Conversion workbench exposes this command through
+``STL Inspection (Native C++)``. The dialog only selects the source STL, optional
+JSON report destination and weld tolerance, then launches the prebuilt C++ CLI.
+It presents the native JSON diagnostics; Python does not calculate facet or
+topology metrics.
+
 The report always leaves CFD readiness as ``not_assessed``. A closed,
 outward-oriented, genus-zero shell is useful evidence for downstream meshing,
 but does not detect self-intersections, establish fluid-domain semantics, or
