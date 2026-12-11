@@ -176,7 +176,9 @@ def _discovered_runner_kinds(case_directory: Path) -> list[str]:
         ):
             continue
         parts = case_parts | {part.lower() for part in runner.relative_to(case_directory).parts}
-        if "cpp" in parts:
+        if "hybrid" in parts or "cpp" in parts:
+            # Hybrid is a frozen route copy of the original C++ workflow;
+            # its implementation kind remains cpp for algorithm ownership audits.
             kinds.add("cpp")
         elif "python" in parts:
             kinds.add("python")
@@ -206,6 +208,19 @@ def _runner_layout(root: Path, case: dict[str, Any], implementation: dict[str, A
             pass
         else:
             kind = implementation.get("kind")
+            hybrid_directory = case_root / "hybrid"
+            if (
+                implementation.get("id") == "hybrid"
+                or implementation.get("workspace_component") == "hybrid"
+            ) and hybrid_directory.is_dir():
+                try:
+                    script_file.relative_to(hybrid_directory)
+                    return "LOCAL"
+                except ValueError:
+                    source = script_file.read_text(encoding="utf-8", errors="replace")
+                    if implementation.get("shared_runner") is True or script_path.startswith("grid/stl_to_gmsh/"):
+                        return "SHARED"
+                    return "MISMATCH"
             python_directory, cpp_directory = case_root / "python", case_root / "cpp"
             if python_directory.is_dir() and cpp_directory.is_dir() and kind in {"python", "cpp"}:
                 expected = case_root / kind
