@@ -46,6 +46,10 @@ OneFLOW 的 C++ 程序负责真正的算例执行。Python 工具和桌面工作
 
 单元测试、网格拓扑检查、CFD 数值回归和加速器硬件测试回答的是不同问题。它们不能互相替代，也不应把 CPU 测试通过描述为 GPU 后端已验证。项目倾向于通过小步改进、明确接口和可重复测试推进架构，而不是为了重构而重构。
 
+## Python / Hybrid / C++ 三路线架构
+
+网格与几何算法采用三条明确路线：Python Reference、Hybrid Execution 和 C++ Native，共同遵循统一的算法契约。路线定义、交叉验证要求及以 T-Junction 为首个落地对象的迁移规则，见[三路线架构设计规范](./docs/source/python_hybrid_cpp_architecture.rst)。
+
 ## 架构概览
 
 OneFLOW 不只是一个求解器可执行文件再加上一组互不相关的脚本，而是一个逐步建立清晰边界的工程代码库。
