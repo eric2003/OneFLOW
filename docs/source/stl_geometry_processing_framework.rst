@@ -446,10 +446,12 @@ Current Python:
 
 Current C++:
 
-* `codes/geometry/stl/include/StlSurfaceCut.h` — current fixed two-plane
-  request/result declarations.
-* `codes/geometry/stl/src/StlSurfaceCut.cpp` — clipping, cap reconstruction,
-  and topology assembly.
+* `codes/geometry/stl/include/StlSurfaceCut.h` — legacy two-plane
+  declarations, typed `StlCutRequest`/`StlCutResult`, the cutter strategy
+  interface, and both plane-set and compatibility strategy declarations.
+* `codes/geometry/stl/src/StlSurfaceCut.cpp` — legacy two-plane clipping,
+  configuration-driven plane-set clipping, cap reuse/generation, and
+  topology assembly.
 * `codes/geometry/stl/include/StlSurfaceTopology.h` and its implementation
   — shared topology report and analysis.
 * `codes/geometry/src/GridConversion.cpp` — current configuration adapter
@@ -458,6 +460,9 @@ Current C++:
   adapter.
 * `tests/geometry/StlSurfaceCutTest.cpp` — native regression fixtures.
 
-This architecture document is the design baseline for the migration. Any
-deviation should be justified by a concrete algorithm, data-contract, or
-integration requirement and covered by tests.
+This document is both the architecture baseline and the implementation
+status record. Update the capability tables, limitations, migration status,
+configuration examples, and verification instructions in the same change as
+any behavior or public-contract change. Any deviation should be justified by
+a concrete algorithm, data-contract, or integration requirement and covered
+by tests.
