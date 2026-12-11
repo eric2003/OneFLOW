@@ -103,7 +103,10 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
                             root, case_id, "main_left_branch_inlets",
                             implementation["id"],
                         )
-                        self.assertEqual(workspace.name, implementation["kind"])
+                        self.assertEqual(
+                            workspace.name,
+                            implementation.get("workspace_component", implementation["kind"]),
+                        )
                         self.assertEqual(workspace.parent.name, "main_left_branch_inlets")
 
                 baseline = mesh_validation_workspace(
