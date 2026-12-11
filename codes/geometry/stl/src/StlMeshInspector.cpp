@@ -111,10 +111,12 @@ StlMeshInspectionReport InspectStlMesh(
             if (area > options.areaTolerance)
             {
                 const double alignment =
-                    (triangle.normal[0] * geometricNormal[0] +
-                     triangle.normal[1] * geometricNormal[1] +
-                     triangle.normal[2] * geometricNormal[2]) /
-                    (storedNormalLength * twiceArea);
+                    (triangle.normal[0] / storedNormalLength) *
+                        (geometricNormal[0] / twiceArea) +
+                    (triangle.normal[1] / storedNormalLength) *
+                        (geometricNormal[1] / twiceArea) +
+                    (triangle.normal[2] / storedNormalLength) *
+                        (geometricNormal[2] / twiceArea);
                 if (!std::isfinite(alignment))
                     throw std::invalid_argument("STL inspection normal alignment overflowed");
                 if (alignment < options.normalAlignmentCosine)
