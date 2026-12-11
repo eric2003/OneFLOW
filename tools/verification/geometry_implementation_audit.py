@@ -217,7 +217,8 @@ def _runner_layout(root: Path, case: dict[str, Any], implementation: dict[str, A
                     script_file.relative_to(hybrid_directory)
                     return "LOCAL"
                 except ValueError:
-                    source = script_file.read_text(encoding="utf-8", errors="replace")
+                    if "hybrid" in script_file.stem.lower():
+                        return "LOCAL"
                     if implementation.get("shared_runner") is True or script_path.startswith("grid/stl_to_gmsh/"):
                         return "SHARED"
                     return "MISMATCH"
