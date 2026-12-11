@@ -148,8 +148,16 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertIn('native_cpp_generic_three_plane_stl_surface_cut', dispatcher)
         cpp_runner_source = (automatic / "run_cpp_route.py").read_text(encoding="utf-8")
         self.assertIn("from circular_tee_occ import OPERATING_MODES, export_surface", cpp_runner_source)
-        self.assertIn("from grid.stl_to_gmsh.pipe_tee_surface_export_contract import export_request", cpp_runner_source)
-        self.assertIn("export_request(request)", cpp_runner_source)
+        # The Python provider builds the language-neutral request; the native
+        # C++ CLI performs the serialization for this route.
+        occ_source = OCC_PATH.read_text(encoding="utf-8")
+        self.assertIn(
+            "from grid.stl_to_gmsh.pipe_tee_surface_export_contract import",
+            occ_source,
+        )
+        self.assertIn("exporter=lambda request: _export_request_cpp(", cpp_runner_source)
+        self.assertIn('"export-tjunction"', cpp_runner_source)
+        self.assertNotIn("export_request(request)", cpp_runner_source)
         self.assertIn('str(executable), "cut-three"', (automatic / "run_cpp_route.py").read_text(encoding="utf-8"))
         self.assertEqual(runner.GENERIC_SOURCE_TERMINAL_EXTENSION, 0.0)
         self.assertEqual(runner.DEFAULT_MESH_SIZE, 3.0)
