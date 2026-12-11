@@ -229,12 +229,27 @@ The shared geometry CLI exposes the same implementation::
 
 The command emits a versioned ``oneflow.stl-inspection-report`` JSON document
 to standard output and optionally writes the same document to a report file.
-Its report explicitly marks topology as ``not_evaluated`` and CFD readiness as
-``not_assessed``. Closed-shell topology is a separate existing service
-(``AnalyzeStlSurface``); self-intersection and CFD suitability are not inferred
-from file readability or facet metrics. The C++ GoogleTests exercise metric
-calculations and invalid input policy, while the cross-platform native CLI
-integration test parses the actual JSON output.
+The report now includes the existing native ``AnalyzeStlSurface`` result:
+welded vertices, edges, boundary and non-manifold edges, connected components,
+duplicate facets, Euler characteristic, signed volume, and explicit closure,
+genus-zero-shell and outward-orientation predicates. The topology stage uses
+the default weld tolerance of ``1.0e-9``; the facet metrics remain independent
+of that tolerance.
+
+The JSON field ``topology_assessment`` is ``evaluated`` when topology analysis
+completed and ``unavailable`` when the analyzer rejects the input or cannot
+produce a finite result. In the latter case, ``topology_error`` carries the
+diagnostic, while already-computed facet metrics are retained. This is
+important for degenerate input: the Inspector still reports its facet quality
+even though the stricter shell analyzer cannot construct a topology result.
+An empty mesh likewise has no topology result.
+
+The report always leaves CFD readiness as ``not_assessed``. A closed,
+outward-oriented, genus-zero shell is useful evidence for downstream meshing,
+but does not detect self-intersections, establish fluid-domain semantics, or
+certify that a volume mesh can be generated. The C++ GoogleTests cover closed
+and open shells plus topology-stage failure isolation; the cross-platform
+native CLI integration test parses the actual JSON output.
 
 Native closed-shell topology report
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
