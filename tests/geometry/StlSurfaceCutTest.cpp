@@ -443,6 +443,88 @@ TEST(StlSurfaceCutTest, PlaneSetCutterMatchesLegacyTwoPlaneGeometry)
     EXPECT_GT(generic.topology.signedVolume, 0.0);
 }
 
+
+TEST(StlSurfaceCutTest, PlaneSetCutterReusesAdjacentSourceCapsWithoutLosingSharedEdges)
+{
+    const auto source = MakeStationedRectangularPrism();
+    ONEFLOW::StlCutRequest request;
+    ONEFLOW::StlCutPlane inlet;
+    inlet.name = "main_left_inflow";
+    inlet.point = {0.0, 0.0, 0.0};
+    inlet.normal = {1.0, 0.0, 0.0};
+    inlet.keepPositive = true;
+    ONEFLOW::StlCutPlane outlet;
+    outlet.name = "main_right_outflow";
+    outlet.point = {3.0, 0.0, 0.0};
+    outlet.normal = {1.0, 0.0, 0.0};
+    outlet.keepPositive = false;
+    ONEFLOW::StlCutPlane side;
+    side.name = "branch_inflow";
+    side.point = {0.0, 0.0, 0.0};
+    side.normal = {0.0, 1.0, 0.0};
+    side.keepPositive = true;
+    request.planes = {inlet, outlet, side};
+    request.tolerance = 1.0e-9;
+
+    const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
+    ASSERT_EQ(result.planeResults.size(), 3u);
+    for (const auto& [name, plane] : result.planeResults)
+    {
+        EXPECT_GE(plane.boundaryLoop.size(), 4u) << name;
+        EXPECT_FALSE(plane.cap.triangles.empty()) << name;
+    }
+    EXPECT_TRUE(result.topology.IsClosedTwoManifold());
+    EXPECT_EQ(result.topology.eulerCharacteristic, 2);
+    EXPECT_EQ(result.topology.connectedComponentCount, 1u);
+    EXPECT_NEAR(result.topology.signedVolume, 6.0, 1.0e-10);
+}
+
+TEST(StlSurfaceCutTest, PlaneSetCutterCutsThreeIndependentPortsOnBlindTeeFixture)
+{
+#ifdef ONEFLOW_SOURCE_DIR
+    const std::filesystem::path fixturePath =
+        std::filesystem::path(ONEFLOW_SOURCE_DIR) /
+        "tests/fixtures/geometry/three_port_rectangular_tee.stl";
+    const auto source = ONEFLOW::StlMeshReader::Read(fixturePath.string());
+
+    ONEFLOW::StlCutRequest request;
+    request.tolerance = 1.0e-9;
+    ONEFLOW::StlCutPlane mainLeft;
+    mainLeft.name = "main_left_inflow";
+    mainLeft.point = {-2.0, 0.0, 0.0};
+    mainLeft.normal = {1.0, 0.0, 0.0};
+    mainLeft.keepPositive = true;
+    ONEFLOW::StlCutPlane branch;
+    branch.name = "branch_inflow";
+    branch.point = {0.0, 2.0, 0.0};
+    branch.normal = {0.0, 1.0, 0.0};
+    branch.keepPositive = false;
+    ONEFLOW::StlCutPlane mainRight;
+    mainRight.name = "main_right_outflow";
+    mainRight.point = {2.0, 0.0, 0.0};
+    mainRight.normal = {1.0, 0.0, 0.0};
+    mainRight.keepPositive = false;
+    request.planes = {mainLeft, branch, mainRight};
+    request.regionAssignments = {
+        {"main_left_inflow", "main_left_inflow", "inflow"},
+        {"branch_inflow", "branch_inflow", "inflow"},
+        {"main_right_outflow", "main_right_outflow", "outflow"}};
+
+    const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
+    ASSERT_EQ(result.planeResults.size(), 3u);
+    EXPECT_EQ(result.planeResults.at("main_left_inflow").boundaryLoop.size(), 4u);
+    EXPECT_EQ(result.planeResults.at("branch_inflow").boundaryLoop.size(), 4u);
+    EXPECT_EQ(result.planeResults.at("main_right_outflow").boundaryLoop.size(), 4u);
+    EXPECT_EQ(result.planeResults.at("main_left_inflow").cap.triangles.size(), 2u);
+    EXPECT_EQ(result.planeResults.at("branch_inflow").cap.triangles.size(), 4u);
+    EXPECT_EQ(result.planeResults.at("main_right_outflow").cap.triangles.size(), 2u);
+    EXPECT_TRUE(result.topology.IsClosedTwoManifold());
+    EXPECT_EQ(result.topology.eulerCharacteristic, 2);
+    EXPECT_EQ(result.topology.connectedComponentCount, 1u);
+    EXPECT_NEAR(result.topology.signedVolume, 12.0, 1.0e-9);
+#endif
+}
+
 TEST(StlSurfaceCutTest, PlaneSetCutterRejectsIntersectingCutBoundaryEdges)
 {
     const auto source = MakeOutwardTetrahedron();

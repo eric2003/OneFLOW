@@ -382,6 +382,76 @@ class SurfaceCutTopologyCoincidenceTest(unittest.TestCase):
 
 
 
+
+    def test_three_independent_ports_on_blind_t_junction_fixture(self):
+        fixture = (
+            Path(__file__).resolve().parents[4]
+            / "tests" / "fixtures" / "geometry"
+            / "three_port_rectangular_tee.stl"
+        )
+        source = read_stl(fixture)
+        records = [
+            {
+                "name": "main_left_inflow",
+                "point": (-2.0, 0.0, 0.0),
+                "normal": (1.0, 0.0, 0.0),
+                "keep_positive": True,
+            },
+            {
+                "name": "branch_inflow",
+                "point": (0.0, 2.0, 0.0),
+                "normal": (0.0, 1.0, 0.0),
+                "keep_positive": False,
+            },
+            {
+                "name": "main_right_outflow",
+                "point": (2.0, 0.0, 0.0),
+                "normal": (1.0, 0.0, 0.0),
+                "keep_positive": False,
+            },
+        ]
+        request = StlCutRequest(
+            planes=tuple(
+                StlCutPlane(
+                    name=item["name"],
+                    point=item["point"],
+                    normal=item["normal"],
+                    keep_positive=item["keep_positive"],
+                )
+                for item in records
+            ),
+            tolerance=TOLERANCE,
+        )
+        reference = cut_closed_surface_by_planes(
+            source, records, tolerance=TOLERANCE, generate_caps=True
+        )
+        typed = PlaneSetStlCutter().execute(source, request)
+        topology = validate_closed_genus_zero_surface(
+            typed.closed_triangles, TOLERANCE
+        )
+
+        self.assertTrue(typed.closed_surface_is_closed)
+        self.assertEqual(topology["euler_characteristic"], 2)
+        self.assertAlmostEqual(topology["signed_volume"], 12.0, delta=1.0e-9)
+        self.assertEqual(typed.side_triangles, tuple(reference["side_triangles"]))
+        self.assertEqual(typed.closed_triangles, tuple(reference["closed_triangles"]))
+        self.assertEqual(
+            {name: len(cap) for name, cap in typed.cap_triangles.items()},
+            {name: len(cap) for name, cap in reference["cap_triangles"].items()},
+        )
+        self.assertEqual(
+            {name: report.loop_vertex_count
+             for name, report in typed.plane_reports.items()},
+            {name: report["loop_vertex_count"]
+             for name, report in reference["planes"].items()},
+        )
+        self.assertEqual(
+            {name: report.cap_reused
+             for name, report in typed.plane_reports.items()},
+            {name: report["cap_reused"]
+             for name, report in reference["planes"].items()},
+        )
+
     def test_typed_plane_set_cutter_matches_multi_plane_kernel(self):
         records = [
             {

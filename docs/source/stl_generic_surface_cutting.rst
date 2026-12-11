@@ -251,8 +251,11 @@ but its output region is still determined by the configured cut role.
 Current scope and limitations
 -----------------------------
 
-* The first reference input is the canonical cylinder STL under
-  grid/stl_to_gmsh/3d/cylinder_internal_flow/automatic_tetrahedra/python/input.
+* The primary generic reference input is a blind three-port rectangular
+  T-junction STL fixture under `tests/fixtures/geometry`; the canonical
+  cylinder STL under
+  grid/stl_to_gmsh/3d/cylinder_internal_flow/automatic_tetrahedra/python/input
+  remains the oblique two-plane reference.
 * The test deliberately reads only model.stl. It does not read the analytic
   geometry manifest or patch-triangle indices.
 * The Python multi-plane cutter and native C++ plane-set cutter are
@@ -260,12 +263,14 @@ Current scope and limitations
   per plane. Multiple loops on one plane, holes in a cross-section,
   self-intersecting cuts, and cut-plane intersection edges shared by two
   planes are rejected explicitly.
-* Native C++ now provides `PlaneSetStlCutter` /
+* Native C++ provides `PlaneSetStlCutter` /
   `CutStlSurfaceByPlanes()` for a configured plane list, plus the retained
-  `LegacyTwoPlaneStlCutter` compatibility path. Native tests verify
-  two-plane parity against the legacy implementation and reject a case where
-  cut-boundary edges intersect. A successful three-or-more-plane native
-  reference fixture and Python/C++ multi-port parity test are still pending.
+  `LegacyTwoPlaneStlCutter` compatibility path. Native qualification now
+  includes adjacent source-cap reuse, a three-port T-shaped closed-shell
+  fixture, and rejection of intersecting cut-boundary edges. The Python and
+  C++ tests consume the same blind STL fixture and compare the named port
+  loops, cap counts, side surface and closed-surface geometry. These tests do
+  not yet expose multi-port execution through the GUI or native Case workflow.
   The current GUI and native Case integration remain two-plane adapters;
   multi-port execution is available through the Python reference CLI and the
   new native cutter API, but is not yet exposed as an end-to-end GUI workflow.

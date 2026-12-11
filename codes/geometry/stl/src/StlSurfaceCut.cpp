@@ -279,20 +279,40 @@ void ReuseExistingCap(
     const Point& normal,
     const Point& outward,
     double tolerance,
-    const char* label)
+    const char* label,
+    const StlMesh* previouslyReusedCaps = nullptr)
 {
+    // Python validates a candidate cap against the complete retained shell,
+    // including caps already assigned to earlier planes. This matters when
+    // source caps share perimeter edges (for example, the three terminal
+    // faces of a rectangular T-junction). Candidate indices are still mapped
+    // back to the unassigned wall so a previously assigned cap is never
+    // duplicated or removed twice.
+    StlMesh retainedSurface = wall;
+    if (previouslyReusedCaps)
+    {
+        retainedSurface.triangles.insert(
+            retainedSurface.triangles.end(),
+            previouslyReusedCaps->triangles.begin(),
+            previouslyReusedCaps->triangles.end());
+    }
+
     const std::vector<std::size_t> indices =
-        FindExistingCap(wall, plane, normal, outward, tolerance, label);
-    if (indices.empty()) return;
+        FindExistingCap(retainedSurface, plane, normal, outward, tolerance, label);
+    std::vector<std::size_t> wallIndices;
+    for (std::size_t index : indices)
+        if (index < wall.triangles.size())
+            wallIndices.push_back(index);
+    if (wallIndices.empty()) return;
 
     std::vector<bool> remove(wall.triangles.size(), false);
-    for (std::size_t index : indices)
+    for (std::size_t index : wallIndices)
     {
         remove[index] = true;
         cap.triangles.push_back(wall.triangles[index]);
     }
     std::vector<StlTriangle> retained;
-    retained.reserve(wall.triangles.size() - indices.size());
+    retained.reserve(wall.triangles.size() - wallIndices.size());
     for (std::size_t i = 0; i < wall.triangles.size(); ++i)
         if (!remove[i]) retained.push_back(wall.triangles[i]);
     wall.triangles = std::move(retained);
@@ -583,6 +603,7 @@ StlCutResult CutStlSurfaceByPlanes(
             "Configured cutting planes removed the complete STL surface");
 
     std::vector<StlMesh> caps(request.planes.size());
+    StlMesh previouslyReusedCaps;
     std::vector<Point> outwardNormals;
     outwardNormals.reserve(request.planes.size());
     for (std::size_t i = 0; i < request.planes.size(); ++i)
@@ -594,7 +615,10 @@ StlCutResult CutStlSurfaceByPlanes(
 
         ReuseExistingCap(
             result.wall, caps[i], plane, normals[i], outwardNormals[i],
-            request.tolerance, plane.name.c_str());
+            request.tolerance, plane.name.c_str(), &previouslyReusedCaps);
+        previouslyReusedCaps.triangles.insert(
+            previouslyReusedCaps.triangles.end(),
+            caps[i].triangles.begin(), caps[i].triangles.end());
     }
 
     // Weld the retained wall and every reused source cap with one canonical
