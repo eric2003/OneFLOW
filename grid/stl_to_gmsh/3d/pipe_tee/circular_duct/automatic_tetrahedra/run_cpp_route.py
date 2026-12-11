@@ -23,7 +23,7 @@ for entry in (ROOT, AUTO, GEOMETRY):
 
 from circular_tee_occ import OPERATING_MODES, export_surface
 from cut_planes import build_circular_tee_cut_planes
-from run_routes import _validate_mesh
+from route_validation import validate_mesh as _validate_mesh
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.pipe_tee_surface_export_contract import export_request
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
