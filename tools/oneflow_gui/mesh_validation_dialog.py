@@ -685,7 +685,14 @@ class MeshValidationDialog(QDialog):
                         or language_item.text(0) not in {"C++", "Hybrid", "Pure C++", "Python"}
                     ):
                         continue
-                    selected = language is None or language_item.text(0) == language
+                    selected = (
+                        language is None
+                        or language_item.text(0) == language
+                        or (
+                            language == "C++"
+                            and language_item.text(0) in {"Hybrid", "Pure C++"}
+                        )
+                    )
                     self._set_subtree_state(
                         language_item,
                         state if selected else Qt.CheckState.Unchecked,
