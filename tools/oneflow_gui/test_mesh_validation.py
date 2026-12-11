@@ -1961,7 +1961,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         self.assertEqual(
             Path(hybrid_command[1]).resolve(),
-            (repository_root / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/manual_stl/automatic_tetrahedra/hybrid/run_case.py").resolve(),
+            (repository_root / "grid/stl_to_gmsh/run_pipe_geometry_hybrid_case.py").resolve(),
         )
         cpp_command = _mesh_case_command(
             repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
@@ -1990,7 +1990,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         ):
             command = _mesh_case_command(
                 repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
-                Path("stage"), mode, implementation_id="native_cpp_geometry",
+                Path("stage"), mode, implementation_id="cpp",
             )
             self.assertEqual(command[-2:], ["--operating-mode", mode])
             groups = _pipe_tee_required_physical_groups(mode)
