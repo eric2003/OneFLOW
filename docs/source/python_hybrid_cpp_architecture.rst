@@ -1,0 +1,412 @@
+OneFLOW Python / Hybrid / C++ Architecture
+==============================================
+
+Purpose and status
+------------------
+
+This document defines the target architecture for OneFLOW algorithms that
+currently have Python implementations, C++ implementations, or mixed
+implementations. It establishes three explicit implementation routes:
+
+* **Python Reference**: an independently executable Python implementation.
+* **Hybrid Execution**: a workflow composed of explicitly identified Python
+  and C++ modules.
+* **C++ Native**: an independently executable implementation of the OneFLOW
+  algorithm in C++.
+
+The three routes are an architectural target and migration policy. They do
+not imply that every existing workflow already supports all three routes.
+Implementation status must be established from code, tests, and execution
+evidence for the selected revision.
+
+The first application of this architecture is the T-Junction STL geometry
+and export workflow. It is intentionally not a repository-wide code
+migration. Existing validated routes, especially the OECD/NEA–Vattenfall
+baseline, must remain observable and protected while the common interfaces
+are established.
+
+Core decision
+-------------
+
+**One algorithm contract, three implementation routes.**
+
+Python and C++ are two independent implementations of the same documented
+algorithm contract. Hybrid Execution is a composition of those implementations;
+it is not a third copy of the algorithm.
+
+The architecture must not define C++ as a wrapper around Python. A C++ route
+that delegates an algorithm to Python is Hybrid, even if its entry point,
+catalog label, or GUI presentation is C++. Such delegation is permitted as an
+explicit migration step, but it must be visible in the implementation
+manifest and execution report.
+
+Terminology and route identity
+------------------------------
+
+Use stable route identifiers in catalogs, reports, tests, and GUI metadata:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 20 25 55
+
+   * - Route ID
+     - Display name
+     - Meaning
+   * - ``python_reference``
+     - Python Reference
+     - The workflow's OneFLOW algorithms execute in Python. Calling external
+       tools such as Gmsh is allowed when declared by the workflow contract.
+   * - ``hybrid_execution``
+     - Hybrid
+     - One or more workflow modules execute in C++ and one or more execute in
+       Python. Every cross-language handoff is explicit and reported.
+   * - ``cpp_native``
+     - C++ Native
+     - All OneFLOW-owned algorithms in the declared workflow scope execute in
+       C++. Declared third-party libraries and external tools remain allowed.
+
+"Pure Python" and "pure C++" describe ownership of OneFLOW algorithms, not
+the implementation language of every dependency. For example, using Gmsh,
+CGNS, HDF5, OCC, or another declared third-party library does not make a
+route Hybrid. Conversely, invoking a OneFLOW Python algorithm from a C++
+process does make that workflow Hybrid.
+
+Architectural layers
+--------------------
+
+Keep the following concerns separate:
+
+1. **Algorithm contract** — mathematical meaning, ordered operations,
+   tolerances, preconditions, postconditions, failure semantics, and
+   algorithm version.
+2. **Typed data contract** — language-neutral request/result meaning,
+   identifiers, units, coordinate conventions, topology, and serialization.
+3. **Implementations** — independent Python and C++ algorithms conforming to
+   the contracts.
+4. **Workflow composition** — chooses and sequences implementations for a
+   route; it does not duplicate geometric or numerical algorithms.
+5. **Adapters** — CLI, GUI, Case Catalog, file formats, Gmsh, CGNS, and
+   external-process integration.
+6. **Verification and evidence** — contract tests, cross-implementation
+   comparisons, integration runs, and recorded artifacts.
+
+The dependency direction is:
+
+.. code-block:: text
+
+   Algorithm + Data Contracts
+          |                 |
+          v                 v
+   Python Reference     C++ Native
+          |                 |
+          +------ Hybrid ---+
+                    |
+             Workflow / Adapters
+                    |
+          STL / MSH / CGNS / Reports
+
+This diagram describes ownership, not a requirement that Python and C++
+share source code or class hierarchies. The contract is shared; the algorithm
+implementations remain independent so that cross-validation is meaningful.
+
+Algorithm contract requirements
+--------------------------------
+
+Every algorithm selected for dual-language implementation must document:
+
+* stable algorithm ID and semantic version;
+* input fields, units, coordinate frame, defaults, and validation rules;
+* preconditions and supported topology/geometry classes;
+* ordered algorithm stages where order affects behavior;
+* numerical tolerances, comparison operators, and scale dependence;
+* deterministic ordering requirements and permitted nondeterminism;
+* output fields, identity rules, orientation, and region semantics;
+* postconditions and quality invariants;
+* failure categories and whether partial output is allowed;
+* reference fixtures and measurable acceptance criteria.
+
+A contract is not merely a list of matching function signatures. It must
+describe the behavior that callers and downstream algorithms rely on.
+
+Versioning policy
+-----------------
+
+Track contract and algorithm versions independently:
+
+.. code-block:: yaml
+
+   algorithm_id: oneflow.t_junction.surface_export
+   contract_version: 1
+   algorithm_version: 1
+   implementations:
+     - python_reference
+     - hybrid_execution
+     - cpp_native
+
+A contract version changes when the meaning or shape of exchanged data
+changes incompatibly. An algorithm version changes when the algorithm's
+behavior changes in a way that requires renewed qualification, even if the
+request/result schema remains compatible.
+
+Every implementation declares the versions it supports. A change to a
+reference algorithm does not silently certify the C++ implementation. It
+creates a requalification requirement for the corresponding C++ algorithm
+and any Hybrid composition that selects it.
+
+Typed data and process boundaries
+---------------------------------
+
+The canonical request/result meaning must be language-neutral. Python
+dataclasses/typed models and C++ structs may have different layouts, but must
+map to the same fields and semantics.
+
+* Use typed objects inside each language's algorithm layer.
+* Use versioned JSON or another documented interchange format at process
+  boundaries; do not use untyped dictionaries as the internal algorithm API.
+* Keep file paths, GUI state, process handles, Gmsh handles, and serialization
+  library types out of geometry algorithm data structures.
+* State units, ID base, ID scope, coordinate frame, and orientation
+  conventions explicitly.
+* Preserve unknown optional metadata only where the contract permits it;
+  never silently reinterpret an unknown required field.
+
+For an interim Hybrid route, prefer a clear executable/process adapter with a
+versioned request and result document when that matches the existing runtime.
+Do not introduce embedded Python into the C++ runtime merely to hide a
+migration seam. If an in-process language bridge is ever justified by measured
+requirements, it must remain an explicit adapter with its own lifecycle,
+error, packaging, and test contract.
+
+The C++ Native route must not import, launch, or require OneFLOW Python
+algorithm modules for any algorithm included in its declared native scope.
+Build-time documentation generators and optional developer tools are outside
+that runtime scope.
+
+Three route definitions
+-----------------------
+
+Python Reference
+~~~~~~~~~~~~~~~~
+
+* Runs the Python implementation without calling the C++ implementation of
+  the same algorithm.
+* Acts as an independently executable reference and research environment.
+* Keeps validated behavior available while native implementations evolve.
+* Uses the same contract fixtures, configuration values, and acceptance
+  criteria as the other routes.
+* Must not be deleted merely because C++ Native reaches production readiness.
+
+Hybrid Execution
+~~~~~~~~~~~~~~~~
+
+* Declares the implementation selected for every algorithm module.
+* Uses C++ for completed native modules and Python for modules not yet
+  replaced.
+* Uses the same request/result contract and parameter source as Python
+  Reference.
+* Reports every language handoff, selected implementation, and fallback.
+* Must not hide a Python dependency behind a C++-named Case or executable.
+* Must not maintain a separate Hybrid-only copy of an algorithm.
+
+C++ Native
+~~~~~~~~~~
+
+* Executes all OneFLOW-owned algorithms in the declared workflow scope in
+  C++.
+* Uses the same algorithm contract, input fixtures, semantic region names,
+  and acceptance rules as Python Reference.
+* May use established third-party libraries through declared adapters.
+* Must have C++ unit and integration coverage; Python may orchestrate tests
+  but must not execute the algorithm under test.
+* Is promoted module by module only after parity evidence is recorded.
+
+Cross-implementation verification
+----------------------------------
+
+Use three levels of conformance. Passing one level does not imply passing the
+next.
+
+**Level 1 — Contract conformance**
+
+* identical logical input values, defaults, units, and validation rules;
+* identical required output fields, identifiers, and semantic labels;
+* matching error categories for equivalent invalid inputs.
+
+**Level 2 — Algorithm conformance**
+
+* equivalent mathematical operations and documented stage ordering;
+* equivalent clipping, welding, topology, orientation, and classification
+  rules where those operations apply;
+* matching tolerance semantics, including strict versus inclusive tests;
+* no hidden route-specific parameter substitutions.
+
+**Level 3 — Result and quality conformance**
+
+* geometric deviation and conserved-measure comparisons;
+* topology and manifold checks;
+* surface element count and size/quality distributions;
+* region membership, names, areas, and orientation;
+* volume mesh validity and quality;
+* downstream conversion and CFD smoke evidence where applicable.
+
+Do not require byte-identical output unless the contract explicitly promises
+canonical serialization and deterministic ordering. Floating-point operation
+order, container iteration, and mesh entity numbering can differ between
+languages. In those cases compare semantic identity, geometry within
+documented tolerances, topology, and quality metrics. If exact deterministic
+output is a requirement for a particular algorithm, state and test it
+explicitly.
+
+A comparison report must record the input fixture fingerprint, effective
+configuration, contract/algorithm versions, implementation identity, tool
+versions, output artifact fingerprints, comparison metrics, and pass/fail
+decision.
+
+Migration policy
+----------------
+
+Migrate by algorithm module, not by file, directory, or entire workflow.
+
+For each module:
+
+#. Identify the currently used Python and C++ implementations and their
+   callers.
+#. Freeze a known-good reference fixture and effective configuration.
+#. Write or complete the language-neutral algorithm and data contract.
+#. Add or identify Python Reference tests.
+#. Implement the C++ equivalent without deleting the reference implementation.
+#. Run the same fixtures through both implementations.
+#. Review differences in geometry, topology, quality, and failure behavior.
+#. Switch Hybrid to C++ for that module only after acceptance criteria pass.
+#. Keep Python Reference runnable and retain a regression test.
+#. Update the implementation manifest, catalog metadata, documentation, and
+   evidence.
+
+Do not translate a large Python module wholesale. Prefer small, meaningful
+algorithm boundaries with measurable outputs. A C++ implementation may use
+different internal data structures when the contract and behavior remain
+equivalent.
+
+A failed parity test must not be resolved by weakening the Python baseline,
+changing only the C++ parameters, or silently accepting a lower-quality
+result. First determine whether the discrepancy is an implementation defect,
+an underspecified contract, or a legitimate numerical difference. Update the
+contract only through an explicit reviewed decision.
+
+First application: T-Junction
+-----------------------------
+
+T-Junction is the first migration target because it already has meaningful
+Python and C++ routes, shared STL/region-export responsibilities, and
+important known-good regression cases.
+
+The first scope is limited to the T-Junction public geometry/export workflow.
+Do not expand this phase to S-bend Pipe, Variable-Section Pipe, straight
+ducts, or other geometry families until the T-Junction contracts and
+cross-validation pattern are proven.
+
+Initial module inventory:
+
+* geometry parameters and effective configuration;
+* OCC geometry construction and source STL generation;
+* STL loading and surface representation;
+* generic planar cutting of a closed STL;
+* surface and topology validation;
+* region assignment and export;
+* Gmsh reconstruction and MSH 4.1 output;
+* downstream CGNS/CFD handoff, where included in the selected workflow.
+
+This is an inventory for review, not a claim that every item already has a
+matching independent implementation. Record actual implementation ownership
+per module before changing it.
+
+The region contract must preserve semantic names independently of the
+geometry route. For the current four-port T-Junction validation fixture, the
+expected names include ``wall``, ``main_left_inflow``,
+``branch_inflow``, and ``main_right_outflow``. The generic cutter itself
+must remain source-agnostic and must not assume that every future geometry
+has exactly these four regions or exactly two inlets and one outlet.
+
+Regression protection
+---------------------
+
+* Keep the known-good OECD/NEA–Vattenfall behavior as an explicit regression
+  baseline. Do not infer that a Square Duct fix is safe for OECD/NEA, or vice
+  versa.
+* Keep Square Duct and Circular Duct validation cases separately identifiable.
+* Do not replace a validated Python or C++ route with a new implementation
+  before the new route has its own evidence.
+* Keep source-tree outputs clean; generated meshes, reports, and temporary
+  files belong under the established user output roots.
+* Preserve Gmsh MSH 4.1 as the normal output target unless a specific
+  compatibility test requires another format.
+* Make long-running external-tool tests conditional on an available or
+  cached dependency. A missing Gmsh download must not block unrelated
+  contract and unit tests.
+
+CI and evidence model
+---------------------
+
+Use layered CI so that fast checks remain useful even when an external tool
+cannot be downloaded:
+
+* **Contract CI** — schema validation, static architecture checks, and
+  lightweight Python/C++ unit tests.
+* **Cross-validation CI** — same-fixture Python/C++ comparisons for modules
+  that have both implementations.
+* **Integration CI** — Gmsh, OCC, CGNS, and file conversion tests when
+  dependencies are available.
+* **Workflow CI** — selected Mesh-to-CFD smoke cases and numerical checks.
+
+Each layer must report SKIP with a reason when a declared optional dependency
+is unavailable; a skipped integration test is not a passed integration test.
+Keep the distinction visible in summaries.
+
+Architecture guardrails
+-----------------------
+
+The following are architecture violations:
+
+* labeling a C++ entry point as C++ Native while it launches Python to execute
+  an algorithm in the declared native scope;
+* maintaining separate Python and C++ parameter defaults without an explicit
+  contract rule;
+* duplicating the same algorithm in Hybrid orchestration code;
+* deleting the Python Reference implementation as a shortcut to make the
+  C++ route appear complete;
+* using different fixtures or quality thresholds to claim parity;
+* changing a known-good baseline without recording the reason and new
+  evidence;
+* claiming full parity from successful file creation or process exit alone.
+
+The following are permitted:
+
+* different internal data structures in Python and C++;
+* declared third-party libraries used by both implementations;
+* explicit Hybrid handoffs for modules not yet native;
+* numerical output differences within predeclared geometric and quality
+  tolerances;
+* Python-based test orchestration that invokes and independently verifies a
+  C++ Native executable.
+
+Completion criteria for the first T-Junction phase
+--------------------------------------------------
+
+The architecture sample is established when:
+
+* the actual Python/C++/Hybrid ownership is inventoried per module;
+* the common request/result and algorithm contracts are documented;
+* Python Reference remains independently runnable;
+* Hybrid declares its module implementation map and has no hidden handoffs;
+* at least one bounded algorithm module has independent Python and C++
+  implementations using the same fixtures;
+* cross-validation checks contract, algorithm, and result/quality behavior;
+* the known-good OECD/NEA and Square/Circular regression cases remain
+  independently observable;
+* GUI/catalog labels and CI reports distinguish all three route identities;
+* documentation states what is implemented, what is transitional, and what
+  remains planned.
+
+The first phase does not require converting every T-Junction algorithm to C++.
+It establishes a repeatable, evidence-based path for doing so without losing
+the working Python reference or destabilizing validated behavior.
