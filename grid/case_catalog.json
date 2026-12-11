@@ -4037,6 +4037,224 @@
         "python",
         "cpp"
       ]
+    },
+    {
+      "id": "stl_ascii_basic_hybrid",
+      "title": "STL ASCII Basic (Hybrid)",
+      "directory": "grid/stl_import/ascii_basic/hybrid",
+      "profile": null,
+      "layout": null,
+      "group": "STL"
+    },
+    {
+      "id": "stl_ascii_crlf_hybrid",
+      "title": "STL ASCII CRLF (Hybrid)",
+      "directory": "grid/stl_import/ascii_crlf/hybrid",
+      "profile": null,
+      "layout": null,
+      "group": "STL"
+    },
+    {
+      "id": "stl_binary_basic_hybrid",
+      "title": "STL Binary Basic (Hybrid)",
+      "directory": "grid/stl_import/binary_basic/hybrid",
+      "profile": null,
+      "layout": null,
+      "group": "STL"
+    },
+    {
+      "id": "stl_binary_header_solid_hybrid",
+      "title": "STL Binary Header Starts with solid (Hybrid)",
+      "directory": "grid/stl_import/binary_header_solid/hybrid",
+      "profile": null,
+      "layout": null,
+      "group": "STL"
+    },
+    {
+      "id": "stl_ascii_scientific_notation_hybrid",
+      "title": "STL ASCII Scientific Notation (Hybrid)",
+      "directory": "grid/stl_import/ascii_scientific_notation/hybrid",
+      "profile": null,
+      "layout": null,
+      "group": "STL"
+    },
+    {
+      "id": "stl_non_planar_surface_hybrid",
+      "title": "STL Non-planar Surface (Hybrid)",
+      "directory": "grid/stl_import/non_planar_surface/hybrid",
+      "profile": null,
+      "layout": null,
+      "group": "STL"
+    },
+    {
+      "id": "stl_weld_tolerance_hybrid",
+      "title": "STL Shared Vertices within Weld Tolerance (Hybrid)",
+      "directory": "grid/stl_import/weld_tolerance/hybrid",
+      "profile": null,
+      "layout": null,
+      "group": "STL"
+    },
+    {
+      "id": "stl_ascii_single_triangle_hybrid",
+      "title": "STL ASCII Single Triangle (Hybrid)",
+      "directory": "grid/stl_import/ascii_single_triangle/hybrid",
+      "profile": null,
+      "layout": null,
+      "group": "STL"
+    },
+    {
+      "id": "stl_to_gmsh_square_hybrid",
+      "title": "STL to Gmsh: One Square QUAD_4 Cell (Hybrid)",
+      "directory": "grid/stl_to_gmsh/2d/square/single_quad/hybrid",
+      "profile": null,
+      "layout": null,
+      "group": "STL to Gmsh",
+      "dimension": 2
+    },
+    {
+      "id": "stl_to_gmsh_square_two_triangles_hybrid",
+      "title": "STL to Gmsh: Square with Two TRI_3 Cells (Hybrid)",
+      "directory": "grid/stl_to_gmsh/2d/square/two_triangles/hybrid",
+      "profile": null,
+      "layout": null,
+      "group": "STL to Gmsh",
+      "dimension": 2
+    },
+    {
+      "id": "stl_to_gmsh_square_automatic_triangles_hybrid",
+      "title": "STL to Gmsh: Square with Automatic TRI_3 Refinement (Hybrid)",
+      "directory": "grid/stl_to_gmsh/2d/square/automatic_triangles/hybrid",
+      "profile": null,
+      "layout": null,
+      "group": "STL to Gmsh",
+      "dimension": 2
+    },
+    {
+      "id": "stl_to_gmsh_square_2x2_hybrid",
+      "title": "STL to Gmsh: Four Cells on the Same Square Geometry (Hybrid)",
+      "directory": "grid/stl_to_gmsh/2d/square_2x2/hybrid",
+      "profile": null,
+      "layout": null,
+      "group": "STL to Gmsh",
+      "dimension": 2
+    },
+    {
+      "id": "stl_to_gmsh_two_square_cells_hybrid",
+      "title": "STL to Gmsh: Two Adjacent Square Cells (Hybrid)",
+      "directory": "grid/stl_to_gmsh/2d/two_square_cells/hybrid",
+      "profile": null,
+      "layout": null,
+      "group": "STL to Gmsh",
+      "dimension": 2
+    },
+    {
+      "id": "stl_to_gmsh_circle_external_flow_hybrid",
+      "title": "STL to Gmsh: 2D Circle External Flow (Hybrid)",
+      "directory": "grid/stl_to_gmsh/2d/circle_external_flow/hybrid",
+      "profile": null,
+      "layout": null,
+      "group": "STL to Gmsh",
+      "dimension": 2
+    },
+    {
+      "id": "stl_to_gmsh_cube_single_hex_hybrid",
+      "title": "STL to Gmsh: Cube with One HEXA_8 Cell (Hybrid)",
+      "directory": "grid/stl_to_gmsh/3d/cube/single_hex/hybrid",
+      "profile": null,
+      "layout": null,
+      "group": "STL to Gmsh",
+      "dimension": 3,
+      "geometry_provenance": {
+        "kind": "unknown",
+        "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
+      }
+    },
+    {
+      "id": "stl_to_gmsh_cube_six_tetrahedra_hybrid",
+      "title": "STL to Gmsh: Cube with Six TETRA_4 Cells (Hybrid)",
+      "directory": "grid/stl_to_gmsh/3d/cube/six_tetrahedra/hybrid",
+      "profile": null,
+      "layout": null,
+      "group": "STL to Gmsh",
+      "dimension": 3,
+      "geometry_provenance": {
+        "kind": "unknown",
+        "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
+      }
+    },
+    {
+      "id": "stl_to_gmsh_cube_automatic_tetrahedra_hybrid",
+      "title": "STL to Gmsh: Cube with Automatic TETRA_4 Refinement (Hybrid)",
+      "directory": "grid/stl_to_gmsh/3d/cube/automatic_tetrahedra/hybrid",
+      "profile": null,
+      "layout": null,
+      "group": "STL to Gmsh",
+      "dimension": 3,
+      "geometry_provenance": {
+        "kind": "unknown",
+        "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
+      }
+    },
+    {
+      "id": "stl_to_gmsh_sphere_automatic_tetrahedra_hybrid",
+      "title": "STL to Gmsh: Unit Sphere with Automatic TETRA_4 Volume Mesh (Hybrid)",
+      "directory": "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/hybrid",
+      "profile": null,
+      "layout": null,
+      "group": "STL to Gmsh",
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke"
+    },
+    {
+      "id": "stl_to_gmsh_prolate_spheroid_automatic_tetrahedra_hybrid",
+      "title": "STL to Gmsh: 6:1 Prolate Spheroid with Automatic TETRA_4 Volume Mesh (Hybrid)",
+      "directory": "grid/stl_to_gmsh/3d/prolate_spheroid/automatic_tetrahedra/hybrid",
+      "profile": null,
+      "layout": null,
+      "group": "STL to Gmsh",
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke"
+    },
+    {
+      "id": "stl_to_gmsh_cylinder_internal_flow_automatic_tetrahedra_hybrid",
+      "title": "Internal-flow Cylinder with Automatic TETRA_4 Mesh (Hybrid)",
+      "directory": "grid/stl_to_gmsh/3d/cylinder_internal_flow/automatic_tetrahedra/hybrid",
+      "profile": null,
+      "layout": null,
+      "group": "STL to Gmsh",
+      "dimension": 3,
+      "geometry_provenance": {
+        "kind": "generated",
+        "manifest": "grid/stl_to_gmsh/3d/cylinder_internal_flow/automatic_tetrahedra/cpp/input/model.geometry.json",
+        "asset_id": "geometry.cylinder.internal_flow"
+      },
+      "mesh_validation": "cfd_smoke"
+    },
+    {
+      "id": "stl_to_gmsh_cylinder_internal_flow_oblique_cut_hybrid",
+      "title": "Internal-flow Cylinder with Generic Oblique Cut (Hybrid)",
+      "directory": "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/hybrid",
+      "group": "STL to Gmsh",
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "inflow",
+          "dimension": 2
+        },
+        {
+          "name": "outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ]
     }
   ],
   "mesh_validation_inputs": [
