@@ -53,13 +53,20 @@ Python:
 
 C++:
 
-* `StlSurfaceCutOptions` contains fixed `inlet` and `outlet` planes.
-* `StlSurfaceCutResult` contains fixed inlet/outlet caps and loops.
-* `CutStlSurfaceBetweenPlanes()` clips against those two planes and performs
-  cap reuse, loop extraction, triangulation, and topology validation.
-* `GridConversion.cpp` and `OneFLOW_Geometry_CLI.cpp` expose the same
-  two-plane shape. There is not yet a C++ counterpart to the Python named
-  multi-plane request.
+* `StlSurfaceCutOptions` and `StlSurfaceCutResult` retain the proven
+  two-plane inlet/outlet API.
+* `StlCutRequest`, `StlCutResult`, `StlRegionAssignment`, and
+  `StlCutPlaneResult` provide the typed named-plane request/result contract.
+* `IStlSurfaceCutter` is the replaceable strategy boundary.
+  `LegacyTwoPlaneStlCutter` adapts a two-entry request to the existing
+  implementation and preserves the configured plane names in its result.
+* `ReadStlCutRequestJson()` reads the versioned v1 JSON configuration into
+  typed C++ request data. The C++ compatibility cutter currently rejects
+  requests with more than two planes; a generic C++ clipping kernel is still
+  a separate implementation milestone.
+* `GridConversion.cpp` and `OneFLOW_Geometry_CLI.cpp` still expose the
+  legacy two-plane integration and have not yet been migrated to the
+  configuration-driven workflow.
 
 Consequently, Python and C++ do not yet share one public capability contract.
 The Python two-plane and multi-plane implementations also create a
@@ -129,7 +136,8 @@ geometry result to be used by another downstream workflow.
 C++ interface direction
 -----------------------
 
-The first public strategy interface should be narrow:
+The first public strategy interface is now declared in
+`StlSurfaceCut.h`; the compatibility implementation is intentionally narrow:
 
 .. code-block:: cpp
 
@@ -145,9 +153,10 @@ The first public strategy interface should be narrow:
        virtual std::string_view Name() const noexcept = 0;
    };
 
-A concrete `PlaneSetStlCutter` implements this interface. It owns the
-plane-clipping algorithm, not file I/O, region naming, GUI state, or Gmsh
-execution.
+A future generic `PlaneSetStlCutter` will implement this interface. The
+current `LegacyTwoPlaneStlCutter` is the compatibility implementation and
+delegates to `CutStlSurfaceBetweenPlanes()`. A cutter owns plane-clipping
+behavior, not file I/O, region naming, GUI state, or Gmsh execution.
 
 The workflow receives its dependencies explicitly:
 
@@ -246,20 +255,20 @@ combined surface is closed.
 Wire-format compatibility
 -------------------------
 
-The current Python CLI accepts
-`oneflow.generic-multi-plane-cut-request` version 1. Keep it as the initial
-wire-format compatibility contract while the typed internal model is
-introduced. Its plane records already contain geometry fields
-(`name`, `point`, `normal`, `keep_positive`) and currently also carry
-region-assignment fields (`subregion`, `parent_region`). The adapter should
-translate those assignment fields into `StlRegionAssignment`; the cutter
-must receive only geometric plane data.
+The Python and C++ configuration readers use
+`oneflow.generic-multi-plane-cut-request` version 1. Plane records contain
+geometry fields (`name`, `point`, `normal`, `keep_positive`) and may also
+carry region-assignment fields (`subregion`, `parent_region`). Adapters
+translate assignment fields into `StlRegionAssignment`; the cutter receives
+only geometric plane data.
 
-Version 1 currently writes a top-level `tolerance` in some case-generated
-JSON, while the CLI uses its command-line `--tolerance` default and does not
-read the JSON value. This precedence mismatch must be resolved explicitly
-when the request adapter is normalized. Do not silently let the Python and
-C++ adapters choose different values.
+The top-level `tolerance` and `generate_caps` values are configuration
+defaults. Explicit CLI options override them; otherwise the JSON values are
+used, followed by documented compatibility defaults. This precedence is
+tested by the Python CLI regression suite. The C++ JSON reader parses the same
+v1 fields into the typed request. The current C++ legacy adapter still accepts
+exactly two planes, so parsing a three-port request does not imply that the
+C++ generic cutting algorithm is already implemented.
 
 A later schema revision may separate numerical policies into named fields,
 for example vertex-identity tolerance, plane-classification tolerance,
@@ -322,9 +331,11 @@ Migration plan
 
 Implementation is deliberately incremental:
 
-#. **Contract and characterization.** Add typed request/result/assignment
-   models and document the v1 JSON adapter. Add tests that characterize the
-   current Python multi-plane output and current C++ two-plane behavior.
+#. **Contract and characterization.** Typed C++ and Python request/result/
+   assignment models now exist. The C++ v1 JSON reader and two-plane
+   compatibility strategy are connected to the existing implementation.
+   Python tests characterize multi-plane behavior and configuration
+   precedence; native tests characterize the C++ adapter.
 #. **Python single-core migration.** Make the legacy two-plane Python API
    construct a two-plane request and call the multi-plane core. Preserve its
    externally observed result keys through a compatibility adapter. Run all
