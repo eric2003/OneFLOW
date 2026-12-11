@@ -25,7 +25,7 @@ from grid.stl_import.surface_cut import (
     cut_closed_surface_between_planes,
     cut_closed_surface_by_planes,
 )
-from grid.stl_import.surface_regions import write_ascii_stl
+from grid.stl_import.surface_regions import write_ascii_stl, write_multi_cut_artifacts
 
 
 TOLERANCE = 1.0e-9
@@ -447,6 +447,34 @@ class SurfaceCutTopologyCoincidenceTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "unique"):
             StlCutRequest(planes=(plane, plane), tolerance=TOLERANCE)
+
+
+    def test_region_export_accepts_configured_non_cfd_parent_regions(self):
+        wall = [((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0))]
+        caps = {
+            "symmetry_patch": [((0.0, 0.0, 1.0), (1.0, 0.0, 1.0), (0.0, 1.0, 1.0))],
+            "farfield_patch": [((0.0, 0.0, 2.0), (1.0, 0.0, 2.0), (0.0, 1.0, 2.0))],
+        }
+        assignments = {
+            "symmetry_patch": "symmetry",
+            "farfield_patch": "farfield",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            write_multi_cut_artifacts(output, wall, caps, assignments)
+            manifest = json.loads(
+                (output / "region_manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                set(manifest["regions"]),
+                {"wall", "symmetry", "farfield"},
+            )
+            self.assertEqual(
+                manifest["subregions"]["symmetry_patch"]["parent_region"],
+                "symmetry",
+            )
+            self.assertTrue((output / "symmetry.stl").is_file())
+            self.assertTrue((output / "farfield.stl").is_file())
 
     def test_multi_port_cli_preserves_named_inlet_and_outlet_subregions(self):
         # A closed STL is supplied without geometry or region sidecars. Three
