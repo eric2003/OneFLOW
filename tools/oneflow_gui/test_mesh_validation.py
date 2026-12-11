@@ -3578,6 +3578,8 @@ class HybridCppInventoryTest(unittest.TestCase):
                 f"{entry.get('id')}: every original C++ route needs exactly one Hybrid copy",
             )
             hybrid = hybrid_routes[0]
+            option_ids = [item[0] for item in mesh_case_implementation_options(root, entry["id"])]
+            self.assertIn("hybrid", option_ids, entry["id"])
             self.assertEqual(hybrid.get("workspace_component"), "hybrid", entry["id"])
             self.assertEqual(hybrid.get("kind"), "cpp", entry["id"])
             self.assertIn("Hybrid", hybrid.get("label", ""), entry["id"])
@@ -3614,6 +3616,21 @@ class HybridCppInventoryTest(unittest.TestCase):
                 self.assertEqual(cpp.get("kind"), hybrid.get("kind"), entry["id"])
             checked += 1
         self.assertGreaterEqual(checked, 40)
+
+    def test_all_standalone_cpp_mesh_cases_have_visible_hybrid_choices(self):
+        root = Path(__file__).resolve().parents[2]
+        catalog = json.loads(
+            (root / "grid" / "case_catalog.json").read_text(encoding="utf-8")
+        )
+        choices = dict(mesh_case_choices(root))
+        for entry in catalog["cases"]:
+            if entry.get("group") != "STL to Gmsh":
+                continue
+            if not str(entry.get("directory", "")).endswith("/cpp"):
+                continue
+            hybrid_id = f"{entry['id']}_hybrid"
+            self.assertIn(hybrid_id, choices, entry["id"])
+            self.assertTrue(choices[hybrid_id].endswith("(Hybrid)"), hybrid_id)
 
     def test_hybrid_and_cpp_workspaces_are_independently_resolved(self):
         root = Path(__file__).resolve().parents[2]
