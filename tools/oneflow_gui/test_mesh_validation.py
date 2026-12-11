@@ -3632,6 +3632,40 @@ class HybridCppInventoryTest(unittest.TestCase):
             self.assertIn(hybrid_id, choices, entry["id"])
             self.assertTrue(choices[hybrid_id].endswith("(Hybrid)"), hybrid_id)
 
+    def test_route_level_cpp_directories_are_copied_to_hybrid(self):
+        root = Path(__file__).resolve().parents[2]
+        catalog = json.loads(
+            (root / "grid" / "case_catalog.json").read_text(encoding="utf-8")
+        )
+        checked = 0
+        for entry in catalog["cases"]:
+            implementations = (entry.get("execution") or {}).get("implementations", [])
+            if not any(item.get("kind") == "cpp" and item.get("id") != "hybrid"
+                       for item in implementations):
+                continue
+            case_directory = root / entry["directory"]
+            if entry["directory"].replace("\\\\", "/").endswith("/cpp"):
+                source_directory = case_directory
+                hybrid_directory = case_directory.parent / "hybrid"
+            else:
+                source_directory = case_directory / "cpp"
+                hybrid_directory = case_directory / "hybrid"
+            if not source_directory.is_dir():
+                continue
+            source_files = {
+                path.relative_to(source_directory).as_posix(): path.read_bytes()
+                for path in source_directory.rglob("*") if path.is_file()
+            }
+            if not source_files:
+                continue
+            hybrid_files = {
+                path.relative_to(hybrid_directory).as_posix(): path.read_bytes()
+                for path in hybrid_directory.rglob("*") if path.is_file()
+            }
+            self.assertEqual(source_files, hybrid_files, entry["id"])
+            checked += 1
+        self.assertGreaterEqual(checked, 30)
+
     def test_hybrid_and_cpp_workspaces_are_independently_resolved(self):
         root = Path(__file__).resolve().parents[2]
         catalog = json.loads(
