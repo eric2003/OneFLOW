@@ -1,0 +1,816 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OneFLOW Python / Hybrid / C++ Architecture &mdash; Scientific Computing 1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=f2a433a1"></script>
+      <script src="_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            Scientific Computing
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Get started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="info.html">OneFLOW</a></li>
+<li class="toctree-l1"><a class="reference internal" href="install/index.html">Install</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">User Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="user.html">THEORY</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cmd.html">Cmd</a></li>
+<li class="toctree-l1"><a class="reference internal" href="test.html">Test</a></li>
+<li class="toctree-l1"><a class="reference internal" href="workbench_user_guide_zh.html">OneFLOW Workbench 用户手册</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="bash.html">Bash</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cfd/index.html">CFD</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cgns.html">CGNS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="chatgpt.html">CHATGPT</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cpp/index.html">CPP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cmake.html">CMake</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cuda.html">CUDA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="design_patterns.html">Design Patterns</a></li>
+<li class="toctree-l1"><a class="reference internal" href="eigen.html">Eigen3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="git.html">Git</a></li>
+<li class="toctree-l1"><a class="reference internal" href="git.html#contexts">Contexts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="fortran.html">Fortran</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hdf5.html">HDF5</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hpc.html">HPC</a></li>
+<li class="toctree-l1"><a class="reference internal" href="julia.html">Julia</a></li>
+<li class="toctree-l1"><a class="reference internal" href="jupyter.html">Jupyter Notebook</a></li>
+<li class="toctree-l1"><a class="reference internal" href="latex.html">LaTeX</a></li>
+<li class="toctree-l1"><a class="reference internal" href="makefile.html">Makefile</a></li>
+<li class="toctree-l1"><a class="reference internal" href="metis.html">METIS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="mkdocs.html">MkDocs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="modules.html">Environment Modules</a></li>
+<li class="toctree-l1"><a class="reference internal" href="mpi.html">MPI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="numerical/index.html">Numerical analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="oneapi.html">oneAPI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="oneflow.html">OneFLOW-CFD</a></li>
+<li class="toctree-l1"><a class="reference internal" href="openacc.html">OpenACC</a></li>
+<li class="toctree-l1"><a class="reference internal" href="opencl.html">OpenCL</a></li>
+<li class="toctree-l1"><a class="reference internal" href="opengl.html">OpenGL</a></li>
+<li class="toctree-l1"><a class="reference internal" href="openmp.html">OpenMP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="powershell.html">PowerShell</a></li>
+<li class="toctree-l1"><a class="reference internal" href="python/index.html">Python</a></li>
+<li class="toctree-l1"><a class="reference internal" href="qt.html">Qt</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regex.html">Regular Expressions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="science.html">Science</a></li>
+<li class="toctree-l1"><a class="reference internal" href="sphinx.html">Sphinx</a></li>
+<li class="toctree-l1"><a class="reference internal" href="system/index.html">System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="taichi.html">Taichi</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tcltk.html">Tcl/tk</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tecplot.html">Tecplot</a></li>
+<li class="toctree-l1"><a class="reference internal" href="unreal_engine.html">Unreal Engine</a></li>
+<li class="toctree-l1"><a class="reference internal" href="vcpkg.html">vcpkg</a></li>
+<li class="toctree-l1"><a class="reference internal" href="yaml.html">yaml</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">OneFLOW Design and Development</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="architecture_review.html">OneFLOW Architecture Review and Development Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cmake_build_architecture.html">CMake Build Architecture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="verification_evidence_lifecycle.html">Verification and Evidence Lifecycle</a></li>
+<li class="toctree-l1"><a class="reference internal" href="runtime_architecture.html">OneFLOW Runtime Architecture and Development Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="runtime_case_lifecycle.html">Runtime Case Lifecycle and Production Entry</a></li>
+<li class="toctree-l1"><a class="reference internal" href="database_architecture.html">Database Architecture and Data Access Contracts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="evolutionary_computation_architecture.html">Evolutionary Scientific-Computing Architecture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="geometry_asset_architecture.html">Geometry Asset Architecture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="mesh_architecture.html">OneFLOW Mesh Architecture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_mesh_io.html">OneFLOW Native STL Surface I/O</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_mesh_io.html#native-oneflow-grid-case">Native OneFLOW grid Case</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gmsh_interface.html">Gmsh MSH Interface</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_to_gmsh_2d.html">Planar STL to Gmsh 2D Geometry</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_to_gmsh_3d.html">3D STL-to-Gmsh Volume Cases</a></li>
+<li class="toctree-l1"><a class="reference internal" href="run_result_reporting.html">Run-result status and evidence contract</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_geometry_generation.html">STL Geometry Generation for 3-D Mesh Cases</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_pipe_bend.html">90-Degree Pipe-Bend STL Geometry</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_generic_surface_cutting.html">Generic STL Surface Cutting</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_geometry_processing_framework.html">STL Geometry Processing Framework</a></li>
+<li class="toctree-l1"><a class="reference internal" href="mesh_stl_geometry_pipeline.html">STL Geometry Assets and STL-to-Gmsh Pipeline</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_to_gmsh_sphere.html">STL Unit Sphere to Gmsh 3D Tetrahedral Mesh</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_to_gmsh_prolate_spheroid.html">6:1 Prolate Spheroid STL to Gmsh</a></li>
+<li class="toctree-l1"><a class="reference internal" href="grid_conversion_cases.html">Grid Conversion Cases</a></li>
+<li class="toctree-l1"><a class="reference internal" href="development_case_methodology.html">Development Case Methodology</a></li>
+<li class="toctree-l1"><a class="reference internal" href="grid_topology.html">Grid Topology and Validation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="boundary_condition_architecture.html">Boundary Condition Architecture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="face_stage_pipeline.html">Face Stage Pipeline</a></li>
+<li class="toctree-l1"><a class="reference internal" href="workbench_architecture.html">OneFLOW Workbench Architecture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="mesh_to_cfd_validation.html">Mesh-to-CFD Validation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="contract_workbench_information_architecture.html">Contract Workbench Information Architecture</a></li>
+</ul>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="case_parameter_design.html">Case Parameter Design and GUI Editing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="engineering_nomenclature.html">Engineering nomenclature and semantic cross-reference</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">Scientific Computing</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">OneFLOW Python / Hybrid / C++ Architecture</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/python_hybrid_cpp_architecture.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="oneflow-python-hybrid-c-architecture">
+<h1>OneFLOW Python / Hybrid / C++ Architecture<a class="headerlink" href="#oneflow-python-hybrid-c-architecture" title="Link to this heading"></a></h1>
+<section id="purpose-and-status">
+<h2>Purpose and status<a class="headerlink" href="#purpose-and-status" title="Link to this heading"></a></h2>
+<p>This document defines the target architecture for OneFLOW algorithms that
+currently have Python implementations, C++ implementations, or mixed
+implementations. It establishes three explicit implementation routes:</p>
+<ul class="simple">
+<li><p><strong>Python</strong>: an independently executable route in which all OneFLOW-owned algorithms in scope are implemented in Python.</p></li>
+<li><p><strong>Hybrid</strong>: a workflow composed of explicitly identified Python and C++ algorithm modules.</p></li>
+<li><p><strong>C++</strong>: an independently executable route in which all OneFLOW-owned algorithms in scope are implemented in C++.</p></li>
+</ul>
+<p>The three routes are an architectural target and migration policy. They do
+not imply that every existing workflow already supports all three routes.
+Implementation status must be established from code, tests, and execution
+evidence for the selected revision.</p>
+<p>The first application of this architecture is the T-Junction STL geometry
+and export workflow. It is intentionally not a repository-wide code
+migration. Existing validated routes, especially the OECD/NEA–Vattenfall
+baseline, must remain observable and protected while the common interfaces
+are established.</p>
+</section>
+<section id="core-decision">
+<h2>Core decision<a class="headerlink" href="#core-decision" title="Link to this heading"></a></h2>
+<p><strong>One algorithm contract, three implementation routes.</strong></p>
+<p>Python and C++ are two independent implementations of the same documented
+algorithm contract. Hybrid is a composition of those implementations; it is
+not a third copy of the algorithm.</p>
+<p>The architecture must not define C++ as a wrapper around Python. A C++ route
+that delegates an algorithm to Python is Hybrid, even if its entry point,
+catalog label, or GUI presentation is C++. Such delegation is permitted as an
+explicit migration step, but it must be visible in the implementation
+manifest and execution report.</p>
+</section>
+<section id="terminology-and-route-identity">
+<h2>Terminology and route identity<a class="headerlink" href="#terminology-and-route-identity" title="Link to this heading"></a></h2>
+<p>Use stable route identifiers in catalogs, reports, tests, and GUI metadata:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 20.0%" />
+<col style="width: 25.0%" />
+<col style="width: 55.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Route ID</p></th>
+<th class="head"><p>Display name</p></th>
+<th class="head"><p>Meaning</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">python</span></code></p></td>
+<td><p>Python</p></td>
+<td><p>The workflow’s OneFLOW algorithms execute in Python. Calling external
+tools such as Gmsh is allowed when declared by the workflow contract.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">hybrid</span></code></p></td>
+<td><p>Hybrid</p></td>
+<td><p>One or more workflow modules execute in C++ and one or more execute in
+Python. Every cross-language handoff is explicit and reported.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">cpp</span></code></p></td>
+<td><p>C++</p></td>
+<td><p>All OneFLOW-owned algorithms in the declared workflow scope execute in
+C++. Declared third-party libraries and external tools remain allowed.</p></td>
+</tr>
+</tbody>
+</table>
+<p>“Pure Python” and “pure C++” describe ownership of OneFLOW algorithms, not
+the implementation language of every dependency. For example, using Gmsh,
+CGNS, HDF5, OCC, or another declared third-party library does not make a
+route Hybrid. Conversely, invoking a OneFLOW Python algorithm from a C++
+process does make that workflow Hybrid.</p>
+</section>
+<section id="architectural-layers">
+<h2>Architectural layers<a class="headerlink" href="#architectural-layers" title="Link to this heading"></a></h2>
+<p>Keep the following concerns separate:</p>
+<ol class="arabic simple">
+<li><p><strong>Algorithm contract</strong> — mathematical meaning, ordered operations,
+tolerances, preconditions, postconditions, failure semantics, and
+algorithm version.</p></li>
+<li><p><strong>Typed data contract</strong> — language-neutral request/result meaning,
+identifiers, units, coordinate conventions, topology, and serialization.</p></li>
+<li><p><strong>Implementations</strong> — independent Python and C++ algorithms conforming to
+the contracts.</p></li>
+<li><p><strong>Workflow composition</strong> — chooses and sequences implementations for a
+route; it does not duplicate geometric or numerical algorithms.</p></li>
+<li><p><strong>Adapters</strong> — CLI, GUI, Case Catalog, file formats, Gmsh, CGNS, and
+external-process integration.</p></li>
+<li><p><strong>Verification and evidence</strong> — contract tests, cross-implementation
+comparisons, integration runs, and recorded artifacts.</p></li>
+</ol>
+<p>The dependency direction is:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Algorithm + Data Contracts
+       |                 |
+       v                 v
+Python     C++
+       |                 |
+       +------ Hybrid ---+
+                 |
+          Workflow / Adapters
+                 |
+       STL / MSH / CGNS / Reports
+</pre></div>
+</div>
+<p>This diagram describes ownership, not a requirement that Python and C++
+share source code or class hierarchies. The contract is shared; the algorithm
+implementations remain independent so that cross-validation is meaningful.</p>
+</section>
+<section id="algorithm-contract-requirements">
+<h2>Algorithm contract requirements<a class="headerlink" href="#algorithm-contract-requirements" title="Link to this heading"></a></h2>
+<p>Every algorithm selected for dual-language implementation must document:</p>
+<ul class="simple">
+<li><p>stable algorithm ID and semantic version;</p></li>
+<li><p>input fields, units, coordinate frame, defaults, and validation rules;</p></li>
+<li><p>preconditions and supported topology/geometry classes;</p></li>
+<li><p>ordered algorithm stages where order affects behavior;</p></li>
+<li><p>numerical tolerances, comparison operators, and scale dependence;</p></li>
+<li><p>deterministic ordering requirements and permitted nondeterminism;</p></li>
+<li><p>output fields, identity rules, orientation, and region semantics;</p></li>
+<li><p>postconditions and quality invariants;</p></li>
+<li><p>failure categories and whether partial output is allowed;</p></li>
+<li><p>reference fixtures and measurable acceptance criteria.</p></li>
+</ul>
+<p>A contract is not merely a list of matching function signatures. It must
+describe the behavior that callers and downstream algorithms rely on.</p>
+</section>
+<section id="versioning-policy">
+<h2>Versioning policy<a class="headerlink" href="#versioning-policy" title="Link to this heading"></a></h2>
+<p>Track contract and algorithm versions independently:</p>
+<div class="highlight-yaml notranslate"><div class="highlight"><pre><span></span><span class="nt">algorithm_id</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">oneflow.t_junction.surface_export</span>
+<span class="nt">contract_version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+<span class="nt">algorithm_version</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">1</span>
+<span class="nt">implementations</span><span class="p">:</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">python</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">hybrid</span>
+<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">cpp</span>
+</pre></div>
+</div>
+<p>A contract version changes when the meaning or shape of exchanged data
+changes incompatibly. An algorithm version changes when the algorithm’s
+behavior changes in a way that requires renewed qualification, even if the
+request/result schema remains compatible.</p>
+<p>Every implementation declares the versions it supports. A change to a
+reference algorithm does not silently certify the C++ implementation. It
+creates a requalification requirement for the corresponding C++ algorithm
+and any Hybrid composition that selects it.</p>
+</section>
+<section id="typed-data-and-process-boundaries">
+<h2>Typed data and process boundaries<a class="headerlink" href="#typed-data-and-process-boundaries" title="Link to this heading"></a></h2>
+<p>The canonical request/result meaning must be language-neutral. Python
+dataclasses/typed models and C++ structs may have different layouts, but must
+map to the same fields and semantics.</p>
+<ul class="simple">
+<li><p>Use typed objects inside each language’s algorithm layer.</p></li>
+<li><p>Use versioned JSON or another documented interchange format at process
+boundaries; do not use untyped dictionaries as the internal algorithm API.</p></li>
+<li><p>Keep file paths, GUI state, process handles, Gmsh handles, and serialization
+library types out of geometry algorithm data structures.</p></li>
+<li><p>State units, ID base, ID scope, coordinate frame, and orientation
+conventions explicitly.</p></li>
+<li><p>Preserve unknown optional metadata only where the contract permits it;
+never silently reinterpret an unknown required field.</p></li>
+</ul>
+<p>For an interim Hybrid route, prefer a clear executable/process adapter with a
+versioned request and result document when that matches the existing runtime.
+Do not introduce embedded Python into the C++ runtime merely to hide a
+migration seam. If an in-process language bridge is ever justified by measured
+requirements, it must remain an explicit adapter with its own lifecycle,
+error, packaging, and test contract.</p>
+<p>The C++ route must not import, launch, or require OneFLOW Python
+algorithm modules for any algorithm included in its declared C++ scope.
+Build-time documentation generators and optional developer tools are outside
+that runtime scope.</p>
+</section>
+<section id="three-route-definitions">
+<h2>Three route definitions<a class="headerlink" href="#three-route-definitions" title="Link to this heading"></a></h2>
+<section id="python">
+<h3>Python<a class="headerlink" href="#python" title="Link to this heading"></a></h3>
+<ul class="simple">
+<li><p>Runs the Python implementation without calling the C++ implementation of
+the same algorithm.</p></li>
+<li><p>Acts as an independently executable reference and research environment.</p></li>
+<li><p>Keeps validated behavior available while C++ implementations evolve.</p></li>
+<li><p>Uses the same contract fixtures, configuration values, and acceptance
+criteria as the other routes.</p></li>
+<li><p>Must not be deleted merely because C++ reaches production readiness.</p></li>
+</ul>
+</section>
+<section id="hybrid">
+<h3>Hybrid<a class="headerlink" href="#hybrid" title="Link to this heading"></a></h3>
+<ul class="simple">
+<li><p>Declares the implementation selected for every algorithm module.</p></li>
+<li><p>Uses C++ for completed native modules and Python for modules not yet
+replaced.</p></li>
+<li><p>Uses the same request/result contract and parameter source as Python
+Reference.</p></li>
+<li><p>Reports every language handoff, selected implementation, and fallback.</p></li>
+<li><p>Must not hide a Python dependency behind a C++-named Case or executable.</p></li>
+<li><p>Must not maintain a separate Hybrid-only copy of an algorithm.</p></li>
+</ul>
+</section>
+<section id="c">
+<h3>C++<a class="headerlink" href="#c" title="Link to this heading"></a></h3>
+<ul class="simple">
+<li><p>Executes all OneFLOW-owned algorithms in the declared workflow scope in
+C++.</p></li>
+<li><p>Uses the same algorithm contract, input fixtures, semantic region names,
+and acceptance rules as Python.</p></li>
+<li><p>May use established third-party libraries through declared adapters.</p></li>
+<li><p>Must have C++ unit and integration coverage; Python may orchestrate tests
+but must not execute the algorithm under test.</p></li>
+<li><p>Is promoted module by module only after parity evidence is recorded.</p></li>
+</ul>
+</section>
+</section>
+<section id="cross-implementation-verification">
+<h2>Cross-implementation verification<a class="headerlink" href="#cross-implementation-verification" title="Link to this heading"></a></h2>
+<p>Use three levels of conformance. Passing one level does not imply passing the
+next.</p>
+<p><strong>Level 1 — Contract conformance</strong></p>
+<ul class="simple">
+<li><p>identical logical input values, defaults, units, and validation rules;</p></li>
+<li><p>identical required output fields, identifiers, and semantic labels;</p></li>
+<li><p>matching error categories for equivalent invalid inputs.</p></li>
+</ul>
+<p><strong>Level 2 — Algorithm conformance</strong></p>
+<ul class="simple">
+<li><p>equivalent mathematical operations and documented stage ordering;</p></li>
+<li><p>equivalent clipping, welding, topology, orientation, and classification
+rules where those operations apply;</p></li>
+<li><p>matching tolerance semantics, including strict versus inclusive tests;</p></li>
+<li><p>no hidden route-specific parameter substitutions.</p></li>
+</ul>
+<p><strong>Level 3 — Result and quality conformance</strong></p>
+<ul class="simple">
+<li><p>geometric deviation and conserved-measure comparisons;</p></li>
+<li><p>topology and manifold checks;</p></li>
+<li><p>surface element count and size/quality distributions;</p></li>
+<li><p>region membership, names, areas, and orientation;</p></li>
+<li><p>volume mesh validity and quality;</p></li>
+<li><p>downstream conversion and CFD smoke evidence where applicable.</p></li>
+</ul>
+<p>Do not require byte-identical output unless the contract explicitly promises
+canonical serialization and deterministic ordering. Floating-point operation
+order, container iteration, and mesh entity numbering can differ between
+languages. In those cases compare semantic identity, geometry within
+documented tolerances, topology, and quality metrics. If exact deterministic
+output is a requirement for a particular algorithm, state and test it
+explicitly.</p>
+<p>A comparison report must record the input fixture fingerprint, effective
+configuration, contract/algorithm versions, implementation identity, tool
+versions, output artifact fingerprints, comparison metrics, and pass/fail
+decision.</p>
+</section>
+<section id="migration-policy">
+<h2>Migration policy<a class="headerlink" href="#migration-policy" title="Link to this heading"></a></h2>
+<p>Migrate by algorithm module, not by file, directory, or entire workflow.</p>
+<p>For each module:</p>
+<ol class="arabic simple">
+<li><p>Identify the currently used Python and C++ implementations and their
+callers.</p></li>
+<li><p>Freeze a known-good reference fixture and effective configuration.</p></li>
+<li><p>Write or complete the language-neutral algorithm and data contract.</p></li>
+<li><p>Add or identify Python route tests.</p></li>
+<li><p>Implement the C++ equivalent without deleting the reference implementation.</p></li>
+<li><p>Run the same fixtures through both implementations.</p></li>
+<li><p>Review differences in geometry, topology, quality, and failure behavior.</p></li>
+<li><p>Switch the Hybrid route to the C++ implementation for that module only after acceptance criteria pass.</p></li>
+<li><p>Keep Python runnable and retain a regression test.</p></li>
+<li><p>Update the implementation manifest, catalog metadata, documentation, and
+evidence.</p></li>
+</ol>
+<p>Do not translate a large Python module wholesale. Prefer small, meaningful
+algorithm boundaries with measurable outputs. A C++ implementation may use
+different internal data structures when the contract and behavior remain
+equivalent.</p>
+<p>A failed parity test must not be resolved by weakening the Python baseline,
+changing only the C++ parameters, or silently accepting a lower-quality
+result. First determine whether the discrepancy is an implementation defect,
+an underspecified contract, or a legitimate numerical difference. Update the
+contract only through an explicit reviewed decision.</p>
+</section>
+<section id="first-application-t-junction">
+<h2>First application: T-Junction<a class="headerlink" href="#first-application-t-junction" title="Link to this heading"></a></h2>
+<p>T-Junction is the first migration target because it already has meaningful
+Python and C++ routes, shared STL/region-export responsibilities, and
+important known-good regression cases.</p>
+<p>The first scope is limited to the T-Junction public geometry/export workflow.
+Do not expand this phase to S-bend Pipe, Variable-Section Pipe, straight
+ducts, or other geometry families until the T-Junction contracts and
+cross-validation pattern are proven.</p>
+<p>Initial module inventory:</p>
+<ul class="simple">
+<li><p>geometry parameters and effective configuration;</p></li>
+<li><p>OCC geometry construction and source STL generation;</p></li>
+<li><p>STL loading and surface representation;</p></li>
+<li><p>generic planar cutting of a closed STL;</p></li>
+<li><p>surface and topology validation;</p></li>
+<li><p>region assignment and export;</p></li>
+<li><p>Gmsh reconstruction and MSH 4.1 output;</p></li>
+<li><p>downstream CGNS/CFD handoff, where included in the selected workflow.</p></li>
+</ul>
+<p>This is an inventory for review, not a claim that every item already has a
+matching independent implementation. Record actual implementation ownership
+per module before changing it.</p>
+<p>The region contract must preserve semantic names independently of the
+geometry route. For the current four-port T-Junction validation fixture, the
+expected names include <code class="docutils literal notranslate"><span class="pre">wall</span></code>, <code class="docutils literal notranslate"><span class="pre">main_left_inflow</span></code>,
+<code class="docutils literal notranslate"><span class="pre">branch_inflow</span></code>, and <code class="docutils literal notranslate"><span class="pre">main_right_outflow</span></code>. The generic cutter itself
+must remain source-agnostic and must not assume that every future geometry
+has exactly these four regions or exactly two inlets and one outlet.</p>
+</section>
+<section id="regression-protection">
+<h2>Regression protection<a class="headerlink" href="#regression-protection" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>Keep the known-good OECD/NEA–Vattenfall behavior as an explicit regression
+baseline. Do not infer that a Square Duct fix is safe for OECD/NEA, or vice
+versa.</p></li>
+<li><p>Keep Square Duct and Circular Duct validation cases separately identifiable.</p></li>
+<li><p>Do not replace a validated Python or C++ route with a new implementation
+before the new route has its own evidence.</p></li>
+<li><p>Keep source-tree outputs clean; generated meshes, reports, and temporary
+files belong under the established user output roots.</p></li>
+<li><p>Preserve Gmsh MSH 4.1 as the normal output target unless a specific
+compatibility test requires another format.</p></li>
+<li><p>Make long-running external-tool tests conditional on an available or
+cached dependency. A missing Gmsh download must not block unrelated
+contract and unit tests.</p></li>
+</ul>
+</section>
+<section id="ci-and-evidence-model">
+<h2>CI and evidence model<a class="headerlink" href="#ci-and-evidence-model" title="Link to this heading"></a></h2>
+<p>Use layered CI so that fast checks remain useful even when an external tool
+cannot be downloaded:</p>
+<ul class="simple">
+<li><p><strong>Contract CI</strong> — schema validation, static architecture checks, and
+lightweight Python/C++ unit tests.</p></li>
+<li><p><strong>Cross-validation CI</strong> — same-fixture Python/C++ comparisons for modules
+that have both implementations.</p></li>
+<li><p><strong>Integration CI</strong> — Gmsh, OCC, CGNS, and file conversion tests when
+dependencies are available.</p></li>
+<li><p><strong>Workflow CI</strong> — selected Mesh-to-CFD smoke cases and numerical checks.</p></li>
+</ul>
+<p>Each layer must report SKIP with a reason when a declared optional dependency
+is unavailable; a skipped integration test is not a passed integration test.
+Keep the distinction visible in summaries.</p>
+</section>
+<section id="architecture-guardrails">
+<h2>Architecture guardrails<a class="headerlink" href="#architecture-guardrails" title="Link to this heading"></a></h2>
+<p>The following are architecture violations:</p>
+<ul class="simple">
+<li><p>labeling a C++ entry point as C++ while it launches Python to execute
+an algorithm in the declared C++ scope;</p></li>
+<li><p>maintaining separate Python and C++ parameter defaults without an explicit
+contract rule;</p></li>
+<li><p>duplicating the same algorithm in Hybrid orchestration code;</p></li>
+<li><p>deleting the Python implementation as a shortcut to make the
+C++ route appear complete;</p></li>
+<li><p>using different fixtures or quality thresholds to claim parity;</p></li>
+<li><p>changing a known-good baseline without recording the reason and new
+evidence;</p></li>
+<li><p>claiming full parity from successful file creation or process exit alone.</p></li>
+</ul>
+<p>The following are permitted:</p>
+<ul class="simple">
+<li><p>different internal data structures in Python and C++;</p></li>
+<li><p>declared third-party libraries used by both implementations;</p></li>
+<li><p>explicit Hybrid handoffs for modules not yet native;</p></li>
+<li><p>numerical output differences within predeclared geometric and quality
+tolerances;</p></li>
+<li><p>Python-based test orchestration that invokes and independently verifies a
+C++ executable.</p></li>
+</ul>
+</section>
+<section id="completion-criteria-for-the-first-t-junction-phase">
+<h2>Completion criteria for the first T-Junction phase<a class="headerlink" href="#completion-criteria-for-the-first-t-junction-phase" title="Link to this heading"></a></h2>
+<p>The architecture sample is established when:</p>
+<ul class="simple">
+<li><p>the actual Python/C++/Hybrid ownership is inventoried per module;</p></li>
+<li><p>the common request/result and algorithm contracts are documented;</p></li>
+<li><p>Python remains independently runnable;</p></li>
+<li><p>Hybrid declares its module implementation map and has no hidden handoffs;</p></li>
+<li><p>at least one bounded algorithm module has independent Python and C++
+implementations using the same fixtures;</p></li>
+<li><p>cross-validation checks contract, algorithm, and result/quality behavior;</p></li>
+<li><p>the known-good OECD/NEA and Square/Circular regression cases remain
+independently observable;</p></li>
+<li><p>GUI/catalog labels and CI reports distinguish all three route identities;</p></li>
+<li><p>documentation states what is implemented, what is transitional, and what
+remains planned.</p></li>
+</ul>
+<p>The first phase does not require converting every T-Junction algorithm to C++.
+It establishes a repeatable, evidence-based path for doing so without losing
+the working Python reference or destabilizing validated behavior.</p>
+</section>
+<section id="initial-t-junction-implementation-audit">
+<h2>Initial T-Junction implementation audit<a class="headerlink" href="#initial-t-junction-implementation-audit" title="Link to this heading"></a></h2>
+<p>The source audit distinguishes <strong>algorithm ownership</strong> from the language of
+the launcher. A Python runner that only selects inputs, starts a C++ process,
+and records test evidence does not by itself make a route Hybrid. A route is
+Hybrid when Python executes an in-scope OneFLOW algorithm, not merely because
+Python is used for workflow orchestration or acceptance checks.</p>
+<p>The audit below is based on the current <code class="docutils literal notranslate"><span class="pre">hexin</span></code> source and catalog. It is a
+source-level classification; it is not a claim that every listed route has
+been freshly executed in this audit.</p>
+<p><strong>OECD/NEA–Vattenfall:</strong></p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 24.0%" />
+<col style="width: 34.0%" />
+<col style="width: 20.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Case route</p></th>
+<th class="head"><p>C++-owned work observed</p></th>
+<th class="head"><p>Python-owned in-scope work observed</p></th>
+<th class="head"><p>Preliminary identity</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>OCC Native</p></td>
+<td><p>OCC geometry script generation and Gmsh invocation in
+<code class="docutils literal notranslate"><span class="pre">geometry/cpp/generate_pipe_tee.cpp</span></code>.</p></td>
+<td><p>Python MSH2-to-STL extraction/region export through
+<code class="docutils literal notranslate"><span class="pre">geometry/python/generate_pipe_tee.py</span></code>; Python direct-OCC
+volume-mesh workflow through <code class="docutils literal notranslate"><span class="pre">mesh_occ_volume</span></code>.</p></td>
+<td><p><strong>Hybrid</strong></p></td>
+</tr>
+<tr class="row-odd"><td><p>OCC → STL</p></td>
+<td><p>C++ OCC geometry generation.</p></td>
+<td><p>Python extraction, analytic validation, shared region-aware STL
+export, and <code class="docutils literal notranslate"><span class="pre">generate_volume_mesh</span></code>.</p></td>
+<td><p><strong>Hybrid</strong></p></td>
+</tr>
+<tr class="row-even"><td><p>Manual STL</p></td>
+<td><p>No independent Manual STL algorithm in this C++ entry: it delegates
+to the same C++ OCC-to-STL runner.</p></td>
+<td><p>Same Python exporter and volume-meshing pipeline as OCC → STL.</p></td>
+<td><p><strong>Hybrid alias</strong></p></td>
+</tr>
+<tr class="row-odd"><td><p>Generic Planar Cut</p></td>
+<td><p>C++ OCC source generation and native three-plane blind-input cutter.</p></td>
+<td><p>Python STL reading/analysis, public export-request handling,
+region-aware STL serialization, and volume meshing.</p></td>
+<td><p><strong>Hybrid</strong></p></td>
+</tr>
+</tbody>
+</table>
+<p>The OECD C++ geometry driver explicitly receives a Python executable and
+extractor path. The C++ driver writes the OCC geometry script and invokes
+Gmsh, then launches the Python extractor. The shared C++-entry runner also
+calls Python volume-meshing functions. The Manual STL C++ entry is explicitly
+documented as a temporary OCC-to-STL alias; it must not be counted as an
+independent Manual STL implementation.</p>
+<p><strong>Circular Duct:</strong></p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 25.0%" />
+<col style="width: 33.0%" />
+<col style="width: 20.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Case route</p></th>
+<th class="head"><p>C++-owned work observed</p></th>
+<th class="head"><p>Python-owned in-scope work observed</p></th>
+<th class="head"><p>Preliminary identity</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>OCC Native</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">RunCircularTeeOccNativeCommand</span></code> in
+<code class="docutils literal notranslate"><span class="pre">tools/geometry_cli/CircularTeeGeometryCLI.cpp</span></code> writes the OCC GEO
+model, defines the BooleanUnion and named Physical Groups, invokes the
+external Gmsh executable for 3-D MSH 4.1 generation, and checks that the
+output file is non-empty. No OneFLOW Python geometry or meshing
+algorithm is launched by this CLI command.</p></td>
+<td><p>The Python <code class="docutils literal notranslate"><span class="pre">run_cpp_case.py</span></code> adapter invokes the CLI, calls the
+narrow <code class="docutils literal notranslate"><span class="pre">route_validation.validate_mesh</span></code> MSH4 acceptance check, and
+writes the route report. This is verification/orchestration, not the
+geometry or volume-meshing algorithm. The validator imports only the
+MSH4 reader and shared operating-mode contract; it does not import the
+broad <code class="docutils literal notranslate"><span class="pre">run_routes.py</span></code> module or any Circular route-generation
+algorithm.</p></td>
+<td><p><strong>C++ algorithm route; verification adapter isolated</strong></p></td>
+</tr>
+<tr class="row-odd"><td><p>OCC → STL</p></td>
+<td><p>C++ OCC source-surface generation.</p></td>
+<td><p>Python source-surface export, public T-junction exporter, and
+region-aware volume meshing.</p></td>
+<td><p><strong>Hybrid</strong></p></td>
+</tr>
+<tr class="row-even"><td><p>Manual STL</p></td>
+<td><p>Current C++ entry generates the OCC source surface; it does not
+implement an independent analytic Manual STL generator.</p></td>
+<td><p>Python export and shared region-aware volume meshing.</p></td>
+<td><p><strong>Hybrid alias</strong></p></td>
+</tr>
+<tr class="row-odd"><td><p>Generic Planar Cut</p></td>
+<td><p>C++ OCC source-surface generation and native three-plane cutter.</p></td>
+<td><p>Python public exporter and region-aware volume meshing.</p></td>
+<td><p><strong>Hybrid</strong></p></td>
+</tr>
+</tbody>
+</table>
+<p>Circular Duct OCC Native has now been checked through its concrete
+implementation. <code class="docutils literal notranslate"><span class="pre">RunCircularTeeOccNativeCommand</span></code> writes the OCC BooleanUnion
+model and all mode-dependent physical-group declarations in C++, then invokes
+Gmsh as a third-party meshing backend to produce the volume MSH4 file. The
+Python adapter does not construct geometry, generate the mesh, or call a
+Python volume-meshing algorithm; its MSH inspection and acceptance checks are
+verification work, which may remain Python-orchestrated for a C++ algorithm
+route.</p>
+<p>The dependency-hygiene cleanup is complete. The side-effect-free MSH4
+acceptance check now lives in
+<code class="docutils literal notranslate"><span class="pre">circular_duct/automatic_tetrahedra/route_validation.py</span></code>. Both the
+OCC Native adapter and the C++-entry STL route adapter import this narrow
+module instead of importing <code class="docutils literal notranslate"><span class="pre">run_routes.py</span></code>. The validator owns the exact
+mode-specific Physical Group checks, non-empty group checks, and TRI_3 /
+TETRA_4 element checks. Its focused unit tests cover all operating modes and
+all three STL route identities without requiring Gmsh or a native executable.</p>
+<p>OCC Native therefore remains a <strong>C++ algorithm route</strong>. Python performs
+verification and report orchestration only; it does not execute the C++
+geometry or volume-meshing algorithms. The route’s independent C++ identity
+still requires its normal integration evidence and does not follow merely
+from successful adapter tests.</p>
+<p>The C++ route acceptance evidence remains distinct from its algorithm
+identity: a successful CLI process and non-empty MSH4 are not sufficient by
+themselves. The Python acceptance check must continue to verify the exact
+mode-specific Physical Groups, non-empty boundary groups, TRI_3 boundary
+elements, and TETRA_4 volume elements. This check is verification evidence,
+not a replacement for a future C++ algorithm-conformance test.</p>
+<p><strong>Shared algorithm boundary now visible:</strong></p>
+<ul class="simple">
+<li><p>The public request/response adapter is
+<code class="docutils literal notranslate"><span class="pre">grid/stl_to_gmsh/pipe_tee_surface_export_contract.py</span></code>.</p></li>
+<li><p>Region-aware STL serialization is delegated to
+<code class="docutils literal notranslate"><span class="pre">grid/stl_to_gmsh/pipe_tee_surface_regions.py</span></code>.</p></li>
+<li><p>OECD/NEA Python extraction is in
+<code class="docutils literal notranslate"><span class="pre">grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/geometry/python/generate_pipe_tee.py</span></code>.</p></li>
+<li><p>Circular route composition is in
+<code class="docutils literal notranslate"><span class="pre">grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_cpp_route.py</span></code>.</p></li>
+<li><p>The OECD generic cutter runner composes the native cutter with Python
+validation, export, and volume meshing in
+<code class="docutils literal notranslate"><span class="pre">.../oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_cpp_case.py</span></code>.</p></li>
+</ul>
+<p>The first suitable shared replacement boundary is the <strong>T-Junction public
+surface exporter</strong>, not a wholesale rewrite of each route runner. Its request
+contract and region serialization should remain stable while a C++
+implementation is added and tested against the existing Python implementation.
+This gives OCC → STL, Manual STL aliases, and Generic Planar Cut a common
+migration seam. It also avoids changing the already validated OECD/NEA
+geometry construction and cutter algorithms prematurely.</p>
+<p>The next source-audit task is to verify the Circular OCC Native CLI’s complete
+algorithm scope, then inventory every consumer of route identity: catalog,
+GUI, runner, tests, reports, and saved workspace paths. Preserve existing
+implementation IDs until that inventory is complete. Add explicit route
+identity and per-module ownership metadata without changing current execution,
+Case IDs, parameters, output paths, or regression fixtures.</p>
+</section>
+<section id="naming-and-compatibility-decision">
+<h2>Naming and compatibility decision<a class="headerlink" href="#naming-and-compatibility-decision" title="Link to this heading"></a></h2>
+<p>The public route names are exactly <strong>Python</strong>, <strong>Hybrid</strong>, and <strong>C++</strong>. The
+short stable route identifiers are <code class="docutils literal notranslate"><span class="pre">python</span></code>, <code class="docutils literal notranslate"><span class="pre">hybrid</span></code>, and <code class="docutils literal notranslate"><span class="pre">cpp</span></code>.
+The Python implementation also serves as the independent reference for
+cross-validation; this role is not part of the GUI route name. Likewise, “Native”
+is not part of the C++ route name: selecting C++ means the declared workflow
+scope is genuinely implemented in C++.</p>
+<p>Existing Case IDs, implementation IDs, runner paths, output directories,
+and historical result locations are compatibility-sensitive identifiers.
+Do not rename them in this documentation-only clarification. First inventory
+all catalog, GUI, runner, test, report, and saved-workspace consumers. Then
+add or map the explicit route identity while preserving legacy identifiers.
+Existing C++-entry-point workflows that invoke OneFLOW Python algorithms are
+classified as Hybrid by their actual algorithm ownership, even if their
+legacy implementation ID or display label contains “cpp” or “native”.</p>
+<section id="initial-circular-duct-consumer-inventory-source-level-no-identifiers-changed">
+<h3>Initial Circular Duct consumer inventory (source-level; no identifiers changed)<a class="headerlink" href="#initial-circular-duct-consumer-inventory-source-level-no-identifiers-changed" title="Link to this heading"></a></h3>
+<p>The following consumers were confirmed for the four Circular Duct Case IDs:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">grid/case_catalog.json</span></code> declares the Case IDs, directories, runner
+scripts, implementation IDs, runtime arguments, required physical groups,
+and geometry provenance.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">tools/oneflow_gui/mesh_validation.py</span></code> resolves the selected catalog
+implementation and launches its Python workflow adapter. Its current
+execution metadata intentionally retains the adapter as the process entry.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">tools/oneflow_gui/mesh_project.py</span></code> maps generated geometry manifests and
+<code class="docutils literal notranslate"><span class="pre">geometry_source</span></code> values to the existing Circular Duct Case IDs.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">tools/oneflow_gui/mesh_generation_dialog.py</span></code> maps the GUI geometry/source
+selection to those same Case IDs and displays the selected route.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">tools/verification/geometry_legacy_allowlist.json</span></code> retains the Circular
+Duct Case IDs as legacy compatibility entries.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">tools/oneflow_gui/test_mesh_validation.py</span></code> asserts the Circular Duct
+family membership, geometry variant, route grouping, implementation
+metadata, and physical-group contracts.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">tools/oneflow_gui/test_mesh_generation_dialog.py</span></code> asserts GUI selection,
+Case ID resolution, parameters, and command construction.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/</span></code> contains
+the route adapters and shared route runners. Their reports retain fields
+such as <code class="docutils literal notranslate"><span class="pre">route</span></code> and <code class="docutils literal notranslate"><span class="pre">implementation</span></code>; these are evidence metadata and
+must not be silently rewritten as part of a GUI naming change.</p></li>
+<li><p>GitHub Actions workflow steps and generated <code class="docutils literal notranslate"><span class="pre">.oneflow</span></code> project/workspace
+records may also retain Case IDs, implementation IDs, runner paths, and
+output locations. The source search is not sufficient to prove that every
+user-created or historical saved workspace has been inventoried.</p></li>
+</ul>
+<p>Compatibility decision: keep all existing Case IDs, implementation IDs,
+runner paths, output filenames, and report fields unchanged during this
+architecture clarification. In particular, <code class="docutils literal notranslate"><span class="pre">native_cpp_geometry</span></code> is a
+legacy implementation selector, not the public route identity. Add explicit
+<code class="docutils literal notranslate"><span class="pre">python</span></code> / <code class="docutils literal notranslate"><span class="pre">hybrid</span></code> / <code class="docutils literal notranslate"><span class="pre">cpp</span></code> route identity as separate metadata only
+after all catalog, GUI, runtime, test, report, workflow, and saved-workspace
+consumers have a migration/compatibility plan. Do not infer or overwrite a
+saved workspace implementation selection.</p>
+<p>Do not relabel a workflow as C++ until every OneFLOW-owned algorithm in its
+declared scope has an independent C++ implementation and passes the required
+cross-validation and integration evidence.</p>
+<p>For the initial T-Junction migration, this naming correction is deliberately
+low-risk: clarify the architecture and audit implementation ownership first;
+do not change execution behavior, Case IDs, parameters, output paths, or
+validated baselines as part of the naming change.</p>
+</section>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2017-2026, eric.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

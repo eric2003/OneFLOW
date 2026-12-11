@@ -1,0 +1,655 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>STL Geometry Processing Framework &mdash; Scientific Computing 1.0 documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=f2a433a1"></script>
+      <script src="_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="STL Geometry Assets and STL-to-Gmsh Pipeline" href="mesh_stl_geometry_pipeline.html" />
+    <link rel="prev" title="Generic STL Surface Cutting" href="stl_generic_surface_cutting.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            Scientific Computing
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Get started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="info.html">OneFLOW</a></li>
+<li class="toctree-l1"><a class="reference internal" href="install/index.html">Install</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">User Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="user.html">THEORY</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cmd.html">Cmd</a></li>
+<li class="toctree-l1"><a class="reference internal" href="test.html">Test</a></li>
+<li class="toctree-l1"><a class="reference internal" href="workbench_user_guide_zh.html">OneFLOW Workbench 用户手册</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="bash.html">Bash</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cfd/index.html">CFD</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cgns.html">CGNS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="chatgpt.html">CHATGPT</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cpp/index.html">CPP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cmake.html">CMake</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cuda.html">CUDA</a></li>
+<li class="toctree-l1"><a class="reference internal" href="design_patterns.html">Design Patterns</a></li>
+<li class="toctree-l1"><a class="reference internal" href="eigen.html">Eigen3</a></li>
+<li class="toctree-l1"><a class="reference internal" href="git.html">Git</a></li>
+<li class="toctree-l1"><a class="reference internal" href="git.html#contexts">Contexts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="fortran.html">Fortran</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hdf5.html">HDF5</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hpc.html">HPC</a></li>
+<li class="toctree-l1"><a class="reference internal" href="julia.html">Julia</a></li>
+<li class="toctree-l1"><a class="reference internal" href="jupyter.html">Jupyter Notebook</a></li>
+<li class="toctree-l1"><a class="reference internal" href="latex.html">LaTeX</a></li>
+<li class="toctree-l1"><a class="reference internal" href="makefile.html">Makefile</a></li>
+<li class="toctree-l1"><a class="reference internal" href="metis.html">METIS</a></li>
+<li class="toctree-l1"><a class="reference internal" href="mkdocs.html">MkDocs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="modules.html">Environment Modules</a></li>
+<li class="toctree-l1"><a class="reference internal" href="mpi.html">MPI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="numerical/index.html">Numerical analysis</a></li>
+<li class="toctree-l1"><a class="reference internal" href="oneapi.html">oneAPI</a></li>
+<li class="toctree-l1"><a class="reference internal" href="oneflow.html">OneFLOW-CFD</a></li>
+<li class="toctree-l1"><a class="reference internal" href="openacc.html">OpenACC</a></li>
+<li class="toctree-l1"><a class="reference internal" href="opencl.html">OpenCL</a></li>
+<li class="toctree-l1"><a class="reference internal" href="opengl.html">OpenGL</a></li>
+<li class="toctree-l1"><a class="reference internal" href="openmp.html">OpenMP</a></li>
+<li class="toctree-l1"><a class="reference internal" href="powershell.html">PowerShell</a></li>
+<li class="toctree-l1"><a class="reference internal" href="python/index.html">Python</a></li>
+<li class="toctree-l1"><a class="reference internal" href="qt.html">Qt</a></li>
+<li class="toctree-l1"><a class="reference internal" href="regex.html">Regular Expressions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="science.html">Science</a></li>
+<li class="toctree-l1"><a class="reference internal" href="sphinx.html">Sphinx</a></li>
+<li class="toctree-l1"><a class="reference internal" href="system/index.html">System</a></li>
+<li class="toctree-l1"><a class="reference internal" href="taichi.html">Taichi</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tcltk.html">Tcl/tk</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tecplot.html">Tecplot</a></li>
+<li class="toctree-l1"><a class="reference internal" href="unreal_engine.html">Unreal Engine</a></li>
+<li class="toctree-l1"><a class="reference internal" href="vcpkg.html">vcpkg</a></li>
+<li class="toctree-l1"><a class="reference internal" href="yaml.html">yaml</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">OneFLOW Design and Development</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="architecture_review.html">OneFLOW Architecture Review and Development Principles</a></li>
+<li class="toctree-l1"><a class="reference internal" href="cmake_build_architecture.html">CMake Build Architecture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="verification_evidence_lifecycle.html">Verification and Evidence Lifecycle</a></li>
+<li class="toctree-l1"><a class="reference internal" href="runtime_architecture.html">OneFLOW Runtime Architecture and Development Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="runtime_case_lifecycle.html">Runtime Case Lifecycle and Production Entry</a></li>
+<li class="toctree-l1"><a class="reference internal" href="database_architecture.html">Database Architecture and Data Access Contracts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="evolutionary_computation_architecture.html">Evolutionary Scientific-Computing Architecture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="geometry_asset_architecture.html">Geometry Asset Architecture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="mesh_architecture.html">OneFLOW Mesh Architecture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_mesh_io.html">OneFLOW Native STL Surface I/O</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_mesh_io.html#native-oneflow-grid-case">Native OneFLOW grid Case</a></li>
+<li class="toctree-l1"><a class="reference internal" href="gmsh_interface.html">Gmsh MSH Interface</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_to_gmsh_2d.html">Planar STL to Gmsh 2D Geometry</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_to_gmsh_3d.html">3D STL-to-Gmsh Volume Cases</a></li>
+<li class="toctree-l1"><a class="reference internal" href="run_result_reporting.html">Run-result status and evidence contract</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_geometry_generation.html">STL Geometry Generation for 3-D Mesh Cases</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_pipe_bend.html">90-Degree Pipe-Bend STL Geometry</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_generic_surface_cutting.html">Generic STL Surface Cutting</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">STL Geometry Processing Framework</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#purpose-and-scope">Purpose and scope</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#current-implementation-baseline">Current implementation baseline</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#architecture-principles">Architecture principles</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#target-component-model">Target component model</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#c-interface-direction">C++ interface direction</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#python-interface-direction">Python interface direction</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#canonical-data-model">Canonical data model</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#wire-format-compatibility">Wire-format compatibility</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#boundary-and-region-semantics">Boundary and region semantics</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#validation-boundaries">Validation boundaries</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#migration-plan">Migration plan</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#acceptance-criteria">Acceptance criteria</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#implementation-entry-points">Implementation entry points</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="mesh_stl_geometry_pipeline.html">STL Geometry Assets and STL-to-Gmsh Pipeline</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_to_gmsh_sphere.html">STL Unit Sphere to Gmsh 3D Tetrahedral Mesh</a></li>
+<li class="toctree-l1"><a class="reference internal" href="stl_to_gmsh_prolate_spheroid.html">6:1 Prolate Spheroid STL to Gmsh</a></li>
+<li class="toctree-l1"><a class="reference internal" href="grid_conversion_cases.html">Grid Conversion Cases</a></li>
+<li class="toctree-l1"><a class="reference internal" href="development_case_methodology.html">Development Case Methodology</a></li>
+<li class="toctree-l1"><a class="reference internal" href="grid_topology.html">Grid Topology and Validation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="boundary_condition_architecture.html">Boundary Condition Architecture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="face_stage_pipeline.html">Face Stage Pipeline</a></li>
+<li class="toctree-l1"><a class="reference internal" href="workbench_architecture.html">OneFLOW Workbench Architecture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="mesh_to_cfd_validation.html">Mesh-to-CFD Validation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="contract_workbench_information_architecture.html">Contract Workbench Information Architecture</a></li>
+</ul>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="case_parameter_design.html">Case Parameter Design and GUI Editing</a></li>
+<li class="toctree-l1"><a class="reference internal" href="engineering_nomenclature.html">Engineering nomenclature and semantic cross-reference</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">Scientific Computing</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">STL Geometry Processing Framework</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/stl_geometry_processing_framework.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="stl-geometry-processing-framework">
+<h1>STL Geometry Processing Framework<a class="headerlink" href="#stl-geometry-processing-framework" title="Link to this heading"></a></h1>
+<section id="purpose-and-scope">
+<h2>Purpose and scope<a class="headerlink" href="#purpose-and-scope" title="Link to this heading"></a></h2>
+<p>This document records the current architecture and incremental implementation
+status of generic STL surface processing, beginning with Generic Planar Cut.
+It distinguishes implemented contracts and algorithms from remaining
+qualification and workflow-integration work.</p>
+<p>The framework must accept a closed STL surface without depending on its
+origin. An input may have been generated by OCC, another mesher, a scan, or an
+external authoring tool. Geometry cutting must use only the supplied triangle
+surface and explicit cut configuration. It must not inspect geometry
+manifests, infer analytic primitives, or assume that a pipe has exactly one
+inlet and one outlet.</p>
+<p>The first implementation scope is:</p>
+<ul class="simple">
+<li><p>generic plane-based cutting of one closed, connected, consistently oriented
+triangle shell;</p></li>
+<li><p>one named cut boundary loop per configured plane;</p></li>
+<li><p>optional cap generation or reuse of a complete coincident source cap;</p></li>
+<li><p>explicit mapping of cut patches to named surface regions;</p></li>
+<li><p>topology validation and deterministic STL/manifest export.</p></li>
+</ul>
+<p>Multiple loops on one plane, holes, self-intersections, intersecting cut
+planes with shared edges, and disconnected input shells remain explicit
+unsupported cases until separately designed and tested.</p>
+</section>
+<section id="current-implementation-baseline">
+<h2>Current implementation baseline<a class="headerlink" href="#current-implementation-baseline" title="Link to this heading"></a></h2>
+<p>The inspected <cite>hexin</cite> implementation has two different capability levels.</p>
+<p>Python:</p>
+<ul class="simple">
+<li><p><cite>grid/stl_import/surface_cut.py</cite> contains both
+<cite>cut_closed_surface_between_planes()</cite> and
+<cite>cut_closed_surface_by_planes()</cite>.</p></li>
+<li><p>The multi-plane function accepts a list of named planes and returns the
+retained side triangles, cap triangles keyed by plane name, a combined
+closed surface, and per-plane reports.</p></li>
+<li><p>The two-plane function has a separate implementation and a fixed
+inlet/outlet-shaped result dictionary. It shares low-level helpers with the
+multi-plane function, but duplicates much of the clipping, cap reuse,
+welding, and topology assembly flow.</p></li>
+<li><p><cite>cut_surface_cli.py</cite> is an adapter for the legacy two-plane arguments and
+the <cite>oneflow.generic-multi-plane-cut-request</cite> v1 JSON document.</p></li>
+</ul>
+<p><cite>surface_regions.py</cite> owns STL and manifest serialization. The multi-cut
+writer now creates aggregate groups from configured parent-region names;
+<cite>wall</cite> remains the reserved retained-side group. CFD-specific workflows
+validate their own required region set separately.</p>
+<p>C++:</p>
+<ul class="simple">
+<li><p><cite>StlSurfaceCutOptions</cite> and <cite>StlSurfaceCutResult</cite> retain the proven
+two-plane inlet/outlet API.</p></li>
+<li><p><cite>StlCutRequest</cite>, <cite>StlCutResult</cite>, <cite>StlRegionAssignment</cite>, and
+<cite>StlCutPlaneResult</cite> provide the typed named-plane request/result contract.</p></li>
+<li><p><cite>IStlSurfaceCutter</cite> is the replaceable strategy boundary.
+<cite>LegacyTwoPlaneStlCutter</cite> adapts a two-entry request to the existing
+implementation and preserves the configured plane names in its result.</p></li>
+<li><p><cite>ReadStlCutRequestJson()</cite> reads the versioned v1 JSON configuration into
+typed C++ request data. <cite>PlaneSetStlCutter</cite> and
+<cite>CutStlSurfaceByPlanes()</cite> now clip against the configured plane list,
+extract one loop per plane, reuse or generate caps, and validate the
+assembled shell. <cite>LegacyTwoPlaneStlCutter</cite> remains available as the
+compatibility path.</p></li>
+<li><p>Native tests verify generic-versus-legacy two-plane parity, explicit
+rejection when cut boundaries intersect, adjacent source-cap reuse, and a
+three-port T-shaped closed-shell fixture. The Python and C++ qualification
+tests consume the same blind STL fixture and check the same three named
+ports, cap counts, closed-shell topology and enclosed volume. The GUI and
+native Case entry points remain two-plane integrations.</p></li>
+<li><p><cite>GridConversion.cpp</cite> and <cite>OneFLOW_Geometry_CLI.cpp</cite> still expose the
+legacy two-plane integration and have not yet been migrated to the
+configuration-driven workflow.</p></li>
+</ul>
+<p>Consequently, Python and C++ do not yet share one public capability contract.
+The Python two-plane and multi-plane implementations also create a
+maintenance risk: a correctness fix can be applied to one path but missed by
+the other.</p>
+</section>
+<section id="architecture-principles">
+<h2>Architecture principles<a class="headerlink" href="#architecture-principles" title="Link to this heading"></a></h2>
+<ol class="arabic simple">
+<li><p><strong>Separate geometry from boundary meaning.</strong> The cutter knows plane
+geometry and retained half-spaces. It does not decide that a plane is an
+inlet or outlet. Port names and region roles are explicit workflow input.</p></li>
+<li><p><strong>Keep the algorithm independent of the source geometry family.</strong> No
+cylinder, tee, bend, OCC, or source-manifest special cases belong in the
+generic cutter.</p></li>
+<li><p><strong>Use one multi-plane core.</strong> A two-plane operation is represented as a
+two-entry plane list. Legacy APIs adapt to the canonical request; they do
+not maintain a second clipping implementation.</p></li>
+<li><p><strong>Use interfaces at real replacement boundaries.</strong> The cutter is a
+strategy that may gain alternative implementations. Region export may
+later gain other formats. Stable vector math, polygon clipping primitives,
+edge incidence, and loop traversal remain ordinary internal functions
+unless a demonstrated need requires substitution.</p></li>
+<li><p><strong>Make workflow orchestration explicit.</strong> The workflow validates input,
+invokes the cutter, validates the result, maps named patches to region
+semantics, exports artifacts, and writes evidence. The CLI and GUI are
+adapters; they do not own geometry algorithms.</p></li>
+<li><p><strong>Keep C++ and Python behavior aligned through contracts and tests.</strong>
+Similar responsibilities are required, but the implementation need not
+force identical class hierarchies or source layouts.</p></li>
+<li><p><strong>Migrate without breaking proven routes.</strong> Preserve the current C++
+two-plane entry point as a compatibility adapter while introducing the
+generic request. Keep OECD/NEA behavior and Square Duct regression cases
+independently observable.</p></li>
+</ol>
+</section>
+<section id="target-component-model">
+<h2>Target component model<a class="headerlink" href="#target-component-model" title="Link to this heading"></a></h2>
+<p>The public workflow is composed from a small number of responsibilities:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>StlCutWorkflow
+    |
+    +-- InputLoader / request adapter
+    |
+    +-- IStlSurfaceCutter
+    |       +-- PlaneSetStlCutter
+    |               +-- polygon clipping
+    |               +-- shared-edge intersection handling
+    |               +-- boundary-loop extraction
+    |               +-- cap reuse / cap triangulation
+    |
+    +-- StlSurfaceValidator
+    |
+    +-- BoundaryRegionMapper
+    |
+    +-- IStlRegionExporter
+    |
+    +-- WorkflowReport
+</pre></div>
+</div>
+<p>The cutter returns geometric patches. The mapper assigns semantic region
+identities. The exporter serializes those already-classified regions. This
+prevents the cutter from embedding CFD vocabulary and allows the same
+geometry result to be used by another downstream workflow.</p>
+</section>
+<section id="c-interface-direction">
+<h2>C++ interface direction<a class="headerlink" href="#c-interface-direction" title="Link to this heading"></a></h2>
+<p>The first public strategy interface is now declared in
+<cite>StlSurfaceCut.h</cite>; the compatibility implementation is intentionally narrow:</p>
+<div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="k">class</span><span class="w"> </span><span class="nc">IStlSurfaceCutter</span>
+<span class="p">{</span>
+<span class="k">public</span><span class="o">:</span>
+<span class="w">    </span><span class="k">virtual</span><span class="w"> </span><span class="o">~</span><span class="n">IStlSurfaceCutter</span><span class="p">()</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">default</span><span class="p">;</span>
+
+<span class="w">    </span><span class="k">virtual</span><span class="w"> </span><span class="n">StlCutResult</span><span class="w"> </span><span class="nf">Execute</span><span class="p">(</span>
+<span class="w">        </span><span class="k">const</span><span class="w"> </span><span class="n">StlMesh</span><span class="o">&amp;</span><span class="w"> </span><span class="n">source</span><span class="p">,</span>
+<span class="w">        </span><span class="k">const</span><span class="w"> </span><span class="n">StlCutRequest</span><span class="o">&amp;</span><span class="w"> </span><span class="n">request</span><span class="p">)</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+
+<span class="w">    </span><span class="k">virtual</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">string_view</span><span class="w"> </span><span class="nf">Name</span><span class="p">()</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="k">noexcept</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<span class="p">};</span>
+</pre></div>
+</div>
+<p><cite>PlaneSetStlCutter</cite> implements this interface through
+<cite>CutStlSurfaceByPlanes()</cite>. <cite>LegacyTwoPlaneStlCutter</cite> remains the
+compatibility implementation and delegates to <cite>CutStlSurfaceBetweenPlanes()</cite>.
+A cutter owns plane-clipping behavior, not file I/O, region naming, GUI state,
+or Gmsh execution.</p>
+<p>The workflow receives its dependencies explicitly:</p>
+<div class="highlight-cpp notranslate"><div class="highlight"><pre><span></span><span class="k">class</span><span class="w"> </span><span class="nc">StlCutWorkflow</span>
+<span class="p">{</span>
+<span class="k">public</span><span class="o">:</span>
+<span class="w">    </span><span class="n">StlCutWorkflow</span><span class="p">(</span>
+<span class="w">        </span><span class="n">std</span><span class="o">::</span><span class="n">shared_ptr</span><span class="o">&lt;</span><span class="k">const</span><span class="w"> </span><span class="n">IStlSurfaceCutter</span><span class="o">&gt;</span><span class="w"> </span><span class="n">cutter</span><span class="p">,</span>
+<span class="w">        </span><span class="n">std</span><span class="o">::</span><span class="n">shared_ptr</span><span class="o">&lt;</span><span class="k">const</span><span class="w"> </span><span class="n">IStlRegionExporter</span><span class="o">&gt;</span><span class="w"> </span><span class="n">exporter</span><span class="p">);</span>
+
+<span class="w">    </span><span class="n">StlCutWorkflowResult</span><span class="w"> </span><span class="nf">Execute</span><span class="p">(</span>
+<span class="w">        </span><span class="k">const</span><span class="w"> </span><span class="n">StlMesh</span><span class="o">&amp;</span><span class="w"> </span><span class="n">source</span><span class="p">,</span>
+<span class="w">        </span><span class="k">const</span><span class="w"> </span><span class="n">StlCutRequest</span><span class="o">&amp;</span><span class="w"> </span><span class="n">request</span><span class="p">,</span>
+<span class="w">        </span><span class="k">const</span><span class="w"> </span><span class="n">StlRegionAssignment</span><span class="o">&amp;</span><span class="w"> </span><span class="n">assignments</span><span class="p">)</span><span class="w"> </span><span class="k">const</span><span class="p">;</span>
+<span class="p">};</span>
+</pre></div>
+</div>
+<p>The exact constructor and ownership model must follow existing OneFLOW
+conventions when implementation begins. Do not add a virtual interface for
+every helper. Topology analysis can initially remain a deterministic
+validator function or a concrete validator dependency. Add a separate
+validator interface only when there is a real alternative validation policy
+or implementation to inject.</p>
+<p>The region exporter interface is justified when the workflow must support
+multiple serialization targets. Until then, a concrete exporter is adequate;
+the workflow must still depend on a stable region collection rather than
+writing files directly from the cutter.</p>
+</section>
+<section id="python-interface-direction">
+<h2>Python interface direction<a class="headerlink" href="#python-interface-direction" title="Link to this heading"></a></h2>
+<p>Python should expose the same operations and data concepts. Use
+<cite>typing.Protocol</cite> for strategy boundaries where structural typing is
+sufficient; do not introduce ABC inheritance solely to imitate C++ syntax.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="k">class</span><span class="w"> </span><span class="nc">StlSurfaceCutter</span><span class="p">(</span><span class="n">Protocol</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">execute</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">source</span><span class="p">:</span> <span class="n">StlMesh</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">StlCutRequest</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">StlCutResult</span><span class="p">:</span> <span class="o">...</span>
+
+<span class="k">class</span><span class="w"> </span><span class="nc">StlCutWorkflow</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">cutter</span><span class="p">:</span> <span class="n">StlSurfaceCutter</span><span class="p">,</span> <span class="n">exporter</span><span class="p">:</span> <span class="n">StlRegionExporter</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_cutter</span> <span class="o">=</span> <span class="n">cutter</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_exporter</span> <span class="o">=</span> <span class="n">exporter</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">execute</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">source</span><span class="p">:</span> <span class="n">StlMesh</span><span class="p">,</span> <span class="n">request</span><span class="p">:</span> <span class="n">StlCutRequest</span><span class="p">,</span>
+        <span class="n">assignments</span><span class="p">:</span> <span class="n">StlRegionAssignment</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">StlCutWorkflowResult</span><span class="p">:</span> <span class="o">...</span>
+</pre></div>
+</div>
+<p>Use dataclasses (or the project’s established typed model convention) for
+requests and results. Avoid untyped dictionaries as the internal algorithm
+API. JSON dictionaries remain appropriate at the CLI/configuration boundary.</p>
+</section>
+<section id="canonical-data-model">
+<h2>Canonical data model<a class="headerlink" href="#canonical-data-model" title="Link to this heading"></a></h2>
+<p>The C++ and Python models must represent the same information:</p>
+<ul class="simple">
+<li><p><cite>StlCutPlane</cite>: stable plane ID/name, point, normal, and retained
+half-space. It contains no <cite>inflow</cite>/<cite>outflow</cite> field.</p></li>
+<li><p><cite>StlCutRequest</cite>: ordered collection of planes plus numerical and cap
+policies. Plane order is deterministic and preserved in reports.</p></li>
+<li><p><cite>StlCutResult</cite>: retained side surface, a map of plane ID to boundary loop,
+a map of plane ID to cap surface, optional combined closed surface, and
+topology/quality evidence.</p></li>
+<li><p><cite>StlRegionAssignment</cite>: maps a geometric plane/patch ID to a stable
+subregion ID and a parent region ID. The region ID is an extensible string
+or typed identifier, not an enum restricted to inlet/outlet.</p></li>
+<li><p><cite>StlRegionCollection</cite>: a collection of named surface regions and their
+parent/child relationships. The retained side surface may be assigned the
+conventional <cite>wall</cite> region by configuration; this is not a geometric
+inference.</p></li>
+<li><p><cite>StlSurfaceTopologyReport</cite>: connected components, welded vertex count,
+edge incidence, boundary/non-manifold edges, duplicate facets, Euler
+characteristic, signed volume, and orientation status.</p></li>
+<li><p><cite>StlSurfaceQualityReport</cite>: edge-length distribution, short/long edge
+counts, degenerate/poor-quality facet counts, and the thresholds used.</p></li>
+<li><p><cite>ValidationReport</cite>: pass/fail status plus stable diagnostic codes,
+messages, and the topology/quality metrics that support the result.</p></li>
+<li><p><cite>ExportManifest</cite>: schema/version, closed-surface identity/checksum,
+aggregate region files, named subregions, parent-region relationships,
+triangle counts, and checksums.</p></li>
+</ul>
+<p>The geometry result must not require every cap to be classified as a CFD
+boundary. A caller may retain a cap as a geometric patch, map it to any
+supported region role, or intentionally omit its region export where the
+workflow permits an open result. A CFD volume-mesh workflow can impose the
+stricter requirement that the required boundary regions exist and the
+combined surface is closed.</p>
+</section>
+<section id="wire-format-compatibility">
+<h2>Wire-format compatibility<a class="headerlink" href="#wire-format-compatibility" title="Link to this heading"></a></h2>
+<p>The Python and C++ configuration readers use
+<cite>oneflow.generic-multi-plane-cut-request</cite> version 1. Plane records contain
+geometry fields (<cite>name</cite>, <cite>point</cite>, <cite>normal</cite>, <cite>keep_positive</cite>) and may also
+carry region-assignment fields (<cite>subregion</cite>, <cite>parent_region</cite>). Adapters
+translate assignment fields into <cite>StlRegionAssignment</cite>; the cutter receives
+only geometric plane data.</p>
+<p>The top-level <cite>tolerance</cite> and <cite>generate_caps</cite> values are configuration
+defaults. Explicit CLI options override them; otherwise the JSON values are
+used, followed by documented compatibility defaults. This precedence is
+tested by the Python CLI regression suite. The C++ JSON reader parses the same
+v1 fields into the typed request. The C++ <cite>PlaneSetStlCutter</cite> accepts a
+plane list. A shared three-port T-shaped fixture now qualifies the native and
+Python geometry kernels against the same input STL and named plane contract.</p>
+<p>A representative configuration is:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"schema"</span><span class="p">:</span><span class="w"> </span><span class="s2">"oneflow.generic-multi-plane-cut-request"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"tolerance"</span><span class="p">:</span><span class="w"> </span><span class="mf">1e-9</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"generate_caps"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"planes"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"main_left"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"point"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0</span><span class="p">],</span>
+<span class="w">      </span><span class="nt">"normal"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mf">1.0</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0</span><span class="p">],</span>
+<span class="w">      </span><span class="nt">"keep_positive"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"subregion"</span><span class="p">:</span><span class="w"> </span><span class="s2">"main_left_inflow"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"parent_region"</span><span class="p">:</span><span class="w"> </span><span class="s2">"inflow"</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"branch"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"point"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0</span><span class="p">],</span>
+<span class="w">      </span><span class="nt">"normal"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="mf">1.0</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0</span><span class="p">],</span>
+<span class="w">      </span><span class="nt">"keep_positive"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"subregion"</span><span class="p">:</span><span class="w"> </span><span class="s2">"branch_inflow"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"parent_region"</span><span class="p">:</span><span class="w"> </span><span class="s2">"inflow"</span>
+<span class="w">    </span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"main_right"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"point"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mf">2.0</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0</span><span class="p">],</span>
+<span class="w">      </span><span class="nt">"normal"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="mf">1.0</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0</span><span class="p">,</span><span class="w"> </span><span class="mf">0.0</span><span class="p">],</span>
+<span class="w">      </span><span class="nt">"keep_positive"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"subregion"</span><span class="p">:</span><span class="w"> </span><span class="s2">"main_right_outflow"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"parent_region"</span><span class="p">:</span><span class="w"> </span><span class="s2">"outflow"</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">  </span><span class="p">]</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p>Plane count, names, geometry, and parent-region strings are data, not cutter
+constants. A different application can use parent groups such as
+<cite>symmetry</cite> or <cite>farfield</cite>; only a downstream CFD Case should require the
+specific boundary groups understood by its solver.</p>
+<p>A later schema revision may separate numerical policies into named fields,
+for example vertex-identity tolerance, plane-classification tolerance,
+intersection consistency policy, and post-cut quality thresholds. These
+values have different responsibilities and must not be collapsed into one
+unqualified global epsilon. Until that schema is designed and tested, preserve
+the current case parameters and report exactly which legacy tolerance each
+adapter uses.</p>
+</section>
+<section id="boundary-and-region-semantics">
+<h2>Boundary and region semantics<a class="headerlink" href="#boundary-and-region-semantics" title="Link to this heading"></a></h2>
+<p>The cutter emits geometric patches identified by plane name. The boundary
+mapper then assigns semantic region IDs. Examples include:</p>
+<ul class="simple">
+<li><p><cite>main_left_inflow</cite> mapped to parent <cite>inflow</cite>;</p></li>
+<li><p><cite>branch_inflow</cite> mapped to parent <cite>inflow</cite>;</p></li>
+<li><p><cite>main_right_outflow</cite> mapped to parent <cite>outflow</cite>;</p></li>
+<li><p>other future regions such as <cite>symmetry</cite>, <cite>farfield</cite>, <cite>interface</cite>,
+or application-specific groups.</p></li>
+</ul>
+<p>These are examples, not a closed enumeration. The generic geometry and
+export layers must not reject a new region name merely because it is not
+<cite>inflow</cite> or <cite>outflow</cite>. CFD validation may separately require a particular
+set of regions for a selected solver Case.</p>
+<p>The conventional exported groups <cite>wall</cite>, <cite>inflow</cite>, and <cite>outflow</cite> remain
+supported for current Mesh-to-CFD workflows. Named port subregions preserve
+the detailed boundary identity beneath an aggregate parent group.</p>
+</section>
+<section id="validation-boundaries">
+<h2>Validation boundaries<a class="headerlink" href="#validation-boundaries" title="Link to this heading"></a></h2>
+<p>Validation is staged and reports the stage that failed:</p>
+<ol class="arabic simple">
+<li><p>Input validation: finite coordinates, non-degenerate facets, one closed,
+connected, consistently oriented manifold shell.</p></li>
+<li><p>Request validation: unique plane IDs, finite points, valid non-zero
+normals, valid retained half-spaces, deterministic ordering, and
+non-conflicting assignments.</p></li>
+<li><p>Cut validation: every open side-surface edge is attributable to exactly
+one configured plane; each supported plane produces one simple closed
+loop; no unexpected open or non-manifold edges remain.</p></li>
+<li><p>Cap validation: reused source caps have a complete matching perimeter and
+correct outward winding; generated caps preserve the exact configured
+plane and boundary coordinates.</p></li>
+<li><p>Result validation: the assembled shell is closed, connected, outward
+oriented, and free of duplicate or degenerate facets when a closed result
+is required.</p></li>
+<li><p>Export validation: region partition is complete and non-overlapping;
+manifest records match the bytes and triangle counts written.</p></li>
+<li><p>Downstream validation: Gmsh volume generation, CGNS conversion, and CFD
+smoke checks are separate workflow stages with their own evidence.</p></li>
+</ol>
+<p>The cutter must not assume that a T-junction has three particular port names
+or that there are only two boundary groups. Those are Case-level assignments.</p>
+</section>
+<section id="migration-plan">
+<h2>Migration plan<a class="headerlink" href="#migration-plan" title="Link to this heading"></a></h2>
+<p>Implementation is deliberately incremental:</p>
+<ol class="arabic simple">
+<li><p><strong>Contract and characterization.</strong> Typed C++ and Python request/result/
+assignment models now exist. The C++ v1 JSON reader and two-plane
+compatibility strategy are connected to the existing implementation.
+Python tests characterize multi-plane behavior and configuration
+precedence; native tests characterize the C++ adapter.</p></li>
+<li><p><strong>Python single-core migration.</strong> Make the legacy two-plane Python API
+construct a two-plane request and call the multi-plane core. Preserve its
+externally observed result keys through a compatibility adapter. Run all
+existing topology-coincidence and multi-port tests.</p></li>
+<li><p><strong>C++ compatibility wrapper.</strong> Introduce vector-based plane requests and
+map-based result patches. Keep <cite>StlSurfaceCutOptions</cite> and
+<cite>CutStlSurfaceBetweenPlanes()</cite> as adapters so existing C++ callers and
+tests continue to compile and retain their behavior.</p></li>
+<li><p><strong>C++ multi-plane parity.</strong> The plane-set clipping path is implemented,
+with two-plane legacy parity, intersecting-boundary rejection, adjacent
+source-cap reuse and a three-port T-shaped fixture shared with Python.
+Keep the known-good OECD/NEA geometry/export route as a protected
+regression while expanding the remaining topology qualification cases.</p></li>
+<li><p><strong>Region mapping and export.</strong> Move <cite>inflow</cite>/<cite>outflow</cite> assumptions out
+of the cutter. Generalize region serialization while keeping a CFD
+validation layer that checks the groups required by each Case.</p></li>
+<li><p><strong>Workflow integration.</strong> Route CLI and GUI requests through the workflow.
+Keep GUI fields as configuration adapters; do not duplicate geometry
+algorithms in GUI services.</p></li>
+<li><p><strong>End-to-end evidence.</strong> Verify STL topology, region manifests, Gmsh
+Physical Groups, CGNS boundary names, and short CFD smoke execution.
+Geometry failure must stop dependent volume-mesh stages rather than
+producing misleading downstream success.</p></li>
+</ol>
+</section>
+<section id="acceptance-criteria">
+<h2>Acceptance criteria<a class="headerlink" href="#acceptance-criteria" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>A two-plane request and an equivalent two-entry multi-plane request produce
+equivalent geometric results within documented tolerances.</p></li>
+<li><p>Three or more named planes work in C++ and Python on the same fixtures.</p></li>
+<li><p>Port names and region IDs are configuration data; no inlet/outlet count is
+hard-coded in the cutter.</p></li>
+<li><p>The same input STL can be cut regardless of its geometry-generation source.</p></li>
+<li><p>Input STL bytes remain unchanged.</p></li>
+<li><p>Every generated or reused cap is represented exactly once in the combined
+surface and in the region partition.</p></li>
+<li><p>Closed output passes the same topology invariants in both languages:
+connected, closed two-manifold, outward-oriented, positive volume, no
+duplicate or degenerate facets.</p></li>
+<li><p>Python and C++ tests share request fixtures and expected invariants; they do
+not require identical triangle ordering or floating-point serialization.</p></li>
+<li><p>Existing OECD/NEA behavior and Square Duct C++ regression remain separately
+tested throughout migration.</p></li>
+<li><p>CLI, GUI, documentation, and workflow reports describe the same schema,
+parameter precedence, region semantics, and failure stages.</p></li>
+</ul>
+</section>
+<section id="implementation-entry-points">
+<h2>Implementation entry points<a class="headerlink" href="#implementation-entry-points" title="Link to this heading"></a></h2>
+<p>Current Python:</p>
+<ul class="simple">
+<li><p><cite>grid/stl_import/reader.py</cite> — STL input model and reader.</p></li>
+<li><p><cite>grid/stl_import/surface_cut.py</cite> — current two-plane and multi-plane
+algorithms; migration target for the single core.</p></li>
+<li><p><cite>grid/stl_import/cut_surface_cli.py</cite> — JSON/CLI adapter.</p></li>
+<li><p><cite>grid/stl_import/surface_regions.py</cite> — STL and region-manifest exporter.</p></li>
+</ul>
+<p>Current C++:</p>
+<ul class="simple">
+<li><p><cite>codes/geometry/stl/include/StlSurfaceCut.h</cite> — legacy two-plane
+declarations, typed <cite>StlCutRequest</cite>/<cite>StlCutResult</cite>, the cutter strategy
+interface, and both plane-set and compatibility strategy declarations.</p></li>
+<li><p><cite>codes/geometry/stl/src/StlSurfaceCut.cpp</cite> — legacy two-plane clipping,
+configuration-driven plane-set clipping, cap reuse/generation, and
+topology assembly.</p></li>
+<li><p><cite>codes/geometry/stl/include/StlSurfaceTopology.h</cite> and its implementation
+— shared topology report and analysis.</p></li>
+<li><p><cite>codes/geometry/src/GridConversion.cpp</cite> — current configuration adapter
+and grid-conversion integration.</p></li>
+<li><p><cite>tools/geometry_cli/OneFLOW_Geometry_CLI.cpp</cite> — standalone geometry CLI
+adapter.</p></li>
+<li><p><cite>tests/geometry/StlSurfaceCutTest.cpp</cite> — native regression fixtures.</p></li>
+</ul>
+<p>This document is both the architecture baseline and the implementation
+status record. Update the capability tables, limitations, migration status,
+configuration examples, and verification instructions in the same change as
+any behavior or public-contract change. Any deviation should be justified by
+a concrete algorithm, data-contract, or integration requirement and covered
+by tests.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="stl_generic_surface_cutting.html" class="btn btn-neutral float-left" title="Generic STL Surface Cutting" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="mesh_stl_geometry_pipeline.html" class="btn btn-neutral float-right" title="STL Geometry Assets and STL-to-Gmsh Pipeline" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2017-2026, eric.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
