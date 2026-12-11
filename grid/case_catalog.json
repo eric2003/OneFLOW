@@ -628,6 +628,14 @@
             "status": "Not Applicable",
             "reason": "This top-level entry is the Python reference baseline; native C++ producers are exposed by the route-specific S-bend Cases.",
             "workspace_component": "cpp"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid (Not Applicable)",
+            "kind": "cpp",
+            "status": "Not Applicable",
+            "reason": "This top-level entry is the Python reference baseline; native C++ producers are exposed by the route-specific S-bend Cases.",
+            "workspace_component": "hybrid"
           }
         ]
       },
@@ -691,6 +699,14 @@
             "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_cpp_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_hybrid_case.py",
+            "compiler_standard": "c++20",
+            "workspace_component": "hybrid"
           }
         ]
       },
@@ -752,6 +768,15 @@
             "geometry": "pipe-bend",
             "compiler_standard": "c++20",
             "workspace_component": "cpp"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/run_pipe_geometry_hybrid_case.py",
+            "geometry": "pipe-bend",
+            "compiler_standard": "c++20",
+            "workspace_component": "hybrid"
           }
         ]
       },
@@ -811,6 +836,14 @@
             "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_native/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_native/automatic_tetrahedra/hybrid/run_case.py",
+            "compiler_standard": "c++20",
+            "workspace_component": "hybrid"
           }
         ]
       },
@@ -870,6 +903,14 @@
             "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_to_stl/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_to_stl/automatic_tetrahedra/hybrid/run_case.py",
+            "compiler_standard": "c++20",
+            "workspace_component": "hybrid"
           }
         ]
       },
@@ -931,6 +972,15 @@
             "implementation": "cpp",
             "compiler_standard": "c++20",
             "workspace_component": "cpp"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/generic_planar_cut/automatic_tetrahedra/hybrid/run_case.py",
+            "implementation": "cpp",
+            "compiler_standard": "c++20",
+            "workspace_component": "hybrid"
           }
         ]
       },
@@ -981,6 +1031,13 @@
             "label": "Native C++ (Production)",
             "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/circular_pipe/automatic_tetrahedra/run_circular_pipe_cpp_case.py"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/circular_pipe/automatic_tetrahedra/run_circular_pipe_hybrid_case.py",
+            "workspace_component": "hybrid"
           }
         ]
       },
@@ -1422,6 +1479,17 @@
             "geometry_executable_argument": "--executable",
             "compiler_standard": "c++20",
             "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "workspace_component": "hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_hybrid_case.py",
+            "geometry": "manual_stl",
+            "geometry_executable_argument": "--executable",
+            "compiler_standard": "c++20",
+            "status": "Implemented"
           }
         ]
       },
@@ -1515,6 +1583,17 @@
             "geometry_executable_argument": "--executable",
             "compiler_standard": "c++20",
             "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "workspace_component": "hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_hybrid_case.py",
+            "geometry": "occ_native",
+            "geometry_executable_argument": "--executable",
+            "compiler_standard": "c++20",
+            "status": "Implemented"
           }
         ],
         "shared_runner_scripts": [
@@ -1595,6 +1674,17 @@
             "workspace_component": "cpp",
             "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_cpp_case.py",
+            "geometry": "occ_to_stl",
+            "geometry_executable_argument": "--executable",
+            "compiler_standard": "c++20",
+            "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "workspace_component": "hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_hybrid_case.py",
             "geometry": "occ_to_stl",
             "geometry_executable_argument": "--executable",
             "compiler_standard": "c++20",
@@ -1690,6 +1780,17 @@
             "geometry_executable_argument": "--executable",
             "compiler_standard": "c++20",
             "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "workspace_component": "hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_hybrid_case.py",
+            "geometry": "generic_planar_cut",
+            "geometry_executable_argument": "--executable",
+            "compiler_standard": "c++20",
+            "status": "Implemented"
           }
         ]
       },
@@ -1761,6 +1862,17 @@
             "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_native/run_cpp_case.py",
             "workspace_component": "cpp",
+            "compiler_standard": "c++20",
+            "geometry_executable_argument": "--executable",
+            "status": "Implemented",
+            "notes": "Native C++ OCC BooleanUnion volume meshing; preserves the mode-specific main_left, main_right and branch Physical Groups."
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_native/run_hybrid_case.py",
+            "workspace_component": "hybrid",
             "compiler_standard": "c++20",
             "geometry_executable_argument": "--executable",
             "status": "Implemented",
@@ -1856,6 +1968,17 @@
             "compiler_standard": "c++20",
             "status": "Implemented",
             "notes": "Native C++ OCC source-surface meshing; delegates STL/region serialization to the public T-junction exporter and volume meshing to the shared reparametrize pipeline."
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "workspace_component": "hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_to_stl/hybrid/run_case.py",
+            "geometry_executable_argument": "--executable",
+            "compiler_standard": "c++20",
+            "status": "Implemented",
+            "notes": "Native C++ OCC source-surface meshing; delegates STL/region serialization to the public T-junction exporter and volume meshing to the shared reparametrize pipeline."
           }
         ]
       },
@@ -1940,6 +2063,17 @@
             "workspace_component": "cpp",
             "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/manual_stl/cpp/run_case.py",
+            "geometry_executable_argument": "--executable",
+            "compiler_standard": "c++20",
+            "status": "Implemented",
+            "notes": "Temporary OCC-to-STL alias in C++; uses the same public exporter and shared region-aware volume mesher. Independent analytic Manual STL generation remains deferred."
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "workspace_component": "hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/manual_stl/hybrid/run_case.py",
             "geometry_executable_argument": "--executable",
             "compiler_standard": "c++20",
             "status": "Implemented",
@@ -2032,6 +2166,17 @@
             "compiler_standard": "c++20",
             "status": "Implemented",
             "notes": "Native C++ OCC source-surface generation and blind-input cut-three operation; uses the public T-junction exporter and shared region-aware volume mesher."
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "workspace_component": "hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/generic_planar_cut/hybrid/run_case.py",
+            "geometry_executable_argument": "--executable",
+            "compiler_standard": "c++20",
+            "status": "Implemented",
+            "notes": "Native C++ OCC source-surface generation and blind-input cut-three operation; uses the public T-junction exporter and shared region-aware volume mesher."
           }
         ]
       },
@@ -2104,6 +2249,16 @@
             "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_native/automatic_tetrahedra/cpp/run_case.py",
             "geometry": "s-bend",
             "geometry_executable_argument": "--geometry-executable"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "status": "Implemented",
+            "workspace_component": "hybrid",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_native/automatic_tetrahedra/hybrid/run_case.py",
+            "geometry": "s-bend",
+            "geometry_executable_argument": "--geometry-executable"
           }
         ]
       },
@@ -2168,6 +2323,16 @@
             "status": "Implemented",
             "workspace_component": "cpp",
             "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_to_stl/automatic_tetrahedra/cpp/run_case.py",
+            "geometry": "s-bend",
+            "geometry_executable_argument": "--geometry-executable"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "status": "Implemented",
+            "workspace_component": "hybrid",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_to_stl/automatic_tetrahedra/hybrid/run_case.py",
             "geometry": "s-bend",
             "geometry_executable_argument": "--geometry-executable"
           }
@@ -2235,6 +2400,15 @@
             "geometry": "s-bend",
             "workspace_component": "cpp",
             "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/run_pipe_geometry_hybrid_case.py",
+            "geometry": "s-bend",
+            "workspace_component": "hybrid",
+            "status": "Implemented"
           }
         ]
       },
@@ -2299,6 +2473,16 @@
             "status": "Implemented",
             "workspace_component": "cpp",
             "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/generic_planar_cut/automatic_tetrahedra/cpp/run_case.py",
+            "geometry": "s-bend",
+            "geometry_executable_argument": "--geometry-executable"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "status": "Implemented",
+            "workspace_component": "hybrid",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/generic_planar_cut/automatic_tetrahedra/hybrid/run_case.py",
             "geometry": "s-bend",
             "geometry_executable_argument": "--geometry-executable"
           }
@@ -2366,6 +2550,15 @@
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
             "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_native/automatic_tetrahedra/hybrid/run_case.py",
+            "compiler_standard": "c++20",
+            "workspace_component": "hybrid",
+            "status": "Implemented"
           }
         ]
       },
@@ -2430,6 +2623,15 @@
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_to_stl/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
+            "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_to_stl/automatic_tetrahedra/hybrid/run_case.py",
+            "compiler_standard": "c++20",
+            "workspace_component": "hybrid",
             "status": "Implemented"
           }
         ]
@@ -2496,6 +2698,15 @@
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
             "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/manual_stl/automatic_tetrahedra/hybrid/run_case.py",
+            "compiler_standard": "c++20",
+            "workspace_component": "hybrid",
+            "status": "Implemented"
           }
         ]
       },
@@ -2561,6 +2772,15 @@
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
             "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/generic_planar_cut/automatic_tetrahedra/hybrid/run_case.py",
+            "compiler_standard": "c++20",
+            "workspace_component": "hybrid",
+            "status": "Implemented"
           }
         ]
       },
@@ -2625,6 +2845,15 @@
             "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_native/automatic_tetrahedra/cpp/run_case.py",
             "geometry_executable_argument": "--geometry-executable",
             "workspace_component": "cpp",
+            "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_native/automatic_tetrahedra/hybrid/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
+            "workspace_component": "hybrid",
             "status": "Implemented"
           }
         ],
@@ -2694,6 +2923,15 @@
             "geometry_executable_argument": "--geometry-executable",
             "workspace_component": "cpp",
             "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_to_stl/automatic_tetrahedra/hybrid/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
+            "workspace_component": "hybrid",
+            "status": "Implemented"
           }
         ]
       },
@@ -2758,6 +2996,15 @@
             "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/manual_stl/automatic_tetrahedra/cpp/run_case.py",
             "geometry_executable_argument": "--geometry-executable",
             "workspace_component": "cpp",
+            "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/manual_stl/automatic_tetrahedra/hybrid/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
+            "workspace_component": "hybrid",
             "status": "Implemented"
           }
         ]
@@ -2824,6 +3071,15 @@
             "geometry_executable_argument": "--geometry-executable",
             "workspace_component": "cpp",
             "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/generic_planar_cut/automatic_tetrahedra/hybrid/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
+            "workspace_component": "hybrid",
+            "status": "Implemented"
           }
         ]
       },
@@ -2888,6 +3144,15 @@
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_native/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
+            "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_native/automatic_tetrahedra/hybrid/run_case.py",
+            "compiler_standard": "c++20",
+            "workspace_component": "hybrid",
             "status": "Implemented"
           }
         ]
@@ -2954,6 +3219,15 @@
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
             "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_to_stl/automatic_tetrahedra/hybrid/run_case.py",
+            "compiler_standard": "c++20",
+            "workspace_component": "hybrid",
+            "status": "Implemented"
           }
         ]
       },
@@ -3018,6 +3292,15 @@
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/manual_stl/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
+            "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/manual_stl/automatic_tetrahedra/hybrid/run_case.py",
+            "compiler_standard": "c++20",
+            "workspace_component": "hybrid",
             "status": "Implemented"
           }
         ]
@@ -3084,6 +3367,15 @@
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
             "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/generic_planar_cut/automatic_tetrahedra/hybrid/run_case.py",
+            "compiler_standard": "c++20",
+            "workspace_component": "hybrid",
+            "status": "Implemented"
           }
         ]
       },
@@ -3148,6 +3440,15 @@
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/occ_native/automatic_tetrahedra/cpp/run_case.py",
             "geometry_executable_argument": "--geometry-executable",
             "workspace_component": "cpp",
+            "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/occ_native/automatic_tetrahedra/hybrid/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
+            "workspace_component": "hybrid",
             "status": "Implemented"
           }
         ],
@@ -3218,6 +3519,15 @@
             "geometry_executable_argument": "--geometry-executable",
             "workspace_component": "cpp",
             "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/occ_to_stl/automatic_tetrahedra/hybrid/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
+            "workspace_component": "hybrid",
+            "status": "Implemented"
           }
         ],
         "shared_runner_scripts": [
@@ -3287,6 +3597,15 @@
             "geometry_executable_argument": "--geometry-executable",
             "workspace_component": "cpp",
             "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/manual_stl/automatic_tetrahedra/hybrid/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
+            "workspace_component": "hybrid",
+            "status": "Implemented"
           }
         ],
         "shared_runner_scripts": [
@@ -3355,6 +3674,15 @@
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/generic_planar_cut/automatic_tetrahedra/cpp/run_case.py",
             "geometry_executable_argument": "--geometry-executable",
             "workspace_component": "cpp",
+            "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/generic_planar_cut/automatic_tetrahedra/hybrid/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
+            "workspace_component": "hybrid",
             "status": "Implemented"
           }
         ],
@@ -3428,6 +3756,15 @@
             "geometry_executable_argument": "--geometry-executable",
             "workspace_component": "cpp",
             "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/occ_native/automatic_tetrahedra/hybrid/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
+            "workspace_component": "hybrid",
+            "status": "Implemented"
           }
         ]
       },
@@ -3493,6 +3830,15 @@
             "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/occ_to_stl/automatic_tetrahedra/cpp/run_case.py",
             "geometry_executable_argument": "--geometry-executable",
             "workspace_component": "cpp",
+            "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/occ_to_stl/automatic_tetrahedra/hybrid/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
+            "workspace_component": "hybrid",
             "status": "Implemented"
           }
         ],
@@ -3563,6 +3909,15 @@
             "geometry_executable_argument": "--geometry-executable",
             "workspace_component": "cpp",
             "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/manual_stl/automatic_tetrahedra/hybrid/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
+            "workspace_component": "hybrid",
+            "status": "Implemented"
           }
         ],
         "shared_runner_scripts": [
@@ -3631,6 +3986,15 @@
             "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/generic_planar_cut/automatic_tetrahedra/cpp/run_case.py",
             "geometry_executable_argument": "--geometry-executable",
             "workspace_component": "cpp",
+            "status": "Implemented"
+          },
+          {
+            "id": "hybrid",
+            "label": "Hybrid",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/generic_planar_cut/automatic_tetrahedra/hybrid/run_case.py",
+            "geometry_executable_argument": "--geometry-executable",
+            "workspace_component": "hybrid",
             "status": "Implemented"
           }
         ],
