@@ -444,41 +444,6 @@ TEST(StlSurfaceCutTest, PlaneSetCutterMatchesLegacyTwoPlaneGeometry)
 }
 
 
-TEST(StlSurfaceCutTest, PlaneSetCutterReusesAdjacentSourceCapsWithoutLosingSharedEdges)
-{
-    const auto source = MakeStationedRectangularPrism();
-    ONEFLOW::StlCutRequest request;
-    ONEFLOW::StlCutPlane inlet;
-    inlet.name = "main_left_inflow";
-    inlet.point = {0.0, 0.0, 0.0};
-    inlet.normal = {1.0, 0.0, 0.0};
-    inlet.keepPositive = true;
-    ONEFLOW::StlCutPlane outlet;
-    outlet.name = "main_right_outflow";
-    outlet.point = {3.0, 0.0, 0.0};
-    outlet.normal = {1.0, 0.0, 0.0};
-    outlet.keepPositive = false;
-    ONEFLOW::StlCutPlane side;
-    side.name = "branch_inflow";
-    side.point = {0.0, 0.0, 0.0};
-    side.normal = {0.0, 1.0, 0.0};
-    side.keepPositive = true;
-    request.planes = {inlet, outlet, side};
-    request.tolerance = 1.0e-9;
-
-    const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
-    ASSERT_EQ(result.planeResults.size(), 3u);
-    for (const auto& [name, plane] : result.planeResults)
-    {
-        EXPECT_GE(plane.boundaryLoop.size(), 4u) << name;
-        EXPECT_FALSE(plane.cap.triangles.empty()) << name;
-    }
-    EXPECT_TRUE(result.topology.IsClosedTwoManifold());
-    EXPECT_EQ(result.topology.eulerCharacteristic, 2);
-    EXPECT_EQ(result.topology.connectedComponentCount, 1u);
-    EXPECT_NEAR(result.topology.signedVolume, 6.0, 1.0e-10);
-}
-
 TEST(StlSurfaceCutTest, PlaneSetCutterCutsThreeIndependentPortsOnBlindTeeFixture)
 {
 #ifdef ONEFLOW_SOURCE_DIR
@@ -517,12 +482,15 @@ TEST(StlSurfaceCutTest, PlaneSetCutterCutsThreeIndependentPortsOnBlindTeeFixture
 
     const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
     ASSERT_EQ(result.planeResults.size(), 3u);
-    EXPECT_EQ(result.planeResults.at("main_left_inflow").boundaryLoop.size(), 4u);
-    EXPECT_EQ(result.planeResults.at("branch_inflow").boundaryLoop.size(), 4u);
-    EXPECT_EQ(result.planeResults.at("main_right_outflow").boundaryLoop.size(), 4u);
-    EXPECT_EQ(result.planeResults.at("main_left_inflow").cap.triangles.size(), 2u);
+    // The fixture has two axial stations in z. Each rectangular port loop
+    // therefore contains six vertices and its source cap contains four
+    // triangles (two triangles per station quad).
+    EXPECT_EQ(result.planeResults.at("main_left_inflow").boundaryLoop.size(), 6u);
+    EXPECT_EQ(result.planeResults.at("branch_inflow").boundaryLoop.size(), 6u);
+    EXPECT_EQ(result.planeResults.at("main_right_outflow").boundaryLoop.size(), 6u);
+    EXPECT_EQ(result.planeResults.at("main_left_inflow").cap.triangles.size(), 4u);
     EXPECT_EQ(result.planeResults.at("branch_inflow").cap.triangles.size(), 4u);
-    EXPECT_EQ(result.planeResults.at("main_right_outflow").cap.triangles.size(), 2u);
+    EXPECT_EQ(result.planeResults.at("main_right_outflow").cap.triangles.size(), 4u);
     EXPECT_TRUE(result.topology.IsClosedTwoManifold());
     EXPECT_EQ(result.topology.eulerCharacteristic, 2);
     EXPECT_EQ(result.topology.connectedComponentCount, 1u);

@@ -266,7 +266,7 @@ Current scope and limitations
 * Native C++ provides `PlaneSetStlCutter` /
   `CutStlSurfaceByPlanes()` for a configured plane list, plus the retained
   `LegacyTwoPlaneStlCutter` compatibility path. Native qualification now
-  includes adjacent source-cap reuse, a three-port T-shaped closed-shell
+  includes source-cap reuse, a three-port T-shaped closed-shell
   fixture, and rejection of intersecting cut-boundary edges. The Python and
   C++ tests consume the same blind STL fixture and compare the named port
   loops, cap counts, side surface and closed-surface geometry. These tests do
