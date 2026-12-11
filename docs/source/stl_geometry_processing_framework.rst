@@ -48,8 +48,10 @@ Python:
   welding, and topology assembly flow.
 * `cut_surface_cli.py` is an adapter for the legacy two-plane arguments and
   the `oneflow.generic-multi-plane-cut-request` v1 JSON document.
-* `surface_regions.py` owns STL and manifest serialization. Its current
-  multi-cut writer still restricts parent groups to `inflow` and `outflow`.
+`surface_regions.py` owns STL and manifest serialization. The multi-cut
+writer now creates aggregate groups from configured parent-region names;
+`wall` remains the reserved retained-side group. CFD-specific workflows
+validate their own required region set separately.
 
 C++:
 
@@ -269,6 +271,48 @@ tested by the Python CLI regression suite. The C++ JSON reader parses the same
 v1 fields into the typed request. The current C++ legacy adapter still accepts
 exactly two planes, so parsing a three-port request does not imply that the
 C++ generic cutting algorithm is already implemented.
+
+A representative configuration is:
+
+.. code-block:: json
+
+   {
+     "schema": "oneflow.generic-multi-plane-cut-request",
+     "version": 1,
+     "tolerance": 1e-9,
+     "generate_caps": true,
+     "planes": [
+       {
+         "name": "main_left",
+         "point": [0.0, 0.0, 0.0],
+         "normal": [1.0, 0.0, 0.0],
+         "keep_positive": true,
+         "subregion": "main_left_inflow",
+         "parent_region": "inflow"
+       },
+       {
+         "name": "branch",
+         "point": [0.0, 0.0, 0.0],
+         "normal": [0.0, 1.0, 0.0],
+         "keep_positive": true,
+         "subregion": "branch_inflow",
+         "parent_region": "inflow"
+       },
+       {
+         "name": "main_right",
+         "point": [2.0, 0.0, 0.0],
+         "normal": [1.0, 0.0, 0.0],
+         "keep_positive": false,
+         "subregion": "main_right_outflow",
+         "parent_region": "outflow"
+       }
+     ]
+   }
+
+Plane count, names, geometry, and parent-region strings are data, not cutter
+constants. A different application can use parent groups such as
+`symmetry` or `farfield`; only a downstream CFD Case should require the
+specific boundary groups understood by its solver.
 
 A later schema revision may separate numerical policies into named fields,
 for example vertex-identity tolerance, plane-classification tolerance,
