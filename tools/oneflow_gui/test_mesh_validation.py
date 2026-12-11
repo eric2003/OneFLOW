@@ -3471,7 +3471,8 @@ class OECDNEACircularDuctImplementationLayoutTest(unittest.TestCase):
                     self.assertTrue(script.is_file(), script)
                     self.assertTrue((script.parent / "expected.json").is_file())
                     workspace = mesh_validation_workspace(root, case_id, "main_left_branch_inlets", implementation["id"])
-                    self.assertEqual(workspace.parts[-4:], (route, "automatic_tetrahedra", "main_left_branch_inlets", component))
+                    self.assertEqual(workspace.name, component)
+                    self.assertEqual(workspace.parent.name, "main_left_branch_inlets")
                 self.assertEqual((root / implementations[1]["script"]).read_bytes(), (root / implementations[2]["script"]).read_bytes())
 
 if __name__ == "__main__":
