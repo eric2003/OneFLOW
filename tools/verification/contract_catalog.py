@@ -952,7 +952,7 @@ def _has_python_test_declaration(source: str, reference: str) -> bool:
         and any(
             isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef))
             and member.name == test_name
-            for member in node.body
+            for member in ast.walk(node)
         )
         for node in module.body
     )
