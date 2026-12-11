@@ -7,7 +7,7 @@ Purpose and status
 This page defines the target architecture and verification contract for native
 STL surface-file support in the C++ codes/geometry module.
 
-**Status: first C++ I/O slice implemented; CI verification pending.** The current Python implementation in
+**Status: native C++ STL I/O and read-only inspection are implemented; the new inspection slice is awaiting CI verification.** The current Python implementation in
 grid/stl_to_gmsh/converter.py is a separate planar-surface conversion tool. Its tests
 do not exercise OneFLOW's C++ geometry code. The native reader and writer
 are now implemented in StlMeshIO.h and StlMeshIO.cpp. Native GoogleTests are
@@ -70,7 +70,7 @@ Python. A first version can expose:
   attribute value;
 * StlMesh: source header and ordered facet records;
 * StlMeshReader::Read(path, format);
-* StlMeshWriter::WriteASCII(path, mesh) and WriteBinary(path, mesh).
+* StlMeshWriter::WriteASCII(path, mesh) and WriteBinary(path, mesh);\n* InspectStlMesh(mesh) for read-only facet and geometry diagnostics.
   Both writers create missing parent directories before opening the output file,
   so callers can write directly into nested case/workspace output layouts.
 
