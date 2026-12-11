@@ -175,6 +175,8 @@ class StlInspectionDialog(QDialog):
             )
 
     def _finished(self, exit_code: int, _exit_status) -> None:
+        self._stdout()
+        self._stderr()
         self.inspect_button.setEnabled(True)
         if exit_code != 0:
             self.output.appendPlainText(f"Inspection failed (exit code {exit_code}).")
