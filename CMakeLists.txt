@@ -31,14 +31,8 @@ set ( ONEFLOW_FLOATING_POINT_MODE "${ONEFLOW_FLOATING_POINT_MODE_UPPER}" CACHE S
       "Floating-point mode: STRICT (IEEE special-value semantics) or FAST (performance first)" FORCE )
 message ( STATUS "ONEFLOW_FLOATING_POINT_MODE=${ONEFLOW_FLOATING_POINT_MODE}" )
 
-# /MP is MSVC's own multi-process compilation switch. Do not combine it
-# with Ninja's outer parallel scheduler: CMake --build --parallel already
-# controls concurrency and nested /MP can oversubscribe Windows runners.
-if ( MSVC AND CMAKE_GENERATOR MATCHES "Visual Studio" )
+if ( MSVC )
     add_compile_options ( /MP )
-elseif ( MSVC AND CMAKE_GENERATOR MATCHES "Ninja" )
-    message ( STATUS
-        "MSVC with Ninja: disabling /MP; Ninja controls compile parallelism." )
 endif()
 
 message ( STATUS "CMAKE_PROJECT_NAME    = ${CMAKE_PROJECT_NAME}" )
