@@ -1592,13 +1592,13 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         self.assertEqual(
             [item[1] for item in tee],
-            ["Python", "Native C++"],
+            ["Python", "Hybrid"],
         )
         for route, expected_ids in (
-            ("occ_native", ["python_reference", "native_cpp_geometry"]),
-            ("occ_to_stl", ["python_stl_regions", "native_cpp_stl_regions"]),
-            ("manual_stl", ["python_reference", "native_cpp_stl_alias"]),
-            ("generic_planar_cut", ["python_reference", "native_cpp_geometry"]),
+            ("occ_native", ["python_reference", "native_cpp_geometry", "pure_cpp"]),
+            ("occ_to_stl", ["python_stl_regions", "native_cpp_stl_regions", "pure_cpp"]),
+            ("manual_stl", ["python_reference", "native_cpp_stl_alias", "pure_cpp"]),
+            ("generic_planar_cut", ["python_reference", "native_cpp_geometry", "pure_cpp"]),
         ):
             options = mesh_case_implementation_options(
                 repository_root,
@@ -1607,7 +1607,24 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 else "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
             )
             self.assertEqual([item[0] for item in options], expected_ids, route)
-            self.assertEqual([item[2] for item in options], [False, False], route)
+            self.assertEqual([item[2] for item in options], [False, False, False], route)
+            pure_cpp = next(item for item in options if item[0] == "pure_cpp")
+            self.assertEqual(pure_cpp[1], "Pure C++ (Not Implemented)")
+            catalog_entry = next(
+                item for item in _catalog(repository_root)["cases"]
+                if item["id"] == (
+                    "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
+                    if route == "occ_native"
+                    else f"stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_{route}"
+                )
+            )
+            pure_cpp_entry = next(
+                item for item in catalog_entry["execution"]["implementations"]
+                if item["id"] == "pure_cpp"
+            )
+            self.assertEqual(pure_cpp_entry["kind"], "cpp")
+            self.assertEqual(pure_cpp_entry["status"], "Not Implemented")
+            self.assertIsNone(pure_cpp_entry["script"])
         self.assertEqual(
             mesh_case_implementation_options(
                 repository_root, "stl_to_gmsh_cube_single_hex"
