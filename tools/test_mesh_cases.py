@@ -798,5 +798,41 @@ class MeshCaseCatalogTest(unittest.TestCase):
         self.assertEqual(errors, ["sample: case profile root must be an object"])
 
 
+class HybridCaseDirectoryParityTest(unittest.TestCase):
+    def test_every_catalogued_cpp_only_case_has_an_exact_hybrid_directory_copy(self) -> None:
+        catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")
+        cases = catalog["cases"]
+        cpp_only = [
+            entry for entry in cases
+            if str(entry.get("directory", "")).endswith("/cpp")
+            and not (entry.get("execution") or {}).get("implementations")
+        ]
+        self.assertEqual(len(cpp_only), 21)
+
+        by_id = {entry["id"]: entry for entry in cases}
+        for cpp_entry in cpp_only:
+            with self.subTest(case=cpp_entry["id"]):
+                hybrid_entry = by_id.get(f"{cpp_entry['id']}_hybrid")
+                self.assertIsNotNone(hybrid_entry, cpp_entry["id"])
+                expected_directory = cpp_entry["directory"][:-4] + "hybrid"
+                self.assertEqual(hybrid_entry["directory"], expected_directory)
+                self.assertTrue(hybrid_entry["title"].endswith("(Hybrid)"))
+
+                cpp_directory = REPOSITORY_ROOT / cpp_entry["directory"]
+                hybrid_directory = REPOSITORY_ROOT / hybrid_entry["directory"]
+                cpp_files = {
+                    path.relative_to(cpp_directory).as_posix(): path.read_bytes()
+                    for path in cpp_directory.rglob("*") if path.is_file()
+                }
+                hybrid_files = {
+                    path.relative_to(hybrid_directory).as_posix(): path.read_bytes()
+                    for path in hybrid_directory.rglob("*") if path.is_file()
+                }
+                self.assertEqual(cpp_files.keys(), hybrid_files.keys())
+                self.assertEqual(cpp_files, hybrid_files)
+
+
+
+
 if __name__ == "__main__":
     unittest.main()
