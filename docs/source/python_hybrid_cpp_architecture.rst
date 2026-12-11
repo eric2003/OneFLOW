@@ -8,11 +8,9 @@ This document defines the target architecture for OneFLOW algorithms that
 currently have Python implementations, C++ implementations, or mixed
 implementations. It establishes three explicit implementation routes:
 
-* **Python Reference**: an independently executable Python implementation.
-* **Hybrid Execution**: a workflow composed of explicitly identified Python
-  and C++ modules.
-* **C++ Native**: an independently executable implementation of the OneFLOW
-  algorithm in C++.
+* **Python**: an independently executable route in which all OneFLOW-owned algorithms in scope are implemented in Python.
+* **Hybrid**: a workflow composed of explicitly identified Python and C++ algorithm modules.
+* **C++**: an independently executable route in which all OneFLOW-owned algorithms in scope are implemented in C++.
 
 The three routes are an architectural target and migration policy. They do
 not imply that every existing workflow already supports all three routes.
@@ -31,8 +29,8 @@ Core decision
 **One algorithm contract, three implementation routes.**
 
 Python and C++ are two independent implementations of the same documented
-algorithm contract. Hybrid Execution is a composition of those implementations;
-it is not a third copy of the algorithm.
+algorithm contract. Hybrid is a composition of those implementations; it is
+not a third copy of the algorithm.
 
 The architecture must not define C++ as a wrapper around Python. A C++ route
 that delegates an algorithm to Python is Hybrid, even if its entry point,
@@ -52,16 +50,16 @@ Use stable route identifiers in catalogs, reports, tests, and GUI metadata:
    * - Route ID
      - Display name
      - Meaning
-   * - ``python_reference``
-     - Python Reference
+   * - ``python``
+     - Python
      - The workflow's OneFLOW algorithms execute in Python. Calling external
        tools such as Gmsh is allowed when declared by the workflow contract.
-   * - ``hybrid_execution``
+   * - ``hybrid``
      - Hybrid
      - One or more workflow modules execute in C++ and one or more execute in
        Python. Every cross-language handoff is explicit and reported.
-   * - ``cpp_native``
-     - C++ Native
+   * - ``cpp``
+     - C++
      - All OneFLOW-owned algorithms in the declared workflow scope execute in
        C++. Declared third-party libraries and external tools remain allowed.
 
@@ -97,7 +95,7 @@ The dependency direction is:
    Algorithm + Data Contracts
           |                 |
           v                 v
-   Python Reference     C++ Native
+   Python     C++
           |                 |
           +------ Hybrid ---+
                     |
@@ -139,9 +137,9 @@ Track contract and algorithm versions independently:
    contract_version: 1
    algorithm_version: 1
    implementations:
-     - python_reference
-     - hybrid_execution
-     - cpp_native
+     - python
+     - hybrid
+     - cpp
 
 A contract version changes when the meaning or shape of exchanged data
 changes incompatibly. An algorithm version changes when the algorithm's
@@ -177,7 +175,7 @@ migration seam. If an in-process language bridge is ever justified by measured
 requirements, it must remain an explicit adapter with its own lifecycle,
 error, packaging, and test contract.
 
-The C++ Native route must not import, launch, or require OneFLOW Python
+The C++ route must not import, launch, or require OneFLOW Python
 algorithm modules for any algorithm included in its declared native scope.
 Build-time documentation generators and optional developer tools are outside
 that runtime scope.
@@ -185,8 +183,8 @@ that runtime scope.
 Three route definitions
 -----------------------
 
-Python Reference
-~~~~~~~~~~~~~~~~
+Python
+~~~~~~
 
 * Runs the Python implementation without calling the C++ implementation of
   the same algorithm.
@@ -194,9 +192,9 @@ Python Reference
 * Keeps validated behavior available while native implementations evolve.
 * Uses the same contract fixtures, configuration values, and acceptance
   criteria as the other routes.
-* Must not be deleted merely because C++ Native reaches production readiness.
+* Must not be deleted merely because C++ reaches production readiness.
 
-Hybrid Execution
+Hybrid
 ~~~~~~~~~~~~~~~~
 
 * Declares the implementation selected for every algorithm module.
@@ -208,13 +206,13 @@ Hybrid Execution
 * Must not hide a Python dependency behind a C++-named Case or executable.
 * Must not maintain a separate Hybrid-only copy of an algorithm.
 
-C++ Native
-~~~~~~~~~~
+C++
+~~~
 
 * Executes all OneFLOW-owned algorithms in the declared workflow scope in
   C++.
 * Uses the same algorithm contract, input fixtures, semantic region names,
-  and acceptance rules as Python Reference.
+  and acceptance rules as Python.
 * May use established third-party libraries through declared adapters.
 * Must have C++ unit and integration coverage; Python may orchestrate tests
   but must not execute the algorithm under test.
@@ -273,12 +271,12 @@ For each module:
    callers.
 #. Freeze a known-good reference fixture and effective configuration.
 #. Write or complete the language-neutral algorithm and data contract.
-#. Add or identify Python Reference tests.
+#. Add or identify Python route tests.
 #. Implement the C++ equivalent without deleting the reference implementation.
 #. Run the same fixtures through both implementations.
 #. Review differences in geometry, topology, quality, and failure behavior.
-#. Switch Hybrid to C++ for that module only after acceptance criteria pass.
-#. Keep Python Reference runnable and retain a regression test.
+#. Switch the Hybrid route to the C++ implementation for that module only after acceptance criteria pass.
+#. Keep Python runnable and retain a regression test.
 #. Update the implementation manifest, catalog metadata, documentation, and
    evidence.
 
@@ -367,12 +365,12 @@ Architecture guardrails
 
 The following are architecture violations:
 
-* labeling a C++ entry point as C++ Native while it launches Python to execute
+* labeling a C++ entry point as C++ while it launches Python to execute
   an algorithm in the declared native scope;
 * maintaining separate Python and C++ parameter defaults without an explicit
   contract rule;
 * duplicating the same algorithm in Hybrid orchestration code;
-* deleting the Python Reference implementation as a shortcut to make the
+* deleting the Python implementation as a shortcut to make the
   C++ route appear complete;
 * using different fixtures or quality thresholds to claim parity;
 * changing a known-good baseline without recording the reason and new
@@ -387,7 +385,7 @@ The following are permitted:
 * numerical output differences within predeclared geometric and quality
   tolerances;
 * Python-based test orchestration that invokes and independently verifies a
-  C++ Native executable.
+  C++ executable.
 
 Completion criteria for the first T-Junction phase
 --------------------------------------------------
@@ -396,7 +394,7 @@ The architecture sample is established when:
 
 * the actual Python/C++/Hybrid ownership is inventoried per module;
 * the common request/result and algorithm contracts are documented;
-* Python Reference remains independently runnable;
+* Python remains independently runnable;
 * Hybrid declares its module implementation map and has no hidden handoffs;
 * at least one bounded algorithm module has independent Python and C++
   implementations using the same fixtures;
@@ -437,7 +435,7 @@ this audit.
 * The catalog currently uses ``kind: cpp`` and the implementation ID
   ``native_cpp_stl_regions`` for this C++-entry-point implementation.
   Those fields describe the selected entry point/workspace component; by
-  themselves they do not prove that the entire workflow is C++ Native.
+  themselves they do not prove that the entire workflow is C++.
 
 Therefore, the current C++-entry-point OCC-to-STL workflow is **Hybrid
 Execution at workflow scope**. Its OCC geometry construction is a C++
@@ -456,3 +454,31 @@ and Generic Planar Cut. Preserve existing implementation IDs until all
 catalog, GUI, runner, test, and report consumers have been inventoried.
 Then introduce explicit route identity and per-module ownership metadata
 without breaking current workspace paths or regression cases.
+
+
+Naming and compatibility decision
+---------------------------------
+
+The public route names are exactly **Python**, **Hybrid**, and **C++**. The
+short stable route identifiers are ``python``, ``hybrid``, and ``cpp``.
+The word "Reference" describes the role of the Python implementation in
+cross-validation; it is not part of the GUI route name. Likewise, "Native"
+is not part of the C++ route name: selecting C++ means the declared workflow
+scope is genuinely implemented in C++.
+
+Existing Case IDs, implementation IDs, runner paths, output directories,
+and historical result locations are compatibility-sensitive identifiers.
+Do not rename them in this documentation-only clarification. First inventory
+all catalog, GUI, runner, test, report, and saved-workspace consumers. Then
+add or map the explicit route identity while preserving legacy identifiers.
+Existing C++-entry-point workflows that invoke OneFLOW Python algorithms are
+classified as Hybrid by their actual algorithm ownership, even if their
+legacy implementation ID or display label contains "cpp" or "native".
+Do not relabel a workflow as C++ until every OneFLOW-owned algorithm in its
+declared scope has an independent C++ implementation and passes the required
+cross-validation and integration evidence.
+
+For the initial T-Junction migration, this naming correction is deliberately
+low-risk: clarify the architecture and audit implementation ownership first;
+do not change execution behavior, Case IDs, parameters, output paths, or
+validated baselines as part of the naming change.
