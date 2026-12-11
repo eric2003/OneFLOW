@@ -153,6 +153,8 @@ jobs:
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_oecd_occ_to_stl_reconstruction
       - name: Test variable-diameter pipe geometry and GUI registration
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_variable_diameter_pipe_geometry tools.oneflow_gui.test_mesh_generation_dialog
+      - name: Test native STL conversion GUI and command contract
+        run: python -m unittest tools.oneflow_gui.test_stl_format_conversion_dialog
       - name: Test reusable variable-section surface sweep kernel
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_swept_surface
       - name: Test straight circular diffuser geometry generation
@@ -179,6 +181,7 @@ jobs:
           test -n "$executable"
           export ONEFLOW_GEOMETRY_EXECUTABLE="$executable"
           echo "ONEFLOW_GEOMETRY_EXECUTABLE=$executable" >> "$GITHUB_ENV"
+          python -m unittest tools.oneflow_gui.test_native_stl_conversion_cli
           "$executable" list
           "$executable" pipe-bend --output "$RUNNER_TEMP/pipe-bend/pipe_bend_90_degree.stl"
           "$executable" s-bend --output "$RUNNER_TEMP/s-bend/pipe_bend_s_bend_constant_diameter.stl"
@@ -246,6 +249,8 @@ jobs:
           if (!$executable) { throw "CMake did not produce OneFLOW_Geometry_CLI.exe" }
           $env:ONEFLOW_GEOMETRY_EXECUTABLE = $executable
           "ONEFLOW_GEOMETRY_EXECUTABLE=$executable" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          python -m unittest tools.oneflow_gui.test_native_stl_conversion_cli
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $executable list
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $bendDir = Join-Path $env:RUNNER_TEMP "pipe-bend"
