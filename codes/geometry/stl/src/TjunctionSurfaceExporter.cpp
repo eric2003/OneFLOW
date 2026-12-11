@@ -123,8 +123,10 @@ std::string HashFile(const std::filesystem::path& path)
 {
     std::ifstream input(path, std::ios::binary);
     if (!input) throw std::runtime_error("Cannot read exported file for SHA-256: " + path.string());
-    const std::string bytes(
-        std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+    const std::string bytes{
+        std::istreambuf_iterator<char>{input},
+        std::istreambuf_iterator<char>{}
+    };
     if (input.bad()) throw std::runtime_error("Failed reading exported file: " + path.string());
     return ComputeSha256(bytes);
 }
