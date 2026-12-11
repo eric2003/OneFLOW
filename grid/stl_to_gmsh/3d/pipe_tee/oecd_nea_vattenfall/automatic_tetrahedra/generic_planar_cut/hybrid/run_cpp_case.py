@@ -14,7 +14,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[8]
 PARENT = Path(__file__).resolve().parents[2]
 ROUTE_DIR = Path(__file__).resolve().parents[1]
-for item in (ROOT, PARENT, ROUTE_DIR):
+IMPLEMENTATION_DIR = Path(__file__).resolve().parent
+for item in (ROOT, PARENT, ROUTE_DIR, IMPLEMENTATION_DIR):
     if str(item) not in sys.path:
         sys.path.insert(0, str(item))
 
