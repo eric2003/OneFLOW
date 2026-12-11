@@ -893,6 +893,19 @@ int run_inspect_stl(int argc, char** argv) {
   }
   if (input.empty())
     throw std::invalid_argument("inspect-stl requires --input and accepts optional --output");
+  if (!output.empty()) {
+    const auto inputPath = std::filesystem::weakly_canonical(
+        std::filesystem::absolute(input));
+    const auto outputPath = std::filesystem::weakly_canonical(
+        std::filesystem::absolute(output));
+    std::error_code equivalentError;
+    if (inputPath == outputPath ||
+        (std::filesystem::exists(output) &&
+         std::filesystem::equivalent(input, output, equivalentError) &&
+         !equivalentError))
+      throw std::invalid_argument(
+          "STL inspection report path must differ from the input STL path");
+  }
 
   const ONEFLOW::StlMesh mesh = ONEFLOW::StlMeshReader::Read(input);
   const ONEFLOW::StlMeshInspectionReport report = ONEFLOW::InspectStlMesh(mesh);
