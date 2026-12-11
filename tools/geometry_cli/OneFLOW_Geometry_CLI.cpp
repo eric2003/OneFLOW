@@ -883,12 +883,15 @@ int run_convert_stl(int argc, char** argv) {
 
 int run_inspect_stl(int argc, char** argv) {
   std::string input, output;
+  double topologyWeldTolerance = 1.0e-9;
   for (int i = 2; i < argc; ++i) {
     const std::string option = argv[i];
     if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
     const std::string value = argv[++i];
     if (option == "--input") input = value;
     else if (option == "--output") output = value;
+    else if (option == "--topology-weld-tolerance")
+      topologyWeldTolerance = std::stod(value);
     else throw std::invalid_argument("unknown inspect-stl option: " + option);
   }
   if (input.empty())
@@ -908,7 +911,10 @@ int run_inspect_stl(int argc, char** argv) {
   }
 
   const ONEFLOW::StlMesh mesh = ONEFLOW::StlMeshReader::Read(input);
-  const ONEFLOW::StlMeshInspectionReport report = ONEFLOW::InspectStlMesh(mesh);
+  ONEFLOW::StlMeshInspectionOptions inspectionOptions;
+  inspectionOptions.topologyWeldTolerance = topologyWeldTolerance;
+  const ONEFLOW::StlMeshInspectionReport report =
+      ONEFLOW::InspectStlMesh(mesh, inspectionOptions);
   std::ostringstream json;
   json << std::setprecision(17)
        << "{\n"
@@ -943,7 +949,7 @@ int run_inspect_stl(int argc, char** argv) {
   json << "},\n"
        << "  \"topology_assessment\": \""
        << (report.topologyEvaluated ? "evaluated" : "unavailable") << "\",\n"
-       << "  \"topology_weld_tolerance\": " << 1.0e-9 << ",\n"
+       << "  \"topology_weld_tolerance\": " << topologyWeldTolerance << ",\n"
        << "  \"topology\": {\n"
        << "    \"welded_vertex_count\": " << report.topology.weldedVertexCount << ",\n"
        << "    \"edge_count\": " << report.topology.edgeCount << ",\n"
@@ -1041,7 +1047,7 @@ int main(int argc,char** argv){
    if(argc>1 && std::string(argv[1])=="s-bend-occ-geo") return run_occ_geo(argc,argv,"s-bend");
    if(argc>1 && std::string(argv[1])=="occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
   if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\ns-bend\ncircular-pipe\nrectangular-duct\nhexagonal-duct\nrectangular-diffuser\nrectangular-c-bend-diffuser\nvariable-section-pipe\noecd-nea-vattenfall-tee\ncircular-tee-occ-native\ncircular-tee-occ-surface\n";return 0;}
-  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | cut-three [three-port cut options] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, rectangular-c-bend-diffuser, variable-section-pipe\nOperations: convert-stl --input <file> --output <file> --format ascii|binary, inspect-stl --input <file> [--output report.json], export-tjunction --request <json> --result <json>, oecd-nea-vattenfall-tee, circular-tee-occ-native, circular-tee-occ-surface, square-tee-stl, square-tee-occ-geo, square-tee-export, rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, rectangular-c-bend-diffuser, rectangular-c-bend-diffuser-occ-geo, variable-section-pipe-occ-geo, cut, cut-three, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | cut-three [three-port cut options] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, rectangular-c-bend-diffuser, variable-section-pipe\nOperations: convert-stl --input <file> --output <file> --format ascii|binary, inspect-stl --input <file> [--output report.json] [--topology-weld-tolerance <value>, export-tjunction --request <json> --result <json>, oecd-nea-vattenfall-tee, circular-tee-occ-native, circular-tee-occ-surface, square-tee-stl, square-tee-occ-geo, square-tee-export, rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, rectangular-c-bend-diffuser, rectangular-c-bend-diffuser-occ-geo, variable-section-pipe-occ-geo, cut, cut-three, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
   Config c;
   if(argc>1 && (std::string(argv[1])=="pipe-bend"||std::string(argv[1])=="s-bend"||std::string(argv[1])=="circular-pipe")){
     c.geometry=argv[1];firstOption=2;
