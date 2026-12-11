@@ -211,6 +211,30 @@ boundary conditions. Those must come from external project metadata or later
 mapping contracts. A file being syntactically valid does not imply a closed,
 manifold or CFD-ready surface.
 
+Native STL inspection report
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The C++ geometry library exposes ``InspectStlMesh`` through
+``StlMeshInspector.h``. It reports facet count, axis-aligned bounds, total
+surface area, degenerate facets, zero and non-unit stored normals, stored
+normal/winding disagreement, and the distribution of binary facet attribute
+values. The inspection is read-only: it does not weld vertices, change normals,
+rewrite facets, or repair the surface.
+
+The shared geometry CLI exposes the same implementation::
+
+   OneFLOW_Geometry_CLI inspect-stl --input model.stl
+   OneFLOW_Geometry_CLI inspect-stl --input model.stl --output report.json
+
+The command emits a versioned ``oneflow.stl-inspection-report`` JSON document
+to standard output and optionally writes the same document to a report file.
+Its report explicitly marks topology as ``not_evaluated`` and CFD readiness as
+``not_assessed``. Closed-shell topology is a separate existing service
+(``AnalyzeStlSurface``); self-intersection and CFD suitability are not inferred
+from file readability or facet metrics. The C++ GoogleTests exercise metric
+calculations and invalid input policy, while the cross-platform native CLI
+integration test parses the actual JSON output.
+
 Native closed-shell topology report
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
