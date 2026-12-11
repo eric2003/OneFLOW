@@ -23,6 +23,10 @@ License
 #include "StlSurfaceCut.h"
 #include "StlVertexWelding.h"
 
+#include <nlohmann/json.hpp>
+
+#include <fstream>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -534,6 +538,143 @@ StlSurfaceCutResult CutStlSurfaceBetweenPlanes(
            result.topology.signedVolume<=options.tolerance*options.tolerance*options.tolerance)
             throw std::runtime_error("Capped STL failed closed-manifold or positive-volume validation");
     }
+    return result;
+}
+
+}
+void StlCutRequest::Validate() const
+{
+    if (planes.size() < 2)
+        throw std::invalid_argument("STL cut request requires at least two planes");
+    if (!std::isfinite(tolerance) || tolerance <= 0.0)
+        throw std::invalid_argument("STL cut tolerance must be positive and finite");
+
+    std::set<std::string> names;
+    for (const StlCutPlane& plane : planes)
+    {
+        if (plane.name.empty() || !names.insert(plane.name).second)
+            throw std::invalid_argument("STL cut plane names must be non-empty and unique");
+        for (double value : plane.point)
+            if (!std::isfinite(value))
+                throw std::invalid_argument("STL cut plane point must be finite");
+        for (double value : plane.normal)
+            if (!std::isfinite(value))
+                throw std::invalid_argument("STL cut plane normal must be finite");
+        if (Norm(plane.normal) <= 1.0e-15)
+            throw std::invalid_argument("STL cut plane normal must be non-zero");
+    }
+
+    std::set<std::string> subregionNames;
+    for (const StlRegionAssignment& assignment : regionAssignments)
+    {
+        if (!names.contains(assignment.planeName))
+            throw std::invalid_argument("STL region assignment references an unknown plane");
+        if (assignment.subregionName.empty() || assignment.parentRegion.empty() ||
+            !subregionNames.insert(assignment.subregionName).second)
+            throw std::invalid_argument("STL region assignments require unique non-empty names");
+    }
+}
+
+StlCutRequest ReadStlCutRequestJson(const std::string& fileName)
+{
+    std::ifstream input(fileName);
+    if (!input)
+        throw std::runtime_error("Cannot open STL cut request JSON: " + fileName);
+
+    nlohmann::json document;
+    input >> document;
+    if (!document.is_object() ||
+        document.value("schema", std::string{}) !=
+            "oneflow.generic-multi-plane-cut-request" ||
+        document.value("version", 0) != 1 ||
+        !document.contains("planes") || !document["planes"].is_array())
+        throw std::invalid_argument(
+            "STL cut request must use oneflow.generic-multi-plane-cut-request v1");
+
+    StlCutRequest request;
+    if (document.contains("tolerance"))
+        request.tolerance = document.at("tolerance").get<double>();
+    if (document.contains("generate_caps"))
+        request.generateCaps = document.at("generate_caps").get<bool>();
+
+    const auto readVector = [](const nlohmann::json& value, const char* label)
+    {
+        if (!value.is_array() || value.size() != 3)
+            throw std::invalid_argument(
+                std::string("STL cut plane ") + label + " must contain three values");
+        std::array<double, 3> result{};
+        for (std::size_t i = 0; i < result.size(); ++i)
+        {
+            result[i] = value.at(i).get<double>();
+            if (!std::isfinite(result[i]))
+                throw std::invalid_argument(
+                    std::string("STL cut plane ") + label + " must be finite");
+        }
+        return result;
+    };
+
+    for (const nlohmann::json& item : document["planes"])
+    {
+        if (!item.is_object())
+            throw std::invalid_argument("Every STL cut plane must be a JSON object");
+        StlCutPlane plane;
+        plane.name = item.at("name").get<std::string>();
+        plane.point = readVector(item.at("point"), "point");
+        plane.normal = readVector(item.at("normal"), "normal");
+        plane.keepPositive = item.value("keep_positive", true);
+        request.planes.push_back(plane);
+
+        const bool hasSubregion = item.contains("subregion");
+        const bool hasParent = item.contains("parent_region");
+        if (hasSubregion != hasParent)
+            throw std::invalid_argument(
+                "A cut plane must specify both subregion and parent_region, or neither");
+        if (hasSubregion)
+        {
+            request.regionAssignments.push_back({
+                plane.name,
+                item.at("subregion").get<std::string>(),
+                item.at("parent_region").get<std::string>()
+            });
+        }
+    }
+
+    request.Validate();
+    return request;
+}
+
+StlCutResult LegacyTwoPlaneStlCutter::Execute(
+    const StlMesh& source,
+    const StlCutRequest& request) const
+{
+    request.Validate();
+    if (request.planes.size() != 2)
+        throw std::invalid_argument(
+            "LegacyTwoPlaneStlCutter supports exactly two configured planes");
+
+    StlSurfaceCutOptions options;
+    options.inlet = request.planes[0];
+    options.outlet = request.planes[1];
+    options.tolerance = request.tolerance;
+    options.capBoundaries = request.generateCaps;
+
+    const StlSurfaceCutResult legacy =
+        CutStlSurfaceBetweenPlanes(source, options);
+
+    StlCutResult result;
+    result.wall = legacy.wall;
+    result.closedSurface = legacy.closedSurface;
+    result.topology = legacy.topology;
+
+    StlCutPlaneResult first;
+    first.boundaryLoop = legacy.inletLoop;
+    first.cap = legacy.inletCap;
+    result.planeResults.emplace(request.planes[0].name, std::move(first));
+
+    StlCutPlaneResult second;
+    second.boundaryLoop = legacy.outletLoop;
+    second.cap = legacy.outletCap;
+    result.planeResults.emplace(request.planes[1].name, std::move(second));
     return result;
 }
 
