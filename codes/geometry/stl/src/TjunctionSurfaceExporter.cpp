@@ -31,7 +31,7 @@ constexpr const char* ManifestSchema = "oneflow.stl-surface-regions";
 constexpr std::array<const char*, 3> PortNames{
     "main_left", "main_right", "branch"};
 
-using ModeMap = std::map<std::string, std::pair<std::string, std::string>>;
+using ModeMap = std::vector<std::pair<std::string, std::pair<std::string, std::string>>>;
 const std::map<std::string, ModeMap> OperatingModes{
     {"main_left_branch_inlets", {
         {"main_left", {"inflow", "main_left_inflow"}},
@@ -254,8 +254,12 @@ void ExportTjunctionSurfaceRequest(
 
     Json portCounts = Json::object();
     for (const char* name : PortNames) {
-        const auto mapping = modeIt->second.at(name);
-        portCounts[mapping.second] = ports.at(name).size();
+        const auto mappingIt = std::find_if(
+            modeIt->second.begin(), modeIt->second.end(),
+            [name](const auto& item) { return item.first == name; });
+        if (mappingIt == modeIt->second.end())
+            throw std::logic_error("operating mode is missing port identity: " + std::string(name));
+        portCounts[mappingIt->second.second] = ports.at(name).size();
     }
     Json regionCounts = Json::object();
     for (const char* name : {"wall", "inflow", "outflow"})
