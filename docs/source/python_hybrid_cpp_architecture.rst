@@ -31,6 +31,13 @@ STL cases, 2-D/3-D STL-to-Gmsh cases, pipe bends, T-junctions, ducts, diffusers,
 and every other catalogued C++ item. Existing validated behavior remains
 protected during the split.
 
+At the current catalog split, route-specific runners and case directories
+have separate Hybrid copies. The shared ``OneFLOW_Geometry_CLI`` target and
+Python volume-meshing helper are still common runtime dependencies. They must
+be snapshotted into Hybrid-specific targets/modules before the C++ route
+changes their algorithms; until that isolation is complete, Hybrid is a
+separate route baseline but not yet fully runtime-independent.
+
 Core decision
 -------------
 
@@ -226,6 +233,9 @@ Hybrid
 * Must not be silently redirected to the evolving C++ implementation.
 * Keeps its original dependencies and orchestration so it remains a stable
   historical comparison baseline.
+* Must not share a mutable algorithm executable or Python algorithm module
+  with the evolving C++ route. Before C++ changes a shared dependency, create
+  a Hybrid-specific frozen target/module and redirect Hybrid to that snapshot.
 
 C++
 ~~~
