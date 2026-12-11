@@ -5,7 +5,9 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -210,10 +212,10 @@ void ExportTjunctionSurfaceRequest(
 
     std::filesystem::path output = std::filesystem::absolute(
         std::filesystem::path(request["output"].get<std::string>())).lexically_normal();
-    if (output.extension() != ".stl" && output.extension() != ".STL" &&
-        output.extension() != ".Stl" && output.extension() != ".sTl" &&
-        output.extension() != ".stL" && output.extension() != ".sTL" &&
-        output.extension() != ".stl")
+    std::string extension = output.extension().string();
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (extension != ".stl")
         throw std::invalid_argument("T-junction output must use the .stl extension");
     std::filesystem::create_directories(output.parent_path());
 
