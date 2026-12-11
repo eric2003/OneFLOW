@@ -121,6 +121,7 @@ class NativeStlConversionCliTest(unittest.TestCase):
                     str(self.executable), "inspect-stl",
                     "--input", str(source),
                     "--output", str(report_path),
+                    "--topology-weld-tolerance", "1e-8",
                 ],
                 check=False,
                 capture_output=True,
@@ -139,6 +140,7 @@ class NativeStlConversionCliTest(unittest.TestCase):
             self.assertEqual(report["degenerate_triangle_count"], 0)
             self.assertEqual(report["normal_winding_mismatch_count"], 0)
             self.assertEqual(report["topology_assessment"], "evaluated")
+            self.assertAlmostEqual(report["topology_weld_tolerance"], 1.0e-8)
             self.assertEqual(report["topology"]["boundary_edge_count"], 3)
             self.assertEqual(report["topology"]["non_manifold_edge_count"], 0)
             self.assertFalse(report["topology"]["is_closed_two_manifold"])
