@@ -108,6 +108,16 @@ class NativeStlConversionCliTest(unittest.TestCase):
             self.assertNotEqual(converted.returncode, 0)
             self.assertFalse(ascii_output.exists())
 
+    def test_cli_rejects_in_place_conversion_and_preserves_source(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.stl"
+            source.write_text(ASCII_STL, encoding="ascii")
+            original = source.read_bytes()
+
+            converted = self._run(source, source, "binary")
+            self.assertNotEqual(converted.returncode, 0)
+            self.assertEqual(source.read_bytes(), original)
+
 
 if __name__ == "__main__":
     unittest.main()
