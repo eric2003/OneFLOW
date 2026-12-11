@@ -170,15 +170,15 @@ def mesh_case_implementation_language(
     )
     if entry is None:
         raise ValueError(f"Unknown mesh-generation Case: {mesh_case_id!r}")
+    title = str(entry.get("title", "")).lower()
+    if "(hybrid)" in title or "hybrid" in title:
+        return "Hybrid"
     execution = entry.get("execution") or {}
     kind = str(execution.get("kind", "")).lower()
     if kind == "python":
         return "Python"
     if kind in {"oneflow", "cpp", "native_cpp"}:
         return "C++"
-    title = str(entry.get("title", "")).lower()
-    if "(hybrid)" in title or "hybrid" in title:
-        return "Hybrid"
     if "(python)" in title or "python reference" in title:
         return "Python"
     return "C++"
