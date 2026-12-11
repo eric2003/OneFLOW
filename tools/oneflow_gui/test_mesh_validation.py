@@ -1800,6 +1800,18 @@ class MeshValidationCatalogTest(unittest.TestCase):
             Path(command[1]).resolve(),
             (repository_root / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_cpp_case.py").resolve(),
         )
+        hybrid_command = _mesh_case_command(
+            repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
+            Path("stage"), implementation_id="hybrid",
+        )
+        self.assertEqual(
+            Path(hybrid_command[1]).resolve(),
+            (repository_root / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_hybrid_case.py").resolve(),
+        )
+        hybrid_workspace = mesh_validation_workspace(
+            repository_root, case_id, implementation_id="hybrid"
+        )
+        self.assertEqual(hybrid_workspace.name, "hybrid")
         self.assertIn("--case-directory", command)
         self.assertIn("--gmsh", command)
         with self.assertRaisesRegex(
@@ -2121,6 +2133,21 @@ class MeshValidationCatalogTest(unittest.TestCase):
             Path(command[1]).resolve(),
             (repository_root / "grid/stl_to_gmsh/run_pipe_geometry_case.py").resolve(),
         )
+        hybrid_command = _mesh_case_command(
+            repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
+            Path("stage"), implementation_id="hybrid",
+        )
+        self.assertEqual(
+            Path(hybrid_command[1]).resolve(),
+            (repository_root / "grid/stl_to_gmsh/run_pipe_geometry_hybrid_case.py").resolve(),
+        )
+        self.assertEqual(
+            hybrid_command[hybrid_command.index("--geometry") + 1], "s-bend"
+        )
+        hybrid_workspace = mesh_validation_workspace(
+            repository_root, entry["id"], implementation_id="hybrid"
+        )
+        self.assertEqual(hybrid_workspace.parts[-1], "hybrid")
         geometry_index = command.index("--geometry")
         self.assertEqual(command[geometry_index + 1], "s-bend")
         cpp_workspace = mesh_validation_workspace(
