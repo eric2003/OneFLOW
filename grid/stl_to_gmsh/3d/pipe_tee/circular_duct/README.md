@@ -1,7 +1,7 @@
 # Circular-duct T-junction
 
-This comparison Case uses the canonical two-cylinder geometry shared by OCC
-Native and OCC-to-STL. All dimensions and mesh sizes are in millimetres.
+This comparison Case uses the canonical two-cylinder geometry shared by all
+four routes. All dimensions and mesh sizes are in millimetres.
 
 ## Geometry contract
 
@@ -15,72 +15,62 @@ Native and OCC-to-STL. All dimensions and mesh sizes are in millimetres.
 ## Comparison routes
 
 - `occ_native`: construct the Boolean-unioned OCC fluid volume and generate
-  the surface and TETRA_4 volume mesh directly from that solid.
+  the surface and TETRA_4 volume mesh directly from that solid. The MSH4 mesh
+  retains the mode-specific port Physical Groups.
 - `occ_to_stl`: construct the same OCC fluid volume, export its named surface
-  patches to STL, then reimport and remesh the exported surface before volume
-  meshing.
-- `manual_stl`: independently triangulate the unequal-radius analytic
-  cylinder surfaces with a shared intersection loop. The coarse combined
-  source is allowed to have unmatched shell edges; its wall-only STL must
-  independently pass the one-component / three-closed-port-loop manifold
-  contract. Gmsh classifies that wall with
-  `forReparametrization=True`, creates parametrizable patches and remeshes
-  it. The original three named port caps are reattached only after remeshing.
-  The resulting complete shell must then pass the strict closed-shell audit
-  before volume meshing.
-- `generic_planar_cut`: use a geometry-neutral three-plane cutter on an
-  independent closed source shell; the cutter itself does not consume analytic
-  geometry metadata.
+  patches to STL through the public T-junction surface exporter, then reimport
+  and remesh the exported surface with the shared region-aware
+  `reparametrize` volume-meshing policy.
+- `manual_stl`: currently a temporary alias of `occ_to_stl`. It uses the
+  same OCC source, public surface exporter and region-aware volume mesher.
+  The independent analytic unequal-radius Manual STL generator is deferred;
+  the retained Case name is an implementation slot, not a claim that this
+  independent route is complete.
+- `generic_planar_cut`: start from the same closed OCC-to-STL source, treat it
+  as blind input, and apply the geometry-neutral three-plane cutter at the
+  exact terminal planes. The source geometry is not extended. Complete
+  coplanar terminal caps are reused, and all three named port subregions are
+  retained in the cut result.
 
-## Manual STL surface controls
+The OCC MSH2 parser and orientation validation remain Circular-Duct-specific.
+After the port triangles are converted to coordinates, the route delegates
+closed STL serialization, aggregate `wall`/`inflow`/`outflow` patches,
+named port STL files and the checksum-bound `region_manifest.json` to
+`grid/stl_to_gmsh/pipe_tee_surface_export_contract.py`. The geometry sidecar
+records the OCC dimensions, MSH2 hash and refinement level.
 
-- Source wall maximum edge length: 1.5 mm.
-- Gmsh parametrizable-patch wall remesh target: 0.75 mm.
-- Tetrahedral volume-mesh size: selected Case mesh size, capped at 3 mm.
-- Gmsh surface classification angle: 40 degrees.
-- Gmsh curve angle: 180 degrees.
+All STL-derived routes use the shared region-aware volume mesher with
+`reparametrize`. The cutter reads only the source STL and its three plane
+definitions; it does not read the source geometry sidecar or source region
+manifest. Its output region manifest is generated from the cut surface itself.
 
-The dedicated wall remesher records patch count, triangle quality, edge-length
-statistics, analytic wall deviation, intersection-curve nodes and the three
-open port loops. It also measures the source and remeshed wall STL with the
-same edge-length and triangle-quality statistics reader. The edge-length
-coefficient of variation (CV) is reported before and after remeshing; it is a
-diagnostic of size uniformity, not a mesh-density target or a pass/fail limit.
-A lower CV means a narrower edge-length distribution, while the requested
-target edge length controls the overall density. After the original port caps
-are reattached, the combined shell must have zero boundary edges, zero
-non-manifold edges, no duplicate triangles, exactly one connected face
-component and Euler characteristic 2. The final volume-mesh conversion uses
-the preserve policy so it does not reparameterize this wall a second time.
+## Native C++ implementations
 
-The wall target remains 0.75 mm and the volume mesh remains deliberately
-coarser at 1.5--3.0 mm for this algorithm-validation case. The volume mesh is
-intended to prove robust tetrahedralization, not to resolve the flow physics
-or establish mesh independence.
+The Case Catalog exposes Python and Native C++ as independent implementations
+for all four routes. The OCC Native route uses
+`OneFLOW_Geometry_CLI circular-tee-occ-native` to write the canonical OCC
+geometry and invoke Gmsh directly for the MSH4 volume mesh.
+
+The three STL-derived C++ routes use
+`OneFLOW_Geometry_CLI circular-tee-occ-surface` to generate the OCC source
+surface as MSH2. Their workflow adapters then call the same public
+T-junction surface exporter and shared region-aware volume mesher as the
+Python reference. Generic Planar Cut additionally invokes the native
+`cut-three` operation, which composes the validated native two-plane cutter
+for the three terminal planes and emits a versioned raw-triangle export request.
+The Python T-junction export contract owns final STL serialization, aggregate
+regions, named port subregions and the checksum-bound region manifest. The C++
+adapters own route orchestration and native geometry/cutting; they do not
+duplicate the shared STL region serializer or volume mesher.
+
+The temporary Manual STL alias policy applies only to this unequal-radius
+circular-duct comparison geometry. It does not change Manual STL behavior for
+other T-junction geometries.
 
 ## Interpretation
 
-All four routes now use the same canonical geometry, port identities and CFD
-operating modes. They differ only in how the wall surface is constructed and
-meshed: direct CAD-volume meshing, OCC-derived STL remeshing, or independent
-analytic STL generation followed by forced parametrizable-patch remeshing.
-Compare surface triangle counts together with edge-length and quality
-statistics; do not treat the input surface discretizations as identical.
-
-The Mesh-to-CFD solver run is a bounded software smoke test, not a claim of
-validated T-junction flow accuracy or mesh independence.
-
-
-## Circular-duct route status
-
-For `T-Junction: Circular Duct`, the GUI keeps the `Manual STL` route name as a
-future implementation slot, but its current implementation is a temporary alias
-of `OCC → STL`: both use the same OCC surface export, region-aware STL
-remeshing, and volume-mesh pipeline. An independent hand-generated STL is
-intentionally deferred.
-
-`Generic Planar Cut` starts from the equivalent OCC-exported STL source (the
-same source method currently used by the temporary Manual STL alias), applies
-the generic three-plane STL cutter, and then uses the shared STL volume-mesh
-processing path. This is a deliberate temporary simplification, not a claim
-that an independent Manual STL generator is already available.
+All four routes use the same canonical geometry, port identities and CFD
+operating modes. Their mesh-generation paths are separate evidence and are
+selected independently in Mesh-to-CFD Validation. The CFD run is a bounded
+software smoke test, not a claim of validated T-junction flow accuracy,
+mesh independence or production mesh quality.

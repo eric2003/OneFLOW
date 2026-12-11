@@ -162,6 +162,28 @@ def _extract_loop(edges: list[tuple[int, int]], points: list[Point], label: str)
     return [points[index] for index in ordered]
 
 
+def _extract_cap_loop(
+    triangles: list[Triangle], tolerance: float, label: str
+) -> list[Point]:
+    """Extract the perimeter of an already accepted, reusable cap patch."""
+    if not triangles:
+        raise StlGeometryError(f"{label} reusable cap contains no triangles")
+    raw = [point for triangle in triangles for point in triangle]
+    points, triangle_ids = _weld_vertices(raw, tolerance)
+    edge_counts = Counter()
+    for ids in triangle_ids:
+        if len(set(ids)) != 3:
+            raise StlGeometryError(f"{label} reusable cap contains a degenerate triangle")
+        for index in range(3):
+            edge_counts[tuple(sorted((ids[index], ids[(index + 1) % 3])))] += 1
+    if any(count > 2 for count in edge_counts.values()):
+        raise StlGeometryError(f"{label} reusable cap contains non-manifold edges")
+    boundary_edges = sorted(
+        edge for edge, count in edge_counts.items() if count == 1
+    )
+    return _extract_loop(boundary_edges, points, label)
+
+
 def _find_existing_cap(
     triangles: list[Triangle],
     origin: Point,
@@ -524,14 +546,28 @@ def cut_closed_surface_by_planes(
     for plane in normalized:
         normal = plane["normal"]
         outward = tuple(-value for value in normal) if plane["keep_positive"] else normal
+        # Previously accepted caps remain part of the retained shell boundary.
+        # A later coplanar cap can share perimeter edges with those caps (for
+        # example, a side face meeting both terminal end caps). Validate against
+        # that complete retained surface, but remove candidates only from the
+        # still-unassigned triangles.
+        retained_surface = [
+            *remaining,
+            *(triangle for cap in reused_caps.values() for triangle in cap),
+        ]
         candidates = _find_existing_cap(
-            remaining, plane["point"], normal, outward, tolerance, plane["name"]
+            retained_surface, plane["point"], normal, outward, tolerance, plane["name"]
         )
+        remaining_candidates = {
+            index for index in candidates if index < len(remaining)
+        }
         reused_caps[plane["name"]] = [
-            triangle for index, triangle in enumerate(remaining) if index in candidates
+            triangle for index, triangle in enumerate(remaining)
+            if index in remaining_candidates
         ]
         remaining = [
-            triangle for index, triangle in enumerate(remaining) if index not in candidates
+            triangle for index, triangle in enumerate(remaining)
+            if index not in remaining_candidates
         ]
 
     if not remaining:
@@ -581,7 +617,11 @@ def cut_closed_surface_by_planes(
     plane_reports = {}
     for plane in normalized:
         name = plane["name"]
-        loop = _extract_loop(edges_by_plane[name], points, name)
+        loop = (
+            _extract_cap_loop(reused_caps[name], tolerance, name)
+            if reused_caps[name]
+            else _extract_loop(edges_by_plane[name], points, name)
+        )
         normal = plane["normal"]
         outward = tuple(-value for value in normal) if plane["keep_positive"] else normal
         cap = reused_caps[name] or (

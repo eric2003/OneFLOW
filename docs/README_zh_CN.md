@@ -105,6 +105,8 @@ make html
 | 主题 | 文档 |
 |---|---|
 | Case 生命周期与增量验证契约 | [Case 生命周期契约](architecture/oneflow-case-lifecycle-contract.md) |
+| T 型接头表面导出职责与跨语言数据契约 | [T 型接头表面导出契约](architecture/oneflow-tjunction-surface-export-contract.md) |
+| 通用 STL 几何处理接口与迁移契约 | [STL 几何处理框架](source/stl_geometry_processing_framework.rst) |
 | 系统架构审视清单 | [架构审视](source/architecture_review.rst) |
 | 运行时架构 | [运行时架构](source/runtime_architecture.rst) |
 | 网格、网格拓扑与 Workbench 架构 | [网格架构](source/mesh_architecture.rst)、[网格拓扑](source/grid_topology.rst)、[Workbench 架构](source/workbench_architecture.rst) |

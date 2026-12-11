@@ -15,15 +15,12 @@ if str(ROOT) not in sys.path:
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.pipe_tee_square_occ import (
-    OPERATING_MODES, export_surface, prepare, validate_square_tee_msh_geometry,
+    OPERATING_MODES, expected_physical_groups, physical_port_names, export_surface, prepare, validate_square_tee_msh_geometry,
 )
 
 
 def _expected_groups(mode: str):
-    groups = {(2, "wall"), (3, "fluid_domain")}
-    for _port, (_region, subregion) in OPERATING_MODES[mode].items():
-        groups.add((2, subregion))
-    return groups
+    return expected_physical_groups(mode)
 
 
 def run_case(case_directory: Path, gmsh: str, mesh_size: float = 0.75,
@@ -84,7 +81,10 @@ def run_case(case_directory: Path, gmsh: str, mesh_size: float = 0.75,
             detail = error.stderr or error.stdout or str(error)
             raise RuntimeError(f"Gmsh OCC surface meshing failed: {detail[-4000:]}") from error
         export_surface(surface_msh, stl, operating_mode)
-        result = generate_volume_mesh(stl, output, executable, mesh_size, mesh_size)
+        result = generate_volume_mesh(
+            stl, output, executable, mesh_size, mesh_size,
+            physical_subregions=physical_port_names(operating_mode),
+        )
         if result.get("validated") is not True:
             raise RuntimeError("OCC-to-STL square T-junction volume meshing failed.")
 

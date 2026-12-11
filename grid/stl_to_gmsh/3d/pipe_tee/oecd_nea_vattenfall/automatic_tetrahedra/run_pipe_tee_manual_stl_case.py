@@ -18,20 +18,24 @@ for search_path in (ROOT, PARENT):
     if str(search_path) not in sys.path:
         sys.path.insert(0, str(search_path))
 
-from run_pipe_tee_case import OPERATING_MODES, run_case as _run_occ_to_stl_case
+from run_pipe_tee_case import run_case as _run_python_case
+
+OPERATING_MODES = ("main_left_branch_inlets", "main_inlets", "branch_inlet")
 
 
 def run_case(
     case_directory: Path,
     gmsh: str,
-    mesh_size: float = 0.05,
+    volume_mesh_size: float = 0.05,
+    source_surface_mesh_size: float = 0.03,
     operating_mode: str = "main_left_branch_inlets",
 ) -> Path:
-    """Run exactly the OECD/NEA OCC-to-STL route for this Manual STL alias."""
-    return _run_occ_to_stl_case(
+    """Run the Python OCC-to-STL reference route for this Manual STL alias."""
+    return _run_python_case(
         case_directory,
         gmsh=gmsh,
-        mesh_size=mesh_size,
+        volume_mesh_size=volume_mesh_size,
+        source_surface_mesh_size=source_surface_mesh_size,
         operating_mode=operating_mode,
         meshing_route="stl",
     )
@@ -41,7 +45,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
-    parser.add_argument("--mesh-size", type=float, default=0.05)
+    parser.add_argument("--volume-mesh-size", type=float, default=0.05)
+    parser.add_argument("--source-surface-mesh-size", type=float, default=0.03)
     parser.add_argument(
         "--operating-mode",
         choices=tuple(OPERATING_MODES),
@@ -52,7 +57,8 @@ def main() -> int:
         mesh = run_case(
             args.case_directory,
             args.gmsh,
-            args.mesh_size,
+            args.volume_mesh_size,
+            args.source_surface_mesh_size,
             args.operating_mode,
         )
     except (OSError, ValueError, RuntimeError) as error:

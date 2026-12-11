@@ -255,6 +255,10 @@ add_oneflow_gtest(UnsGridBoundaryTopologyRoundTripTest UnsGridBoundaryTopologyRo
 add_oneflow_gtest(GridSummaryAdapterTest GridSummaryAdapterTest.cpp)
 add_oneflow_gtest(GmshMeshReaderTest GmshMeshReaderTest.cpp)
 add_oneflow_gtest(StlMeshIOTest StlMeshIOTest.cpp)
+add_executable(TjunctionSurfaceExporterTest TjunctionSurfaceExporterTest.cpp)
+target_link_libraries(TjunctionSurfaceExporterTest PRIVATE OneFLOW_Geometry GTest::gtest_main)
+gtest_discover_tests(TjunctionSurfaceExporterTest DISCOVERY_MODE PRE_TEST)
+
 add_executable(StlSurfaceCutTest StlSurfaceCutTest.cpp)
 target_link_libraries(StlSurfaceCutTest PRIVATE OneFLOW_Geometry GTest::gtest_main)
 gtest_discover_tests(StlSurfaceCutTest DISCOVERY_MODE PRE_TEST)

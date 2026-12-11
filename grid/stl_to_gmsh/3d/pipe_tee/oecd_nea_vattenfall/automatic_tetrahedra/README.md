@@ -175,11 +175,40 @@ entry points and workspaces under this directory:
 - `manual_stl/run_case.py`: temporary alias of the exact `occ_to_stl` route for this OECD/NEA–Vattenfall geometry only; it uses the same OCC surface export, parameters and generic STL volume mesher. This avoids introducing a second, approximate surface for this difficult benchmark. Other Manual STL cases are unchanged.
 - `generic_planar_cut/run_case.py`: OCC source shell, blind-input three-plane cut at the OECD terminal planes, then shared region-aware STL volume meshing.
 
+Each Mesh-to-CFD implementation workspace uses the language directory name
+`python/` or `cpp/` beneath the operating-mode directory. The catalog keeps
+stable implementation IDs for selection and reporting, while the explicit
+`workspace_component` controls only the on-disk directory name.
+
 The native C++ OCC implementation is exposed alongside the Python reference
-entry point in `occ_native/run_cpp_case.py`. The native C++ STL-region producer
-remains available as an implementation of the `occ_to_stl` route. These routes
-retain the OECD/NEA–Vattenfall dimensions in `benchmark.json`; none uses the
-1 m diameter same-scale circular comparison geometry.
+entry point in `occ_native/run_cpp_case.py`. All OECD C++ routes invoke the
+prebuilt `OneFLOW_Geometry_CLI` command
+`oecd-nea-vattenfall-tee`, compiled as part of the normal CMake build. A case
+run never searches for or invokes a C++ compiler and never creates a
+case-specific executable. The native C++ STL-region producer is also available
+for `occ_to_stl`. The benchmark-specific Manual STL C++ entry point
+deliberately delegates to that same C++ OCC-to-STL producer, matching the
+documented temporary Manual STL alias; it is not an independent hand-built
+STL implementation.
+
+The OCC-to-STL C++ entry point uses the same prebuilt native C++ geometry
+CLI as OCC Native, but sends the exported closed STL through the shared
+`classify_reparametrize` region-aware volume mesher, matching the Python
+reference. The Manual STL C++ entry point is intentionally an alias of that
+same C++ OCC-to-STL route for this benchmark only. The Generic Planar Cut C++
+entry point generates its source OCC shell with the same native C++ CLI
+and performs one blind-input `cut-three` operation with the native C++
+STL surface cutter. The CLI composes three validated uses of its reusable
+two-plane primitive: the first creates the two main-pipe caps, the second
+creates the branch cap, and the third verifies/reuses the main-right and
+branch caps. The final wall, aggregate CFD regions and three named port
+patches are assembled natively; no Python surface-cut or patch-assembly
+algorithm is invoked. Its cut-inset factor is exposed identically
+to Python (default 0.5; zero for exact end-face tests). Both implementations
+use the shared region-aware Gmsh volume mesher and the same independent
+tetrahedron-containment contract. All four C++ routes use the same benchmark
+dimensions and independent source/volume mesh-size semantics as their Python
+counterparts.
 
 
 
@@ -190,11 +219,15 @@ circular-comparison T-junction's geometry-neutral three-plane workflow while
 retaining the OECD/NEA–Vattenfall dimensions from `benchmark.json`:
 
 1. Build an OCC BooleanUnion source shell with the benchmark diameters and
-   source terminals extended by 0.12 mm.
+   the original benchmark terminal coordinates (no artificial terminal
+   extension).
 2. Export the source shell as STL with the existing OECD port identities.
-3. Invoke `grid.stl_import.cut_surface_cli` with three blind-input planes at
-   x = -1.220 m, x = +1.220 m and z = +0.693 m. The cutter does not read the
-   source geometry sidecar or region manifest.
+3. Invoke `grid.stl_import.cut_surface_cli` with three blind-input planes.
+   By default the case places them half a local pipe diameter inside the
+   source terminals: x = -1.150 m, x = +1.150 m and z = +0.643 m. The
+   `--cut-inset-diameter-factor 0` option restores exact terminal-plane cuts
+   for deliberate end-face tests. The cutter does not read the source geometry
+   sidecar or region manifest.
 4. Reconstruct the complete closed cut STL as one shell using
    `CreateTopology`, `ClassifySurfaces{3e-4, 1, 1, 1e-3}` and
    `CreateGeometry`. The classification angles are in radians. Recover the
@@ -202,7 +235,7 @@ retaining the OECD/NEA–Vattenfall dimensions from `benchmark.json`:
    using their measured STL bounds; do not reuse entity tags that classification
    may split or replace.
 5. Generate the volume with Gmsh HXT (`Mesh.Algorithm3D = 10`) and the
-   benchmark-scale coarse target of 0.030 m. Independently check each
+   active coarse target of 0.060 m. Independently check each
    tetrahedron's vertices, edge midpoints and centroid against the Boolean
    union of the actual 0.14 m main bore and 0.10 m branch bore, with a
    documented 1 micrometre geometric tolerance. A non-empty TETRA_4 section
@@ -219,3 +252,22 @@ route's STL or mesh. This route is a mesh-pipeline smoke test, not a physical
 validation of the OECD/NEA–Vattenfall experiment. The classified whole-shell
 path is awaiting cross-platform Gmsh integration evidence before being
 considered a verified production baseline.
+
+
+## Independent source and volume mesh sizes
+
+The OCC-to-STL and Generic Planar Cut validation routes use two independent
+length scales (metres):
+
+- `source_surface_mesh_size`: target surface size when OCC generates the
+  source STL. It controls how much geometric detail is captured before STL
+  reconstruction.
+- `volume_mesh_size`: target size used by the later STL surface
+  reconstruction and tetrahedral volume mesher.
+
+The source surface can therefore be finer than the requested volume mesh.
+These settings are independent inputs, not a requirement that the resulting
+triangles or tetrahedra have exactly those edge lengths. The Manual STL route
+does not intrinsically require an OCC source size; the OECD/NEA–Vattenfall
+Manual STL entry remains a documented, case-specific temporary OCC-to-STL
+alias.

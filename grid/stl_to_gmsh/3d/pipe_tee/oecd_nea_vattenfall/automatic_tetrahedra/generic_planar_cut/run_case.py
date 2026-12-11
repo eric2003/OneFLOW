@@ -33,14 +33,20 @@ _GENERATOR_SPEC.loader.exec_module(_GENERATOR)
 DEFAULTS = _GENERATOR.DEFAULTS
 
 ROUTE = "generic_planar_cut"
-VOLUME_TOPOLOGY = "preserve"
-# The 0.05 m setting is the verified coarse reference; 0.06 m is the next,
-# deliberately modest sparsification trial. Apply it to both source and volume meshes.
-DEFAULT_MESH_SIZE = 0.06
-# Binary STL stores coordinates as float32. At the 1.22 m main terminal,
-# half an ULP is about 5.96e-8 m; this tolerance absorbs that quantization
-# without moving the nominal benchmark cutting planes.
+VOLUME_TOPOLOGY = "classify_reparametrize"
+# Remesh the classified cut shell at the requested target size. The source
+# STL density and the final surface/volume target are independent controls.
+DEFAULT_VOLUME_MESH_SIZE = 0.06
+# A finer source captures the cylinder curvature for patch classification;
+# the final closed-shell surface and volume are remeshed independently.
+DEFAULT_SOURCE_SURFACE_MESH_SIZE = 0.03
+# Binary STL stores coordinates as float32. This tolerance handles coordinate
+# quantization only; it does not control the deliberately inset cut locations.
 CUT_TOLERANCE = 1.0e-7
+# This benchmark route is a cutting demonstration, not an exact terminal-face
+# reconstruction. Move each cut inward by half of its local pipe diameter so
+# the new section is visibly distinct from the OCC source end face.
+CUT_INSET_DIAMETER_FACTOR = 0.5
 EXPECTED_GROUPS = {
     (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain"),
 }
@@ -64,24 +70,36 @@ def build_geometry_contract() -> dict:
     }
 
 
-def build_source_parameters(mesh_size: float) -> dict:
+def build_source_parameters(source_surface_mesh_size: float) -> dict:
     """Use the unmodified OECD benchmark dimensions for the source STL."""
-    if not math.isfinite(mesh_size) or mesh_size <= 0.0:
-        raise ValueError("mesh_size must be positive and finite")
-    return {**DEFAULTS, "mesh_size": mesh_size}
+    if not math.isfinite(source_surface_mesh_size) or source_surface_mesh_size <= 0.0:
+        raise ValueError("source_surface_mesh_size must be positive and finite")
+    return {**DEFAULTS, "source_surface_mesh_size": source_surface_mesh_size}
 
 
-def build_cut_planes(operating_mode: str) -> list[dict]:
-    """Return the three nominal OECD port planes, independent of source metadata."""
+def build_cut_planes(
+    operating_mode: str,
+    inset_diameter_factor: float = CUT_INSET_DIAMETER_FACTOR,
+) -> list[dict]:
+    """Return case-owned port planes; zero inset deliberately tests exact end faces."""
+    if not math.isfinite(inset_diameter_factor) or inset_diameter_factor < 0.0:
+        raise ValueError("cut inset diameter factor must be finite and non-negative")
     if operating_mode not in OPERATING_MODES:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
     mapping = OPERATING_MODES[operating_mode]
+    main_inset = inset_diameter_factor * DEFAULTS["main_diameter"]
+    branch_inset = inset_diameter_factor * DEFAULTS["branch_diameter"]
+    coordinates = {
+        "main_left": -DEFAULTS["main_inlet_length"] + main_inset,
+        "main_right": DEFAULTS["main_outlet_length"] - main_inset,
+        "branch": DEFAULTS["branch_inlet_length"] - branch_inset,
+    }
     definitions = (
-        ("main_left", [-DEFAULTS["main_inlet_length"], 0.0, 0.0],
+        ("main_left", [coordinates["main_left"], 0.0, 0.0],
          [1.0, 0.0, 0.0], True),
-        ("main_right", [DEFAULTS["main_outlet_length"], 0.0, 0.0],
+        ("main_right", [coordinates["main_right"], 0.0, 0.0],
          [1.0, 0.0, 0.0], False),
-        ("branch", [0.0, 0.0, DEFAULTS["branch_inlet_length"]],
+        ("branch", [0.0, 0.0, coordinates["branch"]],
          [0.0, 0.0, 1.0], False),
     )
     return [
@@ -151,13 +169,20 @@ def _validate_mesh(mesh: Path, geometry_contract: dict | None = None) -> dict:
 def run_case(
     case_directory: Path,
     gmsh: str,
-    mesh_size: float = DEFAULT_MESH_SIZE,
+    volume_mesh_size: float = DEFAULT_VOLUME_MESH_SIZE,
     operating_mode: str = "main_left_branch_inlets",
+    source_surface_mesh_size: float = DEFAULT_SOURCE_SURFACE_MESH_SIZE,
+    cut_inset_diameter_factor: float = CUT_INSET_DIAMETER_FACTOR,
+    source_stl_generated: bool = False,
 ) -> Path:
     if operating_mode not in OPERATING_MODES:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
-    if not math.isfinite(mesh_size) or mesh_size <= 0.0:
-        raise ValueError("mesh_size must be positive and finite")
+    if not math.isfinite(volume_mesh_size) or volume_mesh_size <= 0.0:
+        raise ValueError("volume_mesh_size must be positive and finite")
+    if not math.isfinite(source_surface_mesh_size) or source_surface_mesh_size <= 0.0:
+        raise ValueError("source_surface_mesh_size must be positive and finite")
+    if not math.isfinite(cut_inset_diameter_factor) or cut_inset_diameter_factor < 0.0:
+        raise ValueError("cut_inset_diameter_factor must be finite and non-negative")
     executable = shutil.which(gmsh) or (
         str(Path(gmsh).expanduser().resolve())
         if Path(gmsh).expanduser().is_file() else None
@@ -180,32 +205,42 @@ def run_case(
     mesh = results / "pipe_tee_oecd_nea_vattenfall.msh"
     route_report_path = results / "oecd_nea_vattenfall_generic_planar_cut.route-report.json"
 
-    for stale in (
-        source_stl, source_stl.with_suffix(".geometry.json"),
-        source_stl.with_name("region_manifest.json"), source_msh,
+    stale_outputs = [
         mesh, mesh.with_suffix(".geo"), mesh.with_suffix(".report.json"),
         route_report_path,
-    ):
+    ]
+    if not source_stl_generated:
+        stale_outputs.extend((
+            source_stl, source_stl.with_suffix(".geometry.json"),
+            source_stl.with_name("region_manifest.json"), source_msh,
+        ))
+    for stale in stale_outputs:
         stale.unlink(missing_ok=True)
     if cut_directory.exists():
         shutil.rmtree(cut_directory)
 
     stage_timings: dict[str, float] = {}
-    source_parameters = build_source_parameters(mesh_size)
-    source_size = source_parameters["mesh_size"]
+    source_parameters = build_source_parameters(source_surface_mesh_size)
+    source_size = source_parameters["source_surface_mesh_size"]
 
     source_geo = source_stl.with_suffix(".geo")
     source_msh = source_stl.with_suffix(".surface.msh")
     started = time.perf_counter()
-    # Reuse the same unextended OCC-to-STL source generator as the temporary
-    # Manual STL alias. The generic cutter consumes only the STL triangles;
-    # its geometry sidecars and region manifest are deliberately ignored.
-    exported = _GENERATOR.generate(
-        source_stl, executable, source_size, operating_mode,
-    )
-    stage_timings["manual_stl_source_generation"] = time.perf_counter() - started
+    if source_stl_generated:
+        if not source_stl.is_file() or source_stl.stat().st_size == 0:
+            raise RuntimeError(f"Native C++ source STL is missing or empty: {source_stl}")
+        exported = {"surface": {"source": "native_cpp_geometry", "stl_file": str(source_stl)}}
+        stage_timings["native_cpp_source_generation"] = 0.0
+    else:
+        # Reuse the same unextended OCC-to-STL source generator as the temporary
+        # Manual STL alias. The generic cutter consumes only the STL triangles;
+        # its geometry sidecars and region manifest are deliberately ignored.
+        exported = _GENERATOR.generate(
+            source_stl, executable, source_size, operating_mode,
+        )
+        stage_timings["manual_stl_source_generation"] = time.perf_counter() - started
 
-    planes = build_cut_planes(operating_mode)
+    planes = build_cut_planes(operating_mode, cut_inset_diameter_factor)
     planes_document = {
         "schema": "oneflow.generic-multi-plane-cut-request",
         "version": 1,
@@ -253,7 +288,7 @@ def run_case(
     geometry_contract = build_geometry_contract()
     started = time.perf_counter()
     volume_report = generate_volume_mesh(
-        cut_stl, mesh, executable, mesh_size, mesh_size,
+        cut_stl, mesh, executable, volume_mesh_size, volume_mesh_size,
         gmsh_algorithm_3d=10,
         region_surface_topology=VOLUME_TOPOLOGY,
         gmsh_timeout_seconds=600,
@@ -285,8 +320,8 @@ def run_case(
             "main_right_terminal_x_m": DEFAULTS["main_outlet_length"],
             "branch_terminal_z_m": DEFAULTS["branch_inlet_length"],
         },
-        "source_mesh_size_m": source_size,
-        "requested_volume_mesh_size_m": mesh_size,
+        "source_surface_mesh_size_m": source_size,
+        "requested_volume_mesh_size_m": volume_mesh_size,
         "volume_surface_topology": VOLUME_TOPOLOGY,
         "volume_mesh_algorithm_3d": 10,
         "geometry_containment_contract": geometry_contract,
@@ -295,6 +330,12 @@ def run_case(
         "source_surface_stl": str(source_stl),
         "source_surface_sha256": _sha256(source_stl),
         "source_surface_export": exported["surface"],
+        "cut_plane_inset": {
+            "diameter_factor": cut_inset_diameter_factor,
+            "main_inset_m": cut_inset_diameter_factor * DEFAULTS["main_diameter"],
+            "branch_inset_m": cut_inset_diameter_factor * DEFAULTS["branch_diameter"],
+            "purpose": "deliberately cut inside the source terminal faces for a visibly distinct section",
+        },
         "cutting_planes": planes,
         "planes_file": str(planes_file),
         "cut_report": str(cut_report_path),
@@ -319,14 +360,28 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
-    parser.add_argument("--mesh-size", type=float, default=DEFAULT_MESH_SIZE)
+    parser.add_argument("--volume-mesh-size", type=float, default=DEFAULT_VOLUME_MESH_SIZE)
+    parser.add_argument(
+        "--cut-inset-diameter-factor", type=float, default=CUT_INSET_DIAMETER_FACTOR,
+        help="inset each port cut by this fraction of its local pipe diameter; use 0 for exact end-face tests",
+    )
+    parser.add_argument(
+        "--source-surface-mesh-size", type=float, default=DEFAULT_SOURCE_SURFACE_MESH_SIZE,
+        help="maximum edge size for the analytic source STL; independent of final remesh size",
+    )
     parser.add_argument(
         "--operating-mode", choices=tuple(OPERATING_MODES),
         default="main_left_branch_inlets",
     )
+    parser.add_argument("--source-stl-generated", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     try:
-        run_case(args.case_directory, args.gmsh, args.mesh_size, args.operating_mode)
+        run_case(
+            args.case_directory, args.gmsh, args.volume_mesh_size,
+            args.operating_mode, args.source_surface_mesh_size,
+            cut_inset_diameter_factor=args.cut_inset_diameter_factor,
+            source_stl_generated=args.source_stl_generated,
+        )
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         parser.exit(2, f"OECD/NEA-Vattenfall Generic Planar Cut failed: {error}\n")
     return 0

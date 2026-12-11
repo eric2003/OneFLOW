@@ -6,6 +6,7 @@
 #include <iostream>
 #include <map>
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -54,10 +55,10 @@ int run_program(const std::string& executable, const std::vector<std::string>& a
 #endif
 }
 }
-int main(int argc, char** argv) {
+int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
   try {
     std::map<std::string, std::string> args;
-    for (int i = 1; i < argc; ++i) {
+    for (int i = 2; i < argc; ++i) {
       const std::string option = argv[i];
       args[option] = value(i, argc, argv);
     }
@@ -69,18 +70,25 @@ int main(int argc, char** argv) {
     const std::filesystem::path msh = output.parent_path() / (output.stem().string() + ".surface.msh");
     std::filesystem::create_directories(output.parent_path());
     const double meshSize = args.count("--mesh-size") ? std::stod(args["--mesh-size"]) : 0.03;
-    if (!(meshSize > 0.0)) throw std::invalid_argument("mesh size must be positive");
+    if (!std::isfinite(meshSize) || meshSize <= 0.0)
+      throw std::invalid_argument("mesh size must be positive and finite");
     const std::string operatingMode = args.count("--operating-mode")
         ? args["--operating-mode"] : "main_left_branch_inlets";
     if (operatingMode != "main_left_branch_inlets"
         && operatingMode != "main_inlets" && operatingMode != "branch_inlet") {
       throw std::invalid_argument("unsupported T-junction operating mode");
     }
-    const double mainRadius = (args.count("--main-diameter") ? std::stod(args["--main-diameter"]) : 0.140) / 2.0;
-    const double branchRadius = (args.count("--branch-diameter") ? std::stod(args["--branch-diameter"]) : 0.100) / 2.0;
+    const double mainDiameter = args.count("--main-diameter") ? std::stod(args["--main-diameter"]) : 0.140;
+    const double branchDiameter = args.count("--branch-diameter") ? std::stod(args["--branch-diameter"]) : 0.100;
+    const double mainRadius = mainDiameter / 2.0;
+    const double branchRadius = branchDiameter / 2.0;
     const double mainInlet = args.count("--main-inlet-length") ? std::stod(args["--main-inlet-length"]) : 1.220;
     const double mainOutlet = args.count("--main-outlet-length") ? std::stod(args["--main-outlet-length"]) : 1.220;
     const double branchLength = args.count("--branch-inlet-length") ? std::stod(args["--branch-inlet-length"]) : 0.693;
+    for (const double parameter : {mainDiameter, branchDiameter, mainInlet, mainOutlet, branchLength}) {
+      if (!std::isfinite(parameter) || parameter <= 0.0)
+        throw std::invalid_argument("all pipe diameters and terminal lengths must be positive and finite");
+    }
     // Match the Python generator: OCC face bounds need a finite selection slab.
     const double eps = std::max(1.0e-5, meshSize * 1.0e-3);
     std::ofstream script(geo);
@@ -117,8 +125,8 @@ int main(int argc, char** argv) {
           "--generator-kind", "cpp", "--generator-source",
           args.count("--generator-source") ? args["--generator-source"] : std::string(__FILE__),
           "--mesh-size", std::to_string(meshSize), "--validate-pipe-tee",
-          "--operating-mode", operatingMode, "--main-diameter", std::to_string(mainRadius * 2.0),
-          "--branch-diameter", std::to_string(branchRadius * 2.0),
+          "--operating-mode", operatingMode, "--main-diameter", std::to_string(mainDiameter),
+          "--branch-diameter", std::to_string(branchDiameter),
           "--main-inlet-length", std::to_string(mainInlet),
           "--main-outlet-length", std::to_string(mainOutlet),
           "--branch-inlet-length", std::to_string(branchLength)

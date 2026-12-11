@@ -9,11 +9,11 @@ GEOMETRY = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/geometry/python"
 for entry in (ROOT, PARENT, GEOMETRY):
     if str(entry) not in sys.path:
         sys.path.insert(0, str(entry))
-from run_routes import main as _main, run_route
+from run_routes import DEFAULT_MESH_SIZE, main as _main, run_route
 
 ROUTE = "occ_native"
 
-def run_case(case_directory: Path, gmsh: str, mesh_size: float = 0.75,
+def run_case(case_directory: Path, gmsh: str, mesh_size: float = DEFAULT_MESH_SIZE,
              operating_mode: str = "main_left_branch_inlets"):
     return run_route(ROUTE, case_directory, gmsh, mesh_size, operating_mode)
 

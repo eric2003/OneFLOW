@@ -55,4 +55,11 @@ public:
     static void WriteBinary(const std::string& fileName, const StlMesh& mesh);
 };
 
+// Convert between ASCII and Binary STL. The source format is auto-detected;
+// the destination format must be explicitly ASCII or Binary.
+void ConvertStlFile(
+    const std::string& inputFile,
+    const std::string& outputFile,
+    StlFormat outputFormat);
+
 } // namespace ONEFLOW

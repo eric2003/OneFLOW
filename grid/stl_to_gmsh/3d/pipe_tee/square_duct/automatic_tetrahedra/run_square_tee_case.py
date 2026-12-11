@@ -6,7 +6,9 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[6]
 if str(ROOT) not in sys.path: sys.path.insert(0,str(ROOT))
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
-from grid.stl_to_gmsh.pipe_tee_square_occ import validate_square_tee_msh_geometry
+from grid.stl_to_gmsh.pipe_tee_square_occ import (
+ OPERATING_MODES, expected_physical_groups, validate_square_tee_msh_geometry,
+)
 from grid.stl_to_gmsh.converter import inspect_msh4
 GENERATOR=ROOT/"grid/stl_to_gmsh/3d/pipe_tee/square_duct/geometry/python/generate_square_tee.py"
 def run_case(case_directory:Path,gmsh:str,mesh_size:float=0.75,operating_mode:str="main_left_branch_inlets")->Path:
@@ -14,13 +16,20 @@ def run_case(case_directory:Path,gmsh:str,mesh_size:float=0.75,operating_mode:st
  inp.mkdir(parents=True,exist_ok=True); out.mkdir(parents=True,exist_ok=True)
  stl=inp/"square_tee.stl"; mesh=out/"square_tee.msh"
  subprocess.run([sys.executable,str(GENERATOR),"--output",str(stl),"--operating-mode",operating_mode],check=True,cwd=ROOT)
- report=generate_volume_mesh(stl,mesh,gmsh,mesh_size,mesh_size)
+ report=generate_volume_mesh(
+  stl,mesh,gmsh,mesh_size,mesh_size,
+  physical_subregions=[name for _region,name in OPERATING_MODES[operating_mode].values()],
+ )
  if report.get("validated") is not True: raise RuntimeError("Square T-junction STL-derived volume meshing failed.")
+ summary=inspect_msh4(mesh)
+ groups={(item["dimension"],item["name"]) for item in summary["physical_groups"]}
+ expected=expected_physical_groups(operating_mode)
+ if groups != expected: raise RuntimeError(f"Manual STL Physical Groups {sorted(groups)} do not match {sorted(expected)}")
  boundary_geometry=validate_square_tee_msh_geometry(mesh)
  validation={"schema":"oneflow.square-pipe-tee-boundary-validation","version":1,
              "geometry_source":"manual_stl","geometry_variant":"square_duct",
              "operating_mode":operating_mode,"mesh":str(mesh),
-             "mesh_summary":inspect_msh4(mesh),"boundary_geometry":boundary_geometry}
+             "mesh_summary":summary,"boundary_geometry":boundary_geometry}
  mesh.with_suffix(".geometry-validation.json").write_text(
      __import__("json").dumps(validation,indent=2,sort_keys=True)+"\n",encoding="utf-8")
  return mesh

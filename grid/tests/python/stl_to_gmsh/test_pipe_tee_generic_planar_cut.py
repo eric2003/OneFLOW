@@ -7,6 +7,8 @@ import math
 from pathlib import Path
 import unittest
 
+from grid.stl_to_gmsh.converter import _classification_angles, Stl2DError
+
 ROOT = Path(__file__).resolve().parents[4]
 RUNNER = (
     ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
@@ -19,15 +21,28 @@ SPEC.loader.exec_module(MODULE)
 
 
 class OECDGenericPlanarCutTest(unittest.TestCase):
-    def test_volume_mesh_preserves_cut_surface_facets_and_real_metre_contract(self):
+    def test_volume_mesh_remeshes_cut_surface_to_target_density(self):
         contract = MODULE.build_geometry_contract()
-        self.assertEqual(MODULE.VOLUME_TOPOLOGY, "preserve")
+        self.assertEqual(MODULE.VOLUME_TOPOLOGY, "classify_reparametrize")
+        benchmark = json.loads((ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/benchmark.json").read_text(encoding="utf-8"))
+        route_contract = benchmark["geometry_sources"]["generic_planar_cut"]
+        self.assertEqual(route_contract["surface_topology"], MODULE.VOLUME_TOPOLOGY)
+        self.assertIn("same unextended OCC-to-STL source", route_contract["description"])
         self.assertEqual(contract["main_diameter"], 0.14)
         self.assertEqual(contract["branch_diameter"], 0.10)
         self.assertEqual(contract["main_inlet_length"], 1.22)
         self.assertEqual(contract["main_outlet_length"], 1.22)
         self.assertEqual(contract["branch_inlet_length"], 0.693)
         self.assertEqual(contract["containment_tolerance_m"], 1.0e-6)
+
+    def test_classification_angles_match_reparametrization_reference(self):
+        surface_degrees, curve_degrees, surface_radians, curve_radians = _classification_angles({})
+        self.assertEqual(surface_degrees, 40.0)
+        self.assertEqual(curve_degrees, 180.0)
+        self.assertAlmostEqual(surface_radians, math.radians(40.0))
+        self.assertAlmostEqual(curve_radians, math.pi)
+        with self.assertRaises(Stl2DError):
+            _classification_angles({"surface_angle_degrees": 0.0})
 
     def test_source_geometry_uses_unmodified_benchmark_terminal_dimensions(self):
         benchmark = json.loads(
@@ -36,41 +51,49 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
                 "automatic_tetrahedra/benchmark.json"
             ).read_text(encoding="utf-8")
         )["geometry"]
-        parameters = MODULE.build_source_parameters(0.060)
+        parameters = MODULE.build_source_parameters(0.030)
         self.assertEqual(parameters["main_diameter"], benchmark["main_pipe"]["inner_diameter"])
         self.assertEqual(parameters["branch_diameter"], benchmark["branch_pipe"]["inner_diameter"])
         self.assertEqual(parameters["main_inlet_length"], benchmark["main_pipe"]["inlet_length"])
         self.assertEqual(parameters["main_outlet_length"], benchmark["main_pipe"]["outlet_length"])
         self.assertEqual(parameters["branch_inlet_length"], benchmark["branch_pipe"]["inlet_length"])
-        self.assertEqual(parameters["mesh_size"], 0.060)
-        self.assertEqual(MODULE.DEFAULT_MESH_SIZE, 0.060)
+        self.assertEqual(parameters["source_surface_mesh_size"], 0.030)
+        self.assertEqual(MODULE.DEFAULT_SOURCE_SURFACE_MESH_SIZE, 0.030)
+        self.assertEqual(MODULE.DEFAULT_VOLUME_MESH_SIZE, 0.060)
 
-    def test_cut_planes_match_exact_oecd_port_end_planes_for_all_modes(self):
+    def test_cut_planes_use_inset_locations_and_preserve_exact_end_face_option(self):
         self.assertEqual(MODULE.CUT_TOLERANCE, 1.0e-7)
         self.assertFalse(hasattr(MODULE, "SOURCE_TERMINAL_EXTENSION"))
-        expected_points = {
+        inset_points = {
+            "main_left": (-1.150, 0.0, 0.0),
+            "main_right": (1.150, 0.0, 0.0),
+            "branch": (0.0, 0.0, 0.643),
+        }
+        exact_points = {
             "main_left": (-1.220, 0.0, 0.0),
             "main_right": (1.220, 0.0, 0.0),
             "branch": (0.0, 0.0, 0.693),
         }
         for mode, mapping in MODULE.OPERATING_MODES.items():
             with self.subTest(mode=mode):
-                planes = MODULE.build_cut_planes(mode)
-                self.assertEqual({plane["name"] for plane in planes}, set(expected_points))
-                for plane in planes:
-                    self.assertEqual(tuple(plane["point"]), expected_points[plane["name"]])
-                    self.assertEqual(plane["subregion"], mapping[plane["name"]][1])
-                    self.assertEqual(plane["parent_region"], mapping[plane["name"]][0])
-                    self.assertEqual(len(plane["normal"]), 3)
-                    self.assertTrue(all(math.isfinite(value) for value in plane["normal"]))
+                for factor, expected_points in ((0.5, inset_points), (0.0, exact_points)):
+                    planes = MODULE.build_cut_planes(mode, inset_diameter_factor=factor)
+                    self.assertEqual({plane["name"] for plane in planes}, set(expected_points))
+                    for plane in planes:
+                        for actual, expected in zip(plane["point"], expected_points[plane["name"]]):
+                            self.assertAlmostEqual(actual, expected, places=14)
+                        self.assertEqual(plane["subregion"], mapping[plane["name"]][1])
+                        self.assertEqual(plane["parent_region"], mapping[plane["name"]][0])
+                        self.assertEqual(len(plane["normal"]), 3)
+                        self.assertTrue(all(math.isfinite(value) for value in plane["normal"]))
 
     def test_source_geo_uses_oecd_lengths_and_coarse_mesh_target(self):
-        parameters = MODULE.build_source_parameters(0.060)
+        parameters = MODULE.build_source_parameters(0.030)
         source = MODULE._GENERATOR._geo_text(parameters)
         self.assertIn("Cylinder(1) = {-1.22, 0, 0, 2.44, 0, 0, 0.07};", source)
         self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 0.693, 0.05};", source)
-        self.assertIn("Mesh.MeshSizeMin = 0.06;", source)
-        self.assertIn("Mesh.MeshSizeMax = 0.06;", source)
+        self.assertIn("Mesh.MeshSizeMin = 0.03;", source)
+        self.assertIn("Mesh.MeshSizeMax = 0.03;", source)
         self.assertIn("Mesh.MeshSizeFromCurvature = 16;", source)
         self.assertIn("BooleanUnion", source)
 
@@ -95,6 +118,20 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
                 {"name": "fluid_domain", "dimension": 3},
             ],
         )
+
+
+    def test_case1_debug_route_is_not_registered(self):
+        catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
+        case_ids = {item["id"] for item in catalog["cases"]}
+        self.assertNotIn(
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut_case1",
+            case_ids,
+        )
+        debug_directory = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
+            "automatic_tetrahedra/generic_planar_cut_case1"
+        )
+        self.assertFalse(debug_directory.exists())
 
 
 if __name__ == "__main__":

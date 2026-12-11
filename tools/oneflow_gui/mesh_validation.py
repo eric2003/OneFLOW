@@ -219,7 +219,7 @@ def _mesh_geometry_contract(entry: dict) -> dict:
         "benchmark_family", "geometry_variant", "geometry_source",
         "volume_mesh_method",
     )
-    optional_keys = ("operating_mode",)
+    optional_keys = ("operating_mode", "workspace_variant")
     contract = {key: entry[key] for key in (*keys, *optional_keys) if key in entry}
     required_contract = {key: contract[key] for key in keys if key in contract}
     if not required_contract:
@@ -860,6 +860,17 @@ def mesh_validation_workspace(
         )
 
     geometry = _mesh_geometry_contract(entry)
+    execution = entry.get("execution") or {}
+    if (
+        implementation_component is None
+        and geometry.get("benchmark_family") == "pipe_tee"
+        and geometry.get("geometry_variant") == "circular_duct"
+        and execution.get("kind") == "python"
+        and len(implementations) <= 1
+    ):
+        # Single-implementation Circular Duct routes still need an explicit
+        # language component so Python evidence cannot collide with C++ runs.
+        implementation_component = "python"
     if (
         operating_mode is not None
         and geometry.get("benchmark_family") != "pipe_tee"
@@ -868,10 +879,14 @@ def mesh_validation_workspace(
         raise ValueError("Operating mode selection is only supported by a T-junction Case.")
     base = UserDataPaths.discover().mesh_validation
     if geometry:
+        # A validation experiment may share the same physical geometry source
+        # while intentionally using a distinct algorithm/configuration variant.
+        # Keep its runtime evidence isolated without falsifying geometry_source.
+        workspace_variant = geometry.get("workspace_variant", geometry["geometry_source"])
         identity_workspace = (
             base / geometry["benchmark_family"]
             / geometry["geometry_variant"]
-            / geometry["geometry_source"]
+            / workspace_variant
             / geometry["volume_mesh_method"]
         )
         selected_mode = operating_mode or geometry.get("operating_mode")
@@ -1759,6 +1774,14 @@ def _effective_required_physical_groups(mesh_entry: dict, project_data: dict) ->
     # regions, but that manifest must never rewrite the native MSH contract.
     if (
         geometry.get("benchmark_family") == "pipe_tee"
+        and geometry.get("geometry_variant") == "square_duct"
+    ):
+        declared = mesh_entry.get("required_physical_groups")
+        return list(declared) if declared else _pipe_tee_required_physical_groups(
+            DEFAULT_PIPE_TEE_OPERATING_MODE
+        )
+    if (
+        geometry.get("benchmark_family") == "pipe_tee"
         and geometry.get("geometry_source") in {"occ_to_stl", "manual_stl", "generic_planar_cut"}
         and set(project_data.get("boundary_regions") or []) == {"wall", "inflow", "outflow"}
     ):
@@ -1899,7 +1922,10 @@ def run_mesh_validation(
         operating_mode = operating_mode or DEFAULT_PIPE_TEE_OPERATING_MODE
         if operating_mode not in PIPE_TEE_OPERATING_MODES:
             raise ValueError(f"Unsupported T-junction operating mode: {operating_mode!r}")
-        if geometry_contract["geometry_source"] == "occ_native":
+        if (
+            geometry_contract["geometry_source"] == "occ_native"
+            or geometry_contract.get("geometry_variant") == "square_duct"
+        ):
             required_groups = _pipe_tee_required_physical_groups(operating_mode)
         else:
             required_groups = [
@@ -1932,7 +1958,10 @@ def run_mesh_validation(
                 if geometry_contract.get("benchmark_family") == "pipe_tee":
                     project_required_groups = (
                         _pipe_tee_required_physical_groups(operating_mode)
-                        if geometry_contract["geometry_source"] == "occ_native"
+                        if (
+                            geometry_contract["geometry_source"] == "occ_native"
+                            or geometry_contract.get("geometry_variant") == "square_duct"
+                        )
                         else [
                             {"name": "wall", "dimension": 2},
                             {"name": "inflow", "dimension": 2},

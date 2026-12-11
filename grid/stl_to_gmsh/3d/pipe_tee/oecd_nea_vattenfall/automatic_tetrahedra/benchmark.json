@@ -407,33 +407,37 @@
     },
     "generic_planar_cut": {
       "status": "implemented_pending_mesh_integration_verification",
-      "description": "Unextended Gmsh OCC source shell at the nominal OECD terminal planes, exported to STL, then cut as blind input by the shared geometry-agnostic three-plane cutter. The volume mesher preserves the cut STL's existing discrete surface facets instead of classifying and globally reparametrizing the whole shell; this avoids unnecessary surface remeshing while retaining the cutter's wall/inflow/outflow region partition.",
+      "description": "The temporary Manual STL alias generates the same unextended OCC-to-STL source used by the OCC → STL route. The shared geometry-agnostic three-plane cutter consumes that STL as blind input. This benchmark case deliberately places all three planes inside the source terminal faces (half the local pipe diameter) to make the newly created sections visibly distinct; the cutter itself still uses the exact supplied plane coordinates. The volume mesher uses classify_reparametrize to rebuild the cut shell at the requested mesh density.",
       "source_terminal_extension_m": 0,
+      "cut_plane_inset": {
+        "diameter_factor": 0.5,
+        "main_inset_m": 0.07,
+        "branch_inset_m": 0.05,
+        "purpose": "deliberately cut inside the source terminal faces for a visibly distinct section"
+      },
       "cutting_planes_m": {
         "main_left": {
           "axis": "+X",
-          "coordinate": -1.22
+          "coordinate": -1.15
         },
         "main_right": {
           "axis": "+X",
-          "coordinate": 1.22
+          "coordinate": 1.15
         },
         "branch": {
           "axis": "+Z",
-          "coordinate": 0.693
+          "coordinate": 0.643
         }
       },
-      "default_mesh_size_m": 0.06,
-      "surface_topology": "preserve",
+      "surface_topology": "classify_reparametrize",
       "geometry_metadata_consumed_by_cutter": false,
       "mesh_density_validation": {
-        "verified_reference": {
-          "mesh_size_m": 0.05,
+        "historical_preserve_reference": {
           "source_surface_mesh_size_m": 0.05,
           "volume_mesh_size_m": 0.05,
           "ci_run_id": 48018947023,
-          "result": "PASS",
-          "note": "Both Linux and Windows CI runs passed at 0.05 m. Element counts differ slightly by platform; both independently report zero tetrahedron samples outside the analytic Boolean-union fluid domain. These counts are the verified Generic Planar Cut reference, not a direct element-count equivalence claim against another geometry's Manual STL route.",
+          "result": "PASS (historical preserve configuration; not the active Python route)",
+          "note": "Historical Linux and Windows results from the preserve configuration at 0.05 m. Retained for comparison only; the active Python route now uses classify_reparametrize, so these counts are not its acceptance baseline.",
           "platform_results": [
             {
               "platform": "ubuntu-latest",
@@ -454,11 +458,11 @@
           ]
         },
         "next_trial": {
-          "mesh_size_m": 0.06,
-          "status": "pending_ci_verification",
-          "purpose": "A modest sparsification step from the verified 0.05 m reference; retain only if surface topology and independent tetrahedron containment continue to pass."
+          "status": "pending_cross_platform_ci_verification",
+          "purpose": "Current Python configuration: classify and reparametrize the cut shell at 0.06 m. Confirm the same target-density behavior and independent tetrahedron containment on both CI platforms before promoting this configuration to a cross-platform verified reference.",
+          "volume_mesh_size_m": 0.06
         },
-        "previous_classified_reparametrize_diagnostic": {
+        "classified_reparametrize_diagnostic": {
           "mesh_size_m": 0.06,
           "surface_topology": "classify_reparametrize",
           "platform": "windows-latest",
@@ -475,12 +479,18 @@
           "containment": "PASS; outside_samples=0",
           "note": "Diagnostic from CI run 48020201343. The cutter retained the 994-triangle source shell; almost all cost and surface densification occurred during classified whole-shell volume meshing."
         },
-        "preserve_surface_trial": {
+        "historical_preserve_surface_trial": {
           "mesh_size_m": 0.06,
           "surface_topology": "preserve",
-          "status": "pending_ci_verification",
-          "purpose": "Keep the already cut discrete STL surface facets and generate only the volume mesh; compare element counts, containment and elapsed time against the classified reconstruction diagnostic."
+          "status": "superseded",
+          "purpose": "Historical experiment only. The active route uses classify_reparametrize so surface density follows the requested target instead of retaining potentially uneven source facets."
         }
+      },
+      "default_volume_mesh_size_m": 0.06,
+      "default_source_surface_mesh_size_m": 0.03,
+      "parameter_semantics": {
+        "source_surface_mesh_size_m": "Target surface element size used only when OCC generates the source STL.",
+        "volume_mesh_size_m": "Target size used by the subsequent STL surface reconstruction and tetrahedral volume mesher."
       }
     }
   }

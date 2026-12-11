@@ -430,6 +430,7 @@ endif()
 set ( ONEFLOW_STL_GEOMETRY_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/GeometryHash.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlMeshIO.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/TjunctionSurfaceExporter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceCut.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceSweep.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceTopology.cpp
@@ -437,6 +438,7 @@ set ( ONEFLOW_STL_GEOMETRY_SOURCES
 set ( ONEFLOW_STL_GEOMETRY_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/GeometryHash.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlMeshIO.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/TjunctionSurfaceExporter.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceCut.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceSweep.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceTopology.h
@@ -456,6 +458,10 @@ target_include_directories ( OneFLOW_Geometry
 target_compile_features ( OneFLOW_Geometry
     PUBLIC
         cxx_std_20
+)
+target_link_libraries ( OneFLOW_Geometry
+    PUBLIC
+        nlohmann_json::nlohmann_json
 )
 
 # Reusable analytic geometry constructors are part of the geometry kernel.
@@ -488,6 +494,12 @@ add_executable ( OneFLOW_Geometry_CLI
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/RectangularCBendDiffuserGeometryCLI.h
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/VariableSectionPipeGeometryCLI.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/VariableSectionPipeGeometryCLI.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/OECDNEAVattenfallTeeGeometryCLI.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/CircularTeeGeometryCLI.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/CircularTeeGeometryCLI.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/SquarePipeTeeGeometryCLI.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/SquarePipeTeeGeometryCLI.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/../grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/geometry/cpp/generate_pipe_tee.cpp
 )
 target_link_libraries ( OneFLOW_Geometry_CLI PRIVATE OneFLOW_Geometry )
 target_link_libraries ( OneFLOW_Geometry_CLI PRIVATE nlohmann_json::nlohmann_json )

@@ -13,7 +13,6 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 
 from circular_tee_occ import OPERATING_MODES, export_surface, geo_text
@@ -21,6 +20,7 @@ from generate_circular_tee_manual import (
     BRANCH_RADIUS, MAIN_RADIUS, generate_surface,
 )
 from cut_planes import build_circular_tee_cut_planes
+from route_validation import validate_mesh as _validate_mesh
 
 PARAMETRIZATION = Path(__file__).resolve().parents[1] / "parametrization"
 if str(PARAMETRIZATION) not in sys.path:
@@ -31,7 +31,7 @@ EXPECTED_STL_GROUPS = {
     (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain"),
 }
 ROUTES = ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
-GENERIC_SOURCE_TERMINAL_EXTENSION = 0.12
+GENERIC_SOURCE_TERMINAL_EXTENSION = 0.0
 DEFAULT_MESH_SIZE = 3.0
 GENERIC_SOURCE_SURFACE_SIZE_CAP = DEFAULT_MESH_SIZE
 MANUAL_STL_SURFACE_MAX_EDGE_LENGTH = 1.5
@@ -529,45 +529,11 @@ def _run(command: list[str], label: str, cwd: Path) -> dict:
     return {"stdout_tail": result.stdout[-4000:], "stderr_tail": result.stderr[-4000:]}
 
 
-def _expected_native_groups(mode: str) -> set[tuple[int, str]]:
-    groups = {(2, "wall"), (3, "fluid_domain")}
-    groups.update((2, subregion) for _region, subregion in OPERATING_MODES[mode].values())
-    return groups
-
-
-def _validate_mesh(mesh: Path, route: str, mode: str) -> dict:
-    if not mesh.is_file():
-        raise RuntimeError(f"{route} did not produce the expected mesh: {mesh}")
-    summary = inspect_msh4(mesh)
-    actual = {
-        (item["dimension"], item["name"])
-        for item in summary["physical_groups"]
-    }
-    expected = _expected_native_groups(mode) if route == "occ_native" else EXPECTED_STL_GROUPS
-    if actual != expected:
-        raise RuntimeError(
-            f"{route} Physical Groups {sorted(actual)} do not match {sorted(expected)}"
-        )
-    counts = {
-        (item["dimension"], item["name"]): item.get("element_count", 0)
-        for item in summary["physical_groups"]
-    }
-    empty = sorted(
-        f"{dimension}:{name}" for dimension, name in expected
-        if counts.get((dimension, name), 0) <= 0
-    )
-    if empty:
-        raise RuntimeError(f"{route} has empty Physical Groups: {empty}")
-    if summary["tetrahedron_elements"] <= 0 or summary["triangle_elements"] <= 0:
-        raise RuntimeError(f"{route} must contain TETRA_4 volume and TRI_3 boundary elements")
-    return summary
-
-
 def _run_generic_planar_cut(
     inputs: Path, mode: str, gmsh: str, mesh_size: float,
 ) -> tuple[Path, dict, dict]:
-    # Generate a clean OCC shell, extend its terminals, then let the
-    # geometry-agnostic multi-plane cutter construct the three end caps.
+    # Generate the OCC shell with its original terminal caps, then let the
+    # geometry-agnostic multi-plane cutter reuse those coincident caps.
     # This avoids the legacy T-junction SDF/marching-tetrahedra surface generator.
     source_surface = inputs / "generic_planar_cut_source.stl"
     geometry_file = inputs / "generic_planar_cut_source.geo"
@@ -712,7 +678,7 @@ def run_route(
             encoding="ascii",
         )
         surface_msh = inputs / "circular_tee_occ_surface.msh"
-        surface_file = inputs / "circular_tee_occ.stl"
+        surface_file = inputs / ("circular_tee_manual.stl" if route == "manual_stl" else "circular_tee_occ.stl")
         surface_msh.unlink(missing_ok=True)
         surface_file.unlink(missing_ok=True)
         gmsh_report = _run(

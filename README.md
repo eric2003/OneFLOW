@@ -44,6 +44,10 @@ Some cases are independent; others consume a grid or artifact produced by an ear
 
 CTest, unit tests, mesh expectations, and CFD regression baselines provide different kinds of evidence. They are not interchangeable. Hardware-dependent accelerator validation is separate from the normal CPU build and should be reported as such.
 
+## Python / Hybrid / C++ algorithm architecture
+
+The geometry-processing migration defines three explicit routes—Python Reference, Hybrid Execution, and C++ Native—under one shared algorithm contract. See the [architecture specification](./docs/source/python_hybrid_cpp_architecture.rst) for route identity, cross-validation requirements, and the T-Junction-first migration policy.
+
 ## Architecture at a glance
 
 OneFLOW is best understood as a layered engineering codebase rather than a solver executable surrounded by unrelated scripts.

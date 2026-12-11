@@ -3,20 +3,24 @@
   "version": 1,
   "physical_groups": [
     {
-      "dimension": 2,
-      "name": "wall"
+      "name": "wall",
+      "dimension": 2
     },
     {
-      "dimension": 2,
-      "name": "inflow"
+      "name": "main_left_inflow",
+      "dimension": 2
     },
     {
-      "dimension": 2,
-      "name": "outflow"
+      "name": "branch_inflow",
+      "dimension": 2
     },
     {
-      "dimension": 3,
-      "name": "fluid_domain"
+      "name": "main_right_outflow",
+      "dimension": 2
+    },
+    {
+      "name": "fluid_domain",
+      "dimension": 3
     }
   ],
   "artifact": {

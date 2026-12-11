@@ -178,53 +178,74 @@ level. Both the circular-comparison and OECD/NEA–Vattenfall geometry variants
 now expose four parallel routes: ``occ_native``, ``occ_to_stl``,
 ``manual_stl`` and ``generic_planar_cut``. Each has an independently
 isolated workspace. OCC-to-STL and Generic Planar Cut use the shared
-region-aware ``reparametrize`` policy. Circular Manual STL performs its own
-wall-only parametrizable-patch remesh first, then uses ``preserve`` during
-volume meshing so that the accepted wall triangulation and reattached port
-caps are not remeshed a second time. Generic Planar Cut remains a blind-input
-three-plane operation and retains the three named port subregions.
+region-aware ``reparametrize`` policy. For the circular-duct comparison,
+Manual STL is currently a temporary OCC-to-STL alias: it uses the same OCC
+surface export and shared region-aware volume mesher. The independent analytic
+Manual STL generator is deferred for this unequal-radius circular T-junction.
+Generic Planar Cut uses the same OCC source surface as a blind STL input and
+cuts the three exact terminal planes, retaining the three named port subregions.
 Changing either the route or port assignment therefore cannot silently reuse
 or overwrite another run's generated mesh and CFD evidence.
 
-The circular-duct **Manual STL** route uses the canonical OCC comparison
-geometry: a 20 mm diameter, 60 mm long main duct (radius 10 mm) and a
-perpendicular 16 mm diameter branch (radius 8 mm) extending from the main
-axis to z=40 mm. It does not use OCC to construct or discretize the source
-wall. The Python geometry generator samples both unequal-radius analytic
-cylinder surfaces and shares the exact intersection-loop nodes, producing a
-connected wall patch and three named port caps.
+The circular-duct OCC-to-STL and temporary Manual STL entries also expose
+Native C++ producers in the GUI. C++ generates the OCC source surface through
+the native geometry CLI, then calls the public T-junction surface exporter for
+the checksum-bound closed STL, aggregate regions and three named port
+subregions. The shared region-aware ``reparametrize`` volume mesher is used
+after export. Native C++ Generic Planar Cut uses the same source-generation
+and export contract, then performs the blind-input three-plane operation with
+the native ``cut-three`` service. C++ returns a versioned raw-triangle
+request; the public Python T-junction exporter serializes the final closed STL,
+aggregate regions, named port subregions and checksum-bound region manifest
+before the shared volume mesher runs. The cutter receives only the STL and
+plane definitions; it does not read the source geometry sidecar or source
+region manifest. The Python reference implementations remain independently
+selectable.
 
-Before volume meshing, Manual STL runs the dedicated Gmsh parametrizable-patch
-wall remesher. It imports only the wall STL, calls
-``classifySurfaces(..., forReparametrization=True)``, creates the discrete
-surface geometry, and remeshes the wall in 2-D. The route then reattaches the
-original named port caps and requires the resulting closed shell to have no
-boundary edges, non-manifold edges, duplicate triangles or disconnected
-components, and its Euler characteristic must remain 2. The wall remeshing report records surface-patch count, triangle
-quality, edge-length statistics, analytic wall deviation and the three
-remaining port loops.
+The square-duct T-junction now exposes the same four-way comparison in
+Mesh-to-CFD Validation: ``occ_native``, ``occ_to_stl``, ``manual_stl``
+and ``generic_planar_cut``. Its Generic Planar Cut Python route starts from
+the coarse OCC source STL but treats that STL as blind input during cutting.
+It applies the three exact terminal planes without extending the geometry,
+reuses the complete coplanar source caps, and rebuilds the named
+``wall``, ``inflow`` and ``outflow`` regions. The source-surface and
+volume-mesh targets both remain 0.75 m. Its cut tolerance is derived from the
+source bounds, edge-length distribution, local triangle altitudes and
+binary-STL float32 precision, then checked against the smallest protected
+feature. The route is intended for topology and workflow smoke validation, not
+mesh-quality or physical-accuracy acceptance.
 
-The four circular-duct geometry routes therefore have distinct pipelines:
+The circular-duct **Manual STL** route is currently a temporary alias of
+OCC → STL. It uses the same OCC source surface, public T-junction exporter,
+checksum-bound wall/inflow/outflow regions and named port subregions, followed
+by the shared region-aware ``reparametrize`` volume mesher. It does not run
+the deferred independent analytic Manual STL generator or the former
+wall-only parametrizable-patch remeshing experiment.
+
+The four circular-duct routes therefore have these distinct pipelines:
 
 * **OCC Native** constructs and meshes the Boolean-unioned OCC fluid volume
   directly; there is no STL surface-remeshing stage.
-* **OCC → STL** constructs the same OCC fluid volume, discretizes and exports
-  its named surface patches, then reimports and remeshes those patches through
-  the shared region-aware STL volume-mesh pipeline.
-* **Manual STL** builds the source wall independently from the analytic
-  unequal-radius cylinder intersection, explicitly forces Gmsh parametrizable
-  patches on the wall-only STL, remeshes that wall, and rejoins the three
-  original port caps before the shared region-aware volume-mesh pipeline.
+* **OCC → STL** constructs the OCC fluid volume, discretizes and exports its
+  named surface patches through the public T-junction exporter, then uses the
+  shared region-aware STL volume-meshing pipeline.
+* **Manual STL** currently follows the same OCC → STL pipeline as a temporary
+  alias. The independent analytic STL generator remains deferred.
+* **Generic Planar Cut** starts from the same OCC-exported closed STL, treats
+  it as blind input, and cuts the three exact terminal planes while reusing
+  complete coplanar source caps.
 
-Generic Planar Cut is the fourth, geometry-neutral route: it creates an OCC
-source shell extended beyond its three terminal planes, exports that shell to
-STL, and applies the shared three-plane cutter without using analytic cylinder
-metadata. For the OECD/NEA–Vattenfall variant, the source uses the benchmark's
-140 mm and 100 mm bore diameters and 1.220 m / 1.220 m / 0.693 m terminal
-locations. Only the source terminals are extended (0.12 mm); the cutter
-restores the exact benchmark end planes. Its default mesh size is deliberately
-coarse at 0.030 m, and its output is validated through the same region-aware
-STL-to-volume-mesh contract.
+Generic Planar Cut is the fourth, geometry-neutral route: it exports an OCC
+source shell to STL, then applies the shared three-plane cutter without using
+analytic cylinder metadata. For the circular-duct comparison geometry, the
+source is the same OCC-to-STL shell with its original terminal caps; the cutter
+uses the exact terminal planes and reuses the complete coplanar caps without
+extending the source geometry. For the OECD/NEA–Vattenfall variant, the source
+uses the benchmark's 140 mm and 100 mm bore diameters and
+1.220 m / 1.220 m / 0.693 m terminal locations. Its case-specific terminal
+planes and tolerances remain defined by that benchmark's cut contract. The
+OECD route's default mesh size is deliberately coarse at 0.030 m, and its
+output is validated through the same region-aware STL-to-volume-mesh contract.
 
 The Manual STL route uses a 1.5 mm source-wall maximum edge length and a
 0.75 mm target edge length for the dedicated wall reparametrization. Its

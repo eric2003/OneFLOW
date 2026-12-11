@@ -68,6 +68,23 @@ def _geometry_coordinate_tolerance(
     return max(1.0e-9, coordinate_scale * 1.0e-8, quantization_tolerance)
 
 
+def _classification_angles(config: dict) -> tuple[float, float, float, float]:
+    """Return validated surface/curve classification angles in degrees and radians."""
+    surface_degrees = float(config.get("surface_angle_degrees", 40.0))
+    curve_degrees = float(config.get("curve_angle_degrees", 180.0))
+    if (
+        not math.isfinite(surface_degrees)
+        or not 0.0 < surface_degrees <= 180.0
+        or not math.isfinite(curve_degrees)
+        or not 0.0 < curve_degrees <= 180.0
+    ):
+        raise Stl2DError("surface and curve classification angles must be in (0, 180] degrees")
+    return (
+        surface_degrees, curve_degrees,
+        math.radians(surface_degrees), math.radians(curve_degrees),
+    )
+
+
 def read_stl(path: Path) -> list[Triangle]:
     """Preserve the converter's historical exception type for STL read errors."""
     try:
@@ -699,6 +716,27 @@ def _region_aware_closed_surface_volume_geo(
         subregion_keys[parent].update(keys)
         region_counts[f"{parent}/{name}"] = count
 
+    requested_physical_subregions = config.get("physical_subregions", [])
+    if (not isinstance(requested_physical_subregions, list)
+            or any(not isinstance(name, str) for name in requested_physical_subregions)
+            or len(set(requested_physical_subregions)) != len(requested_physical_subregions)):
+        raise Stl2DError("physical_subregions must be a list of unique subregion names")
+    manifest_subregion_names = set(subregions)
+    unknown_physical_subregions = set(requested_physical_subregions) - manifest_subregion_names
+    if unknown_physical_subregions:
+        raise Stl2DError(
+            f"requested Physical Surface subregions are missing from the manifest: {sorted(unknown_physical_subregions)}"
+        )
+    selected_by_parent: dict[str, set[str]] = {name: set() for name in regions}
+    for name in requested_physical_subregions:
+        parent = subregions[name]["parent_region"]
+        selected_by_parent[parent].add(name)
+    for parent, selected in selected_by_parent.items():
+        if selected and selected != {name for name, _path in subregion_paths[parent]}:
+            raise Stl2DError(
+                f"Physical Surface subregions for {parent} must cover every child patch exactly"
+            )
+
     for parent, patches in subregion_paths.items():
         if patches and subregion_keys[parent] != region_keys[parent]:
             raise Stl2DError(
@@ -769,6 +807,10 @@ def _region_aware_closed_surface_volume_geo(
             raise Stl2DError("closed STL source path must not contain a quote character")
         mesh_size_min = float(config.get("mesh_size_min", config.get("mesh_size", 0.2)))
         mesh_size_max = float(config.get("mesh_size_max", config.get("mesh_size", 0.2)))
+        (
+            surface_angle_degrees, curve_angle_degrees,
+            surface_angle_radians, curve_angle_radians,
+        ) = _classification_angles(config)
         lines = [
             "// Whole-shell STL classification and reparametrization.",
             'SetFactory("Built-in");',
@@ -777,7 +819,7 @@ def _region_aware_closed_surface_volume_geo(
             "Mesh.ElementOrder = 1;",
             f'Merge "{source_path}";',
             "CreateTopology;",
-            "ClassifySurfaces{3e-4, 1, 1, 1e-3};",
+            f"ClassifySurfaces{{{surface_angle_degrees:.17g} * Pi / 180, 1, 1, {curve_angle_degrees:.17g} * Pi / 180}};",
             "CreateGeometry;",
             "surfaceEntities[] = Surface{:};",
             "inflow[] = {};",
@@ -799,8 +841,12 @@ def _region_aware_closed_surface_volume_geo(
             "Volume(1) = {1};",
             f"Mesh.MeshSizeMin = {mesh_size_min:.17g};",
             f"Mesh.MeshSizeMax = {mesh_size_max:.17g};",
-            "Mesh.MeshSizeFromCurvature = 16;",
-            "Mesh.MeshSizeExtendFromBoundary = 1;",
+            # Match the standalone circular-tee remeshing reference: the
+            # target size controls the new surface mesh. Do not inherit
+            # curvature-driven refinement or boundary-size extension, which
+            # can recreate a dense/radial fan on irregular source facets.
+            "Mesh.MeshSizeFromCurvature = 0;",
+            "Mesh.MeshSizeExtendFromBoundary = 0;",
             "Mesh.MeshSizeFromPoints = 0;",
             "Mesh.Algorithm = 6;",
             "Mesh.Algorithm3D = 10;",
@@ -825,8 +871,10 @@ def _region_aware_closed_surface_volume_geo(
                 parent: len(patches) for parent, patches in subregion_paths.items() if patches
             },
             "classification": {
-                "surface_angle_radians": 3.0e-4,
-                "curve_angle_radians": 1.0e-3,
+                "surface_angle_degrees": surface_angle_degrees,
+                "curve_angle_degrees": curve_angle_degrees,
+                "surface_angle_radians": surface_angle_radians,
+                "curve_angle_radians": curve_angle_radians,
                 "source_shell": str(stl),
                 "cap_selector_tolerance_m": cap_tolerance,
                 "cap_selectors": {
@@ -914,6 +962,7 @@ def _region_aware_closed_surface_volume_geo(
         # Explicit opt-in only: skip entities that already contain mesh elements.
         lines.append("Mesh.MeshOnlyEmpty = 1;")
     region_patch_variables: dict[str, list[str]] = {name: [] for name in regions}
+    named_patch_variables: dict[str, str] = {}
     for index, (region, patch_name, path) in enumerate(patch_inputs):
         path_text = path.as_posix()
         if '"' in path_text:
@@ -932,6 +981,7 @@ def _region_aware_closed_surface_volume_geo(
                 f"importedSurfaces[] += {variable}[];",
             ))
         region_patch_variables[region].append(variable)
+        named_patch_variables[patch_name] = variable
 
     for region in ("wall", "inflow", "outflow"):
         variables = region_patch_variables[region]
@@ -964,8 +1014,21 @@ def _region_aware_closed_surface_volume_geo(
         "Mesh.MeshSizeFromPoints = 1;",
         "Mesh.MeshSizeExtendFromBoundary = 1;",
         'Physical Surface("wall") = {wall[]};',
-        'Physical Surface("inflow") = {inflow[]};',
-        'Physical Surface("outflow") = {outflow[]};',
+    ))
+    physical_group_names = ["wall"]
+    for parent in ("inflow", "outflow"):
+        selected = selected_by_parent[parent]
+        if selected:
+            for name in sorted(selected):
+                variable = named_patch_variables.get(name)
+                if variable is None:
+                    raise Stl2DError(f"missing imported Gmsh surface variable for subregion {name}")
+                lines.append(f'Physical Surface("{name}") = {{{variable}[]}};')
+                physical_group_names.append(name)
+        else:
+            lines.append(f'Physical Surface("{parent}") = {{{parent}[]}};')
+            physical_group_names.append(parent)
+    lines.extend((
         'Physical Volume("fluid_domain") = {1};',
         "",
     ))
@@ -974,7 +1037,8 @@ def _region_aware_closed_surface_volume_geo(
         "geometry": "region_aware_generic_stl",
         "surface_organization": organization,
         "region_triangle_counts": region_counts,
-        "physical_groups": ["wall", "inflow", "outflow", "fluid_domain"],
+        "physical_groups": [*physical_group_names, "fluid_domain"],
+        "physical_subregions": sorted(requested_physical_subregions),
         "mesh_size_min": mesh_size_min,
         "mesh_size_max": mesh_size_max,
         "region_manifest": str(manifest_path),

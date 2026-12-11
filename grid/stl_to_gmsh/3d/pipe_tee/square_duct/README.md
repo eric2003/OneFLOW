@@ -1,7 +1,7 @@
 # Square-duct T-junction comparison reference
 
 The square-duct T-junction is the established reference geometry for comparing
-three independent geometry-generation routes. It is paired with the canonical
+four independent geometry-generation and surface-processing routes. It is paired with the canonical
 unequal-radius `circular_duct` comparison geometry; the two families have
 different physical scales and neither is derived from or dimensioned after the
 OECD/NEA–Vattenfall experimental benchmark.
@@ -15,7 +15,7 @@ OECD/NEA–Vattenfall experimental benchmark.
 
 ## Geometry-source routes
 
-All three routes are implemented and form the reference set:
+All four routes are implemented and form the reference set:
 
 - `manual_stl`: construct a closed, explicitly faceted STL surface from
   deterministic coordinates and shared triangle connectivity, then generate
@@ -24,8 +24,22 @@ All three routes are implemented and form the reference set:
   that volume directly.
 - `occ_to_stl`: construct the same OCC volume, export its boundary to STL,
   re-import the STL, and generate tetrahedra with the generic STL mesher.
+  The OCC-specific MSH2 parser, uniform surface subdivision, shell orientation
+  and closed-manifold checks remain in `pipe_tee_square_occ.py`. Its validated
+  coordinate triangles are passed to the shared
+  `pipe_tee_surface_regions.py` exporter, which owns the closed STL, aggregate
+  regions, three operating-mode port subregions, checksums and
+  `region_manifest.json`. Square-specific connected coplanar wall patches are
+  retained through the exporter's `additional_subregions` interface as
+  `wall_planar_*` annotations.
+- `generic_planar_cut`: generate a coarse OCC source shell with the exact
+  terminal faces, export it to STL, then invoke the geometry-agnostic
+  multi-plane cutter using only the STL and three explicit terminal planes.
+  The cutter does not read analytic geometry metadata or the source region
+  manifest; it reuses the three coplanar source caps and writes a fresh
+  wall/inflow/outflow region manifest before volume meshing.
 
-The three routes must preserve the same geometry envelope, port identities,
+The four routes must preserve the same geometry envelope, port identities,
 operating modes, and volume-mesh target. Their source provenance remains
 distinct and must never be inferred from the final STL appearance.
 
@@ -34,6 +48,33 @@ distinct and must never be inferred from the final STL appearance.
 - `main_left_branch_inlets`: main-left and branch are inlets; main-right is outlet.
 - `main_inlets`: both main ends are inlets; branch is outlet.
 - `branch_inlet`: branch is inlet; both main ends are outlets.
+
+## Physical Surface contract
+
+The final MSH 4.1 boundary groups are independent of the route and retain all
+three terminal identities. Every route must emit exactly `wall`, the three
+mode-specific port groups below, and `fluid_domain`; it must not additionally
+emit aggregate `inflow` or `outflow` groups when all three port subregions are
+promoted.
+
+| Operating mode | Main-left port | Main-right port | Branch port |
+|---|---|---|---|
+| `main_left_branch_inlets` | `main_left_inflow` | `main_right_outflow` | `branch_inflow` |
+| `main_inlets` | `main_left_inflow` | `main_right_inflow` | `branch_outflow` |
+| `branch_inlet` | `main_left_outflow` | `main_right_outflow` | `branch_inflow` |
+
+The STL `region_manifest.json` may retain the parent regions `wall`,
+`inflow`, and `outflow` for surface organization. Its three named port
+subregions remain separate. The shared STL-to-Gmsh converter promotes those
+subregions to individual Physical Surface groups; the parent regions are not
+emitted as overlapping aggregate Physical Surface groups.
+
+Both Python reference and native C++ implementations are registered for all
+four routes. The native C++ CLI provides `square-tee-stl`,
+`square-tee-occ-geo`, and `square-tee-export`; the Generic Planar Cut route
+also uses the native `cut-three` operation. Python and C++ are separate
+implementations of the same boundary contract, not labels for a shared
+Python execution path.
 
 ## Validation scope
 
@@ -44,7 +85,7 @@ physical accuracy remain separate future tasks.
 
 ## Boundary geometry contract
 
-The boundary geometry is invariant across all three routes. Only the boundary
+The boundary geometry is invariant across all four routes. Only the boundary
 triangulation and interior tetrahedral connectivity may differ.
 
 The generated MSH boundary is checked against the analytic square-tee model:

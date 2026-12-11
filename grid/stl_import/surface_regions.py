@@ -74,39 +74,49 @@ def write_multi_cut_artifacts(
     cap_triangles: Mapping[str, Sequence[Triangle]],
     cap_regions: Mapping[str, str],
 ) -> dict[str, str]:
-    """Write a closed multi-port STL plus aggregate regions and named port subregions."""
+    """Write a closed multi-port STL with configurable aggregate region names."""
     import re
 
     if not wall_triangles:
         raise ValueError("multi-plane cut requires a non-empty wall region")
     if not cap_triangles or set(cap_triangles) != set(cap_regions):
         raise ValueError("every named cut cap must have exactly one parent region")
-    if any(not re.fullmatch(r"[A-Za-z0-9_]+", name) for name in cap_triangles):
+    valid_name = lambda name: isinstance(name, str) and bool(
+        re.fullmatch(r"[A-Za-z0-9_]+", name)
+    )
+    if any(not valid_name(name) for name in cap_triangles):
         raise ValueError("cut cap names must contain only letters, digits and underscores")
-    if any(region not in {"inflow", "outflow"} for region in cap_regions.values()):
-        raise ValueError("cut cap parent regions must be inflow or outflow")
+    reserved_names = {"wall", "closed_surface", "region_manifest"}
+    if any(not valid_name(region) or region in reserved_names for region in cap_regions.values()):
+        raise ValueError("parent regions must be valid names distinct from reserved artifact names")
+    if set(cap_triangles) & reserved_names:
+        raise ValueError("subregion names must not collide with reserved artifact names")
     if any(not triangles for triangles in cap_triangles.values()):
         raise ValueError("every named cut cap must contain triangles")
 
     output = Path(output_directory)
     output.mkdir(parents=True, exist_ok=True)
-    aggregate = {"wall": list(wall_triangles), "inflow": [], "outflow": []}
+
+    aggregate = {"wall": list(wall_triangles)}
     for name, triangles in cap_triangles.items():
-        aggregate[cap_regions[name]].extend(triangles)
-    if not aggregate["inflow"] or not aggregate["outflow"]:
-        raise ValueError("multi-port cut must produce non-empty inflow and outflow regions")
-    closed = [*aggregate["wall"], *aggregate["inflow"], *aggregate["outflow"]]
+        aggregate.setdefault(cap_regions[name], []).extend(triangles)
+
+    if set(cap_triangles) & set(aggregate):
+        raise ValueError("subregion names must not collide with aggregate region names")
+
+    closed = [triangle for triangles in aggregate.values() for triangle in triangles]
     paths = {}
     region_records = {}
-    for name in ("wall", "inflow", "outflow"):
+    for name, triangles in aggregate.items():
         path = output / f"{name}.stl"
-        write_ascii_stl(path, aggregate[name], name)
+        write_ascii_stl(path, triangles, name)
         paths[name] = str(path)
         region_records[name] = {
             "file": path.name,
-            "triangle_count": len(aggregate[name]),
+            "triangle_count": len(triangles),
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
         }
+
     closed_path = output / "closed_surface.stl"
     write_ascii_stl(closed_path, closed, "closed_surface")
     paths["closed_surface"] = str(closed_path)
@@ -121,6 +131,7 @@ def write_multi_cut_artifacts(
             "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
             "parent_region": cap_regions[name],
         }
+
     manifest_path = output / "region_manifest.json"
     manifest_path.write_text(json.dumps({
         "schema": "oneflow.stl-surface-regions",

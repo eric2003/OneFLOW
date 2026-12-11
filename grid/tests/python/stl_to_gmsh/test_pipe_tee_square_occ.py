@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import shutil
 import tempfile
 import unittest
@@ -15,6 +16,66 @@ SPEC.loader.exec_module(MODULE)
 
 
 class SquarePipeTeeOccTest(unittest.TestCase):
+    def test_occ_to_stl_export_delegates_common_regions_and_keeps_wall_patches(self):
+        from unittest.mock import patch
+        from grid.stl_to_gmsh import pipe_tee_square_occ as module
+
+        nodes = {
+            1: (0.0, 0.0, 0.0), 2: (1.0, 0.0, 0.0),
+            3: (1.0, 1.0, 0.0), 4: (0.0, 1.0, 0.0),
+            5: (0.0, 0.0, 1.0), 6: (1.0, 0.0, 1.0),
+            7: (0.0, 1.0, 1.0), 8: (0.0, 0.0, 2.0),
+            9: (1.0, 0.0, 2.0), 10: (0.0, 1.0, 2.0),
+            11: (0.0, 0.0, 3.0), 12: (1.0, 0.0, 3.0),
+            13: (0.0, 1.0, 3.0),
+        }
+        groups = {
+            "wall": [(1, 2, 3), (1, 3, 4)],
+            "main_left": [(5, 6, 7)],
+            "main_right": [(8, 9, 10)],
+            "branch": [(11, 12, 13)],
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            msh = root / "surface.msh"
+            msh.write_text("synthetic MSH2 fixture", encoding="ascii")
+            output = root / "square_tee.stl"
+            with (
+                patch.object(module, "_parse_msh2", return_value=(nodes, groups)),
+                patch.object(module, "_subdivide_surface", side_effect=lambda n, g, levels: (n, g)),
+                patch.object(module, "_orient_surface_groups", side_effect=lambda _n, g: g),
+                patch.object(
+                    module, "export_pipe_tee_surface_regions",
+                    wraps=module.export_pipe_tee_surface_regions,
+                ) as shared_exporter,
+            ):
+                exported = module.export_surface(
+                    msh, output, "main_left_branch_inlets", refinement_levels=0,
+                )
+
+            self.assertTrue(output.is_file())
+            self.assertTrue(exported["region_manifest"].is_file())
+            self.assertTrue(exported["geometry_manifest"].is_file())
+            kwargs = shared_exporter.call_args.kwargs
+            self.assertEqual(set(shared_exporter.call_args.args[2]),
+                             {"main_left", "main_right", "branch"})
+            self.assertEqual(shared_exporter.call_args.args[3], "main_left_branch_inlets")
+            self.assertEqual(set(kwargs["additional_subregions"]), {"wall_planar_000"})
+            manifest = json.loads(
+                exported["region_manifest"].read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                set(manifest["subregions"]),
+                {"main_left_inflow", "main_right_outflow", "branch_inflow", "wall_planar_000"},
+            )
+            geometry = json.loads(
+                exported["geometry_manifest"].read_text(encoding="utf-8")
+            )
+            self.assertEqual(geometry["surface"]["wall_planar_patch_count"], 1)
+            self.assertEqual(geometry["surface"]["triangle_count"], 5)
+        self.assertFalse(hasattr(module, "_write_stl"))
+        self.assertFalse(hasattr(module, "_sha"))
+
     def test_planar_patch_grouping_splits_sharp_edges_and_disconnected_faces(self):
         from grid.stl_to_gmsh.region_surface_patches import (
             group_coplanar_connected_triangles,
@@ -41,6 +102,50 @@ class SquarePipeTeeOccTest(unittest.TestCase):
         self.assertIn('Physical Surface("main_right", 3)', text)
         self.assertIn('Physical Surface("branch", 4)', text)
         self.assertIn('Physical Volume("fluid_domain", 1)', text)
+
+    def test_operating_modes_define_three_distinct_physical_port_groups(self):
+        from grid.stl_to_gmsh.pipe_tee_square_occ import expected_physical_groups
+
+        expected = {
+            "main_left_branch_inlets": {
+                (2, "main_left_inflow"), (2, "branch_inflow"), (2, "main_right_outflow"),
+            },
+            "main_inlets": {
+                (2, "main_left_inflow"), (2, "main_right_inflow"), (2, "branch_outflow"),
+            },
+            "branch_inlet": {
+                (2, "main_left_outflow"), (2, "main_right_outflow"), (2, "branch_inflow"),
+            },
+        }
+        for mode, ports in expected.items():
+            self.assertEqual(
+                expected_physical_groups(mode),
+                {(2, "wall"), *ports, (3, "fluid_domain")},
+            )
+
+    @unittest.skipUnless(shutil.which("gmsh"), "Gmsh is required for Square Duct Manual STL integration tests")
+    def test_manual_stl_route_preserves_three_mode_specific_port_groups(self):
+        manual_script = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/square_duct/"
+            "automatic_tetrahedra/run_square_tee_case.py"
+        )
+        manual_spec = importlib.util.spec_from_file_location("square_tee_manual_case", manual_script)
+        self.assertIsNotNone(manual_spec)
+        manual_module = importlib.util.module_from_spec(manual_spec)
+        manual_spec.loader.exec_module(manual_module)
+        with tempfile.TemporaryDirectory() as temporary:
+            mesh = manual_module.run_case(
+                Path(temporary), gmsh=shutil.which("gmsh"), mesh_size=0.75,
+                operating_mode="main_inlets",
+            )
+            summary = MODULE.inspect_msh4(mesh)
+            groups = {(item["dimension"], item["name"]) for item in summary["physical_groups"]}
+            self.assertEqual(
+                groups,
+                {(2, "wall"), (2, "main_left_inflow"), (2, "main_right_inflow"),
+                 (2, "branch_outflow"), (3, "fluid_domain")},
+            )
+            self.assertGreater(summary["tetrahedron_elements"], 0)
 
     @unittest.skipUnless(shutil.which("gmsh"), "Gmsh is required for OCC T-junction integration tests")
     def test_direct_occ_route_generates_tetrahedral_volume_mesh(self):
@@ -116,7 +221,8 @@ class SquarePipeTeeOccTest(unittest.TestCase):
             summary = inspect_msh4(mesh)
             groups = {(item["dimension"], item["name"]) for item in summary["physical_groups"]}
             self.assertEqual(groups, {
-                (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain"),
+                (2, "wall"), (2, "main_left_outflow"), (2, "main_right_outflow"),
+                (2, "branch_inflow"), (3, "fluid_domain"),
             })
             self.assertGreater(summary["tetrahedron_elements"], 0)
             manifest = json.loads(

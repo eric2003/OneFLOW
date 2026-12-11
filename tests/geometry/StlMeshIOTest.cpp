@@ -230,6 +230,78 @@ TEST(StlMeshIOTest, WritesAsciiAndRoundTripsFacetGeometry)
     EXPECT_DOUBLE_EQ(readBack.triangles[0].vertices[2][1], 2.5);
 }
 
+TEST(StlMeshIOTest, ConvertsAsciiToBinaryAndBackToAscii)
+{
+    TemporaryDirectory temp;
+    const auto asciiInput = temp.File("source_ascii.stl");
+    const auto binaryOutput = temp.File("converted_binary.stl");
+    const auto asciiOutput = temp.File("round_trip_ascii.stl");
+    WriteText(asciiInput, kAsciiStl);
+
+    ONEFLOW::ConvertStlFile(
+        asciiInput.string(), binaryOutput.string(), ONEFLOW::StlFormat::Binary);
+    const auto binaryMesh = ONEFLOW::StlMeshReader::Read(
+        binaryOutput.string(), ONEFLOW::StlFormat::Binary);
+    ASSERT_EQ(binaryMesh.triangles.size(), 1u);
+    EXPECT_DOUBLE_EQ(binaryMesh.triangles[0].vertices[1][0], 1.0);
+    EXPECT_DOUBLE_EQ(binaryMesh.triangles[0].vertices[2][1], 1.0);
+
+    ONEFLOW::ConvertStlFile(
+        binaryOutput.string(), asciiOutput.string(), ONEFLOW::StlFormat::ASCII);
+    const auto asciiMesh = ONEFLOW::StlMeshReader::Read(
+        asciiOutput.string(), ONEFLOW::StlFormat::ASCII);
+    ASSERT_EQ(asciiMesh.triangles.size(), 1u);
+    EXPECT_DOUBLE_EQ(asciiMesh.triangles[0].vertices[1][0], 1.0);
+    EXPECT_DOUBLE_EQ(asciiMesh.triangles[0].vertices[2][1], 1.0);
+}
+
+TEST(StlMeshIOTest, ConvertsBinaryToAsciiAndBackToBinary)
+{
+    TemporaryDirectory temp;
+    const auto binaryInput = temp.File("source_binary.stl");
+    const auto asciiOutput = temp.File("converted_ascii.stl");
+    const auto binaryOutput = temp.File("round_trip_binary.stl");
+    WriteBytes(binaryInput, MakeBinaryStl("solid binary header"));
+
+    ONEFLOW::ConvertStlFile(
+        binaryInput.string(), asciiOutput.string(), ONEFLOW::StlFormat::ASCII);
+    const auto asciiMesh = ONEFLOW::StlMeshReader::Read(
+        asciiOutput.string(), ONEFLOW::StlFormat::ASCII);
+    ASSERT_EQ(asciiMesh.triangles.size(), 1u);
+    EXPECT_DOUBLE_EQ(asciiMesh.triangles[0].vertices[1][0], 1.0);
+
+    ONEFLOW::ConvertStlFile(
+        asciiOutput.string(), binaryOutput.string(), ONEFLOW::StlFormat::Binary);
+    const auto binaryMesh = ONEFLOW::StlMeshReader::Read(
+        binaryOutput.string(), ONEFLOW::StlFormat::Binary);
+    ASSERT_EQ(binaryMesh.triangles.size(), 1u);
+    EXPECT_DOUBLE_EQ(binaryMesh.triangles[0].vertices[2][1], 1.0);
+}
+
+TEST(StlMeshIOTest, RejectsLossyBinaryToAsciiConversionWithFacetAttributes)
+{
+    TemporaryDirectory temp;
+    const auto binaryInput = temp.File("attributed_binary.stl");
+    const auto asciiOutput = temp.File("lossy_ascii.stl");
+    WriteBytes(binaryInput, MakeBinaryStl("attributed", 0x1234));
+    EXPECT_THROW(
+        ONEFLOW::ConvertStlFile(
+            binaryInput.string(), asciiOutput.string(), ONEFLOW::StlFormat::ASCII),
+        std::invalid_argument);
+    EXPECT_FALSE(std::filesystem::exists(asciiOutput));
+}
+
+TEST(StlMeshIOTest, RequiresExplicitOutputFormatForStlConversion)
+{
+    TemporaryDirectory temp;
+    const auto asciiInput = temp.File("source_ascii.stl");
+    WriteText(asciiInput, kAsciiStl);
+    EXPECT_THROW(
+        ONEFLOW::ConvertStlFile(
+            asciiInput.string(), temp.File("unknown.stl").string(), ONEFLOW::StlFormat::Auto),
+        std::invalid_argument);
+}
+
 TEST(StlMeshIOTest, RejectsAsciiWriteWhenBinaryAttributesWouldBeLost)
 {
     TemporaryDirectory temp;

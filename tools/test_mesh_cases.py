@@ -616,10 +616,10 @@ class MeshCaseCatalogTest(unittest.TestCase):
             if item.get("benchmark_family") == "pipe_tee"
             and item.get("geometry_variant") == "square_duct"
         ]
-        self.assertEqual(len(square), 3)
+        self.assertEqual(len(square), 4)
         self.assertEqual(
             {item["geometry_source"] for item in square},
-            {"manual_stl", "occ_native", "occ_to_stl"},
+            {"manual_stl", "occ_native", "occ_to_stl", "generic_planar_cut"},
         )
         for item in square:
             with self.subTest(case_id=item["id"]):
@@ -647,6 +647,7 @@ class MeshCaseCatalogTest(unittest.TestCase):
                 "manual_stl": "implemented",
                 "occ_native": "implemented",
                 "occ_to_stl": "implemented",
+                "generic_planar_cut": "implemented",
                 "cfd_smoke": "smoke_test_only",
                 "physical_validation": "not_started",
             },

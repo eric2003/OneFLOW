@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <limits>
 #include <stdexcept>
 #include <set>
@@ -408,4 +409,192 @@ TEST(StlSurfaceCutTest, CutsBlindCylinderFixtureAndMeasuresObliqueEllipse)
         extent(result.outletLoop, outletY) / extent(result.outletLoop, outletZ);
     EXPECT_NEAR(circleRatio, 1.0, 0.05);
 #endif
+}
+
+
+
+TEST(StlSurfaceCutTest, PlaneSetCutterMatchesLegacyTwoPlaneGeometry)
+{
+    const auto source = MakeOutwardTetrahedron();
+    ONEFLOW::StlCutRequest request;
+    ONEFLOW::StlCutPlane inlet;
+    inlet.name = "upstream";
+    inlet.point = {0.2, 0.0, 0.0};
+    inlet.normal = {1.0, 0.0, 0.0};
+    inlet.keepPositive = true;
+    ONEFLOW::StlCutPlane outlet;
+    outlet.name = "downstream";
+    outlet.point = {0.6, 0.0, 0.0};
+    outlet.normal = {1.0, 0.0, 0.0};
+    outlet.keepPositive = false;
+    request.planes = {inlet, outlet};
+
+    const auto generic = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
+    const auto legacy = ONEFLOW::LegacyTwoPlaneStlCutter().Execute(source, request);
+    EXPECT_EQ(ONEFLOW::PlaneSetStlCutter().Name(), "plane-set");
+    ASSERT_EQ(generic.planeResults.size(), 2u);
+    EXPECT_EQ(generic.planeResults.at("upstream").boundaryLoop,
+              legacy.planeResults.at("upstream").boundaryLoop);
+    EXPECT_EQ(generic.planeResults.at("downstream").boundaryLoop,
+              legacy.planeResults.at("downstream").boundaryLoop);
+    EXPECT_EQ(generic.wall.triangles.size(), legacy.wall.triangles.size());
+    EXPECT_TRUE(generic.topology.IsClosedTwoManifold());
+    EXPECT_EQ(generic.topology.eulerCharacteristic, 2);
+    EXPECT_GT(generic.topology.signedVolume, 0.0);
+}
+
+
+TEST(StlSurfaceCutTest, PlaneSetCutterCutsThreeIndependentPortsOnBlindTeeFixture)
+{
+#ifdef ONEFLOW_SOURCE_DIR
+    const std::filesystem::path fixturePath =
+        std::filesystem::path(ONEFLOW_SOURCE_DIR) /
+        "tests/fixtures/geometry/three_port_rectangular_tee.stl";
+    const auto source = ONEFLOW::StlMeshReader::Read(fixturePath.string());
+    const auto sourceTopology = ONEFLOW::AnalyzeStlSurface(source, 1.0e-9);
+    ASSERT_TRUE(sourceTopology.IsClosedTwoManifold());
+    EXPECT_EQ(sourceTopology.eulerCharacteristic, 2);
+    EXPECT_EQ(sourceTopology.connectedComponentCount, 1u);
+    EXPECT_NEAR(sourceTopology.signedVolume, 12.0, 1.0e-9);
+
+    ONEFLOW::StlCutRequest request;
+    request.tolerance = 1.0e-9;
+    ONEFLOW::StlCutPlane mainLeft;
+    mainLeft.name = "main_left_inflow";
+    mainLeft.point = {-2.0, 0.0, 0.0};
+    mainLeft.normal = {1.0, 0.0, 0.0};
+    mainLeft.keepPositive = true;
+    ONEFLOW::StlCutPlane branch;
+    branch.name = "branch_inflow";
+    branch.point = {0.0, 2.0, 0.0};
+    branch.normal = {0.0, 1.0, 0.0};
+    branch.keepPositive = false;
+    ONEFLOW::StlCutPlane mainRight;
+    mainRight.name = "main_right_outflow";
+    mainRight.point = {2.0, 0.0, 0.0};
+    mainRight.normal = {1.0, 0.0, 0.0};
+    mainRight.keepPositive = false;
+    request.planes = {mainLeft, branch, mainRight};
+    request.regionAssignments = {
+        {"main_left_inflow", "main_left_inflow", "inflow"},
+        {"branch_inflow", "branch_inflow", "inflow"},
+        {"main_right_outflow", "main_right_outflow", "outflow"}};
+
+    const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
+    ASSERT_EQ(result.planeResults.size(), 3u);
+    // The fixture has two axial stations in z. Each rectangular port loop
+    // therefore contains six vertices and its source cap contains four
+    // triangles (two triangles per station quad).
+    EXPECT_EQ(result.planeResults.at("main_left_inflow").boundaryLoop.size(), 6u);
+    EXPECT_EQ(result.planeResults.at("branch_inflow").boundaryLoop.size(), 6u);
+    EXPECT_EQ(result.planeResults.at("main_right_outflow").boundaryLoop.size(), 6u);
+    EXPECT_EQ(result.planeResults.at("main_left_inflow").cap.triangles.size(), 4u);
+    EXPECT_EQ(result.planeResults.at("branch_inflow").cap.triangles.size(), 4u);
+    EXPECT_EQ(result.planeResults.at("main_right_outflow").cap.triangles.size(), 4u);
+    EXPECT_TRUE(result.topology.IsClosedTwoManifold());
+    EXPECT_EQ(result.topology.eulerCharacteristic, 2);
+    EXPECT_EQ(result.topology.connectedComponentCount, 1u);
+    EXPECT_NEAR(result.topology.signedVolume, 12.0, 1.0e-9);
+#endif
+}
+
+TEST(StlSurfaceCutTest, PlaneSetCutterRejectsIntersectingCutBoundaryEdges)
+{
+    const auto source = MakeOutwardTetrahedron();
+    ONEFLOW::StlCutRequest request;
+    ONEFLOW::StlCutPlane xPlane;
+    xPlane.name = "x_port";
+    xPlane.point = {0.1, 0.0, 0.0};
+    xPlane.normal = {1.0, 0.0, 0.0};
+    ONEFLOW::StlCutPlane yPlane;
+    yPlane.name = "y_port";
+    yPlane.point = {0.0, 0.1, 0.0};
+    yPlane.normal = {0.0, 1.0, 0.0};
+    ONEFLOW::StlCutPlane zPlane;
+    zPlane.name = "z_port";
+    zPlane.point = {0.0, 0.0, 0.1};
+    zPlane.normal = {0.0, 0.0, 1.0};
+    request.planes = {xPlane, yPlane, zPlane};
+    EXPECT_THROW(
+        ONEFLOW::PlaneSetStlCutter().Execute(source, request),
+        std::runtime_error);
+}
+
+TEST(StlSurfaceCutTest, TypedLegacyCutterPreservesNamedPlaneIdentity)
+{
+    const auto source = MakeOutwardTetrahedron();
+    ONEFLOW::StlCutRequest request;
+    ONEFLOW::StlCutPlane first;
+    first.name = "main_left_port";
+    first.point = {0.2, 0.0, 0.0};
+    first.normal = {1.0, 0.0, 0.0};
+    first.keepPositive = true;
+    ONEFLOW::StlCutPlane second;
+    second.name = "branch_port";
+    second.point = {0.6, 0.0, 0.0};
+    second.normal = {1.0, 0.0, 0.0};
+    second.keepPositive = false;
+    request.planes = {first, second};
+
+    const ONEFLOW::LegacyTwoPlaneStlCutter cutter;
+    const auto result = cutter.Execute(source, request);
+    EXPECT_EQ(cutter.Name(), "legacy-two-plane");
+    ASSERT_EQ(result.planeResults.size(), 2u);
+    EXPECT_EQ(result.planeResults.at("main_left_port").boundaryLoop.size(), 3u);
+    EXPECT_EQ(result.planeResults.at("branch_port").boundaryLoop.size(), 3u);
+    EXPECT_TRUE(result.topology.IsClosedTwoManifold());
+}
+
+TEST(StlSurfaceCutTest, ReadsVersionedNamedPlaneConfiguration)
+{
+    const auto configPath =
+        std::filesystem::temp_directory_path() / "oneflow_stl_cut_request_test.json";
+    {
+        std::ofstream config(configPath);
+        ASSERT_TRUE(config.good());
+        config << R"({
+            "schema": "oneflow.generic-multi-plane-cut-request",
+            "version": 1,
+            "tolerance": 2.5e-8,
+            "generate_caps": false,
+            "planes": [
+                {
+                    "name": "main_left_port",
+                    "point": [0.0, 0.0, 0.0],
+                    "normal": [1.0, 0.0, 0.0],
+                    "keep_positive": true,
+                    "subregion": "main_left_inflow",
+                    "parent_region": "inflow"
+                },
+                {
+                    "name": "branch_port",
+                    "point": [0.0, 1.0, 0.0],
+                    "normal": [0.0, 1.0, 0.0],
+                    "keep_positive": true,
+                    "subregion": "branch_inflow",
+                    "parent_region": "inflow"
+                },
+                {
+                    "name": "main_right_port",
+                    "point": [2.0, 0.0, 0.0],
+                    "normal": [1.0, 0.0, 0.0],
+                    "keep_positive": false,
+                    "subregion": "main_right_outflow",
+                    "parent_region": "outflow"
+                }
+            ]
+        })";
+    }
+
+    const auto request = ONEFLOW::ReadStlCutRequestJson(configPath.string());
+    std::filesystem::remove(configPath);
+    EXPECT_EQ(request.planes.size(), 3u);
+    EXPECT_EQ(request.regionAssignments.size(), 3u);
+    EXPECT_DOUBLE_EQ(request.tolerance, 2.5e-8);
+    EXPECT_FALSE(request.generateCaps);
+    EXPECT_EQ(request.regionAssignments[1].subregionName, "branch_inflow");
+    EXPECT_EQ(request.regionAssignments[1].parentRegion, "inflow");
+    EXPECT_THROW(
+        ONEFLOW::LegacyTwoPlaneStlCutter().Execute(MakeOutwardTetrahedron(), request),
+        std::invalid_argument);
 }

@@ -43,7 +43,8 @@ Mesh and engineering workflows
 * :doc:`stl_pipe_bend` — swept circular-section 90-degree pipe bend, Python/C++ generators, patch semantics and analytic volume checks.
 * :doc:`stl_pipe_tee` — OECD/NEA–Vattenfall T-junction geometry, published operating point, measurement stations, and reserved future validation scope.
 * :doc:`mesh_stl_geometry_pipeline` — geometry asset preparation, STL validation, C++/Python adapters, Gmsh reconstruction and CFD handoff.
-* :doc:`stl_generic_surface_cutting` — blind-input STL cutting with two arbitrary planar sections and generated end caps.
+* :doc:`stl_generic_surface_cutting` — blind-input STL cutting with named planar sections, generated end caps, and region mapping.
+* :doc:`python_hybrid_cpp_architecture` — Python Reference, Hybrid Execution, C++ Native, shared algorithm contracts, cross-validation, and T-Junction-first migration.
 * :doc:`stl_to_gmsh_sphere` — unit-sphere STL validation, Gmsh surface reconstruction, tetrahedral volume generation, commands, and evidence.
 * :doc:`stl_to_gmsh_prolate_spheroid` — 6:1 prolate spheroid STL, automatic tetrahedral meshing, and Mesh-to-CFD smoke route.
 * :doc:`stl_to_gmsh_commands` — copy-and-run commands for generating 3-D tetrahedral meshes from closed STL surfaces and controlling mesh size.
@@ -176,6 +177,7 @@ The existing reference library covers programming languages, build systems, para
    stl_geometry_generation
    stl_pipe_bend
    stl_generic_surface_cutting
+   stl_geometry_processing_framework
    mesh_stl_geometry_pipeline
    stl_to_gmsh_sphere
    stl_to_gmsh_prolate_spheroid

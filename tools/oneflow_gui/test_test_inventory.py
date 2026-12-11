@@ -375,6 +375,10 @@ class TestInventoryDiscoveryTest(unittest.TestCase):
             "tools/mesh_contracts/test_snapshot.py",
             audit["registered"],
         )
+        self.assertIn(
+            "grid/tests/python/stl_to_gmsh/test_pipe_tee_surface_regions.py",
+            audit["registered"],
+        )
         self.assertTrue(audit["discovered"])
         self.assertTrue(audit["registered"])
         self.assertTrue(audit["excluded"])

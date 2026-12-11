@@ -22,6 +22,40 @@ states and the process exit code. See [the run-result contract](../../docs/sourc
 and
 [`stl_to_gmsh_commands`](../../docs/source/stl_to_gmsh_commands.rst).
 
+### Native STL format conversion and T-junction export
+
+The shared C++ geometry kernel reads ASCII and Binary STL and can convert in
+either direction without changing triangle vertex order:
+
+```powershell
+OneFLOW_Geometry_CLI.exe convert-stl --input source_ascii.stl --output converted_binary.stl --format binary
+OneFLOW_Geometry_CLI.exe convert-stl --input source_binary.stl --output converted_ascii.stl --format ascii
+```
+
+Input format is detected from the STL structure. The destination format is
+explicit. Binary STL facet attributes are preserved in Binary output; because
+ASCII STL has no facet-attribute field, Binary-to-ASCII conversion rejects
+nonzero attributes rather than silently discarding them. Conversion preserves
+the stored facet normals and vertex ordering; it does not remesh or repair the
+surface.
+
+The native C++ T-junction exporter consumes the version-1
+`oneflow.tjunction-surface-export-request` JSON contract and writes the closed
+Binary STL, aggregate `wall`/`inflow`/`outflow` STL files, named port and
+additional `wall_*` subregions, checksum-bound `region_manifest.json`, and
+version-1 result JSON:
+
+```powershell
+OneFLOW_Geometry_CLI.exe export-tjunction --request surface_export_request.json --result surface_export_result.json
+```
+
+The native C++ Circular T-junction routes use this exporter for both their OCC
+source surface and Generic Planar Cut result. Python keeps the reference
+exporter for independent comparison; the C++ route no longer delegates final
+STL/region serialization to Python. The exporter preserves the stable port
+identities `main_left`, `main_right`, and `branch`, and maps them according
+to the selected operating mode.
+
 ### Standalone Gmsh surface remeshing
 
 The independent surface-remeshing workbench and CLI are implemented in
@@ -417,14 +451,32 @@ end distances are 1220 mm on the main pipe and 693 mm on the branch. The referen
 the main inlet and 6 L/s at 36 °C in the branch inlet.
 
 The Python reference and C++17 geometry driver both use Gmsh/OpenCASCADE to
-form the Boolean-union fluid domain. They export the same closed STL and
-checksum-bound `wall`, `inflow` and `outflow` regions, then use the shared
-region-aware volume mesher. The C++ driver uses the shared Python MSH2-to-STL
-serializer for identical patch manifests; it is not a second meshing pipeline.
-The native runner supports both the direct OpenCASCADE volume route and the
-generic STL-derived route. Select the latter with `--meshing-route stl`;
-select either symmetric flow assignment with
-`--operating-mode main_inlets` or `--operating-mode branch_inlet`.
+form the Boolean-union fluid domain. For the Python OCC → STL route, the
+geometry producer writes a Gmsh MSH2 surface mesh. Its OECD-specific MSH2
+parser retains the physical-group interpretation, and the analytic validator
+checks the three port planes, circular areas/radii, wall-cylinder membership
+and removal of internal overlap faces. The producer then converts those four
+physical groups to the stable geometric port identities `main_left`,
+`main_right` and `branch`, and calls
+`grid/stl_to_gmsh/pipe_tee_surface_regions.py` to write the closed STL,
+`wall`/`inflow`/`outflow` patches, named port subregions and
+`region_manifest.json`. The OECD geometry manifest remains owned by the
+geometry producer; region artifact serialization and role mapping are shared.
+The native C++17 route produces its surface MSH2 through the prebuilt
+geometry CLI, then invokes this same `generate_pipe_tee.py` extractor with
+`--extract-msh`. Thus Python and C++ retain separate geometry producers but
+share the OECD MSH2 interpretation, analytic validation and region exporter.
+
+The OCC → STL runner is
+`automatic_tetrahedra/occ_to_stl/run_case.py`, which delegates to
+`run_pipe_tee_stl_case.py` and then
+`run_pipe_tee_case.run_case(..., meshing_route="stl")`. The runner passes the
+exported STL and region manifest to the shared generic volume mesher and
+retains the analytic union-of-cylinders containment validation. The separate
+direct OCC route continues to mesh the original Boolean volume directly.
+Select the STL-derived route with `--meshing-route stl`; select either
+symmetric flow assignment with `--operating-mode main_inlets` or
+`--operating-mode branch_inlet`.
 
 The unified **STL to Gmsh** Geometry preset now also exposes this benchmark as
 a genuine STL-derived volume-mesh path. It generates the fluid-domain STL and

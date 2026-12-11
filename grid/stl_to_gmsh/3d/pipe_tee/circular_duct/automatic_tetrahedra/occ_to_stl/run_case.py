@@ -13,7 +13,7 @@ from run_routes import main as _main, run_route
 
 ROUTE = "occ_to_stl"
 
-def run_case(case_directory: Path, gmsh: str, mesh_size: float = 0.75,
+def run_case(case_directory: Path, gmsh: str, mesh_size: float = 3.0,
              operating_mode: str = "main_left_branch_inlets"):
     return run_route(ROUTE, case_directory, gmsh, mesh_size, operating_mode)
 

@@ -65,19 +65,12 @@ jobs:
         shell: pwsh
 
 
-      - name: Install Gmsh 4.15.2 for mesh handoff integration
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $archive = Join-Path $env:RUNNER_TEMP "gmsh-windows.zip"
-          $destination = Join-Path $env:RUNNER_TEMP "gmsh-windows"
-          Invoke-WebRequest "https://gmsh.info/bin/Windows/gmsh-4.15.2-Windows64.zip" -OutFile $archive
-          Expand-Archive -Path $archive -DestinationPath $destination -Force
-          $gmsh = Get-ChildItem -Path $destination -Filter gmsh.exe -Recurse | Select-Object -First 1
-          if ($null -eq $gmsh) { throw "Gmsh executable was not found in the downloaded archive." }
-          $gmsh.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Restore cached Gmsh 4.15.2 or install on cache miss
+        id: gmsh_setup
+        uses: ./.github/actions/setup-gmsh
 
       - name: Install STL geometry and Gmsh Python API dependencies
+        if: steps.gmsh_setup.outputs.available == 'true'
         shell: pwsh
         run: python -m pip install numpy gmsh==4.15.2
 
@@ -132,6 +125,7 @@ jobs:
 
 
       - name: Run generic STL to Gmsh to CGNS to OneFLOW handoff
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 45
         env:
           ONEFLOW_RUN_EXTENDED_MESH_VALIDATION: ${{ inputs.run_extended_mesh_validation || contains(github.event.head_commit.message, '[run-sbend-cpp-validation]') }}
@@ -214,7 +208,7 @@ jobs:
           $teeCaseRoot = Join-Path $env:RUNNER_TEMP "oneflow-pipe-tee-case"
           $teeHome = Join-Path $env:RUNNER_TEMP "oneflow-pipe-tee-home"
           $env:ONEFLOW_HOME = $teeHome
-          python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_case.py --case-directory $teeCaseRoot --gmsh $gmsh.Source --mesh-size 0.03 --operating-mode main_inlets
+          python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_case.py --case-directory $teeCaseRoot --gmsh $gmsh.Source --volume-mesh-size 0.05 --source-surface-mesh-size 0.03 --operating-mode main_left_branch_inlets
           if ($LASTEXITCODE -ne 0) { throw "T-junction Python geometry and volume-mesh generation failed." }
 
           $teeStl = Join-Path $teeCaseRoot "input/pipe_tee_oecd_nea_vattenfall.stl"
@@ -235,7 +229,7 @@ jobs:
           Copy-Item $teeMesh $teeProjectMesh -Force
 
           $teeStageRoot = Join-Path $env:RUNNER_TEMP "oneflow-pipe-tee-validation"
-          python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_tee_oecd_nea_vattenfall --mesh-file $teeProjectMesh --project-directory $teeProjectRoot --stage-root $teeStageRoot --operating-mode main_inlets --cfd-template-id laminar_flat_plate --max-steps 2
+          python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_tee_oecd_nea_vattenfall --mesh-file $teeProjectMesh --project-directory $teeProjectRoot --stage-root $teeStageRoot --operating-mode main_left_branch_inlets --cfd-template-id laminar_flat_plate --max-steps 2
           if ($LASTEXITCODE -ne 0) { throw "T-junction Mesh-to-CFD two-step smoke test failed." }
 
           $teeReportPath = Join-Path $teeStageRoot "mesh-validation-report.json"
@@ -275,7 +269,7 @@ jobs:
           $teeStlCaseRoot = Join-Path $env:RUNNER_TEMP "oneflow-pipe-tee-occ-to-stl-case"
           $teeStlHome = Join-Path $env:RUNNER_TEMP "oneflow-pipe-tee-occ-to-stl-home"
           $env:ONEFLOW_HOME = $teeStlHome
-          python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_stl_case.py --case-directory $teeStlCaseRoot --gmsh $gmsh.Source --mesh-size 0.03 --operating-mode main_inlets
+          python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_stl_case.py --case-directory $teeStlCaseRoot --gmsh $gmsh.Source --volume-mesh-size 0.05 --source-surface-mesh-size 0.03 --operating-mode main_left_branch_inlets
           if ($LASTEXITCODE -ne 0) { throw "OCC-exported STL T-junction remeshing failed." }
           $teeStlSource = Join-Path $teeStlCaseRoot "input/pipe_tee_oecd_nea_vattenfall.stl"
           $teeStlMesh = Join-Path $teeStlCaseRoot "results/pipe_tee_oecd_nea_vattenfall.msh"
@@ -291,7 +285,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path (Split-Path $teeStlProjectMesh) | Out-Null
           Copy-Item $teeStlMesh $teeStlProjectMesh -Force
           $teeStlStageRoot = Join-Path $env:RUNNER_TEMP "oneflow-pipe-tee-occ-to-stl-validation"
-          python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl --mesh-file $teeStlProjectMesh --project-directory $teeStlProjectRoot --stage-root $teeStlStageRoot --cfd-template-id laminar_flat_plate --max-steps 2
+          python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl --mesh-file $teeStlProjectMesh --project-directory $teeStlProjectRoot --stage-root $teeStlStageRoot --operating-mode main_left_branch_inlets --cfd-template-id laminar_flat_plate --max-steps 2
           if ($LASTEXITCODE -ne 0) { throw "OCC-to-STL T-junction Mesh-to-CFD smoke test failed." }
           $teeStlReportPath = Join-Path $teeStlStageRoot "mesh-validation-report.json"
           if (-not (Test-Path $teeStlReportPath)) { throw "OCC-to-STL T-junction validation report is missing." }
@@ -392,34 +386,24 @@ jobs:
               if ($null -eq $stage -or $stage.status -ne "PASS") { throw "Square OCC-to-STL stage '$stageName' did not pass." }
           }
 
-          # Circular-duct Manual STL route: independent analytic wall surface,
-          # Gmsh parametrizable-patch remeshing, then named port-cap reattachment.
-          $circularManualRoot = Join-Path $env:RUNNER_TEMP "oneflow-circular-pipe-tee-manual-stl-case"
+          # Circular Duct Manual STL is currently a catalogued OCC → STL alias.
+          # Exercise the actual Python GUI implementation rather than the
+          # deferred independent analytic wall-remeshing experiment.
           $circularManualHome = Join-Path $env:RUNNER_TEMP "oneflow-circular-pipe-tee-manual-stl-home"
           $env:ONEFLOW_HOME = $circularManualHome
-          python grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_circular_tee_manual_stl_case.py --case-directory $circularManualRoot --gmsh $gmsh.Source --mesh-size 3.0 --operating-mode main_inlets
-          if ($LASTEXITCODE -ne 0) { throw "Circular-duct Manual STL T-junction mesh generation failed." }
-          $circularManualMesh = Join-Path $circularManualRoot "results/circular_tee.msh"
-          $circularManualStl = Join-Path $circularManualRoot "input/circular_tee_manual.stl"
-          if (-not (Test-Path $circularManualMesh) -or -not (Test-Path $circularManualStl)) { throw "Circular manual STL T-junction artifacts are missing." }
-          $circularManualRouteReportPath = Join-Path $circularManualRoot "results/circular_tee.route-report.json"
-          if (-not (Test-Path $circularManualRouteReportPath)) { throw "Circular Manual STL route report is missing." }
-          $circularManualRouteReport = Get-Content -Raw $circularManualRouteReportPath | ConvertFrom-Json
-          $wallRemeshing = $circularManualRouteReport.surface_remeshing.wall_remeshing
-          if ($wallRemeshing.status -ne "PASS" -or $wallRemeshing.mesh_metrics.surface_patch_count -lt 2 -or $wallRemeshing.mesh_metrics.analytic_intersection_curve.node_count -le 0) { throw "Circular Manual STL parametrizable-patch wall remeshing contract failed." }
-          if ($circularManualRouteReport.surface_remeshing.region_surface_topology -ne "preserve") { throw "Circular Manual STL volume mesher must preserve the explicitly remeshed wall." }
+          $circularManualRoot = Join-Path $circularManualHome "mesh-validation/pipe_tee/circular_duct/manual_stl/automatic_tetrahedra/main_inlets/python"
           $circularManualStage = Join-Path $env:RUNNER_TEMP "oneflow-circular-pipe-tee-manual-stl-validation"
-          python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_tee_circular_duct_manual_stl --mesh-file $circularManualMesh --project-directory $circularManualRoot --stage-root $circularManualStage --operating-mode main_inlets --cfd-template-id laminar_flat_plate --max-steps 2
-          if ($LASTEXITCODE -ne 0) { throw "Circular manual STL T-junction two-step CFD smoke test failed." }
+          python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_tee_circular_duct_manual_stl --implementation-id python_reference --stage-root $circularManualStage --operating-mode main_inlets --cfd-template-id laminar_flat_plate --max-steps 2
+          if ($LASTEXITCODE -ne 0) { throw "Circular Manual STL (temporary OCC → STL alias) Mesh-to-CFD smoke test failed." }
           $circularManualReportPath = Join-Path $circularManualStage "mesh-validation-report.json"
-          if (-not (Test-Path $circularManualReportPath)) { throw "Circular manual STL validation report is missing." }
+          if (-not (Test-Path $circularManualReportPath)) { throw "Circular Manual STL validation report is missing." }
           $circularManualReport = Get-Content -Raw $circularManualReportPath | ConvertFrom-Json
-          if ($circularManualReport.exit_code -ne 0) { throw "Circular manual STL validation report has non-zero exit code." }
-          if ($circularManualReport.geometry_source -ne "manual_stl" -or $circularManualReport.geometry_variant -ne "circular_duct") { throw "Circular manual STL report lost its geometry identity." }
-          if (($circularManualReport.port_identities -join ",") -ne "main_left,main_right,branch") { throw "Circular manual STL report lost stable port identities." }
-          foreach ($stageName in @("existing_msh_input", "gmsh_to_cgns", "cgns_to_oneflow", "cfd_smoke")) {
+          if ($circularManualReport.exit_code -ne 0) { throw "Circular Manual STL validation report has non-zero exit code." }
+          if ($circularManualReport.geometry_source -ne "manual_stl" -or $circularManualReport.geometry_variant -ne "circular_duct") { throw "Circular Manual STL report lost its catalog geometry identity." }
+          if ($circularManualReport.geometry_implementation_id -ne "python_reference") { throw "Circular Manual STL did not use its declared Python reference implementation." }
+          foreach ($stageName in @("mesh_generation", "gmsh_to_cgns", "cgns_to_oneflow", "cfd_smoke")) {
               $stage = $circularManualReport.stages.PSObject.Properties[$stageName].Value
-              if ($null -eq $stage -or $stage.status -ne "PASS") { throw "Circular manual STL stage '$stageName' did not pass." }
+              if ($null -eq $stage -or $stage.status -ne "PASS") { throw "Circular Manual STL stage '$stageName' did not pass." }
           }
 
 
@@ -427,6 +411,44 @@ jobs:
           $geometryExecutable = Get-ChildItem -Path (Join-Path $env:GITHUB_WORKSPACE "build") -Filter "OneFLOWGeometry.exe" -Recurse | Select-Object -First 1 -ExpandProperty FullName
           if (-not $geometryExecutable) { throw "CMake-built OneFLOWGeometry.exe is required for native S-bend route validation." }
           $env:ONEFLOW_GEOMETRY_EXECUTABLE = $geometryExecutable
+
+          # Validate the three Circular Duct STL-derived routes through their
+          # catalogued native C++ adapters. The public exporter and volume
+          # mesher remain shared services; Generic Planar Cut must use the
+          # native blind-input cut-three command.
+          $circularCppBaseRoot = Join-Path $env:RUNNER_TEMP "oneflow-circular-tee-native-cpp-routes"
+          foreach ($route in @("occ_to_stl", "manual_stl", "generic_planar_cut")) {
+              $caseRoot = Join-Path $circularCppBaseRoot $route
+              $cppRunner = "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/$route/cpp/run_case.py"
+              Write-Host "===== Circular Duct native C++ route: $route ====="
+              python $cppRunner --case-directory $caseRoot --gmsh $gmsh.Source --executable $geometryExecutable --operating-mode main_left_branch_inlets
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Circular Duct native C++ route '$route' failed."
+              }
+              $routeMesh = Join-Path $caseRoot "results/circular_tee.msh"
+              $routeReportPath = Join-Path $caseRoot "results/circular_tee.route-report.json"
+              if (-not (Test-Path $routeMesh) -or -not (Test-Path $routeReportPath)) {
+                  throw "Circular Duct native C++ route '$route' did not produce its mesh and route report."
+              }
+              $routeReport = Get-Content -Raw $routeReportPath | ConvertFrom-Json
+              if (-not $routeReport.validated -or $routeReport.implementation -ne "native_cpp_geometry" -or $routeReport.route -ne $route) {
+                  throw "Circular Duct native C++ route '$route' report has an invalid implementation or route identity."
+              }
+              if ($routeReport.mesh_summary.tetrahedron_elements -le 0 -or $routeReport.mesh_summary.triangle_elements -le 0) {
+                  throw "Circular Duct native C++ route '$route' produced an empty volume or boundary mesh."
+              }
+              if (-not (Test-Path $routeReport.surface_export.stl) -or -not (Test-Path $routeReport.surface_export.region_manifest) -or -not (Test-Path $routeReport.geometry_manifest)) {
+                  throw "Circular Duct native C++ route '$route' did not use the complete shared surface-export contract."
+              }
+              if ($route -eq "generic_planar_cut") {
+                  if ($routeReport.cut_report.analytic_geometry_metadata_read -ne $false -or $routeReport.cut_report.source_region_manifest_read -ne $false) {
+                      throw "Circular Duct native Generic Planar Cut did not preserve blind-input behavior."
+                  }
+                  if ($routeReport.cut_report.artifacts.surface_export_request -ne "surface_export_request.json") {
+                      throw "Circular Duct native Generic Planar Cut did not hand raw triangles to the public T-junction exporter."
+                  }
+              }
+          }
           $sbendBaseHome = Join-Path $env:RUNNER_TEMP "oneflow-s-bend-route-home"
           $sbendImplementations = @("python_reference", "native_cpp_geometry")
           $sbendRoutes = @("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
@@ -581,6 +603,7 @@ jobs:
             ${{ runner.temp }}/oneflow-circular-pipe-tee-manual-stl-case
             ${{ runner.temp }}/oneflow-circular-pipe-tee-manual-stl-home
             ${{ runner.temp }}/oneflow-circular-pipe-tee-manual-stl-validation
+            ${{ runner.temp }}/oneflow-circular-tee-native-cpp-routes
             ${{ runner.temp }}/oneflow-s-bend-route-home
           if-no-files-found: ignore
 

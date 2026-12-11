@@ -7,12 +7,25 @@ station rings.
 """
 from __future__ import annotations
 
+import contextlib
+import io
+import json
 import math
 import struct
+import tempfile
 import unittest
+from pathlib import Path
 
 from grid.stl_to_gmsh.converter import validate_closed_genus_zero_surface
-from grid.stl_import.surface_cut import cut_closed_surface_between_planes
+from grid.stl_import.cut_surface_cli import main as cut_surface_main
+from grid.stl_import.reader import read_stl
+from grid.stl_import.stl_cut_contracts import StlCutPlane, StlCutRequest
+from grid.stl_import.stl_cutters import PlaneSetStlCutter
+from grid.stl_import.surface_cut import (
+    cut_closed_surface_between_planes,
+    cut_closed_surface_by_planes,
+)
+from grid.stl_import.surface_regions import write_ascii_stl, write_multi_cut_artifacts
 
 
 TOLERANCE = 1.0e-9
@@ -311,6 +324,320 @@ class SurfaceCutTopologyCoincidenceTest(unittest.TestCase):
             delta=1.0e-10,
         )
         self.assertAlmostEqual(topology["signed_volume"], 2.0, delta=1.0e-10)
+
+
+    def test_three_planes_coincident_with_existing_source_faces_reuse_all_caps(self):
+        # The two terminal caps and the y=0 side face are all complete source
+        # faces. Treating the third face as a cut plane must reuse it just like
+        # the two axial caps; no duplicate cap triangles may be appended.
+        planes = [
+            {
+                "name": "inlet",
+                "point": (0.0, 0.0, 0.0),
+                "normal": (1.0, 0.0, 0.0),
+                "keep_positive": True,
+            },
+            {
+                "name": "outlet",
+                "point": (3.0, 0.0, 0.0),
+                "normal": (1.0, 0.0, 0.0),
+                "keep_positive": False,
+            },
+            {
+                "name": "branch",
+                "point": (0.0, 0.0, 0.0),
+                "normal": (0.0, 1.0, 0.0),
+                "keep_positive": True,
+            },
+        ]
+        result = cut_closed_surface_by_planes(
+            self.source, planes, tolerance=TOLERANCE, generate_caps=True
+        )
+        topology = validate_closed_genus_zero_surface(
+            result["closed_triangles"], TOLERANCE
+        )
+
+        self.assertTrue(result["closed_surface_is_closed"])
+        self.assertEqual(topology["euler_characteristic"], 2)
+        self.assertAlmostEqual(topology["signed_volume"], 6.0, delta=1.0e-10)
+        self.assertEqual(
+            set(result["planes"]),
+            {"inlet", "outlet", "branch"},
+        )
+        for name in ("inlet", "outlet", "branch"):
+            with self.subTest(plane=name):
+                report = result["planes"][name]
+                self.assertTrue(report["cap_reused"])
+                self.assertFalse(report["cap_generated"])
+                self.assertFalse(report["cap_omitted"])
+                self.assertGreaterEqual(report["loop_vertex_count"], 4)
+                self.assertGreater(report["cap_triangle_count"], 0)
+
+        self.assertEqual(len(result["closed_triangles"]), len(self.source))
+        self.assertEqual(
+            len(result["closed_triangles"]),
+            len(set(tuple(sorted(triangle)) for triangle in result["closed_triangles"])),
+            "Three-plane source-face reuse must not duplicate any facets",
+        )
+
+
+
+
+    def test_three_independent_ports_on_blind_t_junction_fixture(self):
+        fixture = (
+            Path(__file__).resolve().parents[4]
+            / "tests" / "fixtures" / "geometry"
+            / "three_port_rectangular_tee.stl"
+        )
+        source = read_stl(fixture)
+        source_topology = validate_closed_genus_zero_surface(source, TOLERANCE)
+        self.assertEqual(source_topology["euler_characteristic"], 2)
+        self.assertAlmostEqual(
+            source_topology["signed_volume"], 12.0, delta=1.0e-9
+        )
+        records = [
+            {
+                "name": "main_left_inflow",
+                "point": (-2.0, 0.0, 0.0),
+                "normal": (1.0, 0.0, 0.0),
+                "keep_positive": True,
+            },
+            {
+                "name": "branch_inflow",
+                "point": (0.0, 2.0, 0.0),
+                "normal": (0.0, 1.0, 0.0),
+                "keep_positive": False,
+            },
+            {
+                "name": "main_right_outflow",
+                "point": (2.0, 0.0, 0.0),
+                "normal": (1.0, 0.0, 0.0),
+                "keep_positive": False,
+            },
+        ]
+        request = StlCutRequest(
+            planes=tuple(
+                StlCutPlane(
+                    name=item["name"],
+                    point=item["point"],
+                    normal=item["normal"],
+                    keep_positive=item["keep_positive"],
+                )
+                for item in records
+            ),
+            tolerance=TOLERANCE,
+        )
+        reference = cut_closed_surface_by_planes(
+            source, records, tolerance=TOLERANCE, generate_caps=True
+        )
+        typed = PlaneSetStlCutter().execute(source, request)
+        topology = validate_closed_genus_zero_surface(
+            typed.closed_triangles, TOLERANCE
+        )
+
+        self.assertTrue(typed.closed_surface_is_closed)
+        self.assertEqual(topology["euler_characteristic"], 2)
+        self.assertAlmostEqual(topology["signed_volume"], 12.0, delta=1.0e-9)
+        self.assertEqual(typed.side_triangles, tuple(reference["side_triangles"]))
+        self.assertEqual(typed.closed_triangles, tuple(reference["closed_triangles"]))
+        self.assertEqual(
+            {name: len(cap) for name, cap in typed.cap_triangles.items()},
+            {name: len(cap) for name, cap in reference["cap_triangles"].items()},
+        )
+        self.assertEqual(
+            {name: report.loop_vertex_count
+             for name, report in typed.plane_reports.items()},
+            {name: report["loop_vertex_count"]
+             for name, report in reference["planes"].items()},
+        )
+        self.assertEqual(
+            {name: report.cap_reused
+             for name, report in typed.plane_reports.items()},
+            {name: report["cap_reused"]
+             for name, report in reference["planes"].items()},
+        )
+
+    def test_typed_plane_set_cutter_matches_multi_plane_kernel(self):
+        records = [
+            {
+                "name": "main_left",
+                "point": (0.0, 0.0, 0.0),
+                "normal": (1.0, 0.0, 0.0),
+                "keep_positive": True,
+            },
+            {
+                "name": "main_right",
+                "point": (3.0, 0.0, 0.0),
+                "normal": (1.0, 0.0, 0.0),
+                "keep_positive": False,
+            },
+            {
+                "name": "branch",
+                "point": (0.0, 0.0, 0.0),
+                "normal": (0.0, 1.0, 0.0),
+                "keep_positive": True,
+            },
+        ]
+        request = StlCutRequest(
+            planes=tuple(
+                StlCutPlane(
+                    name=record["name"],
+                    point=record["point"],
+                    normal=record["normal"],
+                    keep_positive=record["keep_positive"],
+                )
+                for record in records
+            ),
+            tolerance=TOLERANCE,
+        )
+        legacy = cut_closed_surface_by_planes(
+            self.source, records, tolerance=TOLERANCE, generate_caps=True
+        )
+        typed = PlaneSetStlCutter().execute(self.source, request)
+
+        self.assertTrue(typed.closed_surface_is_closed)
+        self.assertEqual(typed.side_triangles, tuple(legacy["side_triangles"]))
+        self.assertEqual(
+            typed.closed_triangles, tuple(legacy["closed_triangles"])
+        )
+        self.assertEqual(
+            set(typed.cap_triangles), set(legacy["cap_triangles"])
+        )
+        self.assertEqual(
+            {name: len(cap) for name, cap in typed.cap_triangles.items()},
+            {name: len(cap) for name, cap in legacy["cap_triangles"].items()},
+        )
+        self.assertEqual(
+            {name: report.loop_vertex_count
+             for name, report in typed.plane_reports.items()},
+            {name: report["loop_vertex_count"]
+             for name, report in legacy["planes"].items()},
+        )
+
+    def test_typed_cut_request_rejects_duplicate_plane_names(self):
+        plane = StlCutPlane(
+            name="duplicate",
+            point=(0.0, 0.0, 0.0),
+            normal=(1.0, 0.0, 0.0),
+        )
+        with self.assertRaisesRegex(ValueError, "unique"):
+            StlCutRequest(planes=(plane, plane), tolerance=TOLERANCE)
+
+
+    def test_region_export_accepts_configured_non_cfd_parent_regions(self):
+        wall = [((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0))]
+        caps = {
+            "symmetry_patch": [((0.0, 0.0, 1.0), (1.0, 0.0, 1.0), (0.0, 1.0, 1.0))],
+            "farfield_patch": [((0.0, 0.0, 2.0), (1.0, 0.0, 2.0), (0.0, 1.0, 2.0))],
+        }
+        assignments = {
+            "symmetry_patch": "symmetry",
+            "farfield_patch": "farfield",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            write_multi_cut_artifacts(output, wall, caps, assignments)
+            manifest = json.loads(
+                (output / "region_manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                set(manifest["regions"]),
+                {"wall", "symmetry", "farfield"},
+            )
+            self.assertEqual(
+                manifest["subregions"]["symmetry_patch"]["parent_region"],
+                "symmetry",
+            )
+            self.assertTrue((output / "symmetry.stl").is_file())
+            self.assertTrue((output / "farfield.stl").is_file())
+
+    def test_multi_port_cli_preserves_named_inlet_and_outlet_subregions(self):
+        # A closed STL is supplied without geometry or region sidecars. Three
+        # independently named cut planes are classified into two aggregate
+        # CFD boundary roles: two inflow ports and one outflow port.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source_path = root / "source.stl"
+            output = root / "cut"
+            planes_path = root / "planes.json"
+            write_ascii_stl(source_path, self.source, "blind_source")
+            source_bytes = source_path.read_bytes()
+            planes = [
+                {
+                    "name": "main_left_inflow",
+                    "subregion": "main_left_inflow",
+                    "parent_region": "inflow",
+                    "point": [0.0, 0.0, 0.0],
+                    "normal": [1.0, 0.0, 0.0],
+                    "keep_positive": True,
+                },
+                {
+                    "name": "main_right_outflow",
+                    "subregion": "main_right_outflow",
+                    "parent_region": "outflow",
+                    "point": [3.0, 0.0, 0.0],
+                    "normal": [1.0, 0.0, 0.0],
+                    "keep_positive": False,
+                },
+                {
+                    "name": "branch_inflow",
+                    "subregion": "branch_inflow",
+                    "parent_region": "inflow",
+                    "point": [0.0, 0.0, 0.0],
+                    "normal": [0.0, 1.0, 0.0],
+                    "keep_positive": True,
+                },
+            ]
+            planes_path.write_text(json.dumps({
+                "schema": "oneflow.generic-multi-plane-cut-request",
+                "version": 1,
+                "tolerance": TOLERANCE,
+                "generate_caps": True,
+                "planes": planes,
+            }), encoding="utf-8")
+
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(cut_surface_main([
+                    "--input", str(source_path),
+                    "--output-directory", str(output),
+                    "--planes-json", str(planes_path),
+                ]), 0)
+
+            self.assertEqual(source_path.read_bytes(), source_bytes)
+            report = json.loads((output / "cut_report.json").read_text(encoding="utf-8"))
+            self.assertTrue(report["closed_surface_is_closed"])
+            self.assertEqual(report["tolerance"], TOLERANCE)
+            self.assertTrue(report["generate_caps"])
+            self.assertFalse(report["analytic_geometry_metadata_read"])
+            self.assertFalse(report["source_region_manifest_read"])
+            self.assertEqual(
+                set(report["port_parent_regions"].values()),
+                {"inflow", "outflow"},
+            )
+            manifest = json.loads(
+                (output / "region_manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(set(manifest["regions"]), {"wall", "inflow", "outflow"})
+            self.assertEqual(
+                set(manifest["subregions"]),
+                {"main_left_inflow", "main_right_outflow", "branch_inflow"},
+            )
+            self.assertEqual(
+                manifest["subregions"]["main_left_inflow"]["parent_region"],
+                "inflow",
+            )
+            self.assertEqual(
+                manifest["subregions"]["branch_inflow"]["parent_region"],
+                "inflow",
+            )
+            self.assertEqual(
+                manifest["subregions"]["main_right_outflow"]["parent_region"],
+                "outflow",
+            )
+            closed = read_stl(output / "closed_surface.stl")
+            topology = validate_closed_genus_zero_surface(closed, TOLERANCE)
+            self.assertEqual(topology["euler_characteristic"], 2)
+            self.assertAlmostEqual(topology["signed_volume"], 6.0, delta=1.0e-10)
 
 
 if __name__ == "__main__":

@@ -1025,6 +1025,7 @@
           {
             "id": "python_reference",
             "label": "Python",
+            "workspace_component": "python",
             "kind": "python",
             "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_native/run_case.py"
           },
@@ -1033,6 +1034,7 @@
             "label": "Native C++",
             "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_native/run_cpp_case.py",
+            "workspace_component": "cpp",
             "compiler_standard": "c++17"
           }
         ],
@@ -1109,6 +1111,7 @@
           {
             "id": "python_stl_regions",
             "label": "Python",
+            "workspace_component": "python",
             "kind": "python",
             "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_to_stl/run_case.py"
           },
@@ -1116,7 +1119,8 @@
             "id": "native_cpp_stl_regions",
             "label": "Native C++",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_stl_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_to_stl/run_cpp_case.py",
+            "workspace_component": "cpp",
             "compiler_standard": "c++17"
           }
         ],
@@ -1189,6 +1193,29 @@
               "branch_inlet"
             ]
           }
+        ],
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python",
+            "workspace_component": "python",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/manual_stl/run_case.py"
+          },
+          {
+            "id": "native_cpp_stl_alias",
+            "label": "Native C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/manual_stl/run_cpp_case.py",
+            "workspace_component": "cpp",
+            "compiler_standard": "c++17"
+          }
+        ],
+        "shared_runner_scripts": [
+          "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_case.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_stl_case.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_manual_stl_case.py"
         ]
       },
       "dimension": 3,
@@ -1247,15 +1274,38 @@
               "main_inlets",
               "branch_inlet"
             ]
+          },
+          {
+            "value_key": "cut_inset_diameter_factor",
+            "flag": "--cut-inset-diameter-factor",
+            "choices": [
+              0,
+              0.25,
+              0.5
+            ]
           }
         ],
         "implementations": [
           {
             "id": "python_reference",
             "label": "Python",
+            "workspace_component": "python",
             "kind": "python",
             "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_case.py"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++ Source + Native Three-Plane Cutter",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_cpp_case.py",
+            "workspace_component": "cpp",
+            "compiler_standard": "c++17"
           }
+        ],
+        "shared_runner_scripts": [
+          "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_case.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_case.py"
         ]
       },
       "dimension": 3,
@@ -1285,7 +1335,7 @@
       "geometry_provenance": {
         "kind": "generated",
         "generator": "Gmsh OpenCASCADE source shell + geometry-agnostic three-plane STL cutter",
-        "notes": "The source shell uses the OECD/NEA–Vattenfall benchmark bore diameters and terminal locations. A blind-input three-plane cut at the three nominal port end planes reconstructs the closed shell and named port subregions; the cutter does not read analytic geometry metadata."
+        "notes": "The source shell uses the OECD/NEA–Vattenfall benchmark bore diameters and terminal locations. The blind-input three-plane cut defaults to half a local pipe diameter inside each terminal (main: 0.07 m; branch: 0.05 m); factor 0 selects exact end-face tests. The cutter does not read analytic geometry metadata or source region manifests."
       },
       "geometry_stl_filename": "oecd_nea_vattenfall_generic_planar_cut.stl",
       "port_identities": [
@@ -1319,7 +1369,28 @@
         "shared_runner_scripts": [
           "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_case.py",
           "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_occ_case.py",
-          "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_occ_to_stl_case.py"
+          "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_occ_to_stl_case.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_cpp_case.py"
+        ],
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python",
+            "workspace_component": "python",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/manual_stl/run_case.py"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "workspace_component": "cpp",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_cpp_case.py",
+            "geometry": "manual_stl",
+            "geometry_executable_argument": "--executable",
+            "compiler_standard": "c++20",
+            "status": "Implemented"
+          }
         ]
       },
       "dimension": 3,
@@ -1331,11 +1402,15 @@
           "dimension": 2
         },
         {
-          "name": "inflow",
+          "name": "main_left_inflow",
           "dimension": 2
         },
         {
-          "name": "outflow",
+          "name": "branch_inflow",
+          "dimension": 2
+        },
+        {
+          "name": "main_right_outflow",
           "dimension": 2
         },
         {
@@ -1389,6 +1464,29 @@
               "branch_inlet"
             ]
           }
+        ],
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python",
+            "workspace_component": "python",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/occ_native/run_case.py"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "workspace_component": "cpp",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_cpp_case.py",
+            "geometry": "occ_native",
+            "geometry_executable_argument": "--executable",
+            "compiler_standard": "c++20",
+            "status": "Implemented"
+          }
+        ],
+        "shared_runner_scripts": [
+          "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_cpp_case.py"
         ]
       },
       "geometry_source": "occ_native",
@@ -1450,6 +1548,29 @@
               "branch_inlet"
             ]
           }
+        ],
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python",
+            "workspace_component": "python",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/occ_to_stl/run_case.py"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "workspace_component": "cpp",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_cpp_case.py",
+            "geometry": "occ_to_stl",
+            "geometry_executable_argument": "--executable",
+            "compiler_standard": "c++20",
+            "status": "Implemented"
+          }
+        ],
+        "shared_runner_scripts": [
+          "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_cpp_case.py"
         ]
       },
       "geometry_source": "occ_to_stl",
@@ -1459,11 +1580,15 @@
           "dimension": 2
         },
         {
-          "name": "inflow",
+          "name": "main_left_inflow",
           "dimension": 2
         },
         {
-          "name": "outflow",
+          "name": "branch_inflow",
+          "dimension": 2
+        },
+        {
+          "name": "main_right_outflow",
           "dimension": 2
         },
         {
@@ -1476,6 +1601,94 @@
         "generator": "Gmsh OpenCASCADE BooleanUnion exported as STL",
         "notes": "The same OCC Boolean-unioned square-duct geometry is surface-meshed, exported to STL with checksum-bound wall, inlet/outlet and three-port subregions, then remeshed through the generic STL volume mesher."
       }
+    },
+    {
+      "id": "stl_to_gmsh_pipe_tee_square_duct_generic_planar_cut",
+      "title": "T-Junction: Square Duct: Generic Planar Cut with Automatic TETRA_4 Volume Mesh",
+      "directory": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/generic_planar_cut",
+      "group": "STL to Gmsh",
+      "dimension": 3,
+      "mesh_validation": "cfd_smoke",
+      "mesh_project_template": true,
+      "benchmark_family": "pipe_tee",
+      "geometry_variant": "square_duct",
+      "geometry_source": "generic_planar_cut",
+      "volume_mesh_method": "automatic_tetrahedra",
+      "port_identities": [
+        "main_left",
+        "main_right",
+        "branch"
+      ],
+      "execution": {
+        "kind": "python",
+        "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/generic_planar_cut/run_case.py",
+        "generates_input": true,
+        "requires_gmsh": true,
+        "runtime_arguments": [
+          {
+            "value_key": "operating_mode",
+            "flag": "--operating-mode",
+            "choices": [
+              "main_left_branch_inlets",
+              "main_inlets",
+              "branch_inlet"
+            ]
+          }
+        ],
+        "shared_runner_scripts": [
+          "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_generic_planar_cut_case.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_occ_case.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_cpp_case.py"
+        ],
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python",
+            "workspace_component": "python",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/generic_planar_cut/run_case.py"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "workspace_component": "cpp",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_cpp_case.py",
+            "geometry": "generic_planar_cut",
+            "geometry_executable_argument": "--executable",
+            "compiler_standard": "c++20",
+            "status": "Implemented"
+          }
+        ]
+      },
+      "required_physical_groups": [
+        {
+          "name": "wall",
+          "dimension": 2
+        },
+        {
+          "name": "main_left_inflow",
+          "dimension": 2
+        },
+        {
+          "name": "branch_inflow",
+          "dimension": 2
+        },
+        {
+          "name": "main_right_outflow",
+          "dimension": 2
+        },
+        {
+          "name": "fluid_domain",
+          "dimension": 3
+        }
+      ],
+      "geometry_provenance": {
+        "kind": "generated",
+        "generator": "OCC source surface + blind-input generic multi-plane STL cutter",
+        "notes": "The cutter consumes only the exported closed STL and explicit terminal planes. It does not read the analytic geometry sidecar or source region manifest; exact source terminal caps are reused and wall/inflow/outflow groups are rebuilt from the cut output."
+      },
+      "geometry_stl_filename": "generic_planar_cut_source.stl"
     },
     {
       "id": "stl_to_gmsh_pipe_tee_circular_duct_occ_native",
@@ -1500,7 +1713,27 @@
         ],
         "shared_runner_scripts": [
           "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_routes.py",
-          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_circular_tee_manual_stl_case.py"
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_native/run_cpp_case.py"
+        ],
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python",
+            "workspace_component": "python",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_native/run_case.py"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_native/run_cpp_case.py",
+            "workspace_component": "cpp",
+            "compiler_standard": "c++20",
+            "geometry_executable_argument": "--executable",
+            "status": "Implemented",
+            "notes": "Native C++ OCC BooleanUnion volume meshing; preserves the mode-specific main_left, main_right and branch Physical Groups."
+          }
         ]
       },
       "dimension": 3,
@@ -1541,7 +1774,11 @@
         "main_right",
         "branch"
       ],
-      "geometry_shape": "circular_duct"
+      "geometry_shape": "circular_duct",
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
@@ -1565,7 +1802,29 @@
           }
         ],
         "shared_runner_scripts": [
-          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_routes.py"
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_routes.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_cpp_route.py"
+        ],
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python",
+            "workspace_component": "python",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_to_stl/run_case.py",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "workspace_component": "cpp",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_to_stl/cpp/run_case.py",
+            "geometry_executable_argument": "--executable",
+            "compiler_standard": "c++20",
+            "status": "Implemented",
+            "notes": "Native C++ OCC source-surface meshing; delegates STL/region serialization to the public T-junction exporter and volume meshing to the shared reparametrize pipeline."
+          }
         ]
       },
       "dimension": 3,
@@ -1603,7 +1862,11 @@
         "main_right",
         "branch"
       ],
-      "geometry_shape": "circular_duct"
+      "geometry_shape": "circular_duct",
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_tee_circular_duct_manual_stl",
@@ -1627,7 +1890,29 @@
           }
         ],
         "shared_runner_scripts": [
-          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_routes.py"
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_routes.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_cpp_route.py"
+        ],
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python",
+            "workspace_component": "python",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/manual_stl/run_case.py",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "workspace_component": "cpp",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/manual_stl/cpp/run_case.py",
+            "geometry_executable_argument": "--executable",
+            "compiler_standard": "c++20",
+            "status": "Implemented",
+            "notes": "Temporary OCC-to-STL alias in C++; uses the same public exporter and shared region-aware volume mesher. Independent analytic Manual STL generation remains deferred."
+          }
         ]
       },
       "dimension": 3,
@@ -1665,7 +1950,11 @@
         "main_right",
         "branch"
       ],
-      "geometry_shape": "circular_duct"
+      "geometry_shape": "circular_duct",
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_tee_circular_duct_generic_planar_cut",
@@ -1689,7 +1978,29 @@
           }
         ],
         "shared_runner_scripts": [
-          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_routes.py"
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_routes.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_cpp_route.py"
+        ],
+        "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python",
+            "workspace_component": "python",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/generic_planar_cut/run_case.py",
+            "status": "Implemented"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "workspace_component": "cpp",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/generic_planar_cut/cpp/run_case.py",
+            "geometry_executable_argument": "--executable",
+            "compiler_standard": "c++20",
+            "status": "Implemented",
+            "notes": "Native C++ OCC source-surface generation and blind-input cut-three operation; uses the public T-junction exporter and shared region-aware volume mesher."
+          }
         ]
       },
       "dimension": 3,
@@ -1727,7 +2038,11 @@
         "main_right",
         "branch"
       ],
-      "geometry_shape": "circular_duct"
+      "geometry_shape": "circular_duct",
+      "required_implementation_kinds": [
+        "python",
+        "cpp"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_bend_s_bend_occ_native",

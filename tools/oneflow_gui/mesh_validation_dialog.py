@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -234,6 +235,44 @@ class MeshValidationDialog(QDialog):
         )
         introduction.setWordWrap(True)
         layout.addWidget(introduction)
+        catalog_path = self._repository_root / "grid" / "case_catalog.json"
+        catalog_bytes = catalog_path.read_bytes()
+        catalog_data = json.loads(catalog_bytes.decode("utf-8"))
+        target_case_id = "stl_to_gmsh_pipe_tee_square_duct_generic_planar_cut"
+        target_entry = next(
+            (entry for entry in catalog_data.get("cases", [])
+             if entry.get("id") == target_case_id),
+            None,
+        )
+        grouped_ids = {
+            case_id
+            for _, categories in mesh_case_group_categories(self._repository_root)
+            for _, choices in categories
+            for case_id, _ in choices
+        }
+        catalog_status = (
+            "Square Generic Planar Cut: FOUND in catalog; "
+            + ("INCLUDED in GUI grouping" if target_case_id in grouped_ids
+               else "MISSING from GUI grouping")
+            if target_entry is not None
+            else "Square Generic Planar Cut: MISSING from this catalog"
+        )
+        catalog_summary = (
+            f"Catalog SHA-256: {hashlib.sha256(catalog_bytes).hexdigest()[:16]} | "
+            f"{catalog_status}"
+        )
+        self.repository_catalog_label = QLabel(
+            "Catalog: " + str(catalog_path) + "\\n" + catalog_summary
+        )
+        self.repository_catalog_label.setObjectName("repository_catalog_label")
+        self.repository_catalog_label.setWordWrap(True)
+        self.repository_catalog_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        self.repository_catalog_label.setToolTip(
+            "Shows the exact catalog file fingerprint and whether the Square Duct Generic Planar Cut entry reaches the GUI grouping."
+        )
+        layout.addWidget(self.repository_catalog_label)
 
         self.current_mesh_label = QLabel(
             "Current mesh: " + str(self._mesh_file) if self._mesh_file is not None else ""

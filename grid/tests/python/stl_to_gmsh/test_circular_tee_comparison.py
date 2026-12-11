@@ -43,6 +43,71 @@ def _test_output_directory(name: str):
 
 
 class CircularTeeComparisonGeometryTest(unittest.TestCase):
+    def test_occ_surface_export_delegates_regions_to_shared_t_junction_exporter(self):
+        from unittest.mock import patch
+
+        module = load_module("oneflow_circular_tee_occ_shared_export", OCC_PATH)
+        nodes = {
+            1: (0.0, 0.0, 0.0), 2: (1.0, 0.0, 0.0), 3: (0.0, 1.0, 0.0),
+            4: (0.0, 0.0, 1.0), 5: (1.0, 0.0, 1.0), 6: (0.0, 1.0, 1.0),
+            7: (0.0, 0.0, 2.0), 8: (1.0, 0.0, 2.0), 9: (0.0, 1.0, 2.0),
+            10: (0.0, 0.0, 3.0), 11: (1.0, 0.0, 3.0), 12: (0.0, 1.0, 3.0),
+        }
+        groups = {
+            "wall": [(1, 2, 3)],
+            "main_left": [(4, 5, 6)],
+            "main_right": [(7, 8, 9)],
+            "branch": [(10, 11, 12)],
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            msh = root / "surface.msh"
+            msh.write_text("synthetic MSH2 fixture", encoding="ascii")
+            output = root / "circular_tee.stl"
+            with (
+                patch.object(module, "_parse_msh2", return_value=(nodes, groups)),
+                patch.object(module, "_orient_surface_groups", side_effect=lambda _nodes, faces: faces),
+                patch.object(
+                    module, "export_request",
+                    wraps=module.export_request,
+                ) as contract_adapter,
+            ):
+                exported = module.export_surface(
+                    msh, output, "main_left_branch_inlets", refinement_levels=0,
+                )
+
+            self.assertTrue(output.is_file())
+            self.assertTrue(exported["region_manifest"].is_file())
+            self.assertTrue(exported["geometry_manifest"].is_file())
+            self.assertEqual(
+                set(contract_adapter.call_args.args[0]["port_faces"]),
+                {"main_left", "main_right", "branch"},
+            )
+            self.assertEqual(
+                contract_adapter.call_args.args[0]["operating_mode"], "main_left_branch_inlets"
+            )
+            self.assertEqual(
+                contract_adapter.call_args.args[0]["schema"],
+                "oneflow.tjunction-surface-export-request",
+            )
+            geometry = json.loads(
+                exported["geometry_manifest"].read_text(encoding="utf-8")
+            )
+            self.assertEqual(geometry["surface"]["triangle_count"], 4)
+            self.assertEqual(
+                geometry["surface"]["region_triangle_counts"],
+                {"wall": 1, "inflow": 2, "outflow": 1},
+            )
+            manifest = json.loads(
+                exported["region_manifest"].read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                set(manifest["subregions"]),
+                {"main_left_inflow", "main_right_outflow", "branch_inflow"},
+            )
+        self.assertFalse(hasattr(module, "_write_stl"))
+        self.assertFalse(hasattr(module, "_sha"))
+
     def test_canonical_geometry_uses_reference_dimensions_and_meshing_settings(self):
         module = load_module("oneflow_circular_tee_occ", OCC_PATH)
         geo = module.geo_text(3.0, "main_left_branch_inlets", preserve_ports=False)
@@ -54,10 +119,10 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertNotIn("Box(", geo)
         generic_geo = module.geo_text(
             0.25, "main_left_branch_inlets", preserve_ports=True,
-            terminal_extension=0.12, mesh_size_from_curvature=False,
+            terminal_extension=0.0, mesh_size_from_curvature=False,
         )
-        self.assertIn("Cylinder(1) = {-30.12, 0, 0, 60.24, 0, 0, 10};", generic_geo)
-        self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 40.12, 8};", generic_geo)
+        self.assertIn("Cylinder(1) = {-30, 0, 0, 60, 0, 0, 10};", generic_geo)
+        self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 40, 8};", generic_geo)
         self.assertIn("Mesh.MeshSizeFromCurvature = 0;", generic_geo)
         self.assertIn("Mesh.MeshSizeMin = 1.5;", geo)
         self.assertIn("Mesh.MeshSizeMax = 3;", geo)
@@ -65,6 +130,61 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertIn("Mesh.MeshSizeMax = 0.25;", generic_geo)
         self.assertIn("Mesh.Algorithm = 6;", geo)
         self.assertIn("Mesh.Algorithm3D = 10;", geo)
+
+    def test_native_cpp_stl_routes_use_shared_exporter_and_blind_native_cutter(self):
+        automatic = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra"
+        runner = load_module("oneflow_circular_tee_cpp_route_runner", automatic / "run_cpp_route.py")
+        cpp_source = (
+            ROOT / "tools/geometry_cli/CircularTeeGeometryCLI.cpp"
+        ).read_text(encoding="utf-8")
+        dispatcher = (
+            ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
+        ).read_text(encoding="utf-8")
+        self.assertIn("RunCircularTeeOccSurfaceCommand", cpp_source)
+        self.assertIn('"-2", "-format", "msh2"', cpp_source)
+        self.assertIn('"circular-tee-occ-surface"', dispatcher)
+        self.assertIn('wall.header = "oneflow_oecd_nea_vattenfall_wall";', dispatcher)
+        self.assertIn("oneflow.tjunction-surface-export-request", dispatcher)
+        self.assertIn('native_cpp_generic_three_plane_stl_surface_cut', dispatcher)
+        cpp_runner_source = (automatic / "run_cpp_route.py").read_text(encoding="utf-8")
+        self.assertIn("from circular_tee_occ import OPERATING_MODES, export_surface", cpp_runner_source)
+        # The Python provider builds the language-neutral request; the native
+        # C++ CLI performs the serialization for this route.
+        occ_source = OCC_PATH.read_text(encoding="utf-8")
+        self.assertIn(
+            "from grid.stl_to_gmsh.pipe_tee_surface_export_contract import",
+            occ_source,
+        )
+        self.assertIn("exporter=lambda request: _export_request_cpp(", cpp_runner_source)
+        self.assertIn('"export-tjunction"', cpp_runner_source)
+        self.assertNotIn("export_request(request)", cpp_runner_source)
+        self.assertIn('str(executable), "cut-three"', (automatic / "run_cpp_route.py").read_text(encoding="utf-8"))
+        self.assertEqual(runner.GENERIC_SOURCE_TERMINAL_EXTENSION, 0.0)
+        self.assertEqual(runner.DEFAULT_MESH_SIZE, 3.0)
+
+        for route in runner.ROUTES:
+            wrapper = automatic / route / "cpp" / "run_case.py"
+            self.assertTrue(wrapper.is_file(), route)
+        command = runner._native_cut_command(
+            Path("OneFLOW_Geometry_CLI"), Path("source.stl"), Path("cut-output"),
+            "main_left_branch_inlets",
+        )
+        self.assertIn("--units", command)
+        self.assertIn("--export-request", command)
+        self.assertEqual(command[command.index("--units") + 1], "mm")
+        self.assertIn("--main-left-point", command)
+        self.assertEqual(
+            command[command.index("--main-left-point") + 1:command.index("--main-left-point") + 4],
+            ["-30.0", "0.0", "0.0"],
+        )
+        self.assertEqual(
+            command[command.index("--main-right-point") + 1:command.index("--main-right-point") + 4],
+            ["30.0", "0.0", "0.0"],
+        )
+        self.assertEqual(
+            command[command.index("--branch-point") + 1:command.index("--branch-point") + 4],
+            ["0.0", "0.0", "40.0"],
+        )
 
     def test_manual_stl_coarse_wall_is_open_and_ready_for_gmsh_reparametrization(self):
         generator = load_module(
@@ -270,6 +390,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
                     report["mesh_summary"]["tetrahedron_elements"], 0
                 )
                 self.assertTrue(Path(report["surface_export"]["stl"]).is_file())
+                self.assertEqual(Path(report["surface_export"]["stl"]).name, "circular_tee_manual.stl")
         finally:
             sys.path[:] = original_path
 
@@ -291,12 +412,13 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             benchmark["meshing"]["scope"],
         )
 
-    def test_generic_planar_cut_route_is_explicitly_deferred(self):
+    def test_generic_planar_cut_route_is_implemented_with_exact_terminal_planes(self):
         benchmark = json.loads(
             (ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/benchmark.json")
             .read_text(encoding="utf-8")
         )
-        self.assertEqual(benchmark["status"]["generic_planar_cut"], "deferred_new_geometry_contract")
+        self.assertEqual(benchmark["status"]["generic_planar_cut"], "implemented")
+        self.assertEqual(benchmark["meshing"]["generic_planar_cut_source_terminal_extension"], 0)
 
     def test_occ_native_and_occ_to_stl_routes_generate_valid_volume_meshes(self):
         original_path = sys.path[:]
@@ -378,7 +500,30 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             sys.path[:] = original_path
 
 
-    def test_route_contract_uses_reference_mesh_size_and_only_defers_generic_cut(self):
+    def test_occ_native_python_and_cpp_defaults_match_reference_mesh_size(self):
+        original_path = sys.path[:]
+        try:
+            automatic = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra"
+            native = automatic / "occ_native"
+            sys.path[:0] = [str(GEOMETRY), str(automatic), str(native)]
+            from run_routes import DEFAULT_MESH_SIZE
+            from run_case import run_case as python_run_case
+            from run_cpp_case import DEFAULT_MESH_SIZE as cpp_default
+
+            self.assertEqual(DEFAULT_MESH_SIZE, 3.0)
+            self.assertEqual(python_run_case.__defaults__[0], DEFAULT_MESH_SIZE)
+            self.assertEqual(cpp_default, DEFAULT_MESH_SIZE)
+            cpp_source = (
+                ROOT / "tools/geometry_cli/CircularTeeGeometryCLI.cpp"
+            ).read_text(encoding="utf-8")
+            self.assertIn(
+                '? std::stod(args.at("--mesh-size")) : 3.0;',
+                cpp_source,
+            )
+        finally:
+            sys.path[:] = original_path
+
+    def test_route_contract_uses_reference_mesh_size_and_declares_all_four_routes(self):
         benchmark = json.loads(
             (ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/benchmark.json")
             .read_text(encoding="utf-8")
@@ -391,7 +536,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertEqual(
             benchmark["status"]["manual_stl"], "temporary_occ_to_stl_alias"
         )
-        self.assertEqual(benchmark["status"]["generic_planar_cut"], "deferred_new_geometry_contract")
+        self.assertEqual(benchmark["status"]["generic_planar_cut"], "implemented")
         self.assertEqual(benchmark["meshing"]["generic_planar_cut_source_terminal_extension"], 0)
         self.assertEqual(
             benchmark["meshing"]["generic_planar_cut_plane_locations"],
