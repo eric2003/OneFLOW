@@ -302,6 +302,20 @@ TEST(StlMeshIOTest, RequiresExplicitOutputFormatForStlConversion)
         std::invalid_argument);
 }
 
+TEST(StlMeshIOTest, RejectsInPlaceStlConversionWithoutChangingSource)
+{
+    TemporaryDirectory temp;
+    const auto source = temp.File("source_ascii.stl");
+    WriteText(source, kAsciiStl);
+    const std::string original = ReadBytes(source);
+
+    EXPECT_THROW(
+        ONEFLOW::ConvertStlFile(
+            source.string(), source.string(), ONEFLOW::StlFormat::Binary),
+        std::invalid_argument);
+    EXPECT_EQ(ReadBytes(source), original);
+}
+
 TEST(StlMeshIOTest, RejectsAsciiWriteWhenBinaryAttributesWouldBeLost)
 {
     TemporaryDirectory temp;
