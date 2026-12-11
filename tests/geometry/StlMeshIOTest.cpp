@@ -307,7 +307,7 @@ TEST(StlMeshIOTest, RejectsInPlaceStlConversionWithoutChangingSource)
     TemporaryDirectory temp;
     const auto source = temp.File("source_ascii.stl");
     WriteText(source, kAsciiStl);
-    const std::string original = ReadBytes(source);
+    const auto original = ReadBytes(source);
 
     EXPECT_THROW(
         ONEFLOW::ConvertStlFile(
