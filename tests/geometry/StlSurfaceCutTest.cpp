@@ -412,6 +412,59 @@ TEST(StlSurfaceCutTest, CutsBlindCylinderFixtureAndMeasuresObliqueEllipse)
 }
 
 
+
+TEST(StlSurfaceCutTest, PlaneSetCutterMatchesLegacyTwoPlaneGeometry)
+{
+    const auto source = MakeOutwardTetrahedron();
+    ONEFLOW::StlCutRequest request;
+    ONEFLOW::StlCutPlane inlet;
+    inlet.name = "upstream";
+    inlet.point = {0.2, 0.0, 0.0};
+    inlet.normal = {1.0, 0.0, 0.0};
+    inlet.keepPositive = true;
+    ONEFLOW::StlCutPlane outlet;
+    outlet.name = "downstream";
+    outlet.point = {0.6, 0.0, 0.0};
+    outlet.normal = {1.0, 0.0, 0.0};
+    outlet.keepPositive = false;
+    request.planes = {inlet, outlet};
+
+    const auto generic = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
+    const auto legacy = ONEFLOW::LegacyTwoPlaneStlCutter().Execute(source, request);
+    EXPECT_EQ(ONEFLOW::PlaneSetStlCutter().Name(), "plane-set");
+    ASSERT_EQ(generic.planeResults.size(), 2u);
+    EXPECT_EQ(generic.planeResults.at("upstream").boundaryLoop,
+              legacy.planeResults.at("upstream").boundaryLoop);
+    EXPECT_EQ(generic.planeResults.at("downstream").boundaryLoop,
+              legacy.planeResults.at("downstream").boundaryLoop);
+    EXPECT_EQ(generic.wall.triangles.size(), legacy.wall.triangles.size());
+    EXPECT_TRUE(generic.topology.IsClosedTwoManifold());
+    EXPECT_EQ(generic.topology.eulerCharacteristic, 2);
+    EXPECT_GT(generic.topology.signedVolume, 0.0);
+}
+
+TEST(StlSurfaceCutTest, PlaneSetCutterRejectsIntersectingCutBoundaryEdges)
+{
+    const auto source = MakeOutwardTetrahedron();
+    ONEFLOW::StlCutRequest request;
+    ONEFLOW::StlCutPlane xPlane;
+    xPlane.name = "x_port";
+    xPlane.point = {0.1, 0.0, 0.0};
+    xPlane.normal = {1.0, 0.0, 0.0};
+    ONEFLOW::StlCutPlane yPlane;
+    yPlane.name = "y_port";
+    yPlane.point = {0.0, 0.1, 0.0};
+    yPlane.normal = {0.0, 1.0, 0.0};
+    ONEFLOW::StlCutPlane zPlane;
+    zPlane.name = "z_port";
+    zPlane.point = {0.0, 0.0, 0.1};
+    zPlane.normal = {0.0, 0.0, 1.0};
+    request.planes = {xPlane, yPlane, zPlane};
+    EXPECT_THROW(
+        ONEFLOW::PlaneSetStlCutter().Execute(source, request),
+        std::runtime_error);
+}
+
 TEST(StlSurfaceCutTest, TypedLegacyCutterPreservesNamedPlaneIdentity)
 {
     const auto source = MakeOutwardTetrahedron();
