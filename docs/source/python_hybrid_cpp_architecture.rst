@@ -480,14 +480,14 @@ independent Manual STL implementation.
        external Gmsh executable for 3-D MSH 4.1 generation, and checks that the
        output file is non-empty. No OneFLOW Python geometry or meshing
        algorithm is launched by this CLI command.
-     - The Python ``run_cpp_case.py`` adapter invokes the CLI, calls
-       ``run_routes._validate_mesh`` to inspect Physical Groups and element
-       counts, and writes the route report. This is verification/orchestration,
-       not the geometry or volume-meshing algorithm. However, importing
-       ``run_routes`` also imports unrelated Python route algorithms; that
-       module-level dependency should be isolated before treating the route as
-       a clean, independently packaged C++ workflow.
-     - **C++ algorithm route; adapter dependency cleanup outstanding**
+     - The Python ``run_cpp_case.py`` adapter invokes the CLI, calls the
+       narrow ``route_validation.validate_mesh`` MSH4 acceptance check, and
+       writes the route report. This is verification/orchestration, not the
+       geometry or volume-meshing algorithm. The validator imports only the
+       MSH4 reader and shared operating-mode contract; it does not import the
+       broad ``run_routes.py`` module or any Circular route-generation
+       algorithm.
+     - **C++ algorithm route; verification adapter isolated**
    * - OCC → STL
      - C++ OCC source-surface generation.
      - Python source-surface export, public T-junction exporter, and
@@ -512,16 +512,20 @@ Python volume-meshing algorithm; its MSH inspection and acceptance checks are
 verification work, which may remain Python-orchestrated for a C++ algorithm
 route.
 
-There is one dependency-hygiene issue: ``occ_native/run_cpp_case.py`` imports
-``_validate_mesh`` from the broad ``run_routes.py`` module. That module imports
-Python algorithms for other Circular routes at module load time, even though
-the OCC Native adapter does not execute those algorithms. Extract the
-side-effect-free MSH4 acceptance check into a narrow validation module and
-have both route adapters import that module. This removes the accidental
-runtime dependency on unrelated Python algorithms without duplicating the
-validator. Until that cleanup and its tests are complete, classify OCC Native
-as a **C++ algorithm route with an adapter dependency cleanup outstanding**,
-not as Hybrid merely because the launcher and acceptance adapter use Python.
+The dependency-hygiene cleanup is complete. The side-effect-free MSH4
+acceptance check now lives in
+``circular_duct/automatic_tetrahedra/route_validation.py``. Both the
+OCC Native adapter and the C++-entry STL route adapter import this narrow
+module instead of importing ``run_routes.py``. The validator owns the exact
+mode-specific Physical Group checks, non-empty group checks, and TRI_3 /
+TETRA_4 element checks. Its focused unit tests cover all operating modes and
+all three STL route identities without requiring Gmsh or a native executable.
+
+OCC Native therefore remains a **C++ algorithm route**. Python performs
+verification and report orchestration only; it does not execute the C++
+geometry or volume-meshing algorithms. The route's independent C++ identity
+still requires its normal integration evidence and does not follow merely
+from successful adapter tests.
 
 The C++ route acceptance evidence remains distinct from its algorithm
 identity: a successful CLI process and non-empty MSH4 are not sufficient by
