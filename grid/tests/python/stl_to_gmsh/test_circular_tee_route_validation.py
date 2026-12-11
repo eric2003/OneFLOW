@@ -58,6 +58,8 @@ class CircularTeeRouteValidationTest(unittest.TestCase):
         self.assertEqual(
             imported_modules,
             {
+                "__future__",
+                "pathlib",
                 "grid.stl_to_gmsh.converter",
                 "grid.stl_to_gmsh.pipe_tee_surface_regions",
             },
