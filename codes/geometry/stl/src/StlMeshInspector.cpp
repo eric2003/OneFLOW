@@ -1,5 +1,7 @@
 #include "StlMeshInspector.h"
 
+#include <exception>
+
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -52,6 +54,10 @@ StlMeshInspectionReport InspectStlMesh(
         options.normalAlignmentCosine > 1.0)
         throw std::invalid_argument(
             "STL inspection normal alignment cosine must be in [-1, 1]");
+    if (!std::isfinite(options.topologyWeldTolerance) ||
+        options.topologyWeldTolerance <= 0.0)
+        throw std::invalid_argument(
+            "STL inspection topology weld tolerance must be positive and finite");
 
     StlMeshInspectionReport report;
     report.triangleCount = mesh.triangles.size();
@@ -127,6 +133,19 @@ StlMeshInspectionReport InspectStlMesh(
         ++report.attributeValueCounts[triangle.attribute];
         if (triangle.attribute != 0)
             ++report.nonzeroAttributeFacetCount;
+    }
+
+    try
+    {
+        report.topology = AnalyzeStlSurface(mesh, options.topologyWeldTolerance);
+        if (!std::isfinite(report.topology.signedVolume))
+            throw std::invalid_argument("STL topology signed volume is non-finite");
+        report.topologyEvaluated = true;
+    }
+    catch (const std::exception& error)
+    {
+        report.topologyEvaluated = false;
+        report.topologyError = error.what();
     }
 
     return report;
