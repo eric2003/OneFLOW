@@ -379,6 +379,14 @@ class TestInventoryDiscoveryTest(unittest.TestCase):
             "grid/tests/python/stl_to_gmsh/test_pipe_tee_surface_regions.py",
             audit["registered"],
         )
+        self.assertIn(
+            "tools/oneflow_gui/test_stl_format_conversion_dialog.py",
+            audit["registered"],
+        )
+        self.assertIn(
+            "tools/oneflow_gui/test_native_stl_conversion_cli.py",
+            audit["excluded"],
+        )
         self.assertTrue(audit["discovered"])
         self.assertTrue(audit["registered"])
         self.assertTrue(audit["excluded"])
