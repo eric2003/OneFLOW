@@ -1031,10 +1031,19 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++",
+            "label": "Hybrid",
             "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_native/run_cpp_case.py",
             "workspace_component": "cpp",
+            "compiler_standard": "c++17"
+          },
+          {
+            "id": "pure_cpp",
+            "label": "Pure C++",
+            "kind": "cpp",
+            "status": "Not Implemented",
+            "script": null,
+            "workspace_component": "pure_cpp",
             "compiler_standard": "c++17"
           }
         ],
@@ -1117,10 +1126,19 @@
           },
           {
             "id": "native_cpp_stl_regions",
-            "label": "Native C++",
+            "label": "Hybrid",
             "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_to_stl/run_cpp_case.py",
             "workspace_component": "cpp",
+            "compiler_standard": "c++17"
+          },
+          {
+            "id": "pure_cpp",
+            "label": "Pure C++",
+            "kind": "cpp",
+            "status": "Not Implemented",
+            "script": null,
+            "workspace_component": "pure_cpp",
             "compiler_standard": "c++17"
           }
         ],
@@ -1204,10 +1222,19 @@
           },
           {
             "id": "native_cpp_stl_alias",
-            "label": "Native C++",
+            "label": "Hybrid",
             "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/manual_stl/run_cpp_case.py",
             "workspace_component": "cpp",
+            "compiler_standard": "c++17"
+          },
+          {
+            "id": "pure_cpp",
+            "label": "Pure C++",
+            "kind": "cpp",
+            "status": "Not Implemented",
+            "script": null,
+            "workspace_component": "pure_cpp",
             "compiler_standard": "c++17"
           }
         ],
@@ -1295,10 +1322,19 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++ Source + Native Three-Plane Cutter",
+            "label": "Hybrid",
             "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_cpp_case.py",
             "workspace_component": "cpp",
+            "compiler_standard": "c++17"
+          },
+          {
+            "id": "pure_cpp",
+            "label": "Pure C++",
+            "kind": "cpp",
+            "status": "Not Implemented",
+            "script": null,
+            "workspace_component": "pure_cpp",
             "compiler_standard": "c++17"
           }
         ],
