@@ -486,6 +486,11 @@ TEST(StlSurfaceCutTest, PlaneSetCutterCutsThreeIndependentPortsOnBlindTeeFixture
         std::filesystem::path(ONEFLOW_SOURCE_DIR) /
         "tests/fixtures/geometry/three_port_rectangular_tee.stl";
     const auto source = ONEFLOW::StlMeshReader::Read(fixturePath.string());
+    const auto sourceTopology = ONEFLOW::AnalyzeStlSurface(source, 1.0e-9);
+    ASSERT_TRUE(sourceTopology.IsClosedTwoManifold());
+    EXPECT_EQ(sourceTopology.eulerCharacteristic, 2);
+    EXPECT_EQ(sourceTopology.connectedComponentCount, 1u);
+    EXPECT_NEAR(sourceTopology.signedVolume, 12.0, 1.0e-9);
 
     ONEFLOW::StlCutRequest request;
     request.tolerance = 1.0e-9;

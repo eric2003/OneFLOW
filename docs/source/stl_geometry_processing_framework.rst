@@ -68,10 +68,12 @@ C++:
   extract one loop per plane, reuse or generate caps, and validate the
   assembled shell. `LegacyTwoPlaneStlCutter` remains available as the
   compatibility path.
-* Native tests currently verify generic-versus-legacy parity for a two-plane
-  request and explicit rejection when cut boundaries intersect. A successful
-  three-or-more-plane C++ fixture and Python/C++ multi-port parity fixture
-  are still required before claiming fully qualified multi-port support.
+* Native tests verify generic-versus-legacy two-plane parity, explicit
+  rejection when cut boundaries intersect, adjacent source-cap reuse, and a
+  three-port T-shaped closed-shell fixture. The Python and C++ qualification
+  tests consume the same blind STL fixture and check the same three named
+  ports, cap counts, closed-shell topology and enclosed volume. The GUI and
+  native Case entry points remain two-plane integrations.
 * `GridConversion.cpp` and `OneFLOW_Geometry_CLI.cpp` still expose the
   legacy two-plane integration and have not yet been migrated to the
   configuration-driven workflow.
@@ -276,8 +278,8 @@ defaults. Explicit CLI options override them; otherwise the JSON values are
 used, followed by documented compatibility defaults. This precedence is
 tested by the Python CLI regression suite. The C++ JSON reader parses the same
 v1 fields into the typed request. The C++ `PlaneSetStlCutter` accepts a
-plane list; however, successful three-or-more-plane C++ qualification and
-cross-language multi-port parity remain pending.
+plane list. A shared three-port T-shaped fixture now qualifies the native and
+Python geometry kernels against the same input STL and named plane contract.
 
 A representative configuration is:
 
@@ -396,10 +398,10 @@ Implementation is deliberately incremental:
    `CutStlSurfaceBetweenPlanes()` as adapters so existing C++ callers and
    tests continue to compile and retain their behavior.
 #. **C++ multi-plane parity.** The plane-set clipping path is implemented,
-   with two-plane parity and intersecting-boundary rejection tests. Add a
-   successful three-or-more-plane reference fixture and compare its topology
-   invariants with Python. Do not rewrite the known-good OECD/NEA
-   geometry/export route; keep it as a protected regression.
+   with two-plane legacy parity, intersecting-boundary rejection, adjacent
+   source-cap reuse and a three-port T-shaped fixture shared with Python.
+   Keep the known-good OECD/NEA geometry/export route as a protected
+   regression while expanding the remaining topology qualification cases.
 #. **Region mapping and export.** Move `inflow`/`outflow` assumptions out
    of the cutter. Generalize region serialization while keeping a CFD
    validation layer that checks the groups required by each Case.

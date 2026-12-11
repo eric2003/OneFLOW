@@ -390,6 +390,11 @@ class SurfaceCutTopologyCoincidenceTest(unittest.TestCase):
             / "three_port_rectangular_tee.stl"
         )
         source = read_stl(fixture)
+        source_topology = validate_closed_genus_zero_surface(source, TOLERANCE)
+        self.assertEqual(source_topology["euler_characteristic"], 2)
+        self.assertAlmostEqual(
+            source_topology["signed_volume"], 12.0, delta=1.0e-9
+        )
         records = [
             {
                 "name": "main_left_inflow",
