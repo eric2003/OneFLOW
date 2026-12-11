@@ -2090,7 +2090,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 repository_root, case_id, implementation_id="hybrid",
             )
             self.assertEqual(hybrid_workspace.parts[-1], "hybrid")
-            for shared_script in route_entry["execution"]["shared_runner_scripts":
+            for shared_script in route_entry["execution"]["shared_runner_scripts"]:
                 self.assertTrue((repository_root / shared_script).is_file(), shared_script)
         ordered_3d_ids = [
             case_id
