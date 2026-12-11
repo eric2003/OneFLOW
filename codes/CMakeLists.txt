@@ -430,6 +430,7 @@ endif()
 set ( ONEFLOW_STL_GEOMETRY_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/GeometryHash.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlMeshIO.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/TjunctionSurfaceExporter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceCut.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceSweep.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceTopology.cpp
@@ -437,6 +438,7 @@ set ( ONEFLOW_STL_GEOMETRY_SOURCES
 set ( ONEFLOW_STL_GEOMETRY_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/GeometryHash.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlMeshIO.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/TjunctionSurfaceExporter.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceCut.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceSweep.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceTopology.h

@@ -511,4 +511,18 @@ void StlMeshWriter::WriteBinary(
     CheckOutput(output, fileName);
 }
 
+void ConvertStlFile(
+    const std::string& inputFile,
+    const std::string& outputFile,
+    StlFormat outputFormat)
+{
+    if (outputFormat == StlFormat::Auto)
+        throw std::invalid_argument("STL conversion output format must be ASCII or Binary");
+    const StlMesh mesh = StlMeshReader::Read(inputFile, StlFormat::Auto);
+    if (outputFormat == StlFormat::ASCII)
+        StlMeshWriter::WriteASCII(outputFile, mesh);
+    else
+        StlMeshWriter::WriteBinary(outputFile, mesh);
+}
+
 } // namespace ONEFLOW

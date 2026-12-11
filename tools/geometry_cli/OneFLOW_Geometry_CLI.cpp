@@ -3,6 +3,7 @@
 #include "PipeGeometryConstructors.h"
 #include "StlSurfaceCut.h"
 #include "GeometryHash.h"
+#include "TjunctionSurfaceExporter.h"
 #include "RectangularDuctGeometryCLI.h"
 #include "HexagonalDuctGeometryCLI.h"
 #include "RectangularDiffuserGeometryCLI.h"
@@ -855,9 +856,50 @@ int run_cut_three(int argc, char** argv) {
   }
   return 0;
 }
+
+int run_convert_stl(int argc, char** argv) {
+  std::string input, output, format;
+  for (int i = 2; i < argc; ++i) {
+    const std::string option = argv[i];
+    if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
+    const std::string value = argv[++i];
+    if (option == "--input") input = value;
+    else if (option == "--output") output = value;
+    else if (option == "--format") format = value;
+    else throw std::invalid_argument("unknown convert-stl option: " + option);
+  }
+  if (input.empty() || output.empty() || format.empty())
+    throw std::invalid_argument("convert-stl requires --input, --output and --format");
+  ONEFLOW::StlFormat target;
+  if (format == "ascii") target = ONEFLOW::StlFormat::ASCII;
+  else if (format == "binary") target = ONEFLOW::StlFormat::Binary;
+  else throw std::invalid_argument("--format must be ascii or binary");
+  ONEFLOW::ConvertStlFile(input, output, target);
+  std::cout << "PASS: converted STL " << input << " -> " << output
+            << " (" << format << ")\\n";
+  return 0;
+}
+
+int run_export_tjunction(int argc, char** argv) {
+  std::string request, result;
+  for (int i = 2; i < argc; ++i) {
+    const std::string option = argv[i];
+    if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
+    const std::string value = argv[++i];
+    if (option == "--request") request = value;
+    else if (option == "--result") result = value;
+    else throw std::invalid_argument("unknown export-tjunction option: " + option);
+  }
+  if (request.empty() || result.empty())
+    throw std::invalid_argument("export-tjunction requires --request and --result");
+  ONEFLOW::ExportTjunctionSurfaceRequest(request, result);
+  std::cout << "PASS: native C++ T-junction surface exporter wrote " << result << "\\n";
+  return 0;
+}
+
 int main(int argc,char** argv){
  try{
-  if(argc>1 && std::string(argv[1])=="oecd-nea-vattenfall-tee")
+  if(argc>1 && std::string(argv[1])=="convert-stl") return run_convert_stl(argc,argv);\n  if(argc>1 && std::string(argv[1])=="export-tjunction") return run_export_tjunction(argc,argv);\n  if(argc>1 && std::string(argv[1])=="oecd-nea-vattenfall-tee")
     return RunOECDNEAVattenfallTeeCommand(argc,argv);
   if(argc>1 && std::string(argv[1])=="circular-tee-occ-native")
     return RunCircularTeeOccNativeCommand(argc,argv);
@@ -896,7 +938,7 @@ int main(int argc,char** argv){
    if(argc>1 && std::string(argv[1])=="s-bend-occ-geo") return run_occ_geo(argc,argv,"s-bend");
    if(argc>1 && std::string(argv[1])=="occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
   if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\ns-bend\ncircular-pipe\nrectangular-duct\nhexagonal-duct\nrectangular-diffuser\nrectangular-c-bend-diffuser\nvariable-section-pipe\noecd-nea-vattenfall-tee\ncircular-tee-occ-native\ncircular-tee-occ-surface\n";return 0;}
-  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | cut-three [three-port cut options] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, rectangular-c-bend-diffuser, variable-section-pipe\nOperations: oecd-nea-vattenfall-tee, circular-tee-occ-native, circular-tee-occ-surface, square-tee-stl, square-tee-occ-geo, square-tee-export, rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, rectangular-c-bend-diffuser, rectangular-c-bend-diffuser-occ-geo, variable-section-pipe-occ-geo, cut, cut-three, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | cut-three [three-port cut options] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, rectangular-c-bend-diffuser, variable-section-pipe\nOperations: convert-stl --input <file> --output <file> --format ascii|binary, export-tjunction --request <json> --result <json>, oecd-nea-vattenfall-tee, circular-tee-occ-native, circular-tee-occ-surface, square-tee-stl, square-tee-occ-geo, square-tee-export, rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, rectangular-c-bend-diffuser, rectangular-c-bend-diffuser-occ-geo, variable-section-pipe-occ-geo, cut, cut-three, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
   Config c;
   if(argc>1 && (std::string(argv[1])=="pipe-bend"||std::string(argv[1])=="s-bend"||std::string(argv[1])=="circular-pipe")){
     c.geometry=argv[1];firstOption=2;
