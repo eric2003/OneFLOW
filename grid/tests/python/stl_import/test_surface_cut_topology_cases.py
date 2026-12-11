@@ -488,6 +488,8 @@ class SurfaceCutTopologyCoincidenceTest(unittest.TestCase):
             planes_path.write_text(json.dumps({
                 "schema": "oneflow.generic-multi-plane-cut-request",
                 "version": 1,
+                "tolerance": TOLERANCE,
+                "generate_caps": True,
                 "planes": planes,
             }), encoding="utf-8")
 
@@ -496,12 +498,13 @@ class SurfaceCutTopologyCoincidenceTest(unittest.TestCase):
                     "--input", str(source_path),
                     "--output-directory", str(output),
                     "--planes-json", str(planes_path),
-                    "--tolerance", str(TOLERANCE),
                 ]), 0)
 
             self.assertEqual(source_path.read_bytes(), source_bytes)
             report = json.loads((output / "cut_report.json").read_text(encoding="utf-8"))
             self.assertTrue(report["closed_surface_is_closed"])
+            self.assertEqual(report["tolerance"], TOLERANCE)
+            self.assertTrue(report["generate_caps"])
             self.assertFalse(report["analytic_geometry_metadata_read"])
             self.assertFalse(report["source_region_manifest_read"])
             self.assertEqual(
