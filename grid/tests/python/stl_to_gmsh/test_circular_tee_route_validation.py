@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import sys
 import tempfile
 import unittest
@@ -46,6 +47,21 @@ class CircularTeeRouteValidationTest(unittest.TestCase):
             "triangle_elements": 12,
             "tetrahedron_elements": 24,
         }
+
+    def test_validator_imports_only_shared_contract_and_msh_reader(self):
+        source = (ROUTE_DIRECTORY / "route_validation.py").read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        imported_modules = {
+            node.module for node in ast.walk(tree)
+            if isinstance(node, ast.ImportFrom)
+        }
+        self.assertEqual(
+            imported_modules,
+            {
+                "grid.stl_to_gmsh.converter",
+                "grid.stl_to_gmsh.pipe_tee_surface_regions",
+            },
+        )
 
     def test_native_route_checks_all_operating_modes(self):
         with tempfile.TemporaryDirectory() as temporary:
