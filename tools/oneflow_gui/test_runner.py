@@ -237,6 +237,7 @@ _PYTHON_UNIT_TESTS = (
     ("T-junction shared surface region tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_tee_surface_regions")),
     ("T-junction surface export contract tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_tee_surface_export_contract")),
     ("Native ASCII/Binary STL conversion tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_stl_format_conversion_cpp")),
+    ("Native C++ STL inspection Workbench tests", ("-m", "unittest", "tools.oneflow_gui.test_stl_inspection_dialog")),
     ("Shared Gmsh MSH2.2 reader tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_gmsh_mesh_reader")),
     ("Circular-tee comparison geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_circular_tee_comparison")),
     ("Circular-tee Generic Planar Cut placement tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_circular_tee_cut_planes")),
