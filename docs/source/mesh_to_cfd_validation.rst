@@ -477,36 +477,33 @@ Each new validation execution is stored in its own timestamped run directory bel
 The history list is a filesystem view, not a second source of truth. It is rebuilt by scanning run directories, so deleting or corrupting an optional index cannot orphan a run. A completed report determines its recorded status; a directory with metadata or stage logs but no readable report is labelled ``RECOVERABLE`` until opened and reconstructed. Older runs stored directly in the validation workspace remain discoverable. Run directories are retained until the user explicitly removes them outside the application; automatic cleanup is intentionally not performed.
 
 
-Separate C++ and Python producer trees
-----------------------------------------
+Python, Hybrid and C++ producer trees
+---------------------------------------
 
-The Mesh-to-CFD Validation Case tree groups geometry producers by implementation
-language. Under each mesh dimension and geometry category, **C++** and
-**Python** are independent branches. Each leaf is one registered Case and one
-producer implementation; a Case that declares both implementations therefore
-appears once under each language branch, rather than showing two checkboxes in
-a shared row. Cases with only one implementation appear only under that
-language. Legacy single-producer Cases are classified using their catalog
-execution kind and, where needed, their explicit title metadata.
+The Mesh-to-CFD Validation Case tree groups geometry producers into three
+implementation branches: **Python**, **Hybrid**, and **C++**. Each leaf is one
+registered Case and one implementation. The four OECD/NEA–Vattenfall circular
+duct routes appear in all three branches. Python remains the Python
+implementation; Hybrid preserves the original C++ route; C++ starts as an
+independent copy of Hybrid. Their catalog entries and validation workspaces
+are separate, so selecting or running one does not overwrite another
+implementation's evidence.
 
-The **C++ only**, **Python only**, and **C++ + Python** shortcuts select the
-corresponding language branches without changing the independent Case tree
-structure. Multi-implementation Cases remain opt-in until a producer is
-selected; single-implementation Cases retain their normal initial selection.
-Existing Gmsh meshes remain in their own **Existing Gmsh Mesh** category and
-are not mislabeled as a geometry producer language. The two producer branches
-invoke independent geometry-generation workflows and write independent
-validation evidence. MSH4 inspection, Gmsh-to-CGNS conversion,
-CGNS-to-OneFLOW ingestion, and bounded CFD smoke stages continue to use the
-shared downstream validation pipeline.
+The **Python only**, **Hybrid only**, and **C++ only** shortcuts select exactly
+the corresponding branch. **All implementations** selects all available
+branches. Existing Gmsh meshes remain in their own **Existing Gmsh Mesh**
+category and are not mislabeled as geometry producers. All three producer
+branches continue to use the shared downstream MSH4 inspection,
+Gmsh-to-CGNS conversion, CGNS-to-OneFLOW ingestion, and bounded CFD smoke
+stages.
 
-Native C++ producers are launched through thin workflow adapters and reuse the
-shared C++ geometry kernels; Python producers remain independent reference
-implementations. The Case tree uses concise names without redundant category
-prefixes or long mesh-element/milestone annotations. Distinct reference
-geometries retain identifying names: the OECD/NEA–Vattenfall circular-duct
-T-junction remains explicitly distinguishable from general circular-duct
-T-junction cases. Verification milestone scope and lifecycle-stage details
-belong in case documentation and structured run reports, not in the Case
-tree.
-
+At this initial migration stage, Hybrid and C++ intentionally contain the
+same copied route runners and inputs. Future native-C++ work will modify only
+the C++ directory; the Hybrid directory remains the unchanged comparison
+baseline. Python remains independent. The Case tree uses concise names
+without redundant category prefixes or long mesh-element/milestone
+annotations. Distinct reference geometries retain identifying names: the
+OECD/NEA–Vattenfall circular-duct T-junction remains explicitly
+distinguishable from general circular-duct T-junction cases. Verification
+milestone scope and lifecycle-stage details belong in case documentation and
+structured run reports, not in the Case tree.
