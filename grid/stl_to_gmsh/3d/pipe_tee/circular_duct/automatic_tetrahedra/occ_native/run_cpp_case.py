@@ -17,7 +17,6 @@ for entry in (ROOT, PARENT, GEOMETRY):
     if str(entry) not in sys.path:
         sys.path.insert(0, str(entry))
 
-from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
 from grid.stl_to_gmsh.pipe_tee_surface_regions import OPERATING_MODES
 from route_validation import validate_mesh as _validate_mesh
