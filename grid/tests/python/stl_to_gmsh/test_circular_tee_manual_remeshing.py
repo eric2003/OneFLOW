@@ -69,7 +69,12 @@ class CircularTeeManualAliasTest(unittest.TestCase):
                 "OCC surface discretization/export + shared region-aware STL remesher",
                 report["surface_remeshing"]["method"],
             )
-            self.assertTrue((Path(temporary) / "input" / "circular_tee_occ.stl").is_file())
+            exported_surface = Path(report["surface_file"])
+            self.assertTrue(exported_surface.is_file(), exported_surface)
+            self.assertEqual(
+                Path(report["surface_export"]["stl"]).resolve(),
+                exported_surface.resolve(),
+            )
             self.assertGreater(inspect_msh4(mesh)["tetrahedron_elements"], 0)
 
 
