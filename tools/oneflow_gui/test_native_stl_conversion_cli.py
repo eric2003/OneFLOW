@@ -138,7 +138,10 @@ class NativeStlConversionCliTest(unittest.TestCase):
             self.assertAlmostEqual(report["surface_area"], 1.5625)
             self.assertEqual(report["degenerate_triangle_count"], 0)
             self.assertEqual(report["normal_winding_mismatch_count"], 0)
-            self.assertEqual(report["topology_assessment"], "not_evaluated")
+            self.assertEqual(report["topology_assessment"], "evaluated")
+            self.assertEqual(report["topology"]["boundary_edge_count"], 3)
+            self.assertEqual(report["topology"]["non_manifold_edge_count"], 0)
+            self.assertFalse(report["topology"]["is_closed_two_manifold"])
             self.assertEqual(report["cfd_readiness"], "not_assessed")
             self.assertEqual(json.loads(report_path.read_text(encoding="utf-8")), report)
 
