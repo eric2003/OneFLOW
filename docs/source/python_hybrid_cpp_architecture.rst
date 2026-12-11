@@ -176,7 +176,7 @@ requirements, it must remain an explicit adapter with its own lifecycle,
 error, packaging, and test contract.
 
 The C++ route must not import, launch, or require OneFLOW Python
-algorithm modules for any algorithm included in its declared native scope.
+algorithm modules for any algorithm included in its declared C++ scope.
 Build-time documentation generators and optional developer tools are outside
 that runtime scope.
 
@@ -189,13 +189,13 @@ Python
 * Runs the Python implementation without calling the C++ implementation of
   the same algorithm.
 * Acts as an independently executable reference and research environment.
-* Keeps validated behavior available while native implementations evolve.
+* Keeps validated behavior available while C++ implementations evolve.
 * Uses the same contract fixtures, configuration values, and acceptance
   criteria as the other routes.
 * Must not be deleted merely because C++ reaches production readiness.
 
 Hybrid
-~~~~~~~~~~~~~~~~
+~~~~~~
 
 * Declares the implementation selected for every algorithm module.
 * Uses C++ for completed native modules and Python for modules not yet
@@ -366,7 +366,7 @@ Architecture guardrails
 The following are architecture violations:
 
 * labeling a C++ entry point as C++ while it launches Python to execute
-  an algorithm in the declared native scope;
+  an algorithm in the declared C++ scope;
 * maintaining separate Python and C++ parameter defaults without an explicit
   contract rule;
 * duplicating the same algorithm in Hybrid orchestration code;
@@ -461,8 +461,8 @@ Naming and compatibility decision
 
 The public route names are exactly **Python**, **Hybrid**, and **C++**. The
 short stable route identifiers are ``python``, ``hybrid``, and ``cpp``.
-The word "Reference" describes the role of the Python implementation in
-cross-validation; it is not part of the GUI route name. Likewise, "Native"
+The Python implementation also serves as the independent reference for
+cross-validation; this role is not part of the GUI route name. Likewise, "Native"
 is not part of the C++ route name: selecting C++ means the declared workflow
 scope is genuinely implemented in C++.
 
