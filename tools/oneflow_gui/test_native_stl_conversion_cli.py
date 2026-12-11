@@ -1,0 +1,113 @@
+"""Integration tests for the native C++ STL conversion command."""
+
+from __future__ import annotations
+
+import os
+import struct
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+
+ASCII_STL = """solid cli_fixture
+facet normal 0 0 1
+ outer loop
+  vertex 0 0 0
+  vertex 1.25 0 0
+  vertex 0 2.5 0
+ endloop
+endfacet
+endsolid cli_fixture
+"""
+
+
+class NativeStlConversionCliTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        configured = os.environ.get("ONEFLOW_GEOMETRY_EXECUTABLE", "").strip()
+        if not configured:
+            raise unittest.SkipTest(
+                "ONEFLOW_GEOMETRY_EXECUTABLE is not set; native CLI integration "
+                "runs in the C++ build workflow after the executable is built."
+            )
+        cls.executable = Path(configured).expanduser().resolve()
+        if not cls.executable.is_file():
+            raise unittest.SkipTest(
+                f"Configured native geometry executable does not exist: {cls.executable}"
+            )
+
+    def _run(self, source: Path, target: Path, output_format: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [
+                str(self.executable), "convert-stl",
+                "--input", str(source),
+                "--output", str(target),
+                "--format", output_format,
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+
+    def test_ascii_to_binary_to_ascii_runs_through_native_cli(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source_ascii.stl"
+            binary = root / "converted_binary.stl"
+            restored = root / "round_trip_ascii.stl"
+            source.write_text(ASCII_STL, encoding="ascii")
+
+            first = self._run(source, binary, "binary")
+            self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+            data = binary.read_bytes()
+            self.assertEqual(len(data), 134)
+            self.assertEqual(struct.unpack("<I", data[80:84])[0], 1)
+
+            second = self._run(binary, restored, "ascii")
+            self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+            text = restored.read_text(encoding="ascii")
+            self.assertIn("facet normal", text)
+            self.assertIn("vertex 1.25 0 0", text)
+            self.assertIn("vertex 0 2.5 0", text)
+
+    def test_binary_header_starting_with_solid_is_detected_by_native_cli(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source_ascii = root / "source.stl"
+            binary = root / "solid_header_binary.stl"
+            restored = root / "restored.stl"
+            source_ascii.write_text(ASCII_STL, encoding="ascii")
+
+            generated = self._run(source_ascii, binary, "binary")
+            self.assertEqual(generated.returncode, 0, generated.stdout + generated.stderr)
+            payload = bytearray(binary.read_bytes())
+            payload[:80] = b"solid binary header".ljust(80, b" ")
+            binary.write_bytes(payload)
+
+            converted = self._run(binary, restored, "ascii")
+            self.assertEqual(converted.returncode, 0, converted.stdout + converted.stderr)
+            self.assertIn("vertex 1.25 0 0", restored.read_text(encoding="ascii"))
+
+    def test_binary_facet_attribute_is_not_silently_discarded_by_cli(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source_ascii = root / "source.stl"
+            binary = root / "attributed_binary.stl"
+            ascii_output = root / "lossy_output.stl"
+            source_ascii.write_text(ASCII_STL, encoding="ascii")
+
+            generated = self._run(source_ascii, binary, "binary")
+            self.assertEqual(generated.returncode, 0, generated.stdout + generated.stderr)
+            payload = bytearray(binary.read_bytes())
+            payload[-2:] = struct.pack("<H", 0x1234)
+            binary.write_bytes(payload)
+
+            converted = self._run(binary, ascii_output, "ascii")
+            self.assertNotEqual(converted.returncode, 0)
+            self.assertFalse(ascii_output.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
