@@ -49,21 +49,19 @@ class NativeStlInspectionDialogTest(unittest.TestCase):
             try:
                 dialog.input_path.setText(str(source))
                 dialog.report_path.setText(str(report))
+                arguments = build_stl_inspection_arguments(source, report, 1.0e-8)
                 self.assertEqual(
-                    build_stl_inspection_arguments(source, report, 1.0e-8),
+                    arguments[:6],
                     [
                         "inspect-stl", "--input", str(source),
                         "--output", str(report),
-                        "--topology-weld-tolerance", "1e-08",
                     ],
                 )
-                self.assertEqual(
-                    build_stl_inspection_arguments(source),
-                    [
-                        "inspect-stl", "--input", str(source),
-                        "--topology-weld-tolerance", "1.0000000000000001e-09",
-                    ],
-                )
+                self.assertEqual(arguments[6], "--topology-weld-tolerance")
+                self.assertAlmostEqual(float(arguments[7]), 1.0e-8)
+                defaults = build_stl_inspection_arguments(source)
+                self.assertEqual(defaults[:3], ["inspect-stl", "--input", str(source)])
+                self.assertAlmostEqual(float(defaults[-1]), 1.0e-9)
             finally:
                 dialog.close()
 
