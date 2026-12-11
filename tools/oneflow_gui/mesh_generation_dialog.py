@@ -57,6 +57,7 @@ from .cylinder_cut_dialog import CylinderCutWorkbenchDialog
 from .generic_surface_cut_dialog import GenericSurfaceCutDialog
 from .stl_surface_remesh_dialog import StlSurfaceRemeshDialog
 from .stl_format_conversion_dialog import StlFormatConversionDialog
+from .stl_inspection_dialog import StlInspectionDialog
 from .mesh_validation_dialog import MeshValidationDialog
 from .oblique_cylinder_cut_dialog import ObliqueCylinderCutDialog
 from .mesh_stage_registry import (
@@ -166,6 +167,17 @@ class MeshGenerationDialog(QDialog):
         )
         stl_conversion_button.clicked.connect(self._open_stl_format_conversion)
         root.addWidget(stl_conversion_button)
+
+        stl_inspection_button = QPushButton("STL Inspection (Native C++)...")
+        stl_inspection_button.setObjectName("stlInspectionButton")
+        stl_inspection_button.setMinimumHeight(64)
+        stl_inspection_button.setToolTip(
+            "Inspect STL facet geometry and welded surface topology through the native "
+            "C++ OneFLOW_Geometry_CLI. The GUI presents the C++ JSON report and does "
+            "not implement mesh inspection in Python."
+        )
+        stl_inspection_button.clicked.connect(self._open_stl_inspection)
+        root.addWidget(stl_inspection_button)
 
         oblique_cut_button = QPushButton("Oblique-cut Cylinder STL to Gmsh...")
         oblique_cut_button.setMinimumHeight(64)
@@ -290,6 +302,9 @@ class MeshGenerationDialog(QDialog):
 
     def _open_stl_format_conversion(self) -> None:
         StlFormatConversionDialog(self._repository_root, self).exec()
+
+    def _open_stl_inspection(self) -> None:
+        StlInspectionDialog(self._repository_root, self).exec()
 
     def _open_oblique_cylinder_cut(self) -> None:
         ObliqueCylinderCutDialog(self._repository_root, self).exec()
