@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import importlib.util
+import hashlib
 import json
 import os
 import shutil
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -64,6 +66,27 @@ class CircularTeeOccNativeCppTest(unittest.TestCase):
                 self.assertEqual(report["implementation"], "native_cpp_geometry")
                 self.assertEqual(report["operating_mode"], mode)
                 self.assertTrue(report["validated"])
+
+                # Native C++ owns the final STL serialization on this route.
+                surface_path = Path(report["surface_file"])
+                surface_bytes = surface_path.read_bytes()
+                self.assertGreaterEqual(len(surface_bytes), 84)
+                triangle_count = struct.unpack_from("<I", surface_bytes, 80)[0]
+                self.assertEqual(len(surface_bytes), 84 + 50 * triangle_count)
+                manifest_path = Path(report["region_manifest"])
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                self.assertEqual(
+                    manifest["closed_surface_sha256"],
+                    hashlib.sha256(surface_bytes).hexdigest(),
+                )
+                for record in (*manifest["regions"].values(),
+                               *manifest["subregions"].values()):
+                    artifact = manifest_path.parent / record["file"]
+                    self.assertTrue(artifact.is_file())
+                    self.assertEqual(
+                        record["sha256"],
+                        hashlib.sha256(artifact.read_bytes()).hexdigest(),
+                    )
 
 
 if __name__ == "__main__":

@@ -22,6 +22,40 @@ states and the process exit code. See [the run-result contract](../../docs/sourc
 and
 [`stl_to_gmsh_commands`](../../docs/source/stl_to_gmsh_commands.rst).
 
+### Native STL format conversion and T-junction export
+
+The shared C++ geometry kernel reads ASCII and Binary STL and can convert in
+either direction without changing triangle vertex order:
+
+```powershell
+OneFLOW_Geometry_CLI.exe convert-stl --input source_ascii.stl --output converted_binary.stl --format binary
+OneFLOW_Geometry_CLI.exe convert-stl --input source_binary.stl --output converted_ascii.stl --format ascii
+```
+
+Input format is detected from the STL structure. The destination format is
+explicit. Binary STL facet attributes are preserved in Binary output; because
+ASCII STL has no facet-attribute field, Binary-to-ASCII conversion rejects
+nonzero attributes rather than silently discarding them. Conversion preserves
+the stored facet normals and vertex ordering; it does not remesh or repair the
+surface.
+
+The native C++ T-junction exporter consumes the version-1
+`oneflow.tjunction-surface-export-request` JSON contract and writes the closed
+Binary STL, aggregate `wall`/`inflow`/`outflow` STL files, named port and
+additional `wall_*` subregions, checksum-bound `region_manifest.json`, and
+version-1 result JSON:
+
+```powershell
+OneFLOW_Geometry_CLI.exe export-tjunction --request surface_export_request.json --result surface_export_result.json
+```
+
+The native C++ Circular T-junction routes use this exporter for both their OCC
+source surface and Generic Planar Cut result. Python keeps the reference
+exporter for independent comparison; the C++ route no longer delegates final
+STL/region serialization to Python. The exporter preserves the stable port
+identities `main_left`, `main_right`, and `branch`, and maps them according
+to the selected operating mode.
+
 ### Standalone Gmsh surface remeshing
 
 The independent surface-remeshing workbench and CLI are implemented in
