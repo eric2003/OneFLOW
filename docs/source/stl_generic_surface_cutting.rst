@@ -29,8 +29,9 @@ Each plane supplies:
 * a point on the plane and a non-zero normal direction;
 * `keep_positive`, selecting the retained signed-distance half-space;
 * at the CLI/region-export layer, an optional unique `subregion` name and a
-  configured `parent_region`. The current multi-port writer accepts `inflow`
-  and `outflow`; the generic target contract makes region IDs extensible.
+  configured `parent_region`. The multi-port writer creates aggregate
+  region groups from those configured names; `wall` is reserved for the
+  retained side surface.
 
 The number of planes is not fixed at two. Multiple named ports can map to
 aggregate parent regions; the current CFD example maps inlet ports to
@@ -259,9 +260,10 @@ Current scope and limitations
   loops on one plane, holes in a cross-section, self-intersecting cuts, and
   cut-plane intersection edges shared by two planes are rejected explicitly.
 * The native C++ `StlSurfaceCut` kernel and current GUI two-plane form still
-  expose inlet/outlet pairs only. Multi-port named-plane cutting is currently
-  implemented in the Python reference CLI; C++ parity and GUI configuration
-  are follow-up work, not completed capabilities.
+  execute inlet/outlet pairs only. C++ now has a typed named-plane request,
+  a v1 JSON reader, and a compatibility strategy for two planes; the generic
+  multi-plane C++ kernel and native workflow integration remain follow-up
+  work. Multi-port cutting is currently executed by the Python reference CLI.
 * The plane points and normals are explicit GUI inputs. Automatic local
   direction estimation and picking endpoints directly on a 3-D model are not
   included.
@@ -291,11 +293,12 @@ be available on ``PATH``):
 
    ONEFLOW_RUN_GMSH_TESTS=1 python -m unittest grid.tests.python.stl_import.test_generic_stl_surface_cut
 
-The current CLI and GUI write the cut-and-capped STL and the three separate
-surface-region files to the user's .oneflow workspace. The closed surface can
-be opened in the existing region-aware Gmsh volume-mesh workflow, which assigns
-distinct Physical Surface groups and preserves the ``wall``/``inflow``/``outflow``
-names through the CGNS boundary-name mapping. Mesh generation, CGNS conversion,
+The current CLI and GUI write the cut-and-capped STL and configured
+surface-region files to the user's .oneflow workspace. For current CFD Cases,
+the configured groups are ``wall``, ``inflow`` and ``outflow``; a
+generic export may define other parent-region names. The downstream
+region-aware Gmsh/CGNS workflow must validate that its selected CFD Case's
+required groups are present before assigning solver boundary names. Mesh generation, CGNS conversion,
 OneFLOW ingestion and CFD smoke remain separate validation stages.
 
 
@@ -342,19 +345,20 @@ integration job.
 Boundary identity handoff
 -------------------------
 
-The cut CLI writes `region_manifest.json` alongside the four STL artifacts.
-The manifest uses the schema `oneflow.stl-surface-regions` and records the
-wall, inflow and outflow STL file names, triangle counts and SHA-256 hashes,
-together with the closed-shell hash. The analytic geometry manifest is not
-consulted.
+The cut CLI writes `region_manifest.json` alongside the closed surface and
+configured region artifacts. The manifest uses the schema
+`oneflow.stl-surface-regions` and records each aggregate region and named
+subregion file, triangle count and SHA-256 hash, together with the closed-shell
+hash. The analytic geometry manifest is not consulted.
 
 When a user opens `closed_surface.stl` in STL to Gmsh, the mesh-project
-importer copies the region manifest and its three patch STL files beside the
+importer copies the region manifest and its patch STL files beside the
 project's `input/model.stl`. The generic region-aware meshing path imports
-the patches separately and assigns the Gmsh Physical Surface names
-`wall`, `inflow` and `outflow`; the volume is `fluid_domain`. The existing
-Gmsh-to-CGNS converter maps those names to `BCWall`, `BCInflow` and
-`BCOutflow`, respectively.
+the patches separately and creates Physical Surface groups from the
+manifest's region identities. The current CFD path expects `wall`,
+`inflow` and `outflow` and maps them to `BCWall`, `BCInflow` and
+`BCOutflow`; other parent-region names require an appropriate downstream
+Case/converter mapping before they can be used for CFD.
 
 The pure Python regression verifies the manifest and generated Gmsh geometry
 text. A separate opt-in integration test invokes Gmsh 4.15.2 on both the blind
