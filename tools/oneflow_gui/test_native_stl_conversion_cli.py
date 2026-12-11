@@ -164,6 +164,33 @@ class NativeStlConversionCliTest(unittest.TestCase):
             self.assertEqual(binary_report["bounds_max"], report["bounds_max"])
             self.assertAlmostEqual(binary_report["surface_area"], report["surface_area"])
 
+    def test_inspector_preserves_facet_report_when_topology_is_unavailable(self) -> None:
+        degenerate_stl = """solid degenerate
+facet normal 0 0 1
+ outer loop
+  vertex 0 0 0
+  vertex 1 0 0
+  vertex 1 0 0
+ endloop
+endfacet
+endsolid degenerate
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "degenerate.stl"
+            source.write_text(degenerate_stl, encoding="ascii")
+            inspected = subprocess.run(
+                [str(self.executable), "inspect-stl", "--input", str(source)],
+                check=False, capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(inspected.returncode, 0, inspected.stdout + inspected.stderr)
+            report = json.loads(inspected.stdout)
+            self.assertEqual(report["triangle_count"], 1)
+            self.assertEqual(report["degenerate_triangle_count"], 1)
+            self.assertEqual(report["topology_assessment"], "unavailable")
+            self.assertIn("zero-area", report["topology_error"])
+            self.assertFalse(report["topology"]["is_closed_two_manifold"])
+            self.assertEqual(report["cfd_readiness"], "not_assessed")
+
     def test_inspection_report_cannot_overwrite_source_stl(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "source.stl"
