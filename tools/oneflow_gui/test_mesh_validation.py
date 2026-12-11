@@ -3449,5 +3449,30 @@ class CircularDuctWorkspaceLayoutTest(unittest.TestCase):
             workspace.parts[-4:],
             ("occ_native", "automatic_tetrahedra", "main_left_branch_inlets", "cpp"),
         )
+class OECDNEACircularDuctImplementationLayoutTest(unittest.TestCase):
+    def test_four_routes_have_python_hybrid_and_cpp_directories(self):
+        from tools.oneflow_gui.mesh_validation import _catalog
+        root = Path(__file__).resolve().parents[2]
+        catalog = _catalog(root)
+        routes = {
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall": "occ_native",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl": "occ_to_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl": "manual_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut": "generic_planar_cut",
+        }
+        user_paths = SimpleNamespace(mesh_validation=Path(tempfile.gettempdir()) / "oneflow-oecd-implementation-layout-test")
+        with mock.patch("tools.oneflow_gui.mesh_validation.UserDataPaths.discover", return_value=user_paths):
+            for case_id, route in routes.items():
+                entry = next(item for item in catalog["cases"] if item["id"] == case_id)
+                implementations = entry["execution"]["implementations"]
+                self.assertEqual([item["label"] for item in implementations], ["Python", "Hybrid", "C++"])
+                for implementation, component in zip(implementations, ("python", "hybrid", "cpp")):
+                    script = root / implementation["script"]
+                    self.assertTrue(script.is_file(), script)
+                    self.assertTrue((script.parent / "expected.json").is_file())
+                    workspace = mesh_validation_workspace(root, case_id, "main_left_branch_inlets", implementation["id"])
+                    self.assertEqual(workspace.parts[-4:], (route, "automatic_tetrahedra", "main_left_branch_inlets", component))
+                self.assertEqual((root / implementations[1]["script"]).read_bytes(), (root / implementations[2]["script"]).read_bytes())
+
 if __name__ == "__main__":
     unittest.main()

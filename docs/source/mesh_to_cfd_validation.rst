@@ -187,24 +187,18 @@ cuts the three exact terminal planes, retaining the three named port subregions.
 Changing either the route or port assignment therefore cannot silently reuse
 or overwrite another run's generated mesh and CFD evidence.
 
-The GUI distinguishes three implementation families for the OECD/NEA
-circular-duct routes: **Python**, **Hybrid**, and **Pure C++**. Python is the
-independent reference implementation. Hybrid preserves the historical C++
-route, including its Python workflow adapters and shared Python export/volume
-meshing services; it must not be described as a fully native C++ pipeline.
-The existing Hybrid producers remain selectable and are not renamed or
-replaced internally.
-
-A separate **Pure C++** implementation is registered for each of the four
-routes. These entries are currently marked **Not Implemented** and are visible
-but disabled in the GUI. This is intentional: catalog registration and GUI
-visibility are not evidence that a native implementation exists. A Pure C++
-route may be enabled only after its complete producer and mesh-generation
-path no longer invokes Python, with its STL/region/mesh contracts and tests
-implemented independently in C++. The downstream validation contract must
-remain the same so that Python, Hybrid and Pure C++ results can be compared
-under identical operating modes, geometry parameters, mesh controls and CFD
-smoke stages.
+The GUI distinguishes three implementation directories for the OECD/NEA
+circular-duct routes: **Python**, **Hybrid**, and **C++**. Python remains the
+independent Python implementation. The original C++ route is preserved under
+``hybrid/`` without changing its implementation. Its complete route entry
+and expected-artifact manifest are copied into ``cpp/`` as the starting point
+for the new C++ development path. Thus Hybrid and C++ intentionally have the
+same implementation and behavior at this stage; their separate directories,
+catalog entries and validation workspaces make later changes to C++ independent.
+The next migration steps will replace Python dependencies only in ``cpp/``.
+The GUI's **C++ only** and **Hybrid only** shortcuts select these paths
+independently. This first step does not claim that the new C++ directory is
+already a pure native implementation.
 
 The current Hybrid OCC-to-STL and temporary Manual STL entries generate the
 OCC source surface through the native geometry CLI, then use the public
@@ -212,7 +206,7 @@ T-junction surface exporter and shared region-aware volume mesher. Hybrid
 Generic Planar Cut uses the native three-plane cutter, but still relies on
 Python for workflow orchestration, surface validation and volume meshing.
 These paths are retained as a compatibility and comparison baseline, not as
-the target architecture for Pure C++.
+the target architecture for the new C++ directory.
 
 The square-duct T-junction now exposes the same four-way comparison in
 Mesh-to-CFD Validation: ``occ_native``, ``occ_to_stl``, ``manual_stl``
