@@ -1,11 +1,13 @@
 #pragma once
 
 #include "StlMeshIO.h"
+#include "StlSurfaceTopology.h"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <string>
 
 namespace ONEFLOW {
 
@@ -15,6 +17,7 @@ struct StlMeshInspectionOptions
     double areaTolerance{0.0};
     double normalMagnitudeTolerance{1.0e-6};
     double normalAlignmentCosine{0.999};
+    double topologyWeldTolerance{1.0e-9};
 };
 
 struct StlMeshInspectionReport
@@ -30,10 +33,16 @@ struct StlMeshInspectionReport
     std::size_t normalWindingMismatchCount{0};
     std::size_t nonzeroAttributeFacetCount{0};
     std::map<std::uint16_t, std::size_t> attributeValueCounts;
+
+    // Geometry inspection remains useful even if topology analysis cannot run.
+    bool topologyEvaluated{false};
+    std::string topologyError;
+    StlSurfaceTopologyReport topology;
 };
 
-// Reports file/facet geometry diagnostics only. It does not weld vertices,
-// inspect manifold topology, detect self-intersections, or certify CFD readiness.
+// Reports file/facet geometry diagnostics and, independently, welded surface
+// topology. The input mesh is never modified. Topology failure is reported
+// without discarding the facet metrics. Neither report certifies CFD readiness.
 StlMeshInspectionReport InspectStlMesh(
     const StlMesh& mesh,
     const StlMeshInspectionOptions& options = {});
