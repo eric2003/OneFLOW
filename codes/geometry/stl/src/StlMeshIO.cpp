@@ -518,6 +518,19 @@ void ConvertStlFile(
 {
     if (outputFormat == StlFormat::Auto)
         throw std::invalid_argument("STL conversion output format must be ASCII or Binary");
+
+    const auto sourcePath = std::filesystem::weakly_canonical(
+        std::filesystem::absolute(inputFile));
+    const auto destinationPath = std::filesystem::weakly_canonical(
+        std::filesystem::absolute(outputFile));
+    std::error_code equivalentError;
+    if (sourcePath == destinationPath ||
+        (std::filesystem::exists(outputFile) &&
+         std::filesystem::equivalent(inputFile, outputFile, equivalentError) &&
+         !equivalentError))
+        throw std::invalid_argument(
+            "STL conversion input and output paths must identify different files");
+
     const StlMesh mesh = StlMeshReader::Read(inputFile, StlFormat::Auto);
     if (outputFormat == StlFormat::ASCII)
         StlMeshWriter::WriteASCII(outputFile, mesh);
