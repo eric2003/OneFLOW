@@ -3491,5 +3491,96 @@ class OECDNEACircularDuctImplementationLayoutTest(unittest.TestCase):
                 self.assertEqual((root / implementations[1]["script"]).read_bytes(), (root / implementations[2]["script"]).read_bytes())
                 self.assertEqual((root / entry["directory"] / "hybrid" / "run_pipe_tee_cpp_case.py").read_bytes(), (root / entry["directory"] / "cpp" / "run_pipe_tee_cpp_case.py").read_bytes())
 
+
+class HybridCppInventoryTest(unittest.TestCase):
+    def test_every_catalogued_cpp_route_has_an_independent_hybrid_counterpart(self):
+        root = Path(__file__).resolve().parents[2]
+        catalog = json.loads(
+            (root / "grid" / "case_catalog.json").read_text(encoding="utf-8")
+        )
+        entries = [*catalog.get("cases", []), *catalog.get("mesh_validation_inputs", [])]
+        checked = 0
+        for entry in entries:
+            implementations = (entry.get("execution") or {}).get("implementations", [])
+            cpp_routes = [
+                item for item in implementations
+                if item.get("kind") == "cpp" and item.get("id") != "hybrid"
+            ]
+            if not cpp_routes:
+                continue
+            hybrid_routes = [
+                item for item in implementations
+                if item.get("id") == "hybrid"
+                or item.get("workspace_component") == "hybrid"
+            ]
+            self.assertEqual(
+                len(hybrid_routes), 1,
+                f"{entry.get('id')}: every original C++ route needs exactly one Hybrid copy",
+            )
+            hybrid = hybrid_routes[0]
+            self.assertEqual(hybrid.get("workspace_component"), "hybrid", entry["id"])
+            self.assertEqual(hybrid.get("kind"), "cpp", entry["id"])
+            self.assertIn("Hybrid", hybrid.get("label", ""), entry["id"])
+            for cpp in cpp_routes:
+                self.assertNotEqual(cpp.get("id"), "hybrid", entry["id"])
+                if cpp.get("status") == "Not Applicable":
+                    self.assertEqual(hybrid.get("status"), "Not Applicable", entry["id"])
+                    self.assertIsNone(hybrid.get("script"), entry["id"])
+                    continue
+                self.assertTrue(cpp.get("script"), entry["id"])
+                self.assertTrue(hybrid.get("script"), entry["id"])
+                cpp_script = root / cpp["script"]
+                hybrid_script = root / hybrid["script"]
+                self.assertTrue(cpp_script.is_file(), f"Missing original C++ runner: {cpp_script}")
+                self.assertTrue(hybrid_script.is_file(), f"Missing frozen Hybrid runner: {hybrid_script}")
+                self.assertNotEqual(cpp_script, hybrid_script, entry["id"])
+                self.assertTrue(
+                    "hybrid" in hybrid_script.parts
+                    or "hybrid" in hybrid_script.stem.lower(),
+                    f"Hybrid runner must live in a distinct Hybrid path: {hybrid_script}",
+                )
+                self.assertEqual(cpp.get("kind"), hybrid.get("kind"), entry["id"])
+            checked += 1
+        self.assertGreaterEqual(checked, 40)
+
+    def test_hybrid_and_cpp_workspaces_are_independently_resolved(self):
+        root = Path(__file__).resolve().parents[2]
+        catalog = json.loads(
+            (root / "grid" / "case_catalog.json").read_text(encoding="utf-8")
+        )
+        entries = [*catalog.get("cases", []), *catalog.get("mesh_validation_inputs", [])]
+        user_paths = SimpleNamespace(
+            mesh_validation=Path(tempfile.gettempdir()) / "oneflow-hybrid-cpp-inventory-test"
+        )
+        checked = 0
+        with mock.patch(
+            "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
+            return_value=user_paths,
+        ):
+            for entry in entries:
+                implementations = (entry.get("execution") or {}).get("implementations", [])
+                if not any(item.get("id") == "hybrid" for item in implementations):
+                    continue
+                cpp = next(
+                    (item for item in implementations
+                     if item.get("kind") == "cpp" and item.get("id") != "hybrid"),
+                    None,
+                )
+                if cpp is None or cpp.get("status") == "Not Applicable":
+                    continue
+                hybrid = next(item for item in implementations if item.get("id") == "hybrid")
+                cpp_workspace = mesh_validation_workspace(
+                    root, entry["id"], implementation_id=cpp["id"]
+                )
+                hybrid_workspace = mesh_validation_workspace(
+                    root, entry["id"], implementation_id="hybrid"
+                )
+                self.assertNotEqual(cpp_workspace, hybrid_workspace, entry["id"])
+                self.assertEqual(hybrid_workspace.name, "hybrid", entry["id"])
+                checked += 1
+        self.assertGreaterEqual(checked, 40)
+
+
+
 if __name__ == "__main__":
     unittest.main()
