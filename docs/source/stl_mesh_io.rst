@@ -219,8 +219,10 @@ The C++ geometry library exposes ``InspectStlMesh`` through
 ``StlMeshInspector.h``. It reports facet count, axis-aligned bounds, total
 surface area, degenerate facets, zero and non-unit stored normals, stored
 normal/winding disagreement, and the distribution of binary facet attribute
-values. The inspection is read-only: it does not weld vertices, change normals,
-rewrite facets, or repair the surface.
+values. The inspection is read-only: its topology pass computes temporary
+welded vertex IDs using the configured tolerance, but never changes the source
+vertices, normals, facet order, or surface connectivity. It does not repair the
+surface.
 
 The shared geometry CLI exposes the same implementation::
 
