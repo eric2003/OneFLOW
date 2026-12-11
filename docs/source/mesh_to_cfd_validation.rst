@@ -14,17 +14,18 @@ The initial conversion route is:
    selected STL-to-Gmsh Case -> Gmsh MSH -> Gmsh-to-CGNS Case
        -> CGNS-to-OneFLOW Case -> selected CFD template
 
-The mesh producer can be either the native C++ OneFLOW Grid task or an
-independent Python reference Case. Both implementations publish the same
-Case-specific MSH artifact contract. Native Cases declare the artifact path in
-``script/grid.txt``; Python Cases declare the mesh filename in
-``expected.json``. The language-specific producer is selected from the Case
+The mesh producer can be a Python, Hybrid, or C++ implementation. The
+original C++ route and its Hybrid counterpart are separate, independently
+selectable implementations with isolated workspaces. Both publish the same
+Case-specific MSH artifact contract. Native Cases declare the artifact path
+in ``script/grid.txt``; Python Cases declare the mesh filename in
+``expected.json``. The selected implementation is declared in the Case
 Catalog, while the downstream conversion and validation graph is shared.
 Mesh Case labels use the full geometry, construction route, and volume-mesh
 method (for example, ``90-Degree Pipe Bend OCC Native with Automatic TETRA_4
 Volume Mesh``). When a Case has multiple producers, each producer is listed
-separately and its leaf label ends in ``(Python)`` or ``(C++)``; the languages
-are never combined into one ambiguous suffix.
+separately and its leaf label ends in ``(Python)``, ``(Hybrid)``, or
+``(C++)``; the languages are never combined into one ambiguous suffix.
 
 The first CFD consumer is the existing ``test/cfd/plateuns2dslau2`` Laminar
 Flat Plate Case. Each source Case is copied into a unique directory under
