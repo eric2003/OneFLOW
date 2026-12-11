@@ -474,11 +474,20 @@ independent Manual STL implementation.
      - Python-owned in-scope work observed
      - Preliminary identity
    * - OCC Native
-     - Catalog declares a native C++ OCC BooleanUnion volume-mesh provider.
-     - Python runner performs post-generation MSH inspection and report
-       construction; this appears to be acceptance/orchestration rather than
-       a geometry algorithm.
-     - **C++ candidate; verify CLI scope**
+     - ``RunCircularTeeOccNativeCommand`` in
+       ``tools/geometry_cli/CircularTeeGeometryCLI.cpp`` writes the OCC GEO
+       model, defines the BooleanUnion and named Physical Groups, invokes the
+       external Gmsh executable for 3-D MSH 4.1 generation, and checks that the
+       output file is non-empty. No OneFLOW Python geometry or meshing
+       algorithm is launched by this CLI command.
+     - The Python ``run_cpp_case.py`` adapter invokes the CLI, calls
+       ``run_routes._validate_mesh`` to inspect Physical Groups and element
+       counts, and writes the route report. This is verification/orchestration,
+       not the geometry or volume-meshing algorithm. However, importing
+       ``run_routes`` also imports unrelated Python route algorithms; that
+       module-level dependency should be isolated before treating the route as
+       a clean, independently packaged C++ workflow.
+     - **C++ algorithm route; adapter dependency cleanup outstanding**
    * - OCC → STL
      - C++ OCC source-surface generation.
      - Python source-surface export, public T-junction exporter, and
@@ -494,13 +503,32 @@ independent Manual STL implementation.
      - Python public exporter and region-aware volume meshing.
      - **Hybrid**
 
-For Circular Duct OCC Native, do not call the route Hybrid solely because its
-Python runner validates the generated MSH4 and writes a report. First verify
-that the C++ CLI owns the complete in-scope geometry and volume-mesh
-algorithms. If so, keep the algorithm route as C++ and treat the Python runner
-as a workflow/test adapter. This is an important distinction: language used
-for orchestration and evidence is not the same as language used to execute
-the algorithm under test.
+Circular Duct OCC Native has now been checked through its concrete
+implementation. ``RunCircularTeeOccNativeCommand`` writes the OCC BooleanUnion
+model and all mode-dependent physical-group declarations in C++, then invokes
+Gmsh as a third-party meshing backend to produce the volume MSH4 file. The
+Python adapter does not construct geometry, generate the mesh, or call a
+Python volume-meshing algorithm; its MSH inspection and acceptance checks are
+verification work, which may remain Python-orchestrated for a C++ algorithm
+route.
+
+There is one dependency-hygiene issue: ``occ_native/run_cpp_case.py`` imports
+``_validate_mesh`` from the broad ``run_routes.py`` module. That module imports
+Python algorithms for other Circular routes at module load time, even though
+the OCC Native adapter does not execute those algorithms. Extract the
+side-effect-free MSH4 acceptance check into a narrow validation module and
+have both route adapters import that module. This removes the accidental
+runtime dependency on unrelated Python algorithms without duplicating the
+validator. Until that cleanup and its tests are complete, classify OCC Native
+as a **C++ algorithm route with an adapter dependency cleanup outstanding**,
+not as Hybrid merely because the launcher and acceptance adapter use Python.
+
+The C++ route acceptance evidence remains distinct from its algorithm
+identity: a successful CLI process and non-empty MSH4 are not sufficient by
+themselves. The Python acceptance check must continue to verify the exact
+mode-specific Physical Groups, non-empty boundary groups, TRI_3 boundary
+elements, and TETRA_4 volume elements. This check is verification evidence,
+not a replacement for a future C++ algorithm-conformance test.
 
 **Shared algorithm boundary now visible:**
 
@@ -550,6 +578,47 @@ add or map the explicit route identity while preserving legacy identifiers.
 Existing C++-entry-point workflows that invoke OneFLOW Python algorithms are
 classified as Hybrid by their actual algorithm ownership, even if their
 legacy implementation ID or display label contains "cpp" or "native".
+
+Initial Circular Duct consumer inventory (source-level; no identifiers changed)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The following consumers were confirmed for the four Circular Duct Case IDs:
+
+* ``grid/case_catalog.json`` declares the Case IDs, directories, runner
+  scripts, implementation IDs, runtime arguments, required physical groups,
+  and geometry provenance.
+* ``tools/oneflow_gui/mesh_validation.py`` resolves the selected catalog
+  implementation and launches its Python workflow adapter. Its current
+  execution metadata intentionally retains the adapter as the process entry.
+* ``tools/oneflow_gui/mesh_project.py`` maps generated geometry manifests and
+  ``geometry_source`` values to the existing Circular Duct Case IDs.
+* ``tools/oneflow_gui/mesh_generation_dialog.py`` maps the GUI geometry/source
+  selection to those same Case IDs and displays the selected route.
+* ``tools/verification/geometry_legacy_allowlist.json`` retains the Circular
+  Duct Case IDs as legacy compatibility entries.
+* ``tools/oneflow_gui/test_mesh_validation.py`` asserts the Circular Duct
+  family membership, geometry variant, route grouping, implementation
+  metadata, and physical-group contracts.
+* ``tools/oneflow_gui/test_mesh_generation_dialog.py`` asserts GUI selection,
+  Case ID resolution, parameters, and command construction.
+* ``grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/`` contains
+  the route adapters and shared route runners. Their reports retain fields
+  such as ``route`` and ``implementation``; these are evidence metadata and
+  must not be silently rewritten as part of a GUI naming change.
+* GitHub Actions workflow steps and generated ``.oneflow`` project/workspace
+  records may also retain Case IDs, implementation IDs, runner paths, and
+  output locations. The source search is not sufficient to prove that every
+  user-created or historical saved workspace has been inventoried.
+
+Compatibility decision: keep all existing Case IDs, implementation IDs,
+runner paths, output filenames, and report fields unchanged during this
+architecture clarification. In particular, ``native_cpp_geometry`` is a
+legacy implementation selector, not the public route identity. Add explicit
+``python`` / ``hybrid`` / ``cpp`` route identity as separate metadata only
+after all catalog, GUI, runtime, test, report, workflow, and saved-workspace
+consumers have a migration/compatibility plan. Do not infer or overwrite a
+saved workspace implementation selection.
+
 Do not relabel a workflow as C++ until every OneFLOW-owned algorithm in its
 declared scope has an independent C++ implementation and passes the required
 cross-validation and integration evidence.
