@@ -966,7 +966,8 @@ int run_export_tjunction(int argc, char** argv) {
 
 int main(int argc,char** argv){
  try{
-  if(argc>1 && std::string(argv[1])=="convert-stl") return run_convert_stl(argc,argv);\n  if(argc>1 && std::string(argv[1])=="inspect-stl") return run_inspect_stl(argc,argv);
+  if(argc>1 && std::string(argv[1])=="convert-stl") return run_convert_stl(argc,argv);
+  if(argc>1 && std::string(argv[1])=="inspect-stl") return run_inspect_stl(argc,argv);
   if(argc>1 && std::string(argv[1])=="export-tjunction") return run_export_tjunction(argc,argv);
   if(argc>1 && std::string(argv[1])=="oecd-nea-vattenfall-tee")
     return RunOECDNEAVattenfallTeeCommand(argc,argv);
