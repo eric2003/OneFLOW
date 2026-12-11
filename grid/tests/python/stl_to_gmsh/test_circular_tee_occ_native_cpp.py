@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
+from grid.stl_to_gmsh.converter import inspect_msh4
 RUNNER = (
     ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/"
     "automatic_tetrahedra/occ_native/run_cpp_case.py"
@@ -49,7 +50,7 @@ class CircularTeeOccNativeCppTest(unittest.TestCase):
                     Path(temporary), gmsh=shutil.which("gmsh"), mesh_size=1.5,
                     operating_mode=mode, executable=Path(CLI),
                 )
-                summary = MODULE.inspect_msh4(mesh)
+                summary = inspect_msh4(mesh)
                 actual = {
                     (item["dimension"], item["name"])
                     for item in summary["physical_groups"]
