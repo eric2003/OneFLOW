@@ -102,11 +102,16 @@ blindly executing every file named `test_*.py`.
 
 The current exclusions are intentional: Qt widget/dialog tests require a
 dedicated headless GUI test policy, while the LaTeX preview test requires the
-optional Matplotlib rendering dependency. Exclusions are validated too; a stale
-exclusion is reported so it can be removed when the test is registered or
-retired. Example-local scripts and tutorial verification programs are outside
-this generic unit-test inventory because they have their own inputs and
-execution contracts.
+optional Matplotlib rendering dependency. The native STL CLI integration test
+also has a dedicated execution contract: it requires the built
+`OneFLOW_Geometry_CLI` path in `ONEFLOW_GEOMETRY_EXECUTABLE`, so the cross-platform
+C++ build workflow runs it after building that executable rather than the
+Workbench's generic Python command runner. Its exclusion is therefore not a
+skipped verification; it is covered by the dedicated native CLI integration
+steps. Exclusions are validated too; a stale exclusion is reported so it can be
+removed when the test is registered or retired. Example-local scripts and
+tutorial verification programs are outside this generic unit-test inventory
+because they have their own inputs and execution contracts.
 
 ## Current GUI integration
 
