@@ -13,7 +13,6 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 
 from circular_tee_occ import OPERATING_MODES, export_surface, geo_text
@@ -21,6 +20,7 @@ from generate_circular_tee_manual import (
     BRANCH_RADIUS, MAIN_RADIUS, generate_surface,
 )
 from cut_planes import build_circular_tee_cut_planes
+from route_validation import validate_mesh as _validate_mesh
 
 PARAMETRIZATION = Path(__file__).resolve().parents[1] / "parametrization"
 if str(PARAMETRIZATION) not in sys.path:
@@ -527,40 +527,6 @@ def _run(command: list[str], label: str, cwd: Path) -> dict:
         detail = getattr(error, "stderr", None) or getattr(error, "stdout", None) or str(error)
         raise RuntimeError(f"{label} failed: {str(detail)[-8000:]}") from error
     return {"stdout_tail": result.stdout[-4000:], "stderr_tail": result.stderr[-4000:]}
-
-
-def _expected_native_groups(mode: str) -> set[tuple[int, str]]:
-    groups = {(2, "wall"), (3, "fluid_domain")}
-    groups.update((2, subregion) for _region, subregion in OPERATING_MODES[mode].values())
-    return groups
-
-
-def _validate_mesh(mesh: Path, route: str, mode: str) -> dict:
-    if not mesh.is_file():
-        raise RuntimeError(f"{route} did not produce the expected mesh: {mesh}")
-    summary = inspect_msh4(mesh)
-    actual = {
-        (item["dimension"], item["name"])
-        for item in summary["physical_groups"]
-    }
-    expected = _expected_native_groups(mode) if route == "occ_native" else EXPECTED_STL_GROUPS
-    if actual != expected:
-        raise RuntimeError(
-            f"{route} Physical Groups {sorted(actual)} do not match {sorted(expected)}"
-        )
-    counts = {
-        (item["dimension"], item["name"]): item.get("element_count", 0)
-        for item in summary["physical_groups"]
-    }
-    empty = sorted(
-        f"{dimension}:{name}" for dimension, name in expected
-        if counts.get((dimension, name), 0) <= 0
-    )
-    if empty:
-        raise RuntimeError(f"{route} has empty Physical Groups: {empty}")
-    if summary["tetrahedron_elements"] <= 0 or summary["triangle_elements"] <= 0:
-        raise RuntimeError(f"{route} must contain TETRA_4 volume and TRI_3 boundary elements")
-    return summary
 
 
 def _run_generic_planar_cut(
