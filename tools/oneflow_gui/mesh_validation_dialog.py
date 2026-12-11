@@ -311,14 +311,14 @@ class MeshValidationDialog(QDialog):
                             producers = []
                             for implementation_id, implementation_label, _ in options:
                                 descriptor = (implementation_id + " " + implementation_label).lower()
-                                if "pure_cpp" in descriptor or "pure c++" in descriptor:
-                                    language = "Pure C++"
-                                elif "hybrid" in descriptor:
+                                if implementation_id == "hybrid" or "hybrid" in descriptor:
                                     language = "Hybrid"
-                                elif "cpp" in descriptor or "c++" in descriptor or "native" in descriptor:
+                                elif implementation_id == "cpp" or implementation_label.strip().lower() == "c++":
                                     language = "C++"
                                 elif "python" in descriptor:
                                     language = "Python"
+                                elif "cpp" in descriptor or "native" in descriptor:
+                                    language = "C++"
                                 else:
                                     raise ValueError(
                                         f"Unsupported geometry implementation label for "
@@ -455,14 +455,12 @@ class MeshValidationDialog(QDialog):
         cpp_only.clicked.connect(lambda: self._set_language_selection("C++", True))
         hybrid_only = QPushButton("Hybrid only")
         hybrid_only.clicked.connect(lambda: self._set_language_selection("Hybrid", True))
-        pure_cpp_only = QPushButton("Pure C++ only")
-        pure_cpp_only.clicked.connect(lambda: self._set_language_selection("Pure C++", True))
         python_only = QPushButton("Python only")
         python_only.clicked.connect(lambda: self._set_language_selection("Python", True))
         both_implementations = QPushButton("All implementations")
         both_implementations.clicked.connect(lambda: self._set_language_selection(None, True))
         for selection_button in (
-            select_all, select_none, cpp_only, hybrid_only, pure_cpp_only,
+            select_all, select_none, cpp_only, hybrid_only,
             python_only, both_implementations
         ):
             selection_button.setFixedHeight(26)
@@ -472,13 +470,12 @@ class MeshValidationDialog(QDialog):
         selection_actions.addSpacing(12)
         selection_actions.addWidget(cpp_only)
         selection_actions.addWidget(hybrid_only)
-        selection_actions.addWidget(pure_cpp_only)
         selection_actions.addWidget(python_only)
         selection_actions.addWidget(both_implementations)
         selection_actions.addStretch(1)
         content_layout.addLayout(selection_actions)
         for selection_button in (
-            select_all, select_none, cpp_only, hybrid_only, pure_cpp_only,
+            select_all, select_none, cpp_only, hybrid_only,
             python_only, both_implementations
         ):
             selection_button.setVisible(self._mesh_file is None)
@@ -682,16 +679,12 @@ class MeshValidationDialog(QDialog):
                     language_item = category.child(language_index)
                     if (
                         language_item.childCount() == 0
-                        or language_item.text(0) not in {"C++", "Hybrid", "Pure C++", "Python"}
+                        or language_item.text(0) not in {"C++", "Hybrid", "Python"}
                     ):
                         continue
                     selected = (
                         language is None
                         or language_item.text(0) == language
-                        or (
-                            language == "C++"
-                            and language_item.text(0) in {"Hybrid", "Pure C++"}
-                        )
                     )
                     self._set_subtree_state(
                         language_item,
