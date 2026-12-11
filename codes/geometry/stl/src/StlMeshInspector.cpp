@@ -145,6 +145,7 @@ StlMeshInspectionReport InspectStlMesh(
     catch (const std::exception& error)
     {
         report.topologyEvaluated = false;
+        report.topology = {};
         report.topologyError = error.what();
     }
 
