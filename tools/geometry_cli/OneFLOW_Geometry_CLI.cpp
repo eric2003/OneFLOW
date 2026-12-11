@@ -2,6 +2,7 @@
 // The closed STL is a fluid-domain shell; inlet/outlet caps are not solid walls.
 #include "PipeGeometryConstructors.h"
 #include "StlSurfaceCut.h"
+#include "StlMeshInspector.h"
 #include "GeometryHash.h"
 #include "TjunctionSurfaceExporter.h"
 #include "RectangularDuctGeometryCLI.h"
@@ -880,6 +881,72 @@ int run_convert_stl(int argc, char** argv) {
   return 0;
 }
 
+int run_inspect_stl(int argc, char** argv) {
+  std::string input, output;
+  for (int i = 2; i < argc; ++i) {
+    const std::string option = argv[i];
+    if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
+    const std::string value = argv[++i];
+    if (option == "--input") input = value;
+    else if (option == "--output") output = value;
+    else throw std::invalid_argument("unknown inspect-stl option: " + option);
+  }
+  if (input.empty())
+    throw std::invalid_argument("inspect-stl requires --input and accepts optional --output");
+
+  const ONEFLOW::StlMesh mesh = ONEFLOW::StlMeshReader::Read(input);
+  const ONEFLOW::StlMeshInspectionReport report = ONEFLOW::InspectStlMesh(mesh);
+  std::ostringstream json;
+  json << std::setprecision(17)
+       << "{\\n"
+       << "  \\"schema\\": \\"oneflow.stl-inspection-report\\",\\n"
+       << "  \\"version\\": 1,\\n"
+       << "  \\"input\\": \\"" << json_escape(input) << "\\",\\n"
+       << "  \\"format_scope\\": \\"ASCII_or_Binary_STL\\",\\n"
+       << "  \\"triangle_count\\": " << report.triangleCount << ",\\n"
+       << "  \\"has_bounds\\": " << (report.hasBounds ? "true" : "false") << ",\\n";
+  auto writeVector = [&](const char* name, const std::array<double, 3>& value) {
+    json << "  \\"" << name << "\\": ["
+         << value[0] << ", " << value[1] << ", " << value[2] << "],\\n";
+  };
+  writeVector("bounds_min", report.minimum);
+  writeVector("bounds_max", report.maximum);
+  json << "  \\"surface_area\\": " << report.surfaceArea << ",\\n"
+       << "  \\"degenerate_triangle_count\\": " << report.degenerateTriangleCount << ",\\n"
+       << "  \\"zero_normal_count\\": " << report.zeroNormalCount << ",\\n"
+       << "  \\"non_unit_normal_count\\": " << report.nonUnitNormalCount << ",\\n"
+       << "  \\"normal_winding_mismatch_count\\": "
+       << report.normalWindingMismatchCount << ",\\n"
+       << "  \\"nonzero_attribute_facet_count\\": "
+       << report.nonzeroAttributeFacetCount << ",\\n"
+       << "  \\"attribute_value_counts\\": {";
+  bool first = true;
+  for (const auto& entry : report.attributeValueCounts) {
+    if (!first) json << ",";
+    json << "\\n    \\"" << entry.first << "\\": " << entry.second;
+    first = false;
+  }
+  if (!first) json << "\\n  ";
+  json << "},\\n"
+       << "  \\"topology_assessment\\": \\"not_evaluated\\",\\n"
+       << "  \\"cfd_readiness\\": \\"not_assessed\\"\\n"
+       << "}\\n";
+
+  const std::string document = json.str();
+  if (!output.empty()) {
+    const std::filesystem::path outputPath(output);
+    if (!outputPath.parent_path().empty())
+      std::filesystem::create_directories(outputPath.parent_path());
+    std::ofstream reportFile(outputPath, std::ios::binary);
+    if (!reportFile) throw std::runtime_error("cannot open STL inspection report: " + output);
+    reportFile << document;
+    reportFile.close();
+    if (!reportFile) throw std::runtime_error("failed writing STL inspection report: " + output);
+  }
+  std::cout << document;
+  return 0;
+}
+
 int run_export_tjunction(int argc, char** argv) {
   std::string request, result;
   for (int i = 2; i < argc; ++i) {
@@ -899,7 +966,7 @@ int run_export_tjunction(int argc, char** argv) {
 
 int main(int argc,char** argv){
  try{
-  if(argc>1 && std::string(argv[1])=="convert-stl") return run_convert_stl(argc,argv);
+  if(argc>1 && std::string(argv[1])=="convert-stl") return run_convert_stl(argc,argv);\n  if(argc>1 && std::string(argv[1])=="inspect-stl") return run_inspect_stl(argc,argv);
   if(argc>1 && std::string(argv[1])=="export-tjunction") return run_export_tjunction(argc,argv);
   if(argc>1 && std::string(argv[1])=="oecd-nea-vattenfall-tee")
     return RunOECDNEAVattenfallTeeCommand(argc,argv);
@@ -940,7 +1007,7 @@ int main(int argc,char** argv){
    if(argc>1 && std::string(argv[1])=="s-bend-occ-geo") return run_occ_geo(argc,argv,"s-bend");
    if(argc>1 && std::string(argv[1])=="occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
   if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\ns-bend\ncircular-pipe\nrectangular-duct\nhexagonal-duct\nrectangular-diffuser\nrectangular-c-bend-diffuser\nvariable-section-pipe\noecd-nea-vattenfall-tee\ncircular-tee-occ-native\ncircular-tee-occ-surface\n";return 0;}
-  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | cut-three [three-port cut options] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, rectangular-c-bend-diffuser, variable-section-pipe\nOperations: convert-stl --input <file> --output <file> --format ascii|binary, export-tjunction --request <json> --result <json>, oecd-nea-vattenfall-tee, circular-tee-occ-native, circular-tee-occ-surface, square-tee-stl, square-tee-occ-geo, square-tee-export, rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, rectangular-c-bend-diffuser, rectangular-c-bend-diffuser-occ-geo, variable-section-pipe-occ-geo, cut, cut-three, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | cut-three [three-port cut options] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, rectangular-c-bend-diffuser, variable-section-pipe\nOperations: convert-stl --input <file> --output <file> --format ascii|binary, inspect-stl --input <file> [--output report.json], export-tjunction --request <json> --result <json>, oecd-nea-vattenfall-tee, circular-tee-occ-native, circular-tee-occ-surface, square-tee-stl, square-tee-occ-geo, square-tee-export, rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, rectangular-c-bend-diffuser, rectangular-c-bend-diffuser-occ-geo, variable-section-pipe-occ-geo, cut, cut-three, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
   Config c;
   if(argc>1 && (std::string(argv[1])=="pipe-bend"||std::string(argv[1])=="s-bend"||std::string(argv[1])=="circular-pipe")){
     c.geometry=argv[1];firstOption=2;
