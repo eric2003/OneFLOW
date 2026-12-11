@@ -255,15 +255,20 @@ Current scope and limitations
   grid/stl_to_gmsh/3d/cylinder_internal_flow/automatic_tetrahedra/python/input.
 * The test deliberately reads only model.stl. It does not read the analytic
   geometry manifest or patch-triangle indices.
-* The Python multi-plane cutter supports any configured number of
-  non-intersecting port cuts, but only one simple loop per plane. Multiple
-  loops on one plane, holes in a cross-section, self-intersecting cuts, and
-  cut-plane intersection edges shared by two planes are rejected explicitly.
-* The native C++ `StlSurfaceCut` kernel and current GUI two-plane form still
-  execute inlet/outlet pairs only. C++ now has a typed named-plane request,
-  a v1 JSON reader, and a compatibility strategy for two planes; the generic
-  multi-plane C++ kernel and native workflow integration remain follow-up
-  work. Multi-port cutting is currently executed by the Python reference CLI.
+* The Python multi-plane cutter and native C++ plane-set cutter are
+  designed for configured non-intersecting port cuts, with one simple loop
+  per plane. Multiple loops on one plane, holes in a cross-section,
+  self-intersecting cuts, and cut-plane intersection edges shared by two
+  planes are rejected explicitly.
+* Native C++ now provides `PlaneSetStlCutter` /
+  `CutStlSurfaceByPlanes()` for a configured plane list, plus the retained
+  `LegacyTwoPlaneStlCutter` compatibility path. Native tests verify
+  two-plane parity against the legacy implementation and reject a case where
+  cut-boundary edges intersect. A successful three-or-more-plane native
+  reference fixture and Python/C++ multi-port parity test are still pending.
+  The current GUI and native Case integration remain two-plane adapters;
+  multi-port execution is available through the Python reference CLI and the
+  new native cutter API, but is not yet exposed as an end-to-end GUI workflow.
 * The plane points and normals are explicit GUI inputs. Automatic local
   direction estimation and picking endpoints directly on a 3-D model are not
   included.
