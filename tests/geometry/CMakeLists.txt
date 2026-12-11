@@ -74,6 +74,7 @@ set ( SRC_DIRS
     ${CMAKE_SOURCE_DIR}/codes/geometry/src/GridConversion.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/src/GmshMeshReader.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/stl/src/StlMeshIO.cpp
+    ${CMAKE_SOURCE_DIR}/codes/geometry/stl/src/StlMeshInspector.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/stl/src/StlSurfaceTopology.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/stl/src/StlSurfaceCut.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/stl/src/StlSurfaceSweep.cpp
@@ -255,6 +256,7 @@ add_oneflow_gtest(UnsGridBoundaryTopologyRoundTripTest UnsGridBoundaryTopologyRo
 add_oneflow_gtest(GridSummaryAdapterTest GridSummaryAdapterTest.cpp)
 add_oneflow_gtest(GmshMeshReaderTest GmshMeshReaderTest.cpp)
 add_oneflow_gtest(StlMeshIOTest StlMeshIOTest.cpp)
+add_oneflow_gtest(StlMeshInspectorTest StlMeshInspectorTest.cpp)
 add_executable(TjunctionSurfaceExporterTest TjunctionSurfaceExporterTest.cpp)
 target_link_libraries(TjunctionSurfaceExporterTest PRIVATE OneFLOW_Geometry GTest::gtest_main)
 gtest_discover_tests(TjunctionSurfaceExporterTest DISCOVERY_MODE PRE_TEST)
