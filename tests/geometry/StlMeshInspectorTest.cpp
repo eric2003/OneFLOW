@@ -67,6 +67,8 @@ TEST(StlMeshInspectorTest, EmptyMeshHasNoBoundsAndZeroMetrics)
     EXPECT_EQ(report.triangleCount, 0u);
     EXPECT_FALSE(report.hasBounds);
     EXPECT_DOUBLE_EQ(report.surfaceArea, 0.0);
+    EXPECT_FALSE(report.topologyEvaluated);
+    EXPECT_FALSE(report.topologyError.empty());
 }
 
 ONEFLOW::StlMesh MakeOutwardTetrahedron()
