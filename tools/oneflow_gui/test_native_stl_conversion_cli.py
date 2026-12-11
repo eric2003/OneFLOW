@@ -142,6 +142,23 @@ class NativeStlConversionCliTest(unittest.TestCase):
             self.assertEqual(report["cfd_readiness"], "not_assessed")
             self.assertEqual(json.loads(report_path.read_text(encoding="utf-8")), report)
 
+            binary = root / "inspection_input_binary.stl"
+            converted = self._run(source, binary, "binary")
+            self.assertEqual(converted.returncode, 0, converted.stdout + converted.stderr)
+            binary_inspected = subprocess.run(
+                [str(self.executable), "inspect-stl", "--input", str(binary)],
+                check=False, capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(
+                binary_inspected.returncode, 0,
+                binary_inspected.stdout + binary_inspected.stderr,
+            )
+            binary_report = json.loads(binary_inspected.stdout)
+            self.assertEqual(binary_report["triangle_count"], report["triangle_count"])
+            self.assertEqual(binary_report["bounds_min"], report["bounds_min"])
+            self.assertEqual(binary_report["bounds_max"], report["bounds_max"])
+            self.assertAlmostEqual(binary_report["surface_area"], report["surface_area"])
+
     def test_inspection_report_cannot_overwrite_source_stl(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "source.stl"
