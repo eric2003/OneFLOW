@@ -36,15 +36,18 @@ Core decision
 
 **One algorithm contract, three implementation routes.**
 
-Python and C++ are two independent implementations of the same documented
-algorithm contract. Hybrid is a composition of those implementations; it is
-not a third copy of the algorithm.
+Python and C++ are two independent implementation tracks for the same
+documented algorithm contracts. Hybrid is not a third algorithm
+implementation: it is a frozen, independently registered snapshot of the
+original C++ workflow at the split point. It starts with the same behavior as
+C++, then remains separate while C++ evolves.
 
-The architecture must not define C++ as a wrapper around Python. A C++ route
-that delegates an algorithm to Python is Hybrid, even if its entry point,
-catalog label, or GUI presentation is C++. Such delegation is permitted as an
-explicit migration step, but it must be visible in the implementation
-manifest and execution report.
+The original C++ route may initially contain the same Python orchestration or
+Python-owned algorithm steps as Hybrid. That does not change its route
+identity: C++ is the evolving implementation track, while Hybrid preserves
+the historical mixed workflow. Remaining Python dependencies in C++ must be
+visible and progressively replaced; they must not cause the C++ Case to be
+renamed or redirected to Hybrid.
 
 Terminology and route identity
 ------------------------------
@@ -76,8 +79,10 @@ Use stable route identifiers in catalogs, reports, tests, and GUI metadata:
 "Pure Python" and "pure C++" describe ownership of OneFLOW algorithms, not
 the implementation language of every dependency. For example, using Gmsh,
 CGNS, HDF5, OCC, or another declared third-party library does not make a
-route Hybrid. Conversely, invoking a OneFLOW Python algorithm from a C++
-process does make that workflow Hybrid.
+route Hybrid. Hybrid is identified by its historical baseline lineage, not by
+reclassifying its algorithms at runtime. A OneFLOW Python dependency in the
+C++ route marks an unfinished native migration; it does not change the route
+name or cause C++ to follow Hybrid.
 
 Architectural layers
 --------------------
@@ -157,9 +162,11 @@ behavior changes in a way that requires renewed qualification, even if the
 request/result schema remains compatible.
 
 Every implementation declares the versions it supports. A change to a
-reference algorithm does not silently certify the C++ implementation. It
-creates a requalification requirement for the corresponding C++ algorithm
-and any Hybrid composition that selects it.
+reference algorithm does not silently certify the C++ implementation. C++
+changes require requalification against the frozen Hybrid baseline and the
+Python reference. Hybrid source, runners, and case assets must not be silently
+updated to follow C++; an incompatible shared-contract change requires an
+explicit compatibility decision and recorded evidence.
 
 Typed data and process boundaries
 ---------------------------------
@@ -178,17 +185,19 @@ map to the same fields and semantics.
 * Preserve unknown optional metadata only where the contract permits it;
   never silently reinterpret an unknown required field.
 
-For an interim Hybrid route, prefer a clear executable/process adapter with a
-versioned request and result document when that matches the existing runtime.
-Do not introduce embedded Python into the C++ runtime merely to hide a
-migration seam. If an in-process language bridge is ever justified by measured
-requirements, it must remain an explicit adapter with its own lifecycle,
-error, packaging, and test contract.
+Hybrid preserves the executable/process adapters and language handoffs that
+exist in the original C++ workflow at the split point. Do not refactor those
+adapters as part of the C++ native rewrite; keep them independently runnable
+and testable.
 
-The C++ route must not import, launch, or require OneFLOW Python
-algorithm modules for any algorithm included in its declared C++ scope.
-Build-time documentation generators and optional developer tools are outside
-that runtime scope.
+During C++ migration, any remaining Python algorithm dependency must be an
+explicit, temporary part of the C++ implementation record. The target C++
+state must not import, launch, or require OneFLOW Python algorithm modules for
+algorithms claimed as native. Do not introduce embedded Python merely to hide
+a migration seam. If an in-process language bridge is ever justified by
+measured requirements, it must remain an explicit adapter with its own
+lifecycle, error, packaging, and test contract. Build-time documentation
+generators and optional developer tools are outside that runtime scope.
 
 Three route definitions
 -----------------------
@@ -394,7 +403,9 @@ The following are architecture violations:
   an algorithm in the declared C++ scope;
 * maintaining separate Python and C++ parameter defaults without an explicit
   contract rule;
-* duplicating the same algorithm in Hybrid orchestration code;
+* changing the frozen Hybrid snapshot as a side effect of C++ refactoring;
+* redirecting Hybrid to newly native C++ modules instead of preserving its
+  split-point behavior;
 * deleting the Python implementation as a shortcut to make the
   C++ route appear complete;
 * using different fixtures or quality thresholds to claim parity;
@@ -406,7 +417,9 @@ The following are permitted:
 
 * different internal data structures in Python and C++;
 * declared third-party libraries used by both implementations;
-* explicit Hybrid handoffs for modules not yet native;
+* preserving the explicit Python/C++ handoffs in the frozen Hybrid baseline;
+* temporarily retaining declared Python dependencies in C++ during migration,
+  provided their status is visible and the native-C++ target remains explicit;
 * numerical output differences within predeclared geometric and quality
   tolerances;
 * Python-based test orchestration that invokes and independently verifies a
@@ -417,10 +430,12 @@ Completion criteria for the first T-Junction phase
 
 The architecture sample is established when:
 
-* the actual Python/C++/Hybrid ownership is inventoried per module;
-* the common request/result and algorithm contracts are documented;
-* Python remains independently runnable;
-* Hybrid declares its module implementation map and has no hidden handoffs;
+* every original C++ Case has a separate Hybrid counterpart, directory,
+  runner/workspace where applicable, and GUI/catalog entry;
+* the initial C++ and Hybrid versions use equivalent source behavior,
+  parameters, commands, inputs, outputs, and acceptance criteria;
+* Python remains independently runnable as a reference where available;
+* Hybrid baseline checks prevent accidental drift while C++ changes;
 * at least one bounded algorithm module has independent Python and C++
   implementations using the same fixtures;
 * cross-validation checks contract, algorithm, and result/quality behavior;
@@ -438,11 +453,12 @@ the working Python reference or destabilizing validated behavior.
 Initial T-Junction implementation audit
 ----------------------------------------
 
-The source audit distinguishes **algorithm ownership** from the language of
-the launcher. A Python runner that only selects inputs, starts a C++ process,
-and records test evidence does not by itself make a route Hybrid. A route is
-Hybrid when Python executes an in-scope OneFLOW algorithm, not merely because
-Python is used for workflow orchestration or acceptance checks.
+The source audit below records the implementation composition present at the
+split point. That starting C++ workflow is copied into Hybrid and retained
+there. The audit distinguishes Python orchestration, Python-owned algorithms,
+C++ algorithms, and third-party tools so the C++ route can replace its Python
+steps incrementally. These implementation details do not reclassify the
+frozen Hybrid baseline or rename the evolving C++ route.
 
 The audit below is based on the current ``hexin`` source and catalog. It is a
 source-level classification; it is not a claim that every listed route has
@@ -595,9 +611,10 @@ Naming and compatibility decision
 The public route names are exactly **Python**, **Hybrid**, and **C++**. The
 short stable route identifiers are ``python``, ``hybrid``, and ``cpp``.
 The Python implementation also serves as the independent reference for
-cross-validation; this role is not part of the GUI route name. Likewise, "Native"
-is not part of the C++ route name: selecting C++ means the declared workflow
-scope is genuinely implemented in C++.
+cross-validation; this role is not part of the GUI route name. Likewise,
+"Native" is not part of the C++ route name. C++ identifies the evolving route;
+its native-completion status must be reported separately until every declared
+OneFLOW algorithm in scope is implemented without Python execution.
 
 Existing Case IDs, implementation IDs, runner paths, output directories,
 and historical result locations are compatibility-sensitive identifiers.
@@ -605,8 +622,9 @@ Do not rename them in this documentation-only clarification. First inventory
 all catalog, GUI, runner, test, report, and saved-workspace consumers. Then
 add or map the explicit route identity while preserving legacy identifiers.
 Existing C++-entry-point workflows that invoke OneFLOW Python algorithms are
-classified as Hybrid by their actual algorithm ownership, even if their
-legacy implementation ID or display label contains "cpp" or "native".
+transitional C++ implementations at the split point. Their current mixed
+behavior is preserved by the separate Hybrid baseline; the C++ route then
+replaces those Python-owned steps independently.
 
 Initial Circular Duct consumer inventory (source-level; no identifiers changed)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -639,14 +657,15 @@ The following consumers were confirmed for the four Circular Duct Case IDs:
   output locations. The source search is not sufficient to prove that every
   user-created or historical saved workspace has been inventoried.
 
-Compatibility decision: keep all existing Case IDs, implementation IDs,
-runner paths, output filenames, and report fields unchanged during this
-architecture clarification. In particular, ``native_cpp_geometry`` is a
-legacy implementation selector, not the public route identity. Add explicit
-``python`` / ``hybrid`` / ``cpp`` route identity as separate metadata only
-after all catalog, GUI, runtime, test, report, workflow, and saved-workspace
-consumers have a migration/compatibility plan. Do not infer or overwrite a
-saved workspace implementation selection.
+Compatibility decision: preserve every existing C++ Case ID, implementation
+ID, title, ``cpp/`` directory, runner path, output filename, and report field.
+Add a separate Hybrid counterpart for every original C++ item, with its own
+``hybrid/`` directory/workspace and ``(Hybrid)`` GUI identity. Route-based
+Cases use a distinct ``hybrid`` implementation entry; standalone catalogued
+C++ cases use a separate Hybrid Case entry. In particular,
+``native_cpp_geometry`` remains a legacy C++ implementation selector where
+it already exists; it is not renamed. Never infer or overwrite a saved
+workspace's original C++ selection.
 
 Do not relabel a workflow as C++ until every OneFLOW-owned algorithm in its
 declared scope has an independent C++ implementation and passes the required
