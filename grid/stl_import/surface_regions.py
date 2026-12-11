@@ -86,8 +86,11 @@ def write_multi_cut_artifacts(
     )
     if any(not valid_name(name) for name in cap_triangles):
         raise ValueError("cut cap names must contain only letters, digits and underscores")
-    if any(not valid_name(region) or region == "wall" for region in cap_regions.values()):
-        raise ValueError("parent regions must be valid names distinct from the reserved wall region")
+    reserved_names = {"wall", "closed_surface", "region_manifest"}
+    if any(not valid_name(region) or region in reserved_names for region in cap_regions.values()):
+        raise ValueError("parent regions must be valid names distinct from reserved artifact names")
+    if set(cap_triangles) & reserved_names:
+        raise ValueError("subregion names must not collide with reserved artifact names")
     if any(not triangles for triangles in cap_triangles.values()):
         raise ValueError("every named cut cap must contain triangles")
 
