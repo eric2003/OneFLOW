@@ -960,11 +960,11 @@ int run_inspect_stl(int argc, char** argv) {
        << "    \"euler_characteristic\": " << report.topology.eulerCharacteristic << ",\n"
        << "    \"signed_volume\": " << report.topology.signedVolume << ",\n"
        << "    \"is_closed_two_manifold\": "
-       << (report.topology.IsClosedTwoManifold() ? "true" : "false") << ",\n"
+       << (report.topologyEvaluated && report.topology.IsClosedTwoManifold() ? "true" : "false") << ",\n"
        << "    \"is_closed_genus_zero_shell\": "
-       << (report.topology.IsClosedGenusZeroShell() ? "true" : "false") << ",\n"
+       << (report.topologyEvaluated && report.topology.IsClosedGenusZeroShell() ? "true" : "false") << ",\n"
        << "    \"has_consistent_outward_orientation\": "
-       << (report.topology.HasConsistentOutwardOrientation() ? "true" : "false") << "\n"
+       << (report.topologyEvaluated && report.topology.HasConsistentOutwardOrientation() ? "true" : "false") << "\n"
        << "  },\n";
   if (!report.topologyEvaluated)
     json << "  \"topology_error\": \"" << json_escape(report.topologyError) << "\",\n";
