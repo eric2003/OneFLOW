@@ -7,6 +7,7 @@ import math
 import subprocess
 import sys
 from pathlib import Path
+from typing import Callable
 
 ROOT = Path(__file__).resolve().parents[7]
 if str(ROOT) not in sys.path:
@@ -197,6 +198,7 @@ def _orient_surface_groups(nodes: dict, groups: dict):
 
 def export_surface(
     msh: Path, output: Path, operating_mode: str, *, refinement_levels: int = 0,
+    exporter: Callable[[dict], dict] | None = None,
 ) -> dict:
     if operating_mode not in OPERATING_MODES:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
@@ -227,7 +229,7 @@ def export_surface(
             for name in ("main_left", "main_right", "branch")
         },
     }
-    contract_result = export_request(request)
+    contract_result = (exporter or export_request)(request)
     exported = {
         "stl": Path(contract_result["stl"]),
         "region_manifest": Path(contract_result["region_manifest"]),

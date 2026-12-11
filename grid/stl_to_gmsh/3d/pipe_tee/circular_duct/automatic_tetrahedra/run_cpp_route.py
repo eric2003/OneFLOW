@@ -25,7 +25,6 @@ from circular_tee_occ import OPERATING_MODES, export_surface
 from cut_planes import build_circular_tee_cut_planes
 from route_validation import validate_mesh as _validate_mesh
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
-from grid.stl_to_gmsh.pipe_tee_surface_export_contract import export_request
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
 
 
@@ -55,6 +54,28 @@ def _run(command: list[str], label: str, cwd: Path) -> dict:
         print(result.stderr[-2000:], end="" if result.stderr.endswith("\n") else "\n", file=sys.stderr, flush=True)
     return {"stdout_tail": result.stdout[-4000:], "stderr_tail": result.stderr[-4000:]}
 
+
+
+def _export_request_cpp(request: dict, executable: Path, label: str) -> dict:
+    output = Path(request["output"]).expanduser().resolve()
+    request_path = output.parent / f"{output.stem}.surface_export_request.json"
+    result_path = output.parent / f"{output.stem}.surface_export_result.json"
+    request_path.write_text(
+        json.dumps(request, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    _run(
+        [str(executable), "export-tjunction", "--request", str(request_path),
+         "--result", str(result_path)],
+        label,
+        ROOT,
+    )
+    if not result_path.is_file():
+        raise RuntimeError(f"{label} did not write its result JSON: {result_path}")
+    result = json.loads(result_path.read_text(encoding="utf-8"))
+    if result.get("status") != "success":
+        raise RuntimeError(f"{label} returned a non-success result")
+    return result
 
 def _native_cut_command(
     executable: Path, source_stl: Path, output_directory: Path,
@@ -159,10 +180,13 @@ def run_case(
     started = time.perf_counter()
     source_export = export_surface(
         source_msh, source_stl, operating_mode, refinement_levels=0,
+        exporter=lambda request: _export_request_cpp(
+            request, geometry_cli, "Native C++ source-surface export",
+        ),
     )
     timings["shared_t_junction_source_surface_export"] = time.perf_counter() - started
     print(
-        "Shared T-junction exporter wrote the source closed STL and its "
+        "Native C++ T-junction exporter wrote the source closed STL and its "
         "checksum-bound regions and named port subregions.",
         flush=True,
     )
@@ -209,10 +233,19 @@ def run_case(
             )
 
         started = time.perf_counter()
-        request = json.loads(export_request_path.read_text(encoding="utf-8"))
-        exported_result = export_request(request)
+        export_result_path = cut_directory / "surface_export_result.json"
+        _run(
+            [str(geometry_cli), "export-tjunction",
+             "--request", str(export_request_path),
+             "--result", str(export_result_path)],
+            "Native C++ generic-cut surface export",
+            ROOT,
+        )
+        if not export_result_path.is_file():
+            raise RuntimeError("Native C++ T-junction exporter did not write its result JSON")
+        exported_result = json.loads(export_result_path.read_text(encoding="utf-8"))
         if exported_result.get("status") != "success":
-            raise RuntimeError("Public T-junction exporter did not accept the native cut request")
+            raise RuntimeError("Native C++ T-junction exporter did not accept the cut request")
         volume_surface = Path(exported_result["stl"]).expanduser().resolve()
         final_region_manifest = Path(exported_result["region_manifest"]).expanduser().resolve()
         final_geometry_manifest = volume_surface.with_suffix(".geometry.json")
