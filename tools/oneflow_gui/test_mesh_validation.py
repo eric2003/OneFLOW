@@ -1135,6 +1135,14 @@ class MeshValidationCatalogTest(unittest.TestCase):
             mesh_case_implementation_language(repository_root, "stl_to_gmsh_square"),
             "C++",
         )
+        self.assertEqual(
+            mesh_case_implementation_language(repository_root, "stl_to_gmsh_square_hybrid"),
+            "Hybrid",
+        )
+        choices = dict(mesh_case_choices(repository_root))
+        self.assertEqual(
+            choices["stl_to_gmsh_square_hybrid"], "One Square QUAD_4 Cell (Hybrid)"
+        )
 
     def test_repository_catalog_exposes_3d_cylinder_existing_mesh(self):
         repository_root = Path(__file__).resolve().parents[2]
