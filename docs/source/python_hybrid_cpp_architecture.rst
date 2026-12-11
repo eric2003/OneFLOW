@@ -413,47 +413,123 @@ the working Python reference or destabilizing validated behavior.
 Initial T-Junction implementation audit
 ----------------------------------------
 
-The first source inspection on ``hexin`` confirms that the existing
-implementation is already mixed in important places. This is a source-level
-ownership finding, not a claim that every execution variant has been run in
-this audit.
+The source audit distinguishes **algorithm ownership** from the language of
+the launcher. A Python runner that only selects inputs, starts a C++ process,
+and records test evidence does not by itself make a route Hybrid. A route is
+Hybrid when Python executes an in-scope OneFLOW algorithm, not merely because
+Python is used for workflow orchestration or acceptance checks.
 
-**Observed OECD/NEA–Vattenfall OCC-to-STL path:**
+The audit below is based on the current ``hexin`` source and catalog. It is a
+source-level classification; it is not a claim that every listed route has
+been freshly executed in this audit.
 
-* ``geometry/cpp/generate_pipe_tee.cpp`` creates the OCC geometry script,
-  invokes Gmsh, and then launches the configured Python interpreter with
-  ``geometry/python/generate_pipe_tee.py`` to extract and export the STL.
-* The Python geometry exporter reads MSH2 surface groups, validates the
-  analytic T-junction geometry, builds the versioned surface-export request,
-  and delegates region serialization to
-  ``pipe_tee_surface_export_contract.py``.
-* ``pipe_tee_surface_export_contract.py`` delegates to
-  ``pipe_tee_surface_regions.py`` for the shared region-aware STL output.
-* The C++-entry-point runner ``run_pipe_tee_cpp_case.py`` invokes the
-  prebuilt ``OneFLOW_Geometry_CLI``, then uses the Python
-  ``generate_volume_mesh`` workflow for the STL volume-meshing route.
-* The catalog currently uses ``kind: cpp`` and the implementation ID
-  ``native_cpp_stl_regions`` for this C++-entry-point implementation.
-  Those fields describe the selected entry point/workspace component; by
-  themselves they do not prove that the entire workflow is C++.
+**OECD/NEA–Vattenfall:**
 
-Therefore, the current C++-entry-point OCC-to-STL workflow is **Hybrid
-Execution at workflow scope**. Its OCC geometry construction is a C++
-implementation; its MSH-to-STL extraction/region export and STL volume
-meshing still include Python-owned algorithms. Do not remove those Python
-stages until corresponding C++ implementations pass the same contracts and
-fixtures.
+.. list-table::
+   :header-rows: 1
+   :widths: 22 24 34 20
 
-This finding does not invalidate the existing C++ geometry work or its
-regression value. It makes the migration boundary explicit and prevents an
-entry-point language from being mistaken for end-to-end algorithm ownership.
+   * - Case route
+     - C++-owned work observed
+     - Python-owned in-scope work observed
+     - Preliminary identity
+   * - OCC Native
+     - OCC geometry script generation and Gmsh invocation in
+       ``geometry/cpp/generate_pipe_tee.cpp``.
+     - Python MSH2-to-STL extraction/region export through
+       ``geometry/python/generate_pipe_tee.py``; Python direct-OCC
+       volume-mesh workflow through ``mesh_occ_volume``.
+     - **Hybrid**
+   * - OCC → STL
+     - C++ OCC geometry generation.
+     - Python extraction, analytic validation, shared region-aware STL
+       export, and ``generate_volume_mesh``.
+     - **Hybrid**
+   * - Manual STL
+     - No independent Manual STL algorithm in this C++ entry: it delegates
+       to the same C++ OCC-to-STL runner.
+     - Same Python exporter and volume-meshing pipeline as OCC → STL.
+     - **Hybrid alias**
+   * - Generic Planar Cut
+     - C++ OCC source generation and native three-plane blind-input cutter.
+     - Python STL reading/analysis, public export-request handling,
+       region-aware STL serialization, and volume meshing.
+     - **Hybrid**
 
-The next source-audit task is to classify each T-Junction case and each
-algorithm module separately, including OCC Native, OCC-to-STL, Manual STL,
-and Generic Planar Cut. Preserve existing implementation IDs until all
-catalog, GUI, runner, test, and report consumers have been inventoried.
-Then introduce explicit route identity and per-module ownership metadata
-without breaking current workspace paths or regression cases.
+The OECD C++ geometry driver explicitly receives a Python executable and
+extractor path. The C++ driver writes the OCC geometry script and invokes
+Gmsh, then launches the Python extractor. The shared C++-entry runner also
+calls Python volume-meshing functions. The Manual STL C++ entry is explicitly
+documented as a temporary OCC-to-STL alias; it must not be counted as an
+independent Manual STL implementation.
+
+**Circular Duct:**
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 25 33 20
+
+   * - Case route
+     - C++-owned work observed
+     - Python-owned in-scope work observed
+     - Preliminary identity
+   * - OCC Native
+     - Catalog declares a native C++ OCC BooleanUnion volume-mesh provider.
+     - Python runner performs post-generation MSH inspection and report
+       construction; this appears to be acceptance/orchestration rather than
+       a geometry algorithm.
+     - **C++ candidate; verify CLI scope**
+   * - OCC → STL
+     - C++ OCC source-surface generation.
+     - Python source-surface export, public T-junction exporter, and
+       region-aware volume meshing.
+     - **Hybrid**
+   * - Manual STL
+     - Current C++ entry generates the OCC source surface; it does not
+       implement an independent analytic Manual STL generator.
+     - Python export and shared region-aware volume meshing.
+     - **Hybrid alias**
+   * - Generic Planar Cut
+     - C++ OCC source-surface generation and native three-plane cutter.
+     - Python public exporter and region-aware volume meshing.
+     - **Hybrid**
+
+For Circular Duct OCC Native, do not call the route Hybrid solely because its
+Python runner validates the generated MSH4 and writes a report. First verify
+that the C++ CLI owns the complete in-scope geometry and volume-mesh
+algorithms. If so, keep the algorithm route as C++ and treat the Python runner
+as a workflow/test adapter. This is an important distinction: language used
+for orchestration and evidence is not the same as language used to execute
+the algorithm under test.
+
+**Shared algorithm boundary now visible:**
+
+* The public request/response adapter is
+  ``grid/stl_to_gmsh/pipe_tee_surface_export_contract.py``.
+* Region-aware STL serialization is delegated to
+  ``grid/stl_to_gmsh/pipe_tee_surface_regions.py``.
+* OECD/NEA Python extraction is in
+  ``grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/geometry/python/generate_pipe_tee.py``.
+* Circular route composition is in
+  ``grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_cpp_route.py``.
+* The OECD generic cutter runner composes the native cutter with Python
+  validation, export, and volume meshing in
+  ``.../oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_cpp_case.py``.
+
+The first suitable shared replacement boundary is the **T-Junction public
+surface exporter**, not a wholesale rewrite of each route runner. Its request
+contract and region serialization should remain stable while a C++
+implementation is added and tested against the existing Python implementation.
+This gives OCC → STL, Manual STL aliases, and Generic Planar Cut a common
+migration seam. It also avoids changing the already validated OECD/NEA
+geometry construction and cutter algorithms prematurely.
+
+The next source-audit task is to verify the Circular OCC Native CLI's complete
+algorithm scope, then inventory every consumer of route identity: catalog,
+GUI, runner, tests, reports, and saved workspace paths. Preserve existing
+implementation IDs until that inventory is complete. Add explicit route
+identity and per-module ownership metadata without changing current execution,
+Case IDs, parameters, output paths, or regression fixtures.
 
 
 Naming and compatibility decision
