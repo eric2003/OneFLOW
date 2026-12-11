@@ -212,7 +212,7 @@ def _runner_layout(root: Path, case: dict[str, Any], implementation: dict[str, A
             if (
                 implementation.get("id") == "hybrid"
                 or implementation.get("workspace_component") == "hybrid"
-            ) and hybrid_directory.is_dir():
+            ):
                 try:
                     script_file.relative_to(hybrid_directory)
                     return "LOCAL"
