@@ -814,7 +814,7 @@ class HybridCaseDirectoryParityTest(unittest.TestCase):
             with self.subTest(case=cpp_entry["id"]):
                 hybrid_entry = by_id.get(f"{cpp_entry['id']}_hybrid")
                 self.assertIsNotNone(hybrid_entry, cpp_entry["id"])
-                expected_directory = cpp_entry["directory"][:-4] + "hybrid"
+                expected_directory = cpp_entry["directory"].removesuffix("/cpp") + "/hybrid"
                 self.assertEqual(hybrid_entry["directory"], expected_directory)
                 self.assertTrue(hybrid_entry["title"].endswith("(Hybrid)"))
 
