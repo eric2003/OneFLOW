@@ -99,7 +99,9 @@ it selects input/output paths, discovers the prebuilt geometry CLI, starts
 the process and displays its output. It never parses or rewrites STL records.
 A missing executable is reported with build guidance; the GUI does not compile
 the C++ target implicitly. Input and output paths must differ, so conversion
-cannot overwrite the selected source accidentally.
+cannot overwrite the selected source accidentally. The C++ ``ConvertStlFile``
+API also rejects identical or filesystem-equivalent source and destination paths,
+so the protection does not depend on the GUI.
 
 The CLI integration checks run the actual executable on both Linux and
 Windows. They cover ASCII → Binary → ASCII, Binary → ASCII with an 80-byte
