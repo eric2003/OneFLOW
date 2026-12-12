@@ -224,6 +224,25 @@ class PipeTeeGeometryTest(unittest.TestCase):
         self.assertIn("main_inset = inset_diameter_factor * DEFAULTS[\"main_diameter\"]", generic_python)
         self.assertIn("branch_inset = inset_diameter_factor * DEFAULTS[\"branch_diameter\"]", generic_python)
 
+    def test_msh_version_selector_is_synchronized_and_keeps_22_default(self):
+        base = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall"
+        cpp_source = (base / "geometry/cpp/generate_pipe_tee.cpp").read_text(encoding="utf-8")
+        python_source = (base / "geometry/python/generate_pipe_tee.py").read_text(encoding="utf-8")
+        cpp_runner = (base / "automatic_tetrahedra/run_pipe_tee_cpp_case.py").read_text(encoding="utf-8")
+        python_runner = (base / "automatic_tetrahedra/run_pipe_tee_case.py").read_text(encoding="utf-8")
+        python_stl_runner = (base / "automatic_tetrahedra/run_pipe_tee_stl_case.py").read_text(encoding="utf-8")
+
+        self.assertIn('args["--msh-version"] : "2.2"', cpp_source)
+        self.assertIn('mshVersion == "4.1" ? "msh4" : "msh2"', cpp_source)
+        self.assertIn("ReadGmsh41AsciiMesh", cpp_source)
+        self.assertIn('msh_version: str = "2.2"', python_source)
+        self.assertIn('"msh4" if msh_version == "4.1" else "msh2"', python_source)
+        self.assertIn('default="2.2"', python_source)
+        self.assertIn('"--msh-version", msh_version', cpp_runner)
+        self.assertIn('msh_version: str = "2.2"', python_runner)
+        self.assertIn('default="2.2"', python_runner)
+        self.assertIn('msh_version=args.msh_version', python_stl_runner)
+
     def test_cpp_route_uses_the_prebuilt_shared_geometry_cli(self):
         root = Path(__file__).resolve().parents[4]
         implementation_directory = (
