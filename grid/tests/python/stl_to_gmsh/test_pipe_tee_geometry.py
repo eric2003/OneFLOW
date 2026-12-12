@@ -87,7 +87,8 @@ class PipeTeeGeometryTest(unittest.TestCase):
         )
         self.assertNotIn("python_stl_regions", native_implementations)
         self.assertIn("python_stl_regions", stl_implementations)
-        self.assertIn("native_cpp_stl_regions", stl_implementations)
+        self.assertIn("hybrid", stl_implementations)
+        self.assertIn("cpp", stl_implementations)
         for implementation in (
             *native_implementations.values(), *stl_implementations.values()
         ):
@@ -96,12 +97,13 @@ class PipeTeeGeometryTest(unittest.TestCase):
                 implementation["script"],
             )
         self.assertEqual(native_implementations["hybrid"]["kind"], "cpp")
+        self.assertEqual(stl_implementations["hybrid"]["kind"], "cpp")
         self.assertEqual(
             native_implementations["cpp"]["compiler_standard"],
             "c++17",
         )
         self.assertEqual(
-            stl_implementations["native_cpp_stl_regions"]["compiler_standard"],
+            stl_implementations["cpp"]["compiler_standard"],
             "c++17",
         )
         self.assertFalse(
