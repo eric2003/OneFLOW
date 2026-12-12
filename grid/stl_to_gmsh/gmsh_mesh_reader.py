@@ -141,8 +141,11 @@ def read_msh41_surface(path: Path, required_groups: Iterable[str]) -> tuple[Node
         raise ValueError("MSH 4.1 file is missing the $Entities section")
     tokens = iter(" ".join(entities).split())
     entity_physical_tags: dict[tuple[int, int], list[int]] = {}
-    for dim in range(4):
-        count = int(next(tokens))
+    # MSH 4.1 stores all four dimension counts on the first line. Read them
+    # together before consuming any entity records; otherwise the volume
+    # count is mistaken for the first surface entity tag.
+    entity_counts = [int(next(tokens)) for _ in range(4)]
+    for dim, count in enumerate(entity_counts):
         for _ in range(count):
             tag = int(next(tokens))
             for _axis in range(3 if dim == 0 else 6):
