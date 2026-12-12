@@ -1141,7 +1141,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         choices = dict(mesh_case_choices(repository_root))
         self.assertEqual(
-            choices["stl_to_gmsh_square_hybrid"], "One Square QUAD_4 Cell (Hybrid)"
+            choices["stl_to_gmsh_square_hybrid"], "STL to Gmsh: One Square QUAD_4 Cell (Hybrid)"
         )
 
     def test_repository_catalog_exposes_3d_cylinder_existing_mesh(self):
@@ -1957,9 +1957,9 @@ class MeshValidationCatalogTest(unittest.TestCase):
             cpp_workspace = mesh_validation_workspace(
                 repository_root, entry["id"], implementation_id="native_cpp_geometry"
             )
-        hybrid_workspace = mesh_validation_workspace(
-            repository_root, entry["id"], implementation_id="hybrid"
-        )
+            hybrid_workspace = mesh_validation_workspace(
+                repository_root, entry["id"], implementation_id="hybrid"
+            )
         expected = (
             paths.mesh_validation / "pipe_bend" / "90_degree"
             / "manual_stl" / "automatic_tetrahedra" / "inlet_outlet"
@@ -3654,13 +3654,17 @@ class HybridCppInventoryTest(unittest.TestCase):
                 continue
             source_files = {
                 path.relative_to(source_directory).as_posix(): path.read_bytes()
-                for path in source_directory.rglob("*") if path.is_file()
+                for path in source_directory.rglob("*")
+                if path.is_file() and "__pycache__" not in path.parts
+                and path.suffix not in {".pyc", ".pyo"}
             }
             if not source_files:
                 continue
             hybrid_files = {
                 path.relative_to(hybrid_directory).as_posix(): path.read_bytes()
-                for path in hybrid_directory.rglob("*") if path.is_file()
+                for path in hybrid_directory.rglob("*")
+                if path.is_file() and "__pycache__" not in path.parts
+                and path.suffix not in {".pyc", ".pyo"}
             }
             self.assertEqual(source_files, hybrid_files, entry["id"])
             checked += 1
