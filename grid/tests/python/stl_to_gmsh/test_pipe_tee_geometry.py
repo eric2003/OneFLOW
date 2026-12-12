@@ -351,7 +351,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
                     )
             self.assertTrue(run_gmsh.called)
             self.assertIn("-format", run_gmsh.call_args.args[0])
-            self.assertIn("msh2", run_gmsh.call_args.args[0])
+            self.assertIn("msh4", run_gmsh.call_args.args[0])
             self.assertEqual(
                 exporter.call_args.kwargs["geometry_parameters"]["main_inlet_length"],
                 0.420,
@@ -383,6 +383,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
 
             legacy_output = Path(temporary) / "msh22_compatibility.stl"
             with (
+                patch.object(MODULE.shutil, "which", return_value="/usr/bin/gmsh"),
                 patch.object(MODULE.subprocess, "run") as legacy_gmsh,
                 patch.object(MODULE, "export_surface", return_value={"stl": legacy_output}),
             ):

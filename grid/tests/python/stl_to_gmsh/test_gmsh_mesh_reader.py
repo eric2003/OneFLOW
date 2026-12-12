@@ -25,7 +25,7 @@ $EndNodes
 $Elements
 4
 1 1 2 1 1 10 20
-2 22 2 1 1 10 20 30
+2 22 2 3 3 10 20 30
 3 2 2 2 2 10 30 40
 4 4 2 1 1 10 20 30 40
 $EndElements
@@ -111,6 +111,14 @@ class GmshMeshReaderTest(unittest.TestCase):
             self.read_fixture(MSH2.replace("2.2 0 8", "4.1 0 8"))
         with self.assertRaisesRegex(ValueError, "Only ASCII Gmsh MSH 2.2"):
             self.read_fixture(MSH2.replace("2.2 0 8", "2.2 1 8"))
+
+    def test_rejects_high_order_triangle_in_requested_surface_group(self):
+        content = MSH2.replace(
+            "2 22 2 3 3 10 20 30",
+            "2 22 2 1 1 10 20 30",
+        )
+        with self.assertRaisesRegex(ValueError, "unsupported MSH2 surface element type 22"):
+            self.read_fixture(content)
 
     def test_rejects_missing_required_physical_group(self):
         content = MSH2.replace("$PhysicalNames\n2\n", "$PhysicalNames\n1\n").replace('2 2 "main_left"\n', "")
