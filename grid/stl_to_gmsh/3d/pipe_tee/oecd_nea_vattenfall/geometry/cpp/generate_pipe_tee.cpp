@@ -316,7 +316,7 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
     const double meshSize = args.count("--mesh-size") ? std::stod(args["--mesh-size"]) : 0.03;
     if (!std::isfinite(meshSize) || meshSize <= 0.0)
       throw std::invalid_argument("mesh size must be positive and finite");
-    const std::string mshVersion = args.count("--msh-version") ? args["--msh-version"] : "2.2";
+    const std::string mshVersion = args.count("--msh-version") ? args["--msh-version"] : "4.1";
     if (mshVersion != "2.2" && mshVersion != "4.1")
       throw std::invalid_argument("--msh-version must be 2.2 or 4.1");
     const std::string operatingMode = args.count("--operating-mode")
@@ -459,7 +459,7 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
       stream << manifest.dump(2) << '\n';
       if (!stream) throw std::runtime_error("failed writing native geometry manifest");
     }
-    std::cout << "PASS: native C++ geometry, MSH2 reader, analytic validation and STL exporter generated "
+    std::cout << "PASS: native C++ geometry, MSH reader, analytic validation and STL exporter generated "
               << stlPath << '\n';
   } catch (const std::exception& error) {
     std::cerr << "T-junction C++ geometry failed: " << error.what() << '\n';
