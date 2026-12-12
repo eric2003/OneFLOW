@@ -290,6 +290,11 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
     for (const auto* key : {"--output", "--gmsh"})
       if (!args.count(key)) throw std::invalid_argument(std::string("required option missing: ") + key);
     const std::filesystem::path output = std::filesystem::absolute(args["--output"]).lexically_normal();
+    std::string outputExtension = output.extension().string();
+    std::transform(outputExtension.begin(), outputExtension.end(), outputExtension.begin(),
+        [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+    if (outputExtension != ".stl")
+      throw std::invalid_argument("T-junction output must use the .stl extension");
     const auto root = repository_root();
     const auto relativeOutput = output.lexically_relative(root);
     if (output == root || (!relativeOutput.empty() && *relativeOutput.begin() != ".."))
@@ -371,6 +376,11 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
     ONEFLOW::ExportTjunctionSurfaceRequest(requestPath.string(), resultPath.string());
     const Json exportResult = Json::parse(read_bytes(resultPath));
     const Json exportedSurface = exportResult.at("surface");
+    std::vector<std::string> portSubregionNames;
+    for (auto it = exportedSurface.at("port_subregion_triangle_counts").begin();
+         it != exportedSurface.at("port_subregion_triangle_counts").end(); ++it)
+      portSubregionNames.push_back(it.key());
+    std::sort(portSubregionNames.begin(), portSubregionNames.end());
     const auto regionManifestPath = std::filesystem::path(exportResult.at("region_manifest").get<std::string>());
     const auto stlPath = std::filesystem::path(exportResult.at("stl").get<std::string>());
 
@@ -421,7 +431,7 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
       {"intended_gmsh_physical_groups", {
         {"surface", {"wall", "main_inflow", "branch_inflow", "outflow"}},
         {"stl_surface", {"wall", "inflow", "outflow"}},
-        {"stl_surface_subregions", {"branch_inflow", "main_left_inflow", "main_right_outflow"}},
+        {"stl_surface_subregions", portSubregionNames},
         {"direct_occ_volume_mesh_surface_groups", {"wall", "main_inflow", "branch_inflow", "outflow"}},
         {"volume", {"fluid_domain"}}
       }},
