@@ -769,7 +769,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
             cpp_runner = (
                 Path(__file__).resolve().parents[4] / "grid" / "stl_to_gmsh" / "3d"
                 / "pipe_tee" / "oecd_nea_vattenfall" / "automatic_tetrahedra"
-                / "run_pipe_tee_cpp_case.py"
+                / "occ_native" / "cpp" / "run_pipe_tee_cpp_case.py"
             )
             cpp_run_case = runpy.run_path(str(cpp_runner))["run_case"]
             cpp_mesh = cpp_run_case(
