@@ -277,7 +277,7 @@ int RunCircularTeeOccSurfaceCommand(int argc, char** argv) {
     geo << std::setprecision(12)
         << "SetFactory(\"OpenCASCADE\");\n"
         << "Geometry.OCCBooleanPreserveNumbering = 0;\n"
-        << "Mesh.MshFileVersion = 2.2;\n"
+        << "Mesh.MshFileVersion = 4.1;\n"
         << "Mesh.MeshSizeMin = " << mesh_size * 0.5 << ";\n"
         << "Mesh.MeshSizeMax = " << mesh_size << ";\n"
         << "Mesh.MeshSizeFromCurvature = " << (curvature_sizing ? 12 : 0) << ";\n"
