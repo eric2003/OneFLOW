@@ -319,7 +319,7 @@ int RunCircularTeeOccSurfaceCommand(int argc, char** argv) {
                                std::to_string(result));
     if (!std::filesystem::is_regular_file(output) ||
         std::filesystem::file_size(output) == 0)
-      throw std::runtime_error("Gmsh did not produce a non-empty MSH2 surface mesh");
+      throw std::runtime_error("Gmsh did not produce a non-empty MSH 4.1 surface mesh");
 
     std::cout << "PASS: native C++ Circular T-junction OCC surface mesh generated "
               << output << '\n';
