@@ -28,6 +28,38 @@ $Elements
 2 2 2 2 20 20 40 30
 $EndElements
 )MSH";
+const std::string msh41PhysicalGroups=R"MSH($MeshFormat
+4.1 0 8
+$EndMeshFormat
+$PhysicalNames
+2
+2 1 "wall"
+2 2 "main_left"
+$EndPhysicalNames
+$Entities
+0 0 2 0
+1 0 0 0 1 1 0 1 1 0
+2 0 0 0 1 1 0 1 2 0
+$EndEntities
+$Nodes
+2 4 10 40
+2 1 0 3
+10 20 30
+0 0 0
+1 0 0
+0 1 0
+2 2 0 1
+40
+0 0 1
+$EndNodes
+$Elements
+2 2 1 2
+2 1 2 1
+1 10 20 30
+2 2 2 1
+2 10 30 40
+$EndElements
+)MSH";
 const std::string mesh=R"MSH($MeshFormat
 4.1 0 8
 $EndMeshFormat
@@ -62,6 +94,20 @@ $Elements
 $EndElements
 )MSH";
 }
+TEST(GmshMeshReaderTest, ReadsMsh41PhysicalSurfaceAssociations) {
+    const auto parsed = ONEFLOW::ReadGmsh41AsciiMesh(msh41PhysicalGroups);
+    ASSERT_EQ(parsed.version, "4.1");
+    ASSERT_EQ(parsed.physicalNames.size(), 2u);
+    EXPECT_EQ(parsed.physicalNames.at({2, 1}), "wall");
+    EXPECT_EQ(parsed.physicalNames.at({2, 2}), "main_left");
+    EXPECT_EQ(parsed.entityPhysicalTags.at({2, 1}), (std::vector<long long>{1}));
+    EXPECT_EQ(parsed.entityPhysicalTags.at({2, 2}), (std::vector<long long>{2}));
+    ASSERT_EQ(parsed.elements.size(), 2u);
+    EXPECT_EQ(parsed.elements[0].entityDimension, 2);
+    EXPECT_EQ(parsed.elements[0].entityTag, 1);
+    EXPECT_EQ(parsed.elements[1].entityTag, 2);
+}
+
 TEST(GmshMeshReaderTest, ReadsCoordinatesEntityAndOrderedConnectivity) {
  auto m=ONEFLOW::ReadGmsh41AsciiMesh(mesh);ASSERT_EQ(m.nodes.size(),4u);ASSERT_EQ(m.elements.size(),6u);
  EXPECT_EQ(m.nodes[0].tag,10);EXPECT_DOUBLE_EQ(m.nodes[2].coordinates[1],1.0);
