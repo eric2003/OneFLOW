@@ -581,6 +581,16 @@ class MeshValidationDialog(QDialog):
         self.execution_progress.setValue(0)
         self.execution_progress.setFormat("Completed workflow stages: %p%")
         execution_layout.addWidget(self.execution_progress)
+        self.execution_substage_label = QLabel("No backend substage details yet.")
+        self.execution_substage_label.setWordWrap(True)
+        execution_layout.addWidget(self.execution_substage_label)
+        self.execution_substage_progress = QProgressBar()
+        self.execution_substage_progress.setRange(0, 100)
+        self.execution_substage_progress.setValue(0)
+        self.execution_substage_progress.setFormat("Current backend stage milestones: %p%")
+        self.execution_substage_progress.setVisible(False)
+        self.execution_substage_label.setVisible(False)
+        execution_layout.addWidget(self.execution_substage_progress)
         self.execution_current_stage = QLabel("Waiting for execution events.")
         self.execution_current_stage.setWordWrap(True)
         execution_layout.addWidget(self.execution_current_stage)
@@ -880,18 +890,37 @@ class MeshValidationDialog(QDialog):
         case_id = str(event.get("case_id") or "workflow")
         stage_id = str(event.get("stage_id") or case_id)
         status = str(event.get("status") or "running")
-        percent = event.get("overall_percent")
-        if isinstance(percent, int) and 0 <= percent <= 100:
-            self.execution_progress.setRange(0, 100)
-            self.execution_progress.setValue(percent)
-        else:
-            self.execution_progress.setRange(0, 0)
         message = str(event.get("message") or "")
-        self.execution_summary.setText(
-            f"{event.get('workflow', 'Mesh validation')} | "
-            f"{event.get('completed_stages', 0)}/{event.get('total_stages', 0)} "
-            "stages completed"
-        )
+        if event.get("progress_scope") == "substage":
+            completed = event.get("completed_substages")
+            total = event.get("total_substages")
+            percent = event.get("substage_percent")
+            if isinstance(percent, int) and 0 <= percent <= 100:
+                self.execution_substage_progress.setRange(0, 100)
+                self.execution_substage_progress.setValue(percent)
+            else:
+                self.execution_substage_progress.setRange(0, 0)
+            self.execution_substage_label.setText(
+                f"Backend milestones: {completed}/{total} completed"
+                if isinstance(completed, int) and isinstance(total, int)
+                else "Backend stage details"
+            )
+            self.execution_substage_label.setVisible(True)
+            self.execution_substage_progress.setVisible(True)
+        else:
+            percent = event.get("overall_percent")
+            if isinstance(percent, int) and 0 <= percent <= 100:
+                self.execution_progress.setRange(0, 100)
+                self.execution_progress.setValue(percent)
+            else:
+                self.execution_progress.setRange(0, 0)
+            self.execution_substage_label.setVisible(False)
+            self.execution_substage_progress.setVisible(False)
+            self.execution_summary.setText(
+                f"{event.get('workflow', 'Mesh validation')} | "
+                f"{event.get('completed_stages', 0)}/{event.get('total_stages', 0)} "
+                "stages completed"
+            )
         self.execution_current_stage.setText(
             f"Current stage: {case_id} — {stage_id}\n{message}"
         )

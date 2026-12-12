@@ -10,6 +10,7 @@
 #include <array>
 #include <cmath>
 #include <cctype>
+#include <cstddef>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -70,6 +71,29 @@ int run_program(const std::string& executable, const std::vector<std::string>& a
   for (const auto& argument : arguments) command += " " + quote(argument);
   return std::system(command.c_str());
 #endif
+}
+
+void emit_substage_progress(
+    const std::string& stageId,
+    const std::string& status,
+    std::size_t completed,
+    std::size_t total,
+    const std::string& message) {
+  const int percent = total == 0 ? 100 : static_cast<int>(completed * 100 / total);
+  const Json event{
+      {"schema", "oneflow.execution-progress"},
+      {"version", 1},
+      {"workflow", "mesh_validation"},
+      {"case_id", "stl_to_gmsh"},
+      {"stage_id", stageId},
+      {"status", status},
+      {"progress_scope", "substage"},
+      {"completed_substages", completed},
+      {"total_substages", total},
+      {"substage_percent", percent},
+      {"message", message}
+  };
+  std::cout << "@@ONEFLOW_PROGRESS " << event.dump() << std::endl;
 }
 
 std::string read_bytes(const std::filesystem::path& path) {
@@ -300,6 +324,20 @@ Json coordinate_faces(const Faces& faces) {
 } // namespace
 
 int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
+  constexpr std::size_t totalSubstages = 6;
+  std::size_t completedSubstages = 0;
+  std::string activeSubstage;
+  const auto beginSubstage = [&](const std::string& id, const std::string& message) {
+    activeSubstage = id;
+    emit_substage_progress(activeSubstage, "running", completedSubstages,
+                           totalSubstages, message);
+  };
+  const auto finishSubstage = [&](const std::string& message) {
+    ++completedSubstages;
+    emit_substage_progress(activeSubstage, "succeeded", completedSubstages,
+                           totalSubstages, message);
+    activeSubstage.clear();
+  };
   try {
     std::map<std::string, std::string> args;
     for (int i = 2; i < argc; ++i) {
@@ -344,6 +382,8 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
 
     const double mainRadius = mainDiameter / 2.0;
     const double eps = std::max(1.0e-5, meshSize * 1.0e-3);
+    beginSubstage("native_geometry.prepare_gmsh_script",
+                  "Writing the parameterized OpenCASCADE geometry script.");
     std::ofstream script(geo);
     if (!script) throw std::runtime_error("cannot create Gmsh geometry script");
     script << std::setprecision(12)
@@ -369,15 +409,28 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
            << "Physical Volume(\"fluid_domain\", 1) = {fluid[]};\n";
     script.close();
     if (!script) throw std::runtime_error("failed writing Gmsh geometry script");
+    finishSubstage("OpenCASCADE geometry script is ready.");
+    beginSubstage("native_geometry.gmsh_surface_mesh",
+                  "Gmsh is generating the OCC surface mesh.");
     if (run_program(args["--gmsh"], {
           geo.string(), "-2", "-format", mshVersion == "4.1" ? "msh4" : "msh2",
           "-o", msh.string(), "-v", "2"
         }) != 0)
       throw std::runtime_error("Gmsh surface meshing failed");
+    finishSubstage("Gmsh surface mesh generation completed.");
 
+    beginSubstage("native_geometry.read_surface_mesh",
+                  "Reading and grouping the generated MSH surface elements.");
     const SurfaceData surface = read_surface(msh);
+    finishSubstage("Surface mesh groups and triangle connectivity were read.");
+
+    beginSubstage("native_geometry.validate_geometry",
+                  "Checking terminal planes, radii, areas and physical surface groups.");
     const Json geometryValidation = validate_geometry(
         surface, mainDiameter, branchDiameter, mainInlet, mainOutlet, branchLength, meshSize);
+    finishSubstage("Analytic geometry checks passed.");
+    beginSubstage("native_geometry.export_surface_regions",
+                  "Exporting wall and individual port surface regions to STL.");
     const auto requestPath = output.parent_path() / (output.stem().string() + ".tjunction-export-request.json");
     const auto resultPath = output.parent_path() / (output.stem().string() + ".tjunction-export-result.json");
     Json request{
@@ -406,7 +459,10 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
     std::sort(portSubregionNames.begin(), portSubregionNames.end());
     const auto regionManifestPath = std::filesystem::path(exportResult.at("region_manifest").get<std::string>());
     const auto stlPath = std::filesystem::path(exportResult.at("stl").get<std::string>());
+    finishSubstage("STL surface regions and checksum-bound region manifest were exported.");
 
+    beginSubstage("native_geometry.write_geometry_manifest",
+                  "Writing the geometry definition, validation and artifact checksums.");
     const Json parameters{
       {"main_diameter", mainDiameter}, {"branch_diameter", branchDiameter},
       {"main_inlet_length", mainInlet}, {"main_outlet_length", mainOutlet},
@@ -468,9 +524,14 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
       stream << manifest.dump(2) << '\n';
       if (!stream) throw std::runtime_error("failed writing native geometry manifest");
     }
+    finishSubstage("Native geometry manifest is complete.");
     std::cout << "PASS: native C++ geometry, MSH reader, analytic validation and STL exporter generated "
               << stlPath << '\n';
   } catch (const std::exception& error) {
+    if (!activeSubstage.empty()) {
+      emit_substage_progress(activeSubstage, "failed", completedSubstages,
+                             totalSubstages, error.what());
+    }
     std::cerr << "T-junction C++ geometry failed: " << error.what() << '\n';
     return 2;
   }

@@ -30,3 +30,15 @@ progress. A long-running native geometry or Gmsh operation remains visibly
 marked as running until that stage completes. Add finer-grained events only
 where the underlying implementation can report real milestones or counts.
 The complete raw process output remains available in the durable execution log.
+
+
+## Native C++ substage milestones
+
+The OECD/NEA native C++ geometry producer emits the same JSONL protocol with
+`progress_scope: "substage"`. The Execution tab displays these milestones in a
+separate backend progress indicator; they do not overwrite the workflow-level
+percentage. The first instrumented path reports six real boundaries: geometry
+script preparation, Gmsh surface meshing, MSH surface reading, analytic geometry
+validation, STL region export, and geometry-manifest writing. The indicator is a
+completed-milestone fraction, not a time estimate or an intra-Gmsh progress
+estimate. A failed active substage is reported as failed.

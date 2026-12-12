@@ -3756,6 +3756,25 @@ class ExecutionProgressProtocolTest(unittest.TestCase):
             event,
         )
 
+    def test_parse_backend_substage_progress_without_workflow_percent(self):
+        event = {
+            "schema": "oneflow.execution-progress",
+            "version": 1,
+            "workflow": "mesh_validation",
+            "case_id": "stl_to_gmsh",
+            "stage_id": "native_geometry.gmsh_surface_mesh",
+            "status": "running",
+            "progress_scope": "substage",
+            "completed_substages": 1,
+            "total_substages": 6,
+            "substage_percent": 16,
+            "message": "Gmsh is generating the OCC surface mesh.",
+        }
+        self.assertEqual(
+            parse_progress_event(PROGRESS_EVENT_PREFIX + json.dumps(event)),
+            event,
+        )
+
     def test_ignore_unstructured_or_unsupported_progress_output(self):
         self.assertIsNone(parse_progress_event("ordinary Gmsh output"))
         self.assertIsNone(parse_progress_event(PROGRESS_EVENT_PREFIX + "{"))
