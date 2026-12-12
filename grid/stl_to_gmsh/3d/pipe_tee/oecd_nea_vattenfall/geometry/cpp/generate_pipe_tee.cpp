@@ -107,6 +107,7 @@ Point cross(const Point& a, const Point& b) {
 
 struct SurfaceData {
   std::map<std::string, Faces> groups;
+  std::set<long long> wallNodeTags;
   std::size_t nodeCount{0};
 };
 
@@ -140,6 +141,7 @@ SurfaceData read_surface(const std::filesystem::path& mshPath) {
         if (node == mesh.nodeTagToIndex.end())
           throw std::runtime_error("MSH2 surface element references an unknown node");
         triangle[corner] = mesh.nodes.at(node->second).coordinates;
+        if (name == "wall") data.wallNodeTags.insert(element.nodeTags[corner]);
       }
       group->second.push_back(triangle);
     }
@@ -220,10 +222,8 @@ Json validate_geometry(const SurfaceData& data, double mainDiameter, double bran
     };
   }
 
-  std::set<std::array<double,3>> wallNodes;
   Json wallCounts{{"main_pipe", 0}, {"branch_pipe", 0}};
   for (const auto& face : data.groups.at("wall")) {
-    for (const auto& point : face) wallNodes.insert(point);
     double mainResidual = 0.0, branchResidual = 0.0;
     for (const auto& point : face) {
       mainResidual = std::max(mainResidual, std::abs(std::hypot(point[1], point[2]) - mainRadius));
@@ -254,12 +254,12 @@ Json validate_geometry(const SurfaceData& data, double mainDiameter, double bran
       wallCounts["branch_pipe"] = wallCounts["branch_pipe"].get<std::size_t>() + 1;
     }
   }
-  if (wallNodes.empty() || wallCounts["main_pipe"] == 0 || wallCounts["branch_pipe"] == 0)
+  if (data.wallNodeTags.empty() || wallCounts["main_pipe"] == 0 || wallCounts["branch_pipe"] == 0)
     throw std::runtime_error("T-junction wall must contain exposed faces from both pipe cylinders");
   return {
     {"status", "PASS"}, {"geometry", "orthogonal_three_port_t_junction"}, {"units", "m"},
     {"main_axis", "+X"}, {"branch_axis", "+Z"}, {"axis_angle_degrees", 90.0},
-    {"port_count", ports.size()}, {"ports", ports}, {"wall_node_count", wallNodes.size()},
+    {"port_count", ports.size()}, {"ports", ports}, {"wall_node_count", data.wallNodeTags.size()},
     {"wall_triangle_count", data.groups.at("wall").size()},
     {"wall_surface_triangle_counts", wallCounts},
     {"wall_radial_tolerance_m", radialTolerance}, {"internal_overlap_wall_triangles", 0}
