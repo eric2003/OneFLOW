@@ -428,6 +428,7 @@ endif()
 # and future geometry frontends link this library instead of compiling the
 # same implementation files into separate executables.
 set ( ONEFLOW_STL_GEOMETRY_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/src/GmshMeshReader.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/GeometryHash.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlMeshIO.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlMeshInspector.cpp
@@ -437,6 +438,7 @@ set ( ONEFLOW_STL_GEOMETRY_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceTopology.cpp
 )
 set ( ONEFLOW_STL_GEOMETRY_HEADERS
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/include/GmshMeshReader.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/GeometryHash.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlMeshIO.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlMeshInspector.h
@@ -446,8 +448,8 @@ set ( ONEFLOW_STL_GEOMETRY_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceTopology.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlVertexWelding.h
 )
-list ( REMOVE_ITEM PRJ_SRC_LIST ${ONEFLOW_STL_GEOMETRY_SOURCES} )
-list ( REMOVE_ITEM PRJ_HEADER_LIST ${ONEFLOW_STL_GEOMETRY_HEADERS} )
+list ( REMOVE_ITEM PRJ_SRC_LIST ${ONEFLOW_STL_GEOMETRY_SOURCES} ${CMAKE_CURRENT_SOURCE_DIR}/geometry/src/GmshMeshReader.cpp )
+list ( REMOVE_ITEM PRJ_HEADER_LIST ${ONEFLOW_STL_GEOMETRY_HEADERS} ${CMAKE_CURRENT_SOURCE_DIR}/geometry/include/GmshMeshReader.h )
 
 add_library ( OneFLOW_Geometry STATIC
     ${ONEFLOW_STL_GEOMETRY_SOURCES}
@@ -456,6 +458,7 @@ add_library ( OneFLOW_Geometry STATIC
 target_include_directories ( OneFLOW_Geometry
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/geometry/include
 )
 target_compile_features ( OneFLOW_Geometry
     PUBLIC
