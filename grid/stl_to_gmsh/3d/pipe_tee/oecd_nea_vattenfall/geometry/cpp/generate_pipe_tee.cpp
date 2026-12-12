@@ -46,6 +46,7 @@ std::string quote(const std::string& value) {
     if (ch == '\'') out += "'\\''";
     else out += ch;
   }
+  out += "'";
   return out;
 #endif
 }
