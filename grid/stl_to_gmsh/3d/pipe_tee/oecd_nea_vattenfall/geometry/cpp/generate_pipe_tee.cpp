@@ -115,7 +115,12 @@ struct SurfaceData {
 
 SurfaceData read_surface(const std::filesystem::path& mshPath) {
   const std::string meshContent = read_bytes(mshPath);
-  const auto mesh = meshContent.find("$MeshFormat\n4.1 ") != std::string::npos
+  const auto formatMarker = meshContent.find("$MeshFormat");
+  const auto versionStart = formatMarker == std::string::npos ? std::string::npos
+      : meshContent.find_first_not_of(" \\t\\r\\n", formatMarker + 11);
+  const bool isMsh41 = versionStart != std::string::npos
+      && meshContent.compare(versionStart, 3, "4.1") == 0;
+  const auto mesh = isMsh41
       ? ONEFLOW::ReadGmsh41AsciiMesh(meshContent)
       : ONEFLOW::ReadGmsh22AsciiMesh(meshContent);
   SurfaceData data;
