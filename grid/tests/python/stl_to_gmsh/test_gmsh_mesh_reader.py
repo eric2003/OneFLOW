@@ -25,7 +25,7 @@ $EndNodes
 $Elements
 4
 1 1 2 1 1 10 20
-2 22 2 3 3 10 20 30
+2 2 2 1 1 10 20 30
 3 2 2 2 2 10 30 40
 4 4 2 1 1 10 20 30 40
 $EndElements
@@ -60,7 +60,7 @@ $Elements
 2 2 1 2
 2 11 2 1
 1 10 20 30
-2 2 2 1
+2 22 2 1
 2 10 30 40
 $EndElements
 """
@@ -114,7 +114,7 @@ class GmshMeshReaderTest(unittest.TestCase):
 
     def test_rejects_high_order_triangle_in_requested_surface_group(self):
         content = MSH2.replace(
-            "2 22 2 3 3 10 20 30",
+            "2 2 2 1 1 10 20 30",
             "2 22 2 1 1 10 20 30",
         )
         with self.assertRaisesRegex(ValueError, "unsupported MSH2 surface element type 22"):
