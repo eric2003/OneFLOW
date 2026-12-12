@@ -244,6 +244,13 @@ class PipeTeeGeometryTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("std::isfinite(meshSize)", native_source)
         self.assertIn("std::isfinite(parameter)", native_source)
+        self.assertIn("ReadGmsh22AsciiMesh", native_source)
+        self.assertIn("ExportTjunctionSurfaceRequest", native_source)
+        self.assertIn("validate_geometry", native_source)
+        self.assertNotIn("--python", native_source)
+        self.assertNotIn("--extractor", native_source)
+        self.assertNotIn("--python", runner)
+        self.assertNotIn("EXTRACTOR", runner)
         self.assertIn("OECDNEAVattenfallTeeGeometryCLI.h", cmake)
 
     def test_geo_definition_has_boolean_union_and_separate_inlet_surface_regions(self):

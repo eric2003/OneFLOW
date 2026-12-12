@@ -17,6 +17,7 @@
 #include <iterator>
 #include <map>
 #include <stdexcept>
+#include <set>
 #include <string>
 #include <vector>
 #ifdef _WIN32
@@ -102,68 +103,6 @@ Point subtract(const Point& a, const Point& b) {
 
 Point cross(const Point& a, const Point& b) {
   return {a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]};
-}
-
-Faces physical_surface_faces(const ONEFLOW::GmshMesh& mesh) {
-  const std::map<std::string, int> required{
-      {"wall", 0}, {"main_inflow", 0}, {"branch_inflow", 0}, {"outflow", 0}};
-  std::map<std::string, long long> physical_tags;
-  for (const auto& [key, name] : mesh.physicalNames) {
-    if (key.first == 2 && required.count(name)) physical_tags[name] = key.second;
-  }
-  for (const auto& [name, unused] : required) {
-    (void)unused;
-    if (!physical_tags.count(name))
-      throw std::runtime_error("MSH2 is missing Physical Surface '" + name + "'");
-  }
-
-  std::map<std::string, Faces> groups;
-  for (const auto& [name, unused] : required) {
-    (void)unused;
-    groups.emplace(name, Faces{});
-  }
-  for (const auto& element : mesh.elements) {
-    if (element.entityDimension != 2 || element.type != 2) continue;
-    const auto association = mesh.entityPhysicalTags.find({2, element.entityTag});
-    if (association == mesh.entityPhysicalTags.end()) continue;
-    for (const auto& [name, physicalTag] : physical_tags) {
-      if (std::find(association->second.begin(), association->second.end(), physicalTag)
-          == association->second.end()) continue;
-      if (element.nodeTags.size() != 3)
-        throw std::runtime_error("Physical Surface '" + name + "' contains a non-TRI_3 element");
-      Triangle face{};
-      for (std::size_t corner = 0; corner < 3; ++corner) {
-        const auto node = mesh.nodeTagToIndex.find(element.nodeTags[corner]);
-        if (node == mesh.nodeTagToIndex.end())
-          throw std::runtime_error("MSH2 surface element references an unknown node");
-        face[corner] = mesh.nodes.at(node->second).coordinates;
-      }
-      groups[name].push_back(face);
-    }
-  }
-  for (const auto& [name, faces] : groups) {
-    if (faces.empty()) throw std::runtime_error("Physical Surface '" + name + "' is empty");
-  }
-
-  // The output is a stable, name-keyed physical-group map encoded as a flat
-  // JSON object. Returning through this helper keeps all geometry validation
-  // and exporter code independent of Gmsh's sparse source tags.
-  Json encoded = Json::object();
-  for (const auto& [name, faces] : groups) {
-    encoded[name] = Json::array();
-    for (const auto& face : faces) {
-      Json triangle = Json::array();
-      for (const auto& point : face) triangle.push_back(point);
-      encoded[name].push_back(std::move(triangle));
-    }
-  }
-  // This helper is intentionally not used for conversion; kept out of the
-  // runtime path to avoid a second representation of the source mesh.
-  (void)encoded;
-  // Rebuild in the caller's required type.
-  static thread_local std::map<std::string, Faces> result;
-  result = std::move(groups);
-  return result.at("wall");
 }
 
 struct SurfaceData {
@@ -350,7 +289,8 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
       if (!args.count(key)) throw std::invalid_argument(std::string("required option missing: ") + key);
     const std::filesystem::path output = std::filesystem::absolute(args["--output"]).lexically_normal();
     const auto root = repository_root();
-    if (output == root || std::filesystem::is_relative(output, root))
+    const auto relativeOutput = output.lexically_relative(root);
+    if (output == root || (!relativeOutput.empty() && *relativeOutput.begin() != ".."))
       throw std::invalid_argument("generated STL assets must stay outside the OneFLOW source tree");
     std::filesystem::path geo = output;
     geo.replace_extension(".geo");
