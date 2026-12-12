@@ -226,9 +226,15 @@ class PipeTeeGeometryTest(unittest.TestCase):
 
     def test_cpp_route_uses_the_prebuilt_shared_geometry_cli(self):
         root = Path(__file__).resolve().parents[4]
-        runner = (
+        implementation_directory = (
             root / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
-            "automatic_tetrahedra/run_pipe_tee_cpp_case.py"
+            "automatic_tetrahedra/occ_native"
+        )
+        runner = (implementation_directory / "cpp" / "run_pipe_tee_cpp_case.py").read_text(
+            encoding="utf-8"
+        )
+        hybrid_runner = (
+            implementation_directory / "hybrid" / "run_pipe_tee_cpp_case.py"
         ).read_text(encoding="utf-8")
         cli = (root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
         cmake = (root / "codes/CMakeLists.txt").read_text(encoding="utf-8")
@@ -249,8 +255,14 @@ class PipeTeeGeometryTest(unittest.TestCase):
         self.assertIn("validate_geometry", native_source)
         self.assertNotIn("--python", native_source)
         self.assertNotIn("--extractor", native_source)
+        self.assertIn("--generator-source", runner)
         self.assertNotIn("--python", runner)
+        self.assertNotIn("--extractor", runner)
         self.assertNotIn("EXTRACTOR", runner)
+        # Hybrid intentionally retains the original Python-backed execution.
+        self.assertIn("--python", hybrid_runner)
+        self.assertIn("--extractor", hybrid_runner)
+        self.assertIn("EXTRACTOR", hybrid_runner)
         self.assertIn("OECDNEAVattenfallTeeGeometryCLI.h", cmake)
 
     def test_geo_definition_has_boolean_union_and_separate_inlet_surface_regions(self):
