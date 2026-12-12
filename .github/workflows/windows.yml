@@ -74,6 +74,46 @@ jobs:
         shell: pwsh
         run: python -m pip install numpy gmsh==4.15.2
 
+      - name: Verify OECD/NEA native C++ STL and Gmsh surface-to-volume mesh
+        if: steps.gmsh_setup.outputs.available == 'true'
+        timeout-minutes: 15
+        env:
+          ONEFLOW_HOME: ${{ runner.temp }}/oneflow-oecd-nea-native-cpp-home
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $geometryExecutable = Get-ChildItem -Path (Join-Path $env:GITHUB_WORKSPACE "build") -Filter "OneFLOW_Geometry_CLI.exe" -Recurse | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $geometryExecutable) { throw "CMake-built OneFLOW_Geometry_CLI.exe is required for OECD/NEA native C++ validation." }
+          $caseRoot = Join-Path $env:RUNNER_TEMP "oneflow-oecd-nea-native-cpp-stl"
+          python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py --case-directory $caseRoot --gmsh $env:GMSH_EXECUTABLE --executable $geometryExecutable --meshing-route stl --source-surface-mesh-size 0.08 --volume-mesh-size 0.08
+          if ($LASTEXITCODE -ne 0) { throw "OECD/NEA native C++ STL-to-Gmsh surface/volume mesh validation failed." }
+          $stl = Join-Path $caseRoot "input/pipe_tee_oecd_nea_vattenfall.stl"
+          $surfaceMesh = Join-Path $caseRoot "input/pipe_tee_oecd_nea_vattenfall.surface.msh"
+          $volumeMesh = Join-Path $caseRoot "results/pipe_tee_oecd_nea_vattenfall.msh"
+          $report = Join-Path $caseRoot "results/pipe_tee_oecd_nea_vattenfall.report.json"
+          foreach ($artifact in @($stl, $surfaceMesh, $volumeMesh, $report)) {
+              if (-not (Test-Path $artifact) -or (Get-Item $artifact).Length -le 0) {
+                  throw "OECD/NEA native C++ validation artifact is missing or empty: $artifact"
+              }
+          }
+          python -c "import json,sys; from pathlib import Path; p=Path(sys.argv[1]); r=json.loads(p.read_text(encoding='utf-8')); assert r.get('validated') is True, r; print('PASS: Gmsh volume-mesh report validated')" $report
+          if ($LASTEXITCODE -ne 0) { throw "OECD/NEA Gmsh volume-mesh report did not validate." }
+
+      - name: Report OECD/NEA native C++ validation was not run
+        if: steps.gmsh_setup.outputs.available != 'true'
+        shell: pwsh
+        run: |
+          "OECD/NEA native C++ STL/Gmsh validation NOT RUN: Gmsh 4.15.2 was unavailable; this is not a passing validation." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          Write-Warning "OECD/NEA native C++ STL/Gmsh validation was not run because Gmsh is unavailable."
+
+      - name: Upload OECD/NEA native C++ mesh evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oecd-nea-native-cpp-mesh-windows
+          path: ${{ runner.temp }}/oneflow-oecd-nea-native-cpp-stl
+          if-no-files-found: ignore
+
       - name: Unit Test
         env:
           HDF5_ROOT: ${{ github.workspace }}/_deps/hdf5/${{ env.HDF5_VERSION }}
