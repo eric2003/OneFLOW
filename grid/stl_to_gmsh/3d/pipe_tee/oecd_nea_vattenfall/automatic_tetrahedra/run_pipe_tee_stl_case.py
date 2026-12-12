@@ -16,6 +16,8 @@ def main() -> int:
     parser.add_argument("--gmsh", required=True)
     parser.add_argument("--volume-mesh-size", type=float, default=0.05)
     parser.add_argument("--source-surface-mesh-size", type=float, default=0.03)
+    parser.add_argument("--msh-version", choices=("2.2", "4.1"), default="2.2",
+                        help="source surface mesh format; default 2.2 remains unchanged")
     parser.add_argument(
         "--operating-mode",
         choices=tuple(OPERATING_MODES),
@@ -30,6 +32,7 @@ def main() -> int:
             source_surface_mesh_size=args.source_surface_mesh_size,
             operating_mode=args.operating_mode,
             meshing_route="stl",
+            msh_version=args.msh_version,
         )
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         parser.exit(2, f"Python T-junction STL Case failed: {error}\n")
