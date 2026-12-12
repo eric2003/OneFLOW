@@ -224,7 +224,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
         self.assertIn("main_inset = inset_diameter_factor * DEFAULTS[\"main_diameter\"]", generic_python)
         self.assertIn("branch_inset = inset_diameter_factor * DEFAULTS[\"branch_diameter\"]", generic_python)
 
-    def test_msh_version_selector_is_synchronized_and_keeps_22_default(self):
+    def test_msh_version_selector_defaults_to_41_and_keeps_22_compatibility(self):
         base = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall"
         cpp_source = (base / "geometry/cpp/generate_pipe_tee.cpp").read_text(encoding="utf-8")
         python_source = (base / "geometry/python/generate_pipe_tee.py").read_text(encoding="utf-8")
@@ -232,15 +232,15 @@ class PipeTeeGeometryTest(unittest.TestCase):
         python_runner = (base / "automatic_tetrahedra/run_pipe_tee_case.py").read_text(encoding="utf-8")
         python_stl_runner = (base / "automatic_tetrahedra/run_pipe_tee_stl_case.py").read_text(encoding="utf-8")
 
-        self.assertIn('args["--msh-version"] : "2.2"', cpp_source)
+        self.assertIn('args["--msh-version"] : "4.1"', cpp_source)
         self.assertIn('mshVersion == "4.1" ? "msh4" : "msh2"', cpp_source)
         self.assertIn("ReadGmsh41AsciiMesh", cpp_source)
-        self.assertIn('msh_version: str = "2.2"', python_source)
+        self.assertIn('msh_version: str = "4.1"', python_source)
         self.assertIn('"msh4" if msh_version == "4.1" else "msh2"', python_source)
-        self.assertIn('default="2.2"', python_source)
+        self.assertIn('default="4.1"', python_source)
         self.assertIn('"--msh-version", msh_version', cpp_runner)
-        self.assertIn('msh_version: str = "2.2"', python_runner)
-        self.assertIn('default="2.2"', python_runner)
+        self.assertIn('msh_version: str = "4.1"', python_runner)
+        self.assertIn('default="4.1"', python_runner)
         self.assertIn('msh_version=args.msh_version', python_stl_runner)
 
     def test_cpp_route_uses_the_prebuilt_shared_geometry_cli(self):
@@ -365,21 +365,31 @@ class PipeTeeGeometryTest(unittest.TestCase):
                 0.500,
             )
 
-    def test_generate_can_opt_in_to_msh41_without_changing_default(self):
+    def test_generate_defaults_to_msh41_and_preserves_explicit_msh22_compatibility(self):
         from unittest.mock import patch
 
         with tempfile.TemporaryDirectory() as temporary:
-            output = Path(temporary) / "msh41_variant.stl"
+            output = Path(temporary) / "msh41_default.stl"
             with (
                 patch.object(MODULE.shutil, "which", return_value="/usr/bin/gmsh"),
                 patch.object(MODULE.subprocess, "run") as run_gmsh,
                 patch.object(MODULE, "export_surface", return_value={"stl": output}) as exporter,
             ):
-                MODULE.generate(output, "gmsh", source_surface_mesh_size=0.020, msh_version="4.1")
+                MODULE.generate(output, "gmsh", source_surface_mesh_size=0.020)
             geo = output.with_suffix(".geo").read_text(encoding="ascii")
             self.assertIn("Mesh.MshFileVersion = 4.1;", geo)
             self.assertIn("msh4", run_gmsh.call_args.args[0])
             self.assertEqual(exporter.call_args.kwargs["geometry_parameters"]["source_surface_mesh_size"], 0.020)
+
+            legacy_output = Path(temporary) / "msh22_compatibility.stl"
+            with (
+                patch.object(MODULE.subprocess, "run") as legacy_gmsh,
+                patch.object(MODULE, "export_surface", return_value={"stl": legacy_output}),
+            ):
+                MODULE.generate(legacy_output, "gmsh", msh_version="2.2")
+            legacy_geo = legacy_output.with_suffix(".geo").read_text(encoding="ascii")
+            self.assertIn("Mesh.MshFileVersion = 2.2;", legacy_geo)
+            self.assertIn("msh2", legacy_gmsh.call_args.args[0])
 
     def test_surface_geometry_validator_checks_three_orthogonal_ports(self):
         nodes = {}
