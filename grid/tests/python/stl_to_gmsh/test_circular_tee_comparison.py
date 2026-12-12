@@ -144,6 +144,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("RunCircularTeeOccSurfaceCommand", cpp_source)
         self.assertIn('"-2", "-format", "msh4"', cpp_source)
+        self.assertIn("Mesh.MshFileVersion = 4.1;", cpp_source)
         self.assertIn('"circular-tee-occ-surface"', dispatcher)
         self.assertIn('wall.header = "oneflow_oecd_nea_vattenfall_wall";', dispatcher)
         self.assertIn("oneflow.tjunction-surface-export-request", dispatcher)
