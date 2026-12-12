@@ -89,20 +89,12 @@ def run_case(
         report_path = mesh.with_suffix(".report.json")
         events_path = mesh.with_suffix(".events.jsonl")
         geometry_contract = build_geometry_contract(geometry)
-        mode_groups = {
-            "main_left_branch_inlets": (
-                "wall:2", "main_left_inflow:2", "branch_inflow:2",
-                "main_right_outflow:2", "fluid_domain:3",
-            ),
-            "main_inlets": (
-                "wall:2", "main_left_inflow:2", "main_right_inflow:2",
-                "branch_outflow:2", "fluid_domain:3",
-            ),
-            "branch_inlet": (
-                "wall:2", "main_left_outflow:2", "main_right_outflow:2",
-                "branch_inflow:2", "fluid_domain:3",
-            ),
-        }
+        # The native OCC GEO generator defines stable geometric-port groups.
+        # Operating mode changes their flow role, not their physical names.
+        required_groups = (
+            "wall:2", "main_inflow:2", "branch_inflow:2",
+            "outflow:2", "fluid_domain:3",
+        )
         volume_command = [
             str(geometry_cli), "mesh-volume",
             "--geo", str(stl.with_suffix(".geo")),
@@ -120,7 +112,7 @@ def run_case(
             "--tjunction-branch-inlet-length", str(geometry_contract["branch_inlet_length"]),
             "--tjunction-containment-tolerance", str(geometry_contract["containment_tolerance_m"]),
         ]
-        for group in mode_groups[operating_mode]:
+        for group in required_groups:
             volume_command.extend(("--require-group", group))
         subprocess.run(volume_command, cwd=ROOT, check=True, timeout=600)
     return mesh

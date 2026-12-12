@@ -3561,7 +3561,14 @@ class OECDNEACircularDuctImplementationLayoutTest(unittest.TestCase):
                     self.assertIn("--extractor", hybrid_source)
                     self.assertNotIn("--python", cpp_source)
                     self.assertNotIn("--extractor", cpp_source)
-                    self.assertIn('"oecd-nea-vattenfall-tee"', cpp_source)
+                    self.assertIn("from run_pipe_tee_cpp_case import main, run_case", cpp_source)
+                    shared_runner = (
+                        root / Path(entry["directory"]).parent / "run_pipe_tee_cpp_case.py"
+                    )
+                    self.assertIn(
+                        '"oecd-nea-vattenfall-tee"',
+                        shared_runner.read_text(encoding="utf-8"),
+                    )
                 else:
                     self.assertEqual(hybrid_runner.read_bytes(), cpp_runner.read_bytes())
 
@@ -3693,7 +3700,19 @@ class HybridCppInventoryTest(unittest.TestCase):
                     self.assertIn("--extractor", hybrid_text, entry["id"])
                     self.assertNotIn("--python", cpp_text, entry["id"])
                     self.assertNotIn("--extractor", cpp_text, entry["id"])
-                    self.assertIn('"oecd-nea-vattenfall-tee"', cpp_text, entry["id"])
+                    self.assertIn(
+                        "from run_pipe_tee_cpp_case import main, run_case",
+                        cpp_text,
+                        entry["id"],
+                    )
+                    shared_runner = (
+                        root / Path(entry["directory"]).parent / "run_pipe_tee_cpp_case.py"
+                    )
+                    self.assertIn(
+                        '"oecd-nea-vattenfall-tee"',
+                        shared_runner.read_text(encoding="utf-8"),
+                        entry["id"],
+                    )
                 else:
                     self.assertEqual(cpp_content, hybrid_content, f"{entry['id']}: {relative_path}")
             checked += 1
