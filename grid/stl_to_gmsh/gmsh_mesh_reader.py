@@ -1,6 +1,6 @@
 """Shared ASCII Gmsh MSH 2.2/4.1 surface readers.
 
-The default provider path remains MSH 2.2 until callers explicitly select 4.1.
+MSH 4.1 is the default generation format; both ASCII MSH 4.1 and MSH 2.2 remain supported by the readers.
 Both readers return the same node-tag and physical-surface-group contract.
 """
 from __future__ import annotations
