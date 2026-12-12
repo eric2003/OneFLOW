@@ -52,8 +52,8 @@ class DesktopServiceTest(unittest.TestCase):
         cases_by_id = {case.case_id: case for case in cases}
 
         self.assertEqual(len(cases), 24)
-        cpp_cases = [case for case in cases if case.case_directory.parent.name == "cpp"]
-        hybrid_cases = [case for case in cases if case.case_directory.parent.name == "hybrid"]
+        cpp_cases = [case for case in cases if case.case_directory.name == "cpp"]
+        hybrid_cases = [case for case in cases if case.case_directory.name == "hybrid"]
         python_cases = [case for case in cases if case.execution_kind == "python"]
         self.assertEqual(len(cpp_cases), 8)
         self.assertEqual(len(hybrid_cases), 8)
@@ -78,7 +78,7 @@ class DesktopServiceTest(unittest.TestCase):
 
         python_cases = [case for case in cases if case.execution_kind == "python"]
         self.assertEqual(len(python_cases), 8)
-        self.assertEqual(len([case for case in cases if case.execution_kind == "oneflow"]), 8)
+        self.assertEqual(len([case for case in cases if case.execution_kind == "oneflow"]), 16)
         self.assertIn("stl_ascii_single_triangle", cases_by_id)
         self.assertTrue(all(case.runtime_config is None for case in python_cases))
         self.assertTrue(all(case.execution_script is not None and case.execution_script.is_file()
@@ -104,8 +104,8 @@ class DesktopServiceTest(unittest.TestCase):
         pure_cpp = [case for case in native if not case.case_id.endswith("_hybrid")]
         self.assertEqual(len(hybrid), 8)
         self.assertEqual(len(pure_cpp), 8)
-        self.assertTrue(all(case.case_directory.parent.name == "hybrid" for case in hybrid))
-        self.assertTrue(all(case.case_directory.parent.name == "cpp" for case in pure_cpp))
+        self.assertTrue(all(case.case_directory.name == "hybrid" for case in hybrid))
+        self.assertTrue(all(case.case_directory.name == "cpp" for case in pure_cpp))
         self.assertTrue(all(case.execution_kind == "oneflow" for case in native))
         self.assertTrue(all(case.execution_kind == "python" for case in python))
         with self.assertRaisesRegex(ValueError, "Unsupported"):
