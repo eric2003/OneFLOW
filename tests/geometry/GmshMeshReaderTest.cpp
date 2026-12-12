@@ -7,6 +7,27 @@
 #include <iterator>
 #include <sstream>
 namespace {
+const std::string mesh22=R"MSH($MeshFormat
+2.2 0 8
+$EndMeshFormat
+$PhysicalNames
+2
+2 1 "wall"
+2 2 "main_inflow"
+$EndPhysicalNames
+$Nodes
+4
+10 0 0 0
+20 1 0 0
+30 0 1 0
+40 1 1 0
+$EndNodes
+$Elements
+2
+1 2 2 1 10 10 20 30
+2 2 2 2 20 20 40 30
+$EndElements
+)MSH";
 const std::string mesh=R"MSH($MeshFormat
 4.1 0 8
 $EndMeshFormat
@@ -229,4 +250,30 @@ TEST(GmshMeshReaderTest, ReadsTwoQuadRouteFixtureAndPreservesInternalInterfaceSe
     }
     EXPECT_EQ(quadCells, 2u);
     EXPECT_EQ(lineElements, 7u);
+}
+
+TEST(GmshMeshReaderTest, ReadsMsh22AsciiPhysicalSurfaceGroups) {
+    const auto parsed = ONEFLOW::ReadGmsh22AsciiMesh(mesh22);
+    ASSERT_EQ(parsed.version, "2.2");
+    ASSERT_EQ(parsed.nodes.size(), 4u);
+    ASSERT_EQ(parsed.elements.size(), 2u);
+    EXPECT_EQ(parsed.physicalNames.at({2, 1}), "wall");
+    EXPECT_EQ(parsed.physicalNames.at({2, 2}), "main_inflow");
+    EXPECT_EQ(parsed.entityPhysicalTags.at({2, 10}), (std::vector<long long>{1}));
+    EXPECT_EQ(parsed.entityPhysicalTags.at({2, 20}), (std::vector<long long>{2}));
+    EXPECT_EQ(parsed.elements[0].nodeTags, (std::vector<long long>{10, 20, 30}));
+}
+TEST(GmshMeshReaderTest, RejectsBinaryOrUnsupportedMsh22Format) {
+    auto bad = mesh22;
+    const auto marker = bad.find("2.2 0 8");
+    ASSERT_NE(marker, std::string::npos);
+    bad.replace(marker, 7, "2.2 1 8");
+    EXPECT_THROW(ONEFLOW::ReadGmsh22AsciiMesh(bad), std::runtime_error);
+}
+TEST(GmshMeshReaderTest, RejectsMsh22ElementsWithUnknownNodes) {
+    auto bad = mesh22;
+    const auto marker = bad.find("10 20 30");
+    ASSERT_NE(marker, std::string::npos);
+    bad.replace(marker, 8, "10 20 99");
+    EXPECT_THROW(ONEFLOW::ReadGmsh22AsciiMesh(bad), std::runtime_error);
 }

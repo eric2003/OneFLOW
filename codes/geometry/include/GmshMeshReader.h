@@ -42,6 +42,7 @@ struct GmshMeshReadReport {
     double minimumTriangleArea{0.0};
     double maximumTriangleArea{0.0};
 };
+GmshMesh ReadGmsh22AsciiMesh(const std::string& content);
 GmshMesh ReadGmsh41AsciiMesh(const std::string& content);
 GmshTetrahedralTopologyReport ValidateGmshTetrahedralTopology(const GmshMesh& mesh);
 GmshMeshReadReport BuildGmshMeshReadReport(const GmshMesh& mesh);

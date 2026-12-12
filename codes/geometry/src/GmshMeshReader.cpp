@@ -135,6 +135,95 @@ GmshMesh ReadGmsh41AsciiMesh(const std::string& content) {
  }
  if(static_cast<long long>(m.elements.size())!=ne||oeMin!=emin||oeMax!=emax)throw std::runtime_error("Gmsh element totals or tag range mismatch");r.end(p,"$EndElements");return m;
 }
+
+GmshMesh ReadGmsh22AsciiMesh(const std::string& content) {
+ Reader r(content);
+ GmshMesh m;
+ std::size_t p=r.section("$MeshFormat");
+ const double version=r.r(p,"version");
+ const long long binary=r.i(p,"file type"), size=r.i(p,"data size");
+ if(version!=2.2||binary!=0||size!=8)
+  throw std::runtime_error("Expected MSH 2.2 ASCII with 8-byte floating-point values");
+ r.end(p,"$EndMeshFormat");
+ m.version="2.2";
+ if(r.hasSection("$PhysicalNames")) {
+  p=r.section("$PhysicalNames");
+  const long long count=r.i(p,"physical name count");
+  if(count<0) throw std::runtime_error("Invalid Gmsh physical name count");
+  for(long long i=0;i<count;++i) {
+   const long long dim=r.i(p,"physical name dimension");
+   const long long tag=r.i(p,"physical name tag");
+   const std::string name=r.next(p,"physical name");
+   if(dim<0||dim>3||tag<1||name.empty())
+    throw std::runtime_error("Invalid Gmsh physical name");
+   if(!m.physicalNames.emplace(std::make_pair(static_cast<int>(dim),tag),name).second)
+    throw std::runtime_error("Duplicate Gmsh physical name");
+  }
+  r.end(p,"$EndPhysicalNames");
+ }
+ if(!r.hasSection("$Nodes")) throw std::runtime_error("MSH 2.2 file is missing the $Nodes section");
+ p=r.section("$Nodes");
+ const long long nodeCountValue=r.i(p,"node count");
+ if(nodeCountValue<1) throw std::runtime_error("Invalid MSH 2.2 node count");
+ m.nodes.reserve(static_cast<std::size_t>(nodeCountValue));
+ for(long long i=0;i<nodeCountValue;++i) {
+  GmshNode node;
+  node.tag=r.i(p,"node tag");
+  if(node.tag<1||m.nodeTagToIndex.count(node.tag))
+   throw std::runtime_error("Duplicate or invalid MSH 2.2 node tag");
+  for(double& coordinate:node.coordinates) coordinate=r.r(p,"node coordinate");
+  m.nodeTagToIndex.emplace(node.tag,m.nodes.size());
+  m.nodes.push_back(std::move(node));
+ }
+ r.end(p,"$EndNodes");
+ if(!r.hasSection("$Elements")) throw std::runtime_error("MSH 2.2 file is missing the $Elements section");
+ p=r.section("$Elements");
+ const long long elementCount=r.i(p,"element count");
+ if(elementCount<1) throw std::runtime_error("Invalid MSH 2.2 element count");
+ m.elements.reserve(static_cast<std::size_t>(elementCount));
+ auto dimension=[](int type)->int {
+  switch(type) {
+   case 15:return 0;
+   case 1: case 8: case 26: case 27: case 28:return 1;
+   case 2: case 3: case 9: case 10: case 16: case 20: case 21:
+   case 22: case 23: case 24: case 25:return 2;
+   case 4: case 5: case 6: case 7: case 11: case 12: case 13:
+   case 14: case 17: case 18: case 19: case 29: case 30: case 31:return 3;
+   default:throw std::runtime_error("Unsupported Gmsh element type "+std::to_string(type));
+  }
+ };
+ for(long long i=0;i<elementCount;++i) {
+  GmshElement element;
+  element.tag=r.i(p,"element tag");
+  const long long typeValue=r.i(p,"element type");
+  const long long tagCount=r.i(p,"element tag count");
+  if(element.tag<1||typeValue<1||typeValue>std::numeric_limits<int>::max()||tagCount<0)
+   throw std::runtime_error("Invalid MSH 2.2 element header");
+  element.type=static_cast<int>(typeValue);
+  element.entityDimension=dimension(element.type);
+  const int arity=nodeCount(element.type);
+  std::vector<long long> tags;
+  tags.reserve(static_cast<std::size_t>(tagCount));
+  for(long long j=0;j<tagCount;++j) tags.push_back(r.i(p,"element tag value"));
+  if(tags.size()>0 && tags[0]>0) {
+   const long long physicalTag=tags[0];
+   if(tags.size()>1) element.entityTag=tags[1];
+   auto& physicalTags=m.entityPhysicalTags[{element.entityDimension,element.entityTag}];
+   if(std::find(physicalTags.begin(),physicalTags.end(),physicalTag)==physicalTags.end())
+    physicalTags.push_back(physicalTag);
+  }
+  element.nodeTags.reserve(static_cast<std::size_t>(arity));
+  for(int j=0;j<arity;++j) {
+   const long long nodeTag=r.i(p,"element node tag");
+   if(!m.nodeTagToIndex.count(nodeTag))
+    throw std::runtime_error("MSH 2.2 element references unknown node "+std::to_string(nodeTag));
+   element.nodeTags.push_back(nodeTag);
+  }
+  m.elements.push_back(std::move(element));
+ }
+ r.end(p,"$EndElements");
+ return m;
+}
 }
 
 
