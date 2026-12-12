@@ -123,7 +123,7 @@ SurfaceData read_surface(const std::filesystem::path& mshPath) {
   double formatVersion = 0.0;
   if (!(formatHeader >> formatVersion))
     throw std::runtime_error("Gmsh surface mesh has an invalid $MeshFormat version");
-  GmshMesh mesh;
+  ONEFLOW::GmshMesh mesh;
   if (formatVersion >= 4.1 && formatVersion < 4.2) {
     mesh = ONEFLOW::ReadGmsh41AsciiMesh(meshContent);
   } else if (formatVersion == 2.2) {
