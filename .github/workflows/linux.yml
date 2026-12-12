@@ -201,12 +201,13 @@ jobs:
           geometry_executable="$(find "$GITHUB_WORKSPACE/build" -type f -name OneFLOW_Geometry_CLI -perm -u+x -print -quit)"
           test -n "$geometry_executable"
           case_root="$RUNNER_TEMP/oneflow-oecd-nea-native-cpp-stl"
+          # Keep the source STL sufficiently resolved at the tee saddle; stress the coarse volume mesh independently.
           python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py \
             --case-directory "$case_root" \
             --gmsh "$GMSH_EXECUTABLE" \
             --executable "$geometry_executable" \
             --meshing-route stl \
-            --source-surface-mesh-size 0.08 \
+            --source-surface-mesh-size 0.03 \
             --volume-mesh-size 0.08
           stl="$case_root/input/pipe_tee_oecd_nea_vattenfall.stl"
           surface_mesh="$case_root/input/pipe_tee_oecd_nea_vattenfall.surface.msh"
