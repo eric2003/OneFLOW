@@ -73,7 +73,7 @@ int run_program(const std::string& executable, const std::vector<std::string>& a
 std::string read_bytes(const std::filesystem::path& path) {
   std::ifstream input(path, std::ios::binary);
   if (!input) throw std::runtime_error("cannot read file: " + path.string());
-  std::string bytes(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>());
+  std::string bytes((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>{});
   if (input.bad()) throw std::runtime_error("failed reading file: " + path.string());
   return bytes;
 }
