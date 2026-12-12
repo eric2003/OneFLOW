@@ -156,7 +156,8 @@ $EndElements
                 workspaces.add(str(mesh_validation_workspace(
                     ROOT, entry["id"], implementation_id=implementation_id
                 )))
-        self.assertEqual(len(workspaces), 8)
+        # Four routes x three explicit implementations (Python, Hybrid, native C++).
+        self.assertEqual(len(workspaces), 12)
         generic = next(item for item in entries if item["id"].endswith("generic_planar_cut"))
         self.assertEqual(generic["geometry_source"], "generic_planar_cut")
         self.assertNotIn("surface_operation", generic)

@@ -104,7 +104,8 @@ class StraightHexagonalDuctTest(unittest.TestCase):
                 workspaces.add(str(mesh_validation_workspace(
                     ROOT, entry["id"], implementation_id=implementation_id
                 )))
-        self.assertEqual(len(workspaces), 8)
+        # Four routes x three explicit implementations (Python, Hybrid, native C++).
+        self.assertEqual(len(workspaces), 12)
 
     @unittest.skipUnless(__import__("shutil").which("gmsh"), "Gmsh integration requires Gmsh")
     def test_all_four_routes_generate_valid_tetrahedral_volume_meshes(self):
