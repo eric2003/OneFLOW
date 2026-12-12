@@ -114,7 +114,10 @@ struct SurfaceData {
 };
 
 SurfaceData read_surface(const std::filesystem::path& mshPath) {
-  const auto mesh = ONEFLOW::ReadGmsh22AsciiMesh(read_bytes(mshPath));
+  const std::string meshContent = read_bytes(mshPath);
+  const auto mesh = meshContent.find("$MeshFormat\n4.1 ") != std::string::npos
+      ? ONEFLOW::ReadGmsh41AsciiMesh(meshContent)
+      : ONEFLOW::ReadGmsh22AsciiMesh(meshContent);
   SurfaceData data;
   data.nodeCount = mesh.nodes.size();
   std::map<std::string, long long> physicalTags;
@@ -308,6 +311,9 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
     const double meshSize = args.count("--mesh-size") ? std::stod(args["--mesh-size"]) : 0.03;
     if (!std::isfinite(meshSize) || meshSize <= 0.0)
       throw std::invalid_argument("mesh size must be positive and finite");
+    const std::string mshVersion = args.count("--msh-version") ? args["--msh-version"] : "2.2";
+    if (mshVersion != "2.2" && mshVersion != "4.1")
+      throw std::invalid_argument("--msh-version must be 2.2 or 4.1");
     const std::string operatingMode = args.count("--operating-mode")
         ? args["--operating-mode"] : "main_left_branch_inlets";
     if (operatingMode != "main_left_branch_inlets"
@@ -329,7 +335,7 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
     script << std::setprecision(12)
            << "SetFactory(\"OpenCASCADE\");\n"
            << "Geometry.OCCBooleanPreserveNumbering = 0;\n"
-           << "Mesh.MshFileVersion = 2.2;\n"
+           << "Mesh.MshFileVersion = " << mshVersion << ";\n"
            << "Mesh.MeshSizeMin = " << meshSize << ";\n"
            << "Mesh.MeshSizeMax = " << meshSize << ";\n"
            << "Mesh.MeshSizeFromCurvature = 16;\n"
@@ -350,7 +356,8 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
     script.close();
     if (!script) throw std::runtime_error("failed writing Gmsh geometry script");
     if (run_program(args["--gmsh"], {
-          geo.string(), "-2", "-format", "msh2", "-o", msh.string(), "-v", "2"
+          geo.string(), "-2", "-format", mshVersion == "4.1" ? "msh4" : "msh2",
+          "-o", msh.string(), "-v", "2"
         }) != 0)
       throw std::runtime_error("Gmsh surface meshing failed");
 
