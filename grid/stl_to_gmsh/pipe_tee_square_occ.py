@@ -7,6 +7,8 @@ import math
 import subprocess
 from pathlib import Path
 
+from grid.stl_to_gmsh.gmsh_mesh_reader import read_msh_surface
+
 from grid.stl_to_gmsh.pipe_tee_surface_regions import (
     OPERATING_MODES,
     export_pipe_tee_surface_regions,
@@ -54,7 +56,7 @@ def geo_text(mesh_size: float, operating_mode: str, *, preserve_ports: bool) -> 
             groups.append(f'Physical Surface("{name}", {tag}) = {{{selector}[]}};')
     return f"""SetFactory("OpenCASCADE");
 Geometry.OCCBooleanPreserveNumbering = 0;
-Mesh.MshFileVersion = 2.2;
+Mesh.MshFileVersion = 4.1;
 Mesh.MeshSizeMin = {mesh_size:.12g};
 Mesh.MeshSizeMax = {mesh_size:.12g};
 Mesh.MeshSizeFromCurvature = 16;
@@ -80,43 +82,8 @@ Physical Volume("fluid_domain", 1) = {{fluid[]}};
 
 
 def _parse_msh2(path: Path):
-    lines = path.read_text(encoding="utf-8").splitlines()
-    names = {}
-    nodes = {}
-    faces = {"wall": [], "main_left": [], "main_right": [], "branch": []}
-    i = 0
-    while i < len(lines):
-        marker = lines[i].strip()
-        if marker == "$PhysicalNames":
-            count = int(lines[i + 1])
-            for line in lines[i + 2:i + 2 + count]:
-                dim, tag, name = line.split(maxsplit=2)
-                names[(int(dim), int(tag))] = name.strip().strip('"')
-            i += count + 3
-        elif marker == "$Nodes":
-            count = int(lines[i + 1])
-            for line in lines[i + 2:i + 2 + count]:
-                fields = line.split()
-                nodes[int(fields[0])] = tuple(map(float, fields[1:4]))
-            i += count + 3
-        elif marker == "$Elements":
-            count = int(lines[i + 1])
-            for line in lines[i + 2:i + 2 + count]:
-                fields = list(map(int, line.split()))
-                if fields[1] != 2 or fields[2] < 1:
-                    continue
-                name = names.get((2, fields[3]))
-                if name in faces:
-                    ids = fields[3 + fields[2]:]
-                    if len(ids) != 3:
-                        raise ValueError("Expected TRI_3 elements in the OCC surface mesh.")
-                    faces[name].append(tuple(ids))
-            i += count + 3
-        else:
-            i += 1
-    if not nodes or any(not faces[name] for name in faces):
-        raise ValueError(f"OCC surface mesh is missing nodes or port groups: { {k:len(v) for k,v in faces.items()} }")
-    return nodes, faces
+    """Compatibility wrapper using the shared ASCII MSH 4.1/2.2 reader."""
+    return read_msh_surface(path, ("wall", "main_left", "main_right", "branch"))
 
 
 def _subdivide_surface(nodes: dict, groups: dict, levels: int = 2):
