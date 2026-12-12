@@ -93,7 +93,7 @@ Physical Volume("fluid_domain", 1) = {{fluid[]}};
 """
 
 def _parse_msh2(path: Path):
-    """Compatibility wrapper around the shared MSH2.2 surface reader."""
+    """Compatibility wrapper using the shared MSH 4.1/2.2 surface reader."""
     return read_msh_surface(path, ("wall", "main_left", "main_right", "branch"))
 
 
