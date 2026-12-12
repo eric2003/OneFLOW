@@ -312,7 +312,7 @@ int RunCircularTeeOccSurfaceCommand(int argc, char** argv) {
     if (!geo) throw std::runtime_error("failed writing Circular T-junction OCC surface GEO");
 
     const int result = run_program(args.at("--gmsh"), {
-      geometry.string(), "-2", "-format", "msh2", "-o", output.string(), "-v", "2"
+      geometry.string(), "-2", "-format", "msh4", "-o", output.string(), "-v", "2"
     });
     if (result != 0)
       throw std::runtime_error("Gmsh Circular T-junction OCC surface meshing failed with exit code " +
