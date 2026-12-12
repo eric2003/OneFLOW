@@ -6,7 +6,6 @@ Both readers return the same node-tag and physical-surface-group contract.
 from __future__ import annotations
 
 from pathlib import Path
-import re
 from typing import Iterable
 
 Point = tuple[float, float, float]
@@ -126,11 +125,15 @@ def read_msh41_surface(path: Path, required_groups: Iterable[str]) -> tuple[Node
     physical_names: dict[tuple[int, int], str] = {}
     names = sections.get("$PhysicalNames")
     if names:
-        tokens = iter(" ".join(names).split())
-        count = int(next(tokens))
-        for _ in range(count):
-            dim, tag = int(next(tokens)), int(next(tokens))
-            name = next(tokens).strip('"')
+        count = int(names[0])
+        if len(names) != count + 1:
+            raise ValueError("MSH 4.1 PhysicalNames count does not match its section")
+        for line in names[1:]:
+            fields = line.split(maxsplit=2)
+            if len(fields) != 3:
+                raise ValueError(f"Invalid MSH 4.1 PhysicalName record: {line!r}")
+            dim, tag = int(fields[0]), int(fields[1])
+            name = fields[2].strip().strip('"')
             physical_names[(dim, tag)] = name
 
     entities = sections.get("$Entities")
