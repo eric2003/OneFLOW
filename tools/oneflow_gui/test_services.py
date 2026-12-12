@@ -51,7 +51,14 @@ class DesktopServiceTest(unittest.TestCase):
         cases = [case for case in load_cases(REPOSITORY_ROOT) if case.group == "STL"]
         cases_by_id = {case.case_id: case for case in cases}
 
-        self.assertEqual(len(cases), 16)
+        self.assertEqual(len(cases), 24)
+        cpp_cases = [case for case in cases if case.case_directory.parent.name == "cpp"]
+        hybrid_cases = [case for case in cases if case.case_directory.parent.name == "hybrid"]
+        python_cases = [case for case in cases if case.execution_kind == "python"]
+        self.assertEqual(len(cpp_cases), 8)
+        self.assertEqual(len(hybrid_cases), 8)
+        self.assertEqual(len(python_cases), 8)
+        self.assertTrue(all(case.execution_kind == "oneflow" for case in cpp_cases + hybrid_cases))
         self.assertEqual(cases_by_id["stl_ascii_basic"].execution_kind, "oneflow")
         self.assertIsNone(cases_by_id["stl_ascii_basic"].runtime_config)
         self.assertIsNone(cases_by_id["stl_ascii_basic"].execution_script)
@@ -85,10 +92,20 @@ class DesktopServiceTest(unittest.TestCase):
         self.assertEqual({case.case_id for case in native}, {
             "stl_ascii_basic", "stl_ascii_crlf", "stl_ascii_scientific_notation",
             "stl_binary_basic", "stl_binary_header_solid",
-            "stl_non_planar_surface", "stl_weld_tolerance", "stl_ascii_single_triangle"
+            "stl_non_planar_surface", "stl_weld_tolerance", "stl_ascii_single_triangle",
+            "stl_ascii_basic_hybrid", "stl_ascii_crlf_hybrid",
+            "stl_ascii_scientific_notation_hybrid", "stl_binary_basic_hybrid",
+            "stl_binary_header_solid_hybrid", "stl_non_planar_surface_hybrid",
+            "stl_weld_tolerance_hybrid", "stl_ascii_single_triangle_hybrid",
         })
         self.assertEqual(len(python), 8)
-        self.assertEqual(len(native), 8)
+        self.assertEqual(len(native), 16)
+        hybrid = [case for case in native if case.case_id.endswith("_hybrid")]
+        pure_cpp = [case for case in native if not case.case_id.endswith("_hybrid")]
+        self.assertEqual(len(hybrid), 8)
+        self.assertEqual(len(pure_cpp), 8)
+        self.assertTrue(all(case.case_directory.parent.name == "hybrid" for case in hybrid))
+        self.assertTrue(all(case.case_directory.parent.name == "cpp" for case in pure_cpp))
         self.assertTrue(all(case.execution_kind == "oneflow" for case in native))
         self.assertTrue(all(case.execution_kind == "python" for case in python))
         with self.assertRaisesRegex(ValueError, "Unsupported"):
@@ -97,10 +114,10 @@ class DesktopServiceTest(unittest.TestCase):
     def test_development_case_selection_options_follow_both_independent_toggles(self) -> None:
         cases = [case for case in load_cases(REPOSITORY_ROOT) if case.group == "STL"]
         expected_visible = {
-            (False, False): {"oneflow"},
-            (True, False): {"oneflow"},
-            (False, True): {"python"},
-            (True, True): {"oneflow", "python"},
+            (False, False): ({"oneflow"}, 16),
+            (True, False): ({"oneflow"}, 16),
+            (False, True): ({"python"}, 8),
+            (True, True): ({"oneflow", "python"}, 24),
         }
         for run_native, run_python in expected_visible:
             visible = select_cases_for_selection_dialog(
@@ -108,7 +125,11 @@ class DesktopServiceTest(unittest.TestCase):
             )
             self.assertEqual(
                 {case.execution_kind for case in visible},
-                expected_visible[(run_native, run_python)],
+                expected_visible[(run_native, run_python)][0],
+            )
+            self.assertEqual(
+                len(visible),
+                expected_visible[(run_native, run_python)][1],
             )
             executable = select_cases_for_execution(
                 cases, run_native=run_native, run_python=run_python
@@ -119,6 +140,8 @@ class DesktopServiceTest(unittest.TestCase):
             if run_python:
                 expected_execution.add("python")
             self.assertEqual({case.execution_kind for case in executable}, expected_execution)
+            expected_execution_count = (16 if run_native else 0) + (8 if run_python else 0)
+            self.assertEqual(len(executable), expected_execution_count)
 
     def test_python_stl_development_cases_run_from_staged_workspaces(self) -> None:
         cases = [
