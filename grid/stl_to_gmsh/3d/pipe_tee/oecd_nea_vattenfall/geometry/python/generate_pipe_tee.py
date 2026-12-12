@@ -311,7 +311,7 @@ def export_surface(msh: Path, output: Path, *, generator_kind: str = "python",
 
 def generate(output: Path, gmsh: str, source_surface_mesh_size: float = DEFAULTS["source_surface_mesh_size"],
              operating_mode: str = "main_left_branch_inlets",
-             geometry_parameters: dict | None = None, msh_version: str = "2.2") -> dict:
+             geometry_parameters: dict | None = None, msh_version: str = "4.1") -> dict:
     if msh_version not in {"2.2", "4.1"}:
         raise ValueError("msh_version must be 2.2 or 4.1")
     if not math.isfinite(source_surface_mesh_size) or source_surface_mesh_size <= 0:
@@ -347,8 +347,8 @@ def main() -> int:
     parser.add_argument("--gmsh")
     parser.add_argument("--source-surface-mesh-size", "--mesh-size", dest="source_surface_mesh_size", type=float, default=DEFAULTS["source_surface_mesh_size"])
     parser.add_argument("--operating-mode", choices=("main_left_branch_inlets", "main_inlets", "branch_inlet"), default="main_left_branch_inlets")
-    parser.add_argument("--msh-version", choices=("2.2", "4.1"), default="2.2",
-                        help="source Gmsh surface mesh format; default 2.2 remains unchanged")
+    parser.add_argument("--msh-version", choices=("2.2", "4.1"), default="4.1",
+                        help="source Gmsh surface mesh format; default is MSH 4.1; MSH 2.2 remains supported")
     parser.add_argument("--extract-msh", type=Path)
     parser.add_argument("--generator-kind", choices=("python", "cpp"), default="python")
     parser.add_argument("--generator-source", type=Path)
