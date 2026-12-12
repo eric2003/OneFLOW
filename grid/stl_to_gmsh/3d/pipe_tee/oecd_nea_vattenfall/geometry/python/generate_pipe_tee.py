@@ -24,7 +24,7 @@ from grid.stl_to_gmsh.pipe_tee_surface_export_contract import (
     REQUEST_SCHEMA,
     export_request,
 )
-from grid.stl_to_gmsh.gmsh_mesh_reader import read_msh2_surface
+from grid.stl_to_gmsh.gmsh_mesh_reader import read_msh_surface
 from grid.stl_to_gmsh.pipe_tee_surface_regions import sha256_file
 
 CASE_DIRECTORY = Path(__file__).resolve().parents[2] / "automatic_tetrahedra"
@@ -41,7 +41,9 @@ DEFAULTS = {
 GROUPS = {"wall": 1, "main_inflow": 2, "branch_inflow": 3, "outflow": 4}
 
 
-def _geo_text(p: dict) -> str:
+def _geo_text(p: dict, msh_version: str = "2.2") -> str:
+    if msh_version not in {"2.2", "4.1"}:
+        raise ValueError("msh_version must be 2.2 or 4.1")
     rm = p["main_diameter"] / 2.0
     rb = p["branch_diameter"] / 2.0
     li, lo, lb = p["main_inlet_length"], p["main_outlet_length"], p["branch_inlet_length"]
@@ -51,7 +53,7 @@ def _geo_text(p: dict) -> str:
     eps = max(1.0e-5, p["source_surface_mesh_size"] * 1.0e-3)
     return f"""SetFactory("OpenCASCADE");
 Geometry.OCCBooleanPreserveNumbering = 0;
-Mesh.MshFileVersion = 2.2;
+Mesh.MshFileVersion = {msh_version};
 Mesh.MeshSizeMin = {p["source_surface_mesh_size"]:.12g};
 Mesh.MeshSizeMax = {p["source_surface_mesh_size"]:.12g};
 Mesh.MeshSizeFromCurvature = 16;
@@ -183,9 +185,14 @@ def _validate_pipe_tee_surface_geometry(nodes: dict, groups: dict, parameters: d
     }
 
 
+def _parse_msh(path: Path):
+    """Read MSH 2.2 or 4.1 into the same OECD physical-group contract."""
+    return read_msh_surface(path, GROUPS)
+
+
 def _parse_msh2(path: Path):
-    """Compatibility wrapper around the shared MSH2.2 surface reader."""
-    return read_msh2_surface(path, GROUPS)
+    """Backward-compatible name retained for existing MSH2 callers."""
+    return read_msh_surface(path, GROUPS)
 
 
 def export_surface(msh: Path, output: Path, *, generator_kind: str = "python",
@@ -199,7 +206,7 @@ def export_surface(msh: Path, output: Path, *, generator_kind: str = "python",
         raise ValueError("Generated STL assets must stay outside the OneFLOW source tree.")
     output.parent.mkdir(parents=True, exist_ok=True)
     msh = Path(msh).expanduser().resolve()
-    nodes, groups = _parse_msh2(msh)
+    nodes, groups = _parse_msh(msh)
     geometry_validation = (_validate_pipe_tee_surface_geometry(nodes, groups, geometry_parameters)
                            if geometry_parameters is not None else None)
     if operating_mode not in {"main_left_branch_inlets", "main_inlets", "branch_inlet"}:
@@ -304,7 +311,9 @@ def export_surface(msh: Path, output: Path, *, generator_kind: str = "python",
 
 def generate(output: Path, gmsh: str, source_surface_mesh_size: float = DEFAULTS["source_surface_mesh_size"],
              operating_mode: str = "main_left_branch_inlets",
-             geometry_parameters: dict | None = None) -> dict:
+             geometry_parameters: dict | None = None, msh_version: str = "2.2") -> dict:
+    if msh_version not in {"2.2", "4.1"}:
+        raise ValueError("msh_version must be 2.2 or 4.1")
     if not math.isfinite(source_surface_mesh_size) or source_surface_mesh_size <= 0:
         raise ValueError("source_surface_mesh_size must be positive and finite.")
     parameters = {**DEFAULTS, **(geometry_parameters or {}), "source_surface_mesh_size": source_surface_mesh_size}
@@ -322,9 +331,10 @@ def generate(output: Path, gmsh: str, source_surface_mesh_size: float = DEFAULTS
     output.parent.mkdir(parents=True, exist_ok=True)
     geo = output.with_suffix(".geo")
     msh = output.with_suffix(".surface.msh")
-    geo.write_text(_geo_text(parameters), encoding="ascii")
+    geo.write_text(_geo_text(parameters, msh_version), encoding="ascii")
     subprocess.run(
-        [executable, str(geo), "-2", "-format", "msh2", "-o", str(msh), "-v", "2"],
+        [executable, str(geo), "-2", "-format", "msh4" if msh_version == "4.1" else "msh2",
+         "-o", str(msh), "-v", "2"],
         check=True, cwd=output.parent, capture_output=True, text=True,
     )
     return export_surface(msh, output, source_surface_mesh_size=source_surface_mesh_size, geometry_parameters=parameters,
@@ -337,6 +347,8 @@ def main() -> int:
     parser.add_argument("--gmsh")
     parser.add_argument("--source-surface-mesh-size", "--mesh-size", dest="source_surface_mesh_size", type=float, default=DEFAULTS["source_surface_mesh_size"])
     parser.add_argument("--operating-mode", choices=("main_left_branch_inlets", "main_inlets", "branch_inlet"), default="main_left_branch_inlets")
+    parser.add_argument("--msh-version", choices=("2.2", "4.1"), default="2.2",
+                        help="source Gmsh surface mesh format; default 2.2 remains unchanged")
     parser.add_argument("--extract-msh", type=Path)
     parser.add_argument("--generator-kind", choices=("python", "cpp"), default="python")
     parser.add_argument("--generator-source", type=Path)
@@ -364,6 +376,7 @@ def main() -> int:
                                         "main_outlet_length": args.main_outlet_length,
                                         "branch_inlet_length": args.branch_inlet_length,
                                     },
+                                    msh_version=args.msh_version,
                                 )
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(2, f"T-junction geometry generation failed: {error}\n")
