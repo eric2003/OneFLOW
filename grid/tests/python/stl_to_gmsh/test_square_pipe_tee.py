@@ -2,6 +2,7 @@ from __future__ import annotations
 import importlib.util, json, tempfile, unittest
 from pathlib import Path
 from grid.stl_to_gmsh.pipe_tee_surface_regions import sha256_file
+from grid.stl_to_gmsh import pipe_tee_square_occ
 ROOT=Path(__file__).resolve().parents[4]
 SCRIPT=ROOT/"grid/stl_to_gmsh/3d/pipe_tee/square_duct/geometry/python/generate_square_tee.py"
 SPEC=importlib.util.spec_from_file_location("generate_square_tee",SCRIPT)
@@ -9,6 +10,10 @@ MODULE=importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
 SPEC.loader.exec_module(MODULE)
 class SquarePipeTeeGeometryTest(unittest.TestCase):
+ def test_occ_surface_generation_defaults_to_msh41_and_uses_shared_reader(self):
+  geo=pipe_tee_square_occ.geo_text(0.2,"main_left_branch_inlets",preserve_ports=True)
+  self.assertIn("Mesh.MshFileVersion = 4.1;",geo)
+  self.assertIn("read_msh_surface",Path(pipe_tee_square_occ.__file__).read_text(encoding="utf-8"))
  def test_manual_shell_is_closed_and_preserves_three_ports(self):
   with tempfile.TemporaryDirectory() as temp:
    result=MODULE.generate(Path(temp)/"square_tee.stl","main_inlets")
