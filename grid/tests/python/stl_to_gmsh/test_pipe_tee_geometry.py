@@ -350,6 +350,8 @@ class PipeTeeGeometryTest(unittest.TestCase):
                         f"{name} selector bounds differ: {selectors[name]}",
                     )
             self.assertTrue(run_gmsh.called)
+            self.assertIn("-format", run_gmsh.call_args.args[0])
+            self.assertIn("msh2", run_gmsh.call_args.args[0])
             self.assertEqual(
                 exporter.call_args.kwargs["geometry_parameters"]["main_inlet_length"],
                 0.420,
@@ -362,6 +364,22 @@ class PipeTeeGeometryTest(unittest.TestCase):
                 exporter.call_args.kwargs["geometry_parameters"]["branch_inlet_length"],
                 0.500,
             )
+
+    def test_generate_can_opt_in_to_msh41_without_changing_default(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "msh41_variant.stl"
+            with (
+                patch.object(MODULE.shutil, "which", return_value="/usr/bin/gmsh"),
+                patch.object(MODULE.subprocess, "run") as run_gmsh,
+                patch.object(MODULE, "export_surface", return_value={"stl": output}) as exporter,
+            ):
+                MODULE.generate(output, "gmsh", source_surface_mesh_size=0.020, msh_version="4.1")
+            geo = output.with_suffix(".geo").read_text(encoding="ascii")
+            self.assertIn("Mesh.MshFileVersion = 4.1;", geo)
+            self.assertIn("msh4", run_gmsh.call_args.args[0])
+            self.assertEqual(exporter.call_args.kwargs["geometry_parameters"]["source_surface_mesh_size"], 0.020)
 
     def test_surface_geometry_validator_checks_three_orthogonal_ports(self):
         nodes = {}
