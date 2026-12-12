@@ -970,7 +970,7 @@ class MeshGenerationDialogTest(unittest.TestCase):
             self.assertGreaterEqual(len(pipe_bend_items), 2)
             self.assertEqual(
                 {item.parent().text(0) for item in pipe_bend_items},
-                {"C++", "Python"},
+                {"C++", "Hybrid", "Python"},
             )
 
             # Parent check states aggregate the producer leaves beneath each
@@ -1026,12 +1026,13 @@ class MeshGenerationDialogTest(unittest.TestCase):
             self.assertGreaterEqual(len(items), 2)
             self.assertEqual(
                 {item.parent().text(0) for item in items},
-                {"C++", "Python"},
+                {"C++", "Hybrid", "Python"},
             )
             self.assertEqual(
                 {item.text(0) for item in items},
                 {
                     "90-Degree Pipe Bend Generated STL with Automatic TETRA_4 Volume Mesh (C++)",
+                    "90-Degree Pipe Bend Generated STL with Automatic TETRA_4 Volume Mesh (Hybrid)",
                     "90-Degree Pipe Bend Generated STL with Automatic TETRA_4 Volume Mesh (Python)",
                 },
             )
