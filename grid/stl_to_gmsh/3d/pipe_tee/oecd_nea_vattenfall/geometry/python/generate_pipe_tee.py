@@ -2,7 +2,7 @@
 """Generate the OECD/NEA-Vattenfall T-junction surface and named STL regions.
 
 The Boolean fluid volume is constructed by Gmsh/OpenCASCADE. The resulting
-MSH2 surface triangles are exported as a closed STL plus checksum-bound
+MSH surface triangles are exported as a closed STL plus checksum-bound
 wall/inflow/outflow compatibility patches plus one named subregion for each physical port for the shared OneFLOW region-aware STL mesher.
 """
 from __future__ import annotations
@@ -41,7 +41,7 @@ DEFAULTS = {
 GROUPS = {"wall": 1, "main_inflow": 2, "branch_inflow": 3, "outflow": 4}
 
 
-def _geo_text(p: dict, msh_version: str = "2.2") -> str:
+def _geo_text(p: dict, msh_version: str = "4.1") -> str:
     if msh_version not in {"2.2", "4.1"}:
         raise ValueError("msh_version must be 2.2 or 4.1")
     rm = p["main_diameter"] / 2.0
