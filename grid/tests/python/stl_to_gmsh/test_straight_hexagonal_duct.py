@@ -76,7 +76,7 @@ class StraightHexagonalDuctTest(unittest.TestCase):
             self.assertEqual(entry["mesh_validation"], "cfd_smoke")
             implementations = entry["execution"]["implementations"]
             self.assertEqual({item["id"] for item in implementations},
-                             {"python_reference", "native_cpp_geometry"})
+                             {"python_reference", "hybrid", "native_cpp_geometry"})
             cpp = next(item for item in implementations if item["id"] == "native_cpp_geometry")
             self.assertEqual(cpp["kind"], "cpp")
             self.assertEqual(cpp["geometry_executable_argument"], "--geometry-executable")
@@ -91,9 +91,9 @@ class StraightHexagonalDuctTest(unittest.TestCase):
             self.assertTrue((script.parent / "expected.json").is_file())
             self.assertEqual(
                 {item[0] for item in mesh_case_implementation_options(ROOT, entry["id"])},
-                {"python_reference", "native_cpp_geometry"},
+                {"python_reference", "hybrid", "native_cpp_geometry"},
             )
-            for implementation_id in ("python_reference", "native_cpp_geometry"):
+            for implementation_id in ("python_reference", "hybrid", "native_cpp_geometry"):
                 # Multiple implementations are intentionally never selected by
                 # catalog order; every validation plan must name its implementation.
                 steps = build_mesh_validation_cases(
