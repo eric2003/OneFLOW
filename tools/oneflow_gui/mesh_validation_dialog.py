@@ -219,9 +219,9 @@ class MeshValidationDialog(QDialog):
             "conversion and OneFLOW ingestion. The CFD stage is a short runtime "
             "smoke test, not a numerical-accuracy claim."
             if self._mesh_file is not None else
-            "Select geometry producers from separate C++ and Python branches. "
-            "Each language lists only the routes it actually implements; selecting "
-            "both branches runs independent Cases. "
+            "Select geometry producers from separate Python, Hybrid, and C++ branches. "
+            "Each branch lists only the routes it actually implements; selecting "
+            "multiple branches runs independent Cases. "
             "Existing Gmsh mesh "
             "produced in the Mesh Generation workbench can also be selected. Cases with an "
             "incremental lifecycle contract show their current verification "
