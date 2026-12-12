@@ -19,7 +19,6 @@ if str(CASE_DIRECTORY) not in sys.path:
 
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
 from run_pipe_tee_case import build_geometry_contract, mesh_occ_volume
-EXTRACTOR = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/geometry/python/generate_pipe_tee.py"
 
 
 def run_case(
@@ -59,9 +58,8 @@ def run_case(
     command = [
         str(geometry_cli), "oecd-nea-vattenfall-tee",
         "--output", str(stl),
+        "--generator-source", str(CASE_DIRECTORY / "geometry" / "cpp" / "generate_pipe_tee.cpp"),
         "--gmsh", gmsh_executable,
-        "--python", sys.executable,
-        "--extractor", str(EXTRACTOR),
         "--mesh-size", str(source_surface_mesh_size if meshing_route == "stl" else volume_mesh_size),
         "--msh-version", msh_version,
         "--main-diameter", str(geometry["main_pipe"]["inner_diameter"]),
