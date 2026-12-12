@@ -248,7 +248,24 @@ class MeshCaseCatalogTest(unittest.TestCase):
     def test_stl_catalog_uses_language_neutral_case_names_and_python_namespace(self) -> None:
         catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")
         stl_cases = [case for case in catalog["cases"] if case.get("group") == "STL"]
-        self.assertEqual(len(stl_cases), 16)
+        self.assertEqual(len(stl_cases), 24)
+
+        cpp_cases = [
+            case for case in stl_cases
+            if case["directory"].endswith("/cpp")
+        ]
+        hybrid_cases = [
+            case for case in stl_cases
+            if case["directory"].endswith("/hybrid")
+        ]
+        python_cases = [
+            case for case in stl_cases
+            if case["directory"].endswith("/python")
+        ]
+        self.assertEqual(len(cpp_cases), 8)
+        self.assertEqual(len(hybrid_cases), 8)
+        self.assertEqual(len(python_cases), 8)
+
         stl_root = REPOSITORY_ROOT / "grid" / "stl_import"
         for legacy in ("input", "results", "script", "python"):
             self.assertFalse((stl_root / legacy).exists(), legacy)
@@ -256,15 +273,17 @@ class MeshCaseCatalogTest(unittest.TestCase):
         for entry in stl_cases:
             parts = entry["directory"].split("/")
             execution = entry.get("execution")
+            self.assertEqual(parts[:2], ["grid", "stl_import"])
+            self.assertEqual(len(parts), 4)
             if isinstance(execution, dict) and execution.get("kind") == "python":
-                self.assertEqual(parts[:2], ["grid", "stl_import"])
                 self.assertEqual(parts[-1], "python")
-                self.assertEqual(len(parts), 4)
                 self.assertEqual(entry["id"], f"stl_python_{parts[-2]}")
+            elif parts[-1] == "hybrid":
+                self.assertIsNone(execution)
+                self.assertEqual(entry["id"], f"stl_{parts[-2]}_hybrid")
             else:
-                self.assertEqual(parts[:2], ["grid", "stl_import"])
                 self.assertEqual(parts[-1], "cpp")
-                self.assertEqual(len(parts), 4)
+                self.assertIsNone(execution)
                 self.assertEqual(entry["id"], f"stl_{parts[-2]}")
 
     def test_native_stl_binary_cases_have_standard_binary_record_layout(self) -> None:
