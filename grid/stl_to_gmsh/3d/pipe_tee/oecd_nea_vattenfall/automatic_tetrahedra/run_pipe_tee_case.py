@@ -149,7 +149,7 @@ def mesh_occ_volume(geo: Path, msh: Path, gmsh: str, geometry: dict,
 def run_case(case_directory: Path, *, gmsh: str, volume_mesh_size: float = 0.05,
              source_surface_mesh_size: float | None = None,
              operating_mode: str = "main_left_branch_inlets", meshing_route: str = "direct_occ",
-             msh_version: str = "2.2") -> Path:
+             msh_version: str = "4.1") -> Path:
     if meshing_route not in {"direct_occ", "stl"}:
         raise ValueError(f"Unsupported T-junction meshing route: {meshing_route}")
     if msh_version not in {"2.2", "4.1"}:
@@ -203,8 +203,8 @@ def main() -> int:
     parser.add_argument("--source-surface-mesh-size", type=float, default=0.03)
     parser.add_argument("--operating-mode", choices=tuple(OPERATING_MODES), default="main_left_branch_inlets")
     parser.add_argument("--meshing-route", choices=("direct_occ", "stl"), default="direct_occ")
-    parser.add_argument("--msh-version", choices=("2.2", "4.1"), default="2.2",
-                        help="source surface mesh format; default 2.2 remains unchanged")
+    parser.add_argument("--msh-version", choices=("2.2", "4.1"), default="4.1",
+                        help="source surface mesh format; default is MSH 4.1; MSH 2.2 remains supported")
     args = parser.parse_args()
     try:
         mesh = run_case(
