@@ -17,7 +17,7 @@ from grid.stl_to_gmsh.pipe_tee_surface_export_contract import (
     REQUEST_SCHEMA,
     export_request,
 )
-from grid.stl_to_gmsh.gmsh_mesh_reader import read_msh2_surface
+from grid.stl_to_gmsh.gmsh_mesh_reader import read_msh_surface
 from grid.stl_to_gmsh.pipe_tee_surface_regions import (
     OPERATING_MODES,
     sha256_file,
@@ -63,7 +63,7 @@ def geo_text(
             groups.append(f'Physical Surface("{name}", {tag}) = {{{selector_arrays[port]}[]}};')
     return f"""SetFactory("OpenCASCADE");
 Geometry.OCCBooleanPreserveNumbering = 0;
-Mesh.MshFileVersion = 2.2;
+Mesh.MshFileVersion = 4.1;
 Mesh.MeshSizeMin = {mesh_min:.12g};
 Mesh.MeshSizeMax = {mesh_size:.12g};
 Mesh.MeshSizeFromCurvature = {12 if mesh_size_from_curvature else 0};
@@ -94,7 +94,7 @@ Physical Volume("fluid_domain", 1) = {{fluid[]}};
 
 def _parse_msh2(path: Path):
     """Compatibility wrapper around the shared MSH2.2 surface reader."""
-    return read_msh2_surface(path, ("wall", "main_left", "main_right", "branch"))
+    return read_msh_surface(path, ("wall", "main_left", "main_right", "branch"))
 
 
 def _subdivide_surface(nodes: dict, groups: dict, levels: int = 2):
