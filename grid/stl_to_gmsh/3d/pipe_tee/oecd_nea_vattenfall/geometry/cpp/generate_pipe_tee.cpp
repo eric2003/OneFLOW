@@ -125,7 +125,7 @@ SurfaceData read_surface(const std::filesystem::path& mshPath) {
     data.groups.emplace(name, Faces{});
   }
   for (const auto& element : mesh.elements) {
-    if (element.entityDimension != 2 || element.type != 2) continue;
+    if (element.entityDimension != 2) continue;
     const auto entity = mesh.entityPhysicalTags.find({2, element.entityTag});
     if (entity == mesh.entityPhysicalTags.end()) continue;
     for (const auto& [name, physicalTag] : physicalTags) {
@@ -133,6 +133,8 @@ SurfaceData read_surface(const std::filesystem::path& mshPath) {
       if (group == data.groups.end()
           || std::find(entity->second.begin(), entity->second.end(), physicalTag) == entity->second.end())
         continue;
+      if (element.type != 2)
+        throw std::runtime_error("Physical Surface '" + name + "' contains a non-TRI_3 element");
       if (element.nodeTags.size() != 3)
         throw std::runtime_error("Physical Surface '" + name + "' contains a non-TRI_3 element");
       Triangle triangle{};
