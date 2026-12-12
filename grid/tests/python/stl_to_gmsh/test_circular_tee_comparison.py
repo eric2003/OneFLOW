@@ -123,6 +123,8 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         )
         self.assertIn("Cylinder(1) = {-30, 0, 0, 60, 0, 0, 10};", generic_geo)
         self.assertIn("Cylinder(2) = {0, 0, 0, 0, 0, 40, 8};", generic_geo)
+        self.assertIn("Mesh.MshFileVersion = 4.1;", geo)
+        self.assertIn("Mesh.MshFileVersion = 4.1;", generic_geo)
         self.assertIn("Mesh.MeshSizeFromCurvature = 0;", generic_geo)
         self.assertIn("Mesh.MeshSizeMin = 1.5;", geo)
         self.assertIn("Mesh.MeshSizeMax = 3;", geo)
@@ -141,7 +143,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
         ).read_text(encoding="utf-8")
         self.assertIn("RunCircularTeeOccSurfaceCommand", cpp_source)
-        self.assertIn('"-2", "-format", "msh2"', cpp_source)
+        self.assertIn('"-2", "-format", "msh4"', cpp_source)
         self.assertIn('"circular-tee-occ-surface"', dispatcher)
         self.assertIn('wall.header = "oneflow_oecd_nea_vattenfall_wall";', dispatcher)
         self.assertIn("oneflow.tjunction-surface-export-request", dispatcher)
