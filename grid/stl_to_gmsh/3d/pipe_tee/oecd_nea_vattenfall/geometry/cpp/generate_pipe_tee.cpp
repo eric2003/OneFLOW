@@ -19,6 +19,7 @@
 #include <map>
 #include <stdexcept>
 #include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 #ifdef _WIN32
@@ -116,13 +117,21 @@ struct SurfaceData {
 SurfaceData read_surface(const std::filesystem::path& mshPath) {
   const std::string meshContent = read_bytes(mshPath);
   const auto formatMarker = meshContent.find("$MeshFormat");
-  const auto versionStart = formatMarker == std::string::npos ? std::string::npos
-      : meshContent.find_first_not_of(" \\t\\r\\n", formatMarker + 11);
-  const bool isMsh41 = versionStart != std::string::npos
-      && meshContent.compare(versionStart, 3, "4.1") == 0;
-  const auto mesh = isMsh41
-      ? ONEFLOW::ReadGmsh41AsciiMesh(meshContent)
-      : ONEFLOW::ReadGmsh22AsciiMesh(meshContent);
+  if (formatMarker == std::string::npos)
+    throw std::runtime_error("Gmsh surface mesh is missing $MeshFormat");
+  std::istringstream formatHeader(meshContent.substr(formatMarker + 11));
+  double formatVersion = 0.0;
+  if (!(formatHeader >> formatVersion))
+    throw std::runtime_error("Gmsh surface mesh has an invalid $MeshFormat version");
+  GmshMesh mesh;
+  if (formatVersion >= 4.1 && formatVersion < 4.2) {
+    mesh = ONEFLOW::ReadGmsh41AsciiMesh(meshContent);
+  } else if (formatVersion == 2.2) {
+    mesh = ONEFLOW::ReadGmsh22AsciiMesh(meshContent);
+  } else {
+    throw std::runtime_error("Unsupported Gmsh surface mesh version: " +
+                             std::to_string(formatVersion));
+  }
   SurfaceData data;
   data.nodeCount = mesh.nodes.size();
   std::map<std::string, long long> physicalTags;
