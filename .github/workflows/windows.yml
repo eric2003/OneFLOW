@@ -85,8 +85,8 @@ jobs:
           $geometryExecutable = Get-ChildItem -Path (Join-Path $env:GITHUB_WORKSPACE "build") -Filter "OneFLOW_Geometry_CLI.exe" -Recurse | Select-Object -First 1 -ExpandProperty FullName
           if (-not $geometryExecutable) { throw "CMake-built OneFLOW_Geometry_CLI.exe is required for OECD/NEA native C++ validation." }
           $caseRoot = Join-Path $env:RUNNER_TEMP "oneflow-oecd-nea-native-cpp-stl"
-          # Keep the source STL sufficiently resolved at the tee saddle; stress the coarse volume mesh independently.
-          python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py --case-directory $caseRoot --gmsh $env:GMSH_EXECUTABLE --executable $geometryExecutable --meshing-route stl --source-surface-mesh-size 0.03 --volume-mesh-size 0.08
+          # Match the validated Python/Hybrid reference parameters exactly (source 0.03 m, volume 0.05 m).
+          python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py --case-directory $caseRoot --gmsh $env:GMSH_EXECUTABLE --executable $geometryExecutable --meshing-route stl --source-surface-mesh-size 0.03 --volume-mesh-size 0.05
           if ($LASTEXITCODE -ne 0) { throw "OECD/NEA native C++ STL-to-Gmsh surface/volume mesh validation failed." }
           $stl = Join-Path $caseRoot "input/pipe_tee_oecd_nea_vattenfall.stl"
           $surfaceMesh = Join-Path $caseRoot "input/pipe_tee_oecd_nea_vattenfall.surface.msh"
