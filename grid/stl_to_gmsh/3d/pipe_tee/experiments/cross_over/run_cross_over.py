@@ -33,6 +33,8 @@ MODE = "main_left_branch_inlets"
 # target edge lengths across its diameter; the prior 35% of main diameter
 # produced only about two target lengths across the OECD branch.
 CROSS_OVER_MESH_SIZE_RATIO = 0.20
+SURFACE_MSH_VERSION = "4.1"
+SURFACE_MSH_FORMAT = "msh4"
 
 
 def _load_module(name: str, path: Path):
@@ -137,7 +139,7 @@ Physical Surface("branch_inflow", 4) = {branch[]};
 """
     return f'''SetFactory("OpenCASCADE");
 Geometry.OCCBooleanPreserveNumbering = 0;
-Mesh.MshFileVersion = 2.2;
+Mesh.MshFileVersion = {SURFACE_MSH_VERSION};
 Mesh.MeshSizeMin = {h:.12g};
 Mesh.MeshSizeMax = {h:.12g};
 Mesh.MeshSizeFromCurvature = 16;
@@ -418,7 +420,7 @@ def run_one(geometry_id: str, strategy: str, output_root: Path, gmsh: str, onefl
     else:
         geo.write_text(_geo_text(geometry, strategy), encoding="ascii")
         subprocess.run(
-            [executable, str(geo), "-2", "-format", "msh2", "-o", str(surface_msh)],
+            [executable, str(geo), "-2", "-format", SURFACE_MSH_FORMAT, "-o", str(surface_msh)],
             check=True, cwd=input_dir, capture_output=True, text=True,
         )
 
