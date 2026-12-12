@@ -148,9 +148,12 @@ def mesh_occ_volume(geo: Path, msh: Path, gmsh: str, geometry: dict,
 
 def run_case(case_directory: Path, *, gmsh: str, volume_mesh_size: float = 0.05,
              source_surface_mesh_size: float | None = None,
-             operating_mode: str = "main_left_branch_inlets", meshing_route: str = "direct_occ") -> Path:
+             operating_mode: str = "main_left_branch_inlets", meshing_route: str = "direct_occ",
+             msh_version: str = "2.2") -> Path:
     if meshing_route not in {"direct_occ", "stl"}:
         raise ValueError(f"Unsupported T-junction meshing route: {meshing_route}")
+    if msh_version not in {"2.2", "4.1"}:
+        raise ValueError("msh_version must be 2.2 or 4.1")
     case_directory = case_directory.expanduser().resolve()
     input_dir = case_directory / "input"
     results_dir = case_directory / "results"
@@ -168,7 +171,7 @@ def run_case(case_directory: Path, *, gmsh: str, volume_mesh_size: float = 0.05,
         [
             sys.executable, str(GENERATOR), "--output", str(stl),
             "--gmsh", gmsh, "--source-surface-mesh-size", str(effective_source_surface_mesh_size),
-            "--operating-mode", operating_mode,
+            "--operating-mode", operating_mode, "--msh-version", msh_version,
         ],
         cwd=ROOT, check=True,
     )
@@ -200,12 +203,15 @@ def main() -> int:
     parser.add_argument("--source-surface-mesh-size", type=float, default=0.03)
     parser.add_argument("--operating-mode", choices=tuple(OPERATING_MODES), default="main_left_branch_inlets")
     parser.add_argument("--meshing-route", choices=("direct_occ", "stl"), default="direct_occ")
+    parser.add_argument("--msh-version", choices=("2.2", "4.1"), default="2.2",
+                        help="source surface mesh format; default 2.2 remains unchanged")
     args = parser.parse_args()
     try:
         mesh = run_case(
             args.case_directory, gmsh=args.gmsh, volume_mesh_size=args.volume_mesh_size,
             source_surface_mesh_size=args.source_surface_mesh_size,
             operating_mode=args.operating_mode, meshing_route=args.meshing_route,
+            msh_version=args.msh_version,
         )
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         parser.exit(2, f"T-junction Case failed: {error}\n")
