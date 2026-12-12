@@ -18,8 +18,7 @@ if str(CASE_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(CASE_DIRECTORY))
 
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
-from run_pipe_tee_case import build_geometry_contract, mesh_occ_volume
-EXTRACTOR = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/geometry/python/generate_pipe_tee.py"
+from run_pipe_tee_case import build_geometry_contract
 
 
 def run_case(
@@ -60,8 +59,7 @@ def run_case(
         str(geometry_cli), "oecd-nea-vattenfall-tee",
         "--output", str(stl),
         "--gmsh", gmsh_executable,
-        "--python", sys.executable,
-        "--extractor", str(EXTRACTOR),
+        "--generator-source", str(ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/geometry/cpp/generate_pipe_tee.cpp"),
         "--mesh-size", str(source_surface_mesh_size if meshing_route == "stl" else volume_mesh_size),
         "--msh-version", msh_version,
         "--main-diameter", str(geometry["main_pipe"]["inner_diameter"]),
@@ -88,7 +86,43 @@ def run_case(
                 f"analytic containment validation; see {mesh.with_suffix('.report.json')}"
             )
     else:
-        mesh_occ_volume(stl.with_suffix(".geo"), mesh, gmsh_executable, geometry, operating_mode)
+        report_path = mesh.with_suffix(".report.json")
+        events_path = mesh.with_suffix(".events.jsonl")
+        geometry_contract = build_geometry_contract(geometry)
+        mode_groups = {
+            "main_left_branch_inlets": (
+                "wall:2", "main_left_inflow:2", "branch_inflow:2",
+                "main_right_outflow:2", "fluid_domain:3",
+            ),
+            "main_inlets": (
+                "wall:2", "main_left_inflow:2", "main_right_inflow:2",
+                "branch_outflow:2", "fluid_domain:3",
+            ),
+            "branch_inlet": (
+                "wall:2", "main_left_outflow:2", "main_right_outflow:2",
+                "branch_inflow:2", "fluid_domain:3",
+            ),
+        }
+        volume_command = [
+            str(geometry_cli), "mesh-volume",
+            "--geo", str(stl.with_suffix(".geo")),
+            "--msh", str(mesh),
+            "--gmsh", gmsh_executable,
+            "--msh-version", msh_version,
+            "--report", str(report_path),
+            "--events", str(events_path),
+            "--working-directory", str(case_directory),
+            "--exact-physical-groups",
+            "--tjunction-main-diameter", str(geometry_contract["main_diameter"]),
+            "--tjunction-branch-diameter", str(geometry_contract["branch_diameter"]),
+            "--tjunction-main-inlet-length", str(geometry_contract["main_inlet_length"]),
+            "--tjunction-main-outlet-length", str(geometry_contract["main_outlet_length"]),
+            "--tjunction-branch-inlet-length", str(geometry_contract["branch_inlet_length"]),
+            "--tjunction-containment-tolerance", str(geometry_contract["containment_tolerance_m"]),
+        ]
+        for group in mode_groups[operating_mode]:
+            volume_command.extend(("--require-group", group))
+        subprocess.run(volume_command, cwd=ROOT, check=True, timeout=600)
     return mesh
 
 

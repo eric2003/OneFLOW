@@ -5,6 +5,8 @@
 #include "StlMeshInspector.h"
 #include "GeometryHash.h"
 #include "TjunctionSurfaceExporter.h"
+#include "NativeVolumeMeshPipeline.h"
+#include "ProcessRunner.h"
 #include "RectangularDuctGeometryCLI.h"
 #include "HexagonalDuctGeometryCLI.h"
 #include "RectangularDiffuserGeometryCLI.h"
@@ -1003,9 +1005,51 @@ int run_export_tjunction(int argc, char** argv) {
   return 0;
 }
 
+int run_mesh_volume(int argc, char** argv) {
+  ONEFLOW::NativeVolumeMeshOptions options;
+  std::vector<std::string> requiredGroups;
+  for (int i = 2; i < argc; ++i) {
+    const std::string option = argv[i];
+    if (option == "--exact-physical-groups") {
+      options.exactPhysicalGroups = true;
+      continue;
+    }
+    if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
+    const std::string value = argv[++i];
+    if (option == "--geo") options.geometryFile = value;
+    else if (option == "--msh") options.meshFile = value;
+    else if (option == "--gmsh") options.gmshExecutable = value;
+    else if (option == "--msh-version") options.mshVersion = value;
+    else if (option == "--working-directory") options.workingDirectory = value;
+    else if (option == "--report") options.reportFile = value;
+    else if (option == "--events") options.eventsFile = value;
+    else if (option == "--require-group") requiredGroups.push_back(value);
+    else if (option == "--tjunction-main-diameter") options.mainDiameter = std::stod(value);
+    else if (option == "--tjunction-branch-diameter") options.branchDiameter = std::stod(value);
+    else if (option == "--tjunction-main-inlet-length") options.mainInletLength = std::stod(value);
+    else if (option == "--tjunction-main-outlet-length") options.mainOutletLength = std::stod(value);
+    else if (option == "--tjunction-branch-inlet-length") options.branchInletLength = std::stod(value);
+    else if (option == "--tjunction-containment-tolerance") options.containmentTolerance = std::stod(value);
+    else throw std::invalid_argument("unknown mesh-volume option: " + option);
+  }
+  options.requiredPhysicalGroups = std::move(requiredGroups);
+  const ONEFLOW::NativeVolumeMeshResult result =
+      ONEFLOW::GenerateAndValidateNativeVolumeMesh(options);
+  std::cout << "Native C++ volume mesh: " << result.status << "\n"
+            << "  MSH 4.1: " << result.meshFile << "\n"
+            << "  Nodes: " << result.nodeCount << "\n"
+            << "  Elements: " << result.elementCount << "\n"
+            << "  TETRA_4: " << result.tetrahedronCount << "\n"
+            << "  Physical groups: " << result.physicalGroupCount << "\n"
+            << "  Report: " << result.reportFile << "\n"
+            << "  Events: " << result.eventsFile << "\n";
+  return 0;
+}
+
 int main(int argc,char** argv){
  try{
   if(argc>1 && std::string(argv[1])=="convert-stl") return run_convert_stl(argc,argv);
+  if(argc>1 && std::string(argv[1])=="mesh-volume") return run_mesh_volume(argc,argv);
   if(argc>1 && std::string(argv[1])=="inspect-stl") return run_inspect_stl(argc,argv);
   if(argc>1 && std::string(argv[1])=="export-tjunction") return run_export_tjunction(argc,argv);
   if(argc>1 && std::string(argv[1])=="oecd-nea-vattenfall-tee")
@@ -1047,7 +1091,7 @@ int main(int argc,char** argv){
    if(argc>1 && std::string(argv[1])=="s-bend-occ-geo") return run_occ_geo(argc,argv,"s-bend");
    if(argc>1 && std::string(argv[1])=="occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
   if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\ns-bend\ncircular-pipe\nrectangular-duct\nhexagonal-duct\nrectangular-diffuser\nrectangular-c-bend-diffuser\nvariable-section-pipe\noecd-nea-vattenfall-tee\ncircular-tee-occ-native\ncircular-tee-occ-surface\n";return 0;}
-  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | cut-three [three-port cut options] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, rectangular-c-bend-diffuser, variable-section-pipe\nOperations: convert-stl --input <file> --output <file> --format ascii|binary, inspect-stl --input <file> [--output report.json] [--topology-weld-tolerance <value>], export-tjunction --request <json> --result <json>, oecd-nea-vattenfall-tee, circular-tee-occ-native, circular-tee-occ-surface, square-tee-stl, square-tee-occ-geo, square-tee-export, rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, rectangular-c-bend-diffuser, rectangular-c-bend-diffuser-occ-geo, variable-section-pipe-occ-geo, cut, cut-three, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | cut-three [three-port cut options] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, rectangular-c-bend-diffuser, variable-section-pipe\nOperations: mesh-volume --geo <file.geo> --msh <file.msh> --gmsh <executable> --msh-version 4.1|2.2 --report <report.json> --events <events.jsonl> [--require-group <name>], convert-stl --input <file> --output <file> --format ascii|binary, inspect-stl --input <file> [--output report.json] [--topology-weld-tolerance <value>], export-tjunction --request <json> --result <json>, oecd-nea-vattenfall-tee, circular-tee-occ-native, circular-tee-occ-surface, square-tee-stl, square-tee-occ-geo, square-tee-export, rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, rectangular-c-bend-diffuser, rectangular-c-bend-diffuser-occ-geo, variable-section-pipe-occ-geo, cut, cut-three, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
   Config c;
   if(argc>1 && (std::string(argv[1])=="pipe-bend"||std::string(argv[1])=="s-bend"||std::string(argv[1])=="circular-pipe")){
     c.geometry=argv[1];firstOption=2;

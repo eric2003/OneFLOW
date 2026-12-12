@@ -429,6 +429,7 @@ endif()
 # same implementation files into separate executables.
 set ( ONEFLOW_STL_GEOMETRY_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/src/GmshMeshReader.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/src/NativeVolumeMeshPipeline.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/GeometryHash.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlMeshIO.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlMeshInspector.cpp
@@ -439,6 +440,7 @@ set ( ONEFLOW_STL_GEOMETRY_SOURCES
 )
 set ( ONEFLOW_STL_GEOMETRY_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/include/GmshMeshReader.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/include/NativeVolumeMeshPipeline.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/GeometryHash.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlMeshIO.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlMeshInspector.h
@@ -459,6 +461,8 @@ target_include_directories ( OneFLOW_Geometry
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include
         ${CMAKE_CURRENT_SOURCE_DIR}/geometry/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/io/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/basic/include
 )
 target_compile_features ( OneFLOW_Geometry
     PUBLIC
@@ -505,10 +509,15 @@ add_executable ( OneFLOW_Geometry_CLI
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/SquarePipeTeeGeometryCLI.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/SquarePipeTeeGeometryCLI.h
     ${CMAKE_CURRENT_SOURCE_DIR}/../grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/geometry/cpp/generate_pipe_tee.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/io/src/ProcessRunner.cpp
 )
 target_link_libraries ( OneFLOW_Geometry_CLI PRIVATE OneFLOW_Geometry )
 target_link_libraries ( OneFLOW_Geometry_CLI PRIVATE nlohmann_json::nlohmann_json )
 target_compile_features ( OneFLOW_Geometry_CLI PRIVATE cxx_std_20 )
+target_include_directories ( OneFLOW_Geometry_CLI PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/io/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/basic/include
+)
 
 GetGlobalValue ( THIRD_PROPERTY::INCLUDE_DIRS THIRD_INCLUDE_DIRS )
 

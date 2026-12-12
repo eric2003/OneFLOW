@@ -252,17 +252,27 @@ class PipeTeeGeometryTest(unittest.TestCase):
         runner = (implementation_directory / "cpp" / "run_pipe_tee_cpp_case.py").read_text(
             encoding="utf-8"
         )
+        shared_runner = (
+            root / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
+            "automatic_tetrahedra/run_pipe_tee_cpp_case.py"
+        ).read_text(encoding="utf-8")
         hybrid_runner = (
             implementation_directory / "hybrid" / "run_pipe_tee_cpp_case.py"
         ).read_text(encoding="utf-8")
         cli = (root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
         cmake = (root / "codes/CMakeLists.txt").read_text(encoding="utf-8")
-        self.assertIn("discover_geometry_executable", runner)
-        self.assertIn('"oecd-nea-vattenfall-tee"', runner)
+        self.assertIn("from run_pipe_tee_cpp_case import main, run_case", runner)
+        self.assertIn("discover_geometry_executable", shared_runner)
+        self.assertIn('"oecd-nea-vattenfall-tee"', shared_runner)
+        self.assertIn('"--generator-source"', shared_runner)
+        self.assertIn('"mesh-volume"', shared_runner)
+        self.assertIn('"--exact-physical-groups"', shared_runner)
         self.assertNotIn("discover_compiler", runner)
         self.assertNotIn("def build(", runner)
         self.assertIn("RunOECDNEAVattenfallTeeCommand", cli)
+        self.assertIn("GenerateAndValidateNativeVolumeMesh", cli)
         self.assertIn("generate_pipe_tee.cpp", cmake)
+        self.assertIn("NativeVolumeMeshPipeline.cpp", cmake)
         native_source = (
             ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall"
             / "geometry/cpp/generate_pipe_tee.cpp"
@@ -272,12 +282,8 @@ class PipeTeeGeometryTest(unittest.TestCase):
         self.assertIn("ReadGmsh22AsciiMesh", native_source)
         self.assertIn("ExportTjunctionSurfaceRequest", native_source)
         self.assertIn("validate_geometry", native_source)
-        self.assertNotIn("--python", native_source)
-        self.assertNotIn("--extractor", native_source)
-        self.assertIn("--generator-source", runner)
-        self.assertNotIn("--python", runner)
-        self.assertNotIn("--extractor", runner)
-        self.assertNotIn("EXTRACTOR", runner)
+        self.assertNotIn("--python", shared_runner)
+        self.assertNotIn("--extractor", shared_runner)
         # Hybrid intentionally retains the original Python-backed execution.
         self.assertIn("--python", hybrid_runner)
         self.assertIn("--extractor", hybrid_runner)
@@ -847,6 +853,45 @@ class PipeTeeGeometryTest(unittest.TestCase):
                 },
             )
             self.assertGreater(cpp_summary["tetrahedron_elements"], 0)
+
+            # Direct OCC volume meshing now runs through the shared native
+            # C++ pipeline, including analytic containment and execution events.
+            cpp_direct_mesh = cpp_run_case(
+                Path(temporary) / "cpp_direct_occ_route",
+                gmsh=shutil.which("gmsh"),
+                source_surface_mesh_size=0.03,
+                operating_mode="main_left_branch_inlets",
+                meshing_route="direct_occ",
+            )
+            direct_report_path = cpp_direct_mesh.with_suffix(".report.json")
+            direct_report = json.loads(direct_report_path.read_text(encoding="utf-8"))
+            self.assertEqual(direct_report["status"], "success")
+            self.assertEqual(direct_report["geometry_validation"]["status"], "PASS")
+            self.assertGreater(direct_report["geometry_validation"]["checked_tetrahedra"], 0)
+            self.assertEqual(
+                direct_report["geometry_validation"]["checked_samples"],
+                direct_report["geometry_validation"]["checked_tetrahedra"] * 11,
+            )
+            self.assertEqual(
+                {(item["dimension"], item["name"]) for item in direct_report["physical_groups"]},
+                {
+                    (2, "wall"), (2, "main_left_inflow"), (2, "branch_inflow"),
+                    (2, "main_right_outflow"), (3, "fluid_domain"),
+                },
+            )
+            direct_events = [
+                json.loads(line)
+                for line in cpp_direct_mesh.with_suffix(".events.jsonl").read_text(
+                    encoding="utf-8"
+                ).splitlines()
+                if line.strip()
+            ]
+            direct_stages = {event["stage"]: event["status"] for event in direct_events}
+            self.assertEqual(direct_stages["gmsh_completed"], "PASS")
+            self.assertEqual(direct_stages["physical_groups_validated"], "PASS")
+            self.assertEqual(direct_stages["geometry_containment_validated"], "PASS")
+            self.assertEqual(direct_stages["msh_validated"], "PASS")
+            self.assertEqual(direct_stages["report_written"], "PASS")
 
 
 if __name__ == "__main__":
