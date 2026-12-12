@@ -31,7 +31,7 @@ def run_case(
     operating_mode: str = "main_left_branch_inlets",
     meshing_route: str = "direct_occ",
     executable: Path | None = None,
-    msh_version: str = "2.2",
+    msh_version: str = "4.1",
 ) -> Path:
     """Generate with the CMake-built shared CLI, then run the selected mesh route."""
     case_directory = case_directory.expanduser().resolve()
@@ -104,8 +104,8 @@ def main() -> int:
         default="main_left_branch_inlets",
     )
     parser.add_argument("--meshing-route", choices=("direct_occ", "stl"), default="direct_occ")
-    parser.add_argument("--msh-version", choices=("2.2", "4.1"), default="2.2",
-                        help="native C++ source surface mesh format; default 2.2 remains unchanged")
+    parser.add_argument("--msh-version", choices=("2.2", "4.1"), default="4.1",
+                        help="native C++ source surface mesh format; default is MSH 4.1; MSH 2.2 remains supported")
     parser.add_argument("--executable", type=Path, help="prebuilt OneFLOW_Geometry_CLI executable")
     args = parser.parse_args()
     try:
