@@ -31,6 +31,7 @@ def run_case(
     operating_mode: str = "main_left_branch_inlets",
     meshing_route: str = "direct_occ",
     executable: Path | None = None,
+    msh_version: str = "2.2",
 ) -> Path:
     """Generate with the CMake-built shared CLI, then run the selected mesh route."""
     case_directory = case_directory.expanduser().resolve()
@@ -38,6 +39,8 @@ def run_case(
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
     if meshing_route not in {"direct_occ", "stl"}:
         raise ValueError(f"Unsupported T-junction meshing route: {meshing_route}")
+    if msh_version not in {"2.2", "4.1"}:
+        raise ValueError("msh_version must be 2.2 or 4.1")
     if (not math.isfinite(volume_mesh_size) or volume_mesh_size <= 0.0
             or not math.isfinite(source_surface_mesh_size) or source_surface_mesh_size <= 0.0):
         raise ValueError("source_surface_mesh_size and volume_mesh_size must be positive and finite")
@@ -60,6 +63,7 @@ def run_case(
         "--python", sys.executable,
         "--extractor", str(EXTRACTOR),
         "--mesh-size", str(source_surface_mesh_size if meshing_route == "stl" else volume_mesh_size),
+        "--msh-version", msh_version,
         "--main-diameter", str(geometry["main_pipe"]["inner_diameter"]),
         "--branch-diameter", str(geometry["branch_pipe"]["inner_diameter"]),
         "--main-inlet-length", str(geometry["main_pipe"]["inlet_length"]),
@@ -100,6 +104,8 @@ def main() -> int:
         default="main_left_branch_inlets",
     )
     parser.add_argument("--meshing-route", choices=("direct_occ", "stl"), default="direct_occ")
+    parser.add_argument("--msh-version", choices=("2.2", "4.1"), default="2.2",
+                        help="native C++ source surface mesh format; default 2.2 remains unchanged")
     parser.add_argument("--executable", type=Path, help="prebuilt OneFLOW_Geometry_CLI executable")
     args = parser.parse_args()
     try:
@@ -107,7 +113,7 @@ def main() -> int:
             args.case_directory, gmsh=args.gmsh, volume_mesh_size=args.volume_mesh_size,
             source_surface_mesh_size=args.source_surface_mesh_size,
             operating_mode=args.operating_mode, meshing_route=args.meshing_route,
-            executable=args.executable,
+            executable=args.executable, msh_version=args.msh_version,
         )
     except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
         parser.exit(2, f"Native C++ T-junction Case failed: {error}\\n")
