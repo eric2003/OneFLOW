@@ -2069,10 +2069,35 @@ def run_mesh_validation(
         ],
     })
     mesh_evidence: dict = {}
+    progress_completed_stages = 0
+    progress_total_stages = len(plan.steps)
+
+    def emit_progress(step, status: str, message: str = "") -> None:
+        """Report stage-boundary progress without inventing intra-stage estimates."""
+        percent = (
+            int(progress_completed_stages * 100 / progress_total_stages)
+            if progress_total_stages else 100
+        )
+        event = {
+            "schema": "oneflow.execution-progress",
+            "version": 1,
+            "workflow": "mesh_validation",
+            "case_id": step.case_id,
+            "stage_id": step.case_id,
+            "status": status,
+            "completed_stages": progress_completed_stages,
+            "total_stages": progress_total_stages,
+            "overall_percent": percent,
+            "message": message,
+            "timestamp_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        }
+        print("@@ONEFLOW_PROGRESS " + json.dumps(event, ensure_ascii=False), flush=True)
+
     if gmsh_path.is_file():
         os.environ["PATH"] = str(gmsh_path.parent) + os.pathsep + os.environ.get("PATH", "")
     def execute(step):
-        nonlocal source_stl
+        nonlocal source_stl, progress_completed_stages
+        emit_progress(step, "running", "Stage started.")
         inherited_cgns_lineage = None
         if step.case_id == "oneflow_cfd_solve":
             # Dimension is part of the mesh Case contract. Do not infer it from
@@ -2113,7 +2138,10 @@ def run_mesh_validation(
         output: list[str] = []
         def emit(line: str) -> None:
             output.append(line)
-            print(f"[{step.case_id}] {line}", flush=True)
+            if line.startswith("@@ONEFLOW_PROGRESS "):
+                print(line, flush=True)
+            else:
+                print(f"[{step.case_id}] {line}", flush=True)
         if not status:
             try:
                 result = run_process(command, cwd=step.directory, on_output=emit,
@@ -2216,6 +2244,9 @@ def run_mesh_validation(
                 json.dumps(validation, indent=2, ensure_ascii=False) + "\n",
                 encoding="utf-8", newline="\n",
             )
+        if status == "succeeded":
+            progress_completed_stages += 1
+        emit_progress(step, status, message)
         print(f"[{step.case_id}] {status}: {message}", flush=True)
         return status, message
 

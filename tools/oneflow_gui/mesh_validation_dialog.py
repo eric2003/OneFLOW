@@ -16,9 +16,12 @@ from pathlib import Path
 from PySide6.QtCore import QThread, Signal, Qt
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
-    QFileDialog, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox, QSplitter,
-    QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QFileDialog, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
+    QSpinBox, QSplitter, QTabWidget, QTreeWidget, QTreeWidgetItem,
+    QVBoxLayout, QWidget,
 )
+
+from .execution_progress import parse_progress_event
 
 from grid.stl_to_gmsh.run_report import write_run_report
 
@@ -41,6 +44,7 @@ class MeshValidationWorker(QThread):
     """Run all selected validation Cases, continuing after individual failures."""
 
     output_line = Signal(str)
+    progress_event = Signal(dict)
     completed = Signal(bool, str)
     report_ready = Signal(str, object)
 
@@ -72,6 +76,7 @@ class MeshValidationWorker(QThread):
             safe_label = re.sub(r"[^A-Za-z0-9_.-]+", "_", label).strip("._") or "case"
             log_path = self._log_directory / f"{safe_label}-{uuid.uuid4().hex[:12]}.log"
             case_output: list[str] = []
+            progress_events: list[dict] = []
             with log_path.open("w", encoding="utf-8", newline="\n") as log_stream:
                 def record(line: str) -> None:
                     log_stream.write(line + "\n")
@@ -97,7 +102,14 @@ class MeshValidationWorker(QThread):
                                 for line in process.stdout:
                                     rendered_line = line.rstrip("\r\n")
                                     case_output.append(rendered_line)
-                                    record(rendered_line)
+                                    event = parse_progress_event(rendered_line)
+                                    if event is not None:
+                                        progress_events.append(event)
+                                        log_stream.write(rendered_line + "\n")
+                                        log_stream.flush()
+                                        self.progress_event.emit(event)
+                                    else:
+                                        record(rendered_line)
                                     if self._cancel.is_set():
                                         terminate_process_tree(process)
                                         break
@@ -153,6 +165,7 @@ class MeshValidationWorker(QThread):
                     "working_directory": str(working_directory),
                     "console_log": console_reference,
                     "return_code": return_code,
+                    "progress_events": progress_events,
                 })
                 report.setdefault("artifacts", {})["console_log"] = console_reference
                 if report_path is not None:
@@ -557,6 +570,30 @@ class MeshValidationDialog(QDialog):
         content_layout.addWidget(self.workspace_label)
 
         self.result_tabs = QTabWidget()
+        execution_page = QWidget(self)
+        execution_layout = QVBoxLayout(execution_page)
+        execution_layout.setContentsMargins(8, 8, 8, 8)
+        self.execution_summary = QLabel("No execution is running.")
+        self.execution_summary.setWordWrap(True)
+        execution_layout.addWidget(self.execution_summary)
+        self.execution_progress = QProgressBar()
+        self.execution_progress.setRange(0, 100)
+        self.execution_progress.setValue(0)
+        self.execution_progress.setFormat("Completed workflow stages: %p%")
+        execution_layout.addWidget(self.execution_progress)
+        self.execution_current_stage = QLabel("Waiting for execution events.")
+        self.execution_current_stage.setWordWrap(True)
+        execution_layout.addWidget(self.execution_current_stage)
+        self.execution_stage_tree = QTreeWidget()
+        self.execution_stage_tree.setColumnCount(3)
+        self.execution_stage_tree.setHeaderLabels(["Case / stage", "Status", "Message"])
+        self.execution_stage_tree.setAlternatingRowColors(True)
+        self.execution_stage_tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
+        self.execution_stage_tree.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        self.execution_stage_tree.header().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        execution_layout.addWidget(self.execution_stage_tree, 1)
+        self.result_tabs.addTab(execution_page, "Execution")
+
         summary_page = QWidget(self)
         summary_layout = QVBoxLayout(summary_page)
         summary_layout.setContentsMargins(4, 4, 4, 4)
@@ -827,11 +864,52 @@ class MeshValidationDialog(QDialog):
         self.stop_button.setEnabled(True)
         log_directory = UserDataPaths.discover().mesh_validation / "_execution-logs"
         self._worker = MeshValidationWorker(commands, log_directory)
+        self.execution_stage_tree.clear()
+        self.execution_progress.setValue(0)
+        self.execution_summary.setText("Execution started. Waiting for structured stage events.")
+        self.execution_current_stage.setText("Waiting for the first workflow stage.")
         self._worker.output_line.connect(self.log_view.appendPlainText)
+        self._worker.progress_event.connect(self._progress_event_received)
         self._worker.report_ready.connect(self._report_ready)
         self._worker.completed.connect(self._completed)
         self._worker.finished.connect(self._worker_finished)
         self._worker.start()
+
+    def _progress_event_received(self, event: dict) -> None:
+        """Render structured workflow events separately from verbose console output."""
+        case_id = str(event.get("case_id") or "workflow")
+        stage_id = str(event.get("stage_id") or case_id)
+        status = str(event.get("status") or "running")
+        percent = event.get("overall_percent")
+        if isinstance(percent, int) and 0 <= percent <= 100:
+            self.execution_progress.setRange(0, 100)
+            self.execution_progress.setValue(percent)
+        else:
+            self.execution_progress.setRange(0, 0)
+        message = str(event.get("message") or "")
+        self.execution_summary.setText(
+            f"{event.get('workflow', 'Mesh validation')} | "
+            f"{event.get('completed_stages', 0)}/{event.get('total_stages', 0)} "
+            "stages completed"
+        )
+        self.execution_current_stage.setText(
+            f"Current stage: {case_id} — {stage_id}\n{message}"
+        )
+        key = (case_id, stage_id)
+        item = None
+        for index in range(self.execution_stage_tree.topLevelItemCount()):
+            candidate = self.execution_stage_tree.topLevelItem(index)
+            if candidate.data(0, Qt.ItemDataRole.UserRole) == key:
+                item = candidate
+                break
+        if item is None:
+            item = QTreeWidgetItem(self.execution_stage_tree, [stage_id, status, message])
+            item.setData(0, Qt.ItemDataRole.UserRole, key)
+        else:
+            item.setText(1, status)
+            item.setText(2, message)
+        item.setToolTip(2, message)
+        self.execution_stage_tree.scrollToItem(item)
 
     def _stop(self) -> None:
         if self._worker is not None:

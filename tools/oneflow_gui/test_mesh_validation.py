@@ -43,6 +43,9 @@ from tools.oneflow_gui.case_repository import _case_dimension
 from tools.oneflow_gui.workflow_graph_runner import (
     CaseExecutionResult, WorkflowGraphRunResult,
 )
+from tools.oneflow_gui.execution_progress import (
+    PROGRESS_EVENT_PREFIX, parse_progress_event,
+)
 
 
 class TjunctionPhysicalGroupContractTest(unittest.TestCase):
@@ -3735,5 +3738,37 @@ class HybridCppInventoryTest(unittest.TestCase):
 
 
 
+class ExecutionProgressProtocolTest(unittest.TestCase):
+    def test_parse_versioned_progress_event(self):
+        event = {
+            "schema": "oneflow.execution-progress",
+            "version": 1,
+            "case_id": "stl_to_gmsh",
+            "stage_id": "stl_to_gmsh",
+            "status": "running",
+            "completed_stages": 0,
+            "total_stages": 5,
+            "overall_percent": 0,
+            "message": "Stage started.",
+        }
+        self.assertEqual(
+            parse_progress_event(PROGRESS_EVENT_PREFIX + json.dumps(event)),
+            event,
+        )
+
+    def test_ignore_unstructured_or_unsupported_progress_output(self):
+        self.assertIsNone(parse_progress_event("ordinary Gmsh output"))
+        self.assertIsNone(parse_progress_event(PROGRESS_EVENT_PREFIX + "{"))
+        unsupported = {
+            "schema": "oneflow.execution-progress",
+            "version": 2,
+            "case_id": "stl_to_gmsh",
+            "stage_id": "stl_to_gmsh",
+            "status": "running",
+        }
+        self.assertIsNone(parse_progress_event(
+            PROGRESS_EVENT_PREFIX + json.dumps(unsupported)
+        ))
+
+
 if __name__ == "__main__":
-    unittest.main()
