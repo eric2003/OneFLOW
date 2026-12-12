@@ -3549,7 +3549,18 @@ class OECDNEACircularDuctImplementationLayoutTest(unittest.TestCase):
                     if route in {"occ_to_stl", "manual_stl"}:
                         self.assertTrue((implementation_dir / "run_pipe_tee_cpp_stl_case.py").is_file())
                 self.assertEqual((root / implementations[1]["script"]).read_bytes(), (root / implementations[2]["script"]).read_bytes())
-                self.assertEqual((root / entry["directory"] / "hybrid" / "run_pipe_tee_cpp_case.py").read_bytes(), (root / entry["directory"] / "cpp" / "run_pipe_tee_cpp_case.py").read_bytes())
+                hybrid_runner = root / entry["directory"] / "hybrid" / "run_pipe_tee_cpp_case.py"
+                cpp_runner = root / entry["directory"] / "cpp" / "run_pipe_tee_cpp_case.py"
+                if case_id == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall":
+                    hybrid_source = hybrid_runner.read_text(encoding="utf-8")
+                    cpp_source = cpp_runner.read_text(encoding="utf-8")
+                    self.assertIn("--python", hybrid_source)
+                    self.assertIn("--extractor", hybrid_source)
+                    self.assertNotIn("--python", cpp_source)
+                    self.assertNotIn("--extractor", cpp_source)
+                    self.assertIn('"oecd-nea-vattenfall-tee"', cpp_source)
+                else:
+                    self.assertEqual(hybrid_runner.read_bytes(), cpp_runner.read_bytes())
 
 
 class HybridCppInventoryTest(unittest.TestCase):
@@ -3666,7 +3677,22 @@ class HybridCppInventoryTest(unittest.TestCase):
                 if path.is_file() and "__pycache__" not in path.parts
                 and path.suffix not in {".pyc", ".pyo"}
             }
-            self.assertEqual(source_files, hybrid_files, entry["id"])
+            self.assertEqual(set(source_files), set(hybrid_files), entry["id"])
+            for relative_path, cpp_content in source_files.items():
+                hybrid_content = hybrid_files[relative_path]
+                if (entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
+                        and relative_path == "run_pipe_tee_cpp_case.py"):
+                    # The original Hybrid route remains Python-backed while the
+                    # independent C++ route owns the native geometry command.
+                    cpp_text = cpp_content.decode("utf-8")
+                    hybrid_text = hybrid_content.decode("utf-8")
+                    self.assertIn("--python", hybrid_text, entry["id"])
+                    self.assertIn("--extractor", hybrid_text, entry["id"])
+                    self.assertNotIn("--python", cpp_text, entry["id"])
+                    self.assertNotIn("--extractor", cpp_text, entry["id"])
+                    self.assertIn('"oecd-nea-vattenfall-tee"', cpp_text, entry["id"])
+                else:
+                    self.assertEqual(cpp_content, hybrid_content, f"{entry['id']}: {relative_path}")
             checked += 1
         self.assertGreaterEqual(checked, 30)
 
