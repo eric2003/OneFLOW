@@ -14,6 +14,8 @@ struct NativeVolumeMeshOptions {
     std::string workingDirectory;
     std::string reportFile;
     std::string eventsFile;
+    // Optional STL reconstruction policy recorded in the native mesh report.
+    std::string regionSurfaceTopology;
     std::vector<std::string> requiredPhysicalGroups; // "name:dimension" entries
     bool exactPhysicalGroups{false};
     double mainDiameter{0.0};

@@ -194,6 +194,7 @@ NativeVolumeMeshResult GenerateAndValidateNativeStlVolumeMesh(
     volumeOptions.requiredPhysicalGroups = {
         "wall:2", "inflow:2", "outflow:2", "fluid_domain:3"};
     volumeOptions.exactPhysicalGroups = true;
+    volumeOptions.regionSurfaceTopology = "classify_reparametrize";
     return GenerateAndValidateNativeVolumeMesh(volumeOptions);
 }
 

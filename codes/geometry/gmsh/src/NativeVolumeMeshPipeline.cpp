@@ -255,7 +255,8 @@ NativeVolumeMeshResult GenerateAndValidateNativeVolumeMesh(
         {"status", "running"},
         {"geometry_file", geometry.string()},
         {"mesh_file", mesh.string()},
-        {"format", "MSH " + options.mshVersion + " ASCII"}
+        {"format", "MSH " + options.mshVersion + " ASCII"},
+        {"validated", false}
     };
 
     try {
@@ -311,6 +312,8 @@ NativeVolumeMeshResult GenerateAndValidateNativeVolumeMesh(
             ValidateGmshTetrahedralTopology(parsed);
         const GmshMeshReadReport metrics = BuildGmshMeshReadReport(parsed);
         document["mesh_metrics"] = Json::parse(GmshMeshReadReportToJson(metrics));
+        if (!options.regionSurfaceTopology.empty())
+            document["region_surface_topology"] = options.regionSurfaceTopology;
         document["tetrahedral_topology"] = {
             {"tetrahedron_count", topology.tetrahedronCount},
             {"boundary_face_count", topology.boundaryFaceCount},
@@ -338,6 +341,7 @@ NativeVolumeMeshResult GenerateAndValidateNativeVolumeMesh(
             };
         }
         document["status"] = "success";
+        document["validated"] = true;
         document["error"] = nullptr;
         WriteJson(report, document);
 
@@ -352,6 +356,7 @@ NativeVolumeMeshResult GenerateAndValidateNativeVolumeMesh(
         return result;
     } catch (const std::exception& error) {
         document["status"] = "failed";
+        document["validated"] = false;
         document["error"] = error.what();
         try { WriteJson(report, document); } catch (...) {}
         try { eventWriter.Emit("volume_mesh_failed", "FAIL", error.what()); } catch (...) {}
