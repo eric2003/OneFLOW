@@ -662,6 +662,21 @@ class PipeTeeGeometryTest(unittest.TestCase):
             self.assertTrue(metrics["consistently_oriented"])
             self.assertEqual(metrics["connected_component_count"], 1)
 
+    def test_occ_native_cpp_compatibility_runner_loads_shared_module_without_self_import(self):
+        import runpy
+
+        runner = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall"
+            / "automatic_tetrahedra/occ_native/cpp/run_pipe_tee_cpp_case.py"
+        )
+        namespace = runpy.run_path(str(runner))
+        self.assertTrue(callable(namespace["main"]))
+        self.assertTrue(callable(namespace["run_case"]))
+        self.assertIn(
+            "_oneflow_oecd_nea_shared_cpp_runner",
+            runner.read_text(encoding="utf-8"),
+        )
+
     def test_cpp_geometry_driver_is_embedded_in_shared_cli(self):
         source = (
             ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall"
