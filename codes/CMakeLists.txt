@@ -430,6 +430,7 @@ endif()
 set ( ONEFLOW_GEOMETRY_KERNEL_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/src/GmshMeshReader.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/src/NativeVolumeMeshPipeline.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/src/NativeStlVolumeMeshPipeline.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/GeometryHash.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlMeshIO.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlMeshInspector.cpp
@@ -442,6 +443,7 @@ set ( ONEFLOW_GEOMETRY_KERNEL_SOURCES
 set ( ONEFLOW_GEOMETRY_KERNEL_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/include/GmshMeshReader.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/include/NativeVolumeMeshPipeline.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/include/NativeStlVolumeMeshPipeline.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/GeometryHash.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlMeshIO.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlMeshInspector.h

@@ -256,6 +256,15 @@ add_oneflow_gtest(UnsGridTopologyTest UnsGridTopologyTest.cpp)
 add_oneflow_gtest(UnsGridBoundaryTopologyRoundTripTest UnsGridBoundaryTopologyRoundTripTest.cpp)
 add_oneflow_gtest(GridSummaryAdapterTest GridSummaryAdapterTest.cpp)
 add_oneflow_gtest(GmshMeshReaderTest GmshMeshReaderTest.cpp)
+add_executable(NativeStlVolumeMeshPipelineTest
+    NativeStlVolumeMeshPipelineTest.cpp
+    ${CMAKE_SOURCE_DIR}/codes/io/src/ProcessRunner.cpp
+)
+target_include_directories(NativeStlVolumeMeshPipelineTest PRIVATE
+    ${CMAKE_SOURCE_DIR}/codes/io/include
+)
+target_link_libraries(NativeStlVolumeMeshPipelineTest PRIVATE OneFLOW_Geometry GTest::gtest_main)
+gtest_discover_tests(NativeStlVolumeMeshPipelineTest DISCOVERY_MODE PRE_TEST)
 add_oneflow_gtest(StlMeshIOTest StlMeshIOTest.cpp)
 add_oneflow_gtest(StlMeshInspectorTest StlMeshInspectorTest.cpp)
 add_executable(StlSurfaceRegionManifestTest StlSurfaceRegionManifestTest.cpp)

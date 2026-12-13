@@ -1,0 +1,28 @@
+#pragma once
+
+#include "NativeVolumeMeshPipeline.h"
+
+#include <string>
+
+namespace ONEFLOW {
+
+struct NativeStlVolumeMeshOptions
+{
+    std::string stlFile;
+    std::string regionManifestFile;
+    double meshSizeMin{0.06};
+    double meshSizeMax{0.06};
+    double surfaceAngleDegrees{40.0};
+    double curveAngleDegrees{180.0};
+    double topologyTolerance{1.0e-9};
+    NativeVolumeMeshOptions volumeMesh;
+};
+
+// Reconstructs a classified whole-shell STL geometry using the same
+// CreateTopology/ClassifySurfaces/CreateGeometry sequence as the Python
+// classify_reparametrize reference, then delegates meshing and MSH validation
+// to the existing native volume-mesh pipeline.
+NativeVolumeMeshResult GenerateAndValidateNativeStlVolumeMesh(
+    const NativeStlVolumeMeshOptions& options);
+
+} // namespace ONEFLOW

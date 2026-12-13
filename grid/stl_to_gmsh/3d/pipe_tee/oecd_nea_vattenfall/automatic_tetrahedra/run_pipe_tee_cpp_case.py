@@ -73,18 +73,31 @@ def run_case(
 
     mesh = results_dir / "pipe_tee_oecd_nea_vattenfall.msh"
     if meshing_route == "stl":
-        from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
-
-        report = generate_volume_mesh(
-            stl, mesh, gmsh_executable, volume_mesh_size, volume_mesh_size,
-            region_surface_topology="classify_reparametrize",
-            geometry_contract=build_geometry_contract(geometry),
-        )
-        if report.get("validated") is not True:
-            raise RuntimeError(
-                "OECD/NEA–Vattenfall native C++ OCC-to-STL volume mesh failed "
-                f"analytic containment validation; see {mesh.with_suffix('.report.json')}"
-            )
+        geometry_contract = build_geometry_contract(geometry)
+        report_path = mesh.with_suffix(".report.json")
+        events_path = mesh.with_suffix(".events.jsonl")
+        volume_command = [
+            str(geometry_cli), "mesh-stl-volume",
+            "--stl", str(stl),
+            "--region-manifest", str(stl.parent / "region_manifest.json"),
+            "--msh", str(mesh),
+            "--gmsh", gmsh_executable,
+            "--msh-version", msh_version,
+            "--report", str(report_path),
+            "--events", str(events_path),
+            "--working-directory", str(case_directory),
+            "--mesh-size-min", str(volume_mesh_size),
+            "--mesh-size-max", str(volume_mesh_size),
+            "--surface-angle-degrees", "40",
+            "--curve-angle-degrees", "180",
+            "--tjunction-main-diameter", str(geometry_contract["main_diameter"]),
+            "--tjunction-branch-diameter", str(geometry_contract["branch_diameter"]),
+            "--tjunction-main-inlet-length", str(geometry_contract["main_inlet_length"]),
+            "--tjunction-main-outlet-length", str(geometry_contract["main_outlet_length"]),
+            "--tjunction-branch-inlet-length", str(geometry_contract["branch_inlet_length"]),
+            "--tjunction-containment-tolerance", str(geometry_contract["containment_tolerance_m"]),
+        ]
+        subprocess.run(volume_command, cwd=ROOT, check=True, timeout=600)
     else:
         report_path = mesh.with_suffix(".report.json")
         events_path = mesh.with_suffix(".events.jsonl")

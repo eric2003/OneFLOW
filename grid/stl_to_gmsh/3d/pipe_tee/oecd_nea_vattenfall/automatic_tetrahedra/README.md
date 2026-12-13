@@ -191,24 +191,34 @@ deliberately delegates to that same C++ OCC-to-STL producer, matching the
 documented temporary Manual STL alias; it is not an independent hand-built
 STL implementation.
 
-The OCC-to-STL C++ entry point uses the same prebuilt native C++ geometry
-CLI as OCC Native, but sends the exported closed STL through the shared
-`classify_reparametrize` region-aware volume mesher, matching the Python
-reference. The Manual STL C++ entry point is intentionally an alias of that
-same C++ OCC-to-STL route for this benchmark only. The Generic Planar Cut C++
-entry point generates its source OCC shell with the same native C++ CLI
+The OCC-to-STL C++ entry point uses the prebuilt native C++ geometry
+CLI for both source-surface generation and volume meshing. Its
+`mesh-stl-volume` operation reads the checksum-bound region manifest,
+validates the closed shell, derives each named port's axis-aligned bounding
+box from the port-patch STL, and reconstructs the whole shell with
+`CreateTopology`, `ClassifySurfaces{40 * Pi / 180, 1, 1, 180 * Pi / 180}`
+and `CreateGeometry`. It recovers `inflow` and `outflow` groups from those
+measured patch bounds rather than reusing entity tags invalidated by
+classification. It applies the reference mesh-size controls, disables
+curvature/point/boundary-extension sizing, uses 2-D Algorithm 6 and 3-D HXT
+Algorithm 10, then delegates execution, MSH parsing, Physical Group checks,
+TETRA_4 topology and analytic containment to `NativeVolumeMeshPipeline`.
+The C++ manifest comparison uses the same 1e-10 coordinate tolerance as the
+Python converter. The Manual STL C++ entry point is intentionally an alias of
+that same C++ OCC-to-STL route for this benchmark only. The Generic Planar Cut
+C++ entry point generates its source OCC shell with the same native C++ CLI
 and performs one blind-input `cut-three` operation with the native C++
 STL surface cutter. The CLI composes three validated uses of its reusable
 two-plane primitive: the first creates the two main-pipe caps, the second
 creates the branch cap, and the third verifies/reuses the main-right and
 branch caps. The final wall, aggregate CFD regions and three named port
 patches are assembled natively; no Python surface-cut or patch-assembly
-algorithm is invoked. Its cut-inset factor is exposed identically
-to Python (default 0.5; zero for exact end-face tests). Both implementations
-use the shared region-aware Gmsh volume mesher and the same independent
-tetrahedron-containment contract. All four C++ routes use the same benchmark
-dimensions and independent source/volume mesh-size semantics as their Python
-counterparts.
+algorithm is invoked. Its cut-inset factor is exposed identically to Python
+(default 0.5; zero for exact end-face tests). The C++ OCC-to-STL and Manual
+STL aliases now use the native classified STL pipeline; Generic Planar Cut
+still awaits its own native volume-meshing integration. All routes retain
+the same benchmark dimensions and independent source/volume mesh-size
+semantics as their Python counterparts.
 
 
 
