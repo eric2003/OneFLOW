@@ -664,6 +664,7 @@ int run_cut_three(int argc, char** argv) {
   double arithmeticError = 0.0;
   double protectedFeature = 0.0;
   double arithmeticScale = 0.0;
+  double boundingBoxDiagonal = 0.0;
   if (!haveTolerance) {
     if (source.triangles.empty())
       throw std::runtime_error("cannot derive cut tolerance from an empty STL");
@@ -700,14 +701,18 @@ int run_cut_three(int argc, char** argv) {
       minimumEdge = std::min({minimumEdge, ab, bd, da});
       minimumAltitude = std::min(minimumAltitude, twiceArea / longest);
     }
-    const double diagonal = norm(sub(upper, lower));
+    boundingBoxDiagonal = norm(sub(upper, lower));
     if (coordinateMagnitude > 0.0) {
       int exponent = 0;
       std::frexp(coordinateMagnitude, &exponent);
-      float32Ulp = std::ldexp(1.0, exponent - 24);
+      float32Ulp = std::max(
+          std::ldexp(1.0, exponent - 24),
+          static_cast<double>(std::numeric_limits<float>::denorm_min()));
     }
     representationError = 0.5 * float32Ulp;
-    arithmeticScale = std::max({diagonal, coordinateMagnitude, 1.0});
+    arithmeticScale = std::max(boundingBoxDiagonal, coordinateMagnitude);
+    if (!std::isfinite(arithmeticScale) || arithmeticScale <= 0.0)
+      throw std::runtime_error("cannot derive cut tolerance from a degenerate STL coordinate scale");
     const double arithmeticUlp = std::nextafter(
         arithmeticScale, std::numeric_limits<double>::infinity()) - arithmeticScale;
     arithmeticError = 8.0 * arithmeticUlp;
@@ -937,6 +942,9 @@ int run_cut_three(int argc, char** argv) {
       << (toleranceDerived ? "binary_stl_float32_ulp_and_source_edge_altitude_guard" : "explicit")
       << "\",\n"
       << "  \"float32_coordinate_ulp\": " << float32Ulp << ",\n"
+      << "  \"coordinate_magnitude\": " << coordinateMagnitude << ",\n"
+      << "  \"bounding_box_diagonal\": " << boundingBoxDiagonal << ",\n"
+      << "  \"arithmetic_scale\": " << arithmeticScale << ",\n"
       << "  \"representation_error_bound\": " << representationError << ",\n"
       << "  \"arithmetic_error_bound\": " << arithmeticError << ",\n"
       << "  \"protected_minimum_feature\": " << protectedFeature << ",\n"

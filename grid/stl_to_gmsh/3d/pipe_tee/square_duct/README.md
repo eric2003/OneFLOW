@@ -117,7 +117,7 @@ checks, coordinate-envelope checks and sharp-corner checks in the
 validator. Both write the route evidence beside the generated MSH file as
 `.geometry-validation.json`.
 
-The native C++ cut tolerance includes half an ULP of binary STL float32 coordinates plus a double-precision arithmetic bound; it is rejected if it reaches one tenth of the smallest protected edge or triangle altitude. The native C++ validator uses a separate scale-relative coordinate tolerance based on
+The native C++ cut tolerance includes half an ULP of binary STL float32 coordinates plus a double-precision arithmetic bound based on the measured coordinate magnitude and bounding-box diagonal, without a unit-scale floor; it is rejected if it reaches one tenth of the smallest protected edge or triangle altitude. The native C++ validator uses a separate scale-relative coordinate tolerance based on
 the measured boundary extent. The Python reference's 1e-8 m comparison
 tolerance is not a permitted geometric simplification or a CFD accuracy
 target.

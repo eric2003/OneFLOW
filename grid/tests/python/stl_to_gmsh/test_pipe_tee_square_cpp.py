@@ -86,6 +86,13 @@ class SquarePipeTeeNativeCppTest(unittest.TestCase):
             self.assertGreater(cut_report["float32_coordinate_ulp"], 0.0)
             self.assertGreater(cut_report["protected_minimum_feature"], 0.0)
             self.assertAlmostEqual(
+                cut_report["arithmetic_scale"],
+                max(
+                    cut_report["coordinate_magnitude"],
+                    cut_report["bounding_box_diagonal"],
+                ),
+            )
+            self.assertAlmostEqual(
                 cut_report["tolerance"],
                 max(
                     cut_report["representation_error_bound"],
