@@ -755,14 +755,14 @@ class MeshValidationDialog(QDialog):
             rendered_paths = [str(path) for path in unique_paths]
             visible_paths = rendered_paths[:5]
             suffix = (
-                f"\\n… and {len(rendered_paths) - len(visible_paths)} more"
+                f"\n… and {len(rendered_paths) - len(visible_paths)} more"
                 if len(rendered_paths) > len(visible_paths) else ""
             )
             self.workspace_label.setText(
-                f"Validation output ({len(rendered_paths)} Case-specific directories):\\n"
+                f"Validation output ({len(rendered_paths)} Case-specific directories):\n"
                 + "\\n".join(visible_paths) + suffix
             )
-            self.workspace_label.setToolTip("\\n".join(rendered_paths))
+            self.workspace_label.setToolTip("\n".join(rendered_paths))
             self._history_workspace = UserDataPaths.discover().mesh_validation
         if hasattr(self, "history_tree"):
             self._refresh_run_history()
