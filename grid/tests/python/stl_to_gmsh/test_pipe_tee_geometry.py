@@ -305,6 +305,13 @@ class PipeTeeGeometryTest(unittest.TestCase):
         self.assertIn("ReadGmsh22AsciiMesh", native_source)
         self.assertIn("ExportTjunctionSurfaceRequest", native_source)
         self.assertIn("validate_geometry", native_source)
+        self.assertIn("physical_port_names", native_source)
+        self.assertIn('{"main_left", "main_left_inflow"}', native_source)
+        self.assertIn('{"main_right", "main_right_outflow"}', native_source)
+        self.assertIn('{"branch", "branch_inflow"}', native_source)
+        self.assertIn("read_surface(msh, operatingMode)", native_source)
+        self.assertIn("mode_port_groups", shared_runner)
+        self.assertIn("mode_port_groups[operating_mode]", shared_runner)
         self.assertNotIn("--python", shared_runner)
         self.assertNotIn("--extractor", shared_runner)
         # Hybrid intentionally retains the original Python-backed execution.

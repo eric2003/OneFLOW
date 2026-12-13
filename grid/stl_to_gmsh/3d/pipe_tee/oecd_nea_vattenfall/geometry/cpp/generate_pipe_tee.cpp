@@ -138,7 +138,24 @@ struct SurfaceData {
   std::size_t nodeCount{0};
 };
 
-SurfaceData read_surface(const std::filesystem::path& mshPath) {
+std::map<std::string, std::string> physical_port_names(const std::string& operatingMode) {
+  if (operatingMode == "main_left_branch_inlets") return {
+      {"main_left", "main_left_inflow"},
+      {"main_right", "main_right_outflow"},
+      {"branch", "branch_inflow"}};
+  if (operatingMode == "main_inlets") return {
+      {"main_left", "main_left_inflow"},
+      {"main_right", "main_right_inflow"},
+      {"branch", "branch_outflow"}};
+  if (operatingMode == "branch_inlet") return {
+      {"main_left", "main_left_outflow"},
+      {"main_right", "main_right_outflow"},
+      {"branch", "branch_inflow"}};
+  throw std::invalid_argument("unsupported T-junction operating mode");
+}
+
+SurfaceData read_surface(const std::filesystem::path& mshPath,
+                         const std::string& operatingMode) {
   const std::string meshContent = read_bytes(mshPath);
   const auto formatMarker = meshContent.find("$MeshFormat");
   if (formatMarker == std::string::npos)
@@ -158,13 +175,20 @@ SurfaceData read_surface(const std::filesystem::path& mshPath) {
   }
   SurfaceData data;
   data.nodeCount = mesh.nodes.size();
+  const auto portNames = physical_port_names(operatingMode);
+  std::map<std::string, std::string> physicalToPort;
+  for (const auto& [portName, physicalName] : portNames)
+    physicalToPort.emplace(physicalName, portName);
   std::map<std::string, long long> physicalTags;
   for (const auto& [key, name] : mesh.physicalNames) {
-    if (key.first == 2) physicalTags[name] = key.second;
+    if (key.first != 2) continue;
+    if (name == "wall") physicalTags[name] = key.second;
+    else if (const auto port = physicalToPort.find(name); port != physicalToPort.end())
+      physicalTags[port->second] = key.second;
   }
-  for (const char* name : {"wall", "main_inflow", "branch_inflow", "outflow"}) {
+  for (const char* name : {"wall", "main_left", "main_right", "branch"}) {
     if (!physicalTags.count(name))
-      throw std::runtime_error(std::string("MSH2 is missing Physical Surface '") + name + "'");
+      throw std::runtime_error(std::string("MSH2 is missing required port Physical Surface '") + name + "'");
     data.groups.emplace(name, Faces{});
   }
   for (const auto& element : mesh.elements) {
@@ -214,9 +238,9 @@ Json validate_geometry(const SurfaceData& data, double mainDiameter, double bran
     const char* axisName;
   };
   const std::array<PortSpec, 3> specs{{
-      {"main_inflow", 0, -mainInlet, 1, 2, mainRadius, {-mainInlet, 0.0, 0.0}, "+X"},
-      {"outflow", 0, mainOutlet, 1, 2, mainRadius, {mainOutlet, 0.0, 0.0}, "+X"},
-      {"branch_inflow", 2, branchLength, 0, 1, branchRadius, {0.0, 0.0, branchLength}, "+Z"}
+      {"main_left", 0, -mainInlet, 1, 2, mainRadius, {-mainInlet, 0.0, 0.0}, "+X"},
+      {"main_right", 0, mainOutlet, 1, 2, mainRadius, {mainOutlet, 0.0, 0.0}, "+X"},
+      {"branch", 2, branchLength, 0, 1, branchRadius, {0.0, 0.0, branchLength}, "+Z"}
   }};
   Json ports = Json::object();
   for (const auto& spec : specs) {
@@ -368,6 +392,7 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
       throw std::invalid_argument("--msh-version must be 2.2 or 4.1");
     const std::string operatingMode = args.count("--operating-mode")
         ? args["--operating-mode"] : "main_left_branch_inlets";
+    const auto portNames = physical_port_names(operatingMode);
     if (operatingMode != "main_left_branch_inlets"
         && operatingMode != "main_inlets" && operatingMode != "branch_inlet")
       throw std::invalid_argument("unsupported T-junction operating mode");
@@ -403,9 +428,9 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
            << "branch_inlet[] = Surface In BoundingBox{" << -branchDiameter/2.0-eps << ", " << -branchDiameter/2.0-eps << ", " << branchLength-eps << ", " << branchDiameter/2.0+eps << ", " << branchDiameter/2.0+eps << ", " << branchLength+eps << "};\n"
            << "wall[] = surfaces[];\nwall[] -= inlet[];\nwall[] -= outlet[];\nwall[] -= branch_inlet[];\n"
            << "Physical Surface(\"wall\", 1) = {wall[]};\n"
-           << "Physical Surface(\"main_inflow\", 2) = {inlet[]};\n"
-           << "Physical Surface(\"branch_inflow\", 3) = {branch_inlet[]};\n"
-           << "Physical Surface(\"outflow\", 4) = {outlet[]};\n"
+           << "Physical Surface(\"" << portNames.at("main_left") << "\", 2) = {inlet[]};\n"
+           << "Physical Surface(\"" << portNames.at("branch") << "\", 3) = {branch_inlet[]};\n"
+           << "Physical Surface(\"" << portNames.at("main_right") << "\", 4) = {outlet[]};\n"
            << "Physical Volume(\"fluid_domain\", 1) = {fluid[]};\n";
     script.close();
     if (!script) throw std::runtime_error("failed writing Gmsh geometry script");
@@ -421,7 +446,7 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
 
     beginSubstage("native_geometry.read_surface_mesh",
                   "Reading and grouping the generated MSH surface elements.");
-    const SurfaceData surface = read_surface(msh);
+    const SurfaceData surface = read_surface(msh, operatingMode);
     finishSubstage("Surface mesh groups and triangle connectivity were read.");
 
     beginSubstage("native_geometry.validate_geometry",
@@ -438,9 +463,9 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
       {"version", 1}, {"output", output.string()}, {"operating_mode", operatingMode},
       {"wall_faces", coordinate_faces(surface.groups.at("wall"))},
       {"port_faces", {
-        {"main_left", coordinate_faces(surface.groups.at("main_inflow"))},
-        {"main_right", coordinate_faces(surface.groups.at("outflow"))},
-        {"branch", coordinate_faces(surface.groups.at("branch_inflow"))}
+        {"main_left", coordinate_faces(surface.groups.at("main_left"))},
+        {"main_right", coordinate_faces(surface.groups.at("main_right"))},
+        {"branch", coordinate_faces(surface.groups.at("branch"))}
       }}
     };
     {
@@ -500,18 +525,21 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
         {"triangle_count", exportedSurface.at("triangle_count")},
         {"region_triangle_counts", exportedSurface.at("region_triangle_counts")},
         {"inlet_subregion_triangle_counts", {
-          {"main_inflow", surface.groups.at("main_inflow").size()},
-          {"branch_inflow", surface.groups.at("branch_inflow").size()}
+          {"main_inflow", surface.groups.at("main_left").size()},
+          {"branch_inflow", surface.groups.at("branch").size()}
         }},
         {"port_subregion_triangle_counts", exportedSurface.at("port_subregion_triangle_counts")}
       }},
       {"region_manifest", regionManifestPath.filename().string()},
       {"stl_file", stlPath.filename().string()}, {"stl_sha256", sha256_file(stlPath)},
       {"intended_gmsh_physical_groups", {
-        {"surface", {"wall", "main_inflow", "branch_inflow", "outflow"}},
+        {"surface", Json::array({"wall", portNames.at("main_left"),
+                                  portNames.at("main_right"), portNames.at("branch")})},
         {"stl_surface", {"wall", "inflow", "outflow"}},
         {"stl_surface_subregions", portSubregionNames},
-        {"direct_occ_volume_mesh_surface_groups", {"wall", "main_inflow", "branch_inflow", "outflow"}},
+        {"direct_occ_volume_mesh_surface_groups", Json::array({
+            "wall", portNames.at("main_left"), portNames.at("main_right"),
+            portNames.at("branch")})},
         {"volume", {"fluid_domain"}}
       }},
       {"notes", "Fluid domain is the Boolean union of the main and branch cylindrical bores. The STL region manifest maps the selected operating mode to wall/inflow/outflow and retains each physical port as a checksum-bound subregion. The generic region-aware STL route reconstructs the fluid volume from the exported STL; the benchmark runner also retains a separate direct OpenCASCADE volume-mesh route. The benchmark junction edge is reported as very slightly rounded (radius < 0.2 mm, not measured); the baseline geometry uses a sharp intersection and does not invent a fillet radius."}

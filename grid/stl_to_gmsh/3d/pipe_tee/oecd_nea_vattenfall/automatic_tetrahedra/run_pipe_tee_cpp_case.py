@@ -104,9 +104,21 @@ def run_case(
         geometry_contract = build_geometry_contract(geometry)
         # The native OCC GEO generator defines stable geometric-port groups.
         # Operating mode changes their flow role, not their physical names.
+        mode_port_groups = {
+            "main_left_branch_inlets": (
+                "main_left_inflow", "main_right_outflow", "branch_inflow",
+            ),
+            "main_inlets": (
+                "main_left_inflow", "main_right_inflow", "branch_outflow",
+            ),
+            "branch_inlet": (
+                "main_left_outflow", "main_right_outflow", "branch_inflow",
+            ),
+        }
         required_groups = (
-            "wall:2", "main_inflow:2", "branch_inflow:2",
-            "outflow:2", "fluid_domain:3",
+            "wall:2",
+            *(f"{name}:2" for name in mode_port_groups[operating_mode]),
+            "fluid_domain:3",
         )
         volume_command = [
             str(geometry_cli), "mesh-volume",

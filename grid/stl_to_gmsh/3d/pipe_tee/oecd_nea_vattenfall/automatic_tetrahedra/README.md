@@ -32,8 +32,9 @@ benchmark (NEA/CSNI/R(2011)5, 2011):
 The fluid domain is the Boolean union of the two cylindrical bores. The
 main pipe axis is +X, the branch inlet axis is +Z, and the origin is at the
 centreline intersection. The source surface MSH2 and final MSH4 preserve
-dimension-2 `wall`, `main_inflow`, `branch_inflow` and `outflow` as
-distinct groups, plus the dimension-3 `fluid_domain` group.
+dimension-2 `wall` plus three mode-specific port groups (for example
+`main_left_inflow`, `branch_inflow` and `main_right_outflow` in
+`main_left_branch_inlets` mode), plus the dimension-3 `fluid_domain` group.
 
 The geometry producer uses Gmsh/OpenCASCADE to form one BooleanUnion volume.
 It still exports a closed STL and checksum-bound region patches as portable
@@ -51,8 +52,9 @@ walls.
 - Reuse the shared STL region manifest and MSH4 inspector, while generating
   the final volume mesh directly from the original OpenCASCADE BooleanUnion.
 - Reuse the Gmsh-to-CGNS converter, CGNS-to-OneFLOW converter and CFD smoke consumer.
-- Preserve `wall`, `main_inflow`, `branch_inflow`, and `outflow` as separate
-  OpenCASCADE Physical Surfaces in the final MSH4.
+- Preserve `wall` and all three mode-specific port identities as separate
+  OpenCASCADE Physical Surfaces in the final MSH4; the operating mode assigns
+  inlet/outlet roles without collapsing distinct ports.
 - Run only a bounded CFD smoke test through the existing Mesh-to-CFD
   Validation Workbench. The current smoke configuration is not a benchmark
   calculation.
@@ -121,8 +123,9 @@ Vattenfall experiment.
 
 ### Preserved inlet subregions
 
-The source surface mesh has separate `main_inflow` and `branch_inflow`
-Physical Surfaces. Before exporting the STL, the shared Python exporter
+The source surface mesh has separate Physical Surfaces for the left main,
+right main and branch ports, named according to the selected operating mode.
+Before exporting the STL, the shared Python exporter
 validates the three port planes, circular areas, area centroids, and wall-node
 distances against the two perpendicular cylinder axes. The measured results
 are stored in the `geometry_validation` section of the geometry manifest. The
