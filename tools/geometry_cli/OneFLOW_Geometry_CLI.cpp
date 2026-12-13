@@ -26,6 +26,7 @@
 #include <fstream>
 #include <iomanip>
 #include <map>
+#include <limits>
 #include <iterator>
 #include <iostream>
 #include <stdexcept>
