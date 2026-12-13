@@ -3646,7 +3646,14 @@ class OECDNEACircularDuctImplementationLayoutTest(unittest.TestCase):
                     self.assertIn("--extractor", hybrid_source)
                     self.assertNotIn("--python", cpp_source)
                     self.assertNotIn("--extractor", cpp_source)
-                    self.assertIn("from run_pipe_tee_cpp_case import main, run_case", cpp_source)
+                    self.assertIn("importlib.util.spec_from_file_location", cpp_source)
+                    self.assertIn(
+                        'Path(__file__).resolve().parents[2] / "run_pipe_tee_cpp_case.py"',
+                        cpp_source,
+                    )
+                    self.assertIn("main = MODULE.main", cpp_source)
+                    self.assertIn("run_case = MODULE.run_case", cpp_source)
+                    self.assertNotIn("from run_pipe_tee_cpp_case import", cpp_source)
                     shared_runner = (
                         root / Path(entry["directory"]).parent / "run_pipe_tee_cpp_case.py"
                     )
@@ -3786,9 +3793,19 @@ class HybridCppInventoryTest(unittest.TestCase):
                     self.assertNotIn("--python", cpp_text, entry["id"])
                     self.assertNotIn("--extractor", cpp_text, entry["id"])
                     self.assertIn(
-                        "from run_pipe_tee_cpp_case import main, run_case",
+                        "importlib.util.spec_from_file_location",
                         cpp_text,
                         entry["id"],
+                    )
+                    self.assertIn(
+                        'Path(__file__).resolve().parents[2] / "run_pipe_tee_cpp_case.py"',
+                        cpp_text,
+                        entry["id"],
+                    )
+                    self.assertIn("main = MODULE.main", cpp_text, entry["id"])
+                    self.assertIn("run_case = MODULE.run_case", cpp_text, entry["id"])
+                    self.assertNotIn(
+                        "from run_pipe_tee_cpp_case import", cpp_text, entry["id"]
                     )
                     shared_runner = (
                         root / Path(entry["directory"]).parent / "run_pipe_tee_cpp_case.py"
