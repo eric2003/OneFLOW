@@ -1732,7 +1732,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
 
         repository_root = Path(__file__).resolve().parents[2]
-        case_id = "stl_to_gmsh_prolate_spheroid_automatic_tetrahedra"
+        case_id = "stl_to_gmsh_pipe_tee_circular_duct_occ_native"
         dialog = MeshValidationDialog(repository_root)
         try:
             leaves = [
