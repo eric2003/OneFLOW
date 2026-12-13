@@ -456,7 +456,7 @@ Current C++:
   topology assembly.
 * `codes/geometry/stl/include/StlSurfaceTopology.h` and its implementation
   — shared topology report and analysis.
-* `codes/geometry/src/GridConversion.cpp` — current configuration adapter
+* `codes/geometry/core/src/GridConversion.cpp` — current configuration adapter
   and grid-conversion integration.
 * `tools/geometry_cli/OneFLOW_Geometry_CLI.cpp` — standalone geometry CLI
   adapter.

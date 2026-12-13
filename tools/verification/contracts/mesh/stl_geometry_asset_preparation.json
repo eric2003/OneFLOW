@@ -24,7 +24,7 @@
       "grid/stl_to_gmsh/run_cases.py",
       "codes/geometry/stl/include/StlMeshIO.h",
       "codes/geometry/stl/src/StlMeshIO.cpp",
-      "codes/geometry/src/GridConversion.cpp",
+      "codes/geometry/core/src/GridConversion.cpp",
       "tools/oneflow_gui/mesh_generation_dialog.py",
       "grid/geometry/catalog.json"
     ],
@@ -97,7 +97,7 @@
     "grid/stl_to_gmsh/run_cases.py",
     "codes/geometry/stl/include/StlMeshIO.h",
     "codes/geometry/stl/src/StlMeshIO.cpp",
-    "codes/geometry/src/GridConversion.cpp",
+    "codes/geometry/core/src/GridConversion.cpp",
     "tools/oneflow_gui/mesh_generation_dialog.py",
     "grid/geometry/catalog.json"
   ]

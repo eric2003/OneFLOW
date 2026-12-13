@@ -1446,11 +1446,11 @@ Related pages
 Source anchors
 --------------
 
-* ``codes/geometry/include/FaceSolver.h``
-* ``codes/geometry/include/FaceTopo.h``
-* ``codes/geometry/include/FaceSearch.h``
-* ``codes/geometry/include/IFaceLink.h``
-* ``codes/geometry/src/GridElem.cpp``
+* ``codes/geometry/core/include/FaceSolver.h``
+* ``codes/geometry/core/include/FaceTopo.h``
+* ``codes/geometry/core/include/FaceSearch.h``
+* ``codes/geometry/core/include/IFaceLink.h``
+* ``codes/geometry/core/src/GridElem.cpp``
 
 Registered child-face resolution
 --------------------------------

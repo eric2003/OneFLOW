@@ -16,7 +16,7 @@
   "implementation": {
     "source_paths": [
       "tools/mesh_contracts/snapshot.py",
-      "codes/geometry/src/GridConversion.cpp"
+      "codes/geometry/core/src/GridConversion.cpp"
     ]
   },
   "documentation": {

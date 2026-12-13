@@ -1,7 +1,7 @@
 add_executable(GridSummaryTest GridSummaryTest.cpp)
 
 target_include_directories(GridSummaryTest PRIVATE
-    ${CMAKE_SOURCE_DIR}/codes/geometry/include
+    ${CMAKE_SOURCE_DIR}/codes/geometry/core/include
 )
 
 target_link_libraries(GridSummaryTest PRIVATE

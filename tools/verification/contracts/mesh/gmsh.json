@@ -15,11 +15,11 @@
   ],
   "implementation": {
     "source_paths": [
-      "codes/geometry/src/GridConversion.cpp",
-      "codes/geometry/include/UnstructuredMeshData.h",
-      "codes/geometry/src/UnstructuredMeshData.cpp",
-      "codes/geometry/include/UnstructuredCgnsZoneWriter.h",
-      "codes/geometry/src/UnstructuredCgnsZoneWriter.cpp"
+      "codes/geometry/core/src/GridConversion.cpp",
+      "codes/geometry/core/include/UnstructuredMeshData.h",
+      "codes/geometry/core/src/UnstructuredMeshData.cpp",
+      "codes/geometry/core/include/UnstructuredCgnsZoneWriter.h",
+      "codes/geometry/core/src/UnstructuredCgnsZoneWriter.cpp"
     ]
   },
   "documentation": {

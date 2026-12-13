@@ -17,7 +17,7 @@
   "implementation": {
     "source_paths": [
       "grid/stl_to_gmsh/generate_volume_mesh.py",
-      "codes/geometry/src/GridConversion.cpp",
+      "codes/geometry/core/src/GridConversion.cpp",
       "grid/stl_import/surface.py",
       "grid/stl_to_gmsh/converter.py",
       "grid/stl_to_gmsh/run_cases.py",

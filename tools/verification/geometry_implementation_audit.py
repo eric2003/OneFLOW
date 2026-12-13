@@ -44,6 +44,12 @@ def _repo_file(root: Path, relative: Any) -> Path | None:
 def _native_kernel_status(root: Path) -> dict[str, Any]:
     """Inspect the shared geometry kernel without naming individual geometries."""
     required_files = (
+        "codes/geometry/core/include/GridTypes.h",
+        "codes/geometry/core/src/GridTypes.cpp",
+        "codes/geometry/gmsh/include/GmshMeshReader.h",
+        "codes/geometry/gmsh/src/GmshMeshReader.cpp",
+        "codes/geometry/gmsh/include/NativeVolumeMeshPipeline.h",
+        "codes/geometry/gmsh/src/NativeVolumeMeshPipeline.cpp",
         "codes/geometry/stl/include/StlSurfaceSweep.h",
         "codes/geometry/stl/src/StlSurfaceSweep.cpp",
         "codes/geometry/stl/include/StlSurfaceCut.h",
@@ -63,6 +69,8 @@ def _native_kernel_status(root: Path) -> dict[str, Any]:
     )
 
     source_directories = (
+        root / "codes/geometry/core/src",
+        root / "codes/geometry/gmsh/src",
         root / "codes/geometry/stl/src",
         root / "codes/geometry/constructors/src",
     )
@@ -70,10 +78,18 @@ def _native_kernel_status(root: Path) -> dict[str, Any]:
         source for directory in source_directories if directory.is_dir()
         for source in directory.rglob("*.cpp")
     )
+    discovered_source_roots = (
+        (root / "codes/geometry/core/src").resolve(),
+        (root / "codes/geometry/gmsh/src").resolve(),
+    )
     unregistered_sources = [
         source.relative_to(root).as_posix()
         for source in [*kernel_sources, *cli_sources]
         if source.name not in cmake_text
+        and not any(
+            source.resolve().as_posix().startswith(directory.as_posix() + "/")
+            for directory in discovered_source_roots
+        )
     ]
     target_requirements = (
         "add_library ( OneFLOW_Geometry",
@@ -88,6 +104,8 @@ def _native_kernel_status(root: Path) -> dict[str, Any]:
     public_algorithms: set[str] = set()
     missing_definitions: list[str] = []
     for include_root, source_root in (
+        (root / "codes/geometry/core/include", root / "codes/geometry/core/src"),
+        (root / "codes/geometry/gmsh/include", root / "codes/geometry/gmsh/src"),
         (root / "codes/geometry/stl/include", root / "codes/geometry/stl/src"),
         (root / "codes/geometry/constructors/include", root / "codes/geometry/constructors/src"),
     ):

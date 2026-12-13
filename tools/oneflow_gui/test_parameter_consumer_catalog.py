@@ -224,18 +224,18 @@ class ParameterConsumerCatalogTest(unittest.TestCase):
         consumers = self.catalog.find("gmshExecutable")
         self.assertEqual(len(consumers), 1)
         consumer = consumers[0]
-        self.assertEqual(consumer.source_path, "codes/geometry/src/GridTypes.cpp")
+        self.assertEqual(consumer.source_path, "codes/geometry/core/src/GridTypes.cpp")
         self.assertEqual(consumer.symbol, "GridConfig::FromDataBase")
         self.assertEqual(consumer.read_kind, ConsumerReadKind.OPTIONAL)
         self.assertIn("PATH", consumer.behavior)
-        self.assertEqual(consumer.behavior_source_paths, ("codes/geometry/src/GridConversion.cpp",))
+        self.assertEqual(consumer.behavior_source_paths, ("codes/geometry/core/src/GridConversion.cpp",))
         self.assertEqual(consumer.behavior_symbols, ("ConvertStlToGmsh",))
 
     def test_stl_weld_tolerance_is_an_optional_geometry_parameter(self):
         consumers = self.catalog.find("stlWeldTolerance")
         self.assertEqual(len(consumers), 1)
         consumer = consumers[0]
-        self.assertEqual(consumer.source_path, "codes/geometry/src/GridTypes.cpp")
+        self.assertEqual(consumer.source_path, "codes/geometry/core/src/GridTypes.cpp")
         self.assertEqual(consumer.read_kind, ConsumerReadKind.OPTIONAL)
         self.assertIn("1.0e-10", consumer.behavior)
         self.assertEqual(consumer.behavior_symbols, ("ExtractStlPlanarBoundary", "ConvertStlToGmsh"))
@@ -252,7 +252,7 @@ class ParameterConsumerCatalogTest(unittest.TestCase):
                 self.assertEqual(len(consumers), 1)
                 consumer = consumers[0]
                 self.assertEqual(consumer.read_kind, ConsumerReadKind.OPTIONAL)
-                self.assertEqual(consumer.source_path, "codes/geometry/src/GridTypes.cpp")
+                self.assertEqual(consumer.source_path, "codes/geometry/core/src/GridTypes.cpp")
                 self.assertIn(phrase, consumer.behavior)
                 self.assertIn("PrepareStlSurfaceCut", consumer.behavior_symbols)
 

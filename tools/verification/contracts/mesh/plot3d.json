@@ -15,7 +15,7 @@
   ],
   "implementation": {
     "source_paths": [
-      "codes/geometry/src/GridConversion.cpp"
+      "codes/geometry/core/src/GridConversion.cpp"
     ]
   },
   "documentation": {

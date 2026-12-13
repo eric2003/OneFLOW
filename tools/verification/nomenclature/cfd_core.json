@@ -83,19 +83,19 @@
     {
       "id": "oneflow_face_topology",
       "name": "OneFLOW FaceTopo interface",
-      "url": "https://github.com/eric2003/OneFLOW/blob/hexin/codes/geometry/include/FaceTopo.h",
+      "url": "https://github.com/eric2003/OneFLOW/blob/hexin/codes/geometry/core/include/FaceTopo.h",
       "scope": "Face-node connectivity, face-side cell relations, face counts, and topology rebuild API."
     },
     {
       "id": "oneflow_interface_link",
       "name": "OneFLOW IFaceLink interface",
-      "url": "https://github.com/eric2003/OneFLOW/blob/hexin/codes/geometry/include/IFaceLink.h",
+      "url": "https://github.com/eric2003/OneFLOW/blob/hexin/codes/geometry/core/include/IFaceLink.h",
       "scope": "Local/global interface-face maps and their inverse-map alignment invariants."
     },
     {
       "id": "oneflow_interface",
       "name": "OneFLOW InterFace interface",
-      "url": "https://github.com/eric2003/OneFLOW/blob/hexin/codes/geometry/include/InterFace.h",
+      "url": "https://github.com/eric2003/OneFLOW/blob/hexin/codes/geometry/core/include/InterFace.h",
       "scope": "Per-zone interface-face counts, neighbor-zone IDs, remote local-face IDs, and local-cell IDs."
     }
   ],

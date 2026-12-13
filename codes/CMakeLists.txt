@@ -424,12 +424,12 @@ if ( NOT CGNS_ENABLE )
     list ( FILTER PRJ_INCLUDE_DIRS EXCLUDE REGEX "/codes/cgns/" )
 endif()
 
-# Build the reusable STL geometry kernel once. Both the OneFLOW application
+# Build the reusable geometry kernel once. Both the OneFLOW application
 # and future geometry frontends link this library instead of compiling the
 # same implementation files into separate executables.
-set ( ONEFLOW_STL_GEOMETRY_SOURCES
-    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/src/GmshMeshReader.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/src/NativeVolumeMeshPipeline.cpp
+set ( ONEFLOW_GEOMETRY_KERNEL_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/src/GmshMeshReader.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/src/NativeVolumeMeshPipeline.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/GeometryHash.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlMeshIO.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlMeshInspector.cpp
@@ -439,9 +439,9 @@ set ( ONEFLOW_STL_GEOMETRY_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceSweep.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceTopology.cpp
 )
-set ( ONEFLOW_STL_GEOMETRY_HEADERS
-    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/include/GmshMeshReader.h
-    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/include/NativeVolumeMeshPipeline.h
+set ( ONEFLOW_GEOMETRY_KERNEL_HEADERS
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/include/GmshMeshReader.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/include/NativeVolumeMeshPipeline.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/GeometryHash.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlMeshIO.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlMeshInspector.h
@@ -452,17 +452,19 @@ set ( ONEFLOW_STL_GEOMETRY_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceTopology.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlVertexWelding.h
 )
-list ( REMOVE_ITEM PRJ_SRC_LIST ${ONEFLOW_STL_GEOMETRY_SOURCES} ${CMAKE_CURRENT_SOURCE_DIR}/geometry/src/GmshMeshReader.cpp )
-list ( REMOVE_ITEM PRJ_HEADER_LIST ${ONEFLOW_STL_GEOMETRY_HEADERS} ${CMAKE_CURRENT_SOURCE_DIR}/geometry/include/GmshMeshReader.h )
+list ( REMOVE_ITEM PRJ_SRC_LIST ${ONEFLOW_GEOMETRY_KERNEL_SOURCES} )
+list ( REMOVE_ITEM PRJ_HEADER_LIST ${ONEFLOW_GEOMETRY_KERNEL_HEADERS} )
+list ( FILTER PRJ_SRC_LIST EXCLUDE REGEX "/codes/geometry/constructors/src/" )
 
 add_library ( OneFLOW_Geometry STATIC
-    ${ONEFLOW_STL_GEOMETRY_SOURCES}
-    ${ONEFLOW_STL_GEOMETRY_HEADERS}
+    ${ONEFLOW_GEOMETRY_KERNEL_SOURCES}
+    ${ONEFLOW_GEOMETRY_KERNEL_HEADERS}
 )
 target_include_directories ( OneFLOW_Geometry
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include
-        ${CMAKE_CURRENT_SOURCE_DIR}/geometry/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/geometry/core/include
         ${CMAKE_CURRENT_SOURCE_DIR}/io/include
         ${CMAKE_CURRENT_SOURCE_DIR}/basic/include
 )

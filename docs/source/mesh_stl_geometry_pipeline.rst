@@ -104,7 +104,7 @@ one connected component, genus-zero topology and positive signed volume.
 The native C++ reader is ``StlMeshReader`` in
 ``codes/geometry/stl/src/StlMeshIO.cpp``, declared in
 ``codes/geometry/stl/include/StlMeshIO.h``. The STL-to-Gmsh dispatch and
-geometry generation are in ``codes/geometry/src/GridConversion.cpp``.
+geometry generation are in ``codes/geometry/core/src/GridConversion.cpp``.
 The native closed-shell route validates the surface before Gmsh generation;
 the cylinder route additionally checks the manifest patch partition and
 analytic dimensions. Do not assume the C++ route implements every Python
@@ -231,7 +231,7 @@ The expected pipeline is:
 
 ``STL + manifest -> Gmsh .geo -> MSH 4.1 -> CGNS -> OneFLOW grid -> CFD Case``
 
-The C++ MSH reader in ``codes/geometry/src/GridConversion.cpp`` parses
+The C++ MSH reader in ``codes/geometry/core/src/GridConversion.cpp`` parses
 ASCII MSH 4.1 (and the documented legacy 2.x path), maps supported
 first-order element types, preserves Physical Group names and writes CGNS
 through the unstructured-grid writer. The subsequent CGNS-to-OneFLOW stage

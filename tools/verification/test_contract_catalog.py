@@ -113,7 +113,7 @@ class ContractCatalogTest(unittest.TestCase):
         self.assertEqual(contract.group_title, "Mesh Generation")
         self.assertIn("grid/stl_to_gmsh/converter.py",
                       contract.implementation_paths)
-        self.assertIn("codes/geometry/src/GridConversion.cpp",
+        self.assertIn("codes/geometry/core/src/GridConversion.cpp",
                       contract.implementation_paths)
         self.assertIn("docs/source/stl_to_gmsh_sphere.rst",
                       contract.documentation_paths)
@@ -142,8 +142,8 @@ class ContractCatalogTest(unittest.TestCase):
             {
                 "codes/geometry/stl/include/StlMeshIO.h",
                 "codes/geometry/stl/src/StlMeshIO.cpp",
-                "codes/geometry/src/GridConversion.cpp",
-                "codes/geometry/src/GridTypes.cpp",
+                "codes/geometry/core/src/GridConversion.cpp",
+                "codes/geometry/core/src/GridTypes.cpp",
                 "grid/stl_import/reader.py",
                 "grid/stl_import/validation.py",
                 "grid/stl_import/inspect.py",
@@ -1047,7 +1047,7 @@ class ContractCatalogTest(unittest.TestCase):
         )
         self.assertEqual(parameters["parameter/bc-region-map-file"].parameter_key, "bcRegionMapFile")
         self.assertIn(
-            "codes/geometry/src/GridTypes.cpp",
+            "codes/geometry/core/src/GridTypes.cpp",
             parameters["parameter/bc-region-map-file"].implementation_paths,
         )
         self.assertEqual(parameters["parameter/max-steps"].group_id, "run_control")
