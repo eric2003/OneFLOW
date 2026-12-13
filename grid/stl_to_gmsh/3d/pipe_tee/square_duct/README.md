@@ -38,7 +38,7 @@ All four routes are implemented and form the reference set:
   region manifest during cutting; both reuse the three coplanar source caps
   and write a fresh wall/inflow/outflow region manifest before volume meshing.
   The native C++ CLI owns the Square case planes and derives its cut tolerance
-  from the STL coordinate scale, shortest edge and minimum triangle altitude.
+  from binary STL float32 coordinate precision, global coordinate scale, shortest edge and minimum triangle altitude.
 
 The four routes must preserve the same geometry envelope, port identities,
 operating modes, and volume-mesh target. Their source provenance remains
@@ -117,7 +117,7 @@ checks, coordinate-envelope checks and sharp-corner checks in the
 validator. Both write the route evidence beside the generated MSH file as
 `.geometry-validation.json`.
 
-The native C++ validator uses a scale-relative coordinate tolerance based on
+The native C++ cut tolerance includes half an ULP of binary STL float32 coordinates plus a double-precision arithmetic bound; it is rejected if it reaches one tenth of the smallest protected edge or triangle altitude. The native C++ validator uses a separate scale-relative coordinate tolerance based on
 the measured boundary extent. The Python reference's 1e-8 m comparison
 tolerance is not a permitted geometric simplification or a CFD accuracy
 target.

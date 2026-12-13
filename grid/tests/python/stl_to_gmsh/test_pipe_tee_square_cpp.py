@@ -79,10 +79,22 @@ class SquarePipeTeeNativeCppTest(unittest.TestCase):
             )
             self.assertFalse(cut_report["analytic_geometry_metadata_read"])
             self.assertFalse(cut_report["source_region_manifest_read"])
-            self.assertGreater(cut_report["tolerance"], 0.0)
+            self.assertEqual(
+                cut_report["tolerance_derivation"],
+                "binary_stl_float32_ulp_and_source_edge_altitude_guard",
+            )
+            self.assertGreater(cut_report["float32_coordinate_ulp"], 0.0)
+            self.assertGreater(cut_report["protected_minimum_feature"], 0.0)
+            self.assertAlmostEqual(
+                cut_report["tolerance"],
+                max(
+                    cut_report["representation_error_bound"],
+                    cut_report["arithmetic_error_bound"],
+                ),
+            )
             self.assertLess(
-                cut_report["tolerance"], 1.0e-8,
-                "Native C++ cut tolerance must be derived from double-precision STL scales, not a fixed 1e-7 default.",
+                cut_report["tolerance"],
+                0.1 * cut_report["protected_minimum_feature"],
             )
             manifest = json.loads(
                 (root / "input" / "generic_planar_cut" / "region_manifest.json")

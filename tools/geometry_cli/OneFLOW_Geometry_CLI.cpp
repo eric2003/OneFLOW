@@ -658,6 +658,12 @@ int run_cut_three(int argc, char** argv) {
     throw std::invalid_argument("cut output must be outside the current source working tree");
 
   const ONEFLOW::StlMesh source = ONEFLOW::StlMeshReader::Read(input.string());
+  const bool toleranceDerived = !haveTolerance;
+  double float32Ulp = 0.0;
+  double representationError = 0.0;
+  double arithmeticError = 0.0;
+  double protectedFeature = 0.0;
+  double arithmeticScale = 0.0;
   if (!haveTolerance) {
     if (source.triangles.empty())
       throw std::runtime_error("cannot derive cut tolerance from an empty STL");
@@ -695,17 +701,27 @@ int run_cut_three(int argc, char** argv) {
       minimumAltitude = std::min(minimumAltitude, twiceArea / longest);
     }
     const double diagonal = norm(sub(upper, lower));
-    const double arithmeticScale = std::max(diagonal, coordinateMagnitude);
-    tolerance = 64.0 * std::numeric_limits<double>::epsilon() * arithmeticScale;
-    const double protectedFeature = std::min(minimumEdge, minimumAltitude);
+    if (coordinateMagnitude > 0.0) {
+      int exponent = 0;
+      std::frexp(coordinateMagnitude, &exponent);
+      float32Ulp = std::ldexp(1.0, exponent - 24);
+    }
+    representationError = 0.5 * float32Ulp;
+    arithmeticScale = std::max({diagonal, coordinateMagnitude, 1.0});
+    const double arithmeticUlp = std::nextafter(
+        arithmeticScale, std::numeric_limits<double>::infinity()) - arithmeticScale;
+    arithmeticError = 8.0 * arithmeticUlp;
+    tolerance = std::max(representationError, arithmeticError);
+    protectedFeature = std::min(minimumEdge, minimumAltitude);
     if (!std::isfinite(tolerance) || tolerance <= 0.0 ||
         !std::isfinite(protectedFeature) || protectedFeature <= 0.0 ||
         tolerance >= 0.1 * protectedFeature)
       throw std::runtime_error(
-          "derived cut tolerance is incompatible with source STL edge/altitude scales");
+          "derived cut tolerance is incompatible with binary STL precision and source edge/altitude scales");
     std::cout << "Derived native cut tolerance " << std::setprecision(17)
-              << tolerance << " from STL coordinate scale " << arithmeticScale
-              << "; minimum protected edge/altitude " << protectedFeature << "\n";
+              << tolerance << " (float32 representation bound " << representationError
+              << ", double arithmetic bound " << arithmeticError
+              << "); minimum protected edge/altitude " << protectedFeature << "\\n";
   }
   auto makeOptions = [&](const V& inletPoint, const V& inletNormal, bool inletKeep,
                          const V& outletPoint, const V& outletNormal, bool outletKeep) {
@@ -917,6 +933,13 @@ int run_cut_three(int argc, char** argv) {
       << "  \"closed_surface_signed_volume\": " << topology.signedVolume << ",\n"
       << "  \"operating_mode\": \"" << operatingMode << "\",\n"
       << "  \"tolerance\": " << tolerance << ",\n"
+      << "  \"tolerance_derivation\": \""
+      << (toleranceDerived ? "binary_stl_float32_ulp_and_source_edge_altitude_guard" : "explicit")
+      << "\",\n"
+      << "  \"float32_coordinate_ulp\": " << float32Ulp << ",\n"
+      << "  \"representation_error_bound\": " << representationError << ",\n"
+      << "  \"arithmetic_error_bound\": " << arithmeticError << ",\n"
+      << "  \"protected_minimum_feature\": " << protectedFeature << ",\n"
       << "  \"cutting_planes\": {\n"
       << "    \"main_left\": { \"point\": [" << leftPoint[0] << ", " << leftPoint[1] << ", " << leftPoint[2]
       << "], \"normal\": [" << leftNormal[0] << ", " << leftNormal[1] << ", " << leftNormal[2]

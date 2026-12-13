@@ -23,7 +23,7 @@ cutting service on the square-duct T-junction.
 - Source surface mesh size: 0.75 m
 - Volume mesh size: 0.75 m
 - Python reference cut tolerance: derived from source bounds, edge-length distribution, local triangle altitudes, and its STL coordinate representation
-- Native C++ cut tolerance: derived from the STL bounding-box diagonal and coordinate magnitude using double-precision arithmetic error bounds; checked against the minimum source edge and triangle altitude
+- Native C++ cut tolerance: half an ULP of binary STL float32 coordinates or the double-precision arithmetic bound, whichever is larger; checked against the minimum source edge and triangle altitude
 - Terminal extension: 0 m
 - Cap policy: reuse complete coplanar source terminal faces
 - MSH output: Gmsh 4.1
