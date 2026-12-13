@@ -3710,17 +3710,29 @@ class HybridCppInventoryTest(unittest.TestCase):
                 self.assertTrue(hybrid_script.is_file(), f"Missing frozen Hybrid runner: {hybrid_script}")
                 self.assertNotEqual(cpp_script, hybrid_script, entry["id"])
                 cpp_source = cpp_script.read_text(encoding="utf-8")
-                expected_hybrid_source = cpp_source
-                if cpp_script.name == "run_pipe_bend_cpp_case.py":
-                    expected_hybrid_source = cpp_source.replace(
-                        "from grid.stl_to_gmsh.run_pipe_geometry_case import (",
-                        "from grid.stl_to_gmsh.run_pipe_geometry_hybrid_case import (",
+                hybrid_source = hybrid_script.read_text(encoding="utf-8")
+                if entry["id"].startswith("stl_to_gmsh_pipe_tee_square_duct"):
+                    # Square-tee C++ is now being migrated independently. Keep
+                    # the frozen Hybrid runner on its original Python volume
+                    # mesher until its own migration is explicitly requested.
+                    self.assertIn(
+                        "from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh",
+                        hybrid_source,
                     )
-                self.assertEqual(
-                    hybrid_script.read_text(encoding="utf-8"),
-                    expected_hybrid_source,
-                    f"Hybrid must start as a copy of its C++ route: {entry['id']}",
-                )
+                    self.assertIn("mesh-stl-volume", cpp_source)
+                    self.assertNotIn("generate_volume_mesh", cpp_source)
+                else:
+                    expected_hybrid_source = cpp_source
+                    if cpp_script.name == "run_pipe_bend_cpp_case.py":
+                        expected_hybrid_source = cpp_source.replace(
+                            "from grid.stl_to_gmsh.run_pipe_geometry_case import (",
+                            "from grid.stl_to_gmsh.run_pipe_geometry_hybrid_case import (",
+                        )
+                    self.assertEqual(
+                        hybrid_source,
+                        expected_hybrid_source,
+                        f"Hybrid must start as a copy of its C++ route: {entry['id']}",
+                    )
                 self.assertTrue(
                     "hybrid" in hybrid_script.parts
                     or "hybrid" in hybrid_script.stem.lower(),
