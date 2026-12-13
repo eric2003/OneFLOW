@@ -32,7 +32,7 @@ from .mesh_validation import (
     mesh_case_runtime_arguments, mesh_case_lifecycle_summary,
     mesh_case_requires_oneflow_executable, progressive_mesh_case_summaries,
     run_report_stage_rows,
-    geometry_lineage_rows,
+    geometry_lineage_rows, mesh_validation_workspace,
     _collect_run_artifacts, _artifact_file_state,
     recover_mesh_validation_run, list_mesh_validation_runs,
 )
@@ -567,7 +567,15 @@ class MeshValidationDialog(QDialog):
         )
         self.workspace_label = QLabel("Validation output: " + str(workspace))
         self.workspace_label.setWordWrap(True)
+        self.workspace_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         content_layout.addWidget(self.workspace_label)
+        self.case_tree.itemChanged.connect(
+            lambda _item, _column: self._refresh_workspace_label()
+        )
+        self.operating_mode_combo.currentIndexChanged.connect(
+            lambda _index: self._refresh_workspace_label()
+        )
+        self._refresh_workspace_label()
 
         self.result_tabs = QTabWidget()
         execution_page = QWidget(self)
@@ -694,6 +702,65 @@ class MeshValidationDialog(QDialog):
         buttons.addWidget(self.stop_button)
         buttons.addWidget(close_button)
         content_layout.addLayout(buttons)
+
+    def _refresh_workspace_label(self) -> None:
+        """Show the same Case workspace paths that the validation runner will use."""
+        if self._stage_root is not None:
+            paths = [self._stage_root]
+        elif self._mesh_file is not None:
+            paths = [
+                self._project_directory / "validation"
+                if self._project_directory is not None
+                else UserDataPaths.discover().mesh_validation
+            ]
+        else:
+            selected = [
+                (str(item.data(0, Qt.ItemDataRole.UserRole)),
+                 item.data(0, Qt.ItemDataRole.UserRole + 1))
+                for items in self._case_items.values()
+                for item in items
+                if item.checkState(0) == Qt.CheckState.Checked
+                and item.data(0, Qt.ItemDataRole.UserRole + 2) is not False
+            ]
+            paths = []
+            operating_mode = self.operating_mode_combo.currentData()
+            for case_id, implementation_id in selected:
+                try:
+                    paths.append(mesh_validation_workspace(
+                        self._repository_root, case_id, operating_mode,
+                        implementation_id,
+                    ))
+                except (KeyError, ValueError) as error:
+                    self.workspace_label.setText(
+                        "Validation output: cannot resolve selected Case workspace: "
+                        + str(error)
+                    )
+                    self.workspace_label.setToolTip("")
+                    return
+            if not paths:
+                paths = [UserDataPaths.discover().mesh_validation]
+
+        unique_paths = list(dict.fromkeys(Path(path) for path in paths))
+        if len(unique_paths) == 1:
+            rendered = str(unique_paths[0])
+            self.workspace_label.setText("Validation output: " + rendered)
+            self.workspace_label.setToolTip(rendered)
+            self._history_workspace = unique_paths[0]
+        else:
+            rendered_paths = [str(path) for path in unique_paths]
+            visible_paths = rendered_paths[:5]
+            suffix = (
+                f"\\n… and {len(rendered_paths) - len(visible_paths)} more"
+                if len(rendered_paths) > len(visible_paths) else ""
+            )
+            self.workspace_label.setText(
+                f"Validation output ({len(rendered_paths)} Case-specific directories):\\n"
+                + "\\n".join(visible_paths) + suffix
+            )
+            self.workspace_label.setToolTip("\\n".join(rendered_paths))
+            self._history_workspace = UserDataPaths.discover().mesh_validation
+        if hasattr(self, "history_tree"):
+            self._refresh_run_history()
 
     def _set_subtree_state(self, item: QTreeWidgetItem, state: Qt.CheckState) -> None:
         item.setCheckState(0, state)
