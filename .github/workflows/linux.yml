@@ -49,7 +49,7 @@ jobs:
           # The GCC installation step has already refreshed Ubuntu package indexes.
           # Do not refresh all configured repositories again here: the hosted image
           # may expose a transiently unavailable Microsoft feed (HTTP 403).
-          sudo apt-get install libhdf5-dev libcgns-dev libmetis-dev libmpich-dev -y
+          sudo apt-get install libhdf5-dev libcgns-dev libmetis-dev libmpich-dev libgl1 libglu1-mesa -y
         shell: bash
       - name: CMake Build and Install
         env:
