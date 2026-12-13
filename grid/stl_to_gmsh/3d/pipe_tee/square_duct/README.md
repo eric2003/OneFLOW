@@ -105,11 +105,12 @@ that the two broad side faces each cover 6.0 m2, the main-duct end caps each
 cover 1.0 m2, the branch end cap covers 1.0 m2, and the remaining wall faces
 cover their expected areas.
 
-This contract does not require the three routes to use identical boundary
+This contract does not require the four routes to use identical boundary
 nodes or triangles. It does require exact planar coverage, including the
 sharp corners and the full port cross-sections. A route that rounds, clips,
 shrinks, or otherwise changes a corner fails even if Gmsh creates a valid
-volume mesh and all Physical Groups are present. The native C++ route performs the MSH 4.1 read, exact Physical Group inventory,
+volume mesh and all Physical Groups are present. The native C++ route performs
+the MSH 4.1 read, exact Physical Group inventory,
 TRI_3/TETRA_4 element checks, analytic face classification, per-face area
 checks, coordinate-envelope checks and sharp-corner checks in the
 `validate-square-tee` CLI command. The Python reference retains its own
