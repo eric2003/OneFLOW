@@ -1028,6 +1028,10 @@ int run_mesh_stl_volume(int argc, char** argv) {
   auto& volume = options.volumeMesh;
   for (int i = 2; i < argc; ++i) {
     const std::string option = argv[i];
+    if (option == "--preserve-port-subregions") {
+      options.preservePortSubregions = true;
+      continue;
+    }
     if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
     const std::string value = argv[++i];
     if (option == "--stl") options.stlFile = value;

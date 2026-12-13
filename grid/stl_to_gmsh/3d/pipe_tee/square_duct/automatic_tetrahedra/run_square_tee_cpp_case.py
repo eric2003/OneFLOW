@@ -19,7 +19,6 @@ if str(ROOT) not in sys.path:
 
 from grid.stl_import.reader import read_stl
 from grid.stl_to_gmsh.converter import inspect_msh4
-from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.pipe_tee_square_occ import (
     OPERATING_MODES, expected_physical_groups, physical_port_names,
     validate_square_tee_msh_geometry,
@@ -138,9 +137,14 @@ def run_case(
             "--operating-mode", operating_mode,
         ], "Native C++ OCC geometry generation", ROOT)
         _run([
-            gmsh_executable, str(surface_geo), "-3", "-format", "msh4",
-            "-setnumber", "Mesh.MshFileVersion", "4.1", "-o", str(mesh),
-        ], "Gmsh OCC native volume meshing", inputs)
+            str(geometry_cli), "mesh-volume",
+            "--geo", str(surface_geo), "--msh", str(mesh),
+            "--gmsh", gmsh_executable, "--msh-version", "4.1",
+            "--working-directory", str(inputs),
+            "--exact-physical-groups",
+            *[argument for name in sorted(expected_physical_groups(operating_mode))
+              for argument in ("--require-group", f"{name[1]}:{name[0]}")],
+        ], "Native C++ OCC volume meshing and validation", ROOT)
         summary = _check_mesh(mesh, operating_mode)
         boundary = validate_square_tee_msh_geometry(mesh)
         if boundary.get("status") != "PASS":
@@ -188,14 +192,23 @@ def run_case(
             if not volume_surface.is_file():
                 raise RuntimeError("Native C++ three-plane cutter did not create closed_surface.stl")
 
-    report = generate_volume_mesh(
-        volume_surface, mesh, gmsh_executable, mesh_size, mesh_size,
-        physical_subregions=physical_port_names(operating_mode),
-    )
-    if report.get("validated") is not True:
+    manifest = volume_surface.parent / "region_manifest.json"
+    if not manifest.is_file():
         raise RuntimeError(
-            f"Native C++ {route} volume meshing failed; inspect {mesh.with_suffix('.report.json')}"
+            f"Native C++ {route} requires the STL region manifest produced by its C++ surface route: {manifest}"
         )
+    _run([
+        str(geometry_cli), "mesh-stl-volume",
+        "--stl", str(volume_surface),
+        "--region-manifest", str(manifest),
+        "--msh", str(mesh),
+        "--gmsh", gmsh_executable,
+        "--msh-version", "4.1",
+        "--working-directory", str(volume_surface.parent),
+        "--mesh-size-min", str(mesh_size),
+        "--mesh-size-max", str(mesh_size),
+        "--preserve-port-subregions",
+    ], f"Native C++ {route} STL volume meshing", ROOT)
     summary = _check_mesh(mesh, operating_mode)
     boundary = validate_square_tee_msh_geometry(mesh)
     if boundary.get("status") != "PASS":

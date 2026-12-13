@@ -13,6 +13,7 @@
 #include <iterator>
 #include <limits>
 #include <map>
+#include <regex>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -145,19 +146,24 @@ fs::path WriteClassifiedGeometry(const NativeStlVolumeMeshOptions& options)
         << "surfaceEntities[] = Surface{:};\n"
         << "inflow[] = {};\noutflow[] = {};\n";
 
+    std::size_t portIndex = 0;
     for (const std::string parent : {"inflow", "outflow"}) {
-        for (std::size_t index = 0; index < caps[parent].size(); ++index) {
-            const Bounds& bounds = caps[parent][index].second;
-            const std::string variable = parent + "Cap" + std::to_string(index);
+        for (const auto& cap : caps[parent]) {
+            const std::string& name = cap.first;
+            if (!std::regex_match(name, std::regex("[A-Za-z_][A-Za-z0-9_]*")))
+                throw std::invalid_argument("Unsafe STL port subregion name for Gmsh Physical Surface: " + name);
+            const Bounds& bounds = cap.second;
+            const std::string variable = "portCap" + std::to_string(portIndex++);
             script << variable << "[] = Surface In BoundingBox{";
             for (std::size_t axis = 0; axis < 3; ++axis) {
                 if (axis) script << ", ";
                 script << Number(bounds.lower[axis] - capTolerance);
             }
-            for (std::size_t axis = 0; axis < 3; ++axis) {
+            for (std::size_t axis = 0; axis < 3; ++axis)
                 script << ", " << Number(bounds.upper[axis] + capTolerance);
-            }
             script << "};\n" << parent << "[] += " << variable << "[];\n";
+            if (options.preservePortSubregions)
+                script << "Physical Surface(\"" << name << "\") = {" << variable << "[]};\n";
         }
     }
 
@@ -174,10 +180,11 @@ fs::path WriteClassifiedGeometry(const NativeStlVolumeMeshOptions& options)
         << "Mesh.Algorithm3D = 10;\n"
         << "Mesh.Optimize = 1;\n"
         << "Mesh.OptimizeNetgen = 1;\n"
-        << "Physical Surface(\"wall\") = {wall[]};\n"
-        << "Physical Surface(\"inflow\") = {inflow[]};\n"
-        << "Physical Surface(\"outflow\") = {outflow[]};\n"
-        << "Physical Volume(\"fluid_domain\") = {1};\n";
+        << "Physical Surface(\"wall\") = {wall[]};\n";
+    if (!options.preservePortSubregions)
+        script << "Physical Surface(\"inflow\") = {inflow[]};\n"
+               << "Physical Surface(\"outflow\") = {outflow[]};\n";
+    script << "Physical Volume(\"fluid_domain\") = {1};\n";
     script.close();
     if (!script) throw std::runtime_error("Failed writing native classified STL geometry: " + geo.string());
     return geo;
@@ -191,10 +198,23 @@ NativeVolumeMeshResult GenerateAndValidateNativeStlVolumeMesh(
     ValidateOptions(options);
     NativeVolumeMeshOptions volumeOptions = options.volumeMesh;
     volumeOptions.geometryFile = WriteClassifiedGeometry(options).string();
-    volumeOptions.requiredPhysicalGroups = {
-        "wall:2", "inflow:2", "outflow:2", "fluid_domain:3"};
+    const StlSurfaceRegionManifest regions =
+        ReadAndValidateStlSurfaceRegionManifest(
+            options.regionManifestFile, options.stlFile, 1.0e-10);
+    volumeOptions.requiredPhysicalGroups = {"wall:2"};
+    if (options.preservePortSubregions) {
+        for (const auto& entry : regions.subregions)
+            if (entry.second.parentRegion == "inflow" || entry.second.parentRegion == "outflow")
+                volumeOptions.requiredPhysicalGroups.push_back(entry.first + ":2");
+    } else {
+        volumeOptions.requiredPhysicalGroups.push_back("inflow:2");
+        volumeOptions.requiredPhysicalGroups.push_back("outflow:2");
+    }
+    volumeOptions.requiredPhysicalGroups.push_back("fluid_domain:3");
     volumeOptions.exactPhysicalGroups = true;
-    volumeOptions.regionSurfaceTopology = "classify_reparametrize";
+    volumeOptions.regionSurfaceTopology = options.preservePortSubregions
+        ? "classify_reparametrize_preserve_ports"
+        : "classify_reparametrize";
     return GenerateAndValidateNativeVolumeMesh(volumeOptions);
 }
 

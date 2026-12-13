@@ -15,6 +15,9 @@ struct NativeStlVolumeMeshOptions
     double surfaceAngleDegrees{40.0};
     double curveAngleDegrees{180.0};
     double topologyTolerance{1.0e-9};
+    // Promote named inflow/outflow subregions to individual Physical Surfaces.
+    // Disabled by default to preserve the OECD/NEA physical-group contract.
+    bool preservePortSubregions{false};
     NativeVolumeMeshOptions volumeMesh;
 };
 
