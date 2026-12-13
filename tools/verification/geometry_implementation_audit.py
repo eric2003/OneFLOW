@@ -289,6 +289,7 @@ def _imported_python_sources(root: Path, entry: Path) -> list[str]:
         modules: set[str] = set()
         dynamic_imports: list[tuple[str, ...]] = []
         assigned_path_literals: dict[str, tuple[str, ...]] = {}
+        assigned_path_expressions: dict[str, ast.expr] = {}
         for assignment in ast.walk(tree):
             if isinstance(assignment, ast.Assign):
                 targets = assignment.targets
@@ -307,8 +308,10 @@ def _imported_python_sources(root: Path, entry: Path) -> list[str]:
                 and item.value.strip()
             )
             for target in targets:
-                if isinstance(target, ast.Name) and literals:
-                    assigned_path_literals[target.id] = literals
+                if isinstance(target, ast.Name):
+                    assigned_path_expressions[target.id] = value
+                    if literals:
+                        assigned_path_literals[target.id] = literals
 
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
@@ -333,6 +336,37 @@ def _imported_python_sources(root: Path, entry: Path) -> list[str]:
                 )
                 if isinstance(path_expression, ast.Name):
                     path_literals += assigned_path_literals.get(path_expression.id, ())
+                    assigned_expression = assigned_path_expressions.get(path_expression.id)
+                    # Resolve the common pathlib form used by compatibility
+                    # wrappers: Path(__file__).resolve().parents[N] / "runner.py".
+                    # Resolving the indexed parent is more precise than trying
+                    # every ancestor with the filename alone.
+                    if assigned_expression is not None:
+                        for candidate in ast.walk(assigned_expression):
+                            if not (
+                                isinstance(candidate, ast.BinOp)
+                                and isinstance(candidate.op, ast.Div)
+                                and isinstance(candidate.right, ast.Constant)
+                                and isinstance(candidate.right.value, str)
+                                and isinstance(candidate.left, ast.Subscript)
+                                and isinstance(candidate.left.value, ast.Attribute)
+                                and candidate.left.value.attr == "parents"
+                                and isinstance(candidate.left.slice, ast.Constant)
+                                and isinstance(candidate.left.slice.value, int)
+                            ):
+                                continue
+                            parent_index = candidate.left.slice.value
+                            try:
+                                base = path.resolve().parents[parent_index]
+                            except IndexError:
+                                continue
+                            resolved = (base / candidate.right.value).resolve()
+                            try:
+                                resolved.relative_to(root.resolve())
+                            except ValueError:
+                                continue
+                            if resolved.is_file() and resolved not in visited:
+                                pending.append(resolved)
                 if path_literals:
                     dynamic_imports.append(path_literals)
         for module in modules:
