@@ -288,6 +288,28 @@ def _imported_python_sources(root: Path, entry: Path) -> list[str]:
             continue
         modules: set[str] = set()
         dynamic_imports: list[tuple[str, ...]] = []
+        assigned_path_literals: dict[str, tuple[str, ...]] = {}
+        for assignment in ast.walk(tree):
+            if isinstance(assignment, ast.Assign):
+                targets = assignment.targets
+                value = assignment.value
+            elif isinstance(assignment, ast.AnnAssign):
+                targets = [assignment.target]
+                value = assignment.value
+            else:
+                continue
+            if value is None:
+                continue
+            literals = tuple(
+                item.value for item in ast.walk(value)
+                if isinstance(item, ast.Constant)
+                and isinstance(item.value, str)
+                and item.value.strip()
+            )
+            for target in targets:
+                if isinstance(target, ast.Name) and literals:
+                    assigned_path_literals[target.id] = literals
+
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 modules.update(alias.name for alias in node.names)
@@ -302,12 +324,15 @@ def _imported_python_sources(root: Path, entry: Path) -> list[str]:
                 # Resolve explicit importlib file loaders as well as ordinary
                 # imports. Compatibility wrappers use this form when a local
                 # module has the same basename as the shared runner.
+                path_expression = node.args[1]
                 path_literals = tuple(
-                    item.value for item in ast.walk(node.args[1])
+                    item.value for item in ast.walk(path_expression)
                     if isinstance(item, ast.Constant)
                     and isinstance(item.value, str)
                     and item.value.strip()
                 )
+                if isinstance(path_expression, ast.Name):
+                    path_literals += assigned_path_literals.get(path_expression.id, ())
                 if path_literals:
                     dynamic_imports.append(path_literals)
         for module in modules:
