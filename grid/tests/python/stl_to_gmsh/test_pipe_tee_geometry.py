@@ -920,8 +920,9 @@ class PipeTeeGeometryTest(unittest.TestCase):
             self.assertEqual(
                 {(item["dimension"], item["name"]) for item in direct_report["physical_groups"]},
                 {
-                    (2, "wall"), (2, "main_inflow"), (2, "branch_inflow"),
-                    (2, "outflow"), (3, "fluid_domain"),
+                    (2, "wall"), (2, "main_left_inflow"),
+                    (2, "branch_inflow"), (2, "main_right_outflow"),
+                    (3, "fluid_domain"),
                 },
             )
             direct_events = [
