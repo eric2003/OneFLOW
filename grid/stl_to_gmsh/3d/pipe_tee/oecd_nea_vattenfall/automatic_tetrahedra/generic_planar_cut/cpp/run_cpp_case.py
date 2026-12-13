@@ -19,11 +19,19 @@ for item in (ROOT, PARENT, ROUTE_DIR, IMPLEMENTATION_DIR):
     if str(item) not in sys.path:
         sys.path.insert(0, str(item))
 
+# The native geometry CLI uses this Python extractor to export the OCC
+# source mesh and its named surface groups. Keep this route-local: the shared
+# C++ runner no longer owns route-specific extractor paths.
+EXTRACTOR = (
+    ROOT
+    / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall"
+    / "geometry/python/generate_pipe_tee.py"
+)
+
 from grid.stl_import.reader import read_stl
 from grid.stl_import.validation import analyze_surface
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
-from run_pipe_tee_cpp_case import EXTRACTOR
 from run_case import (
     CUT_INSET_DIAMETER_FACTOR,
     CUT_TOLERANCE,
