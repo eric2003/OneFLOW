@@ -28,13 +28,45 @@ def configure_operating_mode(geo: Path, operating_mode: str) -> None:
     if operating_mode not in OPERATING_MODES:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
     source = geo.read_text(encoding="utf-8")
+    mode_groups = {
+        "main_left_branch_inlets": (
+            'Physical Surface("main_left_inflow", 2) = {inlet[]};',
+            'Physical Surface("branch_inflow", 3) = {branch_inlet[]};',
+            'Physical Surface("main_right_outflow", 4) = {outlet[]};',
+        ),
+        "main_inlets": (
+            'Physical Surface("main_left_inflow", 2) = {inlet[]};',
+            'Physical Surface("branch_outflow", 3) = {branch_inlet[]};',
+            'Physical Surface("main_right_inflow", 4) = {outlet[]};',
+        ),
+        "branch_inlet": (
+            'Physical Surface("main_left_outflow", 2) = {inlet[]};',
+            'Physical Surface("branch_inflow", 3) = {branch_inlet[]};',
+            'Physical Surface("main_right_outflow", 4) = {outlet[]};',
+        ),
+    }
+    selected_groups = mode_groups[operating_mode]
+    if all(source.count(item) == 1 for item in selected_groups):
+        # The native C++ geometry generator already assigns stable port names
+        # for the selected operating mode. Preserve that contract unchanged.
+        return
+    stable_mode_markers = (
+        'Physical Surface("main_left_inflow", 2)',
+        'Physical Surface("main_right_outflow", 4)',
+        'Physical Surface("main_right_inflow", 4)',
+        'Physical Surface("branch_outflow", 3)',
+        'Physical Surface("main_left_outflow", 2)',
+    )
+    if any(marker in source for marker in stable_mode_markers):
+        raise ValueError("The generated T-junction geometry contains an incomplete or mismatched three-port Physical Group set.")
+
     old_groups = (
         'Physical Surface("main_inflow", 2) = {inlet[]};',
         'Physical Surface("branch_inflow", 3) = {branch_inlet[]};',
         'Physical Surface("outflow", 4) = {outlet[]};',
     )
     if not all(item in source for item in old_groups):
-        raise ValueError("The generated T-junction geometry does not contain the expected three-port Physical Groups.")
+        raise ValueError("The generated T-junction geometry does not contain the expected legacy or mode-specific three-port Physical Groups.")
     for item in old_groups:
         source = source.replace(item, "")
     if operating_mode == "main_left_branch_inlets":

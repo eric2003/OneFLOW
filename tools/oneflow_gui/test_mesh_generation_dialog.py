@@ -365,6 +365,36 @@ class MeshGenerationDialogTest(unittest.TestCase):
             self.assertIn('Physical Surface("branch_inflow", 3) = {branch_inlet[]};', branch_mode)
             self.assertNotIn('Physical Surface("main_inflow"', branch_mode)
 
+            # Native C++ geometry already emits the selected stable port names.
+            # The Hybrid compatibility helper must accept and preserve them.
+            native_mode_groups = {
+                "main_left_branch_inlets": (
+                    'Physical Surface("main_left_inflow", 2) = {inlet[]};',
+                    'Physical Surface("branch_inflow", 3) = {branch_inlet[]};',
+                    'Physical Surface("main_right_outflow", 4) = {outlet[]};',
+                ),
+                "main_inlets": (
+                    'Physical Surface("main_left_inflow", 2) = {inlet[]};',
+                    'Physical Surface("branch_outflow", 3) = {branch_inlet[]};',
+                    'Physical Surface("main_right_inflow", 4) = {outlet[]};',
+                ),
+                "branch_inlet": (
+                    'Physical Surface("main_left_outflow", 2) = {inlet[]};',
+                    'Physical Surface("branch_inflow", 3) = {branch_inlet[]};',
+                    'Physical Surface("main_right_outflow", 4) = {outlet[]};',
+                ),
+            }
+            for mode, groups in native_mode_groups.items():
+                native_geo = Path(directory) / f"native_{mode}.geo"
+                original = (
+                    'Physical Surface("wall", 1) = {wall[]};\n'
+                    + "\n".join(groups) + "\n"
+                    + 'Physical Volume("fluid_domain", 1) = {fluid[]};\n'
+                )
+                native_geo.write_text(original, encoding="ascii")
+                configure(native_geo, mode)
+                self.assertEqual(native_geo.read_text(encoding="ascii"), original)
+
 
     def test_region_surface_topology_is_exposed_for_manifest_backed_stl(self) -> None:
         dialog = StlToGmshDialog(self.repository_root)
