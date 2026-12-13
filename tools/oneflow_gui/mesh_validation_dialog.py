@@ -726,8 +726,13 @@ class MeshValidationDialog(QDialog):
             operating_mode = self.operating_mode_combo.currentData()
             for case_id, implementation_id in selected:
                 try:
+                    mode_arguments = mesh_case_runtime_arguments(
+                        self._repository_root, case_id,
+                        {"operating_mode": operating_mode},
+                    )
+                    workspace_mode = operating_mode if mode_arguments else None
                     paths.append(mesh_validation_workspace(
-                        self._repository_root, case_id, operating_mode,
+                        self._repository_root, case_id, workspace_mode,
                         implementation_id,
                     ))
                 except (KeyError, ValueError) as error:
