@@ -48,6 +48,15 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertIn('"mesh-stl-volume"', shared_source)
         self.assertIn('"--region-manifest"', shared_source)
         self.assertIn('"--tjunction-containment-tolerance"', shared_source)
+        self.assertIn('"--main-diameter"', shared_source)
+        self.assertIn('"--cut-inset-diameter-factor"', shared_source)
+        self.assertNotIn("build_cut_planes", shared_source)
+        self.assertNotIn("from run_case import", shared_source)
+        self.assertNotIn("generate_volume_mesh", shared_source)
+        self.assertIn("def build_geometry_contract(geometry: dict)", shared_source)
+        self.assertNotIn('"--main-left-point"', shared_source)
+        self.assertIn('cut_report.get("cutting_planes")', shared_source)
+        self.assertIn('"native_cpp_cut_report"', shared_source)
         self.assertIn("native_cpp_stl_volume_mesher", shared_source)
         self.assertNotIn("generate_volume_mesh(", shared_source)
 
@@ -112,6 +121,16 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertIn("Mesh.MeshSizeMax = 0.03;", source)
         self.assertIn("Mesh.MeshSizeFromCurvature = 16;", source)
         self.assertIn("BooleanUnion", source)
+
+    def test_native_cpp_cut_cli_owns_parameter_validation_and_plane_construction(self):
+        source = (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
+        self.assertIn('option == "--main-diameter"', source)
+        self.assertIn('option == "--cut-inset-diameter-factor"', source)
+        self.assertIn("leftPoint = {-mainInletLength + mainInset, 0.0, 0.0};", source)
+        self.assertIn("rightPoint = {mainOutletLength - mainInset, 0.0, 0.0};", source)
+        self.assertIn("branchPoint = {0.0, 0.0, branchInletLength - branchInset};", source)
+        self.assertIn("native_tjunction_parameters", source)
+        self.assertIn("cut inset collapses or reverses", source)
 
     def test_native_cpp_route_consumes_native_msh_report_without_python_reader(self):
         route_directory = (

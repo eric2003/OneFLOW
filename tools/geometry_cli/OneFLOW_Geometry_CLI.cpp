@@ -541,6 +541,13 @@ int run_cut_three(int argc, char** argv) {
   double tolerance = 0.0;
   bool haveTolerance = false;
   bool squareDuctDefaults = false;
+  bool haveMainDiameter = false, haveBranchDiameter = false;
+  bool haveMainInletLength = false, haveMainOutletLength = false;
+  bool haveBranchInletLength = false;
+  double mainDiameter = 0.0, branchDiameter = 0.0;
+  double mainInletLength = 0.0, mainOutletLength = 0.0, branchInletLength = 0.0;
+  double cutInsetDiameterFactor = 0.5;
+  bool haveCutInsetDiameterFactor = false;
   std::string operatingMode = "main_left_branch_inlets";
   std::string units = "m";
 
@@ -587,6 +594,18 @@ int run_cut_three(int argc, char** argv) {
       branchNormal = readVector(i, option); haveBranchNormal = true;
     } else if (option == "--branch-keep") {
       readKeep(value(), branchKeepPositive);
+    } else if (option == "--main-diameter") {
+      mainDiameter = std::stod(value()); haveMainDiameter = true;
+    } else if (option == "--branch-diameter") {
+      branchDiameter = std::stod(value()); haveBranchDiameter = true;
+    } else if (option == "--main-inlet-length") {
+      mainInletLength = std::stod(value()); haveMainInletLength = true;
+    } else if (option == "--main-outlet-length") {
+      mainOutletLength = std::stod(value()); haveMainOutletLength = true;
+    } else if (option == "--branch-inlet-length") {
+      branchInletLength = std::stod(value()); haveBranchInletLength = true;
+    } else if (option == "--cut-inset-diameter-factor") {
+      cutInsetDiameterFactor = std::stod(value()); haveCutInsetDiameterFactor = true;
     } else if (option == "--operating-mode") {
       operatingMode = value();
     } else if (option == "--case") {
@@ -620,10 +639,54 @@ int run_cut_three(int argc, char** argv) {
     haveRightPoint = haveRightNormal = true;
     haveBranchPoint = haveBranchNormal = true;
   }
+  const bool haveAnyTjunctionGeometry =
+      haveMainDiameter || haveBranchDiameter || haveMainInletLength ||
+      haveMainOutletLength || haveBranchInletLength || haveCutInsetDiameterFactor;
+  if (haveAnyTjunctionGeometry) {
+    if (squareDuctDefaults || haveLeftPoint || haveLeftNormal ||
+        haveRightPoint || haveRightNormal || haveBranchPoint || haveBranchNormal)
+      throw std::invalid_argument(
+          "parameter-derived T-junction planes cannot be combined with explicit planes or --case");
+    if (!haveMainDiameter || !haveBranchDiameter || !haveMainInletLength ||
+        !haveMainOutletLength || !haveBranchInletLength)
+      throw std::invalid_argument(
+          "parameter-derived T-junction planes require both diameters and all three port lengths");
+    const auto requirePositiveFinite = [](double value, const char* label) {
+      if (!std::isfinite(value) || value <= 0.0)
+        throw std::invalid_argument(std::string(label) + " must be positive and finite");
+    };
+    requirePositiveFinite(mainDiameter, "--main-diameter");
+    requirePositiveFinite(branchDiameter, "--branch-diameter");
+    requirePositiveFinite(mainInletLength, "--main-inlet-length");
+    requirePositiveFinite(mainOutletLength, "--main-outlet-length");
+    requirePositiveFinite(branchInletLength, "--branch-inlet-length");
+    if (!std::isfinite(cutInsetDiameterFactor) || cutInsetDiameterFactor < 0.0)
+      throw std::invalid_argument(
+          "--cut-inset-diameter-factor must be finite and non-negative");
+    const double mainInset = cutInsetDiameterFactor * mainDiameter;
+    const double branchInset = cutInsetDiameterFactor * branchDiameter;
+    if (!std::isfinite(mainInset) || !std::isfinite(branchInset))
+      throw std::invalid_argument("cut inset distances must be finite");
+    leftPoint = {-mainInletLength + mainInset, 0.0, 0.0};
+    rightPoint = {mainOutletLength - mainInset, 0.0, 0.0};
+    branchPoint = {0.0, 0.0, branchInletLength - branchInset};
+    if (!(leftPoint[0] < rightPoint[0]) || branchPoint[2] <= 0.0)
+      throw std::invalid_argument(
+          "cut inset collapses or reverses one or more T-junction ports");
+    leftNormal = {1.0, 0.0, 0.0};
+    rightNormal = {1.0, 0.0, 0.0};
+    branchNormal = {0.0, 0.0, 1.0};
+    leftKeepPositive = true;
+    rightKeepPositive = false;
+    branchKeepPositive = false;
+    haveLeftPoint = haveLeftNormal = true;
+    haveRightPoint = haveRightNormal = true;
+    haveBranchPoint = haveBranchNormal = true;
+  }
   if (!haveLeftPoint || !haveLeftNormal || !haveRightPoint || !haveRightNormal ||
       !haveBranchPoint || !haveBranchNormal)
     throw std::invalid_argument(
-        "cut-three requires point/normal for all ports or --case square_duct");
+        "cut-three requires point/normal for all ports, --case square_duct, or complete T-junction dimensions");
   if (operatingMode != "main_left_branch_inlets" &&
       operatingMode != "main_inlets" && operatingMode != "branch_inlet")
     throw std::invalid_argument("unsupported three-port T-junction operating mode");
@@ -944,6 +1007,17 @@ int run_cut_three(int argc, char** argv) {
       << "  \"closed_surface_is_closed\": true,\n"
       << "  \"closed_surface_signed_volume\": " << topology.signedVolume << ",\n"
       << "  \"operating_mode\": \"" << operatingMode << "\",\n"
+      << "  \"cut_plane_definition\": \""
+      << (haveAnyTjunctionGeometry ? "native_tjunction_parameters" : "explicit_point_normal")
+      << "\",\n"
+      << "  \"cut_inset_diameter_factor\": "
+      << (haveAnyTjunctionGeometry ? cutInsetDiameterFactor : 0.0) << ",\n"
+      << "  \"geometry_parameters\": {"
+      << "\"main_diameter\": " << mainDiameter
+      << ", \"branch_diameter\": " << branchDiameter
+      << ", \"main_inlet_length\": " << mainInletLength
+      << ", \"main_outlet_length\": " << mainOutletLength
+      << ", \"branch_inlet_length\": " << branchInletLength << "},\n"
       << "  \"tolerance\": " << tolerance << ",\n"
       << "  \"tolerance_derivation\": \""
       << (toleranceDerived ? "binary_stl_float32_ulp_and_source_edge_altitude_guard" : "explicit")
