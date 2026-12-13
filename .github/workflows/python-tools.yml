@@ -753,8 +753,8 @@ jobs:
           PYTHONUNBUFFERED: "1"
           PYTHONDONTWRITEBYTECODE: "1"
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_square_generic_planar_cut
-      - name: TEMPORARILY DISABLED - square-duct T-junction native C++ routes
-        if: steps.gmsh_setup.outputs.available == 'true' && (false)
+      - name: Run square-duct T-junction native C++ routes and C++ mesh validation
+        if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 20
         env:
           PYTHONUNBUFFERED: "1"
