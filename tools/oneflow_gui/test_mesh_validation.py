@@ -1728,6 +1728,63 @@ class MeshValidationCatalogTest(unittest.TestCase):
         finally:
             dialog.close()
 
+    def test_validation_output_label_tracks_selected_case_and_implementation(self):
+        from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
+
+        repository_root = Path(__file__).resolve().parents[2]
+        case_id = "stl_to_gmsh_prolate_spheroid_automatic_tetrahedra"
+        dialog = MeshValidationDialog(repository_root)
+        try:
+            leaves = [
+                item for items in dialog._case_items.values() for item in items
+            ]
+            dialog.case_tree.blockSignals(True)
+            for item in leaves:
+                item.setCheckState(0, Qt.CheckState.Unchecked)
+            matches = [
+                item for item in leaves
+                if item.data(0, Qt.ItemDataRole.UserRole) == case_id
+            ]
+            self.assertTrue(matches, "Prolate Spheroid must be present in the validation tree")
+            cpp_item = next(
+                item for item in matches
+                if item.data(0, Qt.ItemDataRole.UserRole + 1) == "native_cpp_geometry"
+            )
+            cpp_item.setCheckState(0, Qt.CheckState.Checked)
+            dialog.case_tree.blockSignals(False)
+            dialog._refresh_workspace_label()
+            expected = mesh_validation_workspace(
+                repository_root, case_id,
+                dialog.operating_mode_combo.currentData(),
+                "native_cpp_geometry",
+            )
+            self.assertEqual(
+                dialog.workspace_label.text(), "Validation output: " + str(expected)
+            )
+
+            python_item = next(
+                item for item in matches
+                if item.data(0, Qt.ItemDataRole.UserRole + 1) == "python_reference"
+            )
+            dialog.case_tree.blockSignals(True)
+            cpp_item.setCheckState(0, Qt.CheckState.Unchecked)
+            python_item.setCheckState(0, Qt.CheckState.Checked)
+            dialog.case_tree.blockSignals(False)
+            dialog._refresh_workspace_label()
+            python_expected = mesh_validation_workspace(
+                repository_root, case_id,
+                dialog.operating_mode_combo.currentData(),
+                "python_reference",
+            )
+            self.assertEqual(
+                dialog.workspace_label.text(),
+                "Validation output: " + str(python_expected),
+            )
+            self.assertNotEqual(expected, python_expected)
+        finally:
+            dialog.close()
+            dialog.deleteLater()
+
     def test_square_generic_planar_cut_is_present_in_actual_validation_tree(self):
         from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
 
