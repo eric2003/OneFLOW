@@ -702,7 +702,7 @@ int run_cut_three(int argc, char** argv) {
           "derived cut tolerance is incompatible with source STL edge/altitude scales");
     std::cout << "Derived native cut tolerance " << std::setprecision(17)
               << tolerance << " from STL coordinate scale " << arithmeticScale
-              << "; minimum protected edge/altitude " << protectedFeature << "\\n";
+              << "; minimum protected edge/altitude " << protectedFeature << "\n";
   }
   auto makeOptions = [&](const V& inletPoint, const V& inletNormal, bool inletKeep,
                          const V& outletPoint, const V& outletNormal, bool outletKeep) {
