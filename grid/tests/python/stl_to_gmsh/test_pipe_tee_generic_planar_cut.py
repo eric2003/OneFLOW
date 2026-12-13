@@ -113,6 +113,21 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertIn("Mesh.MeshSizeFromCurvature = 16;", source)
         self.assertIn("BooleanUnion", source)
 
+    def test_native_cpp_route_consumes_native_msh_report_without_python_reader(self):
+        route_directory = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
+            "automatic_tetrahedra/generic_planar_cut"
+        )
+        shared_source = (route_directory / "run_cpp_case.py").read_text(encoding="utf-8")
+        self.assertIn("def _native_mesh_summary(report: dict)", shared_source)
+        self.assertIn("_native_mesh_summary(volume_report)", shared_source)
+        self.assertNotIn("_validate_mesh", shared_source)
+        self.assertNotIn("inspect_msh4", shared_source)
+        self.assertNotIn("grid.stl_to_gmsh.converter", shared_source)
+        self.assertIn('"tetrahedral_topology"', shared_source)
+        self.assertIn('"physical_groups"', shared_source)
+        self.assertIn('"geometry_validation"', shared_source)
+
     def test_native_cpp_route_uses_native_stl_inspector_not_python_mesh_reader(self):
         route_directory = (
             ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"

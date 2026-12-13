@@ -29,7 +29,6 @@ from run_case import (
     _sha256,
     build_cut_planes,
     build_geometry_contract,
-    _validate_mesh,
 )
 
 ROUTE = "generic_planar_cut"
@@ -80,6 +79,54 @@ def _native_cut_command(
             "positive" if plane["keep_positive"] else "negative",
         ))
     return command
+
+
+EXPECTED_NATIVE_PHYSICAL_GROUPS = {
+    (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain"),
+}
+
+
+def _native_mesh_summary(report: dict) -> dict:
+    """Consume the native C++ MSH validation report; never re-read MSH in Python."""
+    if report.get("validated") is not True or report.get("status") != "success":
+        raise RuntimeError("Native C++ volume-mesh report does not confirm validation")
+    metrics = report.get("mesh_metrics") or {}
+    topology = report.get("tetrahedral_topology") or {}
+    tri_geometry = metrics.get("tri_3_geometry") or {}
+    groups = report.get("physical_groups") or []
+    actual = {(item.get("dimension"), item.get("name")) for item in groups}
+    if actual != EXPECTED_NATIVE_PHYSICAL_GROUPS:
+        raise RuntimeError(
+            f"Native C++ Generic Planar Cut Physical Groups {sorted(actual)} "
+            f"do not match {sorted(EXPECTED_NATIVE_PHYSICAL_GROUPS)}"
+        )
+    empty = sorted(
+        f"{item.get('dimension')}:{item.get('name')}"
+        for item in groups if int(item.get("element_count", 0)) <= 0
+    )
+    if empty:
+        raise RuntimeError(f"Native C++ Generic Planar Cut has empty Physical Groups: {empty}")
+    triangle_count = int(tri_geometry.get("count", 0))
+    tetrahedron_count = int(topology.get("tetrahedron_count", 0))
+    if triangle_count <= 0 or tetrahedron_count <= 0:
+        raise RuntimeError("Native C++ Generic Planar Cut must contain TRI_3 and TETRA_4 elements")
+    geometry_validation = report.get("geometry_validation") or {}
+    if (
+        geometry_validation.get("status") != "PASS"
+        or int(geometry_validation.get("checked_tetrahedra", 0)) <= 0
+    ):
+        raise RuntimeError(
+            "Native C++ Generic Planar Cut tetrahedra did not pass Boolean-union containment validation"
+        )
+    return {
+        "node_count": int(metrics.get("node_count", 0)),
+        "element_count": int(metrics.get("element_count", 0)),
+        "physical_group_count": int(metrics.get("physical_group_count", len(groups))),
+        "triangle_elements": triangle_count,
+        "tetrahedron_elements": tetrahedron_count,
+        "physical_groups": groups,
+        "geometry_validation": geometry_validation,
+    }
 
 
 def run_case(
@@ -281,7 +328,11 @@ def run_case(
     stage_timings["native_cpp_volume_mesh_generation"] = time.perf_counter() - started
     if volume_report.get("validated") is not True:
         raise RuntimeError("Native C++ Generic Planar Cut failed the shared region-aware volume-mesh contract")
-    summary = _validate_mesh(mesh, geometry_contract)
+    # NativeVolumeMeshPipeline has already parsed MSH 4.1, checked exact
+    # physical groups, validated tetrahedral boundary topology and checked
+    # Boolean-union containment. Consume that report instead of invoking the
+    # Python MSH reader a second time.
+    summary = _native_mesh_summary(volume_report)
 
     source_geometry_manifest = json.loads(
         source_stl.with_suffix(".geometry.json").read_text(encoding="utf-8")
