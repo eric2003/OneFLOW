@@ -1336,7 +1336,8 @@
           "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_case.py",
           "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py",
           "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_manual_stl_case.py",
-          "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_stl_case.py"
+          "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_stl_case.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/experiments/occ_to_stl_reconstruction/run_case.py"
         ]
       },
       "dimension": 3,
@@ -2064,7 +2065,8 @@
         ],
         "shared_runner_scripts": [
           "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_routes.py",
-          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_native/run_cpp_case.py"
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_native/run_cpp_case.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_circular_tee_occ_case.py"
         ],
         "implementations": [
           {
@@ -2165,7 +2167,8 @@
         ],
         "shared_runner_scripts": [
           "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_routes.py",
-          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_cpp_route.py"
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_cpp_route.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_circular_tee_occ_to_stl_case.py"
         ],
         "implementations": [
           {
@@ -2264,7 +2267,8 @@
         ],
         "shared_runner_scripts": [
           "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_routes.py",
-          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_cpp_route.py"
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_cpp_route.py",
+          "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/run_circular_tee_manual_stl_case.py"
         ],
         "implementations": [
           {

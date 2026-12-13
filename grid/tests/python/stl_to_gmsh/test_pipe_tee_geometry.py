@@ -276,7 +276,15 @@ class PipeTeeGeometryTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
         cli = (root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
         cmake = (root / "codes/CMakeLists.txt").read_text(encoding="utf-8")
-        self.assertIn("from run_pipe_tee_cpp_case import main, run_case", runner)
+        self.assertIn("spec_from_file_location", runner)
+        self.assertIn("parents[2]", runner)
+        self.assertNotIn("from run_pipe_tee_cpp_case import", runner)
+        from tools.verification.geometry_implementation_audit import _imported_python_sources
+        call_chain = _imported_python_sources(root, implementation_directory / "cpp" / "run_pipe_tee_cpp_case.py")
+        self.assertTrue(
+            any("discover_geometry_executable" in source for source in call_chain),
+            "The static audit must follow the explicit importlib path to the shared native runner.",
+        )
         self.assertIn("discover_geometry_executable", shared_runner)
         self.assertIn('"oecd-nea-vattenfall-tee"', shared_runner)
         self.assertIn('"--generator-source"', shared_runner)

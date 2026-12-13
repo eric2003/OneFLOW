@@ -287,11 +287,29 @@ def _imported_python_sources(root: Path, entry: Path) -> list[str]:
         except SyntaxError:
             continue
         modules: set[str] = set()
+        dynamic_imports: list[tuple[str, ...]] = []
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 modules.update(alias.name for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.module:
                 modules.add(node.module)
+            elif (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "spec_from_file_location"
+                and len(node.args) >= 2
+            ):
+                # Resolve explicit importlib file loaders as well as ordinary
+                # imports. Compatibility wrappers use this form when a local
+                # module has the same basename as the shared runner.
+                path_literals = tuple(
+                    item.value for item in ast.walk(node.args[1])
+                    if isinstance(item, ast.Constant)
+                    and isinstance(item.value, str)
+                    and item.value.strip()
+                )
+                if path_literals:
+                    dynamic_imports.append(path_literals)
         for module in modules:
             module_path = Path(*module.split("."))
             for base in (path.parent, *path.parents):
@@ -304,6 +322,21 @@ def _imported_python_sources(root: Path, entry: Path) -> list[str]:
                     base / module_path / "__init__.py",
                 )
                 match = next((item.resolve() for item in candidates if item.is_file()), None)
+                if match is not None and match not in visited:
+                    pending.append(match)
+                    break
+        for literals in dynamic_imports:
+            for literal in literals:
+                relative_path = Path(literal)
+                bases = (Path(relative_path.anchor),) if relative_path.is_absolute() else (path.parent, *path.parents)
+                match = next(
+                    (
+                        (base / relative_path).resolve()
+                        for base in bases
+                        if (base / relative_path).is_file()
+                    ),
+                    None,
+                )
                 if match is not None and match not in visited:
                     pending.append(match)
                     break
