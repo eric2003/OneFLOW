@@ -100,6 +100,27 @@ jobs:
           python -c "import json,sys; from pathlib import Path; p=Path(sys.argv[1]); r=json.loads(p.read_text(encoding='utf-8')); assert r.get('validated') is True, r; print('PASS: Gmsh volume-mesh report validated')" $report
           if ($LASTEXITCODE -ne 0) { throw "OECD/NEA Gmsh volume-mesh report did not validate." }
 
+      - name: Run all four Square T-junction native C++ Gmsh routes
+        if: steps.gmsh_setup.outputs.available == 'true'
+        timeout-minutes: 20
+        shell: pwsh
+        env:
+          PYTHONUNBUFFERED: "1"
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          $geometryExecutable = Get-ChildItem -Path (Join-Path $env:GITHUB_WORKSPACE "build") -Filter "OneFLOW_Geometry_CLI.exe" -Recurse | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $geometryExecutable) { throw "CMake-built OneFLOW_Geometry_CLI.exe is required for Square T-junction native C++ validation." }
+          $env:ONEFLOW_GEOMETRY_EXECUTABLE = $geometryExecutable
+          python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_square_cpp
+          if ($LASTEXITCODE -ne 0) { throw "One or more Square T-junction native C++ routes failed." }
+
+      - name: Report Square T-junction native C++ validation was not run
+        if: steps.gmsh_setup.outputs.available != 'true'
+        shell: pwsh
+        run: |
+          "Square T-junction native C++ four-route validation NOT RUN: Gmsh 4.15.2 was unavailable; this is not a passing validation." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+          Write-Warning "Square T-junction native C++ four-route validation was not run because Gmsh is unavailable."
+
       - name: Report OECD/NEA native C++ validation was not run
         if: steps.gmsh_setup.outputs.available != 'true'
         shell: pwsh
