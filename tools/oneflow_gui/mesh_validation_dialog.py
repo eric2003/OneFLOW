@@ -760,7 +760,7 @@ class MeshValidationDialog(QDialog):
             )
             self.workspace_label.setText(
                 f"Validation output ({len(rendered_paths)} Case-specific directories):\n"
-                + "\\n".join(visible_paths) + suffix
+                + "\n".join(visible_paths) + suffix
             )
             self.workspace_label.setToolTip("\n".join(rendered_paths))
             self._history_workspace = UserDataPaths.discover().mesh_validation
