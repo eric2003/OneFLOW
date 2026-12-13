@@ -1785,6 +1785,34 @@ class MeshValidationCatalogTest(unittest.TestCase):
             dialog.close()
             dialog.deleteLater()
 
+    def test_validation_output_label_resolves_prolate_spheroid_with_default_mode_control(self):
+        from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
+
+        repository_root = Path(__file__).resolve().parents[2]
+        case_id = "stl_to_gmsh_prolate_spheroid_automatic_tetrahedra"
+        dialog = MeshValidationDialog(repository_root)
+        try:
+            leaves = [item for items in dialog._case_items.values() for item in items]
+            dialog.case_tree.blockSignals(True)
+            for item in leaves:
+                item.setCheckState(0, Qt.CheckState.Unchecked)
+            selected = next(
+                item for item in leaves
+                if item.data(0, Qt.ItemDataRole.UserRole) == case_id
+            )
+            selected.setCheckState(0, Qt.CheckState.Checked)
+            dialog.case_tree.blockSignals(False)
+
+            dialog._refresh_workspace_label()
+            expected = mesh_validation_workspace(repository_root, case_id)
+            self.assertEqual(
+                dialog.workspace_label.text(), "Validation output: " + str(expected)
+            )
+            self.assertIn("prolate_spheroid", str(expected))
+        finally:
+            dialog.close()
+            dialog.deleteLater()
+
     def test_square_generic_planar_cut_is_present_in_actual_validation_tree(self):
         from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
 
