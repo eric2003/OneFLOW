@@ -969,6 +969,8 @@ int run_validate_square_tee(int argc, char** argv) {
     throw std::invalid_argument("unsupported square-tee operating mode");
 
   const ONEFLOW::GmshMesh mesh = ONEFLOW::ReadGmsh41AsciiMesh(read_bytes(meshPath));
+  const ONEFLOW::GmshTetrahedralTopologyReport tetraTopology =
+      ONEFLOW::ValidateGmshTetrahedralTopology(mesh);
   using Group = std::pair<int, std::string>;
   std::set<Group> actualGroups, expectedGroups{{2, "wall"}, {3, "fluid_domain"}};
   std::map<Group, std::size_t> groupCounts;
@@ -1123,7 +1125,9 @@ int run_validate_square_tee(int argc, char** argv) {
   }
   report<<"],\n  \"mesh_summary\": {\"node_count\": "<<mesh.nodes.size()
       <<", \"element_count\": "<<mesh.elements.size()<<", \"triangle_elements\": "<<triangles.size()
-      <<", \"tetrahedron_elements\": "<<tetrahedra<<"}\n}\n";
+      <<", \"tetrahedron_elements\": "<<tetrahedra
+      <<", \"boundary_face_count\": "<<tetraTopology.boundaryFaceCount
+      <<", \"internal_face_count\": "<<tetraTopology.internalFaceCount<<"}\n}\n";
   if(!outputPath.empty()){
     std::ofstream output(outputPath);
     if(!output)throw std::runtime_error("cannot write square-tee validation report");
