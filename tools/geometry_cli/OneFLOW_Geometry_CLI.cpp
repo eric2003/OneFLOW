@@ -721,7 +721,7 @@ int run_cut_three(int argc, char** argv) {
     std::cout << "Derived native cut tolerance " << std::setprecision(17)
               << tolerance << " (float32 representation bound " << representationError
               << ", double arithmetic bound " << arithmeticError
-              << "); minimum protected edge/altitude " << protectedFeature << "\\n";
+              << "); minimum protected edge/altitude " << protectedFeature << "\n";
   }
   auto makeOptions = [&](const V& inletPoint, const V& inletNormal, bool inletKeep,
                          const V& outletPoint, const V& outletNormal, bool outletKeep) {
