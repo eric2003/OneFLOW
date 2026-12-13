@@ -27,6 +27,7 @@
 #include <iomanip>
 #include <map>
 #include <limits>
+#include <set>
 #include <iterator>
 #include <iostream>
 #include <stdexcept>

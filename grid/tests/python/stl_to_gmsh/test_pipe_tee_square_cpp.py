@@ -31,14 +31,17 @@ class SquarePipeTeeNativeCppTest(unittest.TestCase):
                 Path(temporary), gmsh=shutil.which("gmsh"), mesh_size=0.75,
                 operating_mode=mode, route=route, executable=Path(CLI),
             )
-            summary = MODULE.inspect_msh4(mesh)
-            actual = {(item["dimension"], item["name"]) for item in summary["physical_groups"]}
-            self.assertEqual(actual, MODULE.expected_physical_groups(mode))
-            self.assertGreater(summary["tetrahedron_elements"], 0)
-            self.assertGreater(summary["triangle_elements"], 0)
             report = json.loads(
                 mesh.with_suffix(".geometry-validation.json").read_text(encoding="utf-8")
             )
+            summary = report["mesh_summary"]
+            actual = {
+                (item["dimension"], item["name"])
+                for item in summary["physical_groups"]
+            }
+            self.assertEqual(actual, MODULE.expected_physical_groups(mode))
+            self.assertGreater(summary["tetrahedron_elements"], 0)
+            self.assertGreater(summary["triangle_elements"], 0)
             self.assertEqual(report["implementation"], "native_cpp_geometry")
             self.assertEqual(report["operating_mode"], mode)
             self.assertEqual(report["boundary_geometry"]["status"], "PASS")
@@ -62,7 +65,10 @@ class SquarePipeTeeNativeCppTest(unittest.TestCase):
                 operating_mode="main_left_branch_inlets",
                 route="generic_planar_cut", executable=Path(CLI),
             )
-            summary = MODULE.inspect_msh4(mesh)
+            report = json.loads(
+                mesh.with_suffix(".geometry-validation.json").read_text(encoding="utf-8")
+            )
+            summary = report["mesh_summary"]
             self.assertEqual(
                 {(item["dimension"], item["name"]) for item in summary["physical_groups"]},
                 MODULE.expected_physical_groups("main_left_branch_inlets"),
