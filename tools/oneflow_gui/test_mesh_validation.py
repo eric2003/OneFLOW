@@ -3636,7 +3636,16 @@ class OECDNEACircularDuctImplementationLayoutTest(unittest.TestCase):
                     self.assertTrue((implementation_dir / "run_pipe_tee_cpp_case.py").is_file())
                     if route in {"occ_to_stl", "manual_stl"}:
                         self.assertTrue((implementation_dir / "run_pipe_tee_cpp_stl_case.py").is_file())
-                self.assertEqual((root / implementations[1]["script"]).read_bytes(), (root / implementations[2]["script"]).read_bytes())
+                if case_id == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut":
+                    hybrid_entry = (root / implementations[1]["script"]).read_text(encoding="utf-8")
+                    cpp_entry = (root / implementations[2]["script"]).read_text(encoding="utf-8")
+                    self.assertIn("generate_volume_mesh", hybrid_entry)
+                    self.assertNotIn("generate_volume_mesh", cpp_entry)
+                    self.assertIn("SHARED_RUNNER", cpp_entry)
+                    shared_runner = root / entry["directory"] / "run_cpp_case.py"
+                    self.assertIn('"mesh-stl-volume"', shared_runner.read_text(encoding="utf-8"))
+                else:
+                    self.assertEqual((root / implementations[1]["script"]).read_bytes(), (root / implementations[2]["script"]).read_bytes())
                 hybrid_runner = root / entry["directory"] / "hybrid" / "run_pipe_tee_cpp_case.py"
                 cpp_runner = root / entry["directory"] / "cpp" / "run_pipe_tee_cpp_case.py"
                 if case_id == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall":
@@ -3721,6 +3730,17 @@ class HybridCppInventoryTest(unittest.TestCase):
                     )
                     self.assertIn("mesh-stl-volume", cpp_source)
                     self.assertNotIn("generate_volume_mesh", cpp_source)
+                elif entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut":
+                    # The C++ Generic Planar Cut entry delegates to the shared
+                    # native C++ route; the frozen Hybrid keeps its Python
+                    # volume-meshing implementation.
+                    self.assertIn("generate_volume_mesh", hybrid_source)
+                    self.assertNotIn("generate_volume_mesh", cpp_source)
+                    self.assertIn("SHARED_RUNNER", cpp_source)
+                    shared_runner = cpp_script.parent.parent / "run_cpp_case.py"
+                    shared_source = shared_runner.read_text(encoding="utf-8")
+                    self.assertIn('"mesh-stl-volume"', shared_source)
+                    self.assertIn("native_cpp_stl_volume_mesher", shared_source)
                 else:
                     expected_hybrid_source = cpp_source
                     if cpp_script.name == "run_pipe_bend_cpp_case.py":
@@ -3794,7 +3814,18 @@ class HybridCppInventoryTest(unittest.TestCase):
             self.assertEqual(set(source_files), set(hybrid_files), entry["id"])
             for relative_path, cpp_content in source_files.items():
                 hybrid_content = hybrid_files[relative_path]
-                if (entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
+                if (entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut"
+                        and relative_path == "run_cpp_case.py"):
+                    cpp_text = cpp_content.decode("utf-8")
+                    hybrid_text = hybrid_content.decode("utf-8")
+                    self.assertIn("generate_volume_mesh", hybrid_text, entry["id"])
+                    self.assertNotIn("generate_volume_mesh", cpp_text, entry["id"])
+                    self.assertIn("SHARED_RUNNER", cpp_text, entry["id"])
+                    shared_runner = source_directory.parent / "run_cpp_case.py"
+                    shared_source = shared_runner.read_text(encoding="utf-8")
+                    self.assertIn('"mesh-stl-volume"', shared_source, entry["id"])
+                    self.assertIn("native_cpp_stl_volume_mesher", shared_source, entry["id"])
+                elif (entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
                         and relative_path == "run_pipe_tee_cpp_case.py"):
                     # The original Hybrid route remains Python-backed while the
                     # independent C++ route owns the native geometry command.

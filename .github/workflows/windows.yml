@@ -100,6 +100,20 @@ jobs:
           python -c "import json,sys; from pathlib import Path; p=Path(sys.argv[1]); r=json.loads(p.read_text(encoding='utf-8')); assert r.get('validated') is True, r; print('PASS: Gmsh volume-mesh report validated')" $report
           if ($LASTEXITCODE -ne 0) { throw "OECD/NEA Gmsh volume-mesh report did not validate." }
 
+          $genericCaseRoot = Join-Path $caseRoot "generic-planar-cut"
+          Write-Host "===== OECD/NEA Generic Planar Cut: native C++ source + cutter + volume mesher ====="
+          python -u grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/cpp/run_cpp_case.py --case-directory $genericCaseRoot --gmsh $env:GMSH_EXECUTABLE --executable $geometryExecutable --source-surface-mesh-size 0.03 --volume-mesh-size 0.06
+          if ($LASTEXITCODE -ne 0) { throw "OECD/NEA Generic Planar Cut native C++ validation failed." }
+          $genericReport = Join-Path $genericCaseRoot "results/pipe_tee_oecd_nea_vattenfall.report.json"
+          $genericRouteReport = Join-Path $genericCaseRoot "results/oecd_nea_vattenfall_generic_planar_cut.route-report.json"
+          foreach ($artifact in @($genericReport, $genericRouteReport)) {
+              if (-not (Test-Path $artifact) -or (Get-Item $artifact).Length -le 0) {
+                  throw "OECD/NEA Generic Planar Cut artifact is missing or empty: $artifact"
+              }
+          }
+          python -c "import json,sys; from pathlib import Path; m=json.loads(Path(sys.argv[1]).read_text(encoding='utf-8')); r=json.loads(Path(sys.argv[2]).read_text(encoding='utf-8')); assert m.get('validated') is True and m.get('geometry_validation',{}).get('status') == 'PASS', m; assert r.get('validated') is True and 'native_cpp_stl_volume_mesher' in r.get('implementation','') and 'native_stl_volume_mesh' in r.get('commands',{}), r; print('PASS: OECD/NEA Generic Planar Cut completed native C++ source, cut and STL volume meshing')" $genericReport $genericRouteReport
+          if ($LASTEXITCODE -ne 0) { throw "OECD/NEA Generic Planar Cut report validation failed." }
+
       - name: Run all four Square T-junction native C++ Gmsh routes
         if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 20

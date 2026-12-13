@@ -11,6 +11,8 @@ import sys
 import time
 from pathlib import Path
 
+sys.dont_write_bytecode = True
+
 ROOT = Path(__file__).resolve().parents[7]
 PARENT = Path(__file__).resolve().parents[1]
 ROUTE_DIR = Path(__file__).resolve().parent
@@ -20,7 +22,6 @@ for item in (ROOT, PARENT, ROUTE_DIR):
 
 from grid.stl_import.reader import read_stl
 from grid.stl_import.validation import analyze_surface
-from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
 from run_case import (
     CUT_INSET_DIAMETER_FACTOR,
@@ -34,7 +35,6 @@ from run_case import (
 )
 
 ROUTE = "generic_planar_cut"
-VOLUME_TOPOLOGY = "classify_reparametrize"
 
 
 def _run(command: list[str], label: str, cwd: Path) -> dict:
@@ -230,18 +230,40 @@ def run_case(
     geometry_contract = build_geometry_contract()
     print("Reconstructing and tetrahedralizing the native C++ cut shell...", flush=True)
     started = time.perf_counter()
-    volume_report = generate_volume_mesh(
-        cut_stl,
-        mesh,
-        gmsh_executable,
-        volume_mesh_size,
-        volume_mesh_size,
-        gmsh_algorithm_3d=10,
-        region_surface_topology=VOLUME_TOPOLOGY,
-        gmsh_timeout_seconds=600,
-        geometry_contract=geometry_contract,
+    volume_report_path = mesh.with_suffix(".report.json")
+    volume_events_path = mesh.with_suffix(".events.jsonl")
+    volume_command = [
+        str(geometry_cli), "mesh-stl-volume",
+        "--stl", str(cut_stl),
+        "--region-manifest", str(manifest_path),
+        "--msh", str(mesh),
+        "--gmsh", gmsh_executable,
+        "--msh-version", "4.1",
+        "--report", str(volume_report_path),
+        "--events", str(volume_events_path),
+        "--working-directory", str(case_root),
+        "--mesh-size-min", str(volume_mesh_size),
+        "--mesh-size-max", str(volume_mesh_size),
+        "--surface-angle-degrees", "40",
+        "--curve-angle-degrees", "180",
+        "--tjunction-main-diameter", str(geometry_contract["main_diameter"]),
+        "--tjunction-branch-diameter", str(geometry_contract["branch_diameter"]),
+        "--tjunction-main-inlet-length", str(geometry_contract["main_inlet_length"]),
+        "--tjunction-main-outlet-length", str(geometry_contract["main_outlet_length"]),
+        "--tjunction-branch-inlet-length", str(geometry_contract["branch_inlet_length"]),
+        "--tjunction-containment-tolerance", str(geometry_contract["containment_tolerance_m"]),
+    ]
+    volume_execution = _run(
+        volume_command,
+        "Native C++ STL surface reconstruction and volume meshing",
+        ROOT,
     )
-    stage_timings["volume_mesh_generation"] = time.perf_counter() - started
+    if not volume_report_path.is_file():
+        raise RuntimeError(
+            f"Native C++ STL volume mesher did not create its report: {volume_report_path}"
+        )
+    volume_report = json.loads(volume_report_path.read_text(encoding="utf-8"))
+    stage_timings["native_cpp_volume_mesh_generation"] = time.perf_counter() - started
     if volume_report.get("validated") is not True:
         raise RuntimeError("Native C++ Generic Planar Cut failed the shared region-aware volume-mesh contract")
     summary = _validate_mesh(mesh, geometry_contract)
@@ -260,8 +282,8 @@ def run_case(
         "schema": "oneflow.oecd-nea-vattenfall-tjunction.route-validation",
         "version": 1,
         "route": ROUTE,
-        "implementation": "native_cpp_occ_source_and_native_cpp_three_plane_cutter",
-        "geometry_source": "native C++ OCC source shell + blind-input native C++ three-plane cut",
+        "implementation": "native_cpp_occ_source_native_cpp_three_plane_cutter_native_cpp_stl_volume_mesher",
+        "geometry_source": "native C++ OCC source shell + blind-input native C++ three-plane cut + native C++ STL volume mesher",
         "geometry_variant": "oecd_nea_vattenfall",
         "operating_mode": operating_mode,
         "geometry_parameters": {
@@ -273,7 +295,7 @@ def run_case(
         },
         "source_surface_mesh_size_m": source_surface_mesh_size,
         "requested_volume_mesh_size_m": volume_mesh_size,
-        "volume_surface_topology": VOLUME_TOPOLOGY,
+        "volume_surface_topology": "native_cpp_classify_reparametrize",
         "volume_mesh_algorithm_3d": 10,
         "geometry_containment_contract": geometry_contract,
         "source_geometry_file": str(source_geo),
@@ -284,7 +306,10 @@ def run_case(
         "commands": {
             "source_geometry": source_command,
             "native_three_plane_cut": cut_command,
+            "native_stl_volume_mesh": volume_command,
         },
+        "volume_mesh_execution": volume_execution,
+        "native_volume_mesh_report": volume_report,
         "cut_plane_inset": {
             "diameter_factor": cut_inset_diameter_factor,
             "main_inset_m": cut_inset_diameter_factor * geometry["main_pipe"]["inner_diameter"],

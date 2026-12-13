@@ -35,6 +35,22 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertEqual(contract["branch_inlet_length"], 0.693)
         self.assertEqual(contract["containment_tolerance_m"], 1.0e-6)
 
+    def test_native_cpp_generic_planar_cut_entry_uses_shared_native_volume_mesher(self):
+        route_directory = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
+            "automatic_tetrahedra/generic_planar_cut"
+        )
+        entry_source = (route_directory / "cpp/run_cpp_case.py").read_text(encoding="utf-8")
+        shared_source = (route_directory / "run_cpp_case.py").read_text(encoding="utf-8")
+        self.assertIn("SHARED_RUNNER", entry_source)
+        self.assertIn('parents[1] / "run_cpp_case.py"', entry_source)
+        self.assertIn("sys.dont_write_bytecode = True", shared_source)
+        self.assertIn('"mesh-stl-volume"', shared_source)
+        self.assertIn('"--region-manifest"', shared_source)
+        self.assertIn('"--tjunction-containment-tolerance"', shared_source)
+        self.assertIn("native_cpp_stl_volume_mesher", shared_source)
+        self.assertNotIn("generate_volume_mesh(", shared_source)
+
     def test_classification_angles_match_reparametrization_reference(self):
         surface_degrees, curve_degrees, surface_radians, curve_radians = _classification_angles({})
         self.assertEqual(surface_degrees, 40.0)

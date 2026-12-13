@@ -225,6 +225,32 @@ jobs:
           print("PASS: Gmsh volume-mesh report validated")
           PY
 
+          generic_case_root="$case_root/generic-planar-cut"
+          echo "===== OECD/NEA Generic Planar Cut: native C++ source + cutter + volume mesher ====="
+          python -u grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/cpp/run_cpp_case.py \
+            --case-directory "$generic_case_root" \
+            --gmsh "$GMSH_EXECUTABLE" \
+            --executable "$geometry_executable" \
+            --source-surface-mesh-size 0.03 \
+            --volume-mesh-size 0.06
+          generic_report="$generic_case_root/results/pipe_tee_oecd_nea_vattenfall.report.json"
+          generic_route_report="$generic_case_root/results/oecd_nea_vattenfall_generic_planar_cut.route-report.json"
+          test -s "$generic_report"
+          test -s "$generic_route_report"
+          python - "$generic_report" "$generic_route_report" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          mesh_report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          route_report = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+          assert mesh_report.get("validated") is True, mesh_report
+          assert mesh_report.get("geometry_validation", {}).get("status") == "PASS", mesh_report
+          assert route_report.get("validated") is True, route_report
+          assert "native_cpp_stl_volume_mesher" in route_report.get("implementation", ""), route_report
+          assert "native_stl_volume_mesh" in route_report.get("commands", {}), route_report
+          print("PASS: OECD/NEA Generic Planar Cut completed native C++ source, cut and STL volume meshing")
+          PY
+
       - name: Report OECD/NEA native C++ validation was not run
         if: steps.gmsh_setup.outputs.available != 'true'
         shell: bash
