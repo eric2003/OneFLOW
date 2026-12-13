@@ -163,6 +163,23 @@ void write(const std::filesystem::path& path,const Config& c,const std::vector<V
 
 }
 }
+std::filesystem::path default_user_data_root()
+{
+  // Match tools/oneflow_gui/user_data_paths.py: ONEFLOW_HOME is the
+  // complete data root; otherwise use the user's ~/.oneflow directory.
+  if (const char* configured = std::getenv("ONEFLOW_HOME")) {
+    const std::string value(configured);
+    if (!value.empty())
+      return std::filesystem::absolute(std::filesystem::path(value)).lexically_normal();
+  }
+  const char* home = std::getenv("USERPROFILE");
+  if (!home || !*home) home = std::getenv("HOME");
+  if (!home || !*home)
+    throw std::runtime_error(
+        "Cannot resolve OneFLOW user-data directory: set ONEFLOW_HOME or a home-directory environment variable.");
+  return (std::filesystem::path(home) / ".oneflow").lexically_normal();
+}
+
 std::filesystem::path find_repository_root(){
   auto current=std::filesystem::weakly_canonical(std::filesystem::current_path());
   for(auto candidate=current;!candidate.empty();){
@@ -1104,12 +1121,11 @@ int main(int argc,char** argv){
       c.outlet=3.0;
     }
   }
-  const char* home=std::getenv("USERPROFILE");if(!home)home=std::getenv("HOME");
   const std::string defaultName = c.geometry=="pipe-bend" ? "pipe_bend_90_degree" :
       c.geometry=="s-bend" ? "pipe_bend_s_bend_constant_diameter" : "circular_pipe";
-  std::filesystem::path output;
-  if(home)output=std::filesystem::path(home)/".oneflow/mesh-generation/generated_stl"/defaultName/(defaultName+".stl");
-  else output=defaultName+".stl";
+  std::filesystem::path output =
+      default_user_data_root() / "mesh-generation" / "generated_stl" /
+      defaultName / (defaultName + ".stl");
   for(int i=firstOption;i<argc;++i){std::string a=argv[i];auto val=[&](){if(i+1>=argc)throw std::invalid_argument("missing value for "+a);return std::string(argv[++i]);};
    if(a=="--output")output=val();
    else if(a=="--radius")c.radius=std::stod(val());
