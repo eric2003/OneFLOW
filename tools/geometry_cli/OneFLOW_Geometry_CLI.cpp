@@ -665,6 +665,16 @@ int run_cut_three(int argc, char** argv) {
   double protectedFeature = 0.0;
   double arithmeticScale = 0.0;
   double boundingBoxDiagonal = 0.0;
+  double coordinateMagnitude = 0.0;
+  for (const auto& triangle : source.triangles) {
+    for (const V& point : triangle.vertices) {
+      for (const double coordinate : point) {
+        if (!std::isfinite(coordinate))
+          throw std::runtime_error("source STL contains a non-finite coordinate");
+        coordinateMagnitude = std::max(coordinateMagnitude, std::abs(coordinate));
+      }
+    }
+  }
   if (!haveTolerance) {
     if (source.triangles.empty())
       throw std::runtime_error("cannot derive cut tolerance from an empty STL");
@@ -674,17 +684,14 @@ int run_cut_three(int argc, char** argv) {
     V upper{-std::numeric_limits<double>::infinity(),
             -std::numeric_limits<double>::infinity(),
             -std::numeric_limits<double>::infinity()};
-    double coordinateMagnitude = 0.0;
     double minimumEdge = std::numeric_limits<double>::infinity();
     double minimumAltitude = std::numeric_limits<double>::infinity();
     for (const auto& triangle : source.triangles) {
       for (const V& point : triangle.vertices) {
         for (std::size_t axis = 0; axis < 3; ++axis) {
-          if (!std::isfinite(point[axis]))
-            throw std::runtime_error("source STL contains a non-finite coordinate");
           lower[axis] = std::min(lower[axis], point[axis]);
           upper[axis] = std::max(upper[axis], point[axis]);
-          coordinateMagnitude = std::max(coordinateMagnitude, std::abs(point[axis]));
+
         }
       }
       const V a = triangle.vertices[0];
