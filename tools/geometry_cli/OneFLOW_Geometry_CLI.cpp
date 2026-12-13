@@ -7,6 +7,7 @@
 #include "TjunctionSurfaceExporter.h"
 #include "NativeVolumeMeshPipeline.h"
 #include "NativeStlVolumeMeshPipeline.h"
+#include "GmshMeshReader.h"
 #include "ProcessRunner.h"
 #include "RectangularDuctGeometryCLI.h"
 #include "HexagonalDuctGeometryCLI.h"
