@@ -20,8 +20,6 @@ for item in (ROOT, PARENT, ROUTE_DIR):
     if str(item) not in sys.path:
         sys.path.insert(0, str(item))
 
-from grid.stl_import.reader import read_stl
-from grid.stl_import.validation import analyze_surface
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
 from run_case import (
     CUT_INSET_DIAMETER_FACTOR,
@@ -193,19 +191,36 @@ def run_case(
         raise RuntimeError("Native C++ three-plane cutter did not create its complete artifact set")
     cut_report = json.loads(cut_report_path.read_text(encoding="utf-8"))
     cut_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    cut_surface_validation = analyze_surface(read_stl(cut_stl))
+    cut_inspection_path = cut_directory / "closed_surface.inspection.json"
+    _run(
+        [
+            str(geometry_cli), "inspect-stl",
+            "--input", str(cut_stl),
+            "--output", str(cut_inspection_path),
+        ],
+        "Native C++ closed-shell inspection",
+        ROOT,
+    )
+    if not cut_inspection_path.is_file():
+        raise RuntimeError("Native C++ STL inspector did not create its topology report")
+    cut_surface_validation = json.loads(
+        cut_inspection_path.read_text(encoding="utf-8")
+    )
+    topology = cut_surface_validation.get("topology") or {}
     if (
         cut_report.get("analytic_geometry_metadata_read") is not False
         or cut_report.get("source_region_manifest_read") is not False
         or cut_report.get("closed_surface_is_closed") is not True
-        or cut_surface_validation.get("status") != "valid"
-        or cut_surface_validation.get("closed") is not True
-        or cut_surface_validation.get("edge_manifold") is not True
-        or cut_surface_validation.get("consistently_oriented") is not True
-        or cut_surface_validation.get("connected_component_count") != 1
+        or cut_surface_validation.get("triangle_count", 0) <= 0
+        or cut_surface_validation.get("degenerate_triangle_count", 0) != 0
+        or cut_surface_validation.get("topology_assessment") != "evaluated"
+        or topology.get("is_closed_two_manifold") is not True
+        or topology.get("is_closed_genus_zero_shell") is not True
+        or topology.get("has_consistent_outward_orientation") is not True
+        or topology.get("connected_component_count") != 1
     ):
         raise RuntimeError(
-            "Native C++ three-plane cut failed its blind-input closed-shell validation"
+            "Native C++ three-plane cut failed its independent blind-input closed-shell inspection"
         )
     if set(cut_manifest.get("regions", {})) != {"wall", "inflow", "outflow"}:
         raise RuntimeError("Native C++ three-plane cutter did not produce wall/inflow/outflow regions")

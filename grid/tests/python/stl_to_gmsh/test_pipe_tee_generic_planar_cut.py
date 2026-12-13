@@ -113,6 +113,19 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertIn("Mesh.MeshSizeFromCurvature = 16;", source)
         self.assertIn("BooleanUnion", source)
 
+    def test_native_cpp_route_uses_native_stl_inspector_not_python_mesh_reader(self):
+        route_directory = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
+            "automatic_tetrahedra/generic_planar_cut"
+        )
+        shared_source = (route_directory / "run_cpp_case.py").read_text(encoding="utf-8")
+        self.assertIn('"inspect-stl"', shared_source)
+        self.assertIn('"is_closed_genus_zero_shell"', shared_source)
+        self.assertNotIn("grid.stl_import.reader", shared_source)
+        self.assertNotIn("grid.stl_import.validation", shared_source)
+        self.assertNotIn("analyze_surface(", shared_source)
+        self.assertNotIn("read_stl(", shared_source)
+
     def test_catalog_registers_python_generic_planar_cut_case(self):
         catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
         cases = {item["id"]: item for item in catalog["cases"]}
