@@ -676,7 +676,7 @@ class MeshValidationDialog(QDialog):
         history_layout.addWidget(self.history_tree, 1)
         self.result_tabs.addTab(history_page, "Run History")
         content_layout.addWidget(self.result_tabs, 1)
-        self._history_workspace = workspace
+        self._refresh_workspace_label()
         self._refresh_run_history()
 
         buttons = QHBoxLayout()
