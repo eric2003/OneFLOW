@@ -535,7 +535,9 @@ int run_cut_three(int argc, char** argv) {
   bool haveRightPoint = false, haveRightNormal = false;
   bool haveBranchPoint = false, haveBranchNormal = false;
   bool leftKeepPositive = true, rightKeepPositive = false, branchKeepPositive = false;
-  double tolerance = 1.0e-7;
+  double tolerance = 0.0;
+  bool haveTolerance = false;
+  bool squareDuctDefaults = false;
   std::string operatingMode = "main_left_branch_inlets";
   std::string units = "m";
 
@@ -584,8 +586,14 @@ int run_cut_three(int argc, char** argv) {
       readKeep(value(), branchKeepPositive);
     } else if (option == "--operating-mode") {
       operatingMode = value();
+    } else if (option == "--case") {
+      const std::string caseName = value();
+      if (caseName != "square_duct")
+        throw std::invalid_argument("unsupported three-plane cut case: " + caseName);
+      squareDuctDefaults = true;
     } else if (option == "--tolerance") {
       tolerance = std::stod(value());
+      haveTolerance = true;
     } else if (option == "--units") {
       units = value();
     } else {
@@ -593,17 +601,30 @@ int run_cut_three(int argc, char** argv) {
     }
   }
 
-  if (input.empty() || outputDirectory.empty() ||
-      !haveLeftPoint || !haveLeftNormal ||
-      !haveRightPoint || !haveRightNormal ||
-      !haveBranchPoint || !haveBranchNormal) {
-    throw std::invalid_argument(
-        "cut-three requires input/output and point/normal for all three ports");
+  if (input.empty() || outputDirectory.empty())
+    throw std::invalid_argument("cut-three requires --input and --output-directory");
+  if (squareDuctDefaults) {
+    if (haveLeftPoint || haveLeftNormal || haveRightPoint || haveRightNormal ||
+        haveBranchPoint || haveBranchNormal)
+      throw std::invalid_argument("square_duct cut planes are defined by the native case contract");
+    leftPoint = {-2.0, 0.0, 0.0};
+    leftNormal = {1.0, 0.0, 0.0};
+    rightPoint = {2.0, 0.0, 0.0};
+    rightNormal = {1.0, 0.0, 0.0};
+    branchPoint = {0.0, 0.0, 2.5};
+    branchNormal = {0.0, 0.0, 1.0};
+    haveLeftPoint = haveLeftNormal = true;
+    haveRightPoint = haveRightNormal = true;
+    haveBranchPoint = haveBranchNormal = true;
   }
+  if (!haveLeftPoint || !haveLeftNormal || !haveRightPoint || !haveRightNormal ||
+      !haveBranchPoint || !haveBranchNormal)
+    throw std::invalid_argument(
+        "cut-three requires point/normal for all ports or --case square_duct");
   if (operatingMode != "main_left_branch_inlets" &&
       operatingMode != "main_inlets" && operatingMode != "branch_inlet")
     throw std::invalid_argument("unsupported three-port T-junction operating mode");
-  if (!std::isfinite(tolerance) || tolerance <= 0.0)
+  if (haveTolerance && (!std::isfinite(tolerance) || tolerance <= 0.0))
     throw std::invalid_argument("three-plane cut tolerance must be positive and finite");
   if (units != "m" && units != "mm" && units != "cm" && units != "in")
     throw std::invalid_argument("--units must be one of m, mm, cm, in");
@@ -634,6 +655,55 @@ int run_cut_three(int argc, char** argv) {
     throw std::invalid_argument("cut output must be outside the current source working tree");
 
   const ONEFLOW::StlMesh source = ONEFLOW::StlMeshReader::Read(input.string());
+  if (!haveTolerance) {
+    if (source.triangles.empty())
+      throw std::runtime_error("cannot derive cut tolerance from an empty STL");
+    V lower{std::numeric_limits<double>::infinity(),
+            std::numeric_limits<double>::infinity(),
+            std::numeric_limits<double>::infinity()};
+    V upper{-std::numeric_limits<double>::infinity(),
+            -std::numeric_limits<double>::infinity(),
+            -std::numeric_limits<double>::infinity()};
+    double coordinateMagnitude = 0.0;
+    double minimumEdge = std::numeric_limits<double>::infinity();
+    double minimumAltitude = std::numeric_limits<double>::infinity();
+    for (const auto& triangle : source.triangles) {
+      for (const V& point : triangle.vertices) {
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+          if (!std::isfinite(point[axis]))
+            throw std::runtime_error("source STL contains a non-finite coordinate");
+          lower[axis] = std::min(lower[axis], point[axis]);
+          upper[axis] = std::max(upper[axis], point[axis]);
+          coordinateMagnitude = std::max(coordinateMagnitude, std::abs(point[axis]));
+        }
+      }
+      const V a = triangle.vertices[0];
+      const V b = triangle.vertices[1];
+      const V d = triangle.vertices[2];
+      const double ab = norm(sub(b, a));
+      const double bd = norm(sub(d, b));
+      const double da = norm(sub(a, d));
+      const double longest = std::max({ab, bd, da});
+      const double twiceArea = norm(cross(sub(b, a), sub(d, a)));
+      if (!std::isfinite(longest) || !std::isfinite(twiceArea) ||
+          longest <= 0.0 || twiceArea <= 0.0)
+        throw std::runtime_error("source STL contains a degenerate triangle");
+      minimumEdge = std::min({minimumEdge, ab, bd, da});
+      minimumAltitude = std::min(minimumAltitude, twiceArea / longest);
+    }
+    const double diagonal = norm(sub(upper, lower));
+    const double arithmeticScale = std::max(diagonal, coordinateMagnitude);
+    tolerance = 64.0 * std::numeric_limits<double>::epsilon() * arithmeticScale;
+    const double protectedFeature = std::min(minimumEdge, minimumAltitude);
+    if (!std::isfinite(tolerance) || tolerance <= 0.0 ||
+        !std::isfinite(protectedFeature) || protectedFeature <= 0.0 ||
+        tolerance >= 0.1 * protectedFeature)
+      throw std::runtime_error(
+          "derived cut tolerance is incompatible with source STL edge/altitude scales");
+    std::cout << "Derived native cut tolerance " << std::setprecision(17)
+              << tolerance << " from STL coordinate scale " << arithmeticScale
+              << "; minimum protected edge/altitude " << protectedFeature << "\\n";
+  }
   auto makeOptions = [&](const V& inletPoint, const V& inletNormal, bool inletKeep,
                          const V& outletPoint, const V& outletNormal, bool outletKeep) {
     ONEFLOW::StlSurfaceCutOptions options;
