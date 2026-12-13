@@ -950,6 +950,189 @@ int run_cut_three(int argc, char** argv) {
   return 0;
 }
 
+
+int run_validate_square_tee(int argc, char** argv) {
+  std::filesystem::path meshPath, outputPath;
+  std::string mode = "main_left_branch_inlets";
+  for (int i = 2; i < argc; ++i) {
+    const std::string option = argv[i];
+    if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
+    const std::string value = argv[++i];
+    if (option == "--mesh") meshPath = value;
+    else if (option == "--output") outputPath = value;
+    else if (option == "--operating-mode") mode = value;
+    else throw std::invalid_argument("unknown square-tee validation option: " + option);
+  }
+  if (meshPath.empty()) throw std::invalid_argument("validate-square-tee requires --mesh");
+  if (mode != "main_left_branch_inlets" && mode != "main_inlets" && mode != "branch_inlet")
+    throw std::invalid_argument("unsupported square-tee operating mode");
+
+  const ONEFLOW::GmshMesh mesh = ONEFLOW::ReadGmsh41AsciiMesh(read_bytes(meshPath));
+  using Group = std::pair<int, std::string>;
+  std::set<Group> actualGroups, expectedGroups{{2, "wall"}, {3, "fluid_domain"}};
+  std::map<Group, std::size_t> groupCounts;
+  for (const auto& item : mesh.physicalNames)
+    actualGroups.emplace(item.first.first, item.second);
+  if (mode == "main_left_branch_inlets") {
+    expectedGroups.emplace(2, "main_left_inflow");
+    expectedGroups.emplace(2, "main_right_outflow");
+    expectedGroups.emplace(2, "branch_inflow");
+  } else if (mode == "main_inlets") {
+    expectedGroups.emplace(2, "main_left_inflow");
+    expectedGroups.emplace(2, "main_right_inflow");
+    expectedGroups.emplace(2, "branch_outflow");
+  } else {
+    expectedGroups.emplace(2, "main_left_outflow");
+    expectedGroups.emplace(2, "main_right_outflow");
+    expectedGroups.emplace(2, "branch_inflow");
+  }
+  for (const auto& element : mesh.elements) {
+    if (element.entityDimension != 2 && element.entityDimension != 3) continue;
+    const auto entity = mesh.entityPhysicalTags.find({element.entityDimension, element.entityTag});
+    if (entity == mesh.entityPhysicalTags.end()) continue;
+    for (const long long tag : entity->second) {
+      const auto name = mesh.physicalNames.find({element.entityDimension, tag});
+      if (name == mesh.physicalNames.end())
+        throw std::runtime_error("Gmsh element references an unnamed Physical Group");
+      ++groupCounts[{element.entityDimension, name->second}];
+    }
+  }
+  if (actualGroups != expectedGroups)
+    throw std::runtime_error("Square-tee Physical Groups do not match the native case contract");
+  for (const auto& group : expectedGroups)
+    if (groupCounts[group] == 0)
+      throw std::runtime_error("Square-tee Physical Group is empty: " + group.second);
+
+  using Point = std::array<double, 3>;
+  auto pointFor = [&](long long tag) -> Point {
+    const auto found = mesh.nodeTagToIndex.find(tag);
+    if (found == mesh.nodeTagToIndex.end())
+      throw std::runtime_error("Surface element references an unknown Gmsh node");
+    return mesh.nodes.at(found->second).coordinates;
+  };
+  std::map<std::string, double> areas{
+      {"y_min",0.0},{"y_max",0.0},{"x_min",0.0},{"x_max",0.0},
+      {"z_min",0.0},{"z_main_top",0.0},{"branch_x_min",0.0},
+      {"branch_x_max",0.0},{"branch_top",0.0}};
+  Point lower{std::numeric_limits<double>::infinity(),std::numeric_limits<double>::infinity(),
+              std::numeric_limits<double>::infinity()};
+  Point upper{-std::numeric_limits<double>::infinity(),-std::numeric_limits<double>::infinity(),
+              -std::numeric_limits<double>::infinity()};
+  double coordinateMagnitude=0.0;
+  std::vector<std::array<Point,3>> triangles;
+  std::size_t tetrahedra=0, volumeElements=0;
+  for (const auto& element : mesh.elements) {
+    if (element.entityDimension==3) {
+      ++volumeElements;
+      if (element.type==4) ++tetrahedra;
+    }
+    if (element.entityDimension!=2) continue;
+    if (element.type!=2 || element.nodeTags.size()!=3)
+      throw std::runtime_error("Square-tee validation requires first-order TRI_3 boundary elements");
+    std::array<Point,3> tri{pointFor(element.nodeTags[0]),pointFor(element.nodeTags[1]),
+                           pointFor(element.nodeTags[2])};
+    for (const Point& p : tri) for (std::size_t axis=0;axis<3;++axis) {
+      lower[axis]=std::min(lower[axis],p[axis]);
+      upper[axis]=std::max(upper[axis],p[axis]);
+      coordinateMagnitude=std::max(coordinateMagnitude,std::abs(p[axis]));
+    }
+    triangles.push_back(tri);
+  }
+  if (triangles.empty() || tetrahedra==0 || volumeElements!=tetrahedra)
+    throw std::runtime_error("Square-tee mesh must contain TRI_3 boundary and TETRA_4 volume elements");
+  const Point extent{upper[0]-lower[0],upper[1]-lower[1],upper[2]-lower[2]};
+  const double scale=std::max(norm(extent),coordinateMagnitude);
+  const double tolerance=std::max(128.0*std::numeric_limits<double>::epsilon()*scale,1.0e-10*scale);
+  auto near=[&](double a,double b){return std::abs(a-b)<=tolerance;};
+  std::vector<Point> boundaryNodes;
+  for (const auto& tri : triangles) {
+    const Point a=tri[0], b=tri[1], d=tri[2];
+    const double area=0.5*norm(cross(sub(b,a),sub(d,a)));
+    if (!std::isfinite(area)||area<=0.0)
+      throw std::runtime_error("MSH contains a degenerate boundary triangle");
+    std::array<double,3> xs{a[0],b[0],d[0]}, ys{a[1],b[1],d[1]}, zs{a[2],b[2],d[2]};
+    auto allNear=[&](const std::array<double,3>& values,double expected) {
+      return std::all_of(values.begin(),values.end(),[&](double value){return near(value,expected);});
+    };
+    std::string category;
+    if(allNear(ys,-0.5)) category="y_min";
+    else if(allNear(ys,0.5)) category="y_max";
+    else if(allNear(xs,-2.0)) category="x_min";
+    else if(allNear(xs,2.0)) category="x_max";
+    else if(allNear(zs,-0.5)) category="z_min";
+    else if(allNear(zs,2.5)) category="branch_top";
+    else if(allNear(zs,0.5)) {
+      const auto [minX,maxX]=std::minmax_element(xs.begin(),xs.end());
+      if(*maxX<=-0.5+tolerance || *minX>=0.5-tolerance) category="z_main_top";
+    }
+    if(category.empty() && allNear(xs,-0.5) &&
+       *std::min_element(zs.begin(),zs.end())>=0.5-tolerance) category="branch_x_min";
+    if(category.empty() && allNear(xs,0.5) &&
+       *std::min_element(zs.begin(),zs.end())>=0.5-tolerance) category="branch_x_max";
+    if(category.empty())
+      throw std::runtime_error("MSH boundary triangle is not on an analytic square-tee face");
+    areas[category]+=area;
+    boundaryNodes.insert(boundaryNodes.end(),tri.begin(),tri.end());
+  }
+  const std::map<std::string,double> expectedAreas{
+      {"y_min",6.0},{"y_max",6.0},{"x_min",1.0},{"x_max",1.0},
+      {"z_min",4.0},{"z_main_top",3.0},{"branch_x_min",2.0},
+      {"branch_x_max",2.0},{"branch_top",1.0}};
+  for(const auto& [name,expected]:expectedAreas)
+    if(std::abs(areas[name]-expected)>std::max(tolerance*100.0,expected*1.0e-8))
+      throw std::runtime_error("Square-tee analytic face area mismatch: "+name);
+
+  const std::array<std::pair<double,double>,8> corners{{
+      {-2.0,-0.5},{2.0,-0.5},{2.0,0.5},{0.5,0.5},
+      {0.5,2.5},{-0.5,2.5},{-0.5,0.5},{-2.0,0.5}}};
+  for(const auto& [x,z]:corners) for(const double y:{-0.5,0.5}) {
+    const bool found=std::any_of(boundaryNodes.begin(),boundaryNodes.end(),[&](const Point& p){
+      return std::abs(p[0]-x)<=tolerance && std::abs(p[1]-y)<=tolerance &&
+             std::abs(p[2]-z)<=tolerance;
+    });
+    if(!found) throw std::runtime_error("Square-tee sharp boundary corner is missing from the MSH mesh");
+  }
+  const std::array<std::pair<std::string,double>,6> expectedBounds{{
+      {"xmin",-2.0},{"xmax",2.0},{"ymin",-0.5},{"ymax",0.5},{"zmin",-0.5},{"zmax",2.5}}};
+  const std::array<double,6> bounds{lower[0],upper[0],lower[1],upper[1],lower[2],upper[2]};
+  for(std::size_t i=0;i<bounds.size();++i)
+    if(!near(bounds[i],expectedBounds[i].second))
+      throw std::runtime_error("Square-tee analytic coordinate bound mismatch: "+expectedBounds[i].first);
+
+  double totalArea=0.0;
+  for(const auto& item:areas) totalArea+=item.second;
+  std::ostringstream report;
+  report<<std::setprecision(17)<<"{\n  \"status\": \"PASS\",\n"
+      <<"  \"geometry\": \"analytic_square_duct_pipe_tee\",\n"
+      <<"  \"boundary_triangle_count\": "<<triangles.size()<<",\n"
+      <<"  \"tetrahedron_elements\": "<<tetrahedra<<",\n"
+      <<"  \"geometry_tolerance\": "<<tolerance<<",\n"
+      <<"  \"boundary_area\": "<<totalArea<<",\n  \"face_areas\": {";
+  std::size_t index=0;
+  for(const auto& item:areas){if(index++)report<<",";report<<"\n    \""<<item.first<<"\": "<<item.second;}
+  report<<"\n  },\n  \"coordinate_bounds\": {\"xmin\": "<<lower[0]<<", \"xmax\": "<<upper[0]
+      <<", \"ymin\": "<<lower[1]<<", \"ymax\": "<<upper[1]
+      <<", \"zmin\": "<<lower[2]<<", \"zmax\": "<<upper[2]<<"},\n"
+      <<"  \"physical_groups\": [";
+  index=0;
+  for(const auto& group:expectedGroups){
+    if(index++)report<<",";
+    report<<"{\"dimension\": "<<group.first<<", \"name\": \""<<json_escape(group.second)
+          <<"\", \"element_count\": "<<groupCounts[group]<<"}";
+  }
+  report<<"],\n  \"mesh_summary\": {\"node_count\": "<<mesh.nodes.size()
+      <<", \"element_count\": "<<mesh.elements.size()<<", \"triangle_elements\": "<<triangles.size()
+      <<", \"tetrahedron_elements\": "<<tetrahedra<<"}\n}\n";
+  if(!outputPath.empty()){
+    std::ofstream output(outputPath);
+    if(!output)throw std::runtime_error("cannot write square-tee validation report");
+    output<<report.str();
+    if(!output)throw std::runtime_error("failed writing square-tee validation report");
+  } else std::cout<<report.str();
+  std::cout<<"PASS: native C++ square-tee MSH and analytic boundary validation\n";
+  return 0;
+}
+
 int run_convert_stl(int argc, char** argv) {
   std::string input, output, format;
   for (int i = 2; i < argc; ++i) {
@@ -1223,11 +1406,12 @@ int main(int argc,char** argv){
     return RunRectangularCBendDiffuserOccGeoCommand(argc,argv);
   if(argc>1 && std::string(argv[1])=="cut") return run_cut(argc,argv);
   if(argc>1 && std::string(argv[1])=="cut-three") return run_cut_three(argc,argv);
+  if(argc>1 && std::string(argv[1])=="validate-square-tee") return run_validate_square_tee(argc,argv);
   if(argc>1 && std::string(argv[1])=="pipe-bend-occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
    if(argc>1 && std::string(argv[1])=="s-bend-occ-geo") return run_occ_geo(argc,argv,"s-bend");
    if(argc>1 && std::string(argv[1])=="occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
   if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\ns-bend\ncircular-pipe\nrectangular-duct\nhexagonal-duct\nrectangular-diffuser\nrectangular-c-bend-diffuser\nvariable-section-pipe\noecd-nea-vattenfall-tee\ncircular-tee-occ-native\ncircular-tee-occ-surface\n";return 0;}
-  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | cut-three [three-port cut options] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, rectangular-c-bend-diffuser, variable-section-pipe\nOperations: mesh-volume --geo <file.geo>, mesh-stl-volume --stl <file.stl> --region-manifest <manifest.json> --msh <file.msh> --gmsh <executable> [--mesh-size-min <m> --mesh-size-max <m>], mesh-volume --geo <file.geo> --msh <file.msh> --gmsh <executable> --msh-version 4.1|2.2 --report <report.json> --events <events.jsonl> [--require-group <name>], convert-stl --input <file> --output <file> --format ascii|binary, inspect-stl --input <file> [--output report.json] [--topology-weld-tolerance <value>], export-tjunction --request <json> --result <json>, oecd-nea-vattenfall-tee, circular-tee-occ-native, circular-tee-occ-surface, square-tee-stl, square-tee-occ-geo, square-tee-export, rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, rectangular-c-bend-diffuser, rectangular-c-bend-diffuser-occ-geo, variable-section-pipe-occ-geo, cut, cut-three, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | cut-three [three-port cut options] | validate-square-tee --mesh <file.msh> [--operating-mode <mode>] [--output <report.json>] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, rectangular-c-bend-diffuser, variable-section-pipe\nOperations: mesh-volume --geo <file.geo>, mesh-stl-volume --stl <file.stl> --region-manifest <manifest.json> --msh <file.msh> --gmsh <executable> [--mesh-size-min <m> --mesh-size-max <m>], mesh-volume --geo <file.geo> --msh <file.msh> --gmsh <executable> --msh-version 4.1|2.2 --report <report.json> --events <events.jsonl> [--require-group <name>], convert-stl --input <file> --output <file> --format ascii|binary, inspect-stl --input <file> [--output report.json] [--topology-weld-tolerance <value>], export-tjunction --request <json> --result <json>, oecd-nea-vattenfall-tee, circular-tee-occ-native, circular-tee-occ-surface, square-tee-stl, square-tee-occ-geo, square-tee-export, rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, rectangular-c-bend-diffuser, rectangular-c-bend-diffuser-occ-geo, variable-section-pipe-occ-geo, cut, cut-three, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
   Config c;
   if(argc>1 && (std::string(argv[1])=="pipe-bend"||std::string(argv[1])=="s-bend"||std::string(argv[1])=="circular-pipe")){
     c.geometry=argv[1];firstOption=2;
