@@ -137,6 +137,7 @@ struct TjunctionContainmentResult {
     std::size_t tetrahedronCount{0};
     std::size_t sampleCount{0};
     double tolerance{0.0};
+    std::string toleranceSource;
 };
 
 TjunctionContainmentResult ValidateTjunctionContainment(
@@ -153,13 +154,19 @@ TjunctionContainmentResult ValidateTjunctionContainment(
     if (!std::isfinite(options.inputPrecisionTolerance) || options.inputPrecisionTolerance < 0.0)
         throw std::invalid_argument("STL input precision tolerance must be finite and non-negative");
 
-    // Binary STL stores vertex coordinates as IEEE-754 float32. Preserve the
-    // Python reference contract's scale-relative rounding bound when the
-    // caller leaves the tolerance unspecified (zero).
     const double coordinateScale = *std::max_element(values.begin(), values.end());
-    const double tolerance = options.containmentTolerance == 0.0
-        ? std::ldexp(coordinateScale, -24)
-        : options.containmentTolerance;
+    double tolerance = 0.0;
+    std::string toleranceSource;
+    if (options.containmentTolerance > 0.0) {
+        tolerance = options.containmentTolerance;
+        toleranceSource = "explicit";
+    } else if (options.inputPrecisionTolerance > 0.0) {
+        tolerance = options.inputPrecisionTolerance;
+        toleranceSource = "stl_input_precision_estimate";
+    } else {
+        tolerance = std::ldexp(coordinateScale, -24);
+        toleranceSource = "legacy_geometry_scale_fallback";
+    }
     if (!std::isfinite(tolerance) || tolerance <= 0.0)
         throw std::invalid_argument("Derived T-junction containment tolerance must be positive and finite");
 
@@ -173,6 +180,7 @@ TjunctionContainmentResult ValidateTjunctionContainment(
         {{0,1}}, {{0,2}}, {{0,3}}, {{1,2}}, {{1,3}}, {{2,3}}}};
     TjunctionContainmentResult result;
     result.tolerance = tolerance;
+    result.toleranceSource = toleranceSource;
     for (const GmshElement& element : mesh.elements) {
         if (element.entityDimension != 3) continue;
         if (element.type != 4 || element.nodeTags.size() != 4)
@@ -217,7 +225,9 @@ TjunctionContainmentResult ValidateTjunctionContainment(
                         << ", main_radial_excess=" << mainRadial
                         << ", branch_axial_excess=" << branchAxial
                         << ", branch_radial_excess=" << branchRadial
-                        << ", tolerance=" << tolerance;
+                        << ", tolerance=" << tolerance
+                        << ", tolerance_source=" << toleranceSource
+                        << ", input_precision_source=" << options.inputPrecisionSource;
                 throw std::runtime_error(message.str());
             }
             ++result.sampleCount;
@@ -350,7 +360,10 @@ NativeVolumeMeshResult GenerateAndValidateNativeVolumeMesh(
                 {"geometry", "oecd_nea_vattenfall_t_junction"},
                 {"checked_tetrahedra", containment.tetrahedronCount},
                 {"checked_samples", containment.sampleCount},
-                {"containment_tolerance_m", containment.tolerance}
+                {"containment_tolerance_m", containment.tolerance},
+                {"containment_tolerance_source", containment.toleranceSource},
+                {"input_precision_tolerance_m", options.inputPrecisionTolerance},
+                {"input_precision_source", options.inputPrecisionSource}
             };
         }
         document["status"] = "success";

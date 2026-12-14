@@ -24,6 +24,53 @@ namespace ONEFLOW {
 namespace fs = std::filesystem;
 namespace {
 
+std::pair<double, std::string> EstimateStlInputPrecision(const fs::path& path)
+{
+    const std::uintmax_t byteCount = fs::file_size(path);
+    bool binaryStl = false;
+    if (byteCount >= 84) {
+        std::ifstream input(path, std::ios::binary);
+        input.seekg(80, std::ios::beg);
+        std::uint32_t triangleCount = 0;
+        input.read(reinterpret_cast<char*>(&triangleCount), sizeof(triangleCount));
+        if (input && byteCount == 84u + static_cast<std::uintmax_t>(triangleCount) * 50u)
+            binaryStl = true;
+    }
+
+    const StlMesh mesh = StlMeshReader::Read(path.string());
+    if (mesh.triangles.empty())
+        throw std::runtime_error("Cannot estimate STL input precision from an empty mesh: " + path.string());
+
+    double tolerance = 0.0;
+    for (const StlTriangle& triangle : mesh.triangles) {
+        for (const auto& point : triangle.vertices) {
+            for (double coordinate : point) {
+                if (!std::isfinite(coordinate))
+                    throw std::runtime_error("STL input contains a non-finite coordinate");
+                double halfUlp = 0.0;
+                if (binaryStl) {
+                    const float value = static_cast<float>(coordinate);
+                    if (!std::isfinite(value))
+                        throw std::runtime_error("STL coordinate exceeds float32 range");
+                    const float lower = std::nextafter(value, -std::numeric_limits<float>::infinity());
+                    const float upper = std::nextafter(value, std::numeric_limits<float>::infinity());
+                    halfUlp = 0.5 * std::max(
+                        static_cast<double>(value) - lower,
+                        static_cast<double>(upper) - value);
+                } else {
+                    const double lower = std::nextafter(coordinate, -std::numeric_limits<double>::infinity());
+                    const double upper = std::nextafter(coordinate, std::numeric_limits<double>::infinity());
+                    halfUlp = 0.5 * std::max(coordinate - lower, upper - coordinate);
+                }
+                tolerance = std::max(tolerance, halfUlp);
+            }
+        }
+    }
+    return {tolerance, binaryStl
+        ? "binary_stl_float32_half_ulp"
+        : "ascii_stl_double_round_trip_half_ulp"};
+}
+
 struct Bounds
 {
     std::array<double, 3> lower{
@@ -199,6 +246,9 @@ NativeVolumeMeshResult GenerateAndValidateNativeStlVolumeMesh(
     ValidateOptions(options);
     NativeVolumeMeshOptions volumeOptions = options.volumeMesh;
     volumeOptions.geometryFile = WriteClassifiedGeometry(options).string();
+    const auto inputPrecision = EstimateStlInputPrecision(fs::absolute(options.stlFile).lexically_normal());
+    volumeOptions.inputPrecisionTolerance = inputPrecision.first;
+    volumeOptions.inputPrecisionSource = inputPrecision.second;
     const StlSurfaceRegionManifest regions =
         ReadAndValidateStlSurfaceRegionManifest(
             options.regionManifestFile, options.stlFile, 1.0e-10);

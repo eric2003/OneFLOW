@@ -24,6 +24,9 @@ struct NativeVolumeMeshOptions {
     double mainOutletLength{0.0};
     double branchInletLength{0.0};
     double containmentTolerance{0.0};
+    // Estimated coordinate quantization bound of the source STL.
+    double inputPrecisionTolerance{0.0};
+    std::string inputPrecisionSource;
 };
 
 struct NativeVolumeMeshResult {
