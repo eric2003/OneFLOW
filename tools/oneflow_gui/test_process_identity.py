@@ -146,6 +146,26 @@ class BackgroundTaskRecoveryTest(unittest.TestCase):
         self.assertEqual(report["lost"], ["recovery-1"])
         self.assertEqual(self.registry.load("recovery-1").status, "lost")
 
+    @unittest.skipUnless(os.name == "nt", "Requires Windows process handles")
+    def test_terminated_windows_process_does_not_match_its_creation_identity(self) -> None:
+        process = subprocess.Popen(
+            [os.sys.executable, "-S", "-c", "import time; time.sleep(60)"]
+        )
+        try:
+            identity = get_process_identity(process.pid)
+            self.assertIsNotNone(identity)
+            process.terminate()
+            process.wait(timeout=5.0)
+            self.assertIs(
+                process_identity_matches(process.pid, identity),
+                False,
+                "An exited process must not match merely because its handle remains queryable",
+            )
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=5.0)
+
     @unittest.skipUnless(os.name == "nt", "Requires Windows Job Objects")
     def test_windows_host_crash_closes_job_and_terminates_child(self) -> None:
         if not identity_supported():

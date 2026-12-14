@@ -192,6 +192,11 @@ def process_identity_matches(
                     ctypes.byref(kernel), ctypes.byref(user)
                 ):
                     return None
+                # A terminated process can remain queryable while another
+                # handle keeps its kernel object alive. Its creation token
+                # still matches, but it is no longer a live process.
+                if exited.dwHighDateTime or exited.dwLowDateTime:
+                    return False
                 value = (created.dwHighDateTime << 32) | created.dwLowDateTime
                 return f"windows:{value}" == expected
             finally:
