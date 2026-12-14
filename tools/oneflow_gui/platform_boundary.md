@@ -134,7 +134,9 @@ PID-only `kill`/`killpg` operations because it has no retained process handle
 with which to close the PID-reuse race safely.
 
 Windows Job Objects with kill-on-close remain the primary child-tree cleanup
-mechanism while the host is alive. POSIX session creation isolates process
+mechanism while the host is alive. Closing the host's Job Object handle is
+best-effort cleanup and must not prevent the task's terminal registry update;
+cleanup failures are written to the task log when possible. POSIX session creation isolates process
 groups but does not itself guarantee descendant cleanup after host failure.
 Automatic orphan termination on POSIX is intentionally not claimed by this
 recovery contract; unresolved tasks remain visible for explicit operator action.

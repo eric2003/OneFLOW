@@ -147,7 +147,15 @@ def run_host(
             final_message = f"Background host error: {error}"
     finally:
         if process is not None:
-            close_process_job(process)
+            try:
+                close_process_job(process)
+            except Exception as error:
+                # A cleanup-handle failure must not prevent the task's final
+                # registry state from being persisted.
+                try:
+                    _write_log(log_file, f"Background process job cleanup error: {error}")
+                except OSError:
+                    pass
         registry.update(
             task_id,
             lambda current: replace(

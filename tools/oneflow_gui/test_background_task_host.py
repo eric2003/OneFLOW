@@ -125,6 +125,28 @@ class BackgroundTaskHostTest(unittest.TestCase):
             (self.registry.records_directory / f"{task.task_id}.stop").exists()
         )
 
+    def test_host_finalizes_task_when_job_handle_close_fails(self) -> None:
+        from unittest.mock import patch
+
+        with patch(
+            "tools.oneflow_gui.background_task_host.close_process_job",
+            side_effect=OSError("simulated job handle close failure"),
+        ):
+            result = run_host(
+                root=self.root,
+                task_id="task-001",
+                command=[sys.executable, "-c", "print('completed')"],
+                cwd=self.root,
+                poll_interval=0.01,
+            )
+
+        task = self.registry.load("task-001")
+        self.assertEqual(result, 0)
+        self.assertEqual(task.status, "succeeded")
+        log_output = self.log_file.read_text(encoding="utf-8")
+        self.assertIn("job cleanup error", log_output.lower())
+        self.assertIn("Final status: succeeded", log_output)
+
     def test_host_records_nonzero_exit(self) -> None:
         result = run_host(
             root=self.root,
