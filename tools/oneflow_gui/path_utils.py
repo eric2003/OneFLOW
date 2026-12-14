@@ -19,37 +19,74 @@ class PathResolutionError(ValueError):
     """Configured path syntax is incompatible with the current host."""
 
 
+class PathSyntaxPolicy:
+    """Classify path spellings and validate them against a host convention.
+
+    Classification is host-independent. Validation only checks syntax; it
+    does not claim that a foreign filesystem can be emulated on this host.
+    """
+
+    @staticmethod
+    def classify(path: str | os.PathLike[str]) -> PathStyle:
+        value = os.fspath(path)
+        windows = PureWindowsPath(value)
+        if windows.drive or value.startswith("\\\\") or value.startswith("\\"):
+            return PathStyle.WINDOWS
+        if PurePosixPath(value).is_absolute():
+            return PathStyle.POSIX
+        return PathStyle.RELATIVE
+
+    @staticmethod
+    def validate_for_platform(
+        path: str | os.PathLike[str], *, platform_name: str | None = None
+    ) -> PathStyle:
+        value = os.fspath(path)
+        style = PathSyntaxPolicy.classify(value)
+        requested_profile = platform_profile(platform_name)
+        if requested_profile.is_windows and style is PathStyle.POSIX:
+            raise PathResolutionError("POSIX absolute path is not valid on Windows: " + value)
+        if not requested_profile.is_windows and style is PathStyle.WINDOWS:
+            raise PathResolutionError("Windows path is not valid on this POSIX host: " + value)
+        if (
+            requested_profile.is_windows
+            and style is PathStyle.WINDOWS
+            and not PureWindowsPath(value).is_absolute()
+        ):
+            raise PathResolutionError("Use a fully qualified Windows drive or UNC path: " + value)
+        return style
+
+
+class HostPathResolver:
+    """Resolve validated paths using the actual host filesystem."""
+
+    @staticmethod
+    def resolve(
+        path: str | os.PathLike[str], *, platform_name: str | None = None,
+        base: str | os.PathLike[str] | None = None,
+    ) -> Path:
+        value = os.fspath(path)
+        PathSyntaxPolicy.validate_for_platform(value, platform_name=platform_name)
+        requested_profile = platform_profile(platform_name)
+        actual_profile = platform_profile(None)
+        if platform_name is not None and requested_profile.is_windows != actual_profile.is_windows:
+            raise PathResolutionError(
+                "Path resolution cannot emulate another operating system's filesystem; "
+                "only path-style rejection can be simulated."
+            )
+        candidate = Path(value).expanduser()
+        if base is not None and not candidate.is_absolute():
+            candidate = Path(base) / candidate
+        return candidate.resolve()
+
+
 def classify_path_style(path: str | os.PathLike[str]) -> PathStyle:
-    value = os.fspath(path)
-    windows = PureWindowsPath(value)
-    if windows.drive or value.startswith("\\\\") or value.startswith("\\"):
-        return PathStyle.WINDOWS
-    if PurePosixPath(value).is_absolute():
-        return PathStyle.POSIX
-    return PathStyle.RELATIVE
+    """Compatibility entry point; use PathSyntaxPolicy for new code."""
+    return PathSyntaxPolicy.classify(path)
 
 
 def resolve_host_path(path, *, platform_name=None, base=None) -> Path:
-    value = os.fspath(path)
-    style = classify_path_style(value)
-    requested_profile = platform_profile(platform_name)
-    actual_profile = platform_profile(None)
-    is_windows = requested_profile.is_windows
-    if is_windows and style is PathStyle.POSIX:
-        raise PathResolutionError("POSIX absolute path is not valid on Windows: " + value)
-    if not is_windows and style is PathStyle.WINDOWS:
-        raise PathResolutionError("Windows path is not valid on this POSIX host: " + value)
-    if is_windows and style is PathStyle.WINDOWS and not PureWindowsPath(value).is_absolute():
-        raise PathResolutionError("Use a fully qualified Windows drive or UNC path: " + value)
-    if platform_name is not None and requested_profile.is_windows != actual_profile.is_windows:
-        raise PathResolutionError(
-            "Path resolution cannot emulate another operating system's filesystem; "
-            "only path-style rejection can be simulated."
-        )
-    candidate = Path(value).expanduser()
-    if base is not None and not candidate.is_absolute():
-        candidate = Path(base) / candidate
-    return candidate.resolve()
+    """Compatibility entry point; use HostPathResolver for new code."""
+    return HostPathResolver.resolve(path, platform_name=platform_name, base=base)
 
 
 def normalize_path(path: Path | str) -> Path:
@@ -143,6 +180,8 @@ def is_path_within(path: Path | str, root: Path | str) -> bool:
 __all__ = [
     "PathResolutionError",
     "PathStyle",
+    "PathSyntaxPolicy",
+    "HostPathResolver",
     "classify_path_style",
     "resolve_host_path",
     "is_path_within",
