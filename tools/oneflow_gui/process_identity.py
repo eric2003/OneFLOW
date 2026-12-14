@@ -9,15 +9,21 @@ import sys
 from pathlib import Path
 
 
-def _linux_process_state(stat_contents: str) -> str | None:
-    """Return procfs field 3, handling command names that contain parentheses."""
+def _linux_process_details(stat_contents: str) -> tuple[str, str] | None:
+    """Return procfs state and start ticks from one consistent stat read."""
     closing_paren = stat_contents.rfind(")")
     if closing_paren < 0:
         return None
     fields = stat_contents[closing_paren + 2 :].split()
-    if not fields or len(fields) <= 19 or len(fields[0]) != 1:
+    if len(fields) <= 19 or len(fields[0]) != 1 or not fields[19].isdigit():
         return None
-    return fields[0]
+    return fields[0], fields[19]
+
+
+def _linux_process_state(stat_contents: str) -> str | None:
+    """Return procfs field 3, handling command names that contain parentheses."""
+    details = _linux_process_details(stat_contents)
+    return None if details is None else details[0]
 
 
 def _platform_key(platform_name: str | None) -> str:
@@ -104,11 +110,10 @@ def get_process_identity(pid: int, *, platform_name: str | None = None) -> str |
                 encoding="ascii"
             ).strip()
             stat = Path(f"/proc/{pid}/stat").read_text(encoding="ascii")
-            fields = stat[stat.rfind(")") + 2 :].split()
-            start_time_ticks = fields[19]  # proc stat field 22
-            if not boot_id or not start_time_ticks.isdigit():
+            details = _linux_process_details(stat)
+            if not boot_id or details is None:
                 return None
-            return f"linux:{boot_id}:{start_time_ticks}"
+            return f"linux:{boot_id}:{details[1]}"
         except (OSError, IndexError, ValueError):
             return None
     if platform in {"darwin", "macos"}:
@@ -163,19 +168,22 @@ def process_identity_matches(
             return False
         try:
             stat_contents = stat_path.read_text(encoding="ascii")
+            boot_id = Path("/proc/sys/kernel/random/boot_id").read_text(
+                encoding="ascii"
+            ).strip()
         except OSError:
             # The process may have exited between the existence check and read.
             # Keep the result uncertain rather than guessing about PID reuse.
             return None
-        state = _linux_process_state(stat_contents)
-        if state is None:
+        details = _linux_process_details(stat_contents)
+        if not boot_id or details is None:
             return None
+        state, start_time_ticks = details
         if state in {"Z", "X"}:
             # Zombies have exited and cannot execute; do not report them as
             # live orphan children merely because their procfs entry remains.
             return False
-        actual = get_process_identity(pid, platform_name=platform)
-        return None if actual is None else actual == expected
+        return f"linux:{boot_id}:{start_time_ticks}" == expected
     if platform in {"darwin", "macos"}:
         try:
             os.kill(pid, 0)
