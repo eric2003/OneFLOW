@@ -295,6 +295,7 @@ class BackgroundTaskRecoveryTest(unittest.TestCase):
         ):
             report = reconcile_background_tasks(self.root, force=True)
         self.assertEqual(len(report["unresolved"]), 1)
+        self.assertEqual(report["unresolved"][0]["kind"], "orphan_child_alive")
         self.assertEqual(self.registry.load("recovery-1").status, "running")
 
 

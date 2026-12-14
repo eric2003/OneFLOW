@@ -157,7 +157,7 @@ class BackgroundTaskDialog(QDialog):
             f"{recovery_kinds.get(kind, kind)}: {count}"
             for kind, count in sorted(kind_counts.items())
         )
-        self.status_label.setToolTip("\\n".join(
+        self.status_label.setToolTip("\n".join(
             f"{item['task_id']} [{recovery_kinds.get(item.get('kind'), item.get('kind', 'unknown'))}]: {item['reason']}"
             for item in unresolved
         ))
@@ -179,7 +179,7 @@ class BackgroundTaskDialog(QDialog):
         else:
             self.status_label.setText(
                 f"{active_count} active task(s). Finished task records are hidden."
-                + (f" {len(unresolved)} recovery item(s) need attention." if unresolved else "")
+                + (f" Recovery: {recovery_summary}." if unresolved else "")
             )
         self.table.setRowCount(len(self._tasks))
         selected_row = -1
