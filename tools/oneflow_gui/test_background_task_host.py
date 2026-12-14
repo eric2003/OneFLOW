@@ -31,6 +31,18 @@ class BackgroundTaskHostTest(unittest.TestCase):
             )
         )
 
+    def test_invalid_command_is_rejected_before_registry_transition(self) -> None:
+        with self.assertRaisesRegex(ValueError, "non-empty sequence"):
+            run_host(
+                root=self.root,
+                task_id="task-001",
+                command=[sys.executable, ""],
+                cwd=self.root,
+            )
+        task = self.registry.load("task-001")
+        self.assertEqual(task.status, "starting")
+        self.assertIsNone(task.host_pid)
+
     def test_host_persists_success_and_captures_output(self) -> None:
         result = run_host(
             root=self.root,

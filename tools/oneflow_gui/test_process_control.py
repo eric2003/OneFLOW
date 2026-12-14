@@ -15,10 +15,21 @@ from tools.oneflow_gui.process_control import (
     process_group_options,
     terminate_and_reap,
     terminate_process_tree,
+    validate_process_command,
 )
 
 
 class ProcessControlTest(unittest.TestCase):
+    def test_process_command_validation_returns_argument_vector(self) -> None:
+        self.assertEqual(validate_process_command(("solver", "case 1")), ["solver", "case 1"])
+
+    def test_process_command_validation_rejects_invalid_arguments(self) -> None:
+        for command in ([], "solver", b"solver", [""], ["solver", ""], ["solver", 1]):
+            with self.subTest(command=command), self.assertRaisesRegex(
+                ValueError, "non-empty sequence of non-empty strings"
+            ):
+                validate_process_command(command)
+
     def test_posix_process_group_options_start_a_new_session(self) -> None:
         self.assertEqual(
             process_group_options(platform_name="posix"),

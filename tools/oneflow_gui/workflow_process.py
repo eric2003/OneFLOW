@@ -14,6 +14,7 @@ from .process_control import (
     close_process_job,
     process_group_options,
     terminate_and_reap,
+    validate_process_command,
 )
 
 
@@ -39,11 +40,10 @@ def run_process(
     is_cancelled: Callable[[], bool],
 ) -> ProcessResult:
     """Run a command, stream merged output, and support cooperative cancellation."""
-    if not command or any(not isinstance(argument, str) or not argument for argument in command):
-        raise ValueError("Command must contain non-empty string arguments.")
+    command = validate_process_command(command)
 
     process = subprocess.Popen(
-        list(command),
+        command,
         cwd=str(cwd),
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,

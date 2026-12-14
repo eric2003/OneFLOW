@@ -21,6 +21,20 @@ The test compares the observed findings with an explicit, token-level baseline. 
 
 Test modules are excluded from the production scan because tests must be able to construct and inspect platform-specific scenarios. The production command-builder service `test_runner.py` is an intentional exception: despite its legacy `test_` filename prefix, it builds and launches application test/regression commands and is production code. The scanner therefore includes it explicitly; its reviewed Windows executable/MPI and command-line conventions remain in the exception baseline.
 
+## Process command contract
+
+Workflow and background-task process entry points use `process_control.validate_process_command()`
+before changing task state, writing launch configuration, or creating a child
+process. The shared contract accepts an argument vector (a sequence of non-empty
+strings) and rejects empty vectors, blank arguments, scalar strings, and
+non-string values. It returns a list so the validated vector can be passed
+unchanged to `subprocess.Popen`.
+
+Commands are always launched as argument vectors with `shell=False`; shell
+interpolation is not part of the process contract. Platform-specific quoting in
+`command_line.py` is for display/copy previews only and must never be used to
+reconstruct the executable argument vector.
+
 ## Current exception inventory
 
 The current baseline records historical implementation sites with narrowly stated responsibilities:

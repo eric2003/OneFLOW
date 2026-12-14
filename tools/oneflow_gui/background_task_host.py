@@ -21,6 +21,7 @@ from .process_control import (
     close_process_job,
     process_group_options,
     terminate_and_reap,
+    validate_process_command,
 )
 
 
@@ -42,6 +43,7 @@ def run_host(
     popen: Callable = subprocess.Popen,
 ) -> int:
     """Run a command independently of the GUI and persist its final state."""
+    command = validate_process_command(command)
     registry = BackgroundTaskRegistry(root)
     task = registry.load(task_id)
     log_file = Path(task.log_file)
@@ -155,10 +157,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     payload = json.loads(args.command_file.read_text(encoding="utf-8"))
     command = payload.get("command")
-    if not isinstance(command, list) or not command or not all(
-        isinstance(item, str) for item in command
-    ):
-        parser.error("command file must contain a non-empty string array named 'command'")
+    if not isinstance(command, list):
+        parser.error("command file must contain a string array named 'command'")
+    try:
+        command = validate_process_command(command)
+    except ValueError as error:
+        parser.error(str(error))
     return run_host(
         root=args.root,
         task_id=args.task_id,

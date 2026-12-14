@@ -6,11 +6,25 @@ import ctypes
 import os
 import signal
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 
 CommandRunner = Callable[..., Any]
+
+
+def validate_process_command(command: Sequence[str]) -> list[str]:
+    """Return a validated argv vector shared by every process entry point."""
+    if (
+        isinstance(command, (str, bytes))
+        or not isinstance(command, Sequence)
+        or not command
+        or any(not isinstance(argument, str) or not argument for argument in command)
+    ):
+        raise ValueError(
+            "Command must be a non-empty sequence of non-empty strings."
+        )
+    return list(command)
 
 
 def process_group_options(

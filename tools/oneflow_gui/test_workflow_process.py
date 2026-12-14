@@ -113,9 +113,9 @@ class WorkflowProcessTest(unittest.TestCase):
         self.assertEqual(popen.call_args.kwargs["creationflags"], 0x08000200)
 
     def test_empty_command_is_rejected(self) -> None:
-        with self.assertRaisesRegex(ValueError, "non-empty string arguments"):
+        with self.assertRaisesRegex(ValueError, "non-empty sequence of non-empty strings"):
             run_process(
-                [],
+                [sys.executable, ""],
                 cwd=self._cwd,
                 on_output=lambda line: None,
                 is_cancelled=lambda: False,

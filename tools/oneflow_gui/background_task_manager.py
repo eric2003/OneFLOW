@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Sequence
 
 from .background_task_registry import ACTIVE_STATUSES, BackgroundTaskRegistry, utc_now
-from .process_control import process_group_options
+from .process_control import process_group_options, validate_process_command
 
 def _reap_host_process(process: subprocess.Popen) -> None:
     """Wait for a detached host so its process handle is always collected."""
@@ -34,8 +34,7 @@ def start_background_task(
     startup_timeout: float = 5.0,
 ) -> int:
     """Launch a detached host and wait until its registry record acknowledges it."""
-    if not command or not all(isinstance(item, str) for item in command):
-        raise ValueError("Background command must be a non-empty string sequence.")
+    command = validate_process_command(command)
     registry = BackgroundTaskRegistry(root)
     task = registry.load(task_id)
     if task.status not in ACTIVE_STATUSES:

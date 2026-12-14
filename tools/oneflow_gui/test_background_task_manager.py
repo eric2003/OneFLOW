@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from tools.oneflow_gui.background_task_manager import (
@@ -60,6 +61,20 @@ class BackgroundTaskManagerTest(unittest.TestCase):
             f"Task log:\n{log_output}",
         )
         self.assertIn("managed", log_output)
+
+    def test_invalid_command_is_rejected_before_config_or_host_launch(self) -> None:
+        config_directory = self.root / "background-task-config"
+        with patch("tools.oneflow_gui.background_task_manager.subprocess.Popen") as popen:
+            with self.assertRaisesRegex(ValueError, "non-empty sequence"):
+                start_background_task(
+                    root=self.root,
+                    task_id="task-002",
+                    command=[sys.executable, ""],
+                    cwd=self.root,
+                    repository_root=self.repository_root,
+                )
+        popen.assert_not_called()
+        self.assertFalse(config_directory.exists())
 
     def test_stop_request_is_written_for_active_task(self) -> None:
         request_background_stop(self.root, "task-002")
