@@ -11,6 +11,8 @@ from pathlib import Path
 from tools.oneflow_gui.path_utils import (
     PathResolutionError,
     PathStyle,
+    PathSyntaxPolicy,
+    HostPathResolver,
     classify_path_style,
     resolve_host_path,
     is_path_within,
@@ -21,6 +23,24 @@ from tools.oneflow_gui.path_utils import (
 
 
 class PathUtilsTest(unittest.TestCase):
+    def test_path_syntax_policy_is_independent_of_host_filesystem(self) -> None:
+        self.assertEqual(PathSyntaxPolicy.classify(r"C:\data\mesh.msh"), PathStyle.WINDOWS)
+        self.assertEqual(PathSyntaxPolicy.classify("/data/mesh.msh"), PathStyle.POSIX)
+        self.assertEqual(PathSyntaxPolicy.classify("data/mesh.msh"), PathStyle.RELATIVE)
+        self.assertEqual(PathSyntaxPolicy.validate_for_platform(r"C:\data\mesh.msh", platform_name="windows"), PathStyle.WINDOWS)
+        with self.assertRaisesRegex(PathResolutionError, "Windows path"):
+            PathSyntaxPolicy.validate_for_platform(r"C:\data\mesh.msh", platform_name="linux")
+
+    def test_host_path_resolver_uses_real_host_filesystem(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            expected = (root / "cases" / "duct").resolve()
+            self.assertEqual(HostPathResolver.resolve("cases/duct", base=root), expected)
+            foreign = r"C:\cases\duct" if os.name != "nt" else "/cases/duct"
+            with self.assertRaises(PathResolutionError):
+                HostPathResolver.resolve(foreign)
+
+
     def test_path_style_classification_is_host_independent(self) -> None:
         self.assertEqual(classify_path_style(r"C:\Users\runner\.oneflow"), PathStyle.WINDOWS)
         self.assertEqual(classify_path_style(r"\\server\share\oneflow"), PathStyle.WINDOWS)
