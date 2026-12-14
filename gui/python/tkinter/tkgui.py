@@ -39,13 +39,7 @@ class OneFlowWorkbench:
         self.active = False
 
         candidates = executable_candidates(REPOSITORY_ROOT)
-        build_candidates = [
-            REPOSITORY_ROOT / "build" / "bin" / "Debug" / "OneFLOW.exe",
-            REPOSITORY_ROOT / "build" / "bin" / "Release" / "OneFLOW.exe",
-        ]
-        executable_options = list(dict.fromkeys(
-            str(path) for path in [*candidates, *build_candidates]
-        ))
+        executable_options = [str(path) for path in candidates]
         default_executable = str(candidates[0]) if candidates else ""
         self.executable_var = tk.StringVar(value=default_executable)
         self.executable_options = executable_options

@@ -25,6 +25,9 @@ def executable_candidates(
     platform_value = (platform_name or os.name).lower()
     is_windows = platform_value in {"nt", "windows"}
 
+    configured_executable = environment.get("ONEFLOW_EXECUTABLE", "").strip()
+    configured_candidates = [Path(configured_executable).expanduser()] if configured_executable else []
+
     if is_windows:
         build_candidates = [
             root / "build" / "bin" / "Debug" / "OneFLOW.exe",
@@ -65,11 +68,14 @@ def executable_candidates(
 
     unique_candidates: list[Path] = []
     seen: set[str] = set()
-    for candidate in build_candidates:
+    for candidate in [*configured_candidates, *build_candidates]:
         normalized = os.path.normcase(str(candidate))
         if normalized not in seen:
             seen.add(normalized)
-            unique_candidates.append(candidate.resolve())
+            resolved = candidate.resolve()
+            if candidate in configured_candidates and not resolved.is_file():
+                continue
+            unique_candidates.append(resolved)
     for candidate in fallback_candidates:
         normalized = os.path.normcase(str(candidate))
         if normalized in seen:

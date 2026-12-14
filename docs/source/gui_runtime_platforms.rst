@@ -57,3 +57,17 @@ platform seam. Real multi-process registry updates run on Windows and Linux CI.
 The same GUI/runtime contract suite runs on macOS; macOS uses the POSIX lock
 backend. These checks validate service behavior, not availability of the full
 Gmsh/OpenCASCADE/CGNS runtime dependency chain on macOS.
+
+
+Executable discovery reuse
+--------------------------
+
+The Qt Workbench, Tkinter Workbench, and geometry-case command-line adapter
+consume the same discovery service. Front ends must not append their own
+platform-specific executable candidates after discovery: doing so can expose
+nonexistent or wrong-platform binaries and create different defaults between
+interfaces. The solver override is ``ONEFLOW_EXECUTABLE``; the Geometry CLI
+override is ``ONEFLOW_GEOMETRY_EXECUTABLE``. They are separate capabilities
+and are resolved independently. An explicit solver override is preferred
+only when it names an existing file; otherwise normal build/install/PATH
+fallbacks remain available.

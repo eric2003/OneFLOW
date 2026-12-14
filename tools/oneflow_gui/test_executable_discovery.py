@@ -80,6 +80,30 @@ class ExecutableDiscoveryTest(unittest.TestCase):
             self.assertEqual(lookup_calls, [("OneFLOW", str(executable.parent))])
             self.assertFalse(any(path.name.endswith(".exe") for path in candidates))
 
+    def test_explicit_solver_executable_is_preferred(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repo"
+            configured = Path(directory) / "custom" / ("OneFLOW.exe" if os.name == "nt" else "OneFLOW")
+            configured.parent.mkdir(parents=True)
+            configured.write_text("", encoding="utf-8")
+            if os.name != "nt":
+                configured.chmod(0o755)
+            candidates = executable_candidates(
+                root, {"ONEFLOW_EXECUTABLE": str(configured), "PATH": ""}
+            )
+            self.assertEqual(candidates[0], configured.resolve())
+
+    def test_missing_explicit_solver_executable_does_not_mask_build_candidates(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            build = root / "build" / "bin" / ("OneFLOW.exe" if os.name == "nt" else "OneFLOW")
+            build.parent.mkdir(parents=True)
+            build.write_text("", encoding="utf-8")
+            candidates = executable_candidates(
+                root, {"ONEFLOW_EXECUTABLE": str(root / "missing"), "PATH": ""}
+            )
+            self.assertEqual(candidates[0], build.resolve())
+
     def test_native_path_lookup_finds_host_executable(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "repo"
