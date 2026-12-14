@@ -74,7 +74,7 @@ class ApplicationSettings:
         executable = executable.strip()
         if executable:
             try:
-                executable = str(HostPathResolver.resolve(executable))
+                executable = str(resolve_host_path(executable))
             except PathResolutionError as error:
                 warnings.append("Saved executable path is incompatible with this host: " + str(error))
                 executable = ""
@@ -90,10 +90,10 @@ class ApplicationSettings:
         path = settings_file or UserDataPaths.discover().settings_file
         path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
-            "repository_root": str(HostPathResolver.resolve(self.repository_root)),
+            "repository_root": str(resolve_host_path(self.repository_root)),
             "build_configuration": self.build_configuration,
             "executable_path": (
-                str(HostPathResolver.resolve(self.executable_path))
+                str(resolve_host_path(self.executable_path))
                 if self.executable_path.strip()
                 else ""
             ),
@@ -111,7 +111,7 @@ def resolve_repository_root(
 ) -> Path:
     """Use the configured checkout when present, with a portable launch fallback."""
     try:
-        configured = HostPathResolver.resolve(settings.repository_root)
+        configured = resolve_host_path(settings.repository_root)
     except PathResolutionError:
         return discovered_root.resolve()
     if configured.is_dir():

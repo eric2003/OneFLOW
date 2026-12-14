@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
 
+from tools.oneflow_gui.path_utils import PathResolutionError
 from tools.oneflow_gui.workflow_execution import (
     build_multi_directory_command,
     read_multi_directory_step,
@@ -35,6 +37,13 @@ class WorkflowExecutionTest(unittest.TestCase):
                     str(third.resolve()),
                 ],
             )
+
+    def test_command_rejects_foreign_absolute_path_syntax(self) -> None:
+        foreign = "/home/runner/grid" if os.name == "nt" else r"C:\\runner\\grid"
+        with self.assertRaises(PathResolutionError):
+            build_multi_directory_command(Path("OneFLOW.exe"), [foreign])
+        with self.assertRaises(PathResolutionError):
+            build_multi_directory_command(Path(foreign) / "OneFLOW.exe", ["grid"])
 
     def test_command_rejects_empty_directory_list(self) -> None:
         with self.assertRaisesRegex(ValueError, "at least one directory"):

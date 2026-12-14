@@ -285,7 +285,7 @@ def load_workspace(path: str | Path) -> WorkspaceDefinition:
 
 def save_workspace(path: str | Path, workspace: WorkspaceDefinition) -> Path:
     """Validate and write a workspace definition as readable JSON."""
-    workspace_path = HostPathResolver.resolve(path)
+    workspace_path = Path(path).expanduser().resolve()
     if workspace_path.suffix.lower() != ".ofw":
         raise ValueError("Workspace files must use the .ofw extension.")
     validated = WorkspaceDefinition.from_dict(workspace.to_dict())
