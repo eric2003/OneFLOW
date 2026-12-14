@@ -345,6 +345,7 @@ _PYTHON_UNIT_TESTS = (
     ("Background task host tests", ("-m", "unittest", "tools.oneflow_gui.test_background_task_host")),
     ("Background task manager tests", ("-m", "unittest", "tools.oneflow_gui.test_background_task_manager")),
     ("Background task registry tests", ("-m", "unittest", "tools.oneflow_gui.test_background_task_registry")),
+    ("Portable file lock tests", ("-m", "unittest", "tools.oneflow_gui.test_file_lock")),
     ("Geometry contract bridge tests", ("-m", "unittest", "tools.oneflow_gui.test_geometry_contract_bridge")),
     ("Mesh layout project tests", ("-m", "unittest", "tools.oneflow_gui.test_mesh_layout_projects")),
     ("Project inventory tests", ("-m", "unittest", "tools.oneflow_gui.test_project_inventory")),
