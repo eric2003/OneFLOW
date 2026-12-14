@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import os
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Mapping
 
 
 def platform_key(system_platform: str, os_name: str) -> str:
@@ -55,6 +57,10 @@ class PlatformProfile:
     gmsh_install_root_variables: tuple[str, ...] = ()
     gmsh_install_globs: tuple[str, ...] = ()
     gmsh_legacy_roots: tuple[str, ...] = ()
+    bytecode_cache_environment: str | None = None
+    bytecode_cache_home_fallback: str = ".cache"
+    bytecode_cache_suffix: str = "oneflow/pycache"
+    bytecode_cache_environment_requires_absolute: bool = False
 
     @property
     def is_windows(self) -> bool:
@@ -84,6 +90,9 @@ _WINDOWS_PROFILE = PlatformProfile(
     gmsh_install_root_variables=("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"),
     gmsh_install_globs=("Gmsh*/gmsh.exe", "Gmsh*/gmsh.EXE", "gmsh*/gmsh.exe", "gmsh*/gmsh.EXE"),
     gmsh_legacy_roots=("C:/software",),
+    bytecode_cache_environment="LOCALAPPDATA",
+    bytecode_cache_home_fallback="AppData/Local",
+    bytecode_cache_suffix="OneFLOW/pycache",
 )
 
 _POSIX_PROFILE = PlatformProfile(
@@ -99,6 +108,20 @@ _POSIX_PROFILE = PlatformProfile(
     geometry_build_directories=_WINDOWS_PROFILE.geometry_build_directories,
     gmsh_executable_names=("gmsh", "gmsh.exe"),
     gmsh_system_candidates=("/usr/local/bin/gmsh", "/usr/bin/gmsh"),
+    bytecode_cache_environment="XDG_CACHE_HOME",
+    bytecode_cache_home_fallback=".cache",
+    bytecode_cache_suffix="oneflow/pycache",
+    bytecode_cache_environment_requires_absolute=True,
+)
+
+_LINUX_PROFILE = replace(_POSIX_PROFILE, key="linux")
+_DARWIN_PROFILE = replace(
+    _POSIX_PROFILE,
+    key="darwin",
+    bytecode_cache_environment=None,
+    bytecode_cache_home_fallback="Library/Caches",
+    bytecode_cache_suffix="OneFLOW/pycache",
+    bytecode_cache_environment_requires_absolute=False,
 )
 
 
@@ -107,6 +130,32 @@ def platform_profile(platform_name: str | None = None) -> PlatformProfile:
     key = normalize_platform_key(platform_name)
     if key == "windows":
         return _WINDOWS_PROFILE
-    if key in {"linux", "darwin", "posix"}:
+    if key == "linux":
+        return _LINUX_PROFILE
+    if key == "darwin":
+        return _DARWIN_PROFILE
+    if key == "posix":
         return _POSIX_PROFILE
     raise ValueError("Unsupported host platform profile: " + key)
+
+
+def bytecode_cache_root(
+    *,
+    environ: Mapping[str, str] | None = None,
+    home: Path | None = None,
+    platform_name: str | None = None,
+) -> Path:
+    """Resolve the OS-conventional Python cache root from a platform profile."""
+    environment = os.environ if environ is None else environ
+    home_path = Path.home() if home is None else Path(home)
+    profile = platform_profile(platform_name)
+    base: Path | None = None
+    variable = profile.bytecode_cache_environment
+    configured = environment.get(variable, "") if variable else ""
+    if configured:
+        candidate = Path(configured).expanduser()
+        if not profile.bytecode_cache_environment_requires_absolute or candidate.is_absolute():
+            base = candidate
+    if base is None:
+        base = home_path / profile.bytecode_cache_home_fallback
+    return base / profile.bytecode_cache_suffix

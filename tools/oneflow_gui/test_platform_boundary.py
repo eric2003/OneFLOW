@@ -12,7 +12,6 @@ _PACKAGE_ROOT = Path(__file__).resolve().parent
 # Exact legacy exceptions. Each token is reviewed; adding a path or token is
 # an architectural change and must be explained in platform_boundary.md.
 _PLATFORM_ACCESS_BASELINE: dict[str, set[str]] = {
-    "__main__.py": {"sys.platform"},
     "process_identity.py": {"import:ctypes", "ctypes.WinDLL"},
     "runtime_platform.py": {"sys.platform", "os.name"},
     "process_control.py": {

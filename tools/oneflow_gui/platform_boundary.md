@@ -65,11 +65,11 @@ claims, and terminal updates across processes.
 
 ## Current exception inventory
 
-The current baseline records historical implementation sites with narrowly stated responsibilities:
+The current baseline records historical implementation sites with narrowly stated responsibilities. Python bytecode cache layout is data in `PlatformProfile`; the launcher bootstrap only applies the selected root and configures the interpreter cache prefix.
 
 | Module | Current responsibility |
 | --- | --- |
-| `__main__.py` | Select the operating-system cache convention for Python bytecode. |
+| `__main__.py` | Apply the cache root supplied by `runtime_platform.py` and configure `PYTHONPYCACHEPREFIX`; it does not select an OS convention. |
 | `process_control.py` | Own process-group creation, Windows Job Objects, and process-tree termination. |
 | `runtime_platform.py` | Normalize host-platform identifiers for runtime capability services; unknown platforms remain distinct and fail closed. |
 | `process_identity.py` | Own stable process-start identity tokens (Linux boot ID + procfs start ticks, Windows process creation FILETIME, and macOS libproc start timestamp); unsupported platforms fail closed. |

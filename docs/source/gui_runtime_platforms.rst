@@ -33,8 +33,9 @@ Service ownership
   This is an intentional application convention, not the OS-specific AppData
   or XDG data-directory convention. An incompatible ``ONEFLOW_HOME`` override
   falls back to ``~/.oneflow`` and remains visible as a configuration warning;
-  strict callers can request an exception. The launcher separately places
-  Python bytecode caches in the operating system's conventional cache root.
+  strict callers can request an exception. Python bytecode cache conventions
+  are data in ``runtime_platform.py`` profiles; ``__main__.py`` only applies
+  the resolved cache root.
 * ``path_utils.py`` owns path identity, normalization and containment. It
   accounts for filesystem aliases without embedding Windows-specific path
   comparisons in workflow code.
