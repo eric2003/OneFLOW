@@ -697,7 +697,7 @@ jobs:
           Copy-Item $nativeReport $projectReport -Force
 
           $stageRoot = Join-Path $env:RUNNER_TEMP "oneflow-oecd-nea-gui-evidence-validation"
-          python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_tee_oecd_nea_vattenfall --mesh-file $projectMesh --project-directory $projectRoot --stage-root $stageRoot --operating-mode main_left_branch_inlets --cfd-template-id laminar_flat_plate --max-steps 2
+          python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_tee_oecd_nea_vattenfall --implementation-id cpp --mesh-file $projectMesh --project-directory $projectRoot --stage-root $stageRoot --operating-mode main_left_branch_inlets --cfd-template-id laminar_flat_plate --max-steps 2
           if ($LASTEXITCODE -ne 0) { throw "OECD/NEA native C++ Mesh-to-CFD GUI evidence workflow failed." }
 
           $sharedReportPath = Join-Path $stageRoot "mesh-validation-report.json"

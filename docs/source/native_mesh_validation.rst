@@ -176,7 +176,12 @@ JSON report remains authoritative and the GUI does not rerun validation.
 
 
 When an existing MSH is staged for downstream Mesh-to-CFD validation, its
-native report sidecar is staged alongside it. Both the explicit
+native report sidecar is staged alongside it. If the Case catalog declares
+multiple producer implementations, the caller must still select the intended
+implementation explicitly with ``--implementation-id``; supplying an existing
+MSH does not remove the Case's implementation-selection contract. The selected
+ID is retained in run metadata, while the existing mesh remains the input to
+the downstream stages. Both the explicit
 ``<stem>.report.json`` form used by the OECD/NEA geometry runner and the default
 ``<mesh>.report.json`` form are preserved. This transfers existing evidence;
 it does not rerun the native validator.
