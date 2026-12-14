@@ -542,6 +542,16 @@ STL inspection/repair, general mesh-quality visualization and additional
 meshing backends remain separate incremental capabilities rather than
 placeholder buttons.
 
+## Portable repository-root defaults
+
+The Workbench does not assume a developer-specific checkout such as
+`D:/github/OneFLOW`. When no repository root has been saved, startup uses the
+checkout containing the GUI package (or the explicitly supplied launch
+checkout). A saved repository root remains the user's explicit preference;
+if that checkout is no longer present, the Workbench falls back to the
+current launch checkout. This keeps defaults portable without overwriting a
+valid user configuration.
+
 ## Cross-platform path handling
 
 Python Workbench code must use the shared helpers in

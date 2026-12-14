@@ -34,6 +34,36 @@ class ApplicationSettingsTest(unittest.TestCase):
             settings = ApplicationSettings.load(Path(directory) / "settings.json")
             self.assertEqual(settings.repository_root, DEFAULT_REPOSITORY_ROOT)
 
+    def test_missing_settings_use_the_launch_checkout_as_default(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "launch-checkout"
+            root.mkdir()
+            settings = ApplicationSettings.load(
+                root / "missing-settings.json",
+                default_repository_root=root,
+            )
+            self.assertEqual(settings.repository_root, root)
+
+    def test_saved_repository_root_overrides_launch_checkout_default(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            saved_root = root / "saved-checkout"
+            launch_root = root / "launch-checkout"
+            saved_root.mkdir()
+            launch_root.mkdir()
+            settings_file = root / "settings.json"
+            settings_file.write_text(
+                json.dumps({"repository_root": str(saved_root)}),
+                encoding="utf-8",
+            )
+
+            settings = ApplicationSettings.load(
+                settings_file,
+                default_repository_root=launch_root,
+            )
+
+            self.assertEqual(settings.repository_root, saved_root)
+
     def test_save_and_load_repository_root(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

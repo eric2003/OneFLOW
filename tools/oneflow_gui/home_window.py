@@ -52,7 +52,9 @@ class WorkbenchHomeWindow(QMainWindow):
         super().__init__()
         discovered_root = repository_root or Path(__file__).resolve().parents[2]
         self._default_repository_root = discovered_root.resolve()
-        self._settings = ApplicationSettings.load()
+        self._settings = ApplicationSettings.load(
+            default_repository_root=discovered_root
+        )
         self._repository_root = resolve_repository_root(
             self._settings, discovered_root
         )

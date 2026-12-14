@@ -9,7 +9,8 @@ from pathlib import Path
 from .user_data_paths import UserDataPaths
 
 
-DEFAULT_REPOSITORY_ROOT = Path("D:/github/OneFLOW")
+# Derive the default from this source checkout, not one developer's machine.
+DEFAULT_REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 
 
 def workflow_editor_mode_for_run_mode(run_mode: str) -> str | None:
@@ -31,15 +32,25 @@ class ApplicationSettings:
     source_editor: str = "vscode"
 
     @classmethod
-    def load(cls, settings_file: Path | None = None) -> "ApplicationSettings":
+    def load(
+        cls,
+        settings_file: Path | None = None,
+        *,
+        default_repository_root: Path | None = None,
+    ) -> "ApplicationSettings":
         path = settings_file or UserDataPaths.discover().settings_file
+        fallback_root = (
+            Path(default_repository_root).expanduser()
+            if default_repository_root is not None
+            else DEFAULT_REPOSITORY_ROOT
+        )
         if not path.is_file():
-            return cls()
+            return cls(repository_root=fallback_root)
         with path.open("r", encoding="utf-8") as stream:
             data = json.load(stream)
         repository = data.get("repository_root")
         if not isinstance(repository, str) or not repository.strip():
-            return cls()
+            return cls(repository_root=fallback_root)
         configuration = data.get("build_configuration", "Debug")
         if configuration not in {"Debug", "Release"}:
             configuration = "Debug"
