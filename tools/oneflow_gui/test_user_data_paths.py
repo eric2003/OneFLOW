@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tools.oneflow_gui.path_utils import PathResolutionError
 from tools.oneflow_gui.user_data_paths import UserDataPaths
 
 
@@ -79,6 +80,14 @@ class UserDataPathsTest(unittest.TestCase):
             self.assertEqual(paths.root, root.resolve())
             self.assertEqual(paths.workflow_data, root.resolve() / "workflow-data")
             self.assertEqual(paths.test_run_logs, root.resolve() / "test-runs" / "logs")
+
+    def test_windows_override_is_rejected_on_posix_host(self) -> None:
+        with self.assertRaisesRegex(PathResolutionError, "Windows path"):
+            UserDataPaths.discover(home=Path("/tmp/ignored"), environ={"ONEFLOW_HOME": r"C:\Users\eric\.oneflow"}, platform_name="linux")
+
+    def test_posix_override_is_rejected_on_windows_host(self) -> None:
+        with self.assertRaisesRegex(PathResolutionError, "POSIX absolute path"):
+            UserDataPaths.discover(home=Path("C:/ignored"), environ={"ONEFLOW_HOME": "/home/eric/.oneflow"}, platform_name="windows")
 
     def test_empty_override_keeps_default_home(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

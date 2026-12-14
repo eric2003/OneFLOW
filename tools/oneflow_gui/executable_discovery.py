@@ -8,6 +8,10 @@ from pathlib import Path
 from typing import Callable, Mapping
 
 
+class ExecutableNotFoundError(FileNotFoundError, RuntimeError):
+    """Missing executable reported as both filesystem and capability error."""
+
+
 def executable_candidates(
     repository_root: Path,
     environ: Mapping[str, str] | None = None,
@@ -166,7 +170,7 @@ def discover_geometry_executable(
         searched.append(str(resolved))
         if resolved.is_file():
             return resolved
-    raise FileNotFoundError(
+    raise ExecutableNotFoundError(
         "Prebuilt OneFLOW_Geometry_CLI executable was not found. Build the "
         "OneFLOW_Geometry_CLI CMake target once or set ONEFLOW_GEOMETRY_EXECUTABLE. "
         "Searched:\n" + "\n".join(f"  - {item}" for item in searched)

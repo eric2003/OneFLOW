@@ -6,6 +6,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from tools.oneflow_gui.path_utils import resolve_host_path
+
 
 @dataclass(frozen=True, slots=True)
 class UserDataPaths:
@@ -19,15 +21,23 @@ class UserDataPaths:
         *,
         home: Path | None = None,
         environ: dict[str, str] | None = None,
+        platform_name: str | None = None,
     ) -> "UserDataPaths":
-        """Use ONEFLOW_HOME when configured, otherwise the user's home folder."""
+        """Use ONEFLOW_HOME when configured, otherwise the user's home folder.
+
+        The default is ``~/.oneflow`` on every supported OS. Explicit overrides
+        are checked against host path syntax before filesystem resolution.
+        """
         environment = os.environ if environ is None else environ
         configured_root = environment.get("ONEFLOW_HOME", "").strip()
         if configured_root:
-            root = Path(configured_root).expanduser()
+            root = resolve_host_path(configured_root, platform_name=platform_name)
         else:
-            root = (home if home is not None else Path.home()) / ".oneflow"
-        return cls(root.resolve())
+            root = resolve_host_path(
+                (home if home is not None else Path.home()) / ".oneflow",
+                platform_name=platform_name,
+            )
+        return cls(root)
 
     @property
     def settings_file(self) -> Path:

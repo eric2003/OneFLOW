@@ -21,7 +21,12 @@ Service ownership
   platform suffixes, installation fallbacks and PATH lookup. It intentionally
   avoids recursive disk scans and does not build executables.
 * ``user_data_paths.py`` owns the platform-independent OneFLOW data layout
-  under ``ONEFLOW_HOME`` or ``~/.oneflow``. The launcher separately places
+  under ``ONEFLOW_HOME`` or ``~/.oneflow``. The default is the user's home
+  directory plus ``.oneflow`` on every supported platform: for example
+  ``C:\Users\<user>\.oneflow`` on Windows and
+  ``/home/<user>/.oneflow`` (or ``/Users/<user>/.oneflow``) on Linux/macOS.
+  This is an intentional application convention, not the OS-specific AppData
+  or XDG data-directory convention. The launcher separately places
   Python bytecode caches in the operating system's conventional cache root.
 * ``path_utils.py`` owns path identity, normalization and containment. It
   accounts for filesystem aliases without embedding Windows-specific path
@@ -111,3 +116,10 @@ remain in the operating system's temporary directory through Python's
 ``tempfile`` facilities, and bytecode caches remain in the platform cache
 location. These are intentionally separate lifetimes and should not be
 redirected into the persistent project-data tree.
+
+Path syntax is classified before host resolution. A Windows drive/UNC path
+provided to a POSIX host, or a POSIX absolute path provided to Windows, is
+rejected rather than silently resolved relative to the current working
+directory. Relative overrides remain host-relative. When moving settings
+between operating systems, update an explicit ``ONEFLOW_HOME`` override to a
+valid destination-host path; the default ``~/.oneflow`` layout remains portable.

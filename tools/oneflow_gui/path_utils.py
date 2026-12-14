@@ -3,7 +3,45 @@
 from __future__ import annotations
 
 import os
-from pathlib import Path
+from enum import Enum
+from pathlib import Path, PurePosixPath, PureWindowsPath
+
+
+class PathStyle(str, Enum):
+    RELATIVE = "relative"
+    POSIX = "posix"
+    WINDOWS = "windows"
+
+
+class PathResolutionError(ValueError):
+    """Configured path syntax is incompatible with the current host."""
+
+
+def classify_path_style(path: str | os.PathLike[str]) -> PathStyle:
+    value = os.fspath(path)
+    windows = PureWindowsPath(value)
+    if windows.drive or value.startswith("\\\\") or value.startswith("\\"):
+        return PathStyle.WINDOWS
+    if PurePosixPath(value).is_absolute():
+        return PathStyle.POSIX
+    return PathStyle.RELATIVE
+
+
+def resolve_host_path(path, *, platform_name=None, base=None) -> Path:
+    value = os.fspath(path)
+    style = classify_path_style(value)
+    platform_value = (platform_name or os.name).lower()
+    is_windows = platform_value in {"nt", "windows", "win32"}
+    if is_windows and style is PathStyle.POSIX:
+        raise PathResolutionError("POSIX absolute path is not valid on Windows: " + value)
+    if not is_windows and style is PathStyle.WINDOWS:
+        raise PathResolutionError("Windows path is not valid on this POSIX host: " + value)
+    if is_windows and style is PathStyle.WINDOWS and not PureWindowsPath(value).is_absolute():
+        raise PathResolutionError("Use a fully qualified Windows drive or UNC path: " + value)
+    candidate = Path(value).expanduser()
+    if base is not None and not candidate.is_absolute():
+        candidate = Path(base) / candidate
+    return candidate.resolve()
 
 
 def normalize_path(path: Path | str) -> Path:
@@ -95,6 +133,10 @@ def is_path_within(path: Path | str, root: Path | str) -> bool:
 
 
 __all__ = [
+    "PathResolutionError",
+    "PathStyle",
+    "classify_path_style",
+    "resolve_host_path",
     "is_path_within",
     "normalize_path",
     "paths_equal",

@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tools.oneflow_gui.executable_discovery import (
+    ExecutableNotFoundError,
     default_executable_path,
     discover_geometry_executable,
     executable_candidates,
@@ -16,6 +17,15 @@ from tools.oneflow_gui.executable_discovery import (
 
 
 class ExecutableDiscoveryTest(unittest.TestCase):
+    def test_missing_geometry_cli_uses_compatible_domain_exception(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with patch("tools.oneflow_gui.executable_discovery.shutil.which", return_value=None):
+                with self.assertRaises(ExecutableNotFoundError):
+                    discover_geometry_executable(Path(directory), {"PATH": ""}, platform_name="posix")
+            error = ExecutableNotFoundError("missing")
+            self.assertIsInstance(error, FileNotFoundError)
+            self.assertIsInstance(error, RuntimeError)
+
     def test_default_solver_path_uses_single_configuration_posix_output(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

@@ -9,6 +9,10 @@ import unittest
 from pathlib import Path
 
 from tools.oneflow_gui.path_utils import (
+    PathResolutionError,
+    PathStyle,
+    classify_path_style,
+    resolve_host_path,
     is_path_within,
     normalize_path,
     paths_equal,
@@ -17,6 +21,23 @@ from tools.oneflow_gui.path_utils import (
 
 
 class PathUtilsTest(unittest.TestCase):
+    def test_path_style_classification_is_host_independent(self) -> None:
+        self.assertEqual(classify_path_style(r"C:\Users\runner\.oneflow"), PathStyle.WINDOWS)
+        self.assertEqual(classify_path_style(r"\\server\share\oneflow"), PathStyle.WINDOWS)
+        self.assertEqual(classify_path_style("/home/runner/.oneflow"), PathStyle.POSIX)
+        self.assertEqual(classify_path_style("relative/data"), PathStyle.RELATIVE)
+
+    def test_foreign_absolute_paths_are_rejected(self) -> None:
+        with self.assertRaisesRegex(PathResolutionError, "Windows path"):
+            resolve_host_path(r"C:\Users\eric\.oneflow", platform_name="linux")
+        with self.assertRaisesRegex(PathResolutionError, "POSIX absolute path"):
+            resolve_host_path("/home/eric/.oneflow", platform_name="windows")
+
+    def test_relative_path_can_be_anchored_explicitly(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.assertEqual(resolve_host_path("data/oneflow", platform_name="linux", base=root), (root / "data/oneflow").resolve())
+
     def test_normalize_path_expands_and_resolves(self) -> None:
         # Exercise relative-path resolution without creating anything in the
         # checkout. Temporary test data belongs in the system temp directory.
