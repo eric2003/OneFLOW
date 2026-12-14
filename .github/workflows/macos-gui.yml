@@ -1,0 +1,83 @@
+name: OneFLOW macOS GUI Contract
+
+on:
+  push:
+    branches: [hexin]
+    paths:
+      - "tools/oneflow_gui/**"
+      - "tools/requirements-gui.txt"
+      - "tools/geometry_cli/**"
+      - "codes/geometry/**"
+      - "codes/CMakeLists.txt"
+      - "CMakeLists.txt"
+      - "cmake/**"
+      - "docs/source/native_mesh_validation.rst"
+      - ".github/workflows/macos-gui.yml"
+  pull_request:
+    branches: [hexin]
+    paths:
+      - "tools/oneflow_gui/**"
+      - "tools/requirements-gui.txt"
+      - "tools/geometry_cli/**"
+      - "codes/geometry/**"
+      - "codes/CMakeLists.txt"
+      - "CMakeLists.txt"
+      - "cmake/**"
+      - "docs/source/native_mesh_validation.rst"
+      - ".github/workflows/macos-gui.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos-gui-runtime:
+    name: macOS GUI and Runtime Contract
+    runs-on: macos-latest
+    timeout-minutes: 45
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Install GUI test dependencies
+        run: python -m pip install -r tools/requirements-gui.txt
+      - name: Compile GUI and verification Python packages
+        env:
+          PYTHONPYCACHEPREFIX: ${{ runner.temp }}/oneflow-pycache
+        run: python -m compileall -q tools/oneflow_gui tools/verification
+      - name: Test shared GUI and runtime contracts on macOS
+        run: |
+          python -m unittest \
+            tools.oneflow_gui.test_application_settings \
+            tools.oneflow_gui.test_background_project_runner \
+            tools.oneflow_gui.test_background_task_host \
+            tools.oneflow_gui.test_background_task_manager \
+            tools.oneflow_gui.test_executable_discovery \
+            tools.oneflow_gui.test_mesh_project \
+            tools.oneflow_gui.test_mesh_validation \
+            tools.oneflow_gui.test_path_utils \
+            tools.oneflow_gui.test_process_control \
+            tools.oneflow_gui.test_run_environment_evidence \
+            tools.oneflow_gui.test_user_data_paths \
+            tools.oneflow_gui.test_workflow_process
+      - name: Configure native geometry CLI with Apple Clang
+        run: |
+          cmake -S . -B "$RUNNER_TEMP/oneflow-geometry-build" \
+            -DMPI_ENABLE=OFF -DMETIS_ENABLE=OFF -DCGNS_ENABLE=OFF \
+            -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF -DONEFLOW_BUILD_HIP=OFF
+      - name: Build native geometry CLI
+        run: |
+          cmake --build "$RUNNER_TEMP/oneflow-geometry-build" \
+            --config Release --target OneFLOW_Geometry_CLI --parallel 2
+      - name: Smoke-test native geometry CLI
+        run: |
+          executable="$(find "$RUNNER_TEMP/oneflow-geometry-build/bin" \
+            -type f -name OneFLOW_Geometry_CLI -perm -u+x -print -quit)"
+          test -n "$executable"
+          "$executable" list
