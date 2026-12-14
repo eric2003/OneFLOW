@@ -227,34 +227,44 @@ node/cell counts and validation report for each run.
 Native volume-mesh validation contracts
 -----------------------------------------
 
-The native C++ volume-mesh pipeline owns execution and representation-neutral
-mesh checks: Gmsh invocation, MSH parsing, required Physical Groups and
-tetrahedral boundary topology. It must not infer a geometry-specific
-validation request from unrelated numeric values.
+The native C++ volume-mesh pipeline owns Gmsh execution, MSH parsing,
+Physical Group checks and representation-neutral tetrahedral topology
+validation. It receives a list of ``INativeMeshValidator`` implementations
+and executes them in order. The pipeline does not include or identify any
+particular geometry model.
 
-The C++ options keep two independent concepts:
+``NativeMeshValidation.h`` defines the common validator interface,
+``NativeMeshValidationResult`` and ``InputPrecisionMetadata``. Each validator
+receives the parsed ``GmshMesh`` and source precision metadata, and returns a
+validator ID, status, message and structured evidence. The pipeline writes
+these results to the generic ``validations`` report array and emits their
+execution events. A validator may additionally supply a compatibility
+report section; the generic pipeline writes that section without interpreting
+its contents.
 
-* ``InputPrecisionMetadata`` describes the source representation, including
-  its coordinate error bound and the method used to estimate it. Binary STL
-  float32 half-ULP information belongs here. Precision metadata never enables
-  a geometry validator by itself.
-* ``TjunctionContainmentOptions`` is an explicit request for the built-in
-  circular T-junction Boolean-union containment validator. Its presence
-  selects that validator; its dimensions and lengths are validated as one
-  complete contract. The validator may use input precision as one component
-  of its tolerance policy, but does not own or redefine source precision.
+``TjunctionContainmentValidator`` is a separately compiled implementation of
+the circular T-junction Boolean-union containment check. Its analytic
+dimensions and lengths live in ``TjunctionContainmentOptions``. The existing
+sampling algorithm and tolerance precedence remain unchanged: explicit
+containment tolerance, then source precision estimate, then the legacy
+geometry-scale fallback. The legacy ``geometry_validation`` report section
+is emitted by this validator for existing consumers, while the generic
+``validations`` array is the model-neutral report contract.
 
-This separation is intentionally smaller than a dynamic plugin system. The
-current code has one specialized analytic containment validator, so a typed,
-explicit request avoids implicit activation and premature registry machinery.
-If additional independent geometry validators are introduced, add them behind
-a validation-plan/registry interface rather than adding more geometry-specific
-fields and conditionals to the generic volume pipeline.
+``InputPrecisionMetadata`` describes the source representation, including
+its coordinate error bound and estimation method. Binary STL float32
+half-ULP information belongs here and is written to the top-level
+``input_precision`` report section whether or not a geometry validator runs.
+It never selects or enables a validator.
 
-Generic STL and Square Duct routes provide no T-junction containment request;
-they retain input precision metadata and receive common mesh and topology
-checks. OECD/NEA routes explicitly provide the T-junction contract, preserving
-the existing analytic containment validation.
+The implementations are statically linked and explicitly composed by the
+geometry frontend; no dynamic plugin loader or global mutable registry is
+introduced. A new validator implements the common interface and is added to
+the caller's validation plan. Generic STL and Square Duct routes can therefore
+retain precision metadata and common mesh checks without constructing a
+T-junction validator. OECD/NEA routes explicitly construct the existing
+T-junction validator and preserve its analytic checks and compatibility
+evidence.
 Gmsh-to-CFD handoff
 -------------------
 

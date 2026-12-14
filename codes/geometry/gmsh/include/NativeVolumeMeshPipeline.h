@@ -1,27 +1,12 @@
 #pragma once
 
 #include <cstddef>
-#include <optional>
+#include "NativeMeshValidation.h"
+#include <memory>
 #include <string>
 #include <vector>
 
 namespace ONEFLOW {
-
-// Explicit request for the circular T-junction Boolean-union validator.
-struct TjunctionContainmentOptions {
-    double mainDiameter{0.0};
-    double branchDiameter{0.0};
-    double mainInletLength{0.0};
-    double mainOutletLength{0.0};
-    double branchInletLength{0.0};
-    double tolerance{0.0};
-};
-
-// Source representation precision is independent of geometry validation.
-struct InputPrecisionMetadata {
-    double coordinateErrorBound{0.0};
-    std::string source;
-};
 
 struct NativeVolumeMeshOptions {
     std::string gmshExecutable{"gmsh"};
@@ -35,7 +20,7 @@ struct NativeVolumeMeshOptions {
     std::string regionSurfaceTopology;
     std::vector<std::string> requiredPhysicalGroups; // "name:dimension" entries
     bool exactPhysicalGroups{false};
-    std::optional<TjunctionContainmentOptions> tJunctionContainment;
+    std::vector<std::shared_ptr<const INativeMeshValidator>> validators;
     InputPrecisionMetadata inputPrecision;
 };
 

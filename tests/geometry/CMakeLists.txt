@@ -256,6 +256,9 @@ add_oneflow_gtest(UnsGridTopologyTest UnsGridTopologyTest.cpp)
 add_oneflow_gtest(UnsGridBoundaryTopologyRoundTripTest UnsGridBoundaryTopologyRoundTripTest.cpp)
 add_oneflow_gtest(GridSummaryAdapterTest GridSummaryAdapterTest.cpp)
 add_oneflow_gtest(GmshMeshReaderTest GmshMeshReaderTest.cpp)
+add_executable(TjunctionContainmentValidatorTest TjunctionContainmentValidatorTest.cpp)
+target_link_libraries(TjunctionContainmentValidatorTest PRIVATE OneFLOW_Geometry GTest::gtest_main)
+gtest_discover_tests(TjunctionContainmentValidatorTest DISCOVERY_MODE PRE_TEST)
 add_executable(NativeStlVolumeMeshPipelineTest
     NativeStlVolumeMeshPipelineTest.cpp
     ${CMAKE_SOURCE_DIR}/codes/io/src/ProcessRunner.cpp

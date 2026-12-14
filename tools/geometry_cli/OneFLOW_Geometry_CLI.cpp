@@ -6,6 +6,7 @@
 #include "GeometryHash.h"
 #include "TjunctionSurfaceExporter.h"
 #include "NativeVolumeMeshPipeline.h"
+#include "TjunctionContainmentValidator.h"
 #include "NativeStlVolumeMeshPipeline.h"
 #include "GmshMeshReader.h"
 #include "ProcessRunner.h"
@@ -27,6 +28,7 @@
 #include <fstream>
 #include <iomanip>
 #include <map>
+#include <memory>
 #include <limits>
 #include <set>
 #include <iterator>
@@ -1427,9 +1429,10 @@ int run_mesh_stl_volume(int argc, char** argv) {
     else if (option == "--tjunction-main-outlet-length") { tJunction.mainOutletLength = std::stod(value); hasTjunctionContract = true; }
     else if (option == "--tjunction-branch-inlet-length") { tJunction.branchInletLength = std::stod(value); hasTjunctionContract = true; }
     else if (option == "--tjunction-containment-tolerance") { tJunction.tolerance = std::stod(value); hasTjunctionContract = true; }
+    else if (option == "--tjunction-geometry-id") { tJunction.geometryId = value; hasTjunctionContract = true; }
     else throw std::invalid_argument("unknown mesh-stl-volume option: " + option);
   }
-  if (hasTjunctionContract) volume.tJunctionContainment = tJunction;
+  if (hasTjunctionContract) volume.validators.push_back(std::make_shared<ONEFLOW::TjunctionContainmentValidator>(std::move(tJunction)));
   const ONEFLOW::NativeVolumeMeshResult result =
       ONEFLOW::GenerateAndValidateNativeStlVolumeMesh(options);
   std::cout << "Native C++ STL volume mesh: " << result.status << "\\n"
@@ -1472,7 +1475,7 @@ int run_mesh_volume(int argc, char** argv) {
     else if (option == "--tjunction-containment-tolerance") { tJunction.tolerance = std::stod(value); hasTjunctionContract = true; }
     else throw std::invalid_argument("unknown mesh-volume option: " + option);
   }
-  if (hasTjunctionContract) options.tJunctionContainment = tJunction;
+  if (hasTjunctionContract) options.validators.push_back(std::make_shared<ONEFLOW::TjunctionContainmentValidator>(std::move(tJunction)));
   options.requiredPhysicalGroups = std::move(requiredGroups);
   const ONEFLOW::NativeVolumeMeshResult result =
       ONEFLOW::GenerateAndValidateNativeVolumeMesh(options);
