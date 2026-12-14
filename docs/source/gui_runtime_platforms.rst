@@ -67,7 +67,9 @@ Verification boundary
 The Windows and POSIX lock backends are unit-tested through an injectable
 platform seam. Real multi-process registry updates run on Windows and Linux CI.
 The same GUI/runtime contract suite runs on macOS; macOS uses the POSIX lock
-backend. These checks validate service behavior, not availability of the full
+backend. The macOS job also instantiates the Qt Workbench offscreen and asserts
+that startup does not trigger native capability probes. These checks validate
+GUI construction and service behavior, not availability of the full
 Gmsh/OpenCASCADE/CGNS runtime dependency chain on macOS.
 
 

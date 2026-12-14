@@ -88,6 +88,12 @@ class RuntimeCapabilityService:
     def _environment(self) -> Mapping[str, str]:
         return os.environ if self._environ is None else self._environ
 
+    @property
+    def has_snapshot(self) -> bool:
+        """Whether a probe result is cached without triggering any probe."""
+        with self._lock:
+            return self._snapshot is not None
+
     def snapshot(self) -> RuntimeCapabilitySnapshot:
         """Return the cached snapshot, capturing it only for the first consumer."""
         with self._lock:

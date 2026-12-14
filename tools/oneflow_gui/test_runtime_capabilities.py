@@ -36,7 +36,9 @@ class RuntimeCapabilityServiceTest(unittest.TestCase):
                 gmsh_discoverer=lambda env, platform_name=None: gmsh,
                 process_runner=process_runner,
             )
+            self.assertFalse(service.has_snapshot)
             first = service.snapshot()
+            self.assertTrue(service.has_snapshot)
             self.assertEqual(first.oneflow.status, "available")
             self.assertEqual(first.geometry_cli.status, "available")
             self.assertEqual(first.gmsh.status, "available")
