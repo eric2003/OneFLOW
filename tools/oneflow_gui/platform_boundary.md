@@ -122,7 +122,9 @@ Background task records retain both host and child PID values together with
 process-start identity tokens. macOS tokens use the public Darwin `proc_pidinfo(PROC_PIDTBSDINFO)` interface and the `proc_bsdinfo` process start timestamp. The provider is advertised as supported only when a real identity can be read from the current process; merely running on Darwin is not sufficient. The `proc_bsdinfo` ctypes layout is checked against its expected 136-byte ABI size. Linux tokens combine the kernel boot ID and
 `/proc/<pid>/stat` start-time ticks. During liveness checks, procfs states
 `Z` (zombie) and `X` (dead) are treated as exited even while their procfs
-entries remain; malformed or racing procfs reads remain unresolved. Windows
+entries remain. The state and start-time token are extracted from the same
+`stat` snapshot to avoid a second-read race between liveness and identity
+checks; malformed or racing procfs reads remain unresolved. Windows
 tokens use process creation
 FILETIME. Older records remain readable because identity fields are optional.
 Unknown platforms fail closed rather than using a PID-only guess.

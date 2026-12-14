@@ -16,12 +16,19 @@ from unittest.mock import patch
 from tools.oneflow_gui.background_task_manager import reconcile_background_tasks
 from tools.oneflow_gui.background_task_registry import BackgroundTask, BackgroundTaskRegistry
 from tools.oneflow_gui.process_identity import (
-    _linux_process_state, get_process_identity, identity_supported,
+    _linux_process_details, _linux_process_state, get_process_identity, identity_supported,
     process_identity_matches,
 )
 
 
 class ProcessIdentityTest(unittest.TestCase):
+    def test_linux_proc_stat_parser_extracts_state_and_start_ticks(self) -> None:
+        suffix = "S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 987654"
+        self.assertEqual(
+            _linux_process_details("42 (worker (nested) name) " + suffix),
+            ("S", "987654"),
+        )
+
     def test_linux_proc_stat_parser_handles_parentheses_in_command_name(self) -> None:
         # Fields after the final ')' begin with state (field 3); field 22
         # therefore appears at offset 19 in this suffix.
@@ -32,6 +39,34 @@ class ProcessIdentityTest(unittest.TestCase):
     def test_linux_proc_stat_parser_rejects_malformed_input(self) -> None:
         self.assertIsNone(_linux_process_state("malformed"))
         self.assertIsNone(_linux_process_state("42 (worker)"))
+
+    @unittest.skipUnless(os.name == "posix" and Path("/proc/self/stat").exists(), "Requires Linux procfs")
+    def test_linux_zombie_process_is_not_reported_as_live(self) -> None:
+        process = subprocess.Popen(
+            [os.sys.executable, "-c", "import time; time.sleep(0.15)"]
+        )
+        identity = None
+        try:
+            identity = get_process_identity(process.pid, platform_name="linux")
+            self.assertIsNotNone(identity)
+            deadline = time.monotonic() + 5.0
+            state = None
+            while time.monotonic() < deadline:
+                try:
+                    stat_contents = Path(f"/proc/{process.pid}/stat").read_text(encoding="ascii")
+                except OSError:
+                    break
+                state = _linux_process_state(stat_contents)
+                if state == "Z":
+                    break
+                time.sleep(0.01)
+            self.assertEqual(state, "Z", "Child did not remain observable as a zombie")
+            self.assertIs(
+                process_identity_matches(process.pid, identity, platform_name="linux"),
+                False,
+            )
+        finally:
+            process.wait(timeout=5.0)
 
     def test_current_process_has_stable_identity_on_linux(self) -> None:
         if not Path("/proc/self/stat").exists():
