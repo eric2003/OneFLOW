@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import queue
 import subprocess
 import threading
@@ -19,14 +18,8 @@ from .process_control import (
 
 
 def _process_creation_options() -> dict[str, object]:
-    """Combine process-tree isolation with the Windows no-console option."""
-    options = process_group_options()
-    if os.name == "nt":
-        options["creationflags"] = (
-            int(options.get("creationflags", 0))
-            | getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-        )
-    return options
+    """Combine process-tree isolation with the platform no-console option."""
+    return process_group_options(no_console=True)
 
 
 @dataclass(frozen=True, slots=True)

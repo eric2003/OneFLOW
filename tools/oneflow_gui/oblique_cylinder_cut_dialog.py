@@ -1,9 +1,6 @@
 """GUI runner for the oblique-cut cylinder STL reference case."""
 from __future__ import annotations
 
-import os
-import shlex
-import subprocess
 import sys
 from pathlib import Path
 
@@ -15,6 +12,8 @@ from PySide6.QtWidgets import (
 )
 
 from grid.stl_to_gmsh.generate_volume_mesh import discover_gmsh
+from .command_line import format_command_arguments
+from .desktop_integration import open_directory
 from .user_data_paths import UserDataPaths
 
 
@@ -148,7 +147,7 @@ class ObliqueCylinderCutDialog(QDialog):
 
     def _command(self) -> str:
         command = [sys.executable, *self._arguments()]
-        return subprocess.list2cmdline(command) if os.name == "nt" else shlex.join(command)
+        return format_command_arguments(command)
 
     def _refresh_command(self, *_args) -> None:
         try:
@@ -237,4 +236,4 @@ class ObliqueCylinderCutDialog(QDialog):
     def _open_output(self) -> None:
         output = Path(self.output_directory.text()).expanduser().resolve()
         if output.is_dir():
-            QProcess.startDetached("explorer" if os.name == "nt" else "xdg-open", [str(output)])
+            open_directory(output)

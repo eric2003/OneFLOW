@@ -1,0 +1,57 @@
+# GUI Runtime Platform Boundary Policy
+
+## Purpose
+
+Keep the OneFLOW Workbench portable across Windows, Linux, and macOS without pretending that the operating systems expose identical process, filesystem, or desktop APIs.
+
+Platform differences belong in narrowly scoped capability implementations. UI and workflow code should consume those capabilities rather than introduce new direct operating-system branches or low-level API calls.
+
+## Automated contract
+
+`test_platform_boundary.py` parses production Python modules under this package with the Python AST. It detects direct use of platform selectors and low-level platform-specific APIs, including:
+
+- `os.name` and `sys.platform`;
+- Windows process creation flags and POSIX `start_new_session`;
+- process-group termination through `os.killpg`;
+- Windows API access through `ctypes`;
+- platform file-lock modules `msvcrt` and `fcntl`;
+- platform-specific command-line rendering and path normalization.
+
+The test compares the observed findings with an explicit, token-level baseline. A new finding fails the test. When an existing exception is removed or migrated, its baseline entry must also be removed. The baseline is therefore a ratchet, not a general permission to add platform code.
+
+Test modules are excluded from the production scan because tests must be able to construct and inspect platform-specific scenarios.
+
+## Current exception inventory
+
+The current baseline records historical implementation sites with narrowly stated responsibilities:
+
+| Module | Current responsibility |
+| --- | --- |
+| `__main__.py` | Select the operating-system cache convention for Python bytecode. |
+| `process_control.py` | Own process-group creation, Windows Job Objects, and process-tree termination. |
+| `file_lock.py` | Own Windows and POSIX advisory file-lock implementations. |
+| `path_utils.py` | Normalize and compare paths using host filesystem semantics. |
+| `executable_discovery.py` | Resolve conventional executable names and locations. |
+| `test_runner.py` | Construct test commands and select platform-specific executable/MPI conventions. |
+| `command_line.py` | Render argument vectors using Windows or POSIX command-line quoting. |
+| `desktop_integration.py` | Open a directory through the native Windows, macOS, or Linux desktop handler. |
+| `source_editor.py` | Retain Windows Visual Studio discovery and no-console launch details; workflow execution now uses the shared process-control interface. |
+| Geometry and mesh dialogs | Retain legacy command-preview formatting; the oblique-cylinder dialog also selects the desktop folder opener. |
+
+Desktop folder opening is routed through the dedicated desktop-integration capability, which selects the native Windows shell association, macOS `open`, or Linux `xdg-open` command.
+
+## Migration rule
+
+When changing platform-sensitive behavior:
+
+1. Prefer an existing capability module when it owns the same responsibility.
+2. If no suitable capability exists, add the smallest reusable interface with platform-specific implementation behind it.
+3. Keep platform selection injectable in tests where practical; do not make tests depend on the host operating system.
+4. Add behavior tests for each supported platform branch.
+5. Remove the corresponding exception from the baseline in the same functional change.
+
+Do not create a broad "platform manager" that merely relocates unrelated conditionals. Process ownership, file locking, path identity, executable discovery, and desktop integration are distinct capabilities.
+
+## Scope and limitations
+
+This is a static architectural guard, not proof that every GUI feature works on every desktop. It does not inspect native C++ code, third-party libraries, shell commands assembled outside the scanned package, or runtime behavior. Windows, Ubuntu, and macOS CI remain necessary for execution-level evidence.

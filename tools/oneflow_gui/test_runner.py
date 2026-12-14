@@ -10,15 +10,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from .command_line import format_command_arguments
 from .task_types import ExecutionLocation, TaskType, task_definition
-
-
-def format_command_arguments(arguments: tuple[str, ...] | list[str], *, platform_name: str | None = None) -> str:
-    """Render an argument vector for logs using the host command-line syntax."""
-    platform_value = (platform_name or os.name).lower()
-    if platform_value in {"nt", "windows"}:
-        return subprocess.list2cmdline(list(arguments))
-    return shlex.join(str(argument) for argument in arguments)
 
 
 def oneflow_executable_path(
@@ -334,6 +327,8 @@ _PYTHON_UNIT_TESTS = (
     ("Repository test inventory discovery tests", ("-m", "unittest", "tools.oneflow_gui.test_test_inventory")),
     ("Executable discovery tests", ("-m", "unittest", "tools.oneflow_gui.test_executable_discovery")),
     ("Process control tests", ("-m", "unittest", "tools.oneflow_gui.test_process_control")),
+    ("Runtime platform boundary tests", ("-m", "unittest", "tools.oneflow_gui.test_platform_boundary")),
+    ("Desktop integration tests", ("-m", "unittest", "tools.oneflow_gui.test_desktop_integration")),
     ("Case runner process tests", ("-m", "unittest", "tools.oneflow_gui.test_runner_process")),
     ("Mesh layout editor document tests", ("-m", "unittest", "grid.tests.python.mesh_layout.test_editor_document")),
     ("Rectangle layout compiler tests", ("-m", "unittest", "grid.tests.python.mesh_layout.test_compile_rectangle")),

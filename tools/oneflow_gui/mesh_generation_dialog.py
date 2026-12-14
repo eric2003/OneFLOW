@@ -5,8 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-import os
-import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -51,6 +49,7 @@ from grid.stl_to_gmsh.generate_volume_mesh import (
     default_output_path,
     discover_gmsh,
 )
+from .command_line import format_command_arguments
 from .user_data_paths import UserDataPaths
 from .geometry_library_dialog import GeometryLibraryDialog
 from .cylinder_cut_dialog import CylinderCutWorkbenchDialog
@@ -474,7 +473,7 @@ class RegisteredMeshCaseDialog(QDialog):
         arguments = list(command_arguments)
         self.generate_button.setEnabled(False)
         self.output_view.appendPlainText(
-            "Command: " + (subprocess.list2cmdline([sys.executable, *arguments]) if os.name == "nt" else shlex.join([sys.executable, *arguments]))
+            "Command: " + format_command_arguments([sys.executable, *arguments])
         )
         self._process.start(sys.executable, arguments)
 
@@ -1084,7 +1083,7 @@ class PipeTeeMeshDialog(QDialog):
     def _refresh_command(self, *_args) -> None:
         try:
             args = [sys.executable, *self._arguments()]
-            command = subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)
+            command = format_command_arguments(args)
             self.command_view.setPlainText(command)
             self.run_button.setEnabled(self._process.state() == QProcess.ProcessState.NotRunning)
             self.status_label.setText("Command is valid.")
@@ -1296,7 +1295,7 @@ class RectangularDuctMeshDialog(QDialog):
     def _refresh_command(self, *_args) -> None:
         try:
             args = [sys.executable, *self._arguments()]
-            command = subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)
+            command = format_command_arguments(args)
             self.command_view.setPlainText(command)
             self.run_button.setEnabled(self._process.state() == QProcess.ProcessState.NotRunning)
         except (OSError, ValueError) as error:
@@ -1552,7 +1551,7 @@ class RectangularStraightDiffuserMeshDialog(QDialog):
     def _refresh_command(self, *_args) -> None:
         try:
             args = [sys.executable, *self._arguments()]
-            command = subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)
+            command = format_command_arguments(args)
             self.command_view.setPlainText(command)
             self.run_button.setEnabled(self._process.state() == QProcess.ProcessState.NotRunning)
         except (OSError, ValueError) as error:
@@ -2342,9 +2341,7 @@ class StlToGmshDialog(QDialog):
 
     def _command_text(self) -> str:
         args = [sys.executable, *self._arguments()]
-        if os.name == "nt":
-            return subprocess.list2cmdline(args)
-        return shlex.join(args)
+        return format_command_arguments(args)
 
     def _has_region_manifest(self) -> bool:
         stl_text = self.stl_path.text().strip()
@@ -2501,8 +2498,7 @@ class StlToGmshDialog(QDialog):
         self.output_view.appendPlainText(f"Program: {sys.executable}")
         self.output_view.appendPlainText(f"Script: {script}")
         rendered_arguments = (
-            subprocess.list2cmdline(script_arguments)
-            if os.name == "nt" else shlex.join(script_arguments)
+            format_command_arguments(script_arguments)
         )
         self.output_view.appendPlainText(f"Arguments: {rendered_arguments}")
         self._process.setWorkingDirectory(str(self._repository_root))

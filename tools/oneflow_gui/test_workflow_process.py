@@ -91,9 +91,9 @@ class WorkflowProcessTest(unittest.TestCase):
         process.poll.return_value = 0
         process.returncode = 0
         with (
-            patch("tools.oneflow_gui.workflow_process.os.name", "nt"),
+            patch("tools.oneflow_gui.process_control.os.name", "nt"),
             patch(
-                "tools.oneflow_gui.workflow_process.subprocess.CREATE_NO_WINDOW",
+                "tools.oneflow_gui.process_control.subprocess.CREATE_NO_WINDOW",
                 0x08000000,
                 create=True,
             ),

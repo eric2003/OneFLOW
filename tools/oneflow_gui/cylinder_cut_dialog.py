@@ -1,9 +1,6 @@
 """GUI for analytic cylinder cutting, Gmsh volume meshing and OneFLOW validation."""
 from __future__ import annotations
 import math
-import os
-import shlex
-import subprocess
 import sys
 from pathlib import Path
 from PySide6.QtCore import QProcess
@@ -13,6 +10,7 @@ from PySide6.QtWidgets import (
     QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QVBoxLayout,
 )
 from grid.stl_to_gmsh.generate_volume_mesh import discover_gmsh
+from .command_line import format_command_arguments
 from .user_data_paths import UserDataPaths
 
 CYLINDER_MESH_CASE_ID = "stl_to_gmsh_existing_mesh_3d_cylinder_internal_flow"
@@ -178,7 +176,7 @@ class CylinderCutWorkbenchDialog(QDialog):
 
     def _command_text(self) -> str:
         command = [sys.executable, *self._arguments()]
-        return subprocess.list2cmdline(command) if os.name == "nt" else shlex.join(command)
+        return format_command_arguments(command)
 
     def _refresh_command(self, *_args) -> None:
         try:
