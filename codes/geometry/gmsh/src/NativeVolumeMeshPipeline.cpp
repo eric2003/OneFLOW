@@ -319,10 +319,12 @@ NativeVolumeMeshResult GenerateAndValidateNativeVolumeMesh(
         eventWriter.Emit("physical_groups_validated", "PASS",
                          std::to_string(parsed.physicalNames.size()) + " named physical groups.");
 
+        // STL coordinate precision is representation metadata, not evidence
+        // that the mesh belongs to the analytic OECD/NEA T-junction model.
         const bool validateContainment = options.mainDiameter > 0.0 ||
             options.branchDiameter > 0.0 || options.mainInletLength > 0.0 ||
             options.mainOutletLength > 0.0 || options.branchInletLength > 0.0 ||
-            options.containmentTolerance > 0.0 || options.inputPrecisionTolerance > 0.0;
+            options.containmentTolerance > 0.0;
         TjunctionContainmentResult containment;
         if (validateContainment) {
             containment = ValidateTjunctionContainment(parsed, options);

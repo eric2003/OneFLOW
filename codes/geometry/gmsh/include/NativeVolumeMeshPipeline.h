@@ -24,7 +24,8 @@ struct NativeVolumeMeshOptions {
     double mainOutletLength{0.0};
     double branchInletLength{0.0};
     double containmentTolerance{0.0};
-    // Estimated coordinate quantization bound of the source STL.
+    // Estimated coordinate quantization bound of the source STL. This is
+    // precision metadata and does not independently enable T-junction checks.
     double inputPrecisionTolerance{0.0};
     std::string inputPrecisionSource;
 };
