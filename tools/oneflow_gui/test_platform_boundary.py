@@ -27,7 +27,7 @@ _PLATFORM_ACCESS_BASELINE: dict[str, set[str]] = {
     "file_lock.py": {"os.name", "import:msvcrt", "import:fcntl"},
     "path_utils.py": {"os.path.normcase"},
     "executable_discovery.py": {"os.name", "os.path.normcase"},
-    "test_runner.py": {"os.name"},
+    "test_runner.py": {"os.name", "subprocess.list2cmdline"},
     "command_line.py": {"os.name", "subprocess.list2cmdline"},
     "source_editor.py": {
         "os.name",
@@ -125,10 +125,18 @@ def _platform_accesses(source: str) -> set[str]:
     return accesses
 
 
+def _is_test_module(source_path: Path) -> bool:
+    """Identify test modules without excluding production services by filename."""
+    return (
+        source_path.name.startswith("test_")
+        and source_path.name != "test_runner.py"
+    )
+
+
 def _production_findings() -> dict[str, set[str]]:
     findings: dict[str, set[str]] = {}
     for source_path in sorted(_PACKAGE_ROOT.rglob("*.py")):
-        if source_path.name.startswith("test_"):
+        if _is_test_module(source_path):
             continue
         relative = source_path.relative_to(_PACKAGE_ROOT).as_posix()
         accesses = _platform_accesses(source_path.read_text(encoding="utf-8"))
@@ -138,6 +146,14 @@ def _production_findings() -> dict[str, set[str]]:
 
 
 class RuntimePlatformBoundaryTest(unittest.TestCase):
+    def test_production_test_runner_is_scanned_despite_legacy_test_prefix(self) -> None:
+        runner_path = _PACKAGE_ROOT / "test_runner.py"
+        self.assertFalse(_is_test_module(runner_path))
+        self.assertEqual(
+            _platform_accesses(runner_path.read_text(encoding="utf-8")),
+            {"os.name", "subprocess.list2cmdline"},
+        )
+
     def test_platform_specific_apis_match_the_reviewed_baseline(self) -> None:
         observed = _production_findings()
         unexpected = {
