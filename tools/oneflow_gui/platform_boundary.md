@@ -55,3 +55,7 @@ Do not create a broad "platform manager" that merely relocates unrelated conditi
 ## Scope and limitations
 
 This is a static architectural guard, not proof that every GUI feature works on every desktop. It does not inspect native C++ code, third-party libraries, shell commands assembled outside the scanned package, or runtime behavior. Windows, Ubuntu, and macOS CI remain necessary for execution-level evidence.
+
+## Cross-platform execution coverage
+
+The selected GUI/runtime contract suite is defined once in `tools/oneflow_gui/runtime_contracts.py` and executed on Windows and Ubuntu by the Python services matrix, and on macOS by the dedicated GUI workflow. This keeps the tested contract set aligned across operating systems. Host-specific integration checks inside the suite may skip when their native API is unavailable; platform-independent tests inject the target platform explicitly.
