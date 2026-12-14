@@ -41,7 +41,6 @@ def build_geometry_contract(geometry: dict) -> dict:
         "main_inlet_length": geometry["main_pipe"]["inlet_length"],
         "main_outlet_length": geometry["main_pipe"]["outlet_length"],
         "branch_inlet_length": geometry["branch_pipe"]["inlet_length"],
-        "containment_tolerance_m": 1.0e-6,
     }
 
 
@@ -149,6 +148,7 @@ def run_case(
     cut_inset_diameter_factor: float = CUT_INSET_DIAMETER_FACTOR,
     operating_mode: str = "main_left_branch_inlets",
     executable: Path | None = None,
+    containment_tolerance: str = "1.0e-6",
 ) -> Path:
     case_root = Path(case_directory).expanduser().resolve()
     if case_root == ROOT or ROOT in case_root.parents:
@@ -347,8 +347,17 @@ def run_case(
         "--tjunction-main-inlet-length", str(geometry_contract["main_inlet_length"]),
         "--tjunction-main-outlet-length", str(geometry_contract["main_outlet_length"]),
         "--tjunction-branch-inlet-length", str(geometry_contract["branch_inlet_length"]),
-        "--tjunction-containment-tolerance", str(geometry_contract["containment_tolerance_m"]),
     ]
+    if containment_tolerance.strip().lower() != "auto":
+        try:
+            explicit_tolerance = float(containment_tolerance)
+        except ValueError as error:
+            raise ValueError("containment_tolerance must be a positive number or 'auto'") from error
+        if not math.isfinite(explicit_tolerance) or explicit_tolerance <= 0.0:
+            raise ValueError("containment_tolerance must be positive and finite, or 'auto'")
+        volume_command.extend([
+            "--tjunction-containment-tolerance", format(explicit_tolerance, ".17g")
+        ])
     volume_execution = _run(
         volume_command,
         "Native C++ STL surface reconstruction and volume meshing",
@@ -398,6 +407,8 @@ def run_case(
         "volume_surface_topology": "native_cpp_classify_reparametrize",
         "volume_mesh_algorithm_3d": 10,
         "geometry_containment_contract": geometry_contract,
+        "containment_tolerance_request": containment_tolerance,
+        "input_surface_stl_sha256": _sha256(cut_stl),
         "source_geometry_file": str(source_geo),
         "source_surface_mesh": str(source_msh),
         "source_surface_stl": str(source_stl),
@@ -442,6 +453,8 @@ def main() -> int:
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
     parser.add_argument("--volume-mesh-size", type=float, default=DEFAULT_VOLUME_MESH_SIZE)
+    parser.add_argument("--containment-tolerance", default="1.0e-6",
+                        help="positive tolerance in metres, or 'auto' to derive from STL coordinate precision")
     parser.add_argument("--source-surface-mesh-size", type=float, default=DEFAULT_SOURCE_SURFACE_MESH_SIZE)
     parser.add_argument(
         "--cut-inset-diameter-factor", type=float, default=CUT_INSET_DIAMETER_FACTOR,
@@ -461,6 +474,7 @@ def main() -> int:
             cut_inset_diameter_factor=args.cut_inset_diameter_factor,
             operating_mode=args.operating_mode,
             executable=args.executable,
+            containment_tolerance=args.containment_tolerance,
         )
     except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
         parser.exit(2, f"Native C++ Generic Planar Cut failed: {error}\n")

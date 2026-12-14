@@ -150,6 +150,8 @@ TjunctionContainmentResult ValidateTjunctionContainment(
             throw std::invalid_argument("T-junction geometry contract values must be positive and finite");
     if (!std::isfinite(options.containmentTolerance) || options.containmentTolerance < 0.0)
         throw std::invalid_argument("T-junction containment tolerance must be finite and non-negative");
+    if (!std::isfinite(options.inputPrecisionTolerance) || options.inputPrecisionTolerance < 0.0)
+        throw std::invalid_argument("STL input precision tolerance must be finite and non-negative");
 
     // Binary STL stores vertex coordinates as IEEE-754 float32. Preserve the
     // Python reference contract's scale-relative rounding bound when the
@@ -310,7 +312,7 @@ NativeVolumeMeshResult GenerateAndValidateNativeVolumeMesh(
         const bool validateContainment = options.mainDiameter > 0.0 ||
             options.branchDiameter > 0.0 || options.mainInletLength > 0.0 ||
             options.mainOutletLength > 0.0 || options.branchInletLength > 0.0 ||
-            options.containmentTolerance > 0.0;
+            options.containmentTolerance > 0.0 || options.inputPrecisionTolerance > 0.0;
         TjunctionContainmentResult containment;
         if (validateContainment) {
             containment = ValidateTjunctionContainment(parsed, options);
