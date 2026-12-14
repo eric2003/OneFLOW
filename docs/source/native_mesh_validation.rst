@@ -192,7 +192,7 @@ and its STL-reimported volume mesh. Its project identity is therefore
 ``inflow``, and ``outflow`` Physical Groups, while the checksum-bound region
 manifest retains the three named ports as subregions. The ``occ_native`` route
 identity is reserved for a mesh generated directly from the OCC geometry and
-must retain its explicit per-port Physical Groups. Both platform checks assert the route identity, preserve the native report sidecar, exercise the downstream Mesh-to-CFD stages, and verify that the GUI consumer discovers the native C++ validator evidence.
+must retain its explicit per-port Physical Groups. Both platform workflows invoke the same platform-neutral Python integration runner (tools.oneflow_gui.native_mesh_evidence_integration). The runner stages the native report sidecar, executes the downstream Mesh-to-CFD stages, and asserts route identity and GUI discovery of native C++ validator evidence. Platform-specific workflow code is limited to executable discovery and native library environment setup.
 
 Missing native reports listed in the manifest are displayed as MISSING. If the
 native pipeline itself failed before validators ran, the result tree preserves
