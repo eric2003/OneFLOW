@@ -175,11 +175,14 @@ system happens to be running:
 | Windows absolute path | A drive-qualified or UNC path | Accept only when the host filesystem uses Windows path syntax |
 | Invalid/unsupported path | A malformed or foreign absolute path for the selected host | Reject explicitly; never reinterpret it as a different location |
 
-The current `path_utils.py` implementation already separates host-independent
-syntax classification (`classify_path_style`) from host filesystem resolution
-(`resolve_host_path`). The latter deliberately refuses to emulate another
-operating system's filesystem: injecting a platform name can test rejection
-rules, but cannot make a Windows path resolve correctly on Linux or vice versa.
+The current `path_utils.py` implementation exposes explicit
+`PathSyntaxPolicy` and `HostPathResolver` interfaces. The former performs
+host-independent classification and syntax validation; the latter resolves
+paths on the actual host filesystem. The legacy functions
+`classify_path_style` and `resolve_host_path` remain compatibility
+entry points and delegate to these policies. Injecting a platform name can
+test syntax rejection rules, but cannot make a Windows path resolve correctly
+on Linux or vice versa.
 
 Path identity is a different question from path syntax. `paths_equal`,
 `relative_path_within`, and `is_path_within` operate on the actual host
