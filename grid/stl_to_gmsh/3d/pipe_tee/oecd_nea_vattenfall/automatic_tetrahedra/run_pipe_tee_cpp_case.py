@@ -18,7 +18,6 @@ if str(CASE_DIRECTORY) not in sys.path:
     sys.path.insert(0, str(CASE_DIRECTORY))
 
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
-from run_pipe_tee_case import build_geometry_contract
 
 
 def run_case(
@@ -73,7 +72,6 @@ def run_case(
 
     mesh = results_dir / "pipe_tee_oecd_nea_vattenfall.msh"
     if meshing_route == "stl":
-        geometry_contract = build_geometry_contract(geometry)
         report_path = mesh.with_suffix(".report.json")
         events_path = mesh.with_suffix(".events.jsonl")
         volume_command = [
@@ -90,18 +88,16 @@ def run_case(
             "--mesh-size-max", str(volume_mesh_size),
             "--surface-angle-degrees", "40",
             "--curve-angle-degrees", "180",
-            "--tjunction-main-diameter", str(geometry_contract["main_diameter"]),
-            "--tjunction-branch-diameter", str(geometry_contract["branch_diameter"]),
-            "--tjunction-main-inlet-length", str(geometry_contract["main_inlet_length"]),
-            "--tjunction-main-outlet-length", str(geometry_contract["main_outlet_length"]),
-            "--tjunction-branch-inlet-length", str(geometry_contract["branch_inlet_length"]),
-            "--tjunction-containment-tolerance", str(geometry_contract["containment_tolerance_m"]),
+            "--tjunction-main-diameter", str(geometry["main_pipe"]["inner_diameter"]),
+            "--tjunction-branch-diameter", str(geometry["branch_pipe"]["inner_diameter"]),
+            "--tjunction-main-inlet-length", str(geometry["main_pipe"]["inlet_length"]),
+            "--tjunction-main-outlet-length", str(geometry["main_pipe"]["outlet_length"]),
+            "--tjunction-branch-inlet-length", str(geometry["branch_pipe"]["inlet_length"]),
         ]
         subprocess.run(volume_command, cwd=ROOT, check=True, timeout=600)
     else:
         report_path = mesh.with_suffix(".report.json")
         events_path = mesh.with_suffix(".events.jsonl")
-        geometry_contract = build_geometry_contract(geometry)
         # The native OCC GEO generator defines stable geometric-port groups.
         # Operating mode changes their flow role, not their physical names.
         mode_port_groups = {
@@ -130,12 +126,11 @@ def run_case(
             "--events", str(events_path),
             "--working-directory", str(case_directory),
             "--exact-physical-groups",
-            "--tjunction-main-diameter", str(geometry_contract["main_diameter"]),
-            "--tjunction-branch-diameter", str(geometry_contract["branch_diameter"]),
-            "--tjunction-main-inlet-length", str(geometry_contract["main_inlet_length"]),
-            "--tjunction-main-outlet-length", str(geometry_contract["main_outlet_length"]),
-            "--tjunction-branch-inlet-length", str(geometry_contract["branch_inlet_length"]),
-            "--tjunction-containment-tolerance", str(geometry_contract["containment_tolerance_m"]),
+            "--tjunction-main-diameter", str(geometry["main_pipe"]["inner_diameter"]),
+            "--tjunction-branch-diameter", str(geometry["branch_pipe"]["inner_diameter"]),
+            "--tjunction-main-inlet-length", str(geometry["main_pipe"]["inlet_length"]),
+            "--tjunction-main-outlet-length", str(geometry["main_pipe"]["outlet_length"]),
+            "--tjunction-branch-inlet-length", str(geometry["branch_pipe"]["inlet_length"]),
         ]
         for group in required_groups:
             volume_command.extend(("--require-group", group))
