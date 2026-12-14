@@ -8,13 +8,16 @@ No compiler is invoked from this module.
 from __future__ import annotations
 
 import argparse
-import os
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
+
+from tools.oneflow_gui.executable_discovery import discover_geometry_executable as _discover_geometry_executable
+
 VOLUME_MESHER = REPOSITORY_ROOT / "grid/stl_to_gmsh/generate_volume_mesh.py"
 
 GEOMETRY_ASSETS = {
@@ -25,32 +28,8 @@ GEOMETRY_ASSETS = {
 
 
 def discover_geometry_executable() -> Path:
-    """Locate the CMake-built executable; never build it implicitly."""
-    configured = os.environ.get("ONEFLOW_GEOMETRY_EXECUTABLE", "").strip()
-    candidates: list[Path] = [Path(configured).expanduser()] if configured else []
-    suffixes = (".exe", "") if os.name == "nt" else ("",)
-    for suffix in suffixes:
-        name = f"OneFLOW_Geometry_CLI{suffix}"
-        candidates.extend(
-            REPOSITORY_ROOT / relative / name
-            for relative in (
-                "build/bin/Debug", "build/bin/Release",
-                "build/bin/RelWithDebInfo", "build/bin/MinSizeRel",
-                "build/bin", "build/Debug", "build/Release", "build", "bin",
-            )
-        )
-    located = shutil.which("OneFLOW_Geometry_CLI") or shutil.which("OneFLOW_Geometry_CLI.exe")
-    if located:
-        candidates.append(Path(located))
-    for candidate in candidates:
-        resolved = candidate.expanduser().resolve()
-        if resolved.is_file():
-            return resolved
-    searched = "\n".join(f"  - {item}" for item in candidates)
-    raise RuntimeError(
-        "Prebuilt OneFLOW_Geometry_CLI was not found. Build the OneFLOW_Geometry_CLI "
-        "CMake target once or set ONEFLOW_GEOMETRY_EXECUTABLE. Searched:\n" + searched
-    )
+    """Resolve the shared Geometry CLI through the GUI runtime discovery service."""
+    return _discover_geometry_executable(REPOSITORY_ROOT)
 
 
 def run_case(
