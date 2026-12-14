@@ -183,6 +183,48 @@ class BackgroundTaskRegistryTest(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             self.registry.load(task.task_id)
 
+    def test_update_accepts_valid_lifecycle_transitions(self) -> None:
+        task = self.make_task()
+        self.registry.save(task)
+        running = self.registry.update(
+            task.task_id, lambda current: replace(current, status="running")
+        )
+        stopping = self.registry.update(
+            task.task_id, lambda current: replace(current, status="stopping")
+        )
+        stopped = self.registry.update(
+            task.task_id, lambda current: replace(current, status="stopped")
+        )
+        self.assertEqual((running.status, stopping.status, stopped.status),
+                         ("running", "stopping", "stopped"))
+
+    def test_update_rejects_skipped_or_terminal_state_transitions(self) -> None:
+        task = self.make_task()
+        self.registry.save(task)
+        with self.assertRaisesRegex(ValueError, "Invalid background task status transition"):
+            self.registry.update(
+                task.task_id, lambda current: replace(current, status="succeeded")
+            )
+        self.registry.update(
+            task.task_id, lambda current: replace(current, status="running")
+        )
+        self.registry.update(
+            task.task_id, lambda current: replace(current, status="succeeded")
+        )
+        with self.assertRaisesRegex(ValueError, "Invalid background task status transition"):
+            self.registry.update(
+                task.task_id, lambda current: replace(current, status="running")
+            )
+
+    def test_update_rejects_unknown_status(self) -> None:
+        task = self.make_task()
+        self.registry.save(task)
+        with self.assertRaisesRegex(ValueError, "Unknown background task status"):
+            self.registry.update(
+                task.task_id, lambda current: replace(current, status="queued")
+            )
+        self.assertEqual(self.registry.load(task.task_id), task)
+
     def test_update_rejects_task_id_changes(self) -> None:
         original = self.make_task()
         self.registry.save(original)

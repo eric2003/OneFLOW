@@ -48,17 +48,26 @@ def run_host(
     task = registry.load(task_id)
     log_file = Path(task.log_file)
     stop_path = stop_file or (registry.records_directory / f"{task_id}.stop")
-    task = registry.update(
-        task_id,
-        lambda current: replace(
+
+    def claim_host(current):
+        if current.host_pid is not None:
+            raise RuntimeError(
+                f"Task {task_id!r} is already claimed by host PID {current.host_pid}."
+            )
+        if current.status not in {"starting", "stopping"}:
+            raise RuntimeError(
+                f"Task {task_id!r} cannot be claimed from state {current.status!r}."
+            )
+        return replace(
             current,
             host_pid=os.getpid(),
             process_pid=None,
             status=("stopping" if current.status == "stopping" else "running"),
             updated_at=utc_now(),
             message="Background host started.",
-        ),
-    )
+        )
+
+    task = registry.update(task_id, claim_host)
     _write_log(log_file, f"Background host PID: {os.getpid()}")
     process = None
     final_status = "failed"

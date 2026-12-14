@@ -7,6 +7,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from dataclasses import replace
+from unittest.mock import Mock
 from pathlib import Path
 
 from tools.oneflow_gui.background_task_host import run_host
@@ -42,6 +44,25 @@ class BackgroundTaskHostTest(unittest.TestCase):
         task = self.registry.load("task-001")
         self.assertEqual(task.status, "starting")
         self.assertIsNone(task.host_pid)
+
+    def test_host_claim_is_atomic_and_rejects_duplicate_host(self) -> None:
+        self.registry.update(
+            "task-001",
+            lambda current: replace(current, status="running", host_pid=12345),
+        )
+        popen = Mock()
+        with self.assertRaisesRegex(RuntimeError, "already claimed by host PID 12345"):
+            run_host(
+                root=self.root,
+                task_id="task-001",
+                command=[sys.executable, "-c", "print('should not run')"],
+                cwd=self.root,
+                popen=popen,
+            )
+        popen.assert_not_called()
+        task = self.registry.load("task-001")
+        self.assertEqual(task.status, "running")
+        self.assertEqual(task.host_pid, 12345)
 
     def test_host_persists_success_and_captures_output(self) -> None:
         result = run_host(

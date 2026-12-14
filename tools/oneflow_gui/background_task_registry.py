@@ -16,6 +16,26 @@ from .file_lock import exclusive_file_lock
 
 ACTIVE_STATUSES = frozenset({"starting", "running", "stopping"})
 TERMINAL_STATUSES = frozenset({"succeeded", "failed", "stopped", "lost"})
+VALID_STATUSES = ACTIVE_STATUSES | TERMINAL_STATUSES
+ALLOWED_STATUS_TRANSITIONS = {
+    "starting": frozenset({"running", "stopping", "failed", "lost"}),
+    "running": frozenset({"stopping", "succeeded", "failed", "stopped", "lost"}),
+    "stopping": frozenset({"succeeded", "failed", "stopped", "lost"}),
+    "succeeded": frozenset(),
+    "failed": frozenset(),
+    "stopped": frozenset(),
+    "lost": frozenset(),
+}
+
+
+def _validate_status_transition(current: str, updated: str) -> None:
+    """Reject unknown statuses and transitions that violate task lifecycle."""
+    if updated not in VALID_STATUSES:
+        raise ValueError(f"Unknown background task status: {updated!r}.")
+    if updated != current and updated not in ALLOWED_STATUS_TRANSITIONS.get(current, ()):
+        raise ValueError(
+            f"Invalid background task status transition: {current!r} -> {updated!r}."
+        )
 
 
 def utc_now() -> str:
@@ -88,6 +108,8 @@ class BackgroundTaskRegistry:
 
     def _save_unlocked(self, task: BackgroundTask) -> None:
         """Atomically persist a task record while the caller owns the registry lock."""
+        if task.status not in VALID_STATUSES:
+            raise ValueError(f"Unknown background task status: {task.status!r}.")
         path = self._path(task.task_id)
         payload = {
             "schema_version": self.SCHEMA_VERSION,
@@ -131,6 +153,8 @@ class BackgroundTaskRegistry:
         task = BackgroundTask(**payload["task"])
         if task.task_id != task_id:
             raise ValueError(f"Background task ID does not match {path}.")
+        if task.status not in VALID_STATUSES:
+            raise ValueError(f"Unknown background task status: {task.status!r}.")
         return task
 
     def load(self, task_id: str) -> BackgroundTask:
@@ -149,6 +173,7 @@ class BackgroundTaskRegistry:
             updated = transform(current)
             if updated.task_id != task_id:
                 raise ValueError("A background task update cannot change its ID.")
+            _validate_status_transition(current.status, updated.status)
             self._save_unlocked(updated)
             return updated
 

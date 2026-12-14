@@ -35,6 +35,30 @@ interpolation is not part of the process contract. Platform-specific quoting in
 `command_line.py` is for display/copy previews only and must never be used to
 reconstruct the executable argument vector.
 
+## Background task lifecycle
+
+The registry is the serialization boundary for task state. Its update operation
+accepts only the declared lifecycle transitions:
+
+| Current state | Allowed next states |
+| --- | --- |
+| `starting` | `running`, `stopping`, `failed`, `lost` |
+| `running` | `stopping`, `succeeded`, `failed`, `stopped`, `lost` |
+| `stopping` | `succeeded`, `failed`, `stopped`, `lost` |
+| Terminal state | Same state only |
+
+A background host claims a task through one atomic registry update. A claim is
+accepted only while the task is `starting` or `stopping` and has no host PID.
+This prevents concurrent host processes from both starting a solver or
+overwriting each other's ownership record. A stop request made before the host
+claims the task remains visible as `stopping`; the host still claims and
+supervises the task so it can complete the requested shutdown.
+
+The GUI manager launches only tasks awaiting a host claim. The host owns the
+child process and is responsible for moving the task to a terminal state after
+the child has been reaped. Registry locking serializes stop requests, host
+claims, and terminal updates across processes.
+
 ## Current exception inventory
 
 The current baseline records historical implementation sites with narrowly stated responsibilities:

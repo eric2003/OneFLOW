@@ -37,8 +37,8 @@ def start_background_task(
     command = validate_process_command(command)
     registry = BackgroundTaskRegistry(root)
     task = registry.load(task_id)
-    if task.status not in ACTIVE_STATUSES:
-        raise ValueError(f"Task {task_id!r} is not in an active state.")
+    if task.status not in {"starting", "stopping"} or task.host_pid is not None:
+        raise ValueError(f"Task {task_id!r} is not awaiting a background host launch.")
     config_directory = root / "background-task-config"
     config_directory.mkdir(parents=True, exist_ok=True)
     config_file = config_directory / f"{task_id}.json"
@@ -81,6 +81,11 @@ def start_background_task(
             }:
                 return process.pid
             break
+        if process.poll() is not None:
+            raise RuntimeError(
+                f"Background host exited before acknowledging task {task_id!r} "
+                f"(exit code {process.returncode})."
+            )
         time.sleep(0.05)
     current = registry.load(task_id)
     if current.host_pid != process.pid and current.status in ACTIVE_STATUSES:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from dataclasses import replace
 import tempfile
 import time
 import unittest
@@ -70,6 +71,24 @@ class BackgroundTaskManagerTest(unittest.TestCase):
                     root=self.root,
                     task_id="task-002",
                     command=[sys.executable, ""],
+                    cwd=self.root,
+                    repository_root=self.repository_root,
+                )
+        popen.assert_not_called()
+        self.assertFalse(config_directory.exists())
+
+    def test_existing_host_prevents_a_second_launch(self) -> None:
+        self.registry.update(
+            "task-002",
+            lambda current: replace(current, status="running", host_pid=12345),
+        )
+        config_directory = self.root / "background-task-config"
+        with patch("tools.oneflow_gui.background_task_manager.subprocess.Popen") as popen:
+            with self.assertRaisesRegex(ValueError, "not awaiting a background host"):
+                start_background_task(
+                    root=self.root,
+                    task_id="task-002",
+                    command=[sys.executable, "-c", "pass"],
                     cwd=self.root,
                     repository_root=self.repository_root,
                 )
