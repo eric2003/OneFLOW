@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from .runtime_environment import query_runtime_environment
+from .runtime_capabilities import RuntimeCapabilityService
 
 
 class RuntimeEnvironmentDialog(QDialog):
@@ -25,9 +26,12 @@ class RuntimeEnvironmentDialog(QDialog):
         self,
         executable: str | Path,
         parent=None,
+        *,
+        capability_service: RuntimeCapabilityService | None = None,
     ) -> None:
         super().__init__(parent)
         self._executable = Path(executable).expanduser().resolve()
+        self._capability_service = capability_service
 
         self.setWindowTitle("OneFLOW Runtime Environment")
         self.resize(1120, 520)
@@ -36,6 +40,9 @@ class RuntimeEnvironmentDialog(QDialog):
         self.summary_label = QLabel("Querying the selected OneFLOW executable...")
         self.summary_label.setWordWrap(True)
         layout.addWidget(self.summary_label)
+        self.capability_label = QLabel("")
+        self.capability_label.setWordWrap(True)
+        layout.addWidget(self.capability_label)
 
         self.table = QTableWidget(0, 6, self)
         self.table.setHorizontalHeaderLabels(
@@ -62,7 +69,7 @@ class RuntimeEnvironmentDialog(QDialog):
         button_layout = QHBoxLayout()
         button_layout.addStretch(1)
         refresh_button = QPushButton("Refresh")
-        refresh_button.clicked.connect(self.refresh)
+        refresh_button.clicked.connect(lambda checked=False: self.refresh(force=True))
         button_layout.addWidget(refresh_button)
         close_button = QPushButton("Close")
         close_button.clicked.connect(self.accept)
@@ -71,16 +78,36 @@ class RuntimeEnvironmentDialog(QDialog):
 
         self.refresh()
 
-    def refresh(self) -> None:
-        """Refresh the table from the executable selected in Workbench settings."""
-        try:
-            document = query_runtime_environment(self._executable)
-        except (OSError, RuntimeError, ValueError) as error:
-            self.summary_label.setText(
-                f"Could not query runtime environment: {error}"
+    def refresh(self, *, force: bool = False) -> None:
+        """Display the cached capability snapshot or explicitly refresh it."""
+        if self._capability_service is not None:
+            snapshot = self._capability_service.refresh() if force else self._capability_service.snapshot()
+            self.capability_label.setText(
+                f"Platform: {snapshot.platform_key} | "
+                f"User data: {snapshot.user_data_status} "
+                f"({snapshot.user_data_root or snapshot.user_data_detail or 'unavailable'}) | "
+                f"Geometry CLI: {snapshot.geometry_cli.status} | "
+                f"Gmsh: {snapshot.gmsh.status}"
+                + (f" ({snapshot.gmsh.version})" if snapshot.gmsh.version else "")
             )
-            self.table.setRowCount(0)
-            return
+            document = snapshot.environment_document
+            if document is None:
+                detail = snapshot.oneflow.detail or snapshot.oneflow.status
+                self.summary_label.setText(f"Could not query runtime environment: {detail}")
+                self.table.setRowCount(0)
+                return
+            if snapshot.oneflow.path is not None:
+                self._executable = snapshot.oneflow.path
+        else:
+            self.capability_label.clear()
+            try:
+                document = query_runtime_environment(self._executable)
+            except (OSError, RuntimeError, ValueError) as error:
+                self.summary_label.setText(
+                    f"Could not query runtime environment: {error}"
+                )
+                self.table.setRowCount(0)
+                return
 
         oneflow = document["oneflow"]
         build = document["build"]

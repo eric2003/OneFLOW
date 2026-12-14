@@ -23,7 +23,7 @@ Test modules are excluded from the production scan because tests must be able to
 
 ## Runtime platform selection
 
-`runtime_platform.py` is the single host-platform selector for GUI runtime capabilities. It normalizes Darwin, Linux, and Windows while preserving unknown platform identifiers instead of treating every POSIX host as Linux. Production code obtains the key through `current_platform_key()`; the pure `platform_key()` function is injectable in tests. This is the only reviewed production location that reads `sys.platform` and `os.name`.
+`runtime_platform.py` is the single host-platform selector for GUI runtime capabilities. It normalizes Darwin, Linux, and Windows while preserving unknown platform identifiers instead of treating every POSIX host as Linux. Production code obtains the key through `current_platform_key()`; pure normalization and immutable `PlatformProfile` data can be injected in tests. The profile owns executable suffixes, build-output layouts, and conventional Gmsh search locations. This is the only reviewed production location that reads `sys.platform` and `os.name`.
 
 ## Process command contract
 
@@ -75,7 +75,7 @@ The current baseline records historical implementation sites with narrowly state
 | `process_identity.py` | Own stable process-start identity tokens (Linux boot ID + procfs start ticks, Windows process creation FILETIME, and macOS libproc start timestamp); unsupported platforms fail closed. |
 | `file_lock.py` | Own Windows and POSIX advisory file-lock implementations. |
 | `path_utils.py` | Normalize and compare paths using host filesystem semantics. |
-| `executable_discovery.py` | Resolve conventional executable names and locations. |
+| `executable_discovery.py` | Resolve solver, Geometry CLI, and Gmsh candidates using the immutable profiles supplied by `runtime_platform.py`; it does not inspect the host platform directly. |
 | `test_runner.py` | Production command builder: construct test commands and select platform-specific executable/MPI and Windows command-line conventions. Its `test_` prefix does not make it a test module. |
 | `command_line.py` | Render argument vectors using Windows or POSIX command-line quoting. |
 | `desktop_integration.py` | Open a directory through the native Windows, macOS, or Linux desktop handler, including detached POSIX launcher options. |

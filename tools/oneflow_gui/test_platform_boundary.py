@@ -28,7 +28,7 @@ _PLATFORM_ACCESS_BASELINE: dict[str, set[str]] = {
     },
     "file_lock.py": {"os.name", "import:msvcrt", "import:fcntl"},
     "path_utils.py": {"os.path.normcase"},
-    "executable_discovery.py": {"os.name", "os.path.normcase"},
+    "executable_discovery.py": {"os.path.normcase"},
     "test_runner.py": {"os.name", "subprocess.list2cmdline"},
     "command_line.py": {"os.name", "subprocess.list2cmdline"},
     "source_editor.py": {

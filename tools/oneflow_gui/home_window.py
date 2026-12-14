@@ -33,6 +33,7 @@ from .project_window import ProjectWindow
 from .new_project_dialog import NewProjectDialog
 from .run_history_dialog import RunHistoryDialog
 from .runtime_environment_dialog import RuntimeEnvironmentDialog
+from .runtime_capabilities import RuntimeCapabilityService
 from .background_task_dialog import BackgroundTaskDialog
 from .background_task_registry import BackgroundTaskRegistry
 from .executable_discovery import default_executable_path
@@ -70,6 +71,9 @@ class WorkbenchHomeWindow(QMainWindow):
                 ),
                 self._settings.run_mode,
             )
+        self._runtime_capability_service = RuntimeCapabilityService(
+            self._repository_root, executable_provider=self._executable
+        )
         self._case_window = None
         self._test_runner_dialog = None
         self._project_windows = []
@@ -175,7 +179,10 @@ class WorkbenchHomeWindow(QMainWindow):
 
     def _open_runtime_environment(self) -> None:
         """Show information queried from the configured OneFLOW executable."""
-        dialog = RuntimeEnvironmentDialog(self._executable(), self)
+        dialog = RuntimeEnvironmentDialog(
+            self._executable(), self,
+            capability_service=self._runtime_capability_service,
+        )
         dialog.exec()
 
     def _open_configuration(self) -> None:
@@ -193,6 +200,9 @@ class WorkbenchHomeWindow(QMainWindow):
             return
         self._settings = dialog.settings
         self._repository_root = self._settings.repository_root.resolve()
+        self._runtime_capability_service = RuntimeCapabilityService(
+            self._repository_root, executable_provider=self._executable
+        )
         self.statusBar().showMessage("Configuration saved.", 4000)
 
     def _executable(self) -> str:

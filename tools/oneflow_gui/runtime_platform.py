@@ -24,6 +24,22 @@ def current_platform_key() -> str:
     return platform_key(sys.platform, os.name)
 
 
+def normalize_platform_key(platform_name: str | None = None) -> str:
+    """Normalize an injected platform name without consulting the host OS."""
+    if platform_name is None:
+        return current_platform_key()
+    value = platform_name.lower()
+    if value in {"nt", "win32", "windows"}:
+        return "windows"
+    if value == "darwin":
+        return "darwin"
+    if value.startswith("linux"):
+        return "linux"
+    if value in {"posix", "unix"}:
+        return "posix"
+    return value
+
+
 @dataclass(frozen=True, slots=True)
 class PlatformProfile:
     """Data describing host conventions; business services consume this profile."""
@@ -88,20 +104,7 @@ _POSIX_PROFILE = PlatformProfile(
 
 def platform_profile(platform_name: str | None = None) -> PlatformProfile:
     """Return the immutable profile for a host or explicitly simulated platform."""
-    if platform_name is None:
-        key = current_platform_key()
-    else:
-        value = platform_name.lower()
-        if value in {"nt", "win32", "windows"}:
-            key = "windows"
-        elif value == "darwin":
-            key = "darwin"
-        elif value.startswith("linux"):
-            key = "linux"
-        elif value in {"posix", "unix"}:
-            key = "posix"
-        else:
-            key = value
+    key = normalize_platform_key(platform_name)
     if key == "windows":
         return _WINDOWS_PROFILE
     if key in {"linux", "darwin", "posix"}:

@@ -282,6 +282,7 @@ _PYTHON_UNIT_TESTS = (
     ("Cross-platform path utility tests", ("-m", "unittest", "tools.oneflow_gui.test_path_utils")),
     ("Application settings tests", ("-m", "unittest", "tools.oneflow_gui.test_application_settings")),
     ("Runtime environment capability assessment tests", ("-m", "unittest", "tools.oneflow_gui.test_runtime_environment")),
+    ("Runtime capability snapshot service tests", ("-m", "unittest", "tools.oneflow_gui.test_runtime_capabilities")),
     ("Runtime environment query tests", ("-m", "unittest", "tools.oneflow_gui.test_runtime_environment_dialog")),
     ("Per-run environment evidence tests", ("-m", "unittest", "tools.oneflow_gui.test_run_environment_evidence")),
     ("Run history environment evidence view tests", ("-m", "unittest", "tools.oneflow_gui.test_run_history_dialog")),

@@ -17,9 +17,14 @@ Service ownership
 * ``file_lock.py`` owns exclusive inter-process file locking. It uses the
   Windows ``msvcrt`` byte-range lock and POSIX ``fcntl.flock`` backend.
   Callers use ``exclusive_file_lock(path)`` and do not import either backend.
-* ``executable_discovery.py`` owns conventional executable candidates,
-  platform suffixes, installation fallbacks and PATH lookup. It intentionally
-  avoids recursive disk scans and does not build executables.
+* ``runtime_platform.py`` owns host identification and immutable platform
+  profiles. The profiles describe executable suffixes, build layouts and
+  conventional Gmsh locations; consumers do not inspect ``os.name`` or
+  ``sys.platform`` themselves.
+* ``executable_discovery.py`` applies those profiles to OneFLOW, the shared
+  Geometry CLI and Gmsh. Geometry case runners delegate to this service rather
+  than maintaining parallel discovery code. It avoids recursive disk scans
+  and never builds executables.
 * ``user_data_paths.py`` owns the platform-independent OneFLOW data layout
   under ``ONEFLOW_HOME`` or ``~/.oneflow``. The default is the user's home
   directory plus ``.oneflow`` on every supported platform: for example
@@ -86,9 +91,20 @@ for ``OneFLOW --environment --format json``. The Runtime Environment dialog
 and persisted run evidence both consume this service; neither reimplements
 subprocess invocation or JSON validation.
 
+``runtime_capabilities.py`` owns the immutable, cached runtime capability
+snapshot consumed by Workbench windows. Constructing the service is lazy and
+never launches a process during GUI startup. The first consumer captures the
+selected OneFLOW environment, verifies the Geometry CLI with its read-only
+``list`` command, probes Gmsh with ``-version``, and resolves the persistent
+user-data root. Later consumers reuse the same snapshot; an explicit refresh
+repeats the probes. A discovered file is not described as runnable until its
+safe probe succeeds, and each probe retains a distinct unavailable/error state.
+
 The probe establishes that the selected file exists, the informational
 command launches and exits successfully, and its JSON response matches the
-supported schema. Dependency readiness is evaluated separately against
+supported schema. The Workbench-owned snapshot caches this evidence alongside
+Geometry CLI and Gmsh probe results, avoiding repeated process launches across
+runtime dialogs. Dependency readiness is evaluated separately against
 requirements declared by a workflow or tool. ``available`` is positive
 evidence, ``disabled`` is explicit negative build evidence, and states such
 as ``not_detected`` or ``query_failed`` remain unknown. An unobserved library
