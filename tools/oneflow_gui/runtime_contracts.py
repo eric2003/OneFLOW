@@ -23,6 +23,9 @@ CONTRACT_MODULES = (
     "tools.oneflow_gui.test_user_data_paths",
     "tools.oneflow_gui.test_workflow_process",
     "tools.oneflow_gui.test_platform_boundary",
+    "tools.oneflow_gui.test_desktop_integration",
+    "tools.oneflow_gui.test_source_editor",
+    "tools.oneflow_gui.test_test_runner",
 )
 
 
