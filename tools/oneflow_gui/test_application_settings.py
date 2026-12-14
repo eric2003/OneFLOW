@@ -64,7 +64,7 @@ class ApplicationSettingsTest(unittest.TestCase):
                 default_repository_root=launch_root,
             )
 
-            self.assertEqual(settings.repository_root, saved_root)
+            self.assertEqual(settings.repository_root, saved_root.resolve())
 
     def test_save_and_load_repository_root(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -101,7 +101,7 @@ class ApplicationSettingsTest(unittest.TestCase):
             settings = ApplicationSettings.load(settings_file)
 
             self.assertEqual(settings.build_configuration, "Release")
-            self.assertEqual(settings.executable_path, str(repository_root / "custom.exe"))
+            self.assertEqual(settings.executable_path, str((repository_root / "custom.exe").resolve()))
             self.assertEqual(settings.run_mode, "dependency_workflow")
             self.assertEqual(settings.source_editor, "vscode")
 

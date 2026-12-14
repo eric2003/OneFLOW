@@ -68,7 +68,7 @@ class ApplicationSettings:
         executable = executable.strip()
         if executable:
             try:
-                resolve_host_path(executable)
+                executable = str(resolve_host_path(executable))
             except PathResolutionError as error:
                 warnings.append("Saved executable path is incompatible with this host: " + str(error))
                 executable = ""

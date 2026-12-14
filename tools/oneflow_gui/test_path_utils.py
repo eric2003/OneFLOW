@@ -36,7 +36,7 @@ class PathUtilsTest(unittest.TestCase):
     def test_relative_path_can_be_anchored_explicitly(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            self.assertEqual(resolve_host_path("data/oneflow", platform_name="linux", base=root), (root / "data/oneflow").resolve())
+            self.assertEqual(resolve_host_path("data/oneflow", base=root), (root / "data/oneflow").resolve())
 
     def test_normalize_path_expands_and_resolves(self) -> None:
         # Exercise relative-path resolution without creating anything in the

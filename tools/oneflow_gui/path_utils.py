@@ -32,13 +32,20 @@ def classify_path_style(path: str | os.PathLike[str]) -> PathStyle:
 def resolve_host_path(path, *, platform_name=None, base=None) -> Path:
     value = os.fspath(path)
     style = classify_path_style(value)
-    is_windows = platform_profile(platform_name).is_windows
+    requested_profile = platform_profile(platform_name)
+    actual_profile = platform_profile(None)
+    is_windows = requested_profile.is_windows
     if is_windows and style is PathStyle.POSIX:
         raise PathResolutionError("POSIX absolute path is not valid on Windows: " + value)
     if not is_windows and style is PathStyle.WINDOWS:
         raise PathResolutionError("Windows path is not valid on this POSIX host: " + value)
     if is_windows and style is PathStyle.WINDOWS and not PureWindowsPath(value).is_absolute():
         raise PathResolutionError("Use a fully qualified Windows drive or UNC path: " + value)
+    if platform_name is not None and requested_profile.is_windows != actual_profile.is_windows:
+        raise PathResolutionError(
+            "Path resolution cannot emulate another operating system's filesystem; "
+            "only path-style rejection can be simulated."
+        )
     candidate = Path(value).expanduser()
     if base is not None and not candidate.is_absolute():
         candidate = Path(base) / candidate

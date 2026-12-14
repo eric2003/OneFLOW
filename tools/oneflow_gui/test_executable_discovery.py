@@ -42,33 +42,35 @@ class ExecutableDiscoveryTest(unittest.TestCase):
     def test_foreign_explicit_tool_paths_are_ignored(self) -> None:
         if os.name == "nt":
             foreign = "/home/runner/OneFLOW"
-            simulated_host = "linux"
+            expected = "OneFLOW.exe"
         else:
             foreign = r"C:\Users\runner\OneFLOW"
-            simulated_host = "windows"
+            expected = "OneFLOW"
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            expected = root / "build" / "bin" / ("OneFLOW" if simulated_host == "linux" else "Debug/OneFLOW.exe")
+            expected_path = (
+                root / "build" / "bin" / "Debug" / expected
+                if os.name == "nt"
+                else root / "build" / "bin" / expected
+            )
             self.assertEqual(
-                default_executable_path(
-                    root, "Debug", environ={"ONEFLOW_EXECUTABLE": foreign},
-                    platform_name=simulated_host,
-                ),
-                expected.resolve(),
+                default_executable_path(root, "Debug", environ={"ONEFLOW_EXECUTABLE": foreign}),
+                expected_path.resolve(),
             )
-            self.assertIsNone(
-                discover_gmsh_executable(
-                    {"GMSH_EXECUTABLE": foreign, "PATH": ""},
-                    platform_name=simulated_host,
-                    path_lookup=lambda name, path: None,
-                )
+            gmsh = discover_gmsh_executable(
+                {"GMSH_EXECUTABLE": foreign, "PATH": ""},
+                path_lookup=lambda name, path: None,
             )
+            self.assertNotEqual(gmsh, Path(foreign).resolve())
             with self.assertRaises(ExecutableNotFoundError) as context:
                 discover_geometry_executable(
                     root, {"ONEFLOW_GEOMETRY_EXECUTABLE": foreign, "PATH": ""},
-                    platform_name=simulated_host, path_lookup=lambda name, path: None,
+                    path_lookup=lambda name, path: None,
                 )
-            self.assertNotIn(foreign, str(context.exception))
+            message = str(context.exception)
+            self.assertIn("Rejected configured override", message)
+            searched = message.split("Searched:\\n", 1)[1]
+            self.assertNotIn(foreign, searched)
 
     def test_platform_profile_owns_platform_specific_candidates(self) -> None:
         from tools.oneflow_gui.runtime_platform import platform_profile
