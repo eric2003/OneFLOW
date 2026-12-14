@@ -140,3 +140,7 @@ cleanup failures are written to the task log when possible. POSIX session creati
 groups but does not itself guarantee descendant cleanup after host failure.
 Automatic orphan termination on POSIX is intentionally not claimed by this
 recovery contract; unresolved tasks remain visible for explicit operator action.
+A POSIX integration contract forcibly exits a real host while its isolated child
+is running, then verifies that reconciliation reports the task as unresolved
+and leaves the identity-verified child alive. The test explicitly cleans up
+its own child afterward; it does not weaken the production fail-closed policy.
