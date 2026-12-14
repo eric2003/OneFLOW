@@ -26,6 +26,16 @@ CONTRACT_MODULES = (
     "tools.oneflow_gui.test_desktop_integration",
     "tools.oneflow_gui.test_source_editor",
     "tools.oneflow_gui.test_test_runner",
+    "tools.oneflow_gui.test_case_repository",
+    "tools.oneflow_gui.test_mesh_layout_projects",
+    "tools.oneflow_gui.test_parameter_document",
+    "tools.oneflow_gui.test_parameter_model",
+    "tools.oneflow_gui.test_parameter_resolution",
+    "tools.oneflow_gui.test_project_templates",
+    "tools.oneflow_gui.test_workflow_case_runtime",
+    "tools.oneflow_gui.test_workflow_execution",
+    "tools.oneflow_gui.test_workflow_graph_runner",
+    "tools.oneflow_gui.test_workflow_plan",
 )
 
 

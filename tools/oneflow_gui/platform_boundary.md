@@ -59,3 +59,19 @@ This is a static architectural guard, not proof that every GUI feature works on 
 ## Cross-platform execution coverage
 
 The selected GUI/runtime contract suite is defined once in `tools/oneflow_gui/runtime_contracts.py` and executed on Windows and Ubuntu by the Python services matrix, and on macOS by the dedicated GUI workflow. This keeps the tested contract set aligned across operating systems. Host-specific integration checks inside the suite may skip when their native API is unavailable; platform-independent tests inject the target platform explicitly.
+
+
+## Feature-level contract coverage
+
+The shared suite also includes deterministic feature/service tests that do not create
+native windows or require an installed solver. These cover:
+
+- case catalog and implementation selection contracts;
+- project-template staging and mesh-layout project creation;
+- parameter document parsing, classification, resolution, and safe multi-file updates;
+- workflow plan validation, artifact staging, and dependency-ordered graph execution.
+
+These tests exercise the platform-neutral behavior used by the GUI on every CI
+operating system. Tests that require a visible desktop, real native dialogs, or
+external application installations remain in their dedicated integration workflows
+rather than being forced into this shared suite.
