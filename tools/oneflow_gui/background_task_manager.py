@@ -13,6 +13,7 @@ from typing import Sequence
 
 from .background_task_registry import ACTIVE_STATUSES, BackgroundTaskRegistry, utc_now
 from .process_control import process_group_options, validate_process_command
+from .process_identity import identity_supported, process_identity_matches
 
 def _reap_host_process(process: subprocess.Popen) -> None:
     """Wait for a detached host so its process handle is always collected."""
@@ -115,3 +116,88 @@ def request_background_stop(root: Path, task_id: str) -> None:
     task = registry.update(task_id, request_stop)
     if task.status not in ACTIVE_STATUSES:
         stop_file.unlink(missing_ok=True)
+
+
+_reconcile_lock = threading.Lock()
+_last_reconcile: dict[str, float] = {}
+
+
+def reconcile_background_tasks(root: Path, *, force: bool = False) -> dict[str, object]:
+    """Conservatively reconcile active records without PID-only process cleanup."""
+    registry = BackgroundTaskRegistry(root)
+    key = str(root.resolve())
+    now = time.monotonic()
+    with _reconcile_lock:
+        if not force and now - _last_reconcile.get(key, 0.0) < 5.0:
+            return {"checked": 0, "unchanged": 0, "lost": [], "unresolved": [], "throttled": True}
+        _last_reconcile[key] = now
+
+    report: dict[str, object] = {
+        "checked": 0, "unchanged": 0, "lost": [], "unresolved": [], "throttled": False
+    }
+    if not identity_supported():
+        report["unresolved"].extend({
+            "task_id": task.task_id,
+            "reason": "This platform has no supported process identity provider; automatic recovery was not attempted.",
+        } for task in registry.list_active_tasks())
+        report["checked"] = len(report["unresolved"])
+        return report
+
+    for task in registry.list_active_tasks():
+        report["checked"] = int(report["checked"]) + 1
+        if not task.host_identity or task.host_pid is None:
+            report["unresolved"].append({
+                "task_id": task.task_id,
+                "reason": "Host process identity is unavailable; automatic recovery was not attempted.",
+            })
+            continue
+
+        host_matches = process_identity_matches(task.host_pid, task.host_identity)
+        if host_matches is True:
+            report["unchanged"] = int(report["unchanged"]) + 1
+            continue
+        if host_matches is None:
+            report["unresolved"].append({
+                "task_id": task.task_id,
+                "reason": "The host identity could not be checked; automatic recovery was not attempted.",
+            })
+            continue
+
+        if task.process_pid is None:
+            reason = "Host exited before a child process was recorded."
+        elif not task.process_identity:
+            report["unresolved"].append({
+                "task_id": task.task_id,
+                "reason": "Child process identity is missing; PID reuse cannot be excluded.",
+            })
+            continue
+        else:
+            child_matches = process_identity_matches(task.process_pid, task.process_identity)
+            if child_matches is True:
+                report["unresolved"].append({
+                    "task_id": task.task_id,
+                    "reason": "The recorded child is still alive without its host; safe process-handle cleanup is unavailable.",
+                })
+                continue
+            if child_matches is None:
+                report["unresolved"].append({
+                    "task_id": task.task_id,
+                    "reason": "The child identity could not be checked; PID reuse cannot be excluded.",
+                })
+                continue
+            reason = "Host and recorded child processes are no longer present with their recorded identities."
+
+        updated = registry.update(
+            task.task_id,
+            lambda current, message=reason: replace(
+                current, status="lost", updated_at=utc_now(), message=message
+            ) if current.status in ACTIVE_STATUSES else current,
+        )
+        if updated.status == "lost":
+            report["lost"].append(task.task_id)
+        else:
+            report["unresolved"].append({
+                "task_id": task.task_id,
+                "reason": "Task became terminal during reconciliation; its state was preserved.",
+            })
+    return report

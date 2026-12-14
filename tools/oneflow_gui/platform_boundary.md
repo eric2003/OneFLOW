@@ -67,6 +67,7 @@ The current baseline records historical implementation sites with narrowly state
 | --- | --- |
 | `__main__.py` | Select the operating-system cache convention for Python bytecode. |
 | `process_control.py` | Own process-group creation, Windows Job Objects, and process-tree termination. |
+| `process_identity.py` | Own stable process-start identity tokens (Linux procfs and Windows process creation time); unsupported platforms fail closed. |
 | `file_lock.py` | Own Windows and POSIX advisory file-lock implementations. |
 | `path_utils.py` | Normalize and compare paths using host filesystem semantics. |
 | `executable_discovery.py` | Resolve conventional executable names and locations. |
@@ -113,3 +114,28 @@ These tests exercise the platform-neutral behavior used by the GUI on every CI
 operating system. Tests that require a visible desktop, real native dialogs, or
 external application installations remain in their dedicated integration workflows
 rather than being forced into this shared suite.
+
+
+## Background process identity and recovery
+
+Background task records retain both host and child PID values together with
+process-start identity tokens. Linux tokens combine the kernel boot ID and
+`/proc/<pid>/stat` start-time ticks; Windows tokens use process creation
+FILETIME. Older records remain readable because identity fields are optional.
+macOS currently reports recovery as unsupported and fails closed rather than
+using a PID-only guess.
+
+The manager dialog invokes the recovery coordinator during refresh. Identity
+scans are throttled to at most once every five seconds per task root. A matching
+host identity means the task remains owned by that host, even after GUI restart.
+If the host is gone, the manager marks a task `lost` only when the recorded
+child is also demonstrably gone, or when no child was recorded. A live child
+without its host is reported as unresolved. The restarted manager does not issue
+PID-only `kill`/`killpg` operations because it has no retained process handle
+with which to close the PID-reuse race safely.
+
+Windows Job Objects with kill-on-close remain the primary child-tree cleanup
+mechanism while the host is alive. POSIX session creation isolates process
+groups but does not itself guarantee descendant cleanup after host failure.
+Automatic orphan termination on POSIX is intentionally not claimed by this
+recovery contract; unresolved tasks remain visible for explicit operator action.

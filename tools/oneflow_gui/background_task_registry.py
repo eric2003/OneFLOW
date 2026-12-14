@@ -58,6 +58,8 @@ class BackgroundTask:
     updated_at: str
     log_file: str
     message: str = ""
+    host_identity: str | None = None
+    process_identity: str | None = None
 
     @classmethod
     def create(

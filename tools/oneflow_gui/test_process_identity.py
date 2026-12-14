@@ -1,0 +1,124 @@
+"""Tests for stable process identity and conservative task recovery."""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+import unittest
+from dataclasses import asdict, replace
+from pathlib import Path
+from unittest.mock import patch
+
+from tools.oneflow_gui.background_task_manager import reconcile_background_tasks
+from tools.oneflow_gui.background_task_registry import BackgroundTask, BackgroundTaskRegistry
+from tools.oneflow_gui.process_identity import (
+    get_process_identity, identity_supported, process_identity_matches
+)
+
+
+class ProcessIdentityTest(unittest.TestCase):
+    def test_current_process_has_stable_identity_on_linux(self) -> None:
+        if not Path("/proc/self/stat").exists():
+            self.skipTest("Linux procfs is unavailable")
+        identity = get_process_identity(os.getpid(), platform_name="linux")
+        self.assertIsNotNone(identity)
+        self.assertTrue(identity.startswith("linux:"))
+
+    def test_missing_process_has_no_identity(self) -> None:
+        if not Path("/proc/self/stat").exists():
+            self.skipTest("Linux procfs is unavailable")
+        self.assertIsNone(get_process_identity(2**30, platform_name="linux"))
+
+    def test_live_process_identity_matches(self) -> None:
+        if not Path("/proc/self/stat").exists():
+            self.skipTest("Linux procfs is unavailable")
+        identity = get_process_identity(os.getpid(), platform_name="linux")
+        self.assertIs(process_identity_matches(os.getpid(), identity, platform_name="linux"), True)
+
+    def test_unsupported_platform_fails_closed(self) -> None:
+        self.assertFalse(identity_supported("darwin"))
+        self.assertIsNone(get_process_identity(os.getpid(), platform_name="darwin"))
+        self.assertIsNone(process_identity_matches(os.getpid(), "token", platform_name="darwin"))
+
+
+class BackgroundTaskRecoveryTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.registry = BackgroundTaskRegistry(self.root)
+        self.task = BackgroundTask.create(
+            task_id="recovery-1",
+            project_directory=self.root,
+            executable=Path(os.sys.executable),
+            execution_mode="source",
+            log_file=self.root / "task.log",
+        )
+
+    def save(self, **changes) -> None:
+        self.registry.save(replace(self.task, **changes))
+
+    def test_legacy_record_without_identity_fields_remains_readable(self) -> None:
+        payload = {"schema_version": 1, "task": asdict(self.task)}
+        payload["task"].pop("host_identity")
+        payload["task"].pop("process_identity")
+        record = self.registry.records_directory / "recovery-1.json"
+        record.write_text(json.dumps(payload), encoding="utf-8")
+        loaded = self.registry.load("recovery-1")
+        self.assertIsNone(loaded.host_identity)
+        self.assertIsNone(loaded.process_identity)
+
+    def test_matching_host_is_left_running(self) -> None:
+        self.save(status="running", host_pid=123, host_identity="host-token")
+        with patch("tools.oneflow_gui.background_task_manager.identity_supported", return_value=True), patch(
+            "tools.oneflow_gui.background_task_manager.process_identity_matches",
+            return_value=True,
+        ):
+            report = reconcile_background_tasks(self.root, force=True)
+        self.assertEqual(report["unchanged"], 1)
+        self.assertEqual(self.registry.load("recovery-1").status, "running")
+
+    def test_missing_legacy_identity_is_unresolved_not_killed(self) -> None:
+        self.save(status="running", host_pid=123)
+        with patch("tools.oneflow_gui.background_task_manager.identity_supported", return_value=True):
+            report = reconcile_background_tasks(self.root, force=True)
+        self.assertEqual(len(report["unresolved"]), 1)
+        self.assertEqual(self.registry.load("recovery-1").status, "running")
+
+    def test_dead_host_and_child_without_identity_is_unresolved(self) -> None:
+        self.save(status="running", host_pid=123, host_identity="old-host",
+                  process_pid=456)
+        with patch("tools.oneflow_gui.background_task_manager.identity_supported", return_value=True), patch(
+            "tools.oneflow_gui.background_task_manager.process_identity_matches",
+            side_effect=[False, None],
+        ):
+            report = reconcile_background_tasks(self.root, force=True)
+        self.assertEqual(len(report["unresolved"]), 1)
+        self.assertEqual(self.registry.load("recovery-1").status, "running")
+
+    def test_dead_host_and_child_identity_mismatch_marks_lost(self) -> None:
+        self.save(status="running", host_pid=123, host_identity="old-host",
+                  process_pid=456, process_identity="old-child")
+        with patch("tools.oneflow_gui.background_task_manager.identity_supported", return_value=True), patch(
+            "tools.oneflow_gui.background_task_manager.process_identity_matches",
+            side_effect=[False, False],
+        ):
+            report = reconcile_background_tasks(self.root, force=True)
+        self.assertEqual(report["lost"], ["recovery-1"])
+        self.assertEqual(self.registry.load("recovery-1").status, "lost")
+
+    def test_dead_host_with_live_child_is_unresolved(self) -> None:
+        self.save(status="running", host_pid=123, host_identity="old-host",
+                  process_pid=456, process_identity="child-token")
+        with patch("tools.oneflow_gui.background_task_manager.identity_supported", return_value=True), patch(
+            "tools.oneflow_gui.background_task_manager.process_identity_matches",
+            side_effect=[False, True],
+        ):
+            report = reconcile_background_tasks(self.root, force=True)
+        self.assertEqual(len(report["unresolved"]), 1)
+        self.assertEqual(self.registry.load("recovery-1").status, "running")
+
+
+if __name__ == "__main__":
+    unittest.main()

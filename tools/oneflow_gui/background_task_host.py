@@ -16,6 +16,7 @@ from .background_task_registry import (
     BackgroundTaskRegistry,
     utc_now,
 )
+from .process_identity import get_process_identity
 from .process_control import (
     attach_process_job,
     close_process_job,
@@ -62,6 +63,8 @@ def run_host(
             current,
             host_pid=os.getpid(),
             process_pid=None,
+            host_identity=get_process_identity(os.getpid()),
+            process_identity=None,
             status=("stopping" if current.status == "stopping" else "running"),
             updated_at=utc_now(),
             message="Background host started.",
@@ -93,6 +96,7 @@ def run_host(
                 lambda current: replace(
                     current,
                     process_pid=process.pid,
+                    process_identity=get_process_identity(process.pid),
                     updated_at=utc_now(),
                     message="OneFLOW process started.",
                 ),

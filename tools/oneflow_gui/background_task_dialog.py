@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from .background_task_manager import request_background_stop
+from .background_task_manager import reconcile_background_tasks, request_background_stop
 from .background_task_registry import ACTIVE_STATUSES, BackgroundTask, BackgroundTaskRegistry
 
 
@@ -137,6 +137,12 @@ class BackgroundTaskDialog(QDialog):
 
     def refresh(self) -> None:
         selected_id = self._selected_task_id()
+        # Recovery remains in the manager service; its process scans are throttled.
+        recovery_report = reconcile_background_tasks(self._registry.root)
+        unresolved = recovery_report.get("unresolved", [])
+        self.status_label.setToolTip("\n".join(
+            f"{item['task_id']}: {item['reason']}" for item in unresolved
+        ))
         all_tasks = self._registry.list_tasks()
         if self.show_finished_checkbox.isChecked():
             self._tasks = all_tasks
@@ -150,10 +156,12 @@ class BackgroundTaskDialog(QDialog):
         if self.show_finished_checkbox.isChecked():
             self.status_label.setText(
                 f"{active_count} active task(s); {len(all_tasks) - active_count} finished task record(s)."
+                + (f" {len(unresolved)} recovery item(s) need attention." if unresolved else "")
             )
         else:
             self.status_label.setText(
                 f"{active_count} active task(s). Finished task records are hidden."
+                + (f" {len(unresolved)} recovery item(s) need attention." if unresolved else "")
             )
         self.table.setRowCount(len(self._tasks))
         selected_row = -1
