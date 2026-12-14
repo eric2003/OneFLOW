@@ -1508,7 +1508,7 @@ def native_mesh_validation_rows(report: dict) -> tuple[dict, ...]:
             candidate = (root / relative).resolve()
             candidate.relative_to(root)
             if not candidate.is_file():
-                if relative.name.endswith(".msh.report.json"):
+                if relative.name.endswith((".msh.report.json", ".report.json")):
                     rows.append({
                         "kind": "diagnostic", "status": "MISSING",
                         "path": relative.as_posix(),
@@ -1518,7 +1518,7 @@ def native_mesh_validation_rows(report: dict) -> tuple[dict, ...]:
             try:
                 document = json.loads(candidate.read_text(encoding="utf-8"))
             except (OSError, UnicodeError, json.JSONDecodeError) as error:
-                if relative.name.endswith(".msh.report.json"):
+                if relative.name.endswith((".msh.report.json", ".report.json")):
                     rows.append({
                         "kind": "diagnostic", "status": "INVALID",
                         "path": relative.as_posix(),
@@ -1526,7 +1526,7 @@ def native_mesh_validation_rows(report: dict) -> tuple[dict, ...]:
                     })
                 continue
             if not isinstance(document, dict):
-                if relative.name.endswith(".msh.report.json"):
+                if relative.name.endswith((".msh.report.json", ".report.json")):
                     rows.append({
                         "kind": "diagnostic", "status": "INVALID",
                         "path": relative.as_posix(),
@@ -1534,7 +1534,7 @@ def native_mesh_validation_rows(report: dict) -> tuple[dict, ...]:
                     })
                 continue
             if document.get("schema") != "oneflow.native-volume-mesh-report":
-                if relative.name.endswith(".msh.report.json"):
+                if relative.name.endswith((".msh.report.json", ".report.json")):
                     rows.append({
                         "kind": "diagnostic", "status": "INVALID",
                         "path": relative.as_posix(),
@@ -2020,6 +2020,20 @@ def _copy_existing_mesh(source: Path, destination: Path) -> None:
     if source == destination.resolve():
         raise ValueError("Existing mesh source and staged destination must differ.")
     shutil.copy2(source, destination)
+
+    # Native volume-mesh validation is written beside the MSH. Preserve either
+    # the explicit <stem>.report.json name used by geometry runners or the
+    # default <mesh>.report.json sidecar when staging an existing mesh.
+    report_pairs = (
+        (source.with_suffix(".report.json"), destination.with_suffix(".report.json")),
+        (Path(f"{source}.report.json"), Path(f"{destination}.report.json")),
+    )
+    for source_report, destination_report in report_pairs:
+        if not source_report.is_file():
+            continue
+        if source_report.resolve() == destination_report.resolve():
+            continue
+        shutil.copy2(source_report, destination_report)
 
 
 def _downstream_lineage_artifacts(steps: list[dict], run_root: Path) -> list[dict]:

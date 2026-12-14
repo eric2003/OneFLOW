@@ -653,6 +653,70 @@ jobs:
 
           }
 
+      - name: Verify native C++ validator evidence through Mesh-to-CFD GUI consumer
+        if: steps.gmsh_setup.outputs.available == 'true'
+        timeout-minutes: 20
+        env:
+          ONEFLOW_ROOT: ${{ github.workspace }}/install
+          HDF5_ROOT: ${{ github.workspace }}/_deps/hdf5/${{ env.HDF5_VERSION }}
+          CGNS_ROOT: ${{ github.workspace }}/_deps/cgns/${{ env.CGNS_VERSION }}
+          METIS_ROOT: ${{ github.workspace }}/_deps/metis/METIS-VS2022-STATIC/${{ env.METIS_VERSION }}
+          MSMPI_ROOT: C:/Program Files/Microsoft MPI
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $runtimePaths = @(
+              "$env:ONEFLOW_ROOT/bin",
+              "$env:HDF5_ROOT/bin",
+              "$env:CGNS_ROOT/bin",
+              "$env:METIS_ROOT/lib",
+              "$env:MSMPI_ROOT/Bin"
+          )
+          foreach ($path in $runtimePaths) {
+              if (Test-Path $path) { $env:Path = "$path;$env:Path" }
+          }
+          $gmsh = Get-Command gmsh.exe -ErrorAction Stop
+          $env:ONEFLOW_HOME = Join-Path $env:RUNNER_TEMP "oneflow-oecd-nea-gui-evidence-home"
+
+          # Reuse the real native C++ mesh and its report produced by the
+          # preceding OECD/NEA C++ validation step; do not regenerate geometry.
+          $nativeCaseRoot = Join-Path $env:RUNNER_TEMP "oneflow-oecd-nea-native-cpp-stl"
+          $nativeStl = Join-Path $nativeCaseRoot "input/pipe_tee_oecd_nea_vattenfall.stl"
+          $nativeMesh = Join-Path $nativeCaseRoot "results/pipe_tee_oecd_nea_vattenfall.msh"
+          $nativeReport = [System.IO.Path]::ChangeExtension($nativeMesh, ".report.json")
+          foreach ($artifact in @($nativeStl, $nativeMesh, $nativeReport)) {
+              if (-not (Test-Path $artifact)) { throw "Required native C++ artifact is missing: $artifact" }
+          }
+
+          $projectRoot = (python -c "import sys; from pathlib import Path; from tools.oneflow_gui.mesh_project import create_mesh_project_from_stl; project = create_mesh_project_from_stl(Path.cwd(), Path(sys.argv[1]), 'pipe-tee-oecd-nea-native-cpp-gui-evidence', geometry_source='occ_native'); print(project['directory'])" $nativeStl | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0) { throw "OECD/NEA native C++ GUI evidence project creation failed." }
+          $projectMesh = Join-Path $projectRoot "results/pipe_tee_oecd_nea_vattenfall.msh"
+          $projectReport = [System.IO.Path]::ChangeExtension($projectMesh, ".report.json")
+          New-Item -ItemType Directory -Force -Path (Split-Path $projectMesh) | Out-Null
+          Copy-Item $nativeMesh $projectMesh -Force
+          Copy-Item $nativeReport $projectReport -Force
+
+          $stageRoot = Join-Path $env:RUNNER_TEMP "oneflow-oecd-nea-gui-evidence-validation"
+          python -m tools.oneflow_gui.mesh_validation --oneflow-executable (Join-Path $env:ONEFLOW_ROOT "bin/OneFLOW.exe") --gmsh $gmsh.Source --mesh-case-id stl_to_gmsh_pipe_tee_oecd_nea_vattenfall --mesh-file $projectMesh --project-directory $projectRoot --stage-root $stageRoot --operating-mode main_left_branch_inlets --cfd-template-id laminar_flat_plate --max-steps 2
+          if ($LASTEXITCODE -ne 0) { throw "OECD/NEA native C++ Mesh-to-CFD GUI evidence workflow failed." }
+
+          $sharedReportPath = Join-Path $stageRoot "mesh-validation-report.json"
+          if (-not (Test-Path $sharedReportPath)) { throw "Mesh-to-CFD shared report is missing: $sharedReportPath" }
+          $sharedReport = Get-Content -Raw $sharedReportPath | ConvertFrom-Json
+          $nativeReportRelative = "stl_to_gmsh/results/pipe_tee_oecd_nea_vattenfall.report.json"
+          $nativeReportArtifacts = @($sharedReport.artifacts.files | Where-Object { $_.path -eq $nativeReportRelative })
+          if ($nativeReportArtifacts.Count -ne 1) {
+              throw "Native C++ report was not preserved in the shared artifact manifest: $nativeReportRelative"
+          }
+          python -c "import json,sys; from tools.oneflow_gui.mesh_validation import native_mesh_validation_rows; report=json.loads(open(sys.argv[1], encoding='utf-8').read()); rows=native_mesh_validation_rows(report); matches=[row for row in rows if row.get('kind') == 'validation' and row.get('validator_id') == 'geometry.circular_t_junction.boolean_union_containment' and row.get('status') == 'PASS']; assert matches, rows; print('PASS: GUI consumer discovered native C++ validator evidence: ' + matches[0]['validator_id'])" $sharedReportPath
+          if ($LASTEXITCODE -ne 0) { throw "GUI consumer did not discover the native C++ validator evidence." }
+          foreach ($stageName in @("existing_msh_input", "gmsh_to_cgns", "cgns_to_oneflow", "cfd_smoke")) {
+              $stage = $sharedReport.stages.PSObject.Properties[$stageName].Value
+              if ($null -eq $stage -or $stage.status -ne "PASS") {
+                  throw "Native C++ GUI evidence workflow stage '$stageName' did not pass."
+              }
+          }
+
       - name: Upload generic STL mesh-to-CFD smoke evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -661,6 +725,8 @@ jobs:
           path: |
             ${{ runner.temp }}/oneflow-generic-curved-shell-home
             ${{ runner.temp }}/oneflow-generic-curved-shell-validation
+            ${{ runner.temp }}/oneflow-oecd-nea-gui-evidence-home
+            ${{ runner.temp }}/oneflow-oecd-nea-gui-evidence-validation
             ${{ runner.temp }}/oneflow-pipe-tee-case
             ${{ runner.temp }}/oneflow-pipe-tee-home
             ${{ runner.temp }}/oneflow-pipe-tee-validation

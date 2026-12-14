@@ -402,6 +402,65 @@ class RunArtifactInventoryTest(unittest.TestCase):
             self.assertNotIn(str(root), by_path["stl_to_gmsh/input/model.stl"]["path"])
             self.assertNotIn("mesh-validation-report.json", by_path)
 
+    def test_existing_mesh_staging_preserves_native_report_and_gui_evidence(self):
+        validation = {
+            "validator_id": "geometry.circular_t_junction.boolean_union_containment",
+            "status": "PASS",
+            "message": "Native C++ containment validation passed.",
+            "evidence": {"tetrahedra_checked": 1448, "tolerance_m": 1.0e-6},
+        }
+        native_report = {
+            "schema": "oneflow.native-volume-mesh-report",
+            "version": 1,
+            "status": "validated",
+            "validations": [validation],
+        }
+        for report_style in ("stem", "mesh_suffix"):
+            with self.subTest(report_style=report_style), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                source = root / "source/model.msh"
+                source.parent.mkdir(parents=True)
+                source.write_bytes(b"native C++ mesh")
+                source_report = (
+                    source.with_suffix(".report.json")
+                    if report_style == "stem"
+                    else Path(f"{source}.report.json")
+                )
+                source_report.write_text(
+                    json.dumps(native_report), encoding="utf-8"
+                )
+                run_root = root / "run"
+                destination = run_root / "stl_to_gmsh/results/model.msh"
+
+                _copy_existing_mesh(source, destination)
+
+                staged_report = (
+                    destination.with_suffix(".report.json")
+                    if report_style == "stem"
+                    else Path(f"{destination}.report.json")
+                )
+                self.assertTrue(destination.is_file())
+                self.assertEqual(
+                    json.loads(staged_report.read_text(encoding="utf-8")),
+                    native_report,
+                )
+                report_path = run_root / "mesh-validation-report.json"
+                manifest = _collect_run_artifacts(run_root, report_path)
+                shared_report = {
+                    "artifacts": {
+                        "run_directory": str(run_root),
+                        "files": manifest,
+                    }
+                }
+                rows = native_mesh_validation_rows(shared_report)
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(rows[0]["kind"], "validation")
+                self.assertEqual(rows[0]["validator_id"], validation["validator_id"])
+                self.assertEqual(rows[0]["status"], "PASS")
+                self.assertEqual(rows[0]["evidence"], validation["evidence"])
+                self.assertIn(staged_report.relative_to(run_root).as_posix(),
+                              {item["path"] for item in manifest})
+
     def test_artifact_paths_report_available_missing_and_reject_escape_paths(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
