@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 import subprocess
 from dataclasses import dataclass
+from threading import RLock
+from types import MappingProxyType
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
@@ -40,6 +42,17 @@ class RuntimeCapabilitySnapshot:
     environment_document: Mapping[str, Any] | None = None
 
 
+def _freeze(value: Any) -> Any:
+    """Recursively freeze JSON-like evidence before publishing a snapshot."""
+    if isinstance(value, Mapping):
+        return MappingProxyType({key: _freeze(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze(item) for item in value)
+    if isinstance(value, tuple):
+        return tuple(_freeze(item) for item in value)
+    return value
+
+
 class RuntimeCapabilityService:
     """Capture runtime evidence on demand and reuse it until explicitly refreshed.
 
@@ -70,18 +83,25 @@ class RuntimeCapabilityService:
         self._process_runner = process_runner
         self._probe_timeout = probe_timeout
         self._snapshot: RuntimeCapabilitySnapshot | None = None
+        self._lock = RLock()
 
     def _environment(self) -> Mapping[str, str]:
         return os.environ if self._environ is None else self._environ
 
     def snapshot(self) -> RuntimeCapabilitySnapshot:
         """Return the cached snapshot, capturing it only for the first consumer."""
-        if self._snapshot is None:
-            return self.refresh()
-        return self._snapshot
+        with self._lock:
+            if self._snapshot is None:
+                return self._capture()
+            return self._snapshot
 
     def refresh(self) -> RuntimeCapabilitySnapshot:
         """Re-run all probes and atomically replace the cached snapshot."""
+        with self._lock:
+            return self._capture()
+
+    def _capture(self) -> RuntimeCapabilitySnapshot:
+        """Build one complete snapshot while holding the service lock."""
         environment = self._environment()
         platform = normalize_platform_key(self._platform_name)
         user_data_root: Path | None = None
@@ -118,7 +138,7 @@ class RuntimeCapabilityService:
                 document = None
             else:
                 try:
-                    document = self._runtime_query(executable)
+                    document = _freeze(self._runtime_query(executable))
                 except FileNotFoundError as error:
                     oneflow = RuntimeProbe("OneFLOW", "not_found", path=executable, detail=str(error))
                     document = None

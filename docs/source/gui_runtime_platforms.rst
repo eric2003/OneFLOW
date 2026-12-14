@@ -91,8 +91,8 @@ for ``OneFLOW --environment --format json``. The Runtime Environment dialog
 and persisted run evidence both consume this service; neither reimplements
 subprocess invocation or JSON validation.
 
-``runtime_capabilities.py`` owns the immutable, cached runtime capability
-snapshot consumed by Workbench windows. Constructing the service is lazy and
+``runtime_capabilities.py`` owns the immutable, thread-safe cached runtime
+capability snapshot consumed by Workbench windows. Constructing the service is lazy and
 never launches a process during GUI startup. The first consumer captures the
 selected OneFLOW environment, verifies the Geometry CLI with its read-only
 ``list`` command, probes Gmsh with ``-version``, and resolves the persistent

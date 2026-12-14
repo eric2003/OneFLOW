@@ -21,6 +21,7 @@ CONTRACT_MODULES = (
     "tools.oneflow_gui.test_process_control",
     "tools.oneflow_gui.test_run_environment_evidence",
     "tools.oneflow_gui.test_runtime_environment",
+    "tools.oneflow_gui.test_runtime_capabilities",
     "tools.oneflow_gui.test_runner_process",
     "tools.oneflow_gui.test_user_data_paths",
     "tools.oneflow_gui.test_workflow_process",

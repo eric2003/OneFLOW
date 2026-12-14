@@ -43,6 +43,8 @@ class RuntimeCapabilityServiceTest(unittest.TestCase):
             self.assertEqual(first.gmsh.version, "Gmsh 4.15.2")
             self.assertEqual(first.user_data_root, (root / "user-data").resolve())
             self.assertIs(service.snapshot(), first)
+            with self.assertRaises(TypeError):
+                first.environment_document["schema_version"] = 9
             self.assertEqual(calls, {"runtime": 1, "process": 2})
             second = service.refresh()
             self.assertIsNot(second, first)
