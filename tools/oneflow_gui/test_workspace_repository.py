@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
 
+from tools.oneflow_gui.path_utils import PathResolutionError
 from tools.oneflow_gui.workspace_repository import (
     SCHEMA_VERSION,
     WorkspaceDefinition,
@@ -137,6 +139,14 @@ class WorkspaceRepositoryTest(unittest.TestCase):
         ])
         with self.assertRaisesRegex(ValueError, "exactly one case"):
             WorkspaceDefinition.from_dict(data)
+
+    def test_workspace_file_paths_reject_foreign_absolute_syntax(self) -> None:
+        workspace = WorkspaceDefinition.from_dict(workspace_data())
+        foreign = "/home/runner/sample.ofw" if os.name == "nt" else r"C:\\Users\\runner\\sample.ofw"
+        with self.assertRaises(PathResolutionError):
+            load_workspace(foreign)
+        with self.assertRaises(PathResolutionError):
+            save_workspace(foreign, workspace)
 
     def test_rejects_non_workspace_extension(self) -> None:
         workspace = WorkspaceDefinition.from_dict(workspace_data())

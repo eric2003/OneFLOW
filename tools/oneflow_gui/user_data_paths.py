@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping
 
-from tools.oneflow_gui.path_utils import PathResolutionError, resolve_host_path
+from tools.oneflow_gui.path_utils import HostPathResolver, PathResolutionError
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,13 +34,13 @@ class UserDataPaths:
         """
         environment = os.environ if environ is None else environ
         configured_root = environment.get("ONEFLOW_HOME", "").strip()
-        default_root = resolve_host_path(
+        default_root = HostPathResolver.resolve(
             (home if home is not None else Path.home()) / ".oneflow"
         )
         if not configured_root:
             return cls(default_root)
         try:
-            root = resolve_host_path(configured_root, platform_name=platform_name)
+            root = HostPathResolver.resolve(configured_root, platform_name=platform_name)
         except PathResolutionError as error:
             if strict:
                 raise
