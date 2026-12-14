@@ -148,8 +148,7 @@ def reconcile_background_tasks(root: Path, *, force: bool = False) -> dict[str, 
         } for task in registry.list_active_tasks())
         report["checked"] = len(report["unresolved"])
         _last_reconcile_reports[key] = dict(report)
-        _last_reconcile_reports[key] = dict(report)
-    return report
+        return report
 
     for task in registry.list_active_tasks():
         report["checked"] = int(report["checked"]) + 1
@@ -208,4 +207,6 @@ def reconcile_background_tasks(root: Path, *, force: bool = False) -> dict[str, 
                 "task_id": task.task_id,
                 "reason": "Task became terminal during reconciliation; its state was preserved.",
             })
+
+    _last_reconcile_reports[key] = dict(report)
     return report
