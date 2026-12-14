@@ -297,8 +297,11 @@ class BackgroundTaskRecoveryTest(unittest.TestCase):
         try:
             deadline = time.monotonic() + 10.0
             while time.monotonic() < deadline:
-                task = self.registry.load("recovery-1")
-                if task.process_pid is not None and task.process_identity:
+                try:
+                    task = self.registry.load("recovery-1")
+                except FileNotFoundError:
+                    task = None
+                if task is not None and task.process_pid is not None and task.process_identity:
                     child_pid = task.process_pid
                     child_identity = task.process_identity
                     break

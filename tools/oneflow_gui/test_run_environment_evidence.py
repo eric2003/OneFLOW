@@ -21,6 +21,7 @@ class RunEnvironmentEvidenceTest(unittest.TestCase):
             document = {
                 "schema_version": 1,
                 "oneflow": {"version": "1.0.2.0"},
+                "build": {"compiler": "Clang", "compiler_version": "unknown", "configuration": "Debug"},
                 "dependencies": [],
             }
             completed = subprocess.CompletedProcess(

@@ -22,7 +22,7 @@ def query_runtime_environment(executable: str | Path, *, timeout: float = 15.0) 
         )
     except subprocess.TimeoutExpired as error:
         raise RuntimeError(
-            f"OneFLOW environment query exceeded {timeout:g} seconds."
+            f"OneFLOW environment query exceeded {timeout:g} seconds: {error}"
         ) from error
     if result.returncode != 0:
         detail = result.stderr.strip() or result.stdout.strip()
