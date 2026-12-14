@@ -105,6 +105,10 @@ class BackgroundTaskHostTest(unittest.TestCase):
     def test_stop_request_does_not_reopen_a_terminal_task(self) -> None:
         from dataclasses import replace
 
+        self.registry.update(
+            "task-001",
+            lambda current: replace(current, status="running"),
+        )
         task = self.registry.update(
             "task-001",
             lambda current: replace(
