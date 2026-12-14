@@ -12,7 +12,12 @@ from typing import Callable
 from uuid import uuid4
 
 from .models import CaseDefinition, CaseRunResult, RunState
-from .process_control import process_group_options, terminate_and_reap
+from .process_control import (
+    attach_process_job,
+    close_process_job,
+    process_group_options,
+    terminate_and_reap,
+)
 
 
 LogCallback = Callable[[str], None]
@@ -198,41 +203,51 @@ def run_case(
             bufsize=1,
             **process_group_options(),
         )
-        output_queue: queue.Queue[str | None] = queue.Queue()
+        attach_process_job(process)
+        job_closed = False
+        try:
+            output_queue: queue.Queue[str | None] = queue.Queue()
 
-        def read_output() -> None:
-            """Drain the pipe on a dedicated thread to avoid blocking cancellation."""
-            assert process.stdout is not None
-            try:
-                for line in process.stdout:
-                    output_queue.put(line.rstrip("\r\n"))
-            finally:
-                process.stdout.close()
-                output_queue.put(None)
+            def read_output() -> None:
+                """Drain the pipe on a dedicated thread to avoid blocking cancellation."""
+                assert process.stdout is not None
+                try:
+                    for line in process.stdout:
+                        output_queue.put(line.rstrip("\r\n"))
+                finally:
+                    process.stdout.close()
+                    output_queue.put(None)
 
-        reader = threading.Thread(
-            target=read_output,
-            name=f"oneflow-output-{case.case_id}",
-            daemon=True,
-        )
-        reader.start()
-        reader_finished = False
+            reader = threading.Thread(
+                target=read_output,
+                name=f"oneflow-output-{case.case_id}",
+                daemon=True,
+            )
+            reader.start()
+            reader_finished = False
 
-        while process.poll() is None or not reader_finished:
-            if cancel_event.is_set() and process.poll() is None:
-                log(f"[{case.case_id}] Stop requested; terminating process tree.")
-                terminate_and_reap(process)
+            while process.poll() is None or not reader_finished:
+                if process.poll() is not None and not job_closed:
+                    close_process_job(process)
+                    job_closed = True
 
-            try:
-                line = output_queue.get(timeout=0.1)
-                if line is None:
-                    reader_finished = True
-                else:
-                    log(f"[{case.case_id}] {line}")
-            except queue.Empty:
-                continue
+                if cancel_event.is_set() and process.poll() is None:
+                    log(f"[{case.case_id}] Stop requested; terminating process tree.")
+                    terminate_and_reap(process)
 
-        reader.join(timeout=1.0)
+                try:
+                    line = output_queue.get(timeout=0.1)
+                    if line is None:
+                        reader_finished = True
+                    else:
+                        log(f"[{case.case_id}] {line}")
+                except queue.Empty:
+                    continue
+
+            reader.join(timeout=1.0)
+        finally:
+            if not job_closed:
+                close_process_job(process)
         return_code = process.returncode
         if cancel_event.is_set():
             state = RunState.CANCELLED

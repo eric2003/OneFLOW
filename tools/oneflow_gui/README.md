@@ -579,4 +579,26 @@ cases are skipped only when the operating system or filesystem does not
 support the feature being tested.
 
 
+## Cross-platform process-tree ownership
+
+Both Development Case execution (`runner.py`) and Saved Workflow external
+commands (`workflow_process.py`) use the shared
+`tools.oneflow_gui.process_control` service. Each process starts in an
+isolated process group/session. On Windows, the workflow runner additionally
+attaches a Job Object configured to terminate remaining descendants when its
+handle is closed. The Development Case runner uses the same attachment and
+cleanup contract; process completion closes the Job Object even while output
+is still being drained, so descendants cannot keep inherited output pipes
+open indefinitely.
+
+Cancellation is centralized through `terminate_and_reap`: it stops the
+process tree using the platform-appropriate mechanism and waits for the direct
+child to exit. Windows Job Object attachment is best-effort because host
+policies or nested-job restrictions can prevent assignment; the existing
+process-tree termination fallbacks remain necessary. POSIX uses a new session
+and process-group termination. Keep these operating-system details inside
+`process_control.py`, and test the shared contract rather than duplicating
+platform branches in GUI widgets or workflow coordinators.
+
+
 Mesh-to-CFD Validation populates its **Geometry Producer** selector from each focused Case's catalog-declared `execution.implementations`. It is shown only when alternative producers exist, leaves multi-implementation choices unselected until the user chooses an implementation ID, and is not tied to a particular geometry family. The selected implementation changes only the `stl_to_gmsh` producer; MSH4 validation, Gmsh-to-CGNS, CGNS-to-OneFLOW, and CFD smoke stages remain shared. Within the dimension/category tree, Case titles omit the redundant `STL to Gmsh:` prefix because the parent category already supplies that context. Long milestone annotations are kept out of the tree and tooltips; lifecycle details remain in the case documentation and structured run reports. Cases with multiple producers identify them concisely as `Python` and `Native C++`, both in the title suffix and in the producer selector. T-junction Case names use the same family/route pattern as Variable-Section Pipe and Straight Rectangular Duct, with the geometry family first, the route (OCC Native, OCC → STL, or Manual STL) second, and the Automatic TETRA_4 mesh description last. OECD/NEA–Vattenfall remains explicit in those reference-case names to distinguish them from the general circular-duct T-junction.

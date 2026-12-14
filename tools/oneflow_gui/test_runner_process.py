@@ -15,6 +15,42 @@ from tools.oneflow_gui.runner import run_case
 
 
 class CaseRunnerProcessTest(unittest.TestCase):
+
+    def test_case_runner_attaches_and_closes_process_job(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source-case"
+            source.mkdir()
+            (source / "control.txt").write_text("case input", encoding="utf-8")
+            case = CaseDefinition(
+                "job-object-case",
+                "Job Object Case",
+                source,
+                source / "control.txt",
+                None,
+                None,
+            )
+            with (
+                patch(
+                    "tools.oneflow_gui.runner.build_command",
+                    return_value=[sys.executable, "-S", "-c", "print('case complete')"],
+                ),
+                patch("tools.oneflow_gui.runner.attach_process_job") as attach,
+                patch("tools.oneflow_gui.runner.close_process_job") as close,
+            ):
+                result = run_case(
+                    case,
+                    Path(sys.executable),
+                    root / "workspace",
+                    "run-job-object",
+                    threading.Event(),
+                    lambda message: None,
+                )
+
+            self.assertEqual(result.state, RunState.SUCCEEDED)
+            attach.assert_called_once()
+            close.assert_called_once()
+
     def test_cancellation_stops_solver_descendant_processes(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
