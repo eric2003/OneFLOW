@@ -144,6 +144,7 @@ def reconcile_background_tasks(root: Path, *, force: bool = False) -> dict[str, 
     if not identity_supported():
         report["unresolved"].extend({
             "task_id": task.task_id,
+            "kind": "platform_identity_unsupported",
             "reason": "This platform has no supported process identity provider; automatic recovery was not attempted.",
         } for task in registry.list_active_tasks())
         report["checked"] = len(report["unresolved"])
@@ -155,6 +156,7 @@ def reconcile_background_tasks(root: Path, *, force: bool = False) -> dict[str, 
         if not task.host_identity or task.host_pid is None:
             report["unresolved"].append({
                 "task_id": task.task_id,
+                "kind": "host_identity_missing",
                 "reason": "Host process identity is unavailable; automatic recovery was not attempted.",
             })
             continue
@@ -166,6 +168,7 @@ def reconcile_background_tasks(root: Path, *, force: bool = False) -> dict[str, 
         if host_matches is None:
             report["unresolved"].append({
                 "task_id": task.task_id,
+                "kind": "host_identity_unavailable",
                 "reason": "The host identity could not be checked; automatic recovery was not attempted.",
             })
             continue
@@ -175,6 +178,7 @@ def reconcile_background_tasks(root: Path, *, force: bool = False) -> dict[str, 
         elif not task.process_identity:
             report["unresolved"].append({
                 "task_id": task.task_id,
+                "kind": "child_identity_missing",
                 "reason": "Child process identity is missing; PID reuse cannot be excluded.",
             })
             continue
@@ -183,12 +187,14 @@ def reconcile_background_tasks(root: Path, *, force: bool = False) -> dict[str, 
             if child_matches is True:
                 report["unresolved"].append({
                     "task_id": task.task_id,
+                    "kind": "orphan_child_alive",
                     "reason": "The recorded child is still alive without its host; safe process-handle cleanup is unavailable.",
                 })
                 continue
             if child_matches is None:
                 report["unresolved"].append({
                     "task_id": task.task_id,
+                    "kind": "child_identity_unavailable",
                     "reason": "The child identity could not be checked; PID reuse cannot be excluded.",
                 })
                 continue
@@ -205,6 +211,7 @@ def reconcile_background_tasks(root: Path, *, force: bool = False) -> dict[str, 
         else:
             report["unresolved"].append({
                 "task_id": task.task_id,
+                "kind": "task_changed_during_recovery",
                 "reason": "Task became terminal during reconciliation; its state was preserved.",
             })
 

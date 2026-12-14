@@ -140,8 +140,26 @@ class BackgroundTaskDialog(QDialog):
         # Recovery remains in the manager service; its process scans are throttled.
         recovery_report = reconcile_background_tasks(self._registry.root)
         unresolved = recovery_report.get("unresolved", [])
-        self.status_label.setToolTip("\n".join(
-            f"{item['task_id']}: {item['reason']}" for item in unresolved
+        recovery_kinds = {
+            "platform_identity_unsupported": "platform identity unsupported",
+            "host_identity_missing": "host identity missing",
+            "host_identity_unavailable": "host identity unavailable",
+            "child_identity_missing": "child identity missing",
+            "orphan_child_alive": "orphan child still running",
+            "child_identity_unavailable": "child identity unavailable",
+            "task_changed_during_recovery": "task changed during recovery",
+        }
+        kind_counts: dict[str, int] = {}
+        for item in unresolved:
+            kind = str(item.get("kind", "unknown"))
+            kind_counts[kind] = kind_counts.get(kind, 0) + 1
+        recovery_summary = "; ".join(
+            f"{recovery_kinds.get(kind, kind)}: {count}"
+            for kind, count in sorted(kind_counts.items())
+        )
+        self.status_label.setToolTip("\\n".join(
+            f"{item['task_id']} [{recovery_kinds.get(item.get('kind'), item.get('kind', 'unknown'))}]: {item['reason']}"
+            for item in unresolved
         ))
         all_tasks = self._registry.list_tasks()
         if self.show_finished_checkbox.isChecked():
@@ -156,7 +174,7 @@ class BackgroundTaskDialog(QDialog):
         if self.show_finished_checkbox.isChecked():
             self.status_label.setText(
                 f"{active_count} active task(s); {len(all_tasks) - active_count} finished task record(s)."
-                + (f" {len(unresolved)} recovery item(s) need attention." if unresolved else "")
+                + (f" Recovery: {recovery_summary}." if unresolved else "")
             )
         else:
             self.status_label.setText(

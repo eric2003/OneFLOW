@@ -132,7 +132,11 @@ scans are throttled to at most once every five seconds per task root. A matching
 host identity means the task remains owned by that host, even after GUI restart.
 If the host is gone, the manager marks a task `lost` only when the recorded
 child is also demonstrably gone, or when no child was recorded. A live child
-without its host is reported as unresolved. The restarted manager does not issue
+without its host is reported as unresolved with the machine-readable kind
+`orphan_child_alive`; missing or unreadable host/child identities and unsupported
+providers have distinct recovery kinds. The task dialog summarizes these kinds
+in its status line and exposes per-task reasons in the tooltip. The restarted
+manager does not issue
 PID-only `kill`/`killpg` operations because it has no retained process handle
 with which to close the PID-reuse race safely.
 
