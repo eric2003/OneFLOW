@@ -6,6 +6,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from .path_utils import PathResolutionError, resolve_host_path
 from .user_data_paths import UserDataPaths
 
 
@@ -30,6 +31,7 @@ class ApplicationSettings:
     executable_path: str = ""
     run_mode: str = "single_case"
     source_editor: str = "vscode"
+    warnings: tuple[str, ...] = ()
 
     @classmethod
     def load(
@@ -51,27 +53,44 @@ class ApplicationSettings:
         repository = data.get("repository_root")
         if not isinstance(repository, str) or not repository.strip():
             return cls(repository_root=fallback_root)
+        warnings: list[str] = []
+        try:
+            repository_path = resolve_host_path(repository.strip())
+        except PathResolutionError as error:
+            repository_path = fallback_root.resolve()
+            warnings.append("Saved repository root is incompatible with this host: " + str(error))
         configuration = data.get("build_configuration", "Debug")
         if configuration not in {"Debug", "Release"}:
             configuration = "Debug"
         executable = data.get("executable_path", "")
         if not isinstance(executable, str):
             executable = ""
+        executable = executable.strip()
+        if executable:
+            try:
+                resolve_host_path(executable)
+            except PathResolutionError as error:
+                warnings.append("Saved executable path is incompatible with this host: " + str(error))
+                executable = ""
         run_mode = data.get("run_mode", "single_case")
         if run_mode not in {"single_case", "multi_case", "dependency_workflow"}:
             run_mode = "single_case"
         source_editor = data.get("source_editor", "vscode")
         if source_editor not in {"vscode", "vs2026", "vs2022", "notepad++"}:
             source_editor = "vscode"
-        return cls(Path(repository).expanduser(), configuration, executable, run_mode, source_editor)
+        return cls(repository_path, configuration, executable, run_mode, source_editor, tuple(warnings))
 
     def save(self, settings_file: Path | None = None) -> None:
         path = settings_file or UserDataPaths.discover().settings_file
         path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
-            "repository_root": str(self.repository_root.expanduser().resolve()),
+            "repository_root": str(resolve_host_path(self.repository_root)),
             "build_configuration": self.build_configuration,
-            "executable_path": self.executable_path,
+            "executable_path": (
+                str(resolve_host_path(self.executable_path))
+                if self.executable_path.strip()
+                else ""
+            ),
             "run_mode": self.run_mode,
             "source_editor": self.source_editor,
         }
@@ -85,7 +104,10 @@ def resolve_repository_root(
     discovered_root: Path,
 ) -> Path:
     """Use the configured checkout when present, with a portable launch fallback."""
-    configured = settings.repository_root.expanduser()
+    try:
+        configured = resolve_host_path(settings.repository_root)
+    except PathResolutionError:
+        return discovered_root.resolve()
     if configured.is_dir():
         return configured.resolve()
     return discovered_root.resolve()

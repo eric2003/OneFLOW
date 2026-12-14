@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Callable, Mapping
 
 from tools.oneflow_gui.runtime_platform import platform_profile
+from tools.oneflow_gui.path_utils import PathResolutionError, resolve_host_path
 
 
 class ExecutableNotFoundError(FileNotFoundError, RuntimeError):
@@ -32,7 +33,12 @@ def executable_candidates(
     profile = platform_profile(platform_name)
     root = repository_root.expanduser().resolve()
     configured = environment.get("ONEFLOW_EXECUTABLE", "").strip()
-    configured_candidates = [Path(configured).expanduser()] if configured else []
+    configured_candidates: list[Path] = []
+    if configured:
+        try:
+            configured_candidates.append(resolve_host_path(configured, platform_name=platform_name))
+        except PathResolutionError:
+            pass
     build_candidates = [root / item for item in profile.solver_build_candidates]
     fallback_candidates = [Path(item) for item in profile.solver_system_candidates]
     for variable, relative in profile.solver_installation_candidates:
@@ -70,8 +76,11 @@ def default_executable_path(
     environment = os.environ if environ is None else environ
     configured = environment.get("ONEFLOW_EXECUTABLE", "").strip()
     if configured:
-        configured_path = Path(configured).expanduser().resolve()
-        if configured_path.is_file():
+        try:
+            configured_path = resolve_host_path(configured, platform_name=platform_name)
+        except PathResolutionError:
+            configured_path = None
+        if configured_path is not None and configured_path.is_file():
             return configured_path
     profile = platform_profile(platform_name)
     root = repository_root.expanduser().resolve()
@@ -97,8 +106,12 @@ def discover_geometry_executable(
     root = repository_root.expanduser().resolve()
     candidates: list[Path] = []
     configured = environment.get("ONEFLOW_GEOMETRY_EXECUTABLE", "").strip()
+    rejected_override: str | None = None
     if configured:
-        candidates.append(Path(configured).expanduser())
+        try:
+            candidates.append(resolve_host_path(configured, platform_name=platform_name))
+        except PathResolutionError as error:
+            rejected_override = str(error)
     for suffix in profile.executable_suffixes:
         name = "OneFLOW_Geometry_CLI" + suffix
         candidates.extend(root / directory / name for directory in profile.geometry_build_directories)
@@ -120,7 +133,8 @@ def discover_geometry_executable(
     raise ExecutableNotFoundError(
         "Prebuilt OneFLOW_Geometry_CLI executable was not found. Build the "
         "OneFLOW_Geometry_CLI CMake target once or set ONEFLOW_GEOMETRY_EXECUTABLE. "
-        "Searched:\n" + "\n".join("  - " + item for item in searched)
+        + (("Rejected configured override: " + rejected_override + " ") if rejected_override else "")
+        + "Searched:\n" + "\n".join("  - " + item for item in searched)
     )
 
 
@@ -136,14 +150,21 @@ def discover_gmsh_executable(
     configured = environment.get("GMSH_EXECUTABLE", "").strip()
     candidates: list[Path] = []
     if configured:
-        candidates.append(Path(configured).expanduser())
+        try:
+            candidates.append(resolve_host_path(configured, platform_name=platform_name))
+        except PathResolutionError:
+            pass
     home = environment.get("GMSH_HOME", "").strip()
     if home:
-        home_path = Path(home).expanduser()
-        if home_path.is_file():
-            candidates.append(home_path)
-        else:
-            candidates.extend(home_path / name for name in profile.gmsh_executable_names)
+        try:
+            home_path = resolve_host_path(home, platform_name=platform_name)
+        except PathResolutionError:
+            home_path = None
+        if home_path is not None:
+            if home_path.is_file():
+                candidates.append(home_path)
+            else:
+                candidates.extend(home_path / name for name in profile.gmsh_executable_names)
     for name in profile.gmsh_executable_names:
         located = _path_lookup(name, environment.get("PATH"), path_lookup)
         if located:

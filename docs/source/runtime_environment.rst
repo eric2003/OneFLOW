@@ -365,9 +365,12 @@ Shared runtime probe and workflow capability assessment
 
 The Workbench Runtime Environment dialog and per-run evidence use the same
 Python service to launch the selected OneFLOW executable and validate the
-versioned JSON response. A successful probe establishes executable launch and
-schema compatibility; it does not claim that all workflow-specific
-dependencies are ready.
+versioned JSON response. The dialog consumes a Workbench-owned, thread-safe
+capability snapshot: the first open performs lazy probes, later opens reuse the
+cached evidence, and the Refresh button explicitly repeats the probes. A
+successful OneFLOW probe establishes executable launch and schema
+compatibility; it does not claim that all workflow-specific dependencies are
+ready.
 
 Workflow requirements are separate from the executable's observed dependency
 list. A workflow declares which dependencies are required and which are

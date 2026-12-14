@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from .application_settings import ApplicationSettings
 from .executable_discovery import default_executable_path, executable_candidates
+from .path_utils import PathResolutionError, resolve_host_path
 
 
 class ConfigurationDialog(QDialog):
@@ -44,6 +45,10 @@ class ConfigurationDialog(QDialog):
         )
         intro.setWordWrap(True)
         layout.addWidget(intro)
+        if settings.warnings:
+            warning = QLabel("Saved configuration needs attention:\n" + "\n".join(settings.warnings))
+            warning.setWordWrap(True)
+            layout.addWidget(warning)
 
         form = QFormLayout()
         self.repository_root_edit = QLineEdit(str(settings.repository_root))
@@ -149,7 +154,11 @@ class ConfigurationDialog(QDialog):
 
     def _choose_repository_root(self) -> None:
         current = self.repository_root_edit.text().strip()
-        start = current if current and Path(current).is_dir() else str(
+        try:
+            current_path = resolve_host_path(current) if current else None
+        except PathResolutionError:
+            current_path = None
+        start = str(current_path) if current_path is not None and current_path.is_dir() else str(
             self._default_repository_root
         )
         directory = QFileDialog.getExistingDirectory(
@@ -160,10 +169,12 @@ class ConfigurationDialog(QDialog):
 
     def _source_root_changed(self, value: str) -> None:
         if self._uses_automatic_executable and value.strip():
+            try:
+                root = resolve_host_path(value.strip())
+            except PathResolutionError:
+                return
             self.executable_combo.setEditText(
-                self._default_executable(
-                    Path(value.strip()), self.build_config_combo.currentText()
-                )
+                self._default_executable(root, self.build_config_combo.currentText())
             )
 
     def _is_automatic_executable(self, repository_root: Path, value: str) -> bool:
@@ -181,8 +192,13 @@ class ConfigurationDialog(QDialog):
 
     def _refresh_candidates_from_edit(self) -> None:
         value = self.repository_root_edit.text().strip()
-        if value and Path(value).is_dir():
-            self._refresh_executable_candidates(Path(value))
+        if value:
+            try:
+                root = resolve_host_path(value)
+            except PathResolutionError:
+                return
+            if root.is_dir():
+                self._refresh_executable_candidates(root)
 
     def _refresh_executable_candidates(self, repository_root: Path) -> None:
         current = self.executable_combo.currentText().strip()
@@ -194,7 +210,10 @@ class ConfigurationDialog(QDialog):
 
     def _choose_executable(self) -> None:
         current = self.executable_combo.currentText().strip()
-        current_path = Path(current).expanduser() if current else None
+        try:
+            current_path = resolve_host_path(current) if current else None
+        except PathResolutionError:
+            current_path = None
         start = (
             str(current_path.parent)
             if current_path is not None and current_path.parent.is_dir()
@@ -204,7 +223,7 @@ class ConfigurationDialog(QDialog):
             self,
             "Select OneFLOW executable",
             start,
-            "OneFLOW executable (OneFLOW.exe);;Executable (*.exe);;All files (*)",
+            "OneFLOW executable (OneFLOW.exe OneFLOW);;All files (*)",
         )
         if path:
             self.executable_combo.setEditText(path)
@@ -229,7 +248,11 @@ class ConfigurationDialog(QDialog):
 
     def _save(self, close_dialog: bool = True) -> bool:
         root_text = self.repository_root_edit.text().strip()
-        root = Path(root_text).expanduser() if root_text else None
+        try:
+            root = resolve_host_path(root_text) if root_text else None
+        except PathResolutionError as error:
+            QMessageBox.warning(self, "Incompatible source path", str(error))
+            return False
         if root is None or not root.is_dir() or not (root / "CMakeLists.txt").is_file():
             QMessageBox.warning(
                 self,
@@ -243,6 +266,12 @@ class ConfigurationDialog(QDialog):
             executable = self._default_executable(
                 root, self.build_config_combo.currentText()
             )
+        else:
+            try:
+                executable = str(resolve_host_path(executable))
+            except PathResolutionError as error:
+                QMessageBox.warning(self, "Incompatible executable path", str(error))
+                return False
         settings = ApplicationSettings(
             root,
             self.build_config_combo.currentText(),
@@ -252,7 +281,7 @@ class ConfigurationDialog(QDialog):
         )
         try:
             settings.save()
-        except OSError as error:
+        except (OSError, ValueError) as error:
             QMessageBox.critical(self, "Cannot save configuration", str(error))
             return False
         self._settings = settings

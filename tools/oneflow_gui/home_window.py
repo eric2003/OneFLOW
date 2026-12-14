@@ -70,6 +70,8 @@ class WorkbenchHomeWindow(QMainWindow):
                     )
                 ),
                 self._settings.run_mode,
+                self._settings.source_editor,
+                self._settings.warnings,
             )
         self._runtime_capability_service = RuntimeCapabilityService(
             self._repository_root, executable_provider=self._executable
@@ -80,6 +82,11 @@ class WorkbenchHomeWindow(QMainWindow):
         self.setWindowTitle("OneFLOW Workbench")
         self.resize(900, 650)
         self._build_ui()
+        if self._settings.warnings:
+            self.statusBar().showMessage(
+                "Saved settings need attention: " + " | ".join(self._settings.warnings),
+                15000,
+            )
         QTimer.singleShot(0, self._review_active_background_tasks)
 
     def _build_ui(self) -> None:
@@ -192,6 +199,8 @@ class WorkbenchHomeWindow(QMainWindow):
                 self._settings.build_configuration,
                 self._settings.executable_path,
                 self._settings.run_mode,
+                self._settings.source_editor,
+                self._settings.warnings,
             ),
             self._default_repository_root,
             self,
