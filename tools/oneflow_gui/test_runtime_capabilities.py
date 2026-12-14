@@ -30,7 +30,7 @@ class RuntimeCapabilityServiceTest(unittest.TestCase):
                 return subprocess.CompletedProcess(command, 0, stdout=output, stderr="")
             service = RuntimeCapabilityService(
                 root, executable_provider=lambda: solver,
-                environ={"ONEFLOW_HOME": str(root / "user-data")}, platform_name="linux",
+                environ={"ONEFLOW_HOME": str(root / "user-data")},
                 runtime_query=runtime_query,
                 geometry_discoverer=lambda repo, env, platform_name=None: geometry,
                 gmsh_discoverer=lambda env, platform_name=None: gmsh,
@@ -77,7 +77,7 @@ class RuntimeCapabilityServiceTest(unittest.TestCase):
             def process_runner(command, **kwargs):
                 return subprocess.CompletedProcess(command, 7, stdout="", stderr="probe failed")
             service = RuntimeCapabilityService(
-                root, executable_provider=lambda: solver, environ={}, platform_name="linux",
+                root, executable_provider=lambda: solver, environ={},
                 runtime_query=lambda path: self._document(),
                 geometry_discoverer=lambda *args, **kwargs: geometry,
                 gmsh_discoverer=lambda *args, **kwargs: gmsh,
