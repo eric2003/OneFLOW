@@ -31,7 +31,9 @@ Service ownership
   ``C:\Users\<user>\.oneflow`` on Windows and
   ``/home/<user>/.oneflow`` (or ``/Users/<user>/.oneflow``) on Linux/macOS.
   This is an intentional application convention, not the OS-specific AppData
-  or XDG data-directory convention. The launcher separately places
+  or XDG data-directory convention. An incompatible ``ONEFLOW_HOME`` override
+  falls back to ``~/.oneflow`` and remains visible as a configuration warning;
+  strict callers can request an exception. The launcher separately places
   Python bytecode caches in the operating system's conventional cache root.
 * ``path_utils.py`` owns path identity, normalization and containment. It
   accounts for filesystem aliases without embedding Windows-specific path

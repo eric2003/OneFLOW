@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -81,13 +82,20 @@ class UserDataPathsTest(unittest.TestCase):
             self.assertEqual(paths.workflow_data, root.resolve() / "workflow-data")
             self.assertEqual(paths.test_run_logs, root.resolve() / "test-runs" / "logs")
 
-    def test_windows_override_is_rejected_on_posix_host(self) -> None:
-        with self.assertRaisesRegex(PathResolutionError, "Windows path"):
-            UserDataPaths.discover(home=Path("/tmp/ignored"), environ={"ONEFLOW_HOME": r"C:\Users\eric\.oneflow"}, platform_name="linux")
-
-    def test_posix_override_is_rejected_on_windows_host(self) -> None:
-        with self.assertRaisesRegex(PathResolutionError, "POSIX absolute path"):
-            UserDataPaths.discover(home=Path("C:/ignored"), environ={"ONEFLOW_HOME": "/home/eric/.oneflow"}, platform_name="windows")
+    def test_foreign_override_falls_back_and_reports_configuration_error(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            foreign = "/home/runner/.oneflow" if os.name == "nt" else r"C:\Users\runner\.oneflow"
+            paths = UserDataPaths.discover(
+                home=home, environ={"ONEFLOW_HOME": foreign}
+            )
+            self.assertEqual(paths.root, (home / ".oneflow").resolve())
+            self.assertIsNotNone(paths.configuration_error)
+            self.assertIn("not valid", paths.configuration_error)
+            with self.assertRaises(PathResolutionError):
+                UserDataPaths.discover(
+                    home=home, environ={"ONEFLOW_HOME": foreign}, strict=True
+                )
 
     def test_empty_override_keeps_default_home(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

@@ -108,9 +108,13 @@ class RuntimeCapabilityService:
         user_data_status = "resolved"
         user_data_detail: str | None = None
         try:
-            user_data_root = UserDataPaths.discover(
+            user_paths = UserDataPaths.discover(
                 environ=dict(environment), platform_name=self._platform_name
-            ).root
+            )
+            user_data_root = user_paths.root
+            if user_paths.configuration_error:
+                user_data_status = "invalid_configuration"
+                user_data_detail = user_paths.configuration_error
         except (OSError, ValueError) as error:
             user_data_status = "invalid_configuration"
             user_data_detail = str(error)

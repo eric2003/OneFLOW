@@ -40,20 +40,26 @@ class ApplicationSettings:
         *,
         default_repository_root: Path | None = None,
     ) -> "ApplicationSettings":
-        path = settings_file or UserDataPaths.discover().settings_file
+        user_paths = UserDataPaths.discover()
+        warnings: list[str] = []
+        if user_paths.configuration_error:
+            warnings.append(
+                "ONEFLOW_HOME is incompatible with this host; using the default "
+                "~/.oneflow directory: " + user_paths.configuration_error
+            )
+        path = settings_file or user_paths.settings_file
         fallback_root = (
             Path(default_repository_root).expanduser()
             if default_repository_root is not None
             else DEFAULT_REPOSITORY_ROOT
         )
         if not path.is_file():
-            return cls(repository_root=fallback_root)
+            return cls(repository_root=fallback_root, warnings=tuple(warnings))
         with path.open("r", encoding="utf-8") as stream:
             data = json.load(stream)
         repository = data.get("repository_root")
         if not isinstance(repository, str) or not repository.strip():
-            return cls(repository_root=fallback_root)
-        warnings: list[str] = []
+            return cls(repository_root=fallback_root, warnings=tuple(warnings))
         try:
             repository_path = resolve_host_path(repository.strip())
         except PathResolutionError as error:

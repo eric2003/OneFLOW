@@ -66,7 +66,8 @@ class RuntimeCapabilityServiceTest(unittest.TestCase):
             self.assertEqual(snapshot.geometry_cli.status, "not_found")
             self.assertEqual(snapshot.gmsh.status, "not_found")
             self.assertEqual(snapshot.user_data_status, "invalid_configuration")
-            self.assertIsNone(snapshot.user_data_root)
+            self.assertEqual(snapshot.user_data_root, (Path.home() / ".oneflow").resolve())
+            self.assertIn("Windows path", snapshot.user_data_detail)
 
     def test_failed_safe_probe_is_not_reported_as_available(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
