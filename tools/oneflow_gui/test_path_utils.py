@@ -41,6 +41,11 @@ class PathUtilsTest(unittest.TestCase):
                 HostPathResolver.resolve(foreign)
 
 
+    def test_host_path_resolver_validates_base_path_syntax(self) -> None:
+        foreign_base = "/home/runner" if os.name == "nt" else r"C:\\runner\\workspace"
+        with self.assertRaises(PathResolutionError):
+            HostPathResolver.resolve("cases/duct", base=foreign_base)
+
     def test_path_style_classification_is_host_independent(self) -> None:
         self.assertEqual(classify_path_style(r"C:\Users\runner\.oneflow"), PathStyle.WINDOWS)
         self.assertEqual(classify_path_style(r"\\server\share\oneflow"), PathStyle.WINDOWS)

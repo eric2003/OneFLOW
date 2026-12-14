@@ -75,7 +75,11 @@ class HostPathResolver:
             )
         candidate = Path(value).expanduser()
         if base is not None and not candidate.is_absolute():
-            candidate = Path(base) / candidate
+            base_value = os.fspath(base)
+            PathSyntaxPolicy.validate_for_platform(
+                base_value, platform_name=platform_name
+            )
+            candidate = Path(base_value).expanduser() / candidate
         return candidate.resolve()
 
 
