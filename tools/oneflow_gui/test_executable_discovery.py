@@ -69,7 +69,7 @@ class ExecutableDiscoveryTest(unittest.TestCase):
                 )
             message = str(context.exception)
             self.assertIn("Rejected configured override", message)
-            searched = message.split("Searched:\\n", 1)[1]
+            searched = message.split("Searched:\n", 1)[1]
             self.assertNotIn(foreign, searched)
 
     def test_platform_profile_owns_platform_specific_candidates(self) -> None:

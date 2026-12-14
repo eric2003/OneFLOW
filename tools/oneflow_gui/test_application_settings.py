@@ -167,6 +167,23 @@ class ApplicationSettingsTest(unittest.TestCase):
             self.assertEqual(len(settings.warnings), 2)
             self.assertTrue(all("incompatible with this host" in item for item in settings.warnings))
 
+    def test_load_resolves_legacy_relative_executable_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            settings_file = root / "settings.json"
+            settings_file.write_text(
+                json.dumps({
+                    "repository_root": str(root),
+                    "executable_path": "relative/bin/OneFLOW",
+                }),
+                encoding="utf-8",
+            )
+            settings = ApplicationSettings.load(settings_file)
+            self.assertEqual(
+                settings.executable_path,
+                str((Path.cwd() / "relative/bin/OneFLOW").resolve()),
+            )
+
     def test_save_rejects_foreign_executable_path(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
