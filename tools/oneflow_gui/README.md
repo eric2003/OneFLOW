@@ -146,6 +146,42 @@ and history remain available. Settings, logs, and execution workspaces have
 separate paths under this root. Deleting a definition does not delete its
 history. The GUI displays recent run status and messages.
 
+## Cross-platform test inventory and CI contract
+
+The GUI test command builder keeps an explicit Python unittest registry in
+`tools/oneflow_gui/test_runner.py`. This registry is the shared source of
+commands used by the Workbench Tests action; it is not inferred from whichever
+test files happen to exist in the repository. When adding a Python test module
+that belongs to this suite, add its command to `_PYTHON_UNIT_TESTS` in the
+same change. A test intentionally handled by a dedicated workflow or excluded
+from the portable suite must have a documented entry in
+`_PYTHON_TEST_EXCLUSIONS` and remain covered by its designated validation
+path.
+
+The Change Gate audits Python test-file coverage against the execution
+inventory. A newly added test file that is neither registered nor explicitly
+excluded is a validation failure; do not silence the audit or treat an
+unavailable diff as an empty change. If the selected base revision cannot be
+compared with the checked-out HEAD (for example, because the revisions are
+not in the same fetched history), the gate falls back to the complete
+registered Python suite. This is intentionally conservative: a missing diff
+must not reduce test coverage.
+
+The portable GUI/runtime contract is checked across Windows and Linux, with a
+macOS GUI contract job checking the platform-independent application boundary.
+Keep filesystem behavior, process argument construction, locking, and
+runtime services behind Qt-independent interfaces where practical. Platform
+specific behavior belongs in narrow adapters and must be covered by focused
+tests; do not add operating-system-specific branches to higher-level workflow
+logic when a shared service can express the behavior.
+
+The platform matrix does not mean every expensive geometry or CFD workflow
+runs on every operating system. Workflow steps may be conditional on the
+available toolchain or supported route. A skipped step is not evidence of a
+pass: report it as not run, and rely only on completed validation steps when
+stating coverage. The full CI result and the per-step result must therefore be
+read separately.
+
 ## Architecture direction
 
 The long-term product direction is documented in both [Chinese](../../docs/ONEFLOW_WORKBENCH_ARCHITECTURE.zh-CN.md) and [English](../../docs/ONEFLOW_WORKBENCH_ARCHITECTURE.en.md). These memos describe the intended engineering-workbench boundaries and roadmap; they do not imply that all listed capabilities are implemented yet.
