@@ -895,9 +895,17 @@ class PipeTeeGeometryTest(unittest.TestCase):
                 benchmark_geometry["main_pipe"]["outlet_length"],
                 benchmark_geometry["branch_pipe"]["inlet_length"],
             ) * (2.0 ** -24)
+            stl_geometry_validation = cpp_report["geometry_validation"]
             self.assertEqual(
-                cpp_report["geometry_validation"]["containment_tolerance_m"],
-                expected_float32_tolerance,
+                stl_geometry_validation["containment_tolerance_source"],
+                "stl_input_precision_estimate",
+            )
+            self.assertGreater(
+                stl_geometry_validation["input_precision_tolerance_m"], 0.0
+            )
+            self.assertEqual(
+                stl_geometry_validation["containment_tolerance_m"],
+                stl_geometry_validation["input_precision_tolerance_m"],
             )
             self.assertEqual(cpp_report["region_surface_topology"], "classify_reparametrize")
             self.assertEqual(
@@ -928,6 +936,10 @@ class PipeTeeGeometryTest(unittest.TestCase):
             self.assertEqual(
                 direct_report["geometry_validation"]["containment_tolerance_m"],
                 expected_float32_tolerance,
+            )
+            self.assertEqual(
+                direct_report["geometry_validation"]["containment_tolerance_source"],
+                "legacy_geometry_scale_fallback",
             )
             self.assertGreater(direct_report["geometry_validation"]["checked_tetrahedra"], 0)
             self.assertEqual(
