@@ -2,74 +2,9 @@
 
 from __future__ import annotations
 
-import json
-import subprocess
 from pathlib import Path
-from typing import Any
 
-from PySide6.QtWidgets import (
-    QDialog,
-    QHeaderView,
-    QHBoxLayout,
-    QLabel,
-    QPushButton,
-    QTableWidget,
-    QTableWidgetItem,
-    QVBoxLayout,
-)
-
-
-def query_runtime_environment(
-    executable: str | Path,
-    *,
-    timeout: float = 15.0,
-) -> dict[str, Any]:
-    """Ask the selected OneFLOW executable for its runtime environment JSON."""
-    path = Path(executable).expanduser().resolve()
-    if not path.is_file():
-        raise FileNotFoundError(f"OneFLOW executable does not exist: {path}")
-
-    command = [str(path), "--environment", "--format", "json"]
-    try:
-        result = subprocess.run(
-            command,
-            cwd=path.parent,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            check=False,
-        )
-    except subprocess.TimeoutExpired as error:
-        raise RuntimeError(
-            f"OneFLOW environment query exceeded {timeout:g} seconds."
-        ) from error
-
-    if result.returncode != 0:
-        detail = result.stderr.strip() or result.stdout.strip()
-        raise RuntimeError(
-            f"OneFLOW environment query failed with exit code "
-            f"{result.returncode}: {detail}"
-        )
-
-    try:
-        document = json.loads(result.stdout)
-    except json.JSONDecodeError as error:
-        raise ValueError(
-            "OneFLOW returned invalid environment JSON."
-        ) from error
-
-    if not isinstance(document, dict) or document.get("schema_version") != 1:
-        raise ValueError("Unsupported OneFLOW environment information schema.")
-    if not isinstance(document.get("oneflow"), dict):
-        raise ValueError("OneFLOW environment JSON has no oneflow object.")
-    if not isinstance(document.get("build"), dict):
-        raise ValueError("OneFLOW environment JSON has no build object.")
-    if not isinstance(document.get("dependencies"), list):
-        raise ValueError("OneFLOW environment JSON has no dependencies list.")
-
-    return document
+from .runtime_environment import query_runtime_environment
 
 
 class RuntimeEnvironmentDialog(QDialog):

@@ -71,3 +71,26 @@ override is ``ONEFLOW_GEOMETRY_EXECUTABLE``. They are separate capabilities
 and are resolved independently. An explicit solver override is preferred
 only when it names an existing file; otherwise normal build/install/PATH
 fallbacks remain available.
+
+
+Runtime environment service
+---------------------------
+
+``runtime_environment.py`` owns the single process probe and schema validator
+for ``OneFLOW --environment --format json``. The Runtime Environment dialog
+and persisted run evidence both consume this service; neither reimplements
+subprocess invocation or JSON validation.
+
+The probe establishes that the selected file exists, the informational
+command launches and exits successfully, and its JSON response matches the
+supported schema. Dependency readiness is evaluated separately against
+requirements declared by a workflow or tool. ``available`` is positive
+evidence, ``disabled`` is explicit negative build evidence, and states such
+as ``not_detected`` or ``query_failed`` remain unknown. An unobserved library
+must not be presented as missing from the machine.
+
+Capability assessment has four outcomes: ``ready``, ``degraded``,
+``blocked`` and ``unknown``; a capability with no declared dependency
+requirements is ``not_assessed``. Required dependencies can block a workflow,
+while optional dependencies only degrade its readiness. Requirements belong
+to the capability contract, not to a global hard-coded dependency list.
