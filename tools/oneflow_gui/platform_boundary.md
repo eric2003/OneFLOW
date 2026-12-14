@@ -21,6 +21,10 @@ The test compares the observed findings with an explicit, token-level baseline. 
 
 Test modules are excluded from the production scan because tests must be able to construct and inspect platform-specific scenarios. The production command-builder service `test_runner.py` is an intentional exception: despite its legacy `test_` filename prefix, it builds and launches application test/regression commands and is production code. The scanner therefore includes it explicitly; its reviewed Windows executable/MPI and command-line conventions remain in the exception baseline.
 
+## Runtime platform selection
+
+`runtime_platform.py` is the single host-platform selector for GUI runtime capabilities. It normalizes Darwin, Linux, and Windows while preserving unknown platform identifiers instead of treating every POSIX host as Linux. Production code obtains the key through `current_platform_key()`; the pure `platform_key()` function is injectable in tests. This is the only reviewed production location that reads `sys.platform` and `os.name`.
+
 ## Process command contract
 
 Workflow and background-task process entry points use `process_control.validate_process_command()`
@@ -67,6 +71,7 @@ The current baseline records historical implementation sites with narrowly state
 | --- | --- |
 | `__main__.py` | Select the operating-system cache convention for Python bytecode. |
 | `process_control.py` | Own process-group creation, Windows Job Objects, and process-tree termination. |
+| `runtime_platform.py` | Normalize host-platform identifiers for runtime capability services; unknown platforms remain distinct and fail closed. |
 | `process_identity.py` | Own stable process-start identity tokens (Linux boot ID + procfs start ticks, Windows process creation FILETIME, and macOS libproc start timestamp); unsupported platforms fail closed. |
 | `file_lock.py` | Own Windows and POSIX advisory file-lock implementations. |
 | `path_utils.py` | Normalize and compare paths using host filesystem semantics. |

@@ -15,6 +15,7 @@ from unittest.mock import patch
 
 from tools.oneflow_gui.background_task_manager import reconcile_background_tasks
 from tools.oneflow_gui.background_task_registry import BackgroundTask, BackgroundTaskRegistry
+from tools.oneflow_gui.runtime_platform import platform_key
 from tools.oneflow_gui.process_identity import (
     _linux_process_details, _linux_process_state, get_process_identity, identity_supported,
     process_identity_matches,
@@ -22,6 +23,12 @@ from tools.oneflow_gui.process_identity import (
 
 
 class ProcessIdentityTest(unittest.TestCase):
+    def test_runtime_platform_selector_normalizes_supported_platforms(self) -> None:
+        self.assertEqual(platform_key('darwin', 'posix'), 'darwin')
+        self.assertEqual(platform_key('linux', 'posix'), 'linux')
+        self.assertEqual(platform_key('win32', 'nt'), 'windows')
+        self.assertEqual(platform_key('freebsd14', 'posix'), 'freebsd14')
+
     def test_linux_proc_stat_parser_extracts_state_and_start_ticks(self) -> None:
         suffix = "S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 987654"
         self.assertEqual(
@@ -227,7 +234,7 @@ class BackgroundTaskRecoveryTest(unittest.TestCase):
             "command=[sys.executable, '-c', 'import time; time.sleep(60)'], "
             f"cwd=Path({str(repository_root)!r}), poll_interval=0.02))"
         )
-        host = subprocess.Popen([sys.executable, "-c", host_code], cwd=repository_root)
+        host = subprocess.Popen([os.sys.executable, "-c", host_code], cwd=repository_root)
         child_pid = None
         child_identity = None
         try:
@@ -281,7 +288,7 @@ class BackgroundTaskRecoveryTest(unittest.TestCase):
             "command=[sys.executable, '-c', 'import time; time.sleep(60)'], "
             f"cwd=Path({str(repository_root)!r}), poll_interval=0.02))"
         )
-        host = subprocess.Popen([sys.executable, "-c", host_code], cwd=repository_root)
+        host = subprocess.Popen([os.sys.executable, "-c", host_code], cwd=repository_root)
         child_pid = None
         child_identity = None
         try:

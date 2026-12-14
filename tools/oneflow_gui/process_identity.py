@@ -5,8 +5,9 @@ from __future__ import annotations
 import ctypes
 import ctypes.util
 import os
-import sys
 from pathlib import Path
+
+from .runtime_platform import current_platform_key
 
 
 def _linux_process_details(stat_contents: str) -> tuple[str, str] | None:
@@ -29,11 +30,7 @@ def _linux_process_state(stat_contents: str) -> str | None:
 def _platform_key(platform_name: str | None) -> str:
     if platform_name is not None:
         return platform_name.lower()
-    if sys.platform == "darwin":
-        return "darwin"
-    if os.name == "nt":
-        return "windows"
-    return "linux"
+    return current_platform_key()
 
 
 class _ProcBsdInfo(ctypes.Structure):
