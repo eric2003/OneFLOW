@@ -31,6 +31,26 @@ class ProcessControlTest(unittest.TestCase):
             {"creationflags": 0x00000200},
         )
 
+    def test_windows_detached_host_options_include_process_group(self) -> None:
+        self.assertEqual(
+            process_group_options(platform_name="nt", detached=True),
+            {"creationflags": 0x00000208},
+        )
+
+    def test_windows_hidden_command_options_include_no_console(self) -> None:
+        self.assertEqual(
+            process_group_options(platform_name="nt", no_console=True),
+            {"creationflags": 0x08000200},
+        )
+
+    def test_posix_detached_and_hidden_options_use_new_session(self) -> None:
+        self.assertEqual(
+            process_group_options(
+                platform_name="posix", detached=True, no_console=True
+            ),
+            {"start_new_session": True},
+        )
+
     def test_windows_termination_uses_taskkill_tree_mode(self) -> None:
         process = Mock()
         process.pid = 1234

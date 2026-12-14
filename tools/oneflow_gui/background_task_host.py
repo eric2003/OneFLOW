@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import signal
 import subprocess
 import sys
 import time
@@ -16,6 +15,12 @@ from typing import Callable
 from .background_task_registry import (
     BackgroundTaskRegistry,
     utc_now,
+)
+from .process_control import (
+    attach_process_job,
+    close_process_job,
+    process_group_options,
+    terminate_and_reap,
 )
 
 
@@ -69,13 +74,9 @@ def run_host(
                 stdout=stream,
                 stderr=subprocess.STDOUT,
                 shell=False,
-                **({
-                    "creationflags": (
-                        subprocess.CREATE_NO_WINDOW
-                        | subprocess.CREATE_NEW_PROCESS_GROUP
-                    )
-                } if os.name == "nt" else {"start_new_session": True}),
+                **process_group_options(no_console=True),
             )
+            attach_process_job(process)
             task = registry.update(
                 task_id,
                 lambda current: replace(
@@ -104,30 +105,7 @@ def run_host(
                         stop_path.unlink(missing_ok=True)
                         continue
                     stop_requested = True
-                    if os.name == "nt":
-                        subprocess.run(
-                            ["taskkill", "/PID", str(process.pid), "/T", "/F"],
-                            stdin=subprocess.DEVNULL,
-                            stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL,
-                            check=False,
-                        )
-                    else:
-                        try:
-                            os.killpg(process.pid, signal.SIGTERM)
-                        except ProcessLookupError:
-                            pass
-                    try:
-                        process.wait(timeout=5)
-                    except subprocess.TimeoutExpired:
-                        if os.name == "nt":
-                            process.kill()
-                        else:
-                            try:
-                                os.killpg(process.pid, signal.SIGKILL)
-                            except ProcessLookupError:
-                                pass
-                        process.wait()
+                    terminate_and_reap(process, timeout=5.0)
                     break
                 time.sleep(poll_interval)
             return_code = process.wait()
@@ -145,8 +123,7 @@ def run_host(
     except Exception as error:
         _write_log(log_file, f"Background host error: {error}")
         if process is not None and process.poll() is None:
-            process.kill()
-            process.wait()
+            terminate_and_reap(process, timeout=5.0)
         if stop_requested and process is not None and process.poll() is not None:
             final_status = "stopped"
             final_message = "Process stopped by request."
@@ -154,6 +131,8 @@ def run_host(
             final_status = "failed"
             final_message = f"Background host error: {error}"
     finally:
+        if process is not None:
+            close_process_job(process)
         registry.update(
             task_id,
             lambda current: replace(

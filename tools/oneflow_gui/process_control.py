@@ -13,11 +13,25 @@ from typing import Any
 CommandRunner = Callable[..., Any]
 
 
-def process_group_options(*, platform_name: str | None = None) -> dict[str, object]:
-    """Return Popen options that isolate a command and its descendants."""
+def process_group_options(
+    *,
+    platform_name: str | None = None,
+    detached: bool = False,
+    no_console: bool = False,
+) -> dict[str, object]:
+    """Return platform-specific Popen options for an isolated process tree.
+
+    detached is for GUI-owned host processes; no_console is for child commands.
+    POSIX process isolation uses a new session for either mode.
+    """
     platform_value = (platform_name or os.name).lower()
     if platform_value in {"nt", "windows"}:
-        return {"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)}
+        flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+        if detached:
+            flags |= getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+        if no_console:
+            flags |= getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        return {"creationflags": flags}
     return {"start_new_session": True}
 
 

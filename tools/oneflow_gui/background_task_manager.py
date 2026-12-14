@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import sys
 import threading
@@ -13,7 +12,7 @@ from pathlib import Path
 from typing import Sequence
 
 from .background_task_registry import ACTIVE_STATUSES, BackgroundTaskRegistry, utc_now
-
+from .process_control import process_group_options
 
 def _reap_host_process(process: subprocess.Popen) -> None:
     """Wait for a detached host so its process handle is always collected."""
@@ -69,12 +68,7 @@ def start_background_task(
         "cwd": str(repository_root.resolve()),
         "close_fds": True,
     }
-    if os.name == "nt":
-        options["creationflags"] = (
-            subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-        )
-    else:
-        options["start_new_session"] = True
+    options.update(process_group_options(detached=True))
     process = subprocess.Popen(host_command, **options)
     _reap_host_process(process)
     deadline = time.monotonic() + startup_timeout
