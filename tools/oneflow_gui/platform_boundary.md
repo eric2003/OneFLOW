@@ -34,9 +34,9 @@ The current baseline records historical implementation sites with narrowly state
 | `executable_discovery.py` | Resolve conventional executable names and locations. |
 | `test_runner.py` | Construct test commands and select platform-specific executable/MPI conventions. |
 | `command_line.py` | Render argument vectors using Windows or POSIX command-line quoting. |
-| `desktop_integration.py` | Open a directory through the native Windows, macOS, or Linux desktop handler. |
+| `desktop_integration.py` | Open a directory through the native Windows, macOS, or Linux desktop handler, including detached POSIX launcher options. |
 | `source_editor.py` | Retain Windows Visual Studio discovery and no-console launch details; workflow execution now uses the shared process-control interface. |
-| Geometry and mesh dialogs | Retain legacy command-preview formatting; the oblique-cylinder dialog also selects the desktop folder opener. |
+| `mesh_validation_dialog.py` and `stl_surface_remesh_dialog.py` | Render command previews through the shared `command_line.py` capability; they do not select host quoting rules directly. |
 
 Desktop folder opening is routed through the dedicated desktop-integration capability, which selects the native Windows shell association, macOS `open`, or Linux `xdg-open` command.
 

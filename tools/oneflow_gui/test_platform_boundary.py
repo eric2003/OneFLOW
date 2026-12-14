@@ -15,6 +15,7 @@ _PLATFORM_ACCESS_BASELINE: dict[str, set[str]] = {
     "__main__.py": {"sys.platform"},
     "process_control.py": {
         "import:ctypes",
+        "ctypes.WinDLL",
         "os.name",
         "os.killpg",
         "option:creationflags",
@@ -33,7 +34,7 @@ _PLATFORM_ACCESS_BASELINE: dict[str, set[str]] = {
         "keyword:creationflags",
         "subprocess.CREATE_NO_WINDOW",
     },
-    "desktop_integration.py": {"sys.platform", "os.startfile"},
+    "desktop_integration.py": {"sys.platform", "os.startfile", "keyword:start_new_session"},
 }
 
 

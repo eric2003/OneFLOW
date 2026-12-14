@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from .command_line import format_command_arguments
 from .execution_progress import parse_progress_event
 
 from grid.stl_to_gmsh.run_report import write_run_report
@@ -86,7 +87,7 @@ class MeshValidationWorker(QThread):
                 record(f"=== {label} ===")
                 record("Started (UTC): " + datetime.now(timezone.utc).isoformat())
                 record("Working directory: " + str(working_directory))
-                command_text = subprocess.list2cmdline(list(arguments))
+                command_text = format_command_arguments(arguments)
                 record("Command: " + command_text)
                 try:
                     with subprocess.Popen(

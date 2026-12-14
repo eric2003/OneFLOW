@@ -1,8 +1,6 @@
 """Selectable Gmsh-driven STL surface remeshing workbench."""
 from __future__ import annotations
 
-import shlex
-import subprocess
 import sys
 from pathlib import Path
 
@@ -13,6 +11,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from .command_line import format_command_arguments
 from grid.stl_to_gmsh.remesh_sparse_surface import CASE_CHOICES
 from .user_data_paths import UserDataPaths
 
@@ -921,9 +920,7 @@ class StlSurfaceRemeshDialog(QDialog):
         self._current_task, args = self._pending_tasks.pop(0)
         command = [sys.executable, *args]
         self.output.appendPlainText(f"\n=== {self._current_task} ===")
-        self.output.appendPlainText("Command: " + (
-            subprocess.list2cmdline(command) if sys.platform == "win32" else shlex.join(command)
-        ))
+        self.output.appendPlainText("Command: " + format_command_arguments(command))
         self.process.start(sys.executable, args)
 
     def _run(self) -> None:
