@@ -19,7 +19,7 @@ Platform differences belong in narrowly scoped capability implementations. UI an
 
 The test compares the observed findings with an explicit, token-level baseline. A new finding fails the test. When an existing exception is removed or migrated, its baseline entry must also be removed. The baseline is therefore a ratchet, not a general permission to add platform code.
 
-Test modules are excluded from the production scan because tests must be able to construct and inspect platform-specific scenarios.
+Test modules are excluded from the production scan because tests must be able to construct and inspect platform-specific scenarios. The production command-builder service `test_runner.py` is an intentional exception: despite its legacy `test_` filename prefix, it builds and launches application test/regression commands and is production code. The scanner therefore includes it explicitly; its reviewed Windows executable/MPI and command-line conventions remain in the exception baseline.
 
 ## Current exception inventory
 
@@ -32,7 +32,7 @@ The current baseline records historical implementation sites with narrowly state
 | `file_lock.py` | Own Windows and POSIX advisory file-lock implementations. |
 | `path_utils.py` | Normalize and compare paths using host filesystem semantics. |
 | `executable_discovery.py` | Resolve conventional executable names and locations. |
-| `test_runner.py` | Construct test commands and select platform-specific executable/MPI conventions. |
+| `test_runner.py` | Production command builder: construct test commands and select platform-specific executable/MPI and Windows command-line conventions. Its `test_` prefix does not make it a test module. |
 | `command_line.py` | Render argument vectors using Windows or POSIX command-line quoting. |
 | `desktop_integration.py` | Open a directory through the native Windows, macOS, or Linux desktop handler, including detached POSIX launcher options. |
 | `source_editor.py` | Retain Windows Visual Studio discovery and no-console launch details; workflow execution now uses the shared process-control interface. |
