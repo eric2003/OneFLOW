@@ -69,6 +69,7 @@ Developer resources
 * :doc:`cmake_build_architecture` — module source discovery, compatibility rules, dependency boundaries, and CMake self-tests.
 * :doc:`runtime_architecture` — runtime entry points, configuration boundaries, execution flow, and refactoring rules.
 * :doc:`gui_process_lifecycle` — shared process-group creation, detached host launch, process-tree termination, and cross-platform lifecycle tests.
+* :doc:`gui_runtime_platforms` — platform-specific file locking, executable discovery, user-data paths, and runtime capability boundaries.
 * :doc:`runtime_environment` — runtime dependency introspection, CGNS version evidence, CLI JSON, and Workbench display.
 * :doc:`runtime_case_lifecycle` — production CLI-to-case execution sequence, configuration ingestion, cleanup ownership, and integration evidence.
 * :doc:`database_architecture` — parameter ownership, type-erased storage, const access, field pointer registration, and serialization contracts.
@@ -166,6 +167,7 @@ The existing reference library covers programming languages, build systems, para
    verification_evidence_lifecycle
    runtime_architecture
    gui_process_lifecycle
+   gui_runtime_platforms
    runtime_case_lifecycle
    database_architecture
    evolutionary_computation_architecture

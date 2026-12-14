@@ -35,6 +35,7 @@ from .run_history_dialog import RunHistoryDialog
 from .runtime_environment_dialog import RuntimeEnvironmentDialog
 from .background_task_dialog import BackgroundTaskDialog
 from .background_task_registry import BackgroundTaskRegistry
+from .executable_discovery import default_executable_path
 from .background_task_manager import request_background_stop
 from .test_dialog import TestRunnerDialog
 from .user_data_paths import UserDataPaths
@@ -60,7 +61,10 @@ class WorkbenchHomeWindow(QMainWindow):
                 self._repository_root,
                 self._settings.build_configuration,
                 str(
-                    (self._repository_root / "build" / "bin" / self._settings.build_configuration / "OneFLOW.exe").resolve()
+                    default_executable_path(
+                        self._repository_root,
+                        self._settings.build_configuration,
+                    )
                 ),
                 self._settings.run_mode,
             )

@@ -81,6 +81,32 @@ def executable_candidates(
     return unique_candidates
 
 
+
+def default_executable_path(
+    repository_root: Path,
+    configuration: str = "Debug",
+    *,
+    platform_name: str | None = None,
+) -> Path:
+    """Return the platform-correct default solver path for this build layout.
+
+    Prefer an existing configuration-specific output. Single-configuration
+    Unix builds place the executable directly in build/bin, so that is the
+    fallback there. Windows multi-configuration builds use the configuration
+    directory and the native .exe suffix.
+    """
+    root = repository_root.expanduser().resolve()
+    platform_value = (platform_name or os.name).lower()
+    is_windows = platform_value in {"nt", "windows"}
+    name = "OneFLOW.exe" if is_windows else "OneFLOW"
+    configured = root / "build" / "bin" / configuration / name
+    single_config = root / "build" / "bin" / name
+    for candidate in (configured, single_config):
+        if candidate.is_file():
+            return candidate.resolve()
+    return configured.resolve() if is_windows else single_config.resolve()
+
+
 def discover_geometry_executable(
     repository_root: Path,
     environ: Mapping[str, str] | None = None,

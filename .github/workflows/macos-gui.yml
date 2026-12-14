@@ -59,6 +59,7 @@ jobs:
             tools.oneflow_gui.test_background_task_host \
             tools.oneflow_gui.test_background_task_manager \
             tools.oneflow_gui.test_background_task_registry \
+            tools.oneflow_gui.test_file_lock \
             tools.oneflow_gui.test_executable_discovery \
             tools.oneflow_gui.test_launcher \
             tools.oneflow_gui.test_mesh_project \

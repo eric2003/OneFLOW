@@ -1,0 +1,59 @@
+GUI runtime platform services
+==============================
+
+Purpose
+-------
+
+The Workbench supports Windows, Linux and macOS. Platform differences belong
+in small runtime service boundaries; workflow, task-registry and UI code should
+depend on those contracts rather than repeat operating-system branches.
+
+Service ownership
+-----------------
+
+* ``process_control.py`` owns process-group creation, Windows Job Objects,
+  process-tree termination and direct-child reaping. See
+  :doc:`gui_process_lifecycle`.
+* ``file_lock.py`` owns exclusive inter-process file locking. It uses the
+  Windows ``msvcrt`` byte-range lock and POSIX ``fcntl.flock`` backend.
+  Callers use ``exclusive_file_lock(path)`` and do not import either backend.
+* ``executable_discovery.py`` owns conventional executable candidates,
+  platform suffixes, installation fallbacks and PATH lookup. It intentionally
+  avoids recursive disk scans and does not build executables.
+* ``user_data_paths.py`` owns the platform-independent OneFLOW data layout
+  under ``ONEFLOW_HOME`` or ``~/.oneflow``. The launcher separately places
+  Python bytecode caches in the operating system's conventional cache root.
+* ``path_utils.py`` owns path identity, normalization and containment. It
+  accounts for filesystem aliases without embedding Windows-specific path
+  comparisons in workflow code.
+
+Background-task registry
+------------------------
+
+The registry uses atomic JSON replacement for records and the shared file-lock
+service for read-modify-write serialization. The lock file is persistent by
+design: deleting and recreating a lock file while another process holds its
+old inode or handle can split participants across different lock objects.
+
+The lock is advisory. Every process that mutates a registry must use the same
+lock path and service. The registry's existing multi-process increment test
+verifies that concurrent updates are not lost; backend tests verify Windows and
+POSIX lock/unlock calls and release after exceptions.
+
+Executable discovery
+--------------------
+
+The main solver and shared Geometry CLI are discovered independently because
+they are different runtime capabilities. Explicit executable settings take
+precedence where supported, followed by repository build outputs, conventional
+installation locations and PATH. Discovery reports searched candidates and
+never triggers an implicit build.
+
+Verification boundary
+---------------------
+
+The Windows and POSIX lock backends are unit-tested through an injectable
+platform seam. Real multi-process registry updates run on Windows and Linux CI.
+The same GUI/runtime contract suite runs on macOS; macOS uses the POSIX lock
+backend. These checks validate service behavior, not availability of the full
+Gmsh/OpenCASCADE/CGNS runtime dependency chain on macOS.

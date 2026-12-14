@@ -9,12 +9,49 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tools.oneflow_gui.executable_discovery import (
+    default_executable_path,
     discover_geometry_executable,
     executable_candidates,
 )
 
 
 class ExecutableDiscoveryTest(unittest.TestCase):
+    def test_default_solver_path_uses_single_configuration_posix_output(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            executable = root / "build" / "bin" / "OneFLOW"
+            executable.parent.mkdir(parents=True)
+            executable.write_text("", encoding="utf-8")
+            executable.chmod(0o755)
+
+            self.assertEqual(
+                default_executable_path(root, "Debug", platform_name="posix"),
+                executable.resolve(),
+            )
+
+    def test_default_solver_path_prefers_existing_posix_configuration_output(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            executable = root / "build" / "bin" / "Release" / "OneFLOW"
+            executable.parent.mkdir(parents=True)
+            executable.write_text("", encoding="utf-8")
+            executable.chmod(0o755)
+
+            self.assertEqual(
+                default_executable_path(root, "Release", platform_name="posix"),
+                executable.resolve(),
+            )
+
+    def test_default_solver_path_uses_windows_configuration_and_suffix(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            expected = root / "build" / "bin" / "Debug" / "OneFLOW.exe"
+
+            self.assertEqual(
+                default_executable_path(root, "Debug", platform_name="nt"),
+                expected.resolve(),
+            )
+
     def test_posix_candidates_use_unsuffixed_build_output_and_path_fallback(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "repo"

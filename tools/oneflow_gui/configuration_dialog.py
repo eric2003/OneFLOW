@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from .application_settings import ApplicationSettings
-from .executable_discovery import executable_candidates
+from .executable_discovery import default_executable_path, executable_candidates
 
 
 class ConfigurationDialog(QDialog):
@@ -132,9 +132,7 @@ class ConfigurationDialog(QDialog):
 
     @staticmethod
     def _default_executable(repository_root: Path, configuration: str) -> str:
-        return str(
-            (repository_root / "build" / "bin" / configuration / "OneFLOW.exe").resolve()
-        )
+        return str(default_executable_path(repository_root, configuration))
 
     @property
     def settings(self) -> ApplicationSettings:

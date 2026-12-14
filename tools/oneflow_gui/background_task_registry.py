@@ -6,11 +6,12 @@ import json
 import os
 import tempfile
 import time
-from contextlib import contextmanager
-from typing import Callable, Iterator
+from typing import Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+
+from .file_lock import exclusive_file_lock
 
 
 ACTIVE_STATUSES = frozenset({"starting", "running", "stopping"})
@@ -79,31 +80,11 @@ class BackgroundTaskRegistry:
             raise ValueError("Invalid background task ID.")
         return self.records_directory / f"{task_id}.json"
 
-    @contextmanager
-    def _exclusive_access(self) -> Iterator[None]:
-        """Serialize registry read-modify-write operations across processes."""
-        lock_path = self.root / ".background-task-registry.lock"
-        with lock_path.open("a+b") as stream:
-            stream.seek(0, os.SEEK_END)
-            if stream.tell() == 0:
-                stream.write(b"\0")
-                stream.flush()
-            stream.seek(0)
-            if os.name == "nt":
-                import msvcrt
-
-                msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
-            else:
-                import fcntl
-
-                fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
-            try:
-                yield
-            finally:
-                if os.name == "nt":
-                    msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
-                else:
-                    fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+    def _exclusive_access(self):
+        """Return the shared lock context for registry operations."""
+        return exclusive_file_lock(
+            self.root / ".background-task-registry.lock"
+        )
 
     def _save_unlocked(self, task: BackgroundTask) -> None:
         """Atomically persist a task record while the caller owns the registry lock."""

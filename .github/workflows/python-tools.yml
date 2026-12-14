@@ -347,7 +347,7 @@ jobs:
       - name: Test desktop services
         run: python -m unittest tools.oneflow_gui.test_services
       - name: Test background task host lifecycle
-        run: python -m unittest tools.oneflow_gui.test_background_task_manager tools.oneflow_gui.test_background_task_host
+        run: python -m unittest tools.oneflow_gui.test_background_task_registry tools.oneflow_gui.test_file_lock tools.oneflow_gui.test_background_task_manager tools.oneflow_gui.test_background_task_host
       - name: Test case queue worker
         run: python -m unittest tools.oneflow_gui.test_main_window
       - name: Test GUI test command builder and registry consistency
