@@ -222,18 +222,18 @@ NativeVolumeMeshResult GenerateAndValidateNativeVolumeMesh(
         for (const auto& validator : options.validators) {
             if (!validator) throw std::invalid_argument("Native mesh validation plan contains a null validator");
             NativeMeshValidationResult validation = validator->Validate(parsed, options.inputPrecision);
-            if (validation.validatorId.empty()) throw std::runtime_error("Native mesh validator returned an empty validator ID");
             if (!validatorIds.insert(validation.validatorId).second) throw std::runtime_error("Duplicate native mesh validator ID: " + validation.validatorId);
             validationRecords.push_back({
                 {"validator_id", validation.validatorId}, {"status", validation.status}, {"message", validation.message}, {"evidence", validation.evidence}
             });
-            if (!validation.legacyReportKey.empty()) {
-                if (!validation.legacyReport.is_object()) throw std::runtime_error("Native mesh validator legacy report must be a JSON object");
+            // Persist each completed record immediately so FAIL and contract errors
+            // retain the evidence collected before the pipeline aborts.
+            document["validations"] = validationRecords;
+            if (!validation.legacyReportKey.empty())
                 document[validation.legacyReportKey] = validation.legacyReport;
-            }
             eventWriter.Emit(validation.eventStage.empty() ? "mesh_validator_completed" : validation.eventStage, validation.status, validation.message);
+            ValidateNativeMeshValidationResult(validation);
         }
-        document["validations"] = std::move(validationRecords);
 
         const GmshTetrahedralTopologyReport topology =
             ValidateGmshTetrahedralTopology(parsed);

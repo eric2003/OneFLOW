@@ -1,5 +1,6 @@
 #pragma once
 #include <nlohmann/json.hpp>
+#include <stdexcept>
 #include <string>
 namespace ONEFLOW {
 struct GmshMesh;
@@ -13,6 +14,24 @@ struct NativeMeshValidationResult {
     nlohmann::json legacyReport{nlohmann::json::object()};
     std::string eventStage;
 };
+// Enforces the common result contract before the volume pipeline can succeed.
+// WARN is non-blocking; FAIL and unknown states are never silently accepted.
+inline void ValidateNativeMeshValidationResult(const NativeMeshValidationResult& result)
+{
+    if (result.validatorId.empty())
+        throw std::invalid_argument("Native mesh validator returned an empty validator ID");
+    if (result.status != "PASS" && result.status != "WARN" && result.status != "FAIL")
+        throw std::invalid_argument("Native mesh validator returned an unsupported status: " + result.status);
+    if (!result.evidence.is_object())
+        throw std::invalid_argument("Native mesh validator evidence must be a JSON object");
+    if (!result.legacyReportKey.empty() && !result.legacyReport.is_object())
+        throw std::invalid_argument("Native mesh validator legacy report must be a JSON object");
+    if (result.status == "FAIL") {
+        const std::string detail = result.message.empty() ? "no failure message supplied" : result.message;
+        throw std::runtime_error("Native mesh validator '" + result.validatorId + "' failed: " + detail);
+    }
+}
+
 class INativeMeshValidator {
 public:
     virtual ~INativeMeshValidator() = default;
