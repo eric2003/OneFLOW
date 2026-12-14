@@ -1,9 +1,10 @@
-"""Small host-platform selector shared by GUI runtime capability services."""
+"""Small host-platform profiles shared by runtime capability services."""
 
 from __future__ import annotations
 
 import os
 import sys
+from dataclasses import dataclass
 
 
 def platform_key(system_platform: str, os_name: str) -> str:
@@ -21,3 +22,88 @@ def platform_key(system_platform: str, os_name: str) -> str:
 def current_platform_key() -> str:
     """Return the normalized platform key for the current Python process."""
     return platform_key(sys.platform, os.name)
+
+
+@dataclass(frozen=True, slots=True)
+class PlatformProfile:
+    """Data describing host conventions; business services consume this profile."""
+
+    key: str
+    executable_suffixes: tuple[str, ...]
+    solver_build_candidates: tuple[str, ...]
+    solver_installation_candidates: tuple[tuple[str, str], ...]
+    solver_system_candidates: tuple[str, ...]
+    geometry_build_directories: tuple[str, ...]
+    gmsh_executable_names: tuple[str, ...]
+    gmsh_system_candidates: tuple[str, ...]
+    gmsh_install_root_variables: tuple[str, ...] = ()
+    gmsh_install_globs: tuple[str, ...] = ()
+    gmsh_legacy_roots: tuple[str, ...] = ()
+
+    @property
+    def is_windows(self) -> bool:
+        return self.key == "windows"
+
+
+_WINDOWS_PROFILE = PlatformProfile(
+    key="windows",
+    executable_suffixes=(".exe", ""),
+    solver_build_candidates=(
+        "build/bin/Debug/OneFLOW.exe",
+        "build/bin/Release/OneFLOW.exe",
+    ),
+    solver_installation_candidates=(
+        ("ProgramFiles", "OneFLOW/bin/OneFLOW.exe"),
+        ("ProgramFiles(x86)", "OneFLOW/bin/OneFLOW.exe"),
+        ("LOCALAPPDATA", "Programs/OneFLOW/bin/OneFLOW.exe"),
+    ),
+    solver_system_candidates=(),
+    geometry_build_directories=(
+        "build/bin/Debug", "build/bin/Release", "build/bin/RelWithDebInfo",
+        "build/bin/MinSizeRel", "build/bin", "build/Debug", "build/Release",
+        "build", "bin",
+    ),
+    gmsh_executable_names=("gmsh.exe", "gmsh"),
+    gmsh_system_candidates=(),
+    gmsh_install_root_variables=("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"),
+    gmsh_install_globs=("Gmsh*/gmsh.exe", "Gmsh*/gmsh.EXE", "gmsh*/gmsh.exe", "gmsh*/gmsh.EXE"),
+    gmsh_legacy_roots=("C:/software",),
+)
+
+_POSIX_PROFILE = PlatformProfile(
+    key="posix",
+    executable_suffixes=("",),
+    solver_build_candidates=(
+        "build/bin/OneFLOW",
+        "build/bin/Debug/OneFLOW",
+        "build/bin/Release/OneFLOW",
+    ),
+    solver_installation_candidates=(),
+    solver_system_candidates=("/usr/local/bin/OneFLOW", "/usr/bin/OneFLOW"),
+    geometry_build_directories=_WINDOWS_PROFILE.geometry_build_directories,
+    gmsh_executable_names=("gmsh", "gmsh.exe"),
+    gmsh_system_candidates=("/usr/local/bin/gmsh", "/usr/bin/gmsh"),
+)
+
+
+def platform_profile(platform_name: str | None = None) -> PlatformProfile:
+    """Return the immutable profile for a host or explicitly simulated platform."""
+    if platform_name is None:
+        key = current_platform_key()
+    else:
+        value = platform_name.lower()
+        if value in {"nt", "win32", "windows"}:
+            key = "windows"
+        elif value == "darwin":
+            key = "darwin"
+        elif value.startswith("linux"):
+            key = "linux"
+        elif value in {"posix", "unix"}:
+            key = "posix"
+        else:
+            key = value
+    if key == "windows":
+        return _WINDOWS_PROFILE
+    if key in {"linux", "darwin", "posix"}:
+        return _POSIX_PROFILE
+    raise ValueError("Unsupported host platform profile: " + key)

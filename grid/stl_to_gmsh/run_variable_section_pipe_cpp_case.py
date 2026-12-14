@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import os
 import shutil
 import subprocess
 import sys
@@ -23,29 +22,15 @@ if str(GEOMETRY) not in sys.path:
 from generate_diffuser import DEFAULT_PARAMETERS, analytic_volume, generate as generate_python_reference
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
+from tools.oneflow_gui.executable_discovery import discover_geometry_executable as _discover_geometry_executable
 
 EXPECTED_GROUPS = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")}
 ROUTES = ("manual_stl", "occ_native", "occ_to_stl", "generic_planar_cut")
 
 
 def discover_geometry_executable() -> Path:
-    configured = os.environ.get("ONEFLOW_GEOMETRY_EXECUTABLE", "").strip()
-    candidates = [Path(configured)] if configured else []
-    suffix = ".exe" if os.name == "nt" else ""
-    for folder in ("build/bin/Debug", "build/bin/Release", "build/bin",
-                   "build/Debug", "build/Release", "build", "bin"):
-        candidates.append(ROOT / folder / f"OneFLOW_Geometry_CLI{suffix}")
-    located = shutil.which("OneFLOW_Geometry_CLI") or shutil.which("OneFLOW_Geometry_CLI.exe")
-    if located:
-        candidates.append(Path(located))
-    for candidate in candidates:
-        resolved = candidate.expanduser().resolve()
-        if resolved.is_file():
-            return resolved
-    raise RuntimeError(
-        "Prebuilt OneFLOW_Geometry_CLI was not found. Build the shared CMake target "
-        "once or set ONEFLOW_GEOMETRY_EXECUTABLE."
-    )
+    """Use the shared executable discovery contract."""
+    return _discover_geometry_executable(ROOT)
 
 
 def _run(command: list[str], *, label: str) -> subprocess.CompletedProcess:

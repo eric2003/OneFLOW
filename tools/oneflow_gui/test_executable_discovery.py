@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from tools.oneflow_gui.executable_discovery import (
     ExecutableNotFoundError,
+    discover_gmsh_executable,
     default_executable_path,
     discover_geometry_executable,
     executable_candidates,
@@ -17,6 +18,36 @@ from tools.oneflow_gui.executable_discovery import (
 
 
 class ExecutableDiscoveryTest(unittest.TestCase):
+    def test_gmsh_explicit_override_is_shared_and_host_independent(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            executable = Path(directory) / "gmsh-custom"
+            executable.write_text("", encoding="utf-8")
+            self.assertEqual(
+                discover_gmsh_executable({"GMSH_EXECUTABLE": str(executable)}, platform_name="linux"),
+                executable.resolve(),
+            )
+
+    def test_gmsh_path_lookup_uses_host_profile_names(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            executable = Path(directory) / "gmsh"
+            executable.write_text("", encoding="utf-8")
+            calls = []
+            def lookup(name, search_path):
+                calls.append(name)
+                return str(executable) if name == "gmsh" else None
+            found = discover_gmsh_executable({"PATH": directory}, platform_name="posix", path_lookup=lookup)
+            self.assertEqual(found, executable.resolve())
+            self.assertEqual(calls, ["gmsh", "gmsh.exe"])
+
+    def test_platform_profile_owns_platform_specific_candidates(self) -> None:
+        from tools.oneflow_gui.runtime_platform import platform_profile
+        windows = platform_profile("windows")
+        posix = platform_profile("linux")
+        self.assertTrue(windows.is_windows)
+        self.assertEqual(windows.executable_suffixes[0], ".exe")
+        self.assertFalse(posix.is_windows)
+        self.assertEqual(posix.executable_suffixes[0], "")
+
     def test_missing_geometry_cli_uses_compatible_domain_exception(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             with patch("tools.oneflow_gui.executable_discovery.shutil.which", return_value=None):

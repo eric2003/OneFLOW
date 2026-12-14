@@ -6,7 +6,7 @@ import os
 from enum import Enum
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-from tools.oneflow_gui.runtime_platform import current_platform_key
+from tools.oneflow_gui.runtime_platform import platform_profile
 
 
 class PathStyle(str, Enum):
@@ -32,8 +32,7 @@ def classify_path_style(path: str | os.PathLike[str]) -> PathStyle:
 def resolve_host_path(path, *, platform_name=None, base=None) -> Path:
     value = os.fspath(path)
     style = classify_path_style(value)
-    platform_value = (platform_name or current_platform_key()).lower()
-    is_windows = platform_value in {"nt", "windows", "win32"}
+    is_windows = platform_profile(platform_name).is_windows
     if is_windows and style is PathStyle.POSIX:
         raise PathResolutionError("POSIX absolute path is not valid on Windows: " + value)
     if not is_windows and style is PathStyle.WINDOWS:

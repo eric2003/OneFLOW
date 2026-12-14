@@ -5,8 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,6 +18,7 @@ from grid.stl_to_gmsh.converter import (  # noqa: E402
     MeshGeometryValidationError, Stl2DError, convert, inspect_msh4,
 )
 from tools.oneflow_gui.user_data_paths import UserDataPaths  # noqa: E402
+from tools.oneflow_gui.executable_discovery import discover_gmsh_executable  # noqa: E402
 
 
 DEFAULT_SPHERE_STL = (
@@ -121,32 +120,9 @@ def default_output_path() -> Path:
 
 
 def discover_gmsh() -> str | None:
-    """Find Gmsh without requiring beginners to enter its executable path."""
-    configured = os.environ.get("GMSH_EXECUTABLE", "").strip()
-    if configured and Path(configured).is_file():
-        return str(Path(configured).expanduser().resolve())
-
-    on_path = shutil.which("gmsh") or shutil.which("gmsh.exe")
-    if on_path:
-        return on_path
-
-    candidates: list[Path] = []
-    if os.name == "nt":
-        for variable in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"):
-            base = os.environ.get(variable)
-            if base:
-                candidates.extend(sorted(Path(base).glob("Gmsh*/gmsh.exe")))
-        software = Path("C:/software")
-        if software.is_dir():
-            candidates.extend(sorted(software.glob("gmsh*/gmsh.exe")))
-            candidates.extend(sorted(software.glob("gmsh*/gmsh.EXE")))
-    else:
-        candidates.extend((Path("/usr/local/bin/gmsh"), Path("/usr/bin/gmsh")))
-
-    for candidate in candidates:
-        if candidate.is_file():
-            return str(candidate.resolve())
-    return None
+    """Compatibility wrapper for the shared runtime executable discovery service."""
+    executable = discover_gmsh_executable()
+    return str(executable) if executable is not None else None
 
 
 def generate(
