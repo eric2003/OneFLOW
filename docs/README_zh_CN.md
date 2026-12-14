@@ -104,7 +104,7 @@ make html
 
 | 主题 | 文档 |
 |---|---|
-| Case 生命周期与增量验证契约 | [Case 生命周期契约](architecture/oneflow-case-lifecycle-contract.md) |
+| 原生 C++ 网格验证器接口、PASS/WARN/FAIL 语义与证据契约 | [原生网格验证契约](source/native_mesh_validation.rst) |\n| Case 生命周期与增量验证契约 | [Case 生命周期契约](architecture/oneflow-case-lifecycle-contract.md) |
 | T 型接头表面导出职责与跨语言数据契约 | [T 型接头表面导出契约](architecture/oneflow-tjunction-surface-export-contract.md) |
 | 通用 STL 几何处理接口与迁移契约 | [STL 几何处理框架](source/stl_geometry_processing_framework.rst) |
 | 系统架构审视清单 | [架构审视](source/architecture_review.rst) |

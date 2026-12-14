@@ -34,7 +34,7 @@ Mesh and engineering workflows
 ------------------------------
 
 * :doc:`geometry_asset_architecture` — format-independent geometry assets, definitions, representations, provenance and derivation.
-* :doc:`mesh_architecture` — mesh information levels, snapshots, and format adapters.
+* :doc:`mesh_architecture` — mesh information levels, snapshots, and format adapters.\n* :doc:`native_mesh_validation` — native C++ validator interface, PASS/WARN/FAIL semantics, report evidence, and event boundaries.
 * :doc:`stl_mesh_io` — native C++ STL ASCII/Binary I/O, facet semantics, and reader/writer verification.
 * :doc:`gmsh_interface` — Gmsh MSH 4.1-first input adapter, version support, semantic mapping, and conversion validation.
 * :doc:`stl_to_gmsh_2d` — planar STL boundary extraction, explicit CFD boundary groups, and Gmsh 2D generation.

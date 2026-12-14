@@ -1,0 +1,157 @@
+
+Native C++ mesh validation contract
+====================================
+
+Purpose and scope
+-----------------
+
+The native Gmsh volume-mesh pipeline accepts an ordered list of
+INativeMeshValidator implementations. The pipeline owns execution, MSH
+parsing, physical-group checks, validator dispatch, and report/event
+persistence. Each validator owns its declared domain assertions and evidence.
+
+The implemented interface is declared in
+codes/geometry/gmsh/include/NativeMeshValidation.h and
+codes/geometry/gmsh/include/NativeVolumeMeshPipeline.h; dispatch and
+persistence are implemented in
+codes/geometry/gmsh/src/NativeVolumeMeshPipeline.cpp.
+
+The focused unit tests are registered as NativeMeshValidationTest in
+tests/geometry/CMakeLists.txt. This page describes the implemented boundary,
+not a promise that every consumer already renders every field.
+
+Interface ownership
+-------------------
+
+INativeMeshValidator is a read-only strategy interface:
+
+.. code-block:: cpp
+
+   class INativeMeshValidator {
+   public:
+       virtual ~INativeMeshValidator() = default;
+       virtual NativeMeshValidationResult Validate(
+           const GmshMesh&, const InputPrecisionMetadata&) const = 0;
+   };
+
+The pipeline passes the parsed Gmsh mesh and input precision metadata by
+const reference. A validator returns a value object; it must not mutate the
+shared mesh or write directly into pipeline-owned report files.
+
+NativeMeshValidationResult contains:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Field
+     - Contract
+   * - validatorId
+     - Non-empty stable identifier. Duplicate IDs in one invocation are rejected.
+   * - status
+     - Exactly PASS, WARN, or FAIL.
+   * - message
+     - Human-readable diagnostic explanation.
+   * - evidence
+     - JSON object containing structured, machine-readable evidence.
+   * - legacyReportKey
+     - Optional top-level report key retained for an existing consumer.
+   * - legacyReport
+     - JSON object written under legacyReportKey when that key is supplied.
+   * - eventStage
+     - Optional event stage name; otherwise mesh_validator_completed is used.
+
+Status and failure semantics
+----------------------------
+
+.. list-table::
+   :header-rows: 1
+
+   * - Status
+     - Pipeline behavior
+     - Meaning
+   * - PASS
+     - Continue to the next validator and subsequent topology checks.
+     - The validator's declared assertions passed.
+   * - WARN
+     - Continue; do not throw.
+     - A condition should be surfaced, but it is not a blocking failure.
+   * - FAIL
+     - Record the result, emit its event, then throw std::runtime_error.
+     - The pipeline cannot report success.
+
+An unsupported status, empty validator ID, non-object evidence, or
+non-object legacy report (when a legacy key is supplied) is a contract error
+and throws std::invalid_argument. A FAIL result throws std::runtime_error;
+its message includes the validator ID and diagnostic message.
+
+Validation order is the order of NativeVolumeMeshOptions::validators.
+The pipeline does not sort validators or infer dependencies between them.
+Callers must provide a deterministic order. A null validator and duplicate
+validator ID are rejected.
+
+Report and event persistence
+----------------------------
+
+The native volume-mesh JSON report uses schema
+oneflow.native-volume-mesh-report, version 1. Completed validator records
+are appended to validations in execution order:
+
+.. code-block:: json
+
+   {
+     "validations": [
+       {
+         "validator_id": "geometry.containment",
+         "status": "WARN",
+         "message": "A non-blocking condition was detected.",
+         "evidence": {"checked_entities": 12}
+       }
+     ]
+   }
+
+Each record is persisted to the report document immediately after the
+validator returns and before its status is enforced. Therefore a FAIL record
+is retained in the failure report, along with all earlier completed records.
+A validator that throws before returning has no result record. Legacy report
+data is copied to its declared top-level key when supplied.
+
+The JSONL event stream uses oneflow.execution-stage-event, version 1. For a
+validator completion, the event carries the configured stage (or the default
+stage), status, timestamp, and message. It is a compact lifecycle stream, not
+a duplicate of the structured validation evidence. The JSON report is
+authoritative for validator_id, evidence, and compatibility report payloads.
+Consumers must not reconstruct structured evidence by parsing event messages.
+
+Compatibility and current limitations
+--------------------------------------
+
+The native report retains its existing top-level status and validated fields.
+A WARN is non-blocking and is retained in validations, while the current
+implementation can still finish with status = "success" and validated = true.
+These legacy summary fields therefore mean that the pipeline completed its
+blocking checks; they do not mean that every validator returned PASS.
+
+Until a versioned aggregate warning summary is introduced, GUI and automation
+consumers that need to distinguish warning-free success from success with
+warnings must inspect every entry in validations. Do not reinterpret the
+top-level fields or change their meaning in an isolated consumer.
+
+The generic pipeline deliberately does not know OECD/NEA geometry names,
+T-junction parameters, or validator-specific evidence schemas. Those belong
+to the validator and its configuration. Adding a validator must not require
+a domain-specific branch in the generic pipeline.
+
+Verification
+------------
+
+Run the focused test target through the repository's normal CMake/CTest
+workflow. The contract tests cover accepted PASS/WARN results, blocking FAIL,
+unsupported states, missing IDs, and malformed evidence/report objects.
+Windows and Linux CI exercise the registered C++ test target.
+
+Related contracts
+-----------------
+
+* :doc:`run_result_reporting` — shared run-result status and evidence rules.
+* :doc:`mesh_architecture` — mesh data and adapter boundaries.
+* :doc:`verification_evidence_lifecycle` — claims, checks, runs, and evidence.
