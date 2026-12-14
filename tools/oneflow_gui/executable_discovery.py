@@ -92,6 +92,7 @@ def default_executable_path(
     repository_root: Path,
     configuration: str = "Debug",
     *,
+    environ: Mapping[str, str] | None = None,
     platform_name: str | None = None,
 ) -> Path:
     """Return the platform-correct default solver path for this build layout.
@@ -101,6 +102,13 @@ def default_executable_path(
     fallback there. Windows multi-configuration builds use the configuration
     directory and the native .exe suffix.
     """
+    environment = os.environ if environ is None else environ
+    configured = environment.get("ONEFLOW_EXECUTABLE", "").strip()
+    if configured:
+        configured_path = Path(configured).expanduser().resolve()
+        if configured_path.is_file():
+            return configured_path
+
     root = repository_root.expanduser().resolve()
     platform_value = (platform_name or os.name).lower()
     is_windows = platform_value in {"nt", "windows"}

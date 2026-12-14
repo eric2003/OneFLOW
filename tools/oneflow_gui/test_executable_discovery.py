@@ -42,6 +42,44 @@ class ExecutableDiscoveryTest(unittest.TestCase):
                 executable.resolve(),
             )
 
+    def test_default_solver_path_prefers_valid_environment_override(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "repo"
+            configured = Path(directory) / "custom" / (
+                "OneFLOW.exe" if os.name == "nt" else "OneFLOW"
+            )
+            configured.parent.mkdir(parents=True)
+            configured.write_text("", encoding="utf-8")
+
+            self.assertEqual(
+                default_executable_path(
+                    root,
+                    "Debug",
+                    environ={"ONEFLOW_EXECUTABLE": str(configured)},
+                ),
+                configured.resolve(),
+            )
+
+    def test_default_solver_path_ignores_missing_environment_override(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            build = (
+                root / "build" / "bin" / "Debug" / "OneFLOW.exe"
+                if os.name == "nt"
+                else root / "build" / "bin" / "OneFLOW"
+            )
+            build.parent.mkdir(parents=True)
+            build.write_text("", encoding="utf-8")
+
+            self.assertEqual(
+                default_executable_path(
+                    root,
+                    "Debug",
+                    environ={"ONEFLOW_EXECUTABLE": str(root / "missing")},
+                ),
+                build.resolve(),
+            )
+
     def test_default_solver_path_uses_windows_configuration_and_suffix(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
