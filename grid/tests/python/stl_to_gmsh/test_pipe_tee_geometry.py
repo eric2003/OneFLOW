@@ -312,6 +312,8 @@ class PipeTeeGeometryTest(unittest.TestCase):
         self.assertIn("read_surface(msh, operatingMode)", native_source)
         self.assertIn("mode_port_groups", shared_runner)
         self.assertIn("mode_port_groups[operating_mode]", shared_runner)
+        self.assertNotIn("build_geometry_contract", shared_runner)
+        self.assertNotIn("--tjunction-containment-tolerance", shared_runner)
         self.assertNotIn("--python", shared_runner)
         self.assertNotIn("--extractor", shared_runner)
         # Hybrid intentionally retains the original Python-backed execution.
@@ -886,6 +888,17 @@ class PipeTeeGeometryTest(unittest.TestCase):
             cpp_report = json.loads(
                 cpp_mesh.with_suffix(".report.json").read_text(encoding="utf-8")
             )
+            expected_float32_tolerance = max(
+                benchmark_geometry["main_pipe"]["inner_diameter"],
+                benchmark_geometry["branch_pipe"]["inner_diameter"],
+                benchmark_geometry["main_pipe"]["inlet_length"],
+                benchmark_geometry["main_pipe"]["outlet_length"],
+                benchmark_geometry["branch_pipe"]["inlet_length"],
+            ) * (2.0 ** -24)
+            self.assertEqual(
+                cpp_report["geometry_validation"]["containment_tolerance_m"],
+                expected_float32_tolerance,
+            )
             self.assertEqual(cpp_report["region_surface_topology"], "classify_reparametrize")
             self.assertEqual(
                 {
@@ -912,6 +925,10 @@ class PipeTeeGeometryTest(unittest.TestCase):
             direct_report = json.loads(direct_report_path.read_text(encoding="utf-8"))
             self.assertEqual(direct_report["status"], "success")
             self.assertEqual(direct_report["geometry_validation"]["status"], "PASS")
+            self.assertEqual(
+                direct_report["geometry_validation"]["containment_tolerance_m"],
+                expected_float32_tolerance,
+            )
             self.assertGreater(direct_report["geometry_validation"]["checked_tetrahedra"], 0)
             self.assertEqual(
                 direct_report["geometry_validation"]["checked_samples"],

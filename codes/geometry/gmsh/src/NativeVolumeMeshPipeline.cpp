@@ -136,6 +136,7 @@ std::map<GroupKey, std::size_t> ValidatePhysicalGroups(
 struct TjunctionContainmentResult {
     std::size_t tetrahedronCount{0};
     std::size_t sampleCount{0};
+    double tolerance{0.0};
 };
 
 TjunctionContainmentResult ValidateTjunctionContainment(
@@ -147,12 +148,21 @@ TjunctionContainmentResult ValidateTjunctionContainment(
     for (double value : values)
         if (!std::isfinite(value) || value <= 0.0)
             throw std::invalid_argument("T-junction geometry contract values must be positive and finite");
-    if (!std::isfinite(options.containmentTolerance) || options.containmentTolerance <= 0.0)
-        throw std::invalid_argument("T-junction containment tolerance must be positive and finite");
+    if (!std::isfinite(options.containmentTolerance) || options.containmentTolerance < 0.0)
+        throw std::invalid_argument("T-junction containment tolerance must be finite and non-negative");
+
+    // Binary STL stores vertex coordinates as IEEE-754 float32. Preserve the
+    // Python reference contract's scale-relative rounding bound when the
+    // caller leaves the tolerance unspecified (zero).
+    const double coordinateScale = *std::max_element(values.begin(), values.end());
+    const double tolerance = options.containmentTolerance == 0.0
+        ? std::ldexp(coordinateScale, -24)
+        : options.containmentTolerance;
+    if (!std::isfinite(tolerance) || tolerance <= 0.0)
+        throw std::invalid_argument("Derived T-junction containment tolerance must be positive and finite");
 
     const double mainRadius = options.mainDiameter * 0.5;
     const double branchRadius = options.branchDiameter * 0.5;
-    const double tolerance = options.containmentTolerance;
     const std::array<const char*, 11> labels{{
         "vertex_0", "vertex_1", "vertex_2", "vertex_3",
         "edge_01", "edge_02", "edge_03", "edge_12", "edge_13", "edge_23",
@@ -160,6 +170,7 @@ TjunctionContainmentResult ValidateTjunctionContainment(
     constexpr std::array<std::array<int, 2>, 6> edges{{
         {{0,1}}, {{0,2}}, {{0,3}}, {{1,2}}, {{1,3}}, {{2,3}}}};
     TjunctionContainmentResult result;
+    result.tolerance = tolerance;
     for (const GmshElement& element : mesh.elements) {
         if (element.entityDimension != 3) continue;
         if (element.type != 4 || element.nodeTags.size() != 4)
@@ -337,7 +348,7 @@ NativeVolumeMeshResult GenerateAndValidateNativeVolumeMesh(
                 {"geometry", "oecd_nea_vattenfall_t_junction"},
                 {"checked_tetrahedra", containment.tetrahedronCount},
                 {"checked_samples", containment.sampleCount},
-                {"containment_tolerance_m", options.containmentTolerance}
+                {"containment_tolerance_m", containment.tolerance}
             };
         }
         document["status"] = "success";

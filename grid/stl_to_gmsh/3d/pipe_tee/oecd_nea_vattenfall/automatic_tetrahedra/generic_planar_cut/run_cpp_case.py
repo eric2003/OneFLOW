@@ -21,15 +21,29 @@ for item in (ROOT, PARENT, ROUTE_DIR):
         sys.path.insert(0, str(item))
 
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
-from run_case import (
-    CUT_INSET_DIAMETER_FACTOR,
-    CUT_TOLERANCE,
-    DEFAULT_SOURCE_SURFACE_MESH_SIZE,
-    DEFAULT_VOLUME_MESH_SIZE,
-    _sha256,
-    build_cut_planes,
-    build_geometry_contract,
-)
+import hashlib
+
+CUT_TOLERANCE = 1.0e-7
+CUT_INSET_DIAMETER_FACTOR = 0.5
+DEFAULT_SOURCE_SURFACE_MESH_SIZE = 0.03
+DEFAULT_VOLUME_MESH_SIZE = 0.06
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def build_geometry_contract(geometry: dict) -> dict:
+    """Adapt benchmark configuration for the native C++ volume-mesh contract."""
+    return {
+        "main_diameter": geometry["main_pipe"]["inner_diameter"],
+        "branch_diameter": geometry["branch_pipe"]["inner_diameter"],
+        "main_inlet_length": geometry["main_pipe"]["inlet_length"],
+        "main_outlet_length": geometry["main_pipe"]["outlet_length"],
+        "branch_inlet_length": geometry["branch_pipe"]["inlet_length"],
+        "containment_tolerance_m": 1.0e-6,
+    }
+
 
 ROUTE = "generic_planar_cut"
 
@@ -57,28 +71,25 @@ def _native_cut_command(
     geometry_cli: Path,
     source_stl: Path,
     output_directory: Path,
-    planes: list[dict],
+    geometry: dict,
     operating_mode: str,
+    inset_diameter_factor: float,
 ) -> list[str]:
-    by_name = {plane["name"]: plane for plane in planes}
-    command = [
+    """Pass design dimensions only; C++ owns all cut-plane mathematics and validation."""
+    return [
         str(geometry_cli), "cut-three",
         "--input", str(source_stl),
         "--output-directory", str(output_directory),
         "--operating-mode", operating_mode,
         "--tolerance", str(CUT_TOLERANCE),
         "--units", "m",
+        "--main-diameter", str(geometry["main_pipe"]["inner_diameter"]),
+        "--branch-diameter", str(geometry["branch_pipe"]["inner_diameter"]),
+        "--main-inlet-length", str(geometry["main_pipe"]["inlet_length"]),
+        "--main-outlet-length", str(geometry["main_pipe"]["outlet_length"]),
+        "--branch-inlet-length", str(geometry["branch_pipe"]["inlet_length"]),
+        "--cut-inset-diameter-factor", str(inset_diameter_factor),
     ]
-    for name in ("main_left", "main_right", "branch"):
-        plane = by_name[name]
-        option = name.replace("_", "-")
-        command.extend((f"--{option}-point", *(str(value) for value in plane["point"])))
-        command.extend((f"--{option}-normal", *(str(value) for value in plane["normal"])))
-        command.extend((
-            f"--{option}-keep",
-            "positive" if plane["keep_positive"] else "negative",
-        ))
-    return command
 
 
 EXPECTED_NATIVE_PHYSICAL_GROUPS = {
@@ -145,9 +156,6 @@ def run_case(
     if (not math.isfinite(volume_mesh_size) or volume_mesh_size <= 0.0
             or not math.isfinite(source_surface_mesh_size) or source_surface_mesh_size <= 0.0):
         raise ValueError("source_surface_mesh_size and volume_mesh_size must be positive and finite")
-    if not math.isfinite(cut_inset_diameter_factor) or cut_inset_diameter_factor < 0.0:
-        raise ValueError("cut_inset_diameter_factor must be finite and non-negative")
-
     gmsh_executable = shutil.which(gmsh) or (
         str(Path(gmsh).expanduser().resolve())
         if Path(gmsh).expanduser().is_file() else None
@@ -182,17 +190,6 @@ def run_case(
     benchmark_path = PARENT / "benchmark.json"
     benchmark = json.loads(benchmark_path.read_text(encoding="utf-8"))
     geometry = benchmark["geometry"]
-    planes = build_cut_planes(operating_mode, cut_inset_diameter_factor)
-    planes_document = {
-        "schema": "oneflow.generic-multi-plane-cut-request",
-        "version": 1,
-        "planes": planes,
-        "tolerance": CUT_TOLERANCE,
-    }
-    planes_file.write_text(
-        json.dumps(planes_document, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
 
     stage_timings: dict[str, float] = {}
     print("Generating OECD/NEA-Vattenfall source STL with native C++ OCC...", flush=True)
@@ -222,7 +219,8 @@ def run_case(
     cut_directory.mkdir(parents=True, exist_ok=True)
     started = time.perf_counter()
     cut_command = _native_cut_command(
-        geometry_cli, source_stl, cut_directory, planes, operating_mode,
+        geometry_cli, source_stl, cut_directory, geometry,
+        operating_mode, cut_inset_diameter_factor,
     )
     cut_execution = _run(
         cut_command,
@@ -238,6 +236,42 @@ def run_case(
         raise RuntimeError("Native C++ three-plane cutter did not create its complete artifact set")
     cut_report = json.loads(cut_report_path.read_text(encoding="utf-8"))
     cut_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    native_planes = cut_report.get("cutting_planes") or {}
+    planes = []
+    for port_name in ("main_left", "main_right", "branch"):
+        plane = native_planes.get(port_name)
+        if not isinstance(plane, dict):
+            raise RuntimeError(
+                f"Native C++ cut report is missing the {port_name} cutting plane"
+            )
+        subregion_name = next(
+            (name for name in cut_manifest.get("subregions", {})
+             if name.startswith(port_name + "_")),
+            None,
+        )
+        if subregion_name is None:
+            raise RuntimeError(
+                f"Native C++ region manifest is missing the {port_name} subregion"
+            )
+        planes.append({
+            "name": port_name,
+            "point": plane["point"],
+            "normal": plane["normal"],
+            "keep_positive": plane["keep"] == "positive",
+            "subregion": subregion_name,
+            "parent_region": cut_manifest["subregions"][subregion_name]["parent_region"],
+        })
+    planes_document = {
+        "schema": "oneflow.generic-multi-plane-cut-request",
+        "version": 1,
+        "planes": planes,
+        "tolerance": CUT_TOLERANCE,
+        "source": "native_cpp_cut_report",
+    }
+    planes_file.write_text(
+        json.dumps(planes_document, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
     cut_inspection_path = cut_directory / "closed_surface.inspection.json"
     _run(
         [
@@ -289,7 +323,7 @@ def run_case(
         raise RuntimeError("Native C++ three-plane region manifest has a stale closed-surface checksum")
     stage_timings["native_cpp_cut_validation"] = time.perf_counter() - started
 
-    geometry_contract = build_geometry_contract()
+    geometry_contract = build_geometry_contract(geometry)
     print("Reconstructing and tetrahedralizing the native C++ cut shell...", flush=True)
     started = time.perf_counter()
     volume_report_path = mesh.with_suffix(".report.json")
