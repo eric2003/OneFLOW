@@ -197,3 +197,14 @@ top-level native status and validated fields do not distinguish warning-free
 success from success containing WARN records. Consumers that need that
 distinction must inspect validations rather than infer it from the legacy
 summary fields.
+
+
+Native C++ volume-mesh validation
+---------------------------------
+
+The Mesh-to-CFD GUI follows native C++ report paths recorded in the shared
+report's ``artifacts.files`` manifest. It renders each native validator ID,
+status, diagnostic message, and structured Evidence in a dedicated result
+tree. This is a read-only presentation layer; it does not repeat the C++
+checks. Older reports without native artifacts remain readable, while invalid
+nested reports are surfaced as diagnostics without hiding the main run result.

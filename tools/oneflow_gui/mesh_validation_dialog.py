@@ -31,7 +31,7 @@ from .mesh_validation import (
     mesh_case_implementation_language, mesh_case_implementation_options,
     mesh_case_runtime_arguments, mesh_case_lifecycle_summary,
     mesh_case_requires_oneflow_executable, progressive_mesh_case_summaries,
-    run_report_stage_rows,
+    run_report_stage_rows, native_mesh_validation_rows,
     geometry_lineage_rows, mesh_validation_workspace,
     _collect_run_artifacts, _artifact_file_state,
     recover_mesh_validation_run, list_mesh_validation_runs,
@@ -1241,6 +1241,23 @@ class MeshValidationDialog(QDialog):
         root = QTreeWidgetItem(self.result_tree, [label, status, f"Exit code: {exit_code}"])
         for stage_name, stage_status, stage_message in run_report_stage_rows(report):
             QTreeWidgetItem(root, [stage_name, stage_status, stage_message])
+        native_rows = native_mesh_validation_rows(report)
+        if native_rows:
+            native_item = QTreeWidgetItem(
+                root, ["Native mesh validations", "", "Structured evidence from native C++ reports"]
+            )
+            for record in native_rows:
+                path = record.get("path", "")
+                if record["kind"] == "validation":
+                    item = QTreeWidgetItem(
+                        native_item,
+                        [record["validator_id"], record["status"], record["message"]],
+                    )
+                    evidence_item = QTreeWidgetItem(item, ["Evidence", "RECORDED", path])
+                    evidence_item.setText(2, json.dumps(record["evidence"], indent=2, ensure_ascii=False))
+                else:
+                    QTreeWidgetItem(native_item, [path, record["status"], record["message"]])
+            native_item.setExpanded(True)
         lineage_item = QTreeWidgetItem(root, ["Geometry lineage", "", "Source and derived artifact trace"])
         for name, lineage_status, details in geometry_lineage_rows(report):
             QTreeWidgetItem(lineage_item, [name, lineage_status, details])

@@ -155,3 +155,27 @@ Related contracts
 * :doc:`run_result_reporting` — shared run-result status and evidence rules.
 * :doc:`mesh_architecture` — mesh data and adapter boundaries.
 * :doc:`verification_evidence_lifecycle` — claims, checks, runs, and evidence.
+
+
+GUI consumption
+---------------
+
+The Mesh-to-CFD result tree discovers native reports through the shared run
+report's ``artifacts.files`` manifest. It opens only safe relative paths
+contained beneath the declared run directory, then accepts the
+``oneflow.native-volume-mesh-report`` version 1 schema. Each validator appears
+with its stable ID, PASS/WARN/FAIL state, diagnostic message, and expandable
+structured Evidence. Multiple native reports and multiple validator records
+are supported.
+
+Older shared run reports without native report artifacts remain compatible.
+Malformed, unsupported, or path-escaping native report artifacts are shown as
+INVALID diagnostics and do not prevent the shared run report, stages, or other
+artifacts from being displayed. The GUI is a read-only consumer: the native
+JSON report remains authoritative and the GUI does not rerun validation.
+
+
+Missing native reports listed in the manifest are displayed as MISSING. If the
+native pipeline itself failed before validators ran, the result tree preserves
+the pipeline error alongside the NO_VALIDATIONS state rather than hiding the
+original failure behind a generic empty-record message.

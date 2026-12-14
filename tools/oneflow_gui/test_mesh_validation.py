@@ -35,7 +35,7 @@ from tools.oneflow_gui.mesh_validation import (
     _geometry_lineage, geometry_lineage_rows, _project_required_physical_groups,
     _geometry_artifact_lineage_path, _write_geometry_artifact_lineage,
     _read_geometry_artifact_lineage, _downstream_lineage_artifacts,
-    _collect_run_artifacts, _artifact_file_state, _sha256_file,
+    _collect_run_artifacts, _artifact_file_state, _sha256_file, native_mesh_validation_rows,
     _persist_graph_stage_outcomes,
     recover_mesh_validation_run, list_mesh_validation_runs,
 )
@@ -3899,6 +3899,120 @@ class HybridCppInventoryTest(unittest.TestCase):
                 self.assertEqual(hybrid_workspace.name, "hybrid", entry["id"])
                 checked += 1
         self.assertGreaterEqual(checked, 40)
+
+
+
+class NativeMeshValidationReportConsumerTest(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.report_dir = self.root / "native"
+        self.report_dir.mkdir()
+        self.run_report = {
+            "schema": "oneflow.run-report", "version": 1,
+            "artifacts": {"run_directory": str(self.root), "files": []},
+        }
+
+    def add_native_report(self, name, validations, *, schema="oneflow.native-volume-mesh-report", version=1):
+        path = self.report_dir / name
+        path.write_text(json.dumps({
+            "schema": schema, "version": version, "validations": validations,
+        }), encoding="utf-8")
+        self.run_report["artifacts"]["files"].append({
+            "path": path.relative_to(self.root).as_posix(),
+        })
+        return path
+
+    def test_reads_pass_warn_fail_and_preserves_structured_evidence(self):
+        evidence = {"checked_entities": 12, "details": {"minimum_gap": 0.25}}
+        self.add_native_report("mesh.msh.report.json", [
+            {"validator_id": "geometry.pass", "status": "PASS", "message": "Passed.", "evidence": {}},
+            {"validator_id": "geometry.warn", "status": "WARN", "message": "Review needed.", "evidence": evidence},
+            {"validator_id": "geometry.fail", "status": "FAIL", "message": "Failed.", "evidence": {}},
+        ])
+        rows = native_mesh_validation_rows(self.run_report)
+        self.assertEqual([row["status"] for row in rows], ["PASS", "WARN", "FAIL"])
+        self.assertEqual(rows[1]["evidence"], evidence)
+        self.assertEqual(rows[1]["validator_id"], "geometry.warn")
+
+    def test_reads_multiple_native_reports_and_records(self):
+        self.add_native_report("first.msh.report.json", [
+            {"validator_id": "first", "status": "PASS", "message": "", "evidence": {}},
+        ])
+        self.add_native_report("second.msh.report.json", [
+            {"validator_id": "second-a", "status": "WARN", "message": "a", "evidence": {}},
+            {"validator_id": "second-b", "status": "PASS", "message": "b", "evidence": {}},
+        ])
+        rows = native_mesh_validation_rows(self.run_report)
+        self.assertEqual([row["validator_id"] for row in rows], ["first", "second-a", "second-b"])
+
+    def test_legacy_report_without_native_artifacts_remains_compatible(self):
+        self.assertEqual(native_mesh_validation_rows(self.run_report), ())
+
+    def test_native_report_without_validator_records_is_not_malformed(self):
+        self.add_native_report("empty.msh.report.json", [])
+        # The native pipeline may have no configured validators; older report
+        # writers may omit the optional array entirely.
+        path = self.report_dir / "empty-legacy.msh.report.json"
+        path.write_text(json.dumps({
+            "schema": "oneflow.native-volume-mesh-report", "version": 1,
+        }), encoding="utf-8")
+        self.run_report["artifacts"]["files"].append({"path": path.relative_to(self.root).as_posix()})
+        rows = native_mesh_validation_rows(self.run_report)
+        self.assertEqual([row["status"] for row in rows], ["NO_VALIDATIONS", "NO_VALIDATIONS"])
+
+    def test_unhashable_status_is_reported_as_invalid(self):
+        self.add_native_report("bad-status.msh.report.json", [
+            {"validator_id": "bad.status", "status": [], "message": "bad", "evidence": {}},
+        ])
+        rows = native_mesh_validation_rows(self.run_report)
+        self.assertEqual(rows[0]["status"], "INVALID")
+
+    def test_missing_native_report_listed_in_manifest_is_visible(self):
+        self.run_report["artifacts"]["files"].append({
+            "path": "native/missing.msh.report.json",
+        })
+        rows = native_mesh_validation_rows(self.run_report)
+        self.assertEqual(rows[0]["status"], "MISSING")
+        self.assertIn("is missing", rows[0]["message"])
+
+    def test_native_pipeline_failure_before_validators_keeps_error_visible(self):
+        path = self.report_dir / "failed.msh.report.json"
+        path.write_text(json.dumps({
+            "schema": "oneflow.native-volume-mesh-report",
+            "version": 1,
+            "status": "failed",
+            "error": "Gmsh generation failed.",
+        }), encoding="utf-8")
+        self.run_report["artifacts"]["files"].append({
+            "path": path.relative_to(self.root).as_posix(),
+        })
+        rows = native_mesh_validation_rows(self.run_report)
+        self.assertEqual(rows[0]["status"], "NO_VALIDATIONS")
+        self.assertIn("Gmsh generation failed", rows[0]["message"])
+
+    def test_malformed_native_json_is_reported_without_raising(self):
+        path = self.report_dir / "broken.msh.report.json"
+        path.write_text("{", encoding="utf-8")
+        self.run_report["artifacts"]["files"].append({"path": path.relative_to(self.root).as_posix()})
+        rows = native_mesh_validation_rows(self.run_report)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["status"], "INVALID")
+
+    def test_unsupported_schema_version_and_validation_shape_are_reported(self):
+        self.add_native_report("schema.msh.report.json", [], schema="wrong.schema")
+        self.add_native_report("version.msh.report.json", [], version=2)
+        self.add_native_report("shape.msh.report.json", {"not": "a list"})
+        rows = native_mesh_validation_rows(self.run_report)
+        self.assertEqual([row["status"] for row in rows], ["INVALID", "INVALID", "INVALID"])
+
+    def test_path_traversal_is_rejected(self):
+        self.run_report["artifacts"]["files"].append({"path": "../outside.msh.report.json"})
+        rows = native_mesh_validation_rows(self.run_report)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["status"], "INVALID")
+        self.assertIn("safe relative path", rows[0]["message"])
 
 
 

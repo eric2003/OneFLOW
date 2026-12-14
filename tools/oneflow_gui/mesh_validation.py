@@ -1465,6 +1465,150 @@ def run_report_stage_rows(report: dict) -> tuple[tuple[str, str, str], ...]:
     )
 
 
+def native_mesh_validation_rows(report: dict) -> tuple[dict, ...]:
+    """Read native C++ validator evidence referenced by a shared run report."""
+    artifacts = report.get("artifacts") or {}
+    if not isinstance(artifacts, dict):
+        return ()
+    manifest = artifacts.get("files", [])
+    if not isinstance(manifest, list):
+        return ({
+            "kind": "diagnostic", "status": "INVALID",
+            "path": "<artifact manifest>",
+            "message": "Run report artifacts.files must be a list.",
+        },)
+    run_directory = artifacts.get("run_directory") or report.get("run_directory")
+    if not isinstance(run_directory, str) or not run_directory.strip():
+        return ()
+    try:
+        root = Path(run_directory).expanduser().resolve()
+    except (OSError, RuntimeError, ValueError) as error:
+        return ({
+            "kind": "diagnostic", "status": "INVALID",
+            "path": "<run directory>", "message": f"Invalid run directory: {error}",
+        },)
+
+    rows = []
+    candidates = []
+    for entry in manifest:
+        if not isinstance(entry, dict):
+            continue
+        relative_value = entry.get("path")
+        if not isinstance(relative_value, str) or not relative_value:
+            continue
+        relative = Path(relative_value)
+        if relative.suffix.lower() == ".json":
+            candidates.append(relative_value)
+
+    for relative_value in sorted(set(candidates)):
+        relative = Path(relative_value)
+        try:
+            if relative.is_absolute() or not relative.parts or ".." in relative.parts:
+                raise ValueError("Artifact path must be a safe relative path.")
+            candidate = (root / relative).resolve()
+            candidate.relative_to(root)
+            if not candidate.is_file():
+                if relative.name.endswith(".msh.report.json"):
+                    rows.append({
+                        "kind": "diagnostic", "status": "MISSING",
+                        "path": relative.as_posix(),
+                        "message": "Native mesh report is listed in the artifact manifest but is missing.",
+                    })
+                continue
+            try:
+                document = json.loads(candidate.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, json.JSONDecodeError) as error:
+                if relative.name.endswith(".msh.report.json"):
+                    rows.append({
+                        "kind": "diagnostic", "status": "INVALID",
+                        "path": relative.as_posix(),
+                        "message": f"Cannot read native mesh report: {error}",
+                    })
+                continue
+            if not isinstance(document, dict):
+                if relative.name.endswith(".msh.report.json"):
+                    rows.append({
+                        "kind": "diagnostic", "status": "INVALID",
+                        "path": relative.as_posix(),
+                        "message": "Native mesh report must contain a JSON object.",
+                    })
+                continue
+            if document.get("schema") != "oneflow.native-volume-mesh-report":
+                if relative.name.endswith(".msh.report.json"):
+                    rows.append({
+                        "kind": "diagnostic", "status": "INVALID",
+                        "path": relative.as_posix(),
+                        "message": f"Unsupported native mesh report schema: {document.get('schema')!r}.",
+                    })
+                continue
+            if document.get("version") != 1:
+                rows.append({
+                    "kind": "diagnostic", "status": "INVALID",
+                    "path": relative.as_posix(),
+                    "message": f"Unsupported native mesh report version: {document.get('version')!r}.",
+                })
+                continue
+            validations = document.get("validations", [])
+            if not isinstance(validations, list):
+                rows.append({
+                    "kind": "diagnostic", "status": "INVALID",
+                    "path": relative.as_posix(),
+                    "message": "Native mesh report validations must be a list.",
+                })
+                continue
+            if not validations:
+                rows.append({
+                    "kind": "report", "status": "NO_VALIDATIONS",
+                    "path": relative.as_posix(),
+                    "message": (
+                        f"Native pipeline failed before producing validator records: {document.get('error')}"
+                        if str(document.get("status", "")).lower() == "failed" and document.get("error")
+                        else "Native report contains no completed validator records."
+                    ),
+                })
+                continue
+            for index, validation in enumerate(validations):
+                if not isinstance(validation, dict):
+                    rows.append({
+                        "kind": "diagnostic", "status": "INVALID",
+                        "path": relative.as_posix(),
+                        "message": f"Validation record [{index}] must be an object.",
+                    })
+                    continue
+                validator_id = validation.get("validator_id")
+                status = validation.get("status")
+                message = validation.get("message", "")
+                evidence = validation.get("evidence")
+                errors = []
+                if not isinstance(validator_id, str) or not validator_id.strip():
+                    errors.append("validator_id must be a non-empty string")
+                if not isinstance(status, str) or status not in {"PASS", "WARN", "FAIL"}:
+                    errors.append("status must be PASS, WARN, or FAIL")
+                if not isinstance(message, str):
+                    errors.append("message must be a string")
+                if not isinstance(evidence, dict):
+                    errors.append("evidence must be a JSON object")
+                if errors:
+                    rows.append({
+                        "kind": "diagnostic", "status": "INVALID",
+                        "path": relative.as_posix(),
+                        "message": f"Validation record [{index}] is invalid: " + "; ".join(errors),
+                    })
+                    continue
+                rows.append({
+                    "kind": "validation", "status": status,
+                    "path": relative.as_posix(), "validator_id": validator_id,
+                    "message": message, "evidence": evidence,
+                })
+        except (OSError, RuntimeError, ValueError) as error:
+            rows.append({
+                "kind": "diagnostic", "status": "INVALID",
+                "path": relative_value,
+                "message": f"Rejected native report artifact path: {error}",
+            })
+    return tuple(rows)
+
+
 def geometry_lineage_rows(report: dict) -> tuple[tuple[str, str, str], ...]:
     """Return readable geometry-source and mesh-derivation rows from a run report."""
     lineage = report.get("geometry_lineage") or {}
