@@ -186,6 +186,15 @@ the downstream stages. Both the explicit
 ``<mesh>.report.json`` form are preserved. This transfers existing evidence;
 it does not rerun the native validator.
 
+The Windows GUI evidence integration check uses the native C++ OCC-generated STL
+and its STL-reimported volume mesh. Its project identity is therefore
+``occ_to_stl`` (not ``occ_native``): the mesh contains aggregate ``wall``,
+``inflow``, and ``outflow`` Physical Groups, while the checksum-bound region
+manifest retains the three named ports as subregions. The ``occ_native`` route
+identity is reserved for a mesh generated directly from the OCC geometry and
+must retain its explicit per-port Physical Groups. The integration check
+asserts the route identity before consuming the native C++ validator report.
+
 Missing native reports listed in the manifest are displayed as MISSING. If the
 native pipeline itself failed before validators ran, the result tree preserves
 the pipeline error alongside the NO_VALIDATIONS state rather than hiding the

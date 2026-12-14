@@ -688,7 +688,7 @@ jobs:
               if (-not (Test-Path $artifact)) { throw "Required native C++ artifact is missing: $artifact" }
           }
 
-          $projectRoot = (python -c "import sys; from pathlib import Path; from tools.oneflow_gui.mesh_project import create_mesh_project_from_stl; project = create_mesh_project_from_stl(Path.cwd(), Path(sys.argv[1]), 'pipe-tee-oecd-nea-native-cpp-gui-evidence', geometry_source='occ_native'); print(project['directory'])" $nativeStl | Out-String).Trim()
+          $projectRoot = (python -c "import sys; from pathlib import Path; from tools.oneflow_gui.mesh_project import create_mesh_project_from_stl; project = create_mesh_project_from_stl(Path.cwd(), Path(sys.argv[1]), 'pipe-tee-oecd-nea-native-cpp-gui-evidence', geometry_source='occ_to_stl'); print(project['directory'])" $nativeStl | Out-String).Trim()
           if ($LASTEXITCODE -ne 0) { throw "OECD/NEA native C++ GUI evidence project creation failed." }
           $projectMesh = Join-Path $projectRoot "results/pipe_tee_oecd_nea_vattenfall.msh"
           $projectReport = [System.IO.Path]::ChangeExtension($projectMesh, ".report.json")
@@ -703,6 +703,9 @@ jobs:
           $sharedReportPath = Join-Path $stageRoot "mesh-validation-report.json"
           if (-not (Test-Path $sharedReportPath)) { throw "Mesh-to-CFD shared report is missing: $sharedReportPath" }
           $sharedReport = Get-Content -Raw $sharedReportPath | ConvertFrom-Json
+          if ($sharedReport.geometry_source -ne "occ_to_stl") {
+              throw "The GUI evidence input is an OCC-generated STL re-import mesh and must retain occ_to_stl route identity."
+          }
           $nativeReportRelative = "stl_to_gmsh/results/pipe_tee_oecd_nea_vattenfall.report.json"
           $nativeReportArtifacts = @($sharedReport.artifacts.files | Where-Object { $_.path -eq $nativeReportRelative })
           if ($nativeReportArtifacts.Count -ne 1) {
