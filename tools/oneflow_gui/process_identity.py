@@ -76,7 +76,9 @@ def identity_supported(platform_name: str | None = None) -> bool:
     if platform in {"posix", "linux"}:
         return Path("/proc/sys/kernel/random/boot_id").is_file()
     if platform in {"darwin", "macos"}:
-        return True
+        # Do not advertise recovery support merely because this is Darwin:
+        # libproc may be unavailable or blocked in the current runtime.
+        return get_process_identity(os.getpid(), platform_name=platform) is not None
     return False
 
 

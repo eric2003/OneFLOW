@@ -36,17 +36,40 @@ class ProcessIdentityTest(unittest.TestCase):
         identity = get_process_identity(os.getpid(), platform_name="linux")
         self.assertIs(process_identity_matches(os.getpid(), identity, platform_name="linux"), True)
 
+    def test_macos_proc_bsd_info_layout_matches_public_abi(self) -> None:
+        import ctypes
+        from tools.oneflow_gui.process_identity import _ProcBsdInfo
+
+        self.assertEqual(ctypes.sizeof(_ProcBsdInfo), 136)
+
+    def test_macos_identity_support_tracks_native_provider(self) -> None:
+        with patch(
+            "tools.oneflow_gui.process_identity._get_macos_process_identity",
+            return_value="darwin:123:456",
+        ):
+            self.assertTrue(identity_supported("darwin"))
+        with patch(
+            "tools.oneflow_gui.process_identity._get_macos_process_identity",
+            return_value=None,
+        ):
+            self.assertFalse(identity_supported("darwin"))
+
     def test_macos_identity_provider_is_enabled(self) -> None:
-        self.assertTrue(identity_supported("darwin"))
         if os.sys.platform != "darwin":
             return
-        identity = get_process_identity(os.getpid(), platform_name="darwin")
+        self.assertTrue(identity_supported())
+        identity = get_process_identity(os.getpid())
         self.assertIsNotNone(identity)
         self.assertTrue(identity.startswith("darwin:"))
         self.assertIs(
-            process_identity_matches(os.getpid(), identity, platform_name="darwin"),
+            process_identity_matches(os.getpid(), identity),
             True,
         )
+
+    def test_default_platform_identity_provider_is_available(self) -> None:
+        identity = get_process_identity(os.getpid())
+        self.assertIsNotNone(identity)
+        self.assertTrue(identity_supported())
 
     def test_unknown_platform_fails_closed(self) -> None:
         self.assertFalse(identity_supported("plan9"))

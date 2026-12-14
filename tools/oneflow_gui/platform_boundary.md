@@ -67,7 +67,7 @@ The current baseline records historical implementation sites with narrowly state
 | --- | --- |
 | `__main__.py` | Select the operating-system cache convention for Python bytecode. |
 | `process_control.py` | Own process-group creation, Windows Job Objects, and process-tree termination. |
-| `process_identity.py` | Own stable process-start identity tokens (Linux procfs and Windows process creation time); unsupported platforms fail closed. |
+| `process_identity.py` | Own stable process-start identity tokens (Linux boot ID + procfs start ticks, Windows process creation FILETIME, and macOS libproc start timestamp); unsupported platforms fail closed. |
 | `file_lock.py` | Own Windows and POSIX advisory file-lock implementations. |
 | `path_utils.py` | Normalize and compare paths using host filesystem semantics. |
 | `executable_discovery.py` | Resolve conventional executable names and locations. |
@@ -119,7 +119,7 @@ rather than being forced into this shared suite.
 ## Background process identity and recovery
 
 Background task records retain both host and child PID values together with
-process-start identity tokens. macOS tokens use the public Darwin `proc_pidinfo(PROC_PIDTBSDINFO)` interface and the `proc_bsdinfo` process start timestamp. Linux tokens combine the kernel boot ID and
+process-start identity tokens. macOS tokens use the public Darwin `proc_pidinfo(PROC_PIDTBSDINFO)` interface and the `proc_bsdinfo` process start timestamp. The provider is advertised as supported only when a real identity can be read from the current process; merely running on Darwin is not sufficient. The `proc_bsdinfo` ctypes layout is checked against its expected 136-byte ABI size. Linux tokens combine the kernel boot ID and
 `/proc/<pid>/stat` start-time ticks; Windows tokens use process creation
 FILETIME. Older records remain readable because identity fields are optional.
 Unknown platforms fail closed rather than using a PID-only guess.
