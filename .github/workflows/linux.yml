@@ -251,6 +251,79 @@ jobs:
           print("PASS: OECD/NEA Generic Planar Cut completed native C++ source, cut and STL volume meshing")
           PY
 
+      - name: Verify native C++ validator evidence through Mesh-to-CFD GUI consumer
+        if: steps.gmsh_setup.outputs.available == 'true'
+        timeout-minutes: 20
+        env:
+          ONEFLOW_HOME: ${{ runner.temp }}/oneflow-oecd-nea-gui-evidence-home
+          ONEFLOW_EXE: ${{ github.workspace }}/Run/bin/OneFLOW
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LD_LIBRARY_PATH="${{ github.workspace }}/Run/bin:/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
+          test -x "$ONEFLOW_EXE"
+          test -x "$GMSH_EXECUTABLE"
+
+          # Reuse the native C++ OCC-generated STL, MSH and report from the
+          # preceding step; this test exercises project staging and GUI evidence
+          # consumption without regenerating the geometry.
+          native_case_root="$RUNNER_TEMP/oneflow-oecd-nea-native-cpp-stl"
+          native_stl="$native_case_root/input/pipe_tee_oecd_nea_vattenfall.stl"
+          native_mesh="$native_case_root/results/pipe_tee_oecd_nea_vattenfall.msh"
+          native_report="${native_mesh%.msh}.report.json"
+          for artifact in "$native_stl" "$native_mesh" "$native_report"; do
+            test -s "$artifact" || { echo "Required native C++ artifact is missing: $artifact"; exit 1; }
+          done
+
+          project_root="$(python -c "import sys; from pathlib import Path; from tools.oneflow_gui.mesh_project import create_mesh_project_from_stl; project = create_mesh_project_from_stl(Path.cwd(), Path(sys.argv[1]), 'pipe-tee-oecd-nea-native-cpp-gui-evidence', geometry_source='occ_to_stl'); print(project['directory'])" "$native_stl")"
+          test -n "$project_root"
+          project_mesh="$project_root/results/pipe_tee_oecd_nea_vattenfall.msh"
+          project_report="${project_mesh%.msh}.report.json"
+          mkdir -p "$(dirname "$project_mesh")"
+          cp "$native_mesh" "$project_mesh"
+          cp "$native_report" "$project_report"
+
+          stage_root="$RUNNER_TEMP/oneflow-oecd-nea-gui-evidence-validation"
+          python -m tools.oneflow_gui.mesh_validation \
+            --oneflow-executable "$ONEFLOW_EXE" \
+            --gmsh "$GMSH_EXECUTABLE" \
+            --mesh-case-id stl_to_gmsh_pipe_tee_oecd_nea_vattenfall \
+            --implementation-id cpp \
+            --mesh-file "$project_mesh" \
+            --project-directory "$project_root" \
+            --stage-root "$stage_root" \
+            --operating-mode main_left_branch_inlets \
+            --cfd-template-id laminar_flat_plate \
+            --max-steps 2
+
+          shared_report="$stage_root/mesh-validation-report.json"
+          test -s "$shared_report"
+          python - "$shared_report" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          from tools.oneflow_gui.mesh_validation import native_mesh_validation_rows
+
+          report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          assert report.get("exit_code") == 0, report
+          assert report.get("geometry_source") == "occ_to_stl", report
+          artifact_path = "stl_to_gmsh/results/pipe_tee_oecd_nea_vattenfall.report.json"
+          artifacts = [item for item in report.get("artifacts", {}).get("files", []) if item.get("path") == artifact_path]
+          assert len(artifacts) == 1, report.get("artifacts")
+          rows = native_mesh_validation_rows(report)
+          matches = [
+              row for row in rows
+              if row.get("kind") == "validation"
+              and row.get("validator_id") == "geometry.circular_t_junction.boolean_union_containment"
+              and row.get("status") == "PASS"
+          ]
+          assert matches, rows
+          for stage_name in ("existing_msh_input", "gmsh_to_cgns", "cgns_to_oneflow", "cfd_smoke"):
+              stage = report.get("stages", {}).get(stage_name)
+              assert stage and stage.get("status") == "PASS", (stage_name, stage)
+          print("PASS: Linux GUI consumer preserved and discovered native C++ validator evidence")
+          PY
+
       - name: Report OECD/NEA native C++ validation was not run
         if: steps.gmsh_setup.outputs.available != 'true'
         shell: bash
@@ -263,7 +336,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: oecd-nea-native-cpp-mesh-linux
-          path: ${{ runner.temp }}/oneflow-oecd-nea-native-cpp-stl
+          path: |
+            ${{ runner.temp }}/oneflow-oecd-nea-native-cpp-stl
+            ${{ runner.temp }}/oneflow-oecd-nea-gui-evidence-home
+            ${{ runner.temp }}/oneflow-oecd-nea-gui-evidence-validation
           if-no-files-found: ignore
 
       - name: Run all S-bend routes through CGNS, OneFLOW and two-step CFD smoke
