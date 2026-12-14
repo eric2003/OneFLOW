@@ -58,12 +58,15 @@ jobs:
             tools.oneflow_gui.test_background_project_runner \
             tools.oneflow_gui.test_background_task_host \
             tools.oneflow_gui.test_background_task_manager \
+            tools.oneflow_gui.test_background_task_registry \
             tools.oneflow_gui.test_executable_discovery \
+            tools.oneflow_gui.test_launcher \
             tools.oneflow_gui.test_mesh_project \
             tools.oneflow_gui.test_mesh_validation \
             tools.oneflow_gui.test_path_utils \
             tools.oneflow_gui.test_process_control \
             tools.oneflow_gui.test_run_environment_evidence \
+            tools.oneflow_gui.test_runner_process \
             tools.oneflow_gui.test_user_data_paths \
             tools.oneflow_gui.test_workflow_process
       - name: Configure native geometry CLI with Apple Clang
