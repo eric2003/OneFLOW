@@ -1559,11 +1559,13 @@ class MeshGenerationDialogTest(unittest.TestCase):
     def test_volume_mesh_cli_has_beginner_friendly_defaults(self) -> None:
         self.assertTrue(DEFAULT_SPHERE_STL.is_file())
         self.assertEqual(DEFAULT_MESH_SIZE, 0.20)
-        with patch.dict(os.environ, {"ONEFLOW_HOME": "C:/OneFLOWData"}):
-            self.assertEqual(
-                default_output_path(),
-                Path("C:/OneFLOWData/mesh-generation/sphere/sphere.msh"),
-            )
+        with tempfile.TemporaryDirectory() as directory:
+            user_data_root = Path(directory) / "oneflow-data"
+            with patch.dict(os.environ, {"ONEFLOW_HOME": str(user_data_root)}):
+                self.assertEqual(
+                    default_output_path(),
+                    user_data_root.resolve() / "mesh-generation" / "sphere" / "sphere.msh",
+                )
 
     def test_gmsh_can_be_discovered_from_environment_without_cli_argument(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

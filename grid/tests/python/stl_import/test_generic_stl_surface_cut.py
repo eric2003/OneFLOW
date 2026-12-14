@@ -61,8 +61,8 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
 
         try:
             executable = discover_geometry_executable()
-        except RuntimeError as error:
-            self.skipTest(f"Prebuilt OneFLOWGeometry is unavailable: {error}")
+        except (RuntimeError, FileNotFoundError) as error:
+            self.skipTest(f"Prebuilt OneFLOW_Geometry_CLI is unavailable: {error}")
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -153,8 +153,8 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
 
         try:
             executable = discover_geometry_executable()
-        except RuntimeError as error:
-            self.skipTest(f"Prebuilt OneFLOWGeometry is unavailable: {error}")
+        except (RuntimeError, FileNotFoundError) as error:
+            self.skipTest(f"Prebuilt OneFLOW_Geometry_CLI is unavailable: {error}")
 
         root = Path(__file__).resolve().parents[4]
         geometry_directory = (
