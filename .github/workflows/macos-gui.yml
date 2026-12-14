@@ -69,7 +69,8 @@ jobs:
             tools.oneflow_gui.test_run_environment_evidence \
             tools.oneflow_gui.test_runner_process \
             tools.oneflow_gui.test_user_data_paths \
-            tools.oneflow_gui.test_workflow_process
+            tools.oneflow_gui.test_workflow_process \
+            tools.oneflow_gui.test_platform_boundary
       - name: Configure native geometry CLI with Apple Clang
         run: |
           cmake -S . -B "$RUNNER_TEMP/oneflow-geometry-build" \
