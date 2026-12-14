@@ -141,27 +141,28 @@ struct TjunctionContainmentResult {
 };
 
 TjunctionContainmentResult ValidateTjunctionContainment(
-    const GmshMesh& mesh, const NativeVolumeMeshOptions& options)
+    const GmshMesh& mesh, const TjunctionContainmentOptions& contract,
+    const InputPrecisionMetadata& precision)
 {
     const std::array<double, 5> values{{
-        options.mainDiameter, options.branchDiameter, options.mainInletLength,
-        options.mainOutletLength, options.branchInletLength}};
+        contract.mainDiameter, contract.branchDiameter, contract.mainInletLength,
+        contract.mainOutletLength, contract.branchInletLength}};
     for (double value : values)
         if (!std::isfinite(value) || value <= 0.0)
             throw std::invalid_argument("T-junction geometry contract values must be positive and finite");
-    if (!std::isfinite(options.containmentTolerance) || options.containmentTolerance < 0.0)
+    if (!std::isfinite(contract.tolerance) || contract.tolerance < 0.0)
         throw std::invalid_argument("T-junction containment tolerance must be finite and non-negative");
-    if (!std::isfinite(options.inputPrecisionTolerance) || options.inputPrecisionTolerance < 0.0)
+    if (!std::isfinite(precision.coordinateErrorBound) || precision.coordinateErrorBound < 0.0)
         throw std::invalid_argument("STL input precision tolerance must be finite and non-negative");
 
     const double coordinateScale = *std::max_element(values.begin(), values.end());
     double tolerance = 0.0;
     std::string toleranceSource;
-    if (options.containmentTolerance > 0.0) {
-        tolerance = options.containmentTolerance;
+    if (contract.tolerance > 0.0) {
+        tolerance = contract.tolerance;
         toleranceSource = "explicit";
-    } else if (options.inputPrecisionTolerance > 0.0) {
-        tolerance = options.inputPrecisionTolerance;
+    } else if (precision.coordinateErrorBound > 0.0) {
+        tolerance = precision.coordinateErrorBound;
         toleranceSource = "stl_input_precision_estimate";
     } else {
         tolerance = std::ldexp(coordinateScale, -24);
@@ -170,8 +171,8 @@ TjunctionContainmentResult ValidateTjunctionContainment(
     if (!std::isfinite(tolerance) || tolerance <= 0.0)
         throw std::invalid_argument("Derived T-junction containment tolerance must be positive and finite");
 
-    const double mainRadius = options.mainDiameter * 0.5;
-    const double branchRadius = options.branchDiameter * 0.5;
+    const double mainRadius = contract.mainDiameter * 0.5;
+    const double branchRadius = contract.branchDiameter * 0.5;
     const std::array<const char*, 11> labels{{
         "vertex_0", "vertex_1", "vertex_2", "vertex_3",
         "edge_01", "edge_02", "edge_03", "edge_12", "edge_13", "edge_23",
@@ -205,12 +206,12 @@ TjunctionContainmentResult ValidateTjunctionContainment(
         for (std::size_t i = 0; i < samples.size(); ++i) {
             const auto& point = samples[i];
             const double mainAxial = std::max({
-                -options.mainInletLength - tolerance - point[0], 0.0,
-                point[0] - (options.mainOutletLength + tolerance)});
+                -contract.mainInletLength - tolerance - point[0], 0.0,
+                point[0] - (contract.mainOutletLength + tolerance)});
             const double mainRadial = std::max(
                 0.0, std::hypot(point[1], point[2]) - (mainRadius + tolerance));
             const double branchAxial = std::max({
-                -tolerance - point[2], 0.0, point[2] - (options.branchInletLength + tolerance)});
+                -tolerance - point[2], 0.0, point[2] - (contract.branchInletLength + tolerance)});
             const double branchRadial = std::max(
                 0.0, std::hypot(point[0], point[1]) - (branchRadius + tolerance));
             const bool inMain = mainAxial == 0.0 && mainRadial == 0.0;
@@ -227,7 +228,7 @@ TjunctionContainmentResult ValidateTjunctionContainment(
                         << ", branch_radial_excess=" << branchRadial
                         << ", tolerance=" << tolerance
                         << ", tolerance_source=" << toleranceSource
-                        << ", input_precision_source=" << options.inputPrecisionSource;
+                        << ", input_precision_source=" << precision.source;
                 throw std::runtime_error(message.str());
             }
             ++result.sampleCount;
@@ -319,15 +320,13 @@ NativeVolumeMeshResult GenerateAndValidateNativeVolumeMesh(
         eventWriter.Emit("physical_groups_validated", "PASS",
                          std::to_string(parsed.physicalNames.size()) + " named physical groups.");
 
-        // STL coordinate precision is representation metadata, not evidence
-        // that the mesh belongs to the analytic OECD/NEA T-junction model.
-        const bool validateContainment = options.mainDiameter > 0.0 ||
-            options.branchDiameter > 0.0 || options.mainInletLength > 0.0 ||
-            options.mainOutletLength > 0.0 || options.branchInletLength > 0.0 ||
-            options.containmentTolerance > 0.0;
+        // The geometry contract explicitly selects its specialized validator.
+        // Input precision is consumed only after that selection.
+        const bool validateContainment = options.tJunctionContainment.has_value();
         TjunctionContainmentResult containment;
         if (validateContainment) {
-            containment = ValidateTjunctionContainment(parsed, options);
+            containment = ValidateTjunctionContainment(
+                parsed, *options.tJunctionContainment, options.inputPrecision);
             eventWriter.Emit("geometry_containment_validated", "PASS",
                 std::to_string(containment.sampleCount) +
                 " tetrahedron samples are inside the analytic Boolean-union domain.");
@@ -364,8 +363,8 @@ NativeVolumeMeshResult GenerateAndValidateNativeVolumeMesh(
                 {"checked_samples", containment.sampleCount},
                 {"containment_tolerance_m", containment.tolerance},
                 {"containment_tolerance_source", containment.toleranceSource},
-                {"input_precision_tolerance_m", options.inputPrecisionTolerance},
-                {"input_precision_source", options.inputPrecisionSource}
+                {"input_precision_tolerance_m", options.inputPrecision.coordinateErrorBound},
+                {"input_precision_source", options.inputPrecision.source}
             };
         }
         document["status"] = "success";

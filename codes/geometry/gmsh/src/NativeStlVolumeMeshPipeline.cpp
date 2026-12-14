@@ -247,8 +247,8 @@ NativeVolumeMeshResult GenerateAndValidateNativeStlVolumeMesh(
     NativeVolumeMeshOptions volumeOptions = options.volumeMesh;
     volumeOptions.geometryFile = WriteClassifiedGeometry(options).string();
     const auto inputPrecision = EstimateStlInputPrecision(fs::absolute(options.stlFile).lexically_normal());
-    volumeOptions.inputPrecisionTolerance = inputPrecision.first;
-    volumeOptions.inputPrecisionSource = inputPrecision.second;
+    volumeOptions.inputPrecision.coordinateErrorBound = inputPrecision.first;
+    volumeOptions.inputPrecision.source = inputPrecision.second;
     const StlSurfaceRegionManifest regions =
         ReadAndValidateStlSurfaceRegionManifest(
             options.regionManifestFile, options.stlFile, 1.0e-10);

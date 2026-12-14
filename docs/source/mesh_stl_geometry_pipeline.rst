@@ -224,6 +224,37 @@ a volume-mesh refinement study. Gmsh target size is not an exact element
 count. Record the Gmsh version, input STL checksum, size bounds, generated
 node/cell counts and validation report for each run.
 
+Native volume-mesh validation contracts
+-----------------------------------------
+
+The native C++ volume-mesh pipeline owns execution and representation-neutral
+mesh checks: Gmsh invocation, MSH parsing, required Physical Groups and
+tetrahedral boundary topology. It must not infer a geometry-specific
+validation request from unrelated numeric values.
+
+The C++ options keep two independent concepts:
+
+* ``InputPrecisionMetadata`` describes the source representation, including
+  its coordinate error bound and the method used to estimate it. Binary STL
+  float32 half-ULP information belongs here. Precision metadata never enables
+  a geometry validator by itself.
+* ``TjunctionContainmentOptions`` is an explicit request for the built-in
+  circular T-junction Boolean-union containment validator. Its presence
+  selects that validator; its dimensions and lengths are validated as one
+  complete contract. The validator may use input precision as one component
+  of its tolerance policy, but does not own or redefine source precision.
+
+This separation is intentionally smaller than a dynamic plugin system. The
+current code has one specialized analytic containment validator, so a typed,
+explicit request avoids implicit activation and premature registry machinery.
+If additional independent geometry validators are introduced, add them behind
+a validation-plan/registry interface rather than adding more geometry-specific
+fields and conditionals to the generic volume pipeline.
+
+Generic STL and Square Duct routes provide no T-junction containment request;
+they retain input precision metadata and receive common mesh and topology
+checks. OECD/NEA routes explicitly provide the T-junction contract, preserving
+the existing analytic containment validation.
 Gmsh-to-CFD handoff
 -------------------
 

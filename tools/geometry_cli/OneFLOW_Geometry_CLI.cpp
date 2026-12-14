@@ -1398,6 +1398,8 @@ int run_export_tjunction(int argc, char** argv) {
 int run_mesh_stl_volume(int argc, char** argv) {
   ONEFLOW::NativeStlVolumeMeshOptions options;
   auto& volume = options.volumeMesh;
+  ONEFLOW::TjunctionContainmentOptions tJunction;
+  bool hasTjunctionContract = false;
   for (int i = 2; i < argc; ++i) {
     const std::string option = argv[i];
     if (option == "--preserve-port-subregions") {
@@ -1419,14 +1421,15 @@ int run_mesh_stl_volume(int argc, char** argv) {
     else if (option == "--surface-angle-degrees") options.surfaceAngleDegrees = std::stod(value);
     else if (option == "--curve-angle-degrees") options.curveAngleDegrees = std::stod(value);
     else if (option == "--topology-tolerance") options.topologyTolerance = std::stod(value);
-    else if (option == "--tjunction-main-diameter") volume.mainDiameter = std::stod(value);
-    else if (option == "--tjunction-branch-diameter") volume.branchDiameter = std::stod(value);
-    else if (option == "--tjunction-main-inlet-length") volume.mainInletLength = std::stod(value);
-    else if (option == "--tjunction-main-outlet-length") volume.mainOutletLength = std::stod(value);
-    else if (option == "--tjunction-branch-inlet-length") volume.branchInletLength = std::stod(value);
-    else if (option == "--tjunction-containment-tolerance") volume.containmentTolerance = std::stod(value);
+    else if (option == "--tjunction-main-diameter") { tJunction.mainDiameter = std::stod(value); hasTjunctionContract = true; }
+    else if (option == "--tjunction-branch-diameter") { tJunction.branchDiameter = std::stod(value); hasTjunctionContract = true; }
+    else if (option == "--tjunction-main-inlet-length") { tJunction.mainInletLength = std::stod(value); hasTjunctionContract = true; }
+    else if (option == "--tjunction-main-outlet-length") { tJunction.mainOutletLength = std::stod(value); hasTjunctionContract = true; }
+    else if (option == "--tjunction-branch-inlet-length") { tJunction.branchInletLength = std::stod(value); hasTjunctionContract = true; }
+    else if (option == "--tjunction-containment-tolerance") { tJunction.tolerance = std::stod(value); hasTjunctionContract = true; }
     else throw std::invalid_argument("unknown mesh-stl-volume option: " + option);
   }
+  if (hasTjunctionContract) volume.tJunctionContainment = tJunction;
   const ONEFLOW::NativeVolumeMeshResult result =
       ONEFLOW::GenerateAndValidateNativeStlVolumeMesh(options);
   std::cout << "Native C++ STL volume mesh: " << result.status << "\\n"
@@ -1442,6 +1445,8 @@ int run_mesh_stl_volume(int argc, char** argv) {
 
 int run_mesh_volume(int argc, char** argv) {
   ONEFLOW::NativeVolumeMeshOptions options;
+  ONEFLOW::TjunctionContainmentOptions tJunction;
+  bool hasTjunctionContract = false;
   std::vector<std::string> requiredGroups;
   for (int i = 2; i < argc; ++i) {
     const std::string option = argv[i];
@@ -1459,14 +1464,15 @@ int run_mesh_volume(int argc, char** argv) {
     else if (option == "--report") options.reportFile = value;
     else if (option == "--events") options.eventsFile = value;
     else if (option == "--require-group") requiredGroups.push_back(value);
-    else if (option == "--tjunction-main-diameter") options.mainDiameter = std::stod(value);
-    else if (option == "--tjunction-branch-diameter") options.branchDiameter = std::stod(value);
-    else if (option == "--tjunction-main-inlet-length") options.mainInletLength = std::stod(value);
-    else if (option == "--tjunction-main-outlet-length") options.mainOutletLength = std::stod(value);
-    else if (option == "--tjunction-branch-inlet-length") options.branchInletLength = std::stod(value);
-    else if (option == "--tjunction-containment-tolerance") options.containmentTolerance = std::stod(value);
+    else if (option == "--tjunction-main-diameter") { tJunction.mainDiameter = std::stod(value); hasTjunctionContract = true; }
+    else if (option == "--tjunction-branch-diameter") { tJunction.branchDiameter = std::stod(value); hasTjunctionContract = true; }
+    else if (option == "--tjunction-main-inlet-length") { tJunction.mainInletLength = std::stod(value); hasTjunctionContract = true; }
+    else if (option == "--tjunction-main-outlet-length") { tJunction.mainOutletLength = std::stod(value); hasTjunctionContract = true; }
+    else if (option == "--tjunction-branch-inlet-length") { tJunction.branchInletLength = std::stod(value); hasTjunctionContract = true; }
+    else if (option == "--tjunction-containment-tolerance") { tJunction.tolerance = std::stod(value); hasTjunctionContract = true; }
     else throw std::invalid_argument("unknown mesh-volume option: " + option);
   }
+  if (hasTjunctionContract) options.tJunctionContainment = tJunction;
   options.requiredPhysicalGroups = std::move(requiredGroups);
   const ONEFLOW::NativeVolumeMeshResult result =
       ONEFLOW::GenerateAndValidateNativeVolumeMesh(options);
