@@ -144,3 +144,6 @@ A POSIX integration contract forcibly exits a real host while its isolated child
 is running, then verifies that reconciliation reports the task as unresolved
 and leaves the identity-verified child alive. The test explicitly cleans up
 its own child afterward; it does not weaken the production fail-closed policy.
+A Windows integration contract forcibly exits a real host and verifies that
+closing its kill-on-close Job Object terminates the child before reconciliation
+marks the task lost.

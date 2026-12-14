@@ -146,6 +146,60 @@ class BackgroundTaskRecoveryTest(unittest.TestCase):
         self.assertEqual(report["lost"], ["recovery-1"])
         self.assertEqual(self.registry.load("recovery-1").status, "lost")
 
+    @unittest.skipUnless(os.name == "nt", "Requires Windows Job Objects")
+    def test_windows_host_crash_closes_job_and_terminates_child(self) -> None:
+        if not identity_supported():
+            self.skipTest("Native process identity provider is unavailable")
+
+        repository_root = Path(__file__).resolve().parents[2]
+        host_code = (
+            "import sys; from pathlib import Path; "
+            "from tools.oneflow_gui.background_task_host import run_host; "
+            f"raise SystemExit(run_host(root=Path({str(self.root)!r}), "
+            "task_id='recovery-1', "
+            "command=[sys.executable, '-c', 'import time; time.sleep(60)'], "
+            f"cwd=Path({str(repository_root)!r}), poll_interval=0.02))"
+        )
+        host = subprocess.Popen([sys.executable, "-c", host_code], cwd=repository_root)
+        child_pid = None
+        child_identity = None
+        try:
+            deadline = time.monotonic() + 10.0
+            while time.monotonic() < deadline:
+                task = self.registry.load("recovery-1")
+                if task.process_pid is not None and task.process_identity:
+                    child_pid = task.process_pid
+                    child_identity = task.process_identity
+                    break
+                if host.poll() is not None:
+                    self.fail(f"Background host exited early with {host.returncode}")
+                time.sleep(0.02)
+            self.assertIsNotNone(child_pid, "Host did not record its child process")
+
+            host.kill()
+            host.wait(timeout=5.0)
+            deadline = time.monotonic() + 10.0
+            while time.monotonic() < deadline:
+                if process_identity_matches(child_pid, child_identity) is False:
+                    break
+                time.sleep(0.02)
+            self.assertIs(
+                process_identity_matches(child_pid, child_identity),
+                False,
+                "Closing the host's Job Object handle must terminate its child",
+            )
+
+            report = reconcile_background_tasks(self.root, force=True)
+            self.assertEqual(report["lost"], ["recovery-1"])
+            self.assertEqual(self.registry.load("recovery-1").status, "lost")
+        finally:
+            if host.poll() is None:
+                host.kill()
+                host.wait(timeout=5.0)
+            if child_pid is not None and child_identity:
+                if process_identity_matches(child_pid, child_identity) is True:
+                    os.kill(child_pid, signal.SIGTERM)
+
     @unittest.skipUnless(os.name == "posix", "Requires POSIX process sessions")
     def test_host_crash_leaves_live_child_unresolved_without_killing_it(self) -> None:
         if not identity_supported():
