@@ -19,6 +19,7 @@ if str(ROOT) not in sys.path:
 from grid.stl_to_gmsh.converter import (  # noqa: E402
     MeshGeometryValidationError, Stl2DError, convert, inspect_msh4,
 )
+from tools.oneflow_gui.user_data_paths import UserDataPaths  # noqa: E402
 
 
 DEFAULT_SPHERE_STL = (
@@ -116,9 +117,7 @@ def _run_gmsh_until_valid_mesh(
 
 def default_output_path() -> Path:
     """Return the platform-independent OneFLOW user-data output location."""
-    configured_home = os.environ.get("ONEFLOW_HOME", "").strip()
-    user_root = Path(configured_home).expanduser() if configured_home else Path.home() / ".oneflow"
-    return user_root / "mesh-generation" / "sphere" / "sphere.msh"
+    return UserDataPaths.discover().mesh_generation / "sphere" / "sphere.msh"
 
 
 def discover_gmsh() -> str | None:

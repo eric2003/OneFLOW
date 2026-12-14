@@ -26,6 +26,10 @@ class UserDataPathsTest(unittest.TestCase):
             self.assertEqual(paths.grid_development, paths.root / "grid-development")
             self.assertEqual(paths.grid_development_cases, paths.grid_development / "cases")
             self.assertEqual(paths.mesh_validation, paths.root / "mesh-validation")
+            self.assertEqual(
+                paths.stl_to_gmsh_staging,
+                paths.grid_development / "stl-to-gmsh",
+            )
             self.assertEqual(paths.mesh_generation, paths.root / "mesh-generation")
             self.assertEqual(paths.cfd_regression_workspace, paths.root / "cfd-regression")
             self.assertEqual(paths.settings_file, paths.root / "settings.json")

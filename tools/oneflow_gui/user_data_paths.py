@@ -98,6 +98,11 @@ class UserDataPaths:
         return self.grid_development / "cases"
 
     @property
+    def stl_to_gmsh_staging(self) -> Path:
+        """Default staging root for the standalone STL-to-Gmsh Case runner."""
+        return self.grid_development / "stl-to-gmsh"
+
+    @property
     def mesh_validation(self) -> Path:
         """Stable root for end-to-end mesh-to-CFD validation workspaces."""
         return self.root / "mesh-validation"

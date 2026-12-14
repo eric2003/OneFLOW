@@ -94,3 +94,20 @@ Capability assessment has four outcomes: ``ready``, ``degraded``,
 requirements is ``not_assessed``. Required dependencies can block a workflow,
 while optional dependencies only degrade its readiness. Requirements belong
 to the capability contract, not to a global hard-coded dependency list.
+
+
+User-data and temporary-path ownership
+--------------------------------------
+
+Persistent Workbench and mesh outputs resolve through
+``UserDataPaths.discover()``. This includes the STL-to-Gmsh staging root,
+mesh-generation outputs, mesh-stage generator outputs, and the oblique-cut
+cylinder default. The command-line STL-to-Gmsh runner also uses the shared
+solver discovery service, including ``ONEFLOW_EXECUTABLE``.
+
+``ONEFLOW_HOME`` relocates the entire persistent OneFLOW data tree; callers
+must not reconstruct ``~/.oneflow`` independently. Temporary scratch files
+remain in the operating system's temporary directory through Python's
+``tempfile`` facilities, and bytecode caches remain in the platform cache
+location. These are intentionally separate lifetimes and should not be
+redirected into the persistent project-data tree.
