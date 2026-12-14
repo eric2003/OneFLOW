@@ -161,3 +161,61 @@ its own child afterward; it does not weaken the production fail-closed policy.
 A Windows integration contract forcibly exits a real host and verifies that
 closing its kill-on-close Job Object terminates the child before reconciliation
 marks the task lost.
+
+## Path semantics and resolution boundary
+
+Path handling follows one platform-independent semantic model. The path
+categories describe what a value means; they do not describe which operating
+system happens to be running:
+
+| Semantic category | Meaning | Host-dependent operation |
+| --- | --- | --- |
+| Relative path | A location that needs an explicit base before it can be resolved | Join with the caller-supplied base, then resolve on the host filesystem |
+| POSIX absolute path | An absolute path using POSIX root syntax | Accept only when the host filesystem uses POSIX path syntax |
+| Windows absolute path | A drive-qualified or UNC path | Accept only when the host filesystem uses Windows path syntax |
+| Invalid/unsupported path | A malformed or foreign absolute path for the selected host | Reject explicitly; never reinterpret it as a different location |
+
+The current `path_utils.py` implementation already separates host-independent
+syntax classification (`classify_path_style`) from host filesystem resolution
+(`resolve_host_path`). The latter deliberately refuses to emulate another
+operating system's filesystem: injecting a platform name can test rejection
+rules, but cannot make a Windows path resolve correctly on Linux or vice versa.
+
+Path identity is a different question from path syntax. `paths_equal`,
+`relative_path_within`, and `is_path_within` operate on the actual host
+filesystem. They resolve existing symlinks, compare existing objects by file
+identity where possible, and use host normalization for missing descendants.
+This distinction is required for correct handling of symlink escapes, Windows
+case behavior, and 8.3 aliases. A lexical string comparison must not replace
+these checks for security-sensitive workspace boundaries.
+
+The next refactoring should make these responsibilities explicit without
+changing their semantics or introducing a monolithic platform service:
+
+1. **Path syntax policy** classifies and validates the representation, including
+   relative, POSIX-absolute, and Windows-absolute forms. It is deterministic
+   and can be tested without filesystem access.
+2. **Host path resolver** anchors relative values and resolves accepted paths
+   using the real host filesystem. It owns expansion, canonicalization, and
+   host-specific failure reporting.
+3. **Path identity service** answers equality and containment questions using
+   filesystem identity and existing-ancestor semantics. It owns symlink and
+   alias behavior; it must fail closed when identity cannot be established for
+   a security-sensitive decision.
+4. **Persistence policy** decides how a path is stored in a workspace or
+   artifact record (prefer stable paths relative to the owning document when
+   possible). Persistence format is not the same concern as host path parsing
+   or filesystem identity.
+
+These are composable interfaces, not four competing path models. All routes
+must preserve the same high-level operations—classify, resolve, compare,
+contain, and persist—while concrete syntax, case rules, symlink behavior, and
+native APIs remain implementation details of the relevant policy. Existing
+module-level functions remain compatibility entry points during migration.
+
+Acceptance requirements for the implementation are: table-driven tests for all
+semantic categories; explicit-base tests for relative paths; host-independent
+syntax tests; host integration tests for symlinks and aliases; containment tests
+that reject symlink escapes; and Windows, Ubuntu, and macOS execution of the
+shared path contract suite. Tests that simulate a foreign platform must not
+pretend to simulate its filesystem.
