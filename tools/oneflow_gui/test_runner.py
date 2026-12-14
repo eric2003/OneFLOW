@@ -263,6 +263,7 @@ _PYTHON_UNIT_TESTS = (
     ("Flat-plate layout compiler tests", ("-m", "unittest", "grid.tests.python.mesh_layout.test_compile_flat_plate")),
     ("Explicit layout topology tests", ("-m", "unittest", "grid.tests.python.mesh_layout.test_layout_topology")),
     ("Desktop service tests", ("-m", "unittest", "tools.oneflow_gui.test_services")),
+    ("Background task process identity and recovery tests", ("-m", "unittest", "tools.oneflow_gui.test_process_identity")),
     ("Project repository tests", ("-m", "unittest", "tools.oneflow_gui.test_project_repository")),
     ("Case script discovery tests", ("-m", "unittest", "tools.oneflow_gui.test_script_file_discovery")),
     ("Case repository command tests", ("-m", "unittest", "tools.oneflow_gui.test_case_repository")),

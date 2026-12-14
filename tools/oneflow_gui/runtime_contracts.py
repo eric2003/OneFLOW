@@ -9,6 +9,7 @@ CONTRACT_MODULES = (
     "tools.oneflow_gui.test_application_settings",
     "tools.oneflow_gui.test_background_project_runner",
     "tools.oneflow_gui.test_background_task_host",
+    "tools.oneflow_gui.test_process_identity",
     "tools.oneflow_gui.test_background_task_manager",
     "tools.oneflow_gui.test_background_task_registry",
     "tools.oneflow_gui.test_file_lock",

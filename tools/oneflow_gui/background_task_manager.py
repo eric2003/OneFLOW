@@ -120,6 +120,7 @@ def request_background_stop(root: Path, task_id: str) -> None:
 
 _reconcile_lock = threading.Lock()
 _last_reconcile: dict[str, float] = {}
+_last_reconcile_reports: dict[str, dict[str, object]] = {}
 
 
 def reconcile_background_tasks(root: Path, *, force: bool = False) -> dict[str, object]:
@@ -129,6 +130,11 @@ def reconcile_background_tasks(root: Path, *, force: bool = False) -> dict[str, 
     now = time.monotonic()
     with _reconcile_lock:
         if not force and now - _last_reconcile.get(key, 0.0) < 5.0:
+            cached = _last_reconcile_reports.get(key)
+            if cached is not None:
+                result = dict(cached)
+                result["throttled"] = True
+                return result
             return {"checked": 0, "unchanged": 0, "lost": [], "unresolved": [], "throttled": True}
         _last_reconcile[key] = now
 
@@ -141,7 +147,9 @@ def reconcile_background_tasks(root: Path, *, force: bool = False) -> dict[str, 
             "reason": "This platform has no supported process identity provider; automatic recovery was not attempted.",
         } for task in registry.list_active_tasks())
         report["checked"] = len(report["unresolved"])
-        return report
+        _last_reconcile_reports[key] = dict(report)
+        _last_reconcile_reports[key] = dict(report)
+    return report
 
     for task in registry.list_active_tasks():
         report["checked"] = int(report["checked"]) + 1
