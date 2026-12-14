@@ -234,6 +234,7 @@ class BackgroundTaskRecoveryTest(unittest.TestCase):
             "command=[sys.executable, '-c', 'import time; time.sleep(60)'], "
             f"cwd=Path({str(repository_root)!r}), poll_interval=0.02))"
         )
+        self.save(status="starting")
         host = subprocess.Popen([os.sys.executable, "-c", host_code], cwd=repository_root)
         child_pid = None
         child_identity = None
