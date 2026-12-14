@@ -253,6 +253,25 @@ def _terminate_windows_descendants(parent_pid: int) -> None:
             finally:
                 kernel32.CloseHandle(handle)
 
+
+def terminate_process_group(process_group_id: int) -> bool:
+    """Terminate remaining members of an owned POSIX process group.
+
+    The group leader may already have exited while descendants still hold
+    inherited pipes or other workflow resources. This operation is therefore
+    intentionally independent of the leader process object's poll state.
+    """
+    if os.name != "posix":
+        return False
+    try:
+        os.killpg(process_group_id, signal.SIGKILL)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return False
+    return True
+
+
 def terminate_process_tree(
     process: subprocess.Popen[object],
     *,

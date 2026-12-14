@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import os
 import sys
 import tempfile
 import time
@@ -81,6 +82,32 @@ class WorkflowProcessTest(unittest.TestCase):
         )
 
         self.assertEqual(result.status, "cancelled")
+        self.assertTrue(started_marker.is_file())
+        time.sleep(1.2)
+        self.assertFalse(survived_marker.exists())
+
+    @unittest.skipUnless(os.name == "posix", "Requires POSIX process groups")
+    def test_successful_parent_exit_cleans_up_remaining_descendants(self) -> None:
+        started_marker = self._cwd / "child-started.txt"
+        survived_marker = self._cwd / "child-survived.txt"
+        child_code = (
+            "import pathlib, time; "
+            f"pathlib.Path({str(started_marker)!r}).write_text('ready'); "
+            "time.sleep(1); "
+            f"pathlib.Path({str(survived_marker)!r}).write_text('alive')"
+        )
+        parent_code = (
+            "import pathlib, subprocess, sys, time\n"
+            f"subprocess.Popen([sys.executable, '-S', '-c', {child_code!r}])\n"
+            f"started = pathlib.Path({str(started_marker)!r})\n"
+            "deadline = time.monotonic() + 5\n"
+            "while not started.exists() and time.monotonic() < deadline:\n"
+            "    time.sleep(0.01)\n"
+            "print('parent-exiting', flush=True)\n"
+        )
+        result, output = self._run(parent_code)
+        self.assertEqual(result.status, "succeeded")
+        self.assertIn("parent-exiting", output)
         self.assertTrue(started_marker.is_file())
         time.sleep(1.2)
         self.assertFalse(survived_marker.exists())

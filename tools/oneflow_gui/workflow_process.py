@@ -14,6 +14,7 @@ from .process_control import (
     close_process_job,
     process_group_options,
     terminate_and_reap,
+    terminate_process_group,
     validate_process_command,
 )
 
@@ -72,6 +73,7 @@ def run_process(
     while process.poll() is None or not reader_finished:
         if process.poll() is not None and not job_closed:
             close_process_job(process)
+            terminate_process_group(process.pid)
             job_closed = True
         if is_cancelled() and process.poll() is None:
             cancellation_requested = True
