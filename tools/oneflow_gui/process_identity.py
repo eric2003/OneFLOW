@@ -3,25 +3,88 @@
 from __future__ import annotations
 
 import ctypes
+import ctypes.util
 import os
+import sys
 from pathlib import Path
+
+
+def _platform_key(platform_name: str | None) -> str:
+    if platform_name is not None:
+        return platform_name.lower()
+    if sys.platform == "darwin":
+        return "darwin"
+    if os.name == "nt":
+        return "windows"
+    return "linux"
+
+
+class _ProcBsdInfo(ctypes.Structure):
+    """ABI layout of Darwin's public struct proc_bsdinfo."""
+
+    _fields_ = [
+        ("pbi_flags", ctypes.c_uint32),
+        ("pbi_status", ctypes.c_uint32),
+        ("pbi_xstatus", ctypes.c_uint32),
+        ("pbi_pid", ctypes.c_uint32),
+        ("pbi_ppid", ctypes.c_uint32),
+        ("pbi_uid", ctypes.c_uint32),
+        ("pbi_gid", ctypes.c_uint32),
+        ("pbi_ruid", ctypes.c_uint32),
+        ("pbi_rgid", ctypes.c_uint32),
+        ("pbi_svuid", ctypes.c_uint32),
+        ("pbi_svgid", ctypes.c_uint32),
+        ("rfu_1", ctypes.c_uint32),
+        ("pbi_comm", ctypes.c_char * 16),
+        ("pbi_name", ctypes.c_char * 32),
+        ("pbi_nfiles", ctypes.c_uint32),
+        ("pbi_pgid", ctypes.c_uint32),
+        ("pbi_pjobc", ctypes.c_uint32),
+        ("e_tdev", ctypes.c_uint32),
+        ("e_tpgid", ctypes.c_uint32),
+        ("pbi_nice", ctypes.c_int32),
+        ("pbi_start_tvsec", ctypes.c_uint64),
+        ("pbi_start_tvusec", ctypes.c_uint64),
+    ]
+
+
+def _get_macos_process_identity(pid: int) -> str | None:
+    """Read process start time using Apple's public libproc interface."""
+    try:
+        library_path = ctypes.util.find_library("proc") or "/usr/lib/libproc.dylib"
+        libproc = ctypes.CDLL(library_path, use_errno=True)
+        proc_pidinfo = libproc.proc_pidinfo
+        proc_pidinfo.argtypes = [
+            ctypes.c_int, ctypes.c_int, ctypes.c_uint64,
+            ctypes.c_void_p, ctypes.c_int,
+        ]
+        proc_pidinfo.restype = ctypes.c_int
+        info = _ProcBsdInfo()
+        result = proc_pidinfo(pid, 3, 0, ctypes.byref(info), ctypes.sizeof(info))
+        if result != ctypes.sizeof(info) or info.pbi_pid != pid:
+            return None
+        return f"darwin:{info.pbi_start_tvsec}:{info.pbi_start_tvusec}"
+    except (AttributeError, OSError, TypeError, ValueError):
+        return None
 
 
 def identity_supported(platform_name: str | None = None) -> bool:
     """Whether this module can obtain a process-start identity on this platform."""
-    platform = (platform_name or os.name).lower()
+    platform = _platform_key(platform_name)
     if platform in {"nt", "windows"}:
         return True
     if platform in {"posix", "linux"}:
         return Path("/proc/sys/kernel/random/boot_id").is_file()
+    if platform in {"darwin", "macos"}:
+        return True
     return False
 
 
 def get_process_identity(pid: int, *, platform_name: str | None = None) -> str | None:
-    """Return a boot-scoped process-start token, or None when it cannot be read."""
+    """Return a platform-scoped process-start token, or None when unavailable."""
     if pid <= 0:
         return None
-    platform = (platform_name or os.name).lower()
+    platform = _platform_key(platform_name)
     if platform in {"posix", "linux"}:
         try:
             boot_id = Path("/proc/sys/kernel/random/boot_id").read_text(
@@ -35,7 +98,8 @@ def get_process_identity(pid: int, *, platform_name: str | None = None) -> str |
             return f"linux:{boot_id}:{start_time_ticks}"
         except (OSError, IndexError, ValueError):
             return None
-
+    if platform in {"darwin", "macos"}:
+        return _get_macos_process_identity(pid)
     if platform in {"nt", "windows"}:
         try:
             from ctypes import wintypes
@@ -78,19 +142,24 @@ def get_process_identity(pid: int, *, platform_name: str | None = None) -> str |
 def process_identity_matches(
     pid: int, expected: str, *, platform_name: str | None = None
 ) -> bool | None:
-    """Compare a persisted identity with a live process.
-
-    False means the original process is demonstrably absent or has a different
-    start token. None means the OS could not establish that fact safely.
-    """
-    platform = (platform_name or os.name).lower()
+    """Return True/False for match/mismatch, None when identity is uncertain."""
+    platform = _platform_key(platform_name)
     if platform in {"posix", "linux"}:
-        process_directory = Path(f"/proc/{pid}")
-        if not process_directory.exists():
+        if not Path(f"/proc/{pid}").exists():
             return False
         actual = get_process_identity(pid, platform_name=platform)
         return None if actual is None else actual == expected
-
+    if platform in {"darwin", "macos"}:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return None
+        except OSError:
+            return None
+        actual = get_process_identity(pid, platform_name=platform)
+        return None if actual is None else actual == expected
     if platform in {"nt", "windows"}:
         try:
             from ctypes import wintypes

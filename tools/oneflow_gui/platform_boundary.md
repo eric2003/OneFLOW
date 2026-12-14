@@ -119,11 +119,10 @@ rather than being forced into this shared suite.
 ## Background process identity and recovery
 
 Background task records retain both host and child PID values together with
-process-start identity tokens. Linux tokens combine the kernel boot ID and
+process-start identity tokens. macOS tokens use the public Darwin `proc_pidinfo(PROC_PIDTBSDINFO)` interface and the `proc_bsdinfo` process start timestamp. Linux tokens combine the kernel boot ID and
 `/proc/<pid>/stat` start-time ticks; Windows tokens use process creation
 FILETIME. Older records remain readable because identity fields are optional.
-macOS currently reports recovery as unsupported and fails closed rather than
-using a PID-only guess.
+Unknown platforms fail closed rather than using a PID-only guess.
 
 The manager dialog invokes the recovery coordinator during refresh. Identity
 scans are throttled to at most once every five seconds per task root. A matching
