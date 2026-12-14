@@ -96,7 +96,11 @@ class ExecutableDiscoveryTest(unittest.TestCase):
     def test_missing_explicit_solver_executable_does_not_mask_build_candidates(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            build = root / "build" / "bin" / ("OneFLOW.exe" if os.name == "nt" else "OneFLOW")
+            build = (
+                root / "build" / "bin" / "Debug" / "OneFLOW.exe"
+                if os.name == "nt"
+                else root / "build" / "bin" / "OneFLOW"
+            )
             build.parent.mkdir(parents=True)
             build.write_text("", encoding="utf-8")
             candidates = executable_candidates(
