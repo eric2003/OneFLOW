@@ -9,6 +9,17 @@ import sys
 from pathlib import Path
 
 
+def _linux_process_state(stat_contents: str) -> str | None:
+    """Return procfs field 3, handling command names that contain parentheses."""
+    closing_paren = stat_contents.rfind(")")
+    if closing_paren < 0:
+        return None
+    fields = stat_contents[closing_paren + 2 :].split()
+    if not fields or len(fields) <= 19 or len(fields[0]) != 1:
+        return None
+    return fields[0]
+
+
 def _platform_key(platform_name: str | None) -> str:
     if platform_name is not None:
         return platform_name.lower()
@@ -147,7 +158,21 @@ def process_identity_matches(
     """Return True/False for match/mismatch, None when identity is uncertain."""
     platform = _platform_key(platform_name)
     if platform in {"posix", "linux"}:
-        if not Path(f"/proc/{pid}").exists():
+        stat_path = Path(f"/proc/{pid}/stat")
+        if not stat_path.exists():
+            return False
+        try:
+            stat_contents = stat_path.read_text(encoding="ascii")
+        except OSError:
+            # The process may have exited between the existence check and read.
+            # Keep the result uncertain rather than guessing about PID reuse.
+            return None
+        state = _linux_process_state(stat_contents)
+        if state is None:
+            return None
+        if state in {"Z", "X"}:
+            # Zombies have exited and cannot execute; do not report them as
+            # live orphan children merely because their procfs entry remains.
             return False
         actual = get_process_identity(pid, platform_name=platform)
         return None if actual is None else actual == expected

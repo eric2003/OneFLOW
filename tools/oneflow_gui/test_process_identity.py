@@ -16,11 +16,23 @@ from unittest.mock import patch
 from tools.oneflow_gui.background_task_manager import reconcile_background_tasks
 from tools.oneflow_gui.background_task_registry import BackgroundTask, BackgroundTaskRegistry
 from tools.oneflow_gui.process_identity import (
-    get_process_identity, identity_supported, process_identity_matches
+    _linux_process_state, get_process_identity, identity_supported,
+    process_identity_matches,
 )
 
 
 class ProcessIdentityTest(unittest.TestCase):
+    def test_linux_proc_stat_parser_handles_parentheses_in_command_name(self) -> None:
+        # Fields after the final ')' begin with state (field 3); field 22
+        # therefore appears at offset 19 in this suffix.
+        suffix = "S 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 987654"
+        stat_contents = "42 (worker (nested) name) " + suffix
+        self.assertEqual(_linux_process_state(stat_contents), "S")
+
+    def test_linux_proc_stat_parser_rejects_malformed_input(self) -> None:
+        self.assertIsNone(_linux_process_state("malformed"))
+        self.assertIsNone(_linux_process_state("42 (worker)"))
+
     def test_current_process_has_stable_identity_on_linux(self) -> None:
         if not Path("/proc/self/stat").exists():
             self.skipTest("Linux procfs is unavailable")
