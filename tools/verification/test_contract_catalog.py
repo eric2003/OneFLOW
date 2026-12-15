@@ -218,7 +218,7 @@ class ContractCatalogTest(unittest.TestCase):
         self.assertEqual(summary.kind, "state_transition")
         self.assertEqual(summary.status, "implemented")
         self.assertTrue(summary.architecture)
-        self.assertEqual(len(summary.evidence), 9)
+        self.assertEqual(len(summary.evidence), 8)
         self.assertIn(
             "SimulationEntryIntegration.FullSimulationEntryReadsControlFilesAndFinalizesProcessRuntime",
             {item.reference for item in summary.evidence},
@@ -294,7 +294,7 @@ class ContractCatalogTest(unittest.TestCase):
         resolutions = resolve_contract_evidence(self.repository_root, summary)
 
         self.assertEqual(summary.id, "runtime/gui-process-execution")
-        self.assertEqual(len(summary.evidence), 8)
+        self.assertEqual(len(summary.evidence), 9)
         self.assertEqual(issues, [], "\n".join(issues))
         self.assertEqual(
             [item.status for item in resolutions],
@@ -1391,7 +1391,7 @@ class ContractCatalogTest(unittest.TestCase):
             ["resolved", "stale", "resolved"],
         )
         self.assertIn("Python test evidence ID not found", resolutions[1].diagnostic)
-        self.assertTrue(any("Python test evidence ID not found" in issue for issue in issues))
+        self.assertTrue(any("Python test evidence ID not found or duplicated" in issue for issue in issues))
 
     def test_resolves_typed_google_test_declarations(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:

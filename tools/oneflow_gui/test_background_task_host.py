@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import threading
 import tempfile
 import unittest
 from dataclasses import replace
@@ -85,7 +86,15 @@ class BackgroundTaskHostTest(unittest.TestCase):
 
         def popen_and_request_stop(*args, **kwargs):
             process = subprocess.Popen(*args, **kwargs)
-            request_background_stop(self.root, "task-001")
+
+            def request_stop_after_host_registration() -> None:
+                time.sleep(0.05)
+                request_background_stop(self.root, "task-001")
+
+            threading.Thread(
+                target=request_stop_after_host_registration,
+                daemon=True,
+            ).start()
             return process
 
         result = run_host(
@@ -94,6 +103,7 @@ class BackgroundTaskHostTest(unittest.TestCase):
             command=[sys.executable, "-c", "import time; time.sleep(30)"],
             cwd=self.root,
             poll_interval=0.01,
+            stop_grace_period=0.05,
             popen=popen_and_request_stop,
         )
 
@@ -101,6 +111,41 @@ class BackgroundTaskHostTest(unittest.TestCase):
         self.assertNotEqual(result, 0)
         self.assertEqual(task.status, "stopped")
         self.assertIn("stopped by request", task.message.lower())
+
+    def test_host_allows_cooperative_child_to_exit_before_fallback(self) -> None:
+        stop_file = self.registry.stop_file_path("task-001")
+        observed_file = self.root / "cooperative-stop-observed.txt"
+        code = (
+            "import pathlib, time; "
+            f"stop = pathlib.Path({str(stop_file)!r}); "
+            f"observed = pathlib.Path({str(observed_file)!r}); "
+            "deadline = time.monotonic() + 5\n"
+            "while not stop.exists() and time.monotonic() < deadline:\n"
+            "    time.sleep(0.01)\n"
+            "observed.write_text('cooperative stop observed')\n"
+            "raise SystemExit(17)\n"
+        )
+
+        def popen_and_request_stop(*args, **kwargs):
+            process = subprocess.Popen(*args, **kwargs)
+            request_background_stop(self.root, "task-001")
+            return process
+
+        result = run_host(
+            root=self.root,
+            task_id="task-001",
+            command=[sys.executable, "-c", code],
+            cwd=self.root,
+            poll_interval=0.01,
+            stop_grace_period=1.0,
+            popen=popen_and_request_stop,
+        )
+
+        task = self.registry.load("task-001")
+        self.assertEqual(result, 17, self.log_file.read_text(encoding="utf-8"))
+        self.assertEqual(task.status, "stopped")
+        self.assertTrue(observed_file.is_file())
+        self.assertNotIn("grace period expired", self.log_file.read_text(encoding="utf-8"))
 
     def test_stop_request_does_not_reopen_a_terminal_task(self) -> None:
         from dataclasses import replace

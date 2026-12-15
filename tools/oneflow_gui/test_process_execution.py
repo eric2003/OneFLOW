@@ -13,7 +13,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tools.oneflow_gui.process_control import process_group_options
-from tools.oneflow_gui.process_execution import execute_process
+from tools.oneflow_gui.process_execution import (
+    ProcessCleanupOperation,
+    ProcessCleanupResult,
+    ProcessExecution,
+    execute_process,
+)
 
 
 class ProcessExecutionTest(unittest.TestCase):
@@ -33,6 +38,22 @@ class ProcessExecutionTest(unittest.TestCase):
             bufsize=1,
             **process_group_options(),
         )
+
+    def test_shared_terminal_status_precedence(self) -> None:
+        successful_cleanup = ProcessCleanupResult("posix_process_group", ())
+        failed_cleanup = ProcessCleanupResult(
+            "posix_process_group",
+            (ProcessCleanupOperation("terminate_group", True, False, "permission denied"),),
+        )
+        cases = (
+            (ProcessExecution(0, False, successful_cleanup), "succeeded"),
+            (ProcessExecution(7, False, successful_cleanup), "failed"),
+            (ProcessExecution(-15, True, successful_cleanup), "cancelled"),
+            (ProcessExecution(-15, True, failed_cleanup), "failed"),
+        )
+        for execution, expected in cases:
+            with self.subTest(return_code=execution.return_code, cancelled=execution.cancelled):
+                self.assertEqual(execution.status, expected)
 
     def test_streams_output_and_returns_exit_code(self) -> None:
         output: list[str] = []

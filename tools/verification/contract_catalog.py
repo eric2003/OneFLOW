@@ -1332,7 +1332,7 @@ def validate_contract_summaries(
                 source, item.reference, source_path_reference
             ):
                 diagnostic = (
-                    f"discoverable unittest tests not found for module evidence: {item.reference}"
+                    f"Python test evidence ID not found or duplicated: {item.reference}"
                     if item.reference.startswith("test-id:")
                     else f"Python unittest declaration not found: {item.reference}"
                 )

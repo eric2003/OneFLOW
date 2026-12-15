@@ -14,6 +14,53 @@ from tools.oneflow_gui.workflow_process import ProcessResult
 
 
 class BackgroundProjectRunnerTest(unittest.TestCase):
+    def test_run_project_propagates_cooperative_stop_signal(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = root / "case"
+            project.mkdir()
+            executable = root / "OneFLOW.exe"
+            executable.touch()
+            repository = root / "repository"
+            repository.mkdir()
+            user_data = root / "user-data"
+            stop_file = user_data / "background-tasks" / "run-cancel.stop"
+
+            def cancel_process(_command, **kwargs):
+                is_cancelled = kwargs["is_cancelled"]
+                self.assertFalse(is_cancelled())
+                stop_file.parent.mkdir(parents=True, exist_ok=True)
+                stop_file.write_text("stop\\n", encoding="utf-8")
+                self.assertTrue(is_cancelled())
+                return ProcessResult("cancelled", -15, "cancelled by request")
+
+            with patch.dict(os.environ, {"ONEFLOW_HOME": str(user_data)}), patch(
+                "tools.oneflow_gui.background_project_runner.run_process",
+                side_effect=cancel_process,
+            ) as run_process:
+                result = run_project(
+                    project,
+                    executable,
+                    "run-cancel",
+                    "source",
+                    None,
+                    repository,
+                )
+
+            self.assertEqual(result, -15)
+            run_process.assert_called_once()
+            manifest = json.loads(
+                (
+                    user_data
+                    / "workflow-data"
+                    / "executions"
+                    / "run-cancel"
+                    / "run-manifest.json"
+                ).read_text(encoding="utf-8")
+            )
+            self.assertEqual(manifest["status"], "cancelled")
+            self.assertEqual(manifest["return_code"], -15)
+
     def test_runs_plain_project_without_qt(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

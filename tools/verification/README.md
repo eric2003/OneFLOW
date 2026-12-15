@@ -759,3 +759,25 @@ prints allowlist entry and configured-exemption counts. If a synthetic or standa
 repository has no baseline file, the audit fails closed into strict mode with
 zero exemptions. Legacy compatibility is a migration aid, not a correctness
 claim; functional checks remain mandatory.
+
+
+## Shared process terminal-state semantics
+
+The shared subprocess result exposes one terminal-state decision: cleanup
+operation failure yields `failed` before cancellation is considered; otherwise
+cancellation yields `cancelled`, a zero exit code yields `succeeded`, and a
+non-zero exit code yields `failed`. Case Runner and Workflow Process consume
+this same result instead of maintaining separate state mappings. Contextual
+messages remain local to each caller, while structured cleanup details and the
+original return code remain attached to the result.
+
+
+## Background task cancellation propagation
+
+Background task stop requests are persistent task signals shared by the task
+registry, detached host, and project runner. The host first allows a cooperative
+child to observe the signal and cancel its own supervised process group; only
+after the bounded grace period does the host fall back to terminating the host
+process tree. This matters on POSIX, where nested process groups are independent
+and terminating only the project-runner group does not guarantee that a
+separately isolated solver group is stopped.

@@ -100,7 +100,7 @@ def start_background_task(
 def request_background_stop(root: Path, task_id: str) -> None:
     """Ask the host to stop its active process using a persistent request file."""
     registry = BackgroundTaskRegistry(root)
-    stop_file = registry.records_directory / f"{task_id}.stop"
+    stop_file = registry.stop_file_path(task_id)
 
     def request_stop(current):
         if current.status not in ACTIVE_STATUSES:

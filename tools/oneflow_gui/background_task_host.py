@@ -41,6 +41,7 @@ def run_host(
     cwd: Path,
     stop_file: Path | None = None,
     poll_interval: float = 0.2,
+    stop_grace_period: float = 5.0,
     popen: Callable = subprocess.Popen,
 ) -> int:
     """Run a command independently of the GUI and persist its final state."""
@@ -48,7 +49,7 @@ def run_host(
     registry = BackgroundTaskRegistry(root)
     task = registry.load(task_id)
     log_file = Path(task.log_file)
-    stop_path = stop_file or (registry.records_directory / f"{task_id}.stop")
+    stop_path = stop_file or registry.stop_file_path(task_id)
 
     def claim_host(current):
         if current.host_pid is not None:
@@ -120,7 +121,17 @@ def run_host(
                         stop_path.unlink(missing_ok=True)
                         continue
                     stop_requested = True
-                    terminate_and_reap(process, timeout=5.0)
+                    # Allow cooperative children to cancel nested process
+                    # groups before the host applies its emergency fallback.
+                    stop_deadline = time.monotonic() + max(0.0, stop_grace_period)
+                    while process.poll() is None and time.monotonic() < stop_deadline:
+                        time.sleep(min(poll_interval, max(0.0, stop_deadline - time.monotonic())))
+                    if process.poll() is None:
+                        _write_log(
+                            log_file,
+                            "Cooperative stop grace period expired; terminating the host process tree.",
+                        )
+                        terminate_and_reap(process, timeout=5.0)
                     break
                 time.sleep(poll_interval)
             return_code = process.wait()

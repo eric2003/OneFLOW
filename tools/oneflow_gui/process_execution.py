@@ -87,6 +87,15 @@ class ProcessExecution:
     cancelled: bool
     cleanup: ProcessCleanupResult
 
+    @property
+    def status(self) -> str:
+        """Return the shared terminal state with cleanup failure taking priority."""
+        if not self.cleanup.success:
+            return "failed"
+        if self.cancelled:
+            return "cancelled"
+        return "succeeded" if self.return_code == 0 else "failed"
+
 def _cleanup_process_resources(
     process: subprocess.Popen[object],
     *,

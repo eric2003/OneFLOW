@@ -1356,3 +1356,32 @@ Focused tests validate the typed formula payload, reject malformed LaTeX
 declarations, and check the GUI's formula/source/alias presentation. The
 existing catalog and Workbench CI jobs remain the authoritative validation
 path.
+
+
+## 30. Shared process terminal-state semantics
+
+The transport-neutral `ProcessExecution` result now owns the terminal-state
+precedence used by both Case Runner and Workflow Process: cleanup operation
+failure takes priority over cancellation, followed by cancellation, successful
+zero exit, and non-zero exit failure. Callers retain their own contextual
+messages, but no longer duplicate the state mapping. The result continues to
+carry the process return code and structured cleanup evidence; incomplete
+ownership remains distinct from a failed cleanup operation.
+
+Focused tests exercise success, non-zero exit, cancellation, and cleanup
+failure during cancellation through the shared result model.
+
+
+## 31. Cooperative cancellation across detached task boundaries
+
+The background task registry now owns the canonical stop-signal path. The
+project runner polls that signal through the shared process-execution
+cancellation callback and passes it to the workflow graph between Cases. The
+detached host gives the runner a bounded grace period to stop nested solver
+process groups and persist execution evidence before falling back to host
+process-tree termination. This preserves the distinction between cooperative
+cleanup and emergency host termination on platforms where nested process groups
+are independent.
+
+Focused tests cover both cooperative child exit and the existing forced-stop
+fallback.

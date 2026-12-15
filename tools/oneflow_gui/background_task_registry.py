@@ -97,6 +97,11 @@ class BackgroundTaskRegistry:
         self.records_directory = root / "background-tasks"
         self.records_directory.mkdir(parents=True, exist_ok=True)
 
+    def stop_file_path(self, task_id: str) -> Path:
+        """Return the validated cooperative-stop signal path for one task."""
+        self._path(task_id)
+        return self.records_directory / f"{task_id}.stop"
+
     def _path(self, task_id: str) -> Path:
         if not task_id or Path(task_id).name != task_id or task_id in {".", ".."}:
             raise ValueError("Invalid background task ID.")

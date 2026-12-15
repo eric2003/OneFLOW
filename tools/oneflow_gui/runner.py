@@ -207,18 +207,15 @@ def run_case(
             ),
         )
         return_code = execution.return_code
-        if not execution.cleanup.success:
-            state = RunState.FAILED
+        state = RunState(execution.status.title())
+        if execution.status == "failed" and not execution.cleanup.success:
             message = f"Process cleanup failed: {execution.cleanup.message}"
         elif execution.cancelled:
-            state = RunState.CANCELLED
             message = "Run cancelled."
-        elif return_code == 0:
-            state = RunState.SUCCEEDED
+        elif execution.return_code == 0:
             message = "Process exited successfully."
         else:
-            state = RunState.FAILED
-            message = f"OneFLOW exited with code {return_code}."
+            message = f"OneFLOW exited with code {execution.return_code}."
         if execution.cleanup.success and execution.cleanup.message != "Process resources cleaned successfully.":
             message += f" {execution.cleanup.message}"
 

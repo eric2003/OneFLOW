@@ -7,12 +7,14 @@ import json
 import shutil
 import sys
 from pathlib import Path
+from collections.abc import Callable
 
 from .user_data_paths import UserDataPaths
 from .run_environment_evidence import RunEnvironmentEvidence
 from .workflow_graph_runner import run_case_graph
 from .workflow_plan import build_case_graph_plan
 from .workflow_process import run_process
+from .background_task_registry import BackgroundTaskRegistry
 
 
 def _log(message: str) -> None:
@@ -26,6 +28,7 @@ def _run_project(
     execution_mode: str,
     custom_root: Path | None,
     repository_root: Path,
+    is_cancelled: Callable[[], bool],
 ) -> int:
     project_directory = project_directory.resolve()
     executable = executable.resolve()
@@ -87,7 +90,7 @@ def _run_project(
                 command = [str(executable), "r", str(step.directory)]
                 _log(f"Workflow case: {step.case_id}")
                 _log("Command: " + json.dumps(command, ensure_ascii=True))
-                result = run_process(command, cwd=executable.parent, on_output=_log, is_cancelled=lambda: False)
+                result = run_process(command, cwd=executable.parent, on_output=_log, is_cancelled=is_cancelled)
                 _log(f"Case {step.case_id}: {result.status} - {result.message}")
                 return result
 
@@ -96,6 +99,7 @@ def _run_project(
                 run_step,
                 run_root=run_root,
                 in_place=execution_mode == "source",
+                is_cancelled=is_cancelled,
             )
             summary = "; ".join(
                 f"{case.case_id}={case.status}" for case in graph_result.cases
@@ -111,7 +115,7 @@ def _run_project(
 
         command = [str(executable), "r", str(execution_directory)]
         _log("Command: " + json.dumps(command, ensure_ascii=True))
-        result = run_process(command, cwd=executable.parent, on_output=_log, is_cancelled=lambda: False)
+        result = run_process(command, cwd=executable.parent, on_output=_log, is_cancelled=is_cancelled)
         _log(result.message)
         if getattr(result, "cleanup", None) is not None:
             _log("Process cleanup: " + json.dumps(result.cleanup.to_dict(), ensure_ascii=True))
@@ -133,6 +137,8 @@ def run_project(
     """Capture the selected binary's environment and then execute the project."""
     executable = executable.expanduser().resolve()
     paths = UserDataPaths.discover()
+    stop_file = BackgroundTaskRegistry(paths.root).stop_file_path(run_id)
+    is_cancelled = stop_file.is_file
     evidence = RunEnvironmentEvidence(
         run_id=run_id,
         executable=executable,
@@ -153,8 +159,13 @@ def run_project(
             execution_mode,
             custom_root,
             repository_root,
+            is_cancelled=is_cancelled,
         )
-        status = "succeeded" if return_code == 0 else "failed"
+        status = (
+            "cancelled" if is_cancelled()
+            else "succeeded" if return_code == 0
+            else "failed"
+        )
         return return_code
     finally:
         evidence.finish(status=status, return_code=return_code)
