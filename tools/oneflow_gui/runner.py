@@ -205,6 +205,7 @@ def run_case(
         )
         attach_process_job(process)
         job_closed = False
+        reader: threading.Thread | None = None
         try:
             output_queue: queue.Queue[str | None] = queue.Queue()
 
@@ -245,9 +246,17 @@ def run_case(
                     continue
 
             reader.join(timeout=1.0)
+        except BaseException:
+            # A log consumer, output reader, or cancellation callback can fail
+            # while the solver is still running. Do not orphan its process tree.
+            if process.poll() is None:
+                terminate_and_reap(process)
+            if reader is not None:
+                reader.join(timeout=1.0)
+            raise
         finally:
-            if not job_closed:
-                close_process_job(process)
+            # Idempotent after success; retries a failed Job Object close.
+            close_process_job(process)
         return_code = process.returncode
         if cancel_event.is_set():
             state = RunState.CANCELLED

@@ -1158,3 +1158,19 @@ to an observable contract. The C++ target is registered through
 ``gtest_discover_tests()``, and both Windows and Linux CI execute the
 configured CTest suite. The test does not establish multi-rank MPI behavior
 or numerical CFD correctness.
+
+Process ownership is part of the runtime contract, not a detail owned by an
+individual GUI dialog. The shared helpers in
+`tools/oneflow_gui/process_control.py` define command validation, isolated
+process-group creation, Windows Job Object ownership, process-tree termination,
+and direct-child reaping. Both the case runner
+(`tools/oneflow_gui/runner.py`) and Qt-independent workflow runner
+(`tools/oneflow_gui/workflow_process.py`) use this boundary.
+
+Every exit path must preserve the same lifecycle guarantees: normal completion
+releases descendants and operating-system handles; cancellation terminates the
+tree and reaps the direct child; and failures in output delivery or callbacks
+must not leave a solver running after its worker unwinds. Platform-specific
+mechanisms remain adapters behind this shared contract (POSIX process groups
+and Windows Job Objects / process-tree termination). Tests exercise the contract
+through deterministic platform-injected unit cases and real subprocess cases.
