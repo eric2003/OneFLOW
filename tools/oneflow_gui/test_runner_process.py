@@ -147,9 +147,16 @@ class CaseRunnerProcessTest(unittest.TestCase):
             )
             def fail_log(_message: str) -> None:
                 raise RuntimeError("log consumer failed")
-            with patch("tools.oneflow_gui.runner.build_command", return_value=[sys.executable, "-S", "-c", parent_code]):
+
+            with patch(
+                "tools.oneflow_gui.runner.build_command",
+                return_value=[sys.executable, "-S", "-c", parent_code],
+            ):
                 with self.assertRaisesRegex(RuntimeError, "log consumer failed"):
-                    run_case(case, Path(sys.executable), root / "workspace", "run-callback-failure", threading.Event(), fail_log)
+                    run_case(
+                        case, Path(sys.executable), root / "workspace",
+                        "run-callback-failure", threading.Event(), fail_log,
+                    )
             self.assertTrue(started_marker.is_file())
             time.sleep(1.2)
             self.assertFalse(survived_marker.exists())
