@@ -789,3 +789,15 @@ The shared process result records stdout read and close failures as structured
 output errors. Either condition makes the process execution fail even when the
 child returns exit code zero. Runner and Workflow Process preserve this
 terminal state while retaining the original exit code and cleanup evidence.
+
+
+## Structured process output failures
+
+The shared process lifecycle reports stdout reader and stream-close failures as
+`ProcessExecution.output_errors`. Workflow process results, graph case results,
+persisted workflow step records, and `ExecutionRecord.diagnostics` preserve these
+errors as structured data in addition to the human-readable message. An output
+failure is terminally `failed` even when the child process exits with code zero;
+the workflow graph therefore blocks dependent cases. Background project execution
+also returns a failing process status rather than treating exit code zero alone as
+success when output supervision failed.

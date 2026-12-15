@@ -1398,3 +1398,15 @@ code and structured cleanup result.
 
 Focused tests cover read and close failures, including propagation through the
 Workflow Process adapter.
+
+
+## Runtime output supervision evidence
+
+The shared subprocess lifecycle treats stdout read/close failures as execution
+failures independently of the child exit code. The structured `output_errors`
+collection is propagated through `ProcessResult`, workflow graph case results,
+persisted workflow step records, and execution-record diagnostics. This preserves
+both the process return code and the reason that output supervision failed; a
+zero exit code cannot turn an output-stream failure into a successful workflow
+step or allow dependent cases to proceed. Background project execution applies
+the same terminal-state rule.

@@ -134,6 +134,30 @@ class WorkflowGraphRunnerTest(unittest.TestCase):
             self.assertTrue(mesh_result.cleanup.success)
             self.assertFalse(mesh_result.cleanup.complete)
 
+    def test_output_stream_failure_fails_case_and_blocks_dependents(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            plan = self._plan(root)
+            errors = ("stdout read failed: OSError: pipe closed",)
+
+            def run_step(step):
+                if step.case_id == "mesh":
+                    return ProcessResult(
+                        "succeeded", 0, "Process output stream failed: " + "; ".join(errors),
+                        ProcessCleanupResult("posix_process_group", ()), errors,
+                    )
+                return "succeeded", "ok"
+
+            result = run_case_graph(plan, run_step, run_root=root / "run")
+            statuses = {item.case_id: item.status for item in result.cases}
+            mesh = next(item for item in result.cases if item.case_id == "mesh")
+            self.assertEqual(statuses["mesh"], "failed")
+            self.assertEqual(statuses["solver"], "skipped")
+            self.assertEqual(result.status, "failed")
+            self.assertEqual(mesh.return_code, 0)
+            self.assertEqual(mesh.output_errors, errors)
+            self.assertIn("stdout read failed", mesh.message)
+
     def test_cleanup_failure_fails_case_and_blocks_dependents(self) -> None:
         """oneflow-contract-evidence: runtime/gui-process-execution/workflow-cleanup-failure"""
         with tempfile.TemporaryDirectory() as temporary:

@@ -105,6 +105,11 @@ def _run_project(
                 f"{case.case_id}={case.status}" for case in graph_result.cases
             )
             for case_result in graph_result.cases:
+                if case_result.output_errors:
+                    _log(
+                        f"Case {case_result.case_id} output errors: "
+                        + json.dumps(case_result.output_errors, ensure_ascii=True)
+                    )
                 if case_result.cleanup is not None:
                     _log(
                         f"Case {case_result.case_id} process cleanup: "
@@ -117,9 +122,11 @@ def _run_project(
         _log("Command: " + json.dumps(command, ensure_ascii=True))
         result = run_process(command, cwd=executable.parent, on_output=_log, is_cancelled=is_cancelled)
         _log(result.message)
+        if getattr(result, "output_errors", ()):
+            _log("Process output errors: " + json.dumps(result.output_errors, ensure_ascii=True))
         if getattr(result, "cleanup", None) is not None:
             _log("Process cleanup: " + json.dumps(result.cleanup.to_dict(), ensure_ascii=True))
-        return result.return_code if result.return_code is not None else 1
+        return result.return_code if result.status == "succeeded" else 1
     except (OSError, ValueError, shutil.Error, json.JSONDecodeError) as error:
         _log(f"Project run failed: {error}")
         return 1

@@ -126,6 +126,8 @@ class WorkflowRunWorker(QThread):
                         "command": case_command,
                         "return_code": result.return_code,
                         "cleanup": result.cleanup.to_dict() if getattr(result, "cleanup", None) is not None else None,
+                        "output_errors": list(getattr(result, "output_errors", ())),
+                        "output_errors": list(getattr(result, "output_errors", ())),
                         "started_at": case_started_at,
                         "finished_at": case_finished_at,
                         "source_path": str(source_directories[step.case_id]),
@@ -149,6 +151,7 @@ class WorkflowRunWorker(QThread):
                         "message": case_result.message,
                         "return_code": case_result.return_code,
                         "cleanup": case_result.cleanup.to_dict() if case_result.cleanup is not None else None,
+                        "output_errors": list(case_result.output_errors),
                     }
                     record.update(process_records.get(case_result.case_id, {}))
                     step_records.append(record)

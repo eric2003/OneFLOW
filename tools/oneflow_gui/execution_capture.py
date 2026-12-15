@@ -205,9 +205,15 @@ def capture_workflow_execution(
             isinstance(return_code, bool) or not isinstance(return_code, int)
         ):
             raise ValueError(f"workflow run step {index} return_code is invalid")
+        raw_output_errors = step.get("output_errors", [])
+        if not isinstance(raw_output_errors, list) or any(
+            not isinstance(item, str) or not item.strip()
+            for item in raw_output_errors
+        ):
+            raise ValueError(f"workflow run step {index} output_errors must be an array of non-empty strings")
         outcome = (
-            "cancelled" if status == "cancelled"
-            else "passed" if status == "succeeded" and return_code == 0
+            "cancelled" if status == "cancelled" and not raw_output_errors
+            else "passed" if status == "succeeded" and return_code == 0 and not raw_output_errors
             else "failed"
         )
         workflow_id = str(run_data.get("workflow_id") or "workflow")
@@ -223,7 +229,10 @@ def capture_workflow_execution(
             if artifact is not None:
                 artifacts.append(artifact)
         message = step.get("message", "")
-        diagnostics = (message,) if outcome != "passed" and message else ()
+        diagnostics = tuple(
+            ([message] if outcome != "passed" and message else [])
+            + [f"Process output stream failed: {item}" for item in raw_output_errors]
+        )
         records.append(
             ExecutionRecord(
                 test_id=f"workflow:{workflow_id}:{case_id}",

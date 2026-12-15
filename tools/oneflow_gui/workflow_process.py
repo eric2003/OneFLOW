@@ -24,6 +24,7 @@ class ProcessResult:
     return_code: int
     message: str
     cleanup: ProcessCleanupResult | None = None
+    output_errors: tuple[str, ...] = ()
 
 
 def run_process(
@@ -65,5 +66,6 @@ def run_process(
     if execution.cleanup.success and execution.cleanup.message != "Process resources cleaned successfully.":
         message += f" {execution.cleanup.message}"
     return ProcessResult(
-        execution.status, execution.return_code, message, execution.cleanup
+        execution.status, execution.return_code, message, execution.cleanup,
+        execution.output_errors,
     )

@@ -81,6 +81,35 @@ class WorkflowExecutionCaptureTest(unittest.TestCase):
             self.assertEqual(artifact.sha256, hashlib.sha256(output.read_bytes()).hexdigest())
             self.assertEqual(ExecutionRecordStore(records_path).list_records(), records)
 
+    def test_records_output_stream_errors_as_structured_diagnostics(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            data = {
+                "workflow_id": "broken-output",
+                "run_id": "workflow-run-output",
+                "started_at": "2026-11-02T01:00:00+08:00",
+                "finished_at": "2026-11-02T01:00:03+08:00",
+                "steps": [{
+                    "type": "case", "case_id": "mesh", "status": "succeeded",
+                    "message": "Process output stream failed.",
+                    "command": ["OneFLOW.exe", "r", "mesh"], "return_code": 0,
+                    "output_errors": ["stdout read failed: OSError: pipe closed"],
+                }],
+            }
+            with patch(
+                "tools.oneflow_gui.execution_capture.subprocess.run",
+                side_effect=self._git_result,
+            ):
+                record = capture_workflow_execution(
+                    data, repository_root=root, records_path=root / "records.jsonl"
+                )[0]
+            self.assertEqual(record.outcome, "failed")
+            self.assertEqual(record.exit_code, 0)
+            self.assertIn(
+                "Process output stream failed: stdout read failed: OSError: pipe closed",
+                record.diagnostics,
+            )
+
     def test_does_not_record_dependency_blocked_steps_as_process_runs(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

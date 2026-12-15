@@ -23,6 +23,7 @@ class ProcessStepOutcome(Protocol):
     message: str
     return_code: int
     cleanup: ProcessCleanupResult | None
+    output_errors: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +33,7 @@ class CaseExecutionResult:
     message: str
     return_code: int | None = None
     cleanup: ProcessCleanupResult | None = None
+    output_errors: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,13 +122,20 @@ def run_case_graph(
             status, message = step_outcome
             return_code = None
             cleanup = None
+            output_errors = ()
         else:
             status = step_outcome.status
             message = step_outcome.message
             return_code = getattr(step_outcome, "return_code", None)
             cleanup = getattr(step_outcome, "cleanup", None)
+            output_errors = tuple(getattr(step_outcome, "output_errors", ()))
         if status not in {"succeeded", "failed", "cancelled"}:
             raise ValueError(f"Unsupported case execution status: {status!r}")
+        if output_errors:
+            status = "failed"
+            output_message = "Process output stream failed: " + "; ".join(output_errors)
+            if output_message not in message:
+                message = f"{message} {output_message}".strip()
         if cleanup is not None and not cleanup.success:
             cleanup_message = f"Process cleanup failed: {cleanup.message}"
             message = f"{message} {cleanup_message}".strip()
@@ -141,7 +150,7 @@ def run_case_graph(
                 status = "failed"
                 message = "Declared output artifacts were not produced: " + ", ".join(missing_outputs)
         results.append(
-            CaseExecutionResult(step.case_id, status, message, return_code, cleanup)
+            CaseExecutionResult(step.case_id, status, message, return_code, cleanup, output_errors)
         )
         status_by_id[step.case_id] = status
         if status == "cancelled":
