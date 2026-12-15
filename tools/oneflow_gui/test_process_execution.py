@@ -90,9 +90,12 @@ class ProcessExecutionTest(unittest.TestCase):
 
     def test_cleanup_failure_is_returned_in_execution_contract(self) -> None:
         process = self._start("print(\"cleanup failure test\")")
-        with patch(
+        with (
+            patch("tools.oneflow_gui.process_execution.current_platform_key", return_value="linux"),
+            patch(
             "tools.oneflow_gui.process_execution.terminate_process_group",
             side_effect=PermissionError("permission denied"),
+            ),
         ):
             result = execute_process(
                 process, on_output=lambda _line: None, is_cancelled=lambda: False
@@ -102,10 +105,54 @@ class ProcessExecutionTest(unittest.TestCase):
         self.assertEqual(len(result.cleanup.failures), 1)
         self.assertIn("permission denied", result.cleanup.message)
 
+
+    def test_platform_key_controls_process_group_cleanup(self) -> None:
+        for platform_key in ("linux", "darwin"):
+            with self.subTest(platform=platform_key):
+                process = self._start("print('posix cleanup')") 
+                with (
+                    patch(
+                        "tools.oneflow_gui.process_execution.current_platform_key",
+                        return_value=platform_key,
+                    ),
+                    patch(
+                        "tools.oneflow_gui.process_execution.terminate_process_group",
+                        return_value=False,
+                    ) as terminate_group,
+                ):
+                    result = execute_process(
+                        process,
+                        on_output=lambda _line: None,
+                        is_cancelled=lambda: False,
+                    )
+                self.assertEqual(result.cleanup.ownership, "posix_process_group")
+                terminate_group.assert_called_once_with(process.pid)
+
+    def test_unknown_platform_fails_closed_to_direct_child_only(self) -> None:
+        process = self._start("print('unknown platform')") 
+        with (
+            patch(
+                "tools.oneflow_gui.process_execution.current_platform_key",
+                return_value="freebsd",
+            ),
+            patch(
+                "tools.oneflow_gui.process_execution.terminate_process_group"
+            ) as terminate_group,
+        ):
+            result = execute_process(
+                process,
+                on_output=lambda _line: None,
+                is_cancelled=lambda: False,
+            )
+        self.assertEqual(result.cleanup.ownership, "direct_child_only")
+        self.assertTrue(result.cleanup.success)
+        self.assertFalse(result.cleanup.complete)
+        terminate_group.assert_not_called()
+
     def test_windows_job_close_failure_is_reported(self) -> None:
         process = self._start("print(\"job cleanup failure test\")")
         with (
-            patch("tools.oneflow_gui.process_execution.os.name", "nt"),
+            patch("tools.oneflow_gui.process_execution.current_platform_key", return_value="windows"),
             patch("tools.oneflow_gui.process_execution.attach_process_job", return_value=True),
             patch("tools.oneflow_gui.process_execution.close_process_job", return_value=False),
         ):
@@ -120,7 +167,7 @@ class ProcessExecutionTest(unittest.TestCase):
     def test_unavailable_windows_job_reports_direct_child_only(self) -> None:
         process = self._start("print(\"direct child only\")")
         with (
-            patch("tools.oneflow_gui.process_execution.os.name", "nt"),
+            patch("tools.oneflow_gui.process_execution.current_platform_key", return_value="windows"),
             patch("tools.oneflow_gui.process_execution.attach_process_job", return_value=False),
         ):
             result = execute_process(

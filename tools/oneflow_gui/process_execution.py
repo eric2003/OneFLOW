@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import os
 import queue
 import subprocess
 import threading
 from dataclasses import dataclass
 from typing import Callable
 
+from .runtime_platform import current_platform_key
 from .process_control import (
     attach_process_job,
     close_process_job,
@@ -91,7 +91,7 @@ def _cleanup_process_resources(
             detail or ("" if closed else "CloseHandle failed for the owned Job Object."),
         )
         return ProcessCleanupResult("windows_job_object", (operation,))
-    if os.name == "posix":
+    if current_platform_key() in {"linux", "darwin"}:
         try:
             terminated = terminate_process_group(process.pid)
             detail = ""
