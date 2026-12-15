@@ -88,18 +88,24 @@ class ProcessExecutionTest(unittest.TestCase):
         self.assertIsNotNone(process.poll())
         self.assertTrue(process.stdout.closed)
 
-    def test_root_exit_invokes_platform_descendant_sweep(self) -> None:
+    def test_root_exit_dispatches_platform_tree_cleanup(self) -> None:
         process = self._start("print('root exits')")
-        with patch(
-            "tools.oneflow_gui.process_execution.terminate_process_descendants"
-        ) as sweep:
+        if os.name == "nt":
+            cleanup_target = (
+                "tools.oneflow_gui.process_execution.terminate_process_descendants"
+            )
+        else:
+            cleanup_target = (
+                "tools.oneflow_gui.process_execution.terminate_process_group"
+            )
+        with patch(cleanup_target) as cleanup:
             result = execute_process(
                 process,
                 on_output=lambda _line: None,
                 is_cancelled=lambda: False,
             )
         self.assertEqual(result.return_code, 0)
-        sweep.assert_called_once_with(process.pid)
+        cleanup.assert_called_once_with(process.pid)
 
     @unittest.skipUnless(os.name == "posix", "Requires POSIX process groups")
     def test_successful_parent_exit_cleans_up_remaining_descendants(self) -> None:
