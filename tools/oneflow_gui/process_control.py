@@ -268,6 +268,22 @@ def _terminate_windows_descendants(parent_pid: int) -> None:
                 kernel32.CloseHandle(handle)
 
 
+def terminate_process_descendants(parent_pid: int) -> bool:
+    """Terminate descendants of an owned Windows process, even after its exit.
+
+    Windows Job Objects are preferred, but assignment can be unavailable in
+    nested/restricted job environments. The Toolhelp fallback uses the
+    descendants' recorded parent-process IDs and is a no-op on POSIX.
+    """
+    if os.name != "nt":
+        return False
+    try:
+        _terminate_windows_descendants(parent_pid)
+    except (OSError, AttributeError, TypeError, ValueError):
+        return False
+    return True
+
+
 def terminate_process_group(process_group_id: int) -> bool:
     """Terminate remaining members of an owned POSIX process group.
 

@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from tools.oneflow_gui.process_control import process_group_options
 from tools.oneflow_gui.process_execution import execute_process
@@ -69,6 +72,63 @@ class ProcessExecutionTest(unittest.TestCase):
                 is_cancelled=lambda: False,
             )
         self.assertIsNotNone(process.poll())
+
+    def test_job_attachment_exception_still_reaps_started_child(self) -> None:
+        process = self._start("import time; time.sleep(30)")
+        with patch(
+            "tools.oneflow_gui.process_execution.attach_process_job",
+            side_effect=RuntimeError("job attachment failed"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "job attachment failed"):
+                execute_process(
+                    process,
+                    on_output=lambda _line: None,
+                    is_cancelled=lambda: False,
+                )
+        self.assertIsNotNone(process.poll())
+        self.assertTrue(process.stdout.closed)
+
+    def test_root_exit_invokes_platform_descendant_sweep(self) -> None:
+        process = self._start("print('root exits')")
+        with patch(
+            "tools.oneflow_gui.process_execution.terminate_process_descendants"
+        ) as sweep:
+            result = execute_process(
+                process,
+                on_output=lambda _line: None,
+                is_cancelled=lambda: False,
+            )
+        self.assertEqual(result.return_code, 0)
+        sweep.assert_called_once_with(process.pid)
+
+    @unittest.skipUnless(os.name == "posix", "Requires POSIX process groups")
+    def test_successful_parent_exit_cleans_up_remaining_descendants(self) -> None:
+        started = self._cwd / "child-started.txt"
+        survived = self._cwd / "child-survived.txt"
+        child_code = (
+            "import pathlib, time; "
+            f"pathlib.Path({str(started)!r}).write_text('ready'); "
+            "time.sleep(1); "
+            f"pathlib.Path({str(survived)!r}).write_text('alive')"
+        )
+        parent_code = (
+            "import pathlib, subprocess, sys, time\n"
+            f"subprocess.Popen([sys.executable, '-S', '-c', {child_code!r}])\n"
+            f"started = pathlib.Path({str(started)!r})\n"
+            "deadline = time.monotonic() + 5\n"
+            "while not started.exists() and time.monotonic() < deadline:\n"
+            "    time.sleep(0.01)\n"
+            "print('parent-exiting', flush=True)\n"
+        )
+        result = execute_process(
+            self._start(parent_code),
+            on_output=lambda _line: None,
+            is_cancelled=lambda: False,
+        )
+        self.assertEqual(result.return_code, 0)
+        self.assertTrue(started.is_file())
+        time.sleep(1.2)
+        self.assertFalse(survived.exists())
 
 
 if __name__ == "__main__":

@@ -12,6 +12,7 @@ from .process_control import (
     attach_process_job,
     close_process_job,
     terminate_and_reap,
+    terminate_process_descendants,
     terminate_process_group,
 )
 
@@ -30,10 +31,12 @@ def _cleanup_process_tree(
     job_attached: bool,
 ) -> bool:
     """Release platform ownership and stop descendants after the root exits."""
-    # Closing a Windows kill-on-close Job Object owns descendant cleanup.
-    # POSIX groups need an explicit sweep because descendants may outlive
-    # their group leader while retaining the stdout pipe.
+    # Job Object closure is the primary Windows ownership mechanism. The
+    # descendant sweep is a fallback for restricted/nested Job environments.
+    # POSIX groups need their own sweep because descendants can outlive the
+    # group leader while retaining the stdout pipe.
     job_closed = close_process_job(process) if job_attached else False
+    terminate_process_descendants(process.pid)
     terminate_process_group(process.pid)
     return job_closed
 
@@ -51,10 +54,11 @@ def execute_process(
     This service owns Job Object attachment, output draining, cancellation,
     descendant cleanup, direct-child reaping, and reader-thread lifetime.
     """
-    job_attached = attach_process_job(process)
+    job_attached = False
     job_closed = False
     output_queue: queue.Queue[str | None] = queue.Queue()
     reader: threading.Thread | None = None
+    reader_started = False
     cancellation_requested = False
     tree_cleaned = False
 
@@ -68,12 +72,16 @@ def execute_process(
             output_queue.put(None)
 
     try:
+        # Attachment is fallible (notably in nested Windows Job environments),
+        # so it must be inside the same cleanup boundary as all later work.
+        job_attached = attach_process_job(process)
         reader = threading.Thread(
             target=read_output,
             name=f"oneflow-output-{process.pid}",
             daemon=True,
         )
         reader.start()
+        reader_started = True
         reader_finished = False
 
         while process.poll() is None or not reader_finished:
@@ -103,14 +111,16 @@ def execute_process(
             else:
                 on_output(line)
 
-        reader.join(timeout=1.0)
+        # The sentinel is queued only after the reader closes stdout; join
+        # without a timeout so the executor never returns with a live reader.
+        reader.join()
         return ProcessExecution(
             return_code=process.returncode,
             cancelled=cancellation_requested,
         )
     except BaseException:
-        # A callback may fail after the direct child has exited but while a
-        # descendant still owns the inherited pipe; always sweep the group.
+        # A callback or attachment failure must not strand the direct child.
+        # A descendant may still own the inherited pipe after the root exits.
         try:
             if process.poll() is None:
                 terminate_and_reap(process)
@@ -120,8 +130,12 @@ def execute_process(
                     process, job_attached=job_attached
                 )
                 tree_cleaned = True
-            if reader is not None:
-                reader.join(timeout=1.0)
+            if reader_started and reader is not None:
+                reader.join()
+            elif process.stdout is not None:
+                # No reader owns this pipe yet (e.g. attachment/thread-start
+                # failure); close the parent's handle after stopping the child.
+                process.stdout.close()
         raise
     finally:
         # Retry only a failed close; successful ownership release is not repeated.

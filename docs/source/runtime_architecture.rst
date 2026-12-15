@@ -1209,3 +1209,23 @@ command construction, working directories, or console-window policies. Tests
 cover the shared execution service through the existing runner/workflow
 subprocess integration suites, including normal completion, cancellation,
 descendant cleanup, and output-callback failure.
+
+Failure-tolerant subprocess ownership
+--------------------------------------
+
+Windows Job Object assignment is a best-effort ownership mechanism rather than
+a prerequisite for starting a workflow: nested or restricted job environments
+may reject assignment. The shared execution service therefore keeps attachment
+inside its exception-safe lifecycle boundary and performs a Windows descendant
+sweep after the root exits as a fallback. POSIX execution continues to sweep
+the isolated process group. This avoids relying on the direct child's poll state
+to decide whether descendants still own inherited output pipes.
+
+The output reader is joined after its end-of-stream sentinel, without returning
+while the reader thread is still alive. A failure during Job Object attachment
+also terminates and reaps the already-created direct child before propagating
+the original exception. Focused tests cover attachment failure, platform
+descendant-sweep dispatch, and the POSIX case where a successful root exits
+while a descendant still holds stdout. The Windows Toolhelp fallback itself
+still requires execution on Windows CI; mocked dispatch alone is not proof of
+kernel-level termination.
