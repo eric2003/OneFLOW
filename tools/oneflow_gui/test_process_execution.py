@@ -145,6 +145,31 @@ class ProcessExecutionTest(unittest.TestCase):
         self.assertIn("stdout read failed", result.output_errors[0])
         self.assertIn("stdout close failed", result.output_errors[1])
 
+    def test_stream_read_failure_terminates_running_process(self) -> None:
+        process = self._start("import time; time.sleep(30)")
+        original_stream = process.stdout
+        self.assertIsNotNone(original_stream)
+
+        class BrokenStream:
+            def __iter__(self):
+                raise OSError("pipe read failed")
+
+            def close(self):
+                original_stream.close()
+
+        process.stdout = BrokenStream()
+        with (
+            patch("tools.oneflow_gui.process_execution.current_platform_key", return_value="freebsd"),
+            patch("tools.oneflow_gui.process_execution.attach_process_job", return_value=False),
+        ):
+            result = execute_process(
+                process, on_output=lambda _line: None, is_cancelled=lambda: False
+            )
+
+        self.assertEqual(result.status, "failed")
+        self.assertIn("stdout read failed", result.output_errors[0])
+        self.assertIsNotNone(process.poll())
+
     def test_cleanup_failure_is_returned_in_execution_contract(self) -> None:
         """oneflow-contract-evidence: runtime/gui-process-execution/shared-executor-cleanup"""
         process = self._start("print(\"cleanup failure test\")")

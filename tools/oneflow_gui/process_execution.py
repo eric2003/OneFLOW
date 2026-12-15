@@ -206,6 +206,13 @@ def execute_process(
                 reader_finished = True
             elif event == "error":
                 output_errors.append(value)
+                if process.poll() is None:
+                    terminate_and_reap(process)
+                    if not resources_cleaned:
+                        cleanup_result = _cleanup_process_resources(
+                            process, job_attached=job_attached
+                        )
+                        resources_cleaned = True
             else:
                 on_output(value)
 
