@@ -173,11 +173,13 @@ def close_process_job(process: subprocess.Popen[object]) -> bool:
         return False
     kernel32, job_handle = job
     try:
-        return bool(kernel32.CloseHandle(job_handle))
+        closed = bool(kernel32.CloseHandle(job_handle))
     except (OSError, TypeError, ValueError):
-        return False
-    finally:
+        closed = False
+    if closed:
         delattr(process, "_oneflow_job")
+    # Keep ownership when CloseHandle fails so the caller can retry cleanup.
+    return closed
 
 
 

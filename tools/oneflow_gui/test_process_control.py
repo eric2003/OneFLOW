@@ -102,6 +102,11 @@ class ProcessControlTest(unittest.TestCase):
 
         self.assertFalse(close_process_job(process))
         kernel32.CloseHandle.assert_called_once_with(456)
+        self.assertEqual(vars(process)["_oneflow_job"], (kernel32, 456))
+
+        kernel32.CloseHandle.return_value = 1
+        self.assertTrue(close_process_job(process))
+        self.assertEqual(kernel32.CloseHandle.call_count, 2)
         self.assertNotIn("_oneflow_job", vars(process))
 
     def test_windows_termination_uses_taskkill_tree_mode(self) -> None:
