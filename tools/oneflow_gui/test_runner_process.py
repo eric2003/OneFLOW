@@ -136,7 +136,7 @@ class CaseRunnerProcessTest(unittest.TestCase):
             )
 
             def fail_log(message: str) -> None:
-                if "solver-output" in message:
+                if message == "[callback-failure-case] solver-output":
                     raise RuntimeError("log consumer failed")
 
             with patch(
