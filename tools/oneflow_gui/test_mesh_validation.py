@@ -40,6 +40,9 @@ from tools.oneflow_gui.mesh_validation import (
     recover_mesh_validation_run, list_mesh_validation_runs,
 )
 from tools.oneflow_gui.case_repository import _case_dimension
+from tools.oneflow_gui.process_execution import (
+    ProcessCleanupOperation, ProcessCleanupResult,
+)
 from tools.oneflow_gui.workflow_graph_runner import (
     CaseExecutionResult, WorkflowGraphRunResult,
 )
@@ -2619,14 +2622,36 @@ class MeshValidationCatalogTest(unittest.TestCase):
         ))
         self.assertEqual(_graph_step_records(result), [
             {"case_id": "stl_to_gmsh", "status": "succeeded",
-             "message": "OneFLOW exited successfully."},
+             "message": "OneFLOW exited successfully.", "return_code": None,
+             "cleanup": None, "output_errors": []},
             {"case_id": "gmsh_to_cgns", "status": "failed",
-             "message": "Declared output artifacts were not produced: results/mesh.cgns"},
+             "message": "Declared output artifacts were not produced: results/mesh.cgns",
+             "return_code": None, "cleanup": None, "output_errors": []},
             {"case_id": "cgns_to_oneflow", "status": "skipped",
-             "message": "Blocked by unsuccessful dependencies: gmsh_to_cgns"},
+             "message": "Blocked by unsuccessful dependencies: gmsh_to_cgns",
+             "return_code": None, "cleanup": None, "output_errors": []},
             {"case_id": "oneflow_cfd_solve", "status": "skipped",
-             "message": "Blocked by unsuccessful dependencies: cgns_to_oneflow"},
+             "message": "Blocked by unsuccessful dependencies: cgns_to_oneflow",
+             "return_code": None, "cleanup": None, "output_errors": []},
         ])
+
+    def test_graph_step_records_preserve_process_diagnostics(self):
+        cleanup = ProcessCleanupResult(
+            "posix_process_group",
+            (ProcessCleanupOperation("posix_process_group", True, False, "permission denied"),),
+        )
+        errors = ("stdout read failed: OSError: pipe closed",)
+        result = WorkflowGraphRunResult("failed", (
+            CaseExecutionResult(
+                "stl_to_gmsh", "failed", "Process output stream failed; cleanup failed",
+                return_code=0, cleanup=cleanup, output_errors=errors,
+            ),
+        ))
+
+        record = _graph_step_records(result)[0]
+        self.assertEqual(record["return_code"], 0)
+        self.assertEqual(record["cleanup"]["success"], False)
+        self.assertEqual(record["output_errors"], list(errors))
 
     def test_prolate_spheroid_native_and_python_cases_are_validation_choices(self):
         repository_root = Path(__file__).resolve().parents[2]

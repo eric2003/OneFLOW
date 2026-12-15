@@ -1434,6 +1434,11 @@ def _persist_graph_stage_outcomes(result, plan, run_root: Path) -> None:
                 output.pop()
         if outcome.return_code is not None:
             output.append(f"Process return code: {outcome.return_code}")
+        if outcome.output_errors:
+            output.append(
+                "Process output errors: "
+                + json.dumps(outcome.output_errors, ensure_ascii=True)
+            )
         if outcome.cleanup is not None:
             output.append(
                 "Process cleanup: "
@@ -1448,10 +1453,17 @@ def _persist_graph_stage_outcomes(result, plan, run_root: Path) -> None:
         )
 
 
-def _graph_step_records(result) -> list[dict[str, str]]:
-    """Serialize final graph outcomes, including artifact checks and blocked steps."""
+def _graph_step_records(result) -> list[dict[str, object]]:
+    """Serialize final graph outcomes and their structured process evidence."""
     return [
-        {"case_id": item.case_id, "status": item.status, "message": item.message}
+        {
+            "case_id": item.case_id,
+            "status": item.status,
+            "message": item.message,
+            "return_code": item.return_code,
+            "cleanup": item.cleanup.to_dict() if item.cleanup is not None else None,
+            "output_errors": list(item.output_errors),
+        }
         for item in result.cases
     ]
 
@@ -2418,6 +2430,7 @@ def run_mesh_validation(
             return ProcessResult(
                 status, process_result.return_code, message,
                 getattr(process_result, "cleanup", None),
+                getattr(process_result, "output_errors", ()),
             )
         return status, message
 
