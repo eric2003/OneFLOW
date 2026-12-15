@@ -55,15 +55,15 @@ def run_process(
 
     if execution.output_errors:
         message = "Process output stream failed: " + "; ".join(execution.output_errors)
+    elif execution.status == "failed" and not execution.cleanup.success:
+        message = f"Workflow process cleanup failed: {execution.cleanup.message}"
     elif execution.cancelled:
         message = "Workflow run cancelled."
     elif execution.return_code == 0:
         message = "OneFLOW exited successfully."
     else:
         message = f"OneFLOW exited with code {execution.return_code}."
-    if not execution.cleanup.success:
-        message += f" Process cleanup failed: {execution.cleanup.message}"
-    elif execution.cleanup.message != "Process resources cleaned successfully.":
+    if execution.cleanup.success and execution.cleanup.message != "Process resources cleaned successfully.":
         message += f" {execution.cleanup.message}"
     return ProcessResult(
         execution.status, execution.return_code, message, execution.cleanup,

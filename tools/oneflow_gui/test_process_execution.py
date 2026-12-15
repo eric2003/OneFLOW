@@ -119,6 +119,11 @@ class ProcessExecutionTest(unittest.TestCase):
             **process_group_options(),
         )
         self.assertIsNotNone(process.stdout)
+        # This test isolates stream read/close diagnostics for an already
+        # successful process. Without waiting, the reader failure can race
+        # process exit and correctly trigger termination of the still-running
+        # child, making the expected return code nondeterministic.
+        self.assertEqual(process.wait(timeout=3.0), 0)
 
         class BrokenStream:
             def __iter__(self):

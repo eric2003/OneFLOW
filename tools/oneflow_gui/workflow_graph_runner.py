@@ -138,8 +138,7 @@ def run_case_graph(
                 message = f"{message} {output_message}".strip()
         if cleanup is not None and not cleanup.success:
             cleanup_message = f"Process cleanup failed: {cleanup.message}"
-            if cleanup_message not in message:
-                message = f"{message} {cleanup_message}".strip()
+            message = f"{message} {cleanup_message}".strip()
         if status == "succeeded":
             missing_outputs = [
                 str(staged_directory / output.relative_path)
