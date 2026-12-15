@@ -1268,10 +1268,11 @@ identity and ownership cannot be verified. A Job Object close failure and a
 POSIX process-group cleanup error are retained in the result rather than
 converted into an invisible boolean.
 
-Runtime owns this transport-level evidence. The GUI case runner maps a cleanup
-failure to its case failure message, while the workflow process adapter maps
-the same failure to its workflow process status. These adapters do not
-reimplement operating-system cleanup. A callback/streaming exception remains
+Runtime owns this transport-level evidence. The GUI case runner and workflow
+graph retain the process execution status as observed; cleanup failure is
+reported separately in the case message and makes the overall workflow fail,
+blocking dependent cases. These adapters do not reimplement operating-system
+cleanup. A callback/streaming exception remains
 the primary exception; if cleanup also fails, Runtime attaches the cleanup
 diagnostic as exception context where supported.
 

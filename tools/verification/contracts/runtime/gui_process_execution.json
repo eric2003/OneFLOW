@@ -79,7 +79,7 @@
       "kind": "python_test",
       "reference": "test-id:runtime/gui-process-execution/workflow-cleanup-failure",
       "status": "linked_not_executed",
-      "scope": "tools/oneflow_gui/test_workflow_graph_runner.py; verifies failed cleanup overrides a successful process exit and blocks dependent cases."
+      "scope": "tools/oneflow_gui/test_workflow_graph_runner.py; verifies cleanup failure remains separate from successful process execution, is reported, and blocks dependent cases."
     }
   ],
   "claims": {

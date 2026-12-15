@@ -11,6 +11,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+from tools.oneflow_gui.process_execution import (
+    ProcessCleanupOperation,
+    ProcessCleanupResult,
+    ProcessExecution,
+)
 from tools.oneflow_gui.workflow_process import run_process
 
 
@@ -109,6 +114,32 @@ class WorkflowProcessTest(unittest.TestCase):
         self.assertEqual(result.status, "failed")
         self.assertEqual(len(result.output_errors), 1)
         self.assertIn("stdout read failed", result.output_errors[0])
+
+
+    def test_cleanup_failure_is_reported_without_rewriting_execution_status(self) -> None:
+        cleanup = ProcessCleanupResult(
+            "posix_process_group",
+            (ProcessCleanupOperation("posix_process_group", True, False, "permission denied"),),
+        )
+        process = MagicMock()
+        process.pid = 12345
+        with (
+            patch("tools.oneflow_gui.workflow_process.subprocess.Popen", return_value=process),
+            patch(
+                "tools.oneflow_gui.workflow_process.execute_process",
+                return_value=ProcessExecution(0, False, cleanup),
+            ),
+        ):
+            result = run_process(
+                ["fake-process"], cwd=self._cwd,
+                on_output=lambda _line: None, is_cancelled=lambda: False,
+            )
+
+        self.assertEqual(result.status, "succeeded")
+        self.assertEqual(result.return_code, 0)
+        self.assertIs(result.cleanup, cleanup)
+        self.assertIn("Process cleanup failed", result.message)
+        self.assertIn("permission denied", result.message)
 
     def test_nonzero_exit_is_a_failed_result(self) -> None:
         result, output = self._run("print('solver failed'); raise SystemExit(7)")
