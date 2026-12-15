@@ -52,7 +52,9 @@ def run_process(
         is_cancelled=is_cancelled,
     )
 
-    if execution.status == "failed" and not execution.cleanup.success:
+    if execution.output_errors:
+        message = "Process output stream failed: " + "; ".join(execution.output_errors)
+    elif execution.status == "failed" and not execution.cleanup.success:
         message = f"Workflow process cleanup failed: {execution.cleanup.message}"
     elif execution.cancelled:
         message = "Workflow run cancelled."

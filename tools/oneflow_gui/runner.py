@@ -208,7 +208,9 @@ def run_case(
         )
         return_code = execution.return_code
         state = RunState(execution.status.title())
-        if execution.status == "failed" and not execution.cleanup.success:
+        if execution.output_errors:
+            message = "Process output stream failed: " + "; ".join(execution.output_errors)
+        elif execution.status == "failed" and not execution.cleanup.success:
             message = f"Process cleanup failed: {execution.cleanup.message}"
         elif execution.cancelled:
             message = "Run cancelled."

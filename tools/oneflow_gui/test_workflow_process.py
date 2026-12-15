@@ -57,6 +57,32 @@ class WorkflowProcessTest(unittest.TestCase):
         self.assertEqual(result.cleanup.ownership, "direct_child_only")
         self.assertIn("only the direct child", result.message)
 
+    def test_output_stream_failure_is_a_failed_process_result(self) -> None:
+        class BrokenStream:
+            def __iter__(self):
+                raise OSError("pipe read failed")
+
+            def close(self):
+                pass
+
+        process = MagicMock()
+        process.stdout = BrokenStream()
+        process.pid = 12345
+        process.returncode = 0
+        process.poll.return_value = 0
+        with (
+            patch("tools.oneflow_gui.workflow_process.subprocess.Popen", return_value=process),
+            patch("tools.oneflow_gui.process_execution.current_platform_key", return_value="freebsd"),
+            patch("tools.oneflow_gui.process_execution.attach_process_job", return_value=False),
+        ):
+            result = run_process(
+                ["fake-process"], cwd=self._cwd,
+                on_output=lambda _line: None, is_cancelled=lambda: False,
+            )
+
+        self.assertEqual(result.status, "failed")
+        self.assertIn("stdout read failed", result.message)
+
     def test_nonzero_exit_is_a_failed_result(self) -> None:
         result, output = self._run("print('solver failed'); raise SystemExit(7)")
         self.assertEqual(result.status, "failed")

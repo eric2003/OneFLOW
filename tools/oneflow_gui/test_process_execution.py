@@ -109,6 +109,42 @@ class ProcessExecutionTest(unittest.TestCase):
         self.assertIsNotNone(process.poll())
         self.assertTrue(process.stdout.closed)
 
+    def test_output_read_and_close_failures_are_terminal_failures(self) -> None:
+        process = subprocess.Popen(
+            [sys.executable, "-S", "-c", "pass"],
+            cwd=self._cwd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            **process_group_options(),
+        )
+        self.assertIsNotNone(process.stdout)
+
+        class BrokenStream:
+            def __iter__(self):
+                raise OSError("simulated pipe read failure")
+
+            def close(self):
+                raise OSError("simulated pipe close failure")
+
+        process.stdout.close()
+        process.stdout = BrokenStream()
+        with (
+            patch("tools.oneflow_gui.process_execution.current_platform_key", return_value="freebsd"),
+            patch("tools.oneflow_gui.process_execution.attach_process_job", return_value=False),
+        ):
+            result = execute_process(
+                process,
+                on_output=lambda _line: None,
+                is_cancelled=lambda: False,
+            )
+
+        self.assertEqual(result.return_code, 0)
+        self.assertEqual(result.status, "failed")
+        self.assertEqual(len(result.output_errors), 2)
+        self.assertIn("stdout read failed", result.output_errors[0])
+        self.assertIn("stdout close failed", result.output_errors[1])
+
     def test_cleanup_failure_is_returned_in_execution_contract(self) -> None:
         """oneflow-contract-evidence: runtime/gui-process-execution/shared-executor-cleanup"""
         process = self._start("print(\"cleanup failure test\")")

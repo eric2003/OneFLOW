@@ -1385,3 +1385,16 @@ are independent.
 
 Focused tests cover both cooperative child exit and the existing forced-stop
 fallback.
+
+
+## 32. Output-stream failures participate in the terminal contract
+
+Output draining is part of the supervised process lifecycle, not a best-effort
+logging side channel. Reader-thread exceptions and pipe-close errors are
+captured in `ProcessExecution.output_errors`; any such error makes the shared
+terminal status `failed`, even if the subprocess returned zero. Case Runner and
+Workflow Process report the stream failure while preserving the process return
+code and structured cleanup result.
+
+Focused tests cover read and close failures, including propagation through the
+Workflow Process adapter.

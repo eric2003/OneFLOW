@@ -86,11 +86,12 @@ class ProcessExecution:
     return_code: int
     cancelled: bool
     cleanup: ProcessCleanupResult
+    output_errors: tuple[str, ...] = ()
 
     @property
     def status(self) -> str:
-        """Return the shared terminal state with cleanup failure taking priority."""
-        if not self.cleanup.success:
+        """Return the shared terminal state, including stream and cleanup failures."""
+        if self.output_errors or not self.cleanup.success:
             return "failed"
         if self.cancelled:
             return "cancelled"
@@ -148,7 +149,8 @@ def execute_process(
     """
     job_attached = False
     cleanup_result: ProcessCleanupResult | None = None
-    output_queue: queue.Queue[str | None] = queue.Queue()
+    output_queue: queue.Queue[tuple[str, str]] = queue.Queue()
+    output_errors: list[str] = []
     reader: threading.Thread | None = None
     reader_started = False
     cancellation_requested = False
@@ -158,12 +160,15 @@ def execute_process(
         assert process.stdout is not None
         try:
             for line in process.stdout:
-                output_queue.put(line.rstrip("\r\n"))
+                output_queue.put(("line", line.rstrip("\r\n")))
+        except BaseException as error:
+            output_queue.put(("error", f"stdout read failed: {type(error).__name__}: {error}"))
         finally:
             try:
                 process.stdout.close()
-            finally:
-                output_queue.put(None)
+            except BaseException as error:
+                output_queue.put(("error", f"stdout close failed: {type(error).__name__}: {error}"))
+            output_queue.put(("end", ""))
 
     try:
         job_attached = attach_process_job(process)
@@ -196,10 +201,13 @@ def execute_process(
                 line = output_queue.get(timeout=0.1)
             except queue.Empty:
                 continue
-            if line is None:
+            event, value = line
+            if event == "end":
                 reader_finished = True
+            elif event == "error":
+                output_errors.append(value)
             else:
-                on_output(line)
+                on_output(value)
 
         if not resources_cleaned:
             cleanup_result = _cleanup_process_resources(
@@ -213,6 +221,7 @@ def execute_process(
             return_code=process.returncode,
             cancelled=cancellation_requested,
             cleanup=cleanup_result,
+            output_errors=tuple(output_errors),
         )
     except BaseException as error:
         try:

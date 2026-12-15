@@ -781,3 +781,11 @@ after the bounded grace period does the host fall back to terminating the host
 process tree. This matters on POSIX, where nested process groups are independent
 and terminating only the project-runner group does not guarantee that a
 separately isolated solver group is stopped.
+
+
+## Process output stream is part of execution success
+
+The shared process result records stdout read and close failures as structured
+output errors. Either condition makes the process execution fail even when the
+child returns exit code zero. Runner and Workflow Process preserve this
+terminal state while retaining the original exit code and cleanup evidence.
