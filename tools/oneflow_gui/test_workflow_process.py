@@ -112,6 +112,41 @@ class WorkflowProcessTest(unittest.TestCase):
         time.sleep(1.2)
         self.assertFalse(survived_marker.exists())
 
+    def test_output_callback_failure_terminates_process_tree(self) -> None:
+        started_marker = self._cwd / "child-started.txt"
+        survived_marker = self._cwd / "child-survived.txt"
+        child_code = (
+            "import pathlib, time; "
+            f"pathlib.Path({str(started_marker)!r}).write_text('ready'); "
+            "time.sleep(1); "
+            f"pathlib.Path({str(survived_marker)!r}).write_text('alive')"
+        )
+        parent_code = (
+            "import pathlib, subprocess, sys, time\n"
+            f"subprocess.Popen([sys.executable, '-S', '-c', {child_code!r}])\n"
+            f"started = pathlib.Path({str(started_marker)!r})\n"
+            "deadline = time.monotonic() + 5\n"
+            "while not started.exists() and time.monotonic() < deadline:\n"
+            "    time.sleep(0.01)\n"
+            "print('callback-failure-trigger', flush=True)\n"
+            "time.sleep(30)\n"
+        )
+
+        def fail_output(_line: str) -> None:
+            raise RuntimeError("output consumer failed")
+
+        with self.assertRaisesRegex(RuntimeError, "output consumer failed"):
+            run_process(
+                [sys.executable, "-S", "-c", parent_code],
+                cwd=self._cwd,
+                on_output=fail_output,
+                is_cancelled=lambda: False,
+            )
+
+        self.assertTrue(started_marker.is_file())
+        time.sleep(1.2)
+        self.assertFalse(survived_marker.exists())
+
     def test_windows_process_suppresses_console_window(self) -> None:
         process = MagicMock()
         process.stdout = io.StringIO("")

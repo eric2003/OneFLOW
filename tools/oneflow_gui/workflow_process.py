@@ -70,24 +70,35 @@ def run_process(
     reader_finished = False
     cancellation_requested = False
     job_closed = False
-    while process.poll() is None or not reader_finished:
-        if process.poll() is not None and not job_closed:
+    try:
+        while process.poll() is None or not reader_finished:
+            if process.poll() is not None and not job_closed:
+                close_process_job(process)
+                terminate_process_group(process.pid)
+                job_closed = True
+            if is_cancelled() and process.poll() is None:
+                cancellation_requested = True
+                terminate_and_reap(process)
+            try:
+                line = output_queue.get(timeout=0.1)
+                if line is None:
+                    reader_finished = True
+                else:
+                    on_output(line)
+            except queue.Empty:
+                continue
+        reader.join(timeout=1)
+        close_process_job(process)
+    except BaseException:
+        try:
+            if process.poll() is None:
+                terminate_and_reap(process)
+        finally:
             close_process_job(process)
             terminate_process_group(process.pid)
-            job_closed = True
-        if is_cancelled() and process.poll() is None:
-            cancellation_requested = True
-            terminate_and_reap(process)
-        try:
-            line = output_queue.get(timeout=0.1)
-            if line is None:
-                reader_finished = True
-            else:
-                on_output(line)
-        except queue.Empty:
-            continue
-    reader.join(timeout=1)
-    close_process_job(process)
+            reader.join(timeout=1)
+        raise
+
     return_code = process.returncode
     if cancellation_requested:
         return ProcessResult("cancelled", return_code, "Workflow run cancelled.")
