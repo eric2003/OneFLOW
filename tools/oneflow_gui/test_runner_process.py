@@ -35,8 +35,8 @@ class CaseRunnerProcessTest(unittest.TestCase):
                     "tools.oneflow_gui.runner.build_command",
                     return_value=[sys.executable, "-S", "-c", "print('case complete')"],
                 ),
-                patch("tools.oneflow_gui.runner.attach_process_job") as attach,
-                patch("tools.oneflow_gui.runner.close_process_job") as close,
+                patch("tools.oneflow_gui.process_execution.attach_process_job") as attach,
+                patch("tools.oneflow_gui.process_execution.close_process_job") as close,
             ):
                 result = run_case(
                     case,

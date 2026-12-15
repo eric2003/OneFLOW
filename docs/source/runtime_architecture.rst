@@ -1174,3 +1174,38 @@ must not leave a solver running after its worker unwinds. Platform-specific
 mechanisms remain adapters behind this shared contract (POSIX process groups
 and Windows Job Objects / process-tree termination). Tests exercise the contract
 through deterministic platform-injected unit cases and real subprocess cases.
+
+
+Shared subprocess execution lifecycle
+--------------------------------------
+
+The GUI case runner and Qt-independent workflow runner own different business
+semantics, but they must not implement separate subprocess supervision loops.
+Both create the process with their required working directory and platform
+creation options, then delegate output streaming and process lifetime to
+``tools/oneflow_gui/process_execution.py``.
+
+``execute_process()`` owns the common sequence: attach the Windows Job Object,
+drain merged stdout on a reader thread, poll cancellation, terminate and reap
+the direct child, clean up descendants after the root exits, and close operating-
+system handles. The caller supplies only three policy hooks: output delivery,
+cancellation observation, and (optionally) cancellation notification. The
+returned ``ProcessExecution`` contains the direct-child exit code and whether
+cancellation was requested; the case runner and workflow adapter translate
+that transport result into their own public status models.
+
+The platform boundary remains ``process_control.py``: it creates isolated
+process groups, attaches/closes Windows Job Objects, terminates process trees,
+and reaps direct children. The execution service is platform-neutral orchestration;
+it does not duplicate Windows or POSIX mechanisms. After the direct child exits,
+it explicitly sweeps the POSIX process group because a descendant can outlive
+the group leader while retaining the inherited stdout pipe. On Windows, closing
+the kill-on-close Job Object provides the corresponding descendant ownership
+boundary.
+
+This separation gives GUI case execution and workflow execution the same
+observable lifecycle without forcing them to share unrelated business states,
+command construction, working directories, or console-window policies. Tests
+cover the shared execution service through the existing runner/workflow
+subprocess integration suites, including normal completion, cancellation,
+descendant cleanup, and output-callback failure.
