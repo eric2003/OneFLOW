@@ -10,7 +10,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from tools.oneflow_gui.process_control import process_group_options
 from tools.oneflow_gui.process_execution import (
