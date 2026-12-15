@@ -198,6 +198,30 @@ class ProcessExecutionTest(unittest.TestCase):
         self.assertIn("permission denied", result.cleanup.message)
 
 
+    def test_posix_cleanup_retry_retains_prior_termination_failure(self) -> None:
+        from tools.oneflow_gui.process_control import ProcessTerminationResult
+        from tools.oneflow_gui.process_execution import _cleanup_process_resources
+
+        process = Mock()
+        process.pid = 12345
+        termination = ProcessTerminationResult(
+            True, None, ("Process-tree termination failed: first attempt denied",)
+        )
+        with (
+            patch("tools.oneflow_gui.process_execution.current_platform_key", return_value="linux"),
+            patch(
+                "tools.oneflow_gui.process_execution.terminate_process_group",
+                return_value=True,
+            ) as terminate_group,
+        ):
+            result = _cleanup_process_resources(
+                process, job_attached=False, termination_result=termination
+            )
+        self.assertTrue(result.success)
+        self.assertIn("first attempt denied", result.message)
+        self.assertIn("retry succeeded", result.message)
+        terminate_group.assert_called_once_with(process.pid)
+
     def test_posix_cleanup_retry_recovers_transient_failure(self) -> None:
         process = self._start("print('cleanup retry test')")
         with (

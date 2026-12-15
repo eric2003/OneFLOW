@@ -1224,7 +1224,13 @@ result reports direct-child-only ownership. POSIX execution cleans the isolated
 process group. This avoids relying on the direct child's poll state alone to
 infer descendant ownership.
 
-The output reader is joined after its end-of-stream sentinel, without returning
+Cancellation and output-failure paths retain the structured outcome of tree
+termination and direct-child reaping. A failed tree-termination attempt is
+retried once by the owned-resource cleanup pass, and the original failure stays
+in cleanup evidence even if the retry succeeds. When POSIX tree termination
+already succeeded, the executor does not issue a redundant process-group kill;
+Windows still closes the owned Job Object handle as a separate ownership-release
+operation. The output reader is joined after its end-of-stream sentinel, without returning
 while the reader thread is still alive. A failure during Job Object attachment
 also terminates and reaps the already-created direct child before propagating
 the original exception. Focused tests cover attachment failure, injected cleanup failures, and the
@@ -1268,7 +1274,9 @@ identity and ownership cannot be verified. A Job Object close failure and a
 POSIX process-group cleanup error are retained in the result rather than
 converted into an invisible boolean. Both owned-resource cleanup paths make
 one bounded retry; a recovered retry remains visible in diagnostic detail,
-while a second failure remains a failed cleanup postcondition.
+while a second failure remains a failed cleanup postcondition. Earlier
+cancellation/output-failure termination attempts are folded into this same
+evidence rather than being silently overwritten by a later successful sweep.
 
 Runtime owns this transport-level evidence. The GUI case runner and workflow
 graph retain the process execution status as observed; cleanup failure is

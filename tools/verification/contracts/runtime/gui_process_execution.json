@@ -11,7 +11,7 @@
     "docs/plans/verification-contract-workbench.md",
     "tools/verification/README.md"
   ],
-  "architecture": "The GUI test worker, Case Database runner, and workflow process runner create isolated process groups and delegate shutdown to process_control. terminate_and_reap applies a shared escalation policy. Each caller retains ownership of its output forwarding and typed result. This contract is separate from the accelerator runtime lifecycle contract: it governs operating-system processes launched by the desktop workbench, not backend resource finalization inside the solver. Owned Job Object and POSIX process-group cleanup each use one bounded retry and retain first-attempt diagnostics.",
+  "architecture": "The GUI test worker, Case Database runner, and workflow process runner create isolated process groups and delegate shutdown to process_control. terminate_and_reap applies a shared escalation policy. Each caller retains ownership of its output forwarding and typed result. This contract is separate from the accelerator runtime lifecycle contract: it governs operating-system processes launched by the desktop workbench, not backend resource finalization inside the solver. Owned Job Object and POSIX process-group cleanup each use one bounded retry and retain first-attempt diagnostics. Cancellation/output-failure termination results are carried into cleanup evidence: a failed tree attempt receives one cleanup retry, while a successful POSIX tree termination is not repeated.",
   "implementation": {
     "source_paths": [
       "tools/oneflow_gui/process_control.py",

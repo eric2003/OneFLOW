@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+from dataclasses import dataclass
 import os
 import signal
 import subprocess
@@ -234,41 +235,61 @@ def terminate_process_tree(
         process.kill()
     return True
 
+@dataclass(frozen=True, slots=True)
+class ProcessTerminationResult:
+    """Outcome of tree termination and direct-child reaping."""
+
+    attempted: bool
+    tree_termination_succeeded: bool | None
+    diagnostics: tuple[str, ...] = ()
+
+    def __bool__(self) -> bool:
+        """Preserve the historical truth value: whether reaping was attempted."""
+        return self.attempted
+
+
 def terminate_and_reap(
     process: subprocess.Popen[object],
     *,
     timeout: float = 3.0,
     platform_name: str | None = None,
     command_runner: CommandRunner | None = None,
-) -> bool:
-    """Terminate a running process tree and wait for the direct child to exit."""
-    if process.poll() is not None:
-        return False
+) -> ProcessTerminationResult:
+    """Terminate a running process tree and wait for the direct child.
 
+    Tree-termination failures remain observable even when direct-child fallback
+    succeeds. The caller can use this outcome to perform at most one additional
+    owned-resource cleanup attempt without discarding the original evidence.
+    """
+    if process.poll() is not None:
+        return ProcessTerminationResult(False, None)
+
+    diagnostics: list[str] = []
+    tree_termination_succeeded: bool | None = None
     try:
-        terminate_process_tree(
-            process,
-            platform_name=platform_name,
-            command_runner=command_runner,
+        tree_termination_succeeded = terminate_process_tree(
+            process, platform_name=platform_name, command_runner=command_runner
         )
-    except OSError:
-        # Preserve the group-cleanup failure for the subsequent cleanup
-        # evidence pass, but still reap the direct child.
+    except OSError as error:
+        diagnostics.append(f"Process-tree termination failed: {error}")
         if process.poll() is None:
             process.kill()
     try:
         process.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         try:
-            terminate_process_tree(
-                process,
-                platform_name=platform_name,
-                command_runner=command_runner,
+            retried = terminate_process_tree(
+                process, platform_name=platform_name, command_runner=command_runner
             )
-        except OSError:
-            if process.poll() is None:
-                process.kill()
+            if retried:
+                tree_termination_succeeded = True
+                if diagnostics:
+                    diagnostics.append("Process-tree termination retry succeeded.")
+            elif diagnostics:
+                diagnostics.append("Process-tree termination retry was not confirmed.")
+        except OSError as error:
+            diagnostics.append(f"Process-tree termination retry failed: {error}")
         if process.poll() is None:
             process.kill()
         process.wait()
-    return True
+    return ProcessTerminationResult(True, tree_termination_succeeded, tuple(diagnostics))

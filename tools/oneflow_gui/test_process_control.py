@@ -174,6 +174,21 @@ class ProcessControlTest(unittest.TestCase):
         with self.assertRaisesRegex(OSError, "TerminateJobObject failed"):
             terminate_process_tree(process, platform_name="nt")
 
+    def test_terminate_and_reap_preserves_tree_termination_failure(self) -> None:
+        process = Mock()
+        process.poll.side_effect = [None, None]
+        process.wait.return_value = 0
+        with patch(
+            "tools.oneflow_gui.process_control.terminate_process_tree",
+            side_effect=PermissionError("group permission denied"),
+        ):
+            result = terminate_and_reap(process, platform_name="posix")
+        self.assertTrue(result)
+        self.assertIsNone(result.tree_termination_succeeded)
+        self.assertIn("group permission denied", result.diagnostics[0])
+        process.kill.assert_called_once_with()
+        process.wait.assert_called_once_with(timeout=3.0)
+
     def test_terminate_and_reap_waits_for_direct_child(self) -> None:
         """oneflow-contract-evidence: runtime/gui-process-execution/process-control-wait"""
         process = Mock()

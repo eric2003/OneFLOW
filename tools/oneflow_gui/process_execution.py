@@ -13,6 +13,7 @@ from .process_control import (
     attach_process_job,
     close_process_job,
     terminate_and_reap,
+    ProcessTerminationResult,
     terminate_process_group,
 )
 
@@ -101,38 +102,45 @@ def _cleanup_process_resources(
     process: subprocess.Popen[object],
     *,
     job_attached: bool,
+    termination_result: ProcessTerminationResult | None = None,
 ) -> ProcessCleanupResult:
-    """Release only resources whose ownership was established at launch."""
+    """Release owned resources and merge any earlier termination evidence."""
+    prior_diagnostics = list(termination_result.diagnostics) if termination_result else []
     if job_attached:
         closed = close_process_job(process)
-        detail = ""
+        close_detail = ""
         if not closed:
             retried = close_process_job(process)
-            detail = (
+            close_detail = (
                 "CloseHandle failed on the first attempt; retry succeeded."
                 if retried else "CloseHandle failed after retry."
             )
             closed = retried
-        operation = ProcessCleanupOperation(
-            "windows_job_object", True, closed,
-            detail or ("" if closed else "CloseHandle failed for the owned Job Object."),
-        )
+        details = prior_diagnostics + ([close_detail] if close_detail else [])
+        if not closed and not close_detail:
+            details.append("CloseHandle failed for the owned Job Object.")
+        operation = ProcessCleanupOperation("windows_job_object", True, closed, "; ".join(details))
         return ProcessCleanupResult("windows_job_object", (operation,))
-    if current_platform_key() in {"linux", "darwin"}:
-        first_detail = ""
-        try:
-            terminated = terminate_process_group(process.pid)
-            if terminated:
-                operation = ProcessCleanupOperation(
-                    "posix_process_group", True, True
-                )
-                return ProcessCleanupResult("posix_process_group", (operation,))
-            first_detail = "Process-group termination was not confirmed."
-        except OSError as error:
-            first_detail = str(error)
 
-        # Match the bounded retry policy used for an owned Windows Job Object.
-        # Preserve the first failure as evidence even when the retry succeeds.
+    if current_platform_key() in {"linux", "darwin"}:
+        if termination_result is not None and termination_result.tree_termination_succeeded is True:
+            details = prior_diagnostics or ["Process group terminated during direct-child reaping."]
+            operation = ProcessCleanupOperation("posix_process_group", True, True, "; ".join(details))
+            return ProcessCleanupResult("posix_process_group", (operation,))
+
+        if prior_diagnostics:
+            first_detail = "; ".join(prior_diagnostics)
+        else:
+            first_detail = ""
+            try:
+                if terminate_process_group(process.pid):
+                    return ProcessCleanupResult(
+                        "posix_process_group",
+                        (ProcessCleanupOperation("posix_process_group", True, True),),
+                    )
+                first_detail = "Process-group termination was not confirmed."
+            except OSError as error:
+                first_detail = str(error)
         try:
             retried = terminate_process_group(process.pid)
             retry_detail = (
@@ -143,13 +151,10 @@ def _cleanup_process_resources(
             retried = False
             retry_detail = f"Process-group cleanup retry failed: {error}"
         operation = ProcessCleanupOperation(
-            "posix_process_group",
-            True,
-            retried,
+            "posix_process_group", True, retried,
             f"First attempt failed: {first_detail}; {retry_detail}",
         )
         return ProcessCleanupResult("posix_process_group", (operation,))
-
     return ProcessCleanupResult("direct_child_only", ())
 
 def execute_process(
@@ -174,6 +179,7 @@ def execute_process(
     reader_started = False
     cancellation_requested = False
     resources_cleaned = False
+    termination_result: ProcessTerminationResult | None = None
 
     def read_output() -> None:
         assert process.stdout is not None
@@ -201,7 +207,8 @@ def execute_process(
         while process.poll() is None or not reader_finished:
             if process.poll() is not None and not resources_cleaned:
                 cleanup_result = _cleanup_process_resources(
-                    process, job_attached=job_attached
+                    process, job_attached=job_attached,
+                    termination_result=termination_result,
                 )
                 resources_cleaned = True
 
@@ -209,10 +216,11 @@ def execute_process(
                 cancellation_requested = True
                 if on_cancel is not None:
                     on_cancel()
-                terminate_and_reap(process)
+                termination_result = terminate_and_reap(process)
                 if not resources_cleaned:
                     cleanup_result = _cleanup_process_resources(
-                        process, job_attached=job_attached
+                        process, job_attached=job_attached,
+                    termination_result=termination_result,
                     )
                     resources_cleaned = True
 
@@ -226,10 +234,11 @@ def execute_process(
             elif event == "error":
                 output_errors.append(value)
                 if process.poll() is None:
-                    terminate_and_reap(process)
+                    termination_result = terminate_and_reap(process)
                     if not resources_cleaned:
                         cleanup_result = _cleanup_process_resources(
-                            process, job_attached=job_attached
+                            process, job_attached=job_attached,
+                    termination_result=termination_result,
                         )
                         resources_cleaned = True
             else:
@@ -237,7 +246,8 @@ def execute_process(
 
         if not resources_cleaned:
             cleanup_result = _cleanup_process_resources(
-                process, job_attached=job_attached
+                process, job_attached=job_attached,
+                    termination_result=termination_result,
             )
             resources_cleaned = True
 
@@ -252,11 +262,12 @@ def execute_process(
     except BaseException as error:
         try:
             if process.poll() is None:
-                terminate_and_reap(process)
+                termination_result = terminate_and_reap(process)
         finally:
             if not resources_cleaned:
                 cleanup_result = _cleanup_process_resources(
-                    process, job_attached=job_attached
+                    process, job_attached=job_attached,
+                    termination_result=termination_result,
                 )
                 resources_cleaned = True
             if cleanup_result is not None and not cleanup_result.success:
