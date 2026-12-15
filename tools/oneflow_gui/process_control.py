@@ -115,6 +115,8 @@ def attach_process_job(
             ("PeakJobMemoryUsed", ctypes.c_size_t),
         ]
 
+    kernel32 = None
+    job_handle = None
     try:
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel32.CreateJobObjectW.argtypes = [wintypes.LPVOID, wintypes.LPCWSTR]
@@ -142,17 +144,26 @@ def attach_process_job(
             ctypes.byref(information),
             ctypes.sizeof(information),
         )
-        assigned = configured and kernel32.AssignProcessToJobObject(
+        if not configured:
+            return False
+
+        assigned = kernel32.AssignProcessToJobObject(
             job_handle, wintypes.HANDLE(int(process._handle))
         )
         if not assigned:
-            kernel32.CloseHandle(job_handle)
             return False
 
         process._oneflow_job = (kernel32, job_handle)
+        job_handle = None  # Ownership transfers to the Popen instance.
         return True
     except (AttributeError, OSError, TypeError, ValueError):
         return False
+    finally:
+        if job_handle and kernel32 is not None:
+            try:
+                kernel32.CloseHandle(job_handle)
+            except (AttributeError, OSError, TypeError, ValueError):
+                pass
 
 
 def close_process_job(process: subprocess.Popen[object]) -> bool:
@@ -162,10 +173,11 @@ def close_process_job(process: subprocess.Popen[object]) -> bool:
         return False
     kernel32, job_handle = job
     try:
-        kernel32.CloseHandle(job_handle)
+        return bool(kernel32.CloseHandle(job_handle))
+    except (OSError, TypeError, ValueError):
+        return False
     finally:
         delattr(process, "_oneflow_job")
-    return True
 
 
 

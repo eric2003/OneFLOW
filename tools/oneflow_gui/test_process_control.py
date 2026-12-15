@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import os
 import subprocess
 import sys
@@ -9,9 +10,11 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from tools.oneflow_gui.process_control import (
+    attach_process_job,
+    close_process_job,
     process_group_options,
     terminate_and_reap,
     terminate_process_tree,
@@ -61,6 +64,45 @@ class ProcessControlTest(unittest.TestCase):
             ),
             {"start_new_session": True},
         )
+
+    def test_job_object_attach_failure_closes_created_handle(self) -> None:
+        process = Mock()
+        process._handle = 123
+        kernel32 = Mock()
+        kernel32.CreateJobObjectW.return_value = 456
+        kernel32.SetInformationJobObject.side_effect = OSError("configuration failed")
+
+        with patch.object(ctypes, "WinDLL", return_value=kernel32, create=True):
+            self.assertFalse(attach_process_job(process))
+
+        kernel32.CloseHandle.assert_called_once_with(456)
+        self.assertNotIn("_oneflow_job", vars(process))
+
+    def test_job_object_attach_transfers_handle_and_close_releases_it(self) -> None:
+        process = Mock()
+        process._handle = 123
+        kernel32 = Mock()
+        kernel32.CreateJobObjectW.return_value = 456
+        kernel32.SetInformationJobObject.return_value = 1
+        kernel32.AssignProcessToJobObject.return_value = 1
+
+        with patch.object(ctypes, "WinDLL", return_value=kernel32, create=True):
+            self.assertTrue(attach_process_job(process))
+            self.assertEqual(vars(process)["_oneflow_job"], (kernel32, 456))
+            self.assertTrue(close_process_job(process))
+
+        kernel32.CloseHandle.assert_called_once_with(456)
+        self.assertNotIn("_oneflow_job", vars(process))
+
+    def test_job_object_close_failure_is_reported_and_handle_is_detached(self) -> None:
+        process = Mock()
+        kernel32 = Mock()
+        kernel32.CloseHandle.return_value = 0
+        process._oneflow_job = (kernel32, 456)
+
+        self.assertFalse(close_process_job(process))
+        kernel32.CloseHandle.assert_called_once_with(456)
+        self.assertNotIn("_oneflow_job", vars(process))
 
     def test_windows_termination_uses_taskkill_tree_mode(self) -> None:
         process = Mock()
