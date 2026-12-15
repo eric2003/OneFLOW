@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-import threading
 import tempfile
 import unittest
 from dataclasses import replace
@@ -82,19 +81,12 @@ class BackgroundTaskHostTest(unittest.TestCase):
         self.assertIn("host-output", self.log_file.read_text(encoding="utf-8"))
 
     def test_host_stops_active_process_when_stop_file_appears(self) -> None:
-        stop_file = self.registry.records_directory / "task-001.stop"
-
         def popen_and_request_stop(*args, **kwargs):
             process = subprocess.Popen(*args, **kwargs)
-
-            def request_stop_after_host_registration() -> None:
-                time.sleep(0.05)
-                request_background_stop(self.root, "task-001")
-
-            threading.Thread(
-                target=request_stop_after_host_registration,
-                daemon=True,
-            ).start()
+            # Popen is invoked only after the host has claimed the task. Write
+            # the stop request immediately so the test does not depend on a
+            # background thread winning a timing race against the host poll.
+            request_background_stop(self.root, "task-001")
             return process
 
         result = run_host(
