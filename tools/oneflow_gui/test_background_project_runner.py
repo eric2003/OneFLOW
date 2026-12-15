@@ -61,6 +61,44 @@ class BackgroundProjectRunnerTest(unittest.TestCase):
             self.assertEqual(manifest["status"], "cancelled")
             self.assertEqual(manifest["return_code"], -15)
 
+    def test_output_failure_is_not_overridden_by_simultaneous_stop_request(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = root / "case"
+            project.mkdir()
+            executable = root / "OneFLOW.exe"
+            executable.touch()
+            repository = root / "repository"
+            repository.mkdir()
+            user_data = root / "user-data"
+            stop_file = user_data / "background-tasks" / "run-output-failure.stop"
+
+            def fail_output(_command, **_kwargs):
+                stop_file.parent.mkdir(parents=True, exist_ok=True)
+                stop_file.write_text("stop", encoding="utf-8")
+                return ProcessResult(
+                    "failed", 0, "Process output stream failed: stdout read failed",
+                    output_errors=("stdout read failed",),
+                )
+
+            with patch.dict(os.environ, {"ONEFLOW_HOME": str(user_data)}), patch(
+                "tools.oneflow_gui.background_project_runner.run_process",
+                side_effect=fail_output,
+            ):
+                result = run_project(
+                    project, executable, "run-output-failure", "source", None, repository
+                )
+
+            self.assertEqual(result, 1)
+            manifest = json.loads(
+                (
+                    user_data / "workflow-data" / "executions"
+                    / "run-output-failure" / "run-manifest.json"
+                ).read_text(encoding="utf-8")
+            )
+            self.assertEqual(manifest["status"], "failed")
+            self.assertEqual(manifest["return_code"], 1)
+
     def test_runs_plain_project_without_qt(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

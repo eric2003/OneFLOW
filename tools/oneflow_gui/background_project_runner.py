@@ -8,6 +8,7 @@ import shutil
 import sys
 from pathlib import Path
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from .user_data_paths import UserDataPaths
 from .run_environment_evidence import RunEnvironmentEvidence
@@ -21,6 +22,14 @@ def _log(message: str) -> None:
     print(message, flush=True)
 
 
+@dataclass(frozen=True, slots=True)
+class _ProjectRunOutcome:
+    """Terminal state and process code retained until evidence is finalized."""
+
+    status: str
+    return_code: int
+
+
 def _run_project(
     project_directory: Path,
     executable: Path,
@@ -29,7 +38,7 @@ def _run_project(
     custom_root: Path | None,
     repository_root: Path,
     is_cancelled: Callable[[], bool],
-) -> int:
+) -> _ProjectRunOutcome:
     project_directory = project_directory.resolve()
     executable = executable.resolve()
     repository_root = repository_root.resolve()
@@ -116,7 +125,10 @@ def _run_project(
                         + json.dumps(case_result.cleanup.to_dict(), ensure_ascii=True)
                     )
             _log(f"Workflow result: {summary}")
-            return 0 if graph_result.status == "succeeded" else 1
+            return _ProjectRunOutcome(
+                graph_result.status,
+                0 if graph_result.status == "succeeded" else 1,
+            )
 
         command = [str(executable), "r", str(execution_directory)]
         _log("Command: " + json.dumps(command, ensure_ascii=True))
@@ -126,10 +138,13 @@ def _run_project(
             _log("Process output errors: " + json.dumps(result.output_errors, ensure_ascii=True))
         if getattr(result, "cleanup", None) is not None:
             _log("Process cleanup: " + json.dumps(result.cleanup.to_dict(), ensure_ascii=True))
-        return result.return_code if result.status == "succeeded" else 1
+        return _ProjectRunOutcome(
+            result.status,
+            result.return_code if result.status in {"succeeded", "cancelled"} else 1,
+        )
     except (OSError, ValueError, shutil.Error, json.JSONDecodeError) as error:
         _log(f"Project run failed: {error}")
-        return 1
+        return _ProjectRunOutcome("failed", 1)
 
 
 
@@ -156,10 +171,9 @@ def run_project(
         execution_mode=execution_mode,
     )
     _log(f"Runtime environment evidence: {evidence.environment_path}")
-    return_code = None
-    status = "failed"
+    outcome = _ProjectRunOutcome("failed", 1)
     try:
-        return_code = _run_project(
+        outcome = _run_project(
             project_directory,
             executable,
             run_id,
@@ -168,14 +182,9 @@ def run_project(
             repository_root,
             is_cancelled=is_cancelled,
         )
-        status = (
-            "cancelled" if is_cancelled()
-            else "succeeded" if return_code == 0
-            else "failed"
-        )
-        return return_code
+        return outcome.return_code
     finally:
-        evidence.finish(status=status, return_code=return_code)
+        evidence.finish(status=outcome.status, return_code=outcome.return_code)
 
 
 def main(argv: list[str] | None = None) -> int:
