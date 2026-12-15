@@ -73,7 +73,7 @@ class ProcessControlTest(unittest.TestCase):
         kernel32.SetInformationJobObject.side_effect = OSError("configuration failed")
 
         with patch.object(ctypes, "WinDLL", return_value=kernel32, create=True):
-            self.assertFalse(attach_process_job(process))
+            self.assertFalse(attach_process_job(process, platform_name="nt"))
 
         kernel32.CloseHandle.assert_called_once_with(456)
         self.assertNotIn("_oneflow_job", vars(process))
@@ -87,7 +87,7 @@ class ProcessControlTest(unittest.TestCase):
         kernel32.AssignProcessToJobObject.return_value = 1
 
         with patch.object(ctypes, "WinDLL", return_value=kernel32, create=True):
-            self.assertTrue(attach_process_job(process))
+            self.assertTrue(attach_process_job(process, platform_name="nt"))
             self.assertEqual(vars(process)["_oneflow_job"], (kernel32, 456))
             self.assertTrue(close_process_job(process))
 
