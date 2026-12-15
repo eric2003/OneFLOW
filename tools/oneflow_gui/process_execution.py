@@ -68,8 +68,11 @@ def execute_process(
             for line in process.stdout:
                 output_queue.put(line.rstrip("\r\n"))
         finally:
-            process.stdout.close()
-            output_queue.put(None)
+            # Always wake the consumer, even if closing the pipe itself fails.
+            try:
+                process.stdout.close()
+            finally:
+                output_queue.put(None)
 
     try:
         # Attachment is fallible (notably in nested Windows Job environments),
@@ -110,6 +113,15 @@ def execute_process(
                 reader_finished = True
             else:
                 on_output(line)
+
+        # The loop can finish because the reader reached EOF before poll()
+        # observed the root exit. Cleanup is a postcondition, not merely a
+        # polling-loop side effect: every successful return must sweep the tree.
+        if not tree_cleaned:
+            job_closed = _cleanup_process_tree(
+                process, job_attached=job_attached
+            )
+            tree_cleaned = True
 
         # The sentinel is queued only after the reader closes stdout; join
         # without a timeout so the executor never returns with a live reader.

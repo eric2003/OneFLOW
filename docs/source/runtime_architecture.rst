@@ -1229,3 +1229,21 @@ descendant-sweep dispatch, and the POSIX case where a successful root exits
 while a descendant still holds stdout. The Windows Toolhelp fallback itself
 still requires execution on Windows CI; mocked dispatch alone is not proof of
 kernel-level termination.
+
+
+Subprocess cleanup as an execution postcondition
+-----------------------------------------------
+
+The shared executor treats process-tree cleanup as a postcondition of every
+completed execution, rather than relying only on a polling-loop observation of
+the direct child's exit. This closes the timing gap where the output reader can
+reach EOF before the next poll observes process termination. The executor
+performs a final cleanup sweep before returning, while exceptional exits retain
+the same cleanup boundary. The output reader also always publishes its end-of-
+stream sentinel, even if closing the parent pipe handle raises, so the consumer
+is not left waiting indefinitely for a notification that can no longer arrive.
+
+This remains one transport-neutral lifecycle rule. Windows Job Objects and
+process-tree fallback, and POSIX process-group cleanup, stay behind
+``process_control.py``; GUI and workflow callers do not implement separate
+platform-specific completion logic.
