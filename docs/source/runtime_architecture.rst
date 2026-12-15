@@ -1266,7 +1266,9 @@ is unavailable, the result explicitly reports direct_child_only; Runtime does
 not scan Toolhelp PID/parent-PID snapshots or terminate processes whose
 identity and ownership cannot be verified. A Job Object close failure and a
 POSIX process-group cleanup error are retained in the result rather than
-converted into an invisible boolean.
+converted into an invisible boolean. Both owned-resource cleanup paths make
+one bounded retry; a recovered retry remains visible in diagnostic detail,
+while a second failure remains a failed cleanup postcondition.
 
 Runtime owns this transport-level evidence. The GUI case runner and workflow
 graph retain the process execution status as observed; cleanup failure is

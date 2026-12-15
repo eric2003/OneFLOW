@@ -119,16 +119,35 @@ def _cleanup_process_resources(
         )
         return ProcessCleanupResult("windows_job_object", (operation,))
     if current_platform_key() in {"linux", "darwin"}:
+        first_detail = ""
         try:
             terminated = terminate_process_group(process.pid)
-            detail = "" if terminated else "Process-group termination was not confirmed."
-            operation = ProcessCleanupOperation(
-                "posix_process_group", True, terminated, detail
+            if terminated:
+                operation = ProcessCleanupOperation(
+                    "posix_process_group", True, True
+                )
+                return ProcessCleanupResult("posix_process_group", (operation,))
+            first_detail = "Process-group termination was not confirmed."
+        except OSError as error:
+            first_detail = str(error)
+
+        # Match the bounded retry policy used for an owned Windows Job Object.
+        # Preserve the first failure as evidence even when the retry succeeds.
+        try:
+            retried = terminate_process_group(process.pid)
+            retry_detail = (
+                "Process-group cleanup retry succeeded."
+                if retried else "Process-group cleanup retry was not confirmed."
             )
         except OSError as error:
-            operation = ProcessCleanupOperation(
-                "posix_process_group", True, False, str(error)
-            )
+            retried = False
+            retry_detail = f"Process-group cleanup retry failed: {error}"
+        operation = ProcessCleanupOperation(
+            "posix_process_group",
+            True,
+            retried,
+            f"First attempt failed: {first_detail}; {retry_detail}",
+        )
         return ProcessCleanupResult("posix_process_group", (operation,))
 
     return ProcessCleanupResult("direct_child_only", ())

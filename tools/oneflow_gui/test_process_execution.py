@@ -183,7 +183,10 @@ class ProcessExecutionTest(unittest.TestCase):
             patch("tools.oneflow_gui.process_execution.attach_process_job", return_value=False),
             patch(
                 "tools.oneflow_gui.process_execution.terminate_process_group",
-            side_effect=PermissionError("permission denied"),
+            side_effect=[
+                PermissionError("permission denied"),
+                PermissionError("permission denied on retry"),
+            ],
             ),
         ):
             result = execute_process(
@@ -194,6 +197,27 @@ class ProcessExecutionTest(unittest.TestCase):
         self.assertEqual(len(result.cleanup.failures), 1)
         self.assertIn("permission denied", result.cleanup.message)
 
+
+    def test_posix_cleanup_retry_recovers_transient_failure(self) -> None:
+        process = self._start("print('cleanup retry test')")
+        with (
+            patch("tools.oneflow_gui.process_execution.current_platform_key", return_value="linux"),
+            patch("tools.oneflow_gui.process_execution.attach_process_job", return_value=False),
+            patch(
+                "tools.oneflow_gui.process_execution.terminate_process_group",
+                side_effect=[PermissionError("transient permission error"), True],
+            ) as terminate_group,
+        ):
+            result = execute_process(
+                process, on_output=lambda _line: None, is_cancelled=lambda: False
+            )
+
+        self.assertEqual(result.return_code, 0)
+        self.assertTrue(result.cleanup.success)
+        self.assertEqual(len(result.cleanup.operations), 1)
+        self.assertIn("First attempt failed", result.cleanup.message)
+        self.assertIn("retry succeeded", result.cleanup.message)
+        self.assertEqual(terminate_group.call_count, 2)
 
     def test_platform_key_controls_process_group_cleanup(self) -> None:
         for platform_key in ("linux", "darwin"):
