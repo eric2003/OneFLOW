@@ -601,14 +601,37 @@ cleanup contract; process completion closes the Job Object even while output
 is still being drained, so descendants cannot keep inherited output pipes
 open indefinitely.
 
-Cancellation is centralized through `terminate_and_reap`: it stops the
-process tree using the platform-appropriate mechanism and waits for the direct
-child to exit. Windows Job Object attachment is best-effort because host
-policies or nested-job restrictions can prevent assignment; the existing
-process-tree termination fallbacks remain necessary. POSIX uses a new session
-and process-group termination. Keep these operating-system details inside
-`process_control.py`, and test the shared contract rather than duplicating
+Cancellation is centralized through terminate_and_reap and waits for the
+direct child to exit. Windows descendant-wide termination uses only an
+explicitly attached Job Object; if attachment is unavailable, Runtime stops
+only the direct child and reports direct-child-only ownership. POSIX uses the
+isolated process group. Runtime never scans later PID/parent-PID snapshots to
+infer Windows process ownership. Keep these operating-system details inside
+process_control.py, and test the shared result contract rather than duplicating
 platform branches in GUI widgets or workflow coordinators.
 
 
 Mesh-to-CFD Validation populates its **Geometry Producer** selector from each focused Case's catalog-declared `execution.implementations`. It is shown only when alternative producers exist, leaves multi-implementation choices unselected until the user chooses an implementation ID, and is not tied to a particular geometry family. The selected implementation changes only the `stl_to_gmsh` producer; MSH4 validation, Gmsh-to-CGNS, CGNS-to-OneFLOW, and CFD smoke stages remain shared. Within the dimension/category tree, Case titles omit the redundant `STL to Gmsh:` prefix because the parent category already supplies that context. Long milestone annotations are kept out of the tree and tooltips; lifecycle details remain in the case documentation and structured run reports. Cases with multiple producers identify them concisely as `Python` and `Native C++`, both in the title suffix and in the producer selector. T-junction Case names use the same family/route pattern as Variable-Section Pipe and Straight Rectangular Duct, with the geometry family first, the route (OCC Native, OCC → STL, or Manual STL) second, and the Automatic TETRA_4 mesh description last. OECD/NEA–Vattenfall remains explicit in those reference-case names to distinguish them from the general circular-duct T-junction.
+
+
+## Process execution and cleanup result contract
+
+The shared process executor returns the direct-child exit code, cancellation
+state, and a structured cleanup result. Each cleanup operation records whether
+it was attempted, whether it succeeded, and diagnostic detail. A zero exit
+code is not evidence that cleanup succeeded.
+
+Runtime reports the ownership boundary established at launch. POSIX uses the
+isolated process group. Windows descendant-wide ownership is available only
+through an explicitly attached kill-on-close Job Object. If attachment is
+unavailable, the result reports direct-child-only supervision; Runtime does
+not scan Toolhelp PID/parent-PID snapshots or terminate processes whose
+identity and ownership cannot be verified.
+
+Cleanup failures become failed outcomes in the GUI case runner and workflow
+process adapter, each using its own public status/message model. Neither caller
+implements platform cleanup. Validation is limited to injected cleanup
+failures, real child-process tests, and the Windows/Linux/macOS CI contract.
+
+
+The result distinguishes operation success from cleanup completeness: a direct-child-only result can have successful attempted operations while explicitly remaining incomplete because descendant ownership was not established.

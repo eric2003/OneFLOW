@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import queue
 import subprocess
 import threading
@@ -12,10 +13,54 @@ from .process_control import (
     attach_process_job,
     close_process_job,
     terminate_and_reap,
-    terminate_process_descendants,
     terminate_process_group,
 )
 
+@dataclass(frozen=True, slots=True)
+class ProcessCleanupOperation:
+    """One observable resource-cleanup operation."""
+
+    name: str
+    attempted: bool
+    succeeded: bool | None
+    detail: str = ""
+
+@dataclass(frozen=True, slots=True)
+class ProcessCleanupResult:
+    """Cleanup outcome and the ownership boundary established for a process."""
+
+    ownership: str
+    operations: tuple[ProcessCleanupOperation, ...]
+
+    @property
+    def success(self) -> bool:
+        """Whether every attempted cleanup operation succeeded."""
+        return all(item.succeeded is not False for item in self.operations)
+
+    @property
+    def complete(self) -> bool:
+        """Whether cleanup succeeded and descendant ownership was established."""
+        return self.success and self.ownership != "direct_child_only"
+    @property
+    def failures(self) -> tuple[ProcessCleanupOperation, ...]:
+        return tuple(item for item in self.operations if item.succeeded is False)
+
+    @property
+    def message(self) -> str:
+        if self.failures:
+            return "; ".join(
+                "{}: {}".format(item.name, item.detail or "cleanup failed")
+                for item in self.failures
+            )
+        details = tuple(item.detail for item in self.operations if item.detail)
+        if details:
+            return "; ".join(details)
+        if self.ownership == "direct_child_only":
+            return (
+                "Descendant ownership was not established; only the direct "
+                "child lifecycle was supervised."
+            )
+        return "Process resources cleaned successfully."
 
 @dataclass(frozen=True, slots=True)
 class ProcessExecution:
@@ -23,23 +68,43 @@ class ProcessExecution:
 
     return_code: int
     cancelled: bool
+    cleanup: ProcessCleanupResult
 
-
-def _cleanup_process_tree(
+def _cleanup_process_resources(
     process: subprocess.Popen[object],
     *,
     job_attached: bool,
-) -> bool:
-    """Release platform ownership and stop descendants after the root exits."""
-    # Job Object closure is the primary Windows ownership mechanism. The
-    # descendant sweep is a fallback for restricted/nested Job environments.
-    # POSIX groups need their own sweep because descendants can outlive the
-    # group leader while retaining the stdout pipe.
-    job_closed = close_process_job(process) if job_attached else False
-    terminate_process_descendants(process.pid)
-    terminate_process_group(process.pid)
-    return job_closed
+) -> ProcessCleanupResult:
+    """Release only resources whose ownership was established at launch."""
+    if job_attached:
+        closed = close_process_job(process)
+        detail = ""
+        if not closed:
+            retried = close_process_job(process)
+            detail = (
+                "CloseHandle failed on the first attempt; retry succeeded."
+                if retried else "CloseHandle failed after retry."
+            )
+            closed = retried
+        operation = ProcessCleanupOperation(
+            "windows_job_object", True, closed,
+            detail or ("" if closed else "CloseHandle failed for the owned Job Object."),
+        )
+        return ProcessCleanupResult("windows_job_object", (operation,))
+    if os.name == "posix":
+        try:
+            terminated = terminate_process_group(process.pid)
+            detail = ""
+            operation = ProcessCleanupOperation(
+                "posix_process_group", True, True, detail
+            )
+        except OSError as error:
+            operation = ProcessCleanupOperation(
+                "posix_process_group", True, False, str(error)
+            )
+        return ProcessCleanupResult("posix_process_group", (operation,))
 
+    return ProcessCleanupResult("direct_child_only", ())
 
 def execute_process(
     process: subprocess.Popen[object],
@@ -48,19 +113,20 @@ def execute_process(
     is_cancelled: Callable[[], bool],
     on_cancel: Callable[[], None] | None = None,
 ) -> ProcessExecution:
-    """Stream output and guarantee process-tree cleanup on every exit path.
+    """Stream output and report process completion and resource cleanup.
 
-    The caller owns Popen creation and its platform-specific creation options.
-    This service owns Job Object attachment, output draining, cancellation,
-    descendant cleanup, direct-child reaping, and reader-thread lifetime.
+    The caller owns Popen creation and platform-specific creation options.
+    This service owns direct-child supervision, established Job Object or
+    process-group cleanup, output draining, cancellation, and reader lifetime.
+    It never discovers or terminates unrelated processes by scanning PIDs.
     """
     job_attached = False
-    job_closed = False
+    cleanup_result: ProcessCleanupResult | None = None
     output_queue: queue.Queue[str | None] = queue.Queue()
     reader: threading.Thread | None = None
     reader_started = False
     cancellation_requested = False
-    tree_cleaned = False
+    resources_cleaned = False
 
     def read_output() -> None:
         assert process.stdout is not None
@@ -68,42 +134,37 @@ def execute_process(
             for line in process.stdout:
                 output_queue.put(line.rstrip("\r\n"))
         finally:
-            # Always wake the consumer, even if closing the pipe itself fails.
             try:
                 process.stdout.close()
             finally:
                 output_queue.put(None)
 
     try:
-        # Attachment is fallible (notably in nested Windows Job environments),
-        # so it must be inside the same cleanup boundary as all later work.
         job_attached = attach_process_job(process)
         reader = threading.Thread(
-            target=read_output,
-            name=f"oneflow-output-{process.pid}",
-            daemon=True,
+            target=read_output, name=f"oneflow-output-{process.pid}", daemon=True
         )
         reader.start()
         reader_started = True
         reader_finished = False
 
         while process.poll() is None or not reader_finished:
-            if process.poll() is not None and not tree_cleaned:
-                job_closed = _cleanup_process_tree(
+            if process.poll() is not None and not resources_cleaned:
+                cleanup_result = _cleanup_process_resources(
                     process, job_attached=job_attached
                 )
-                tree_cleaned = True
+                resources_cleaned = True
 
             if not cancellation_requested and is_cancelled() and process.poll() is None:
                 cancellation_requested = True
                 if on_cancel is not None:
                     on_cancel()
                 terminate_and_reap(process)
-                if not tree_cleaned:
-                    job_closed = _cleanup_process_tree(
+                if not resources_cleaned:
+                    cleanup_result = _cleanup_process_resources(
                         process, job_attached=job_attached
                     )
-                    tree_cleaned = True
+                    resources_cleaned = True
 
             try:
                 line = output_queue.get(timeout=0.1)
@@ -114,42 +175,35 @@ def execute_process(
             else:
                 on_output(line)
 
-        # The loop can finish because the reader reached EOF before poll()
-        # observed the root exit. Cleanup is a postcondition, not merely a
-        # polling-loop side effect: every successful return must sweep the tree.
-        if not tree_cleaned:
-            job_closed = _cleanup_process_tree(
+        if not resources_cleaned:
+            cleanup_result = _cleanup_process_resources(
                 process, job_attached=job_attached
             )
-            tree_cleaned = True
+            resources_cleaned = True
 
-        # The sentinel is queued only after the reader closes stdout; join
-        # without a timeout so the executor never returns with a live reader.
         reader.join()
+        assert cleanup_result is not None
         return ProcessExecution(
             return_code=process.returncode,
             cancelled=cancellation_requested,
+            cleanup=cleanup_result,
         )
-    except BaseException:
-        # A callback or attachment failure must not strand the direct child.
-        # A descendant may still own the inherited pipe after the root exits.
+    except BaseException as error:
         try:
             if process.poll() is None:
                 terminate_and_reap(process)
         finally:
-            if not tree_cleaned:
-                job_closed = _cleanup_process_tree(
+            if not resources_cleaned:
+                cleanup_result = _cleanup_process_resources(
                     process, job_attached=job_attached
                 )
-                tree_cleaned = True
+                resources_cleaned = True
+            if cleanup_result is not None and not cleanup_result.success:
+                note = f"Process cleanup also failed: {cleanup_result.message}"
+                if hasattr(error, "add_note"):
+                    error.add_note(note)
             if reader_started and reader is not None:
                 reader.join()
             elif process.stdout is not None:
-                # No reader owns this pipe yet (e.g. attachment/thread-start
-                # failure); close the parent's handle after stopping the child.
                 process.stdout.close()
         raise
-    finally:
-        # Retry only a failed close; successful ownership release is not repeated.
-        if job_attached and not job_closed:
-            close_process_job(process)

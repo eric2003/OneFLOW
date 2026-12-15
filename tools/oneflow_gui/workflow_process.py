@@ -51,16 +51,23 @@ def run_process(
         is_cancelled=is_cancelled,
     )
 
+    if not execution.cleanup.success:
+        return ProcessResult(
+            "failed",
+            execution.return_code,
+            f"Workflow process cleanup failed: {execution.cleanup.message}",
+        )
     if execution.cancelled:
-        return ProcessResult(
-            "cancelled", execution.return_code, "Workflow run cancelled."
-        )
+        message = "Workflow run cancelled."
+        if execution.cleanup.message != "Process resources cleaned successfully.":
+            message += f" {execution.cleanup.message}"
+        return ProcessResult("cancelled", execution.return_code, message)
     if execution.return_code == 0:
-        return ProcessResult(
-            "succeeded", execution.return_code, "OneFLOW exited successfully."
-        )
-    return ProcessResult(
-        "failed",
-        execution.return_code,
-        f"OneFLOW exited with code {execution.return_code}.",
-    )
+        message = "OneFLOW exited successfully."
+        if execution.cleanup.message != "Process resources cleaned successfully.":
+            message += f" {execution.cleanup.message}"
+        return ProcessResult("succeeded", execution.return_code, message)
+    message = f"OneFLOW exited with code {execution.return_code}."
+    if execution.cleanup.message != "Process resources cleaned successfully.":
+        message += f" {execution.cleanup.message}"
+    return ProcessResult("failed", execution.return_code, message)

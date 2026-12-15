@@ -183,107 +183,6 @@ def close_process_job(process: subprocess.Popen[object]) -> bool:
 
 
 
-def _terminate_windows_descendants(parent_pid: int) -> None:
-    """Terminate descendants still alive after the root process was stopped.
-
-    taskkill /T and Job Object assignment can both miss a child created during
-    process startup. A Toolhelp snapshot taken after stopping the root closes
-    that race: descendants retain their parent PID even after the parent exits.
-    """
-    if os.name != "nt":
-        return
-
-    from ctypes import wintypes
-
-    class ProcessEntry32W(ctypes.Structure):
-        _fields_ = [
-            ("dwSize", wintypes.DWORD),
-            ("cntUsage", wintypes.DWORD),
-            ("th32ProcessID", wintypes.DWORD),
-            ("th32DefaultHeapID", ctypes.c_size_t),
-            ("th32ModuleID", wintypes.DWORD),
-            ("cntThreads", wintypes.DWORD),
-            ("th32ParentProcessID", wintypes.DWORD),
-            ("pcPriClassBase", ctypes.c_long),
-            ("dwFlags", wintypes.DWORD),
-            ("szExeFile", wintypes.WCHAR * 260),
-        ]
-
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
-    kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
-    kernel32.Process32FirstW.argtypes = [
-        wintypes.HANDLE, ctypes.POINTER(ProcessEntry32W)
-    ]
-    kernel32.Process32FirstW.restype = wintypes.BOOL
-    kernel32.Process32NextW.argtypes = [
-        wintypes.HANDLE, ctypes.POINTER(ProcessEntry32W)
-    ]
-    kernel32.Process32NextW.restype = wintypes.BOOL
-    kernel32.OpenProcess.argtypes = [
-        wintypes.DWORD, wintypes.BOOL, wintypes.DWORD
-    ]
-    kernel32.OpenProcess.restype = wintypes.HANDLE
-    kernel32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
-    kernel32.TerminateProcess.restype = wintypes.BOOL
-    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
-    kernel32.CloseHandle.restype = wintypes.BOOL
-
-    snapshot = kernel32.CreateToolhelp32Snapshot(0x00000002, 0)
-    if snapshot == wintypes.HANDLE(-1).value:
-        return
-
-    try:
-        children: dict[int, list[int]] = {}
-        entry = ProcessEntry32W()
-        entry.dwSize = ctypes.sizeof(entry)
-        if kernel32.Process32FirstW(snapshot, ctypes.byref(entry)):
-            while True:
-                children.setdefault(int(entry.th32ParentProcessID), []).append(
-                    int(entry.th32ProcessID)
-                )
-                if not kernel32.Process32NextW(snapshot, ctypes.byref(entry)):
-                    break
-    finally:
-        kernel32.CloseHandle(snapshot)
-
-    descendants: list[int] = []
-    pending = list(children.get(parent_pid, ()))
-    seen = {parent_pid}
-    while pending:
-        process_id = pending.pop()
-        if process_id in seen:
-            continue
-        seen.add(process_id)
-        descendants.append(process_id)
-        pending.extend(children.get(process_id, ()))
-
-    # Terminate deepest descendants first so they cannot keep creating children.
-    for process_id in reversed(descendants):
-        handle = kernel32.OpenProcess(0x0001, False, process_id)
-        if handle:
-            try:
-                kernel32.TerminateProcess(handle, 1)
-            finally:
-                kernel32.CloseHandle(handle)
-
-
-def terminate_process_descendants(parent_pid: int) -> bool:
-    """Terminate descendants of an owned Windows process, even after its exit.
-
-    Windows Job Objects are preferred, but assignment can be unavailable in
-    nested/restricted job environments. The Toolhelp fallback uses the
-    descendants' recorded parent-process IDs and is a no-op on POSIX.
-    """
-    if os.name != "nt":
-        return False
-    try:
-        _terminate_windows_descendants(parent_pid)
-    except (OSError, AttributeError, TypeError, ValueError):
-        return False
-    return True
-
-
 def terminate_process_group(process_group_id: int) -> bool:
     """Terminate remaining members of an owned POSIX process group.
 
@@ -298,8 +197,9 @@ def terminate_process_group(process_group_id: int) -> bool:
     except ProcessLookupError:
         return False
     except OSError:
-        return False
+        raise
     return True
+
 
 
 def terminate_process_tree(
@@ -308,61 +208,35 @@ def terminate_process_tree(
     platform_name: str | None = None,
     command_runner: CommandRunner | None = None,
 ) -> bool:
-    """Force-stop a process and its descendants; return whether it was running."""
+    """Stop the direct child and only descendants covered by owned resources.
+
+    Windows descendants are managed only through an explicitly attached Job
+    Object. Without that ownership, this function stops only the Popen child;
+    it never infers ownership from a later PID/parent-PID snapshot. POSIX uses
+    the isolated process group created for this child.
+    """
     if process.poll() is not None:
         return False
 
     platform_value = (platform_name or os.name).lower()
     if platform_value in {"nt", "windows"}:
-        # Snapshot and stop descendants before terminating the root. Once the
-        # root exits, Windows may re-parent a surviving child and taskkill /T
-        # can no longer discover it through the original process tree.
-        # A second sweep after taskkill catches children created during the
-        # first sweep / root-termination window.
-        _terminate_windows_descendants(process.pid)
-
-        runner = command_runner or subprocess.run
-        try:
-            result = runner(
-                ["taskkill", "/PID", str(process.pid), "/T", "/F"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                check=False,
-                timeout=10.0,
-            )
-        except (OSError, subprocess.TimeoutExpired):
-            # taskkill is an external process and must never hold the caller
-            # indefinitely. Continue through Job Object / parent-process
-            # fallbacks when it is unavailable or exceeds its time budget.
-            result = None
-        if result is not None and result.returncode == 0:
-            # taskkill may report success while a child created during startup
-            # remains alive. The root is now stopped, so its descendants can
-            # be enumerated reliably by their recorded parent-process IDs.
-            _terminate_windows_descendants(process.pid)
-            return True
-
-        # Keep the Job Object as a second termination mechanism when taskkill
-        # is unavailable or cannot terminate the process tree.
         job = _process_job(process)
-        if job is not None and job[0].TerminateJobObject(job[1], 1):
-            _terminate_windows_descendants(process.pid)
+        if job is not None:
+            if not job[0].TerminateJobObject(job[1], 1):
+                raise OSError("TerminateJobObject failed for the owned process job.")
             return True
-        if process.poll() is None:
-            # Keep the direct-child fallback cooperative here. terminate_and_reap
-            # owns escalation to kill() if the process does not exit in time.
-            process.terminate()
-        _terminate_windows_descendants(process.pid)
+        process.terminate()
         return True
 
     try:
         os.killpg(process.pid, signal.SIGKILL)
     except ProcessLookupError:
-        pass
+        if process.poll() is None:
+            process.kill()
     except OSError:
-        process.kill()
+        if process.poll() is None:
+            process.kill()
     return True
-
 
 def terminate_and_reap(
     process: subprocess.Popen[object],

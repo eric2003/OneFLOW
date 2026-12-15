@@ -1161,18 +1161,18 @@ or numerical CFD correctness.
 
 Process ownership is part of the runtime contract, not a detail owned by an
 individual GUI dialog. The shared helpers in
-`tools/oneflow_gui/process_control.py` define command validation, isolated
-process-group creation, Windows Job Object ownership, process-tree termination,
+``tools/oneflow_gui/process_control.py`` define command validation, isolated
+process-group creation, Windows Job Object ownership, owned-resource termination,
 and direct-child reaping. Both the case runner
 (`tools/oneflow_gui/runner.py`) and Qt-independent workflow runner
 (`tools/oneflow_gui/workflow_process.py`) use this boundary.
 
-Every exit path must preserve the same lifecycle guarantees: normal completion
-releases descendants and operating-system handles; cancellation terminates the
-tree and reaps the direct child; and failures in output delivery or callbacks
-must not leave a solver running after its worker unwinds. Platform-specific
-mechanisms remain adapters behind this shared contract (POSIX process groups
-and Windows Job Objects / process-tree termination). Tests exercise the contract
+Every exit path must preserve the same lifecycle guarantees: normal completion reports cleanup of owned resources; cancellation terminates
+owned resources and reaps the direct child; and failures in output delivery or callbacks
+must not leave a solver running after its worker unwinds. Platform-specific mechanisms remain adapters behind this shared contract
+(POSIX process groups and Windows Job Objects). Windows PID snapshots are not
+used as a fallback because parent-PID observations do not prove process identity
+or ownership. Tests exercise the contract
 through deterministic platform-injected unit cases and real subprocess cases.
 
 
@@ -1195,13 +1195,14 @@ cancellation was requested; the case runner and workflow adapter translate
 that transport result into their own public status models.
 
 The platform boundary remains ``process_control.py``: it creates isolated
-process groups, attaches/closes Windows Job Objects, terminates process trees,
-and reaps direct children. The execution service is platform-neutral orchestration;
-it does not duplicate Windows or POSIX mechanisms. After the direct child exits,
-it explicitly sweeps the POSIX process group because a descendant can outlive
-the group leader while retaining the inherited stdout pipe. On Windows, closing
-the kill-on-close Job Object provides the corresponding descendant ownership
-boundary.
+process groups, attaches/closes Windows Job Objects, terminates only owned
+resources, and reaps direct children. The execution service is platform-neutral
+orchestration; it does not duplicate Windows or POSIX mechanisms. After the
+direct child exits, it cleans the POSIX process group because a descendant can
+outlive the group leader while retaining the inherited stdout pipe. On Windows,
+closing the kill-on-close Job Object provides descendant cleanup only when
+attachment succeeded; otherwise the result explicitly records direct-child-only
+ownership.
 
 This separation gives GUI case execution and workflow execution the same
 observable lifecycle without forcing them to share unrelated business states,
@@ -1216,19 +1217,19 @@ Failure-tolerant subprocess ownership
 Windows Job Object assignment is a best-effort ownership mechanism rather than
 a prerequisite for starting a workflow: nested or restricted job environments
 may reject assignment. The shared execution service therefore keeps attachment
-inside its exception-safe lifecycle boundary and performs a Windows descendant
-sweep after the root exits as a fallback. POSIX execution continues to sweep
-the isolated process group. This avoids relying on the direct child's poll state
-to decide whether descendants still own inherited output pipes.
+inside its exception-safe lifecycle boundary. It does not perform a Windows
+PID/parent-PID sweep after the root exits: such a snapshot cannot establish
+process identity or ownership. When Job Object attachment is unavailable, the
+result reports direct-child-only ownership. POSIX execution cleans the isolated
+process group. This avoids relying on the direct child's poll state alone to
+infer descendant ownership.
 
 The output reader is joined after its end-of-stream sentinel, without returning
 while the reader thread is still alive. A failure during Job Object attachment
 also terminates and reaps the already-created direct child before propagating
-the original exception. Focused tests cover attachment failure, platform
-descendant-sweep dispatch, and the POSIX case where a successful root exits
-while a descendant still holds stdout. The Windows Toolhelp fallback itself
-still requires execution on Windows CI; mocked dispatch alone is not proof of
-kernel-level termination.
+the original exception. Focused tests cover attachment failure, injected cleanup failures, and the
+POSIX case where a successful root exits while a descendant still holds stdout.
+The Windows Job Object path is validated separately from direct-child fallback.
 
 
 Subprocess cleanup as an execution postcondition
@@ -1244,6 +1245,40 @@ stream sentinel, even if closing the parent pipe handle raises, so the consumer
 is not left waiting indefinitely for a notification that can no longer arrive.
 
 This remains one transport-neutral lifecycle rule. Windows Job Objects and
-process-tree fallback, and POSIX process-group cleanup, stay behind
+POSIX process-group cleanup stay behind
 ``process_control.py``; GUI and workflow callers do not implement separate
 platform-specific completion logic.
+
+
+Subprocess cleanup result contract
+----------------------------------
+
+The shared ProcessExecution result reports both the direct-child outcome and
+a structured ProcessCleanupResult. Each cleanup operation carries an explicit
+name, whether it was attempted, success/failure, and diagnostic detail.
+Callers must not infer successful cleanup from a zero process exit code.
+
+The cleanup result also states the ownership boundary established at launch.
+POSIX execution owns a newly created process group and reports its cleanup
+operation. Windows descendant-wide ownership exists only when the child was
+successfully attached to the kill-on-close Job Object. If Job Object attachment
+is unavailable, the result explicitly reports direct_child_only; Runtime does
+not scan Toolhelp PID/parent-PID snapshots or terminate processes whose
+identity and ownership cannot be verified. A Job Object close failure and a
+POSIX process-group cleanup error are retained in the result rather than
+converted into an invisible boolean.
+
+Runtime owns this transport-level evidence. The GUI case runner maps a cleanup
+failure to its case failure message, while the workflow process adapter maps
+the same failure to its workflow process status. These adapters do not
+reimplement operating-system cleanup. A callback/streaming exception remains
+the primary exception; if cleanup also fails, Runtime attaches the cleanup
+diagnostic as exception context where supported.
+
+Focused validation consists of injected cleanup failures, real subprocess
+completion/cancellation tests, and the Windows/Linux/macOS CI contract. This is
+not a general operating-system process manager and does not claim that an
+unowned Windows descendant can be safely discovered after its parent exits.
+
+
+The result distinguishes operation success from cleanup completeness: a direct-child-only result can have successful attempted operations while explicitly remaining incomplete because descendant ownership was not established.
