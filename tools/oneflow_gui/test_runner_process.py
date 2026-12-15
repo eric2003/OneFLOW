@@ -129,10 +129,10 @@ class CaseRunnerProcessTest(unittest.TestCase):
             )
             started_marker = root / "solver-started.txt"
             parent_code = (
-                "import pathlib, time\\n"
-                f"pathlib.Path({str(started_marker)!r}).write_text('ready')\\n"
-                "print('solver-output', flush=True)\\n"
-                "time.sleep(30)\\n"
+                "import pathlib, time; "
+                f"pathlib.Path({str(started_marker)!r}).write_text('ready'); "
+                "print('solver-output', flush=True); "
+                "time.sleep(30)"
             )
 
             def fail_log(message: str) -> None:
@@ -150,6 +150,7 @@ class CaseRunnerProcessTest(unittest.TestCase):
                     )
 
             self.assertTrue(started_marker.is_file())
+
 
 if __name__ == "__main__":
     unittest.main()
