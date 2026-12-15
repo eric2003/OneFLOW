@@ -388,6 +388,10 @@ class TestInventoryDiscoveryTest(unittest.TestCase):
             audit["registered"],
         )
         self.assertIn(
+            "tools/oneflow_gui/test_process_execution.py",
+            audit["registered"],
+        )
+        self.assertIn(
             "tools/oneflow_gui/test_native_stl_conversion_cli.py",
             audit["excluded"],
         )

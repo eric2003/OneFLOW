@@ -333,6 +333,7 @@ _PYTHON_UNIT_TESTS = (
     ("Runtime platform boundary tests", ("-m", "unittest", "tools.oneflow_gui.test_platform_boundary")),
     ("Desktop integration tests", ("-m", "unittest", "tools.oneflow_gui.test_desktop_integration")),
     ("Case runner process tests", ("-m", "unittest", "tools.oneflow_gui.test_runner_process")),
+    ("Shared process execution tests", ("-m", "unittest", "tools.oneflow_gui.test_process_execution")),
     ("Mesh layout editor document tests", ("-m", "unittest", "grid.tests.python.mesh_layout.test_editor_document")),
     ("Rectangle layout compiler tests", ("-m", "unittest", "grid.tests.python.mesh_layout.test_compile_rectangle")),
     ("Geometry analytic contract tests", ("-m", "unittest", "discover", "-s", "tools", "-p", "test_analytic_contracts.py")),
