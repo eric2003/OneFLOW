@@ -875,7 +875,7 @@ class ContractWorkbenchDialogTest(unittest.TestCase):
             evidence_text = dialog.evidence_view.toPlainText()
             self.assertIn("[RESOLVED] python_test:", evidence_text)
             self.assertIn(
-                "ProcessControlTest.test_terminate_and_reap_waits_for_direct_child",
+                "test-id:runtime/gui-process-execution/process-control-wait",
                 evidence_text,
             )
             self.assertIn("Declaration: linked_not_executed", evidence_text)

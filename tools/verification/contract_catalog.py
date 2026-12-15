@@ -1053,7 +1053,7 @@ def resolve_contract_evidence(
             ):
                 diagnostic = (
                     f"Python test evidence ID not found or duplicated: {item.reference}"
-                    if item.reference.startswith("module:")
+                    if item.reference.startswith("test-id:")
                     else f"Python unittest declaration not found: {item.reference}"
                 )
                 results.append(
@@ -1333,7 +1333,7 @@ def validate_contract_summaries(
             ):
                 diagnostic = (
                     f"discoverable unittest tests not found for module evidence: {item.reference}"
-                    if item.reference.startswith("module:")
+                    if item.reference.startswith("test-id:")
                     else f"Python unittest declaration not found: {item.reference}"
                 )
                 issues.append(

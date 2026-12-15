@@ -93,8 +93,9 @@ class ProcessExecutionTest(unittest.TestCase):
         process = self._start("print(\"cleanup failure test\")")
         with (
             patch("tools.oneflow_gui.process_execution.current_platform_key", return_value="linux"),
+            patch("tools.oneflow_gui.process_execution.attach_process_job", return_value=False),
             patch(
-            "tools.oneflow_gui.process_execution.terminate_process_group",
+                "tools.oneflow_gui.process_execution.terminate_process_group",
             side_effect=PermissionError("permission denied"),
             ),
         ):
@@ -117,6 +118,10 @@ class ProcessExecutionTest(unittest.TestCase):
                         return_value=platform_key,
                     ),
                     patch(
+                        "tools.oneflow_gui.process_execution.attach_process_job",
+                        return_value=False,
+                    ),
+                    patch(
                         "tools.oneflow_gui.process_execution.terminate_process_group",
                         return_value=False,
                     ) as terminate_group,
@@ -136,6 +141,7 @@ class ProcessExecutionTest(unittest.TestCase):
                 "tools.oneflow_gui.process_execution.current_platform_key",
                 return_value="freebsd",
             ),
+            patch("tools.oneflow_gui.process_execution.attach_process_job", return_value=False),
             patch(
                 "tools.oneflow_gui.process_execution.terminate_process_group"
             ) as terminate_group,

@@ -840,6 +840,13 @@ same ownership, completeness, and per-operation cleanup details. Legacy
 workflow callbacks returning `(status, message)` remain supported during
 migration, but new process-backed callbacks return the structured result.
 
+The workflow graph also enforces the terminal-state invariant at its boundary:
+a cleanup operation failure overrides a nominally successful child exit,
+preserves both the child return code and cleanup details, and prevents
+dependent cases from running. Incomplete descendant ownership remains a
+separate, explicit limitation when all attempted cleanup operations succeeded.
+
+
 Focused validation:
 
 ```powershell

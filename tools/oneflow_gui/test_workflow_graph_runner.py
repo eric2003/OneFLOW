@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.oneflow_gui.process_execution import ProcessCleanupResult
+from tools.oneflow_gui.process_execution import ProcessCleanupOperation, ProcessCleanupResult
 from tools.oneflow_gui.workflow_graph_runner import run_case_graph
 from tools.oneflow_gui.workflow_process import ProcessResult
 from tools.oneflow_gui.workflow_plan import build_case_graph_plan
@@ -133,6 +133,38 @@ class WorkflowGraphRunnerTest(unittest.TestCase):
             self.assertIs(mesh_result.cleanup, cleanup)
             self.assertTrue(mesh_result.cleanup.success)
             self.assertFalse(mesh_result.cleanup.complete)
+
+    def test_cleanup_failure_fails_case_and_blocks_dependents(self) -> None:
+        """oneflow-contract-evidence: runtime/gui-process-execution/workflow-cleanup-failure"""
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            plan = self._plan(root)
+            cleanup = ProcessCleanupResult(
+                "posix_process_group",
+                (ProcessCleanupOperation("posix_process_group", True, False, "permission denied"),),
+            )
+
+            def run_step(step):
+                if step.case_id == "mesh":
+                    output = step.directory / "results" / "mesh.ofl"
+                    output.parent.mkdir(parents=True, exist_ok=True)
+                    output.write_bytes(b"mesh")
+                    return ProcessResult(
+                        "succeeded", 0, "mesh process exited successfully", cleanup
+                    )
+                return "succeeded", "ok"
+
+            result = run_case_graph(plan, run_step, run_root=root / "run")
+            statuses = {item.case_id: item.status for item in result.cases}
+            mesh_result = next(item for item in result.cases if item.case_id == "mesh")
+
+            self.assertEqual(statuses["mesh"], "failed")
+            self.assertEqual(statuses["solver"], "skipped")
+            self.assertEqual(statuses["independent"], "succeeded")
+            self.assertEqual(result.status, "failed")
+            self.assertEqual(mesh_result.return_code, 0)
+            self.assertIs(mesh_result.cleanup, cleanup)
+            self.assertIn("permission denied", mesh_result.message)
 
     def test_in_place_mode_runs_cases_in_project_directories(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

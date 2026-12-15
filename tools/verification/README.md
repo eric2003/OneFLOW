@@ -371,6 +371,14 @@ for compatibility. Static discovery does not execute tests or promote
 `linked_not_executed` to a passing result; execution records remain separate
 evidence.
 
+For process-backed workflow graphs, a successful child exit is not sufficient
+to mark a case successful when its structured cleanup result reports a failed
+cleanup operation. The graph converts that contradictory outcome to
+`failed`, preserves the return code and cleanup evidence, and blocks dependent
+cases. A successful but incomplete ownership boundary (for example,
+`direct_child_only`) remains distinguishable from a cleanup operation failure;
+it is preserved as a limitation rather than silently relabeled as complete.
+
 Focused validation:
 
 ```powershell

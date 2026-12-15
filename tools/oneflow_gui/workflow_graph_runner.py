@@ -127,6 +127,10 @@ def run_case_graph(
             cleanup = getattr(step_outcome, "cleanup", None)
         if status not in {"succeeded", "failed", "cancelled"}:
             raise ValueError(f"Unsupported case execution status: {status!r}")
+        if cleanup is not None and not cleanup.success:
+            cleanup_message = f"Process cleanup failed: {cleanup.message}"
+            message = f"{message} {cleanup_message}".strip()
+            status = "failed"
         if status == "succeeded":
             missing_outputs = [
                 str(staged_directory / output.relative_path)
