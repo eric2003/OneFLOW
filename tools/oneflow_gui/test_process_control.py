@@ -17,6 +17,7 @@ from tools.oneflow_gui.process_control import (
     close_process_job,
     process_group_options,
     terminate_and_reap,
+    terminate_process_group,
     terminate_process_tree,
     validate_process_command,
 )
@@ -108,6 +109,37 @@ class ProcessControlTest(unittest.TestCase):
         self.assertTrue(close_process_job(process))
         self.assertEqual(kernel32.CloseHandle.call_count, 2)
         self.assertNotIn("_oneflow_job", vars(process))
+
+    @unittest.skipUnless(os.name == "posix", "Requires POSIX process groups")
+    def test_missing_posix_process_group_is_idempotent_success(self) -> None:
+        with patch("tools.oneflow_gui.process_control.os.killpg", side_effect=ProcessLookupError):
+            self.assertTrue(terminate_process_group(12345))
+
+    @unittest.skipUnless(os.name == "posix", "Requires POSIX process groups")
+    def test_posix_process_group_permission_error_is_not_hidden(self) -> None:
+        process = Mock()
+        process.pid = 12345
+        process.poll.return_value = None
+        with patch(
+            "tools.oneflow_gui.process_control.os.killpg",
+            side_effect=PermissionError("permission denied"),
+        ):
+            with self.assertRaisesRegex(PermissionError, "permission denied"):
+                terminate_process_tree(process, platform_name="posix")
+        process.kill.assert_not_called()
+
+    @unittest.skipUnless(os.name == "posix", "Requires POSIX process groups")
+    def test_reap_falls_back_to_direct_child_after_group_permission_error(self) -> None:
+        process = Mock()
+        process.poll.return_value = None
+        process.wait.return_value = -9
+        with patch(
+            "tools.oneflow_gui.process_control.terminate_process_tree",
+            side_effect=PermissionError("permission denied"),
+        ):
+            self.assertTrue(terminate_and_reap(process, platform_name="posix"))
+        process.kill.assert_called_once_with()
+        process.wait.assert_called_once_with(timeout=3.0)
 
     def test_windows_termination_uses_only_owned_job_object(self) -> None:
         """oneflow-contract-evidence: runtime/gui-process-execution/windows-job-ownership"""

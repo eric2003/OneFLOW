@@ -11,6 +11,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+from tools.oneflow_gui.process_execution import (
+    ProcessCleanupOperation,
+    ProcessCleanupResult,
+    ProcessExecution,
+)
 from tools.oneflow_gui.workflow_process import run_process
 
 
@@ -56,6 +61,31 @@ class WorkflowProcessTest(unittest.TestCase):
         self.assertFalse(result.cleanup.complete)
         self.assertEqual(result.cleanup.ownership, "direct_child_only")
         self.assertIn("only the direct child", result.message)
+
+    def test_cleanup_failure_is_reported_without_rewriting_execution_status(self) -> None:
+        cleanup = ProcessCleanupResult(
+            "posix_process_group",
+            (ProcessCleanupOperation("posix_process_group", True, False, "permission denied"),),
+        )
+        cases = (
+            (ProcessExecution(0, False, cleanup), "succeeded"),
+            (ProcessExecution(-9, True, cleanup), "cancelled"),
+        )
+        for execution, expected_status in cases:
+            with self.subTest(status=expected_status):
+                process = MagicMock()
+                with (
+                    patch("tools.oneflow_gui.workflow_process.subprocess.Popen", return_value=process),
+                    patch("tools.oneflow_gui.workflow_process.execute_process", return_value=execution),
+                ):
+                    result = run_process(
+                        ["fake-process"], cwd=self._cwd,
+                        on_output=lambda _line: None, is_cancelled=lambda: False,
+                    )
+                self.assertEqual(result.status, expected_status)
+                self.assertIs(result.cleanup, cleanup)
+                self.assertIn("Process cleanup failed", result.message)
+                self.assertIn("permission denied", result.message)
 
     def test_output_stream_failure_is_a_failed_process_result(self) -> None:
         class BrokenStream:

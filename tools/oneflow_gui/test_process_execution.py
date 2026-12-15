@@ -49,7 +49,7 @@ class ProcessExecutionTest(unittest.TestCase):
             (ProcessExecution(0, False, successful_cleanup), "succeeded"),
             (ProcessExecution(7, False, successful_cleanup), "failed"),
             (ProcessExecution(-15, True, successful_cleanup), "cancelled"),
-            (ProcessExecution(-15, True, failed_cleanup), "failed"),
+            (ProcessExecution(-15, True, failed_cleanup), "cancelled"),
         )
         for execution, expected in cases:
             with self.subTest(return_code=execution.return_code, cancelled=execution.cancelled):
@@ -205,7 +205,7 @@ class ProcessExecutionTest(unittest.TestCase):
                     ),
                     patch(
                         "tools.oneflow_gui.process_execution.terminate_process_group",
-                        return_value=False,
+                        return_value=True,
                     ) as terminate_group,
                 ):
                     result = execute_process(
@@ -214,6 +214,7 @@ class ProcessExecutionTest(unittest.TestCase):
                         is_cancelled=lambda: False,
                     )
                 self.assertEqual(result.cleanup.ownership, "posix_process_group")
+                self.assertTrue(result.cleanup.success)
                 terminate_group.assert_called_once_with(process.pid)
 
     def test_unknown_platform_fails_closed_to_direct_child_only(self) -> None:

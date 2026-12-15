@@ -147,3 +147,15 @@ Its Python geometry/mesh path, future native C++ path, conversion path, OneFLOW
 ingestion, and CFD checks are separate stages. S-shaped pipes, branched ducts,
 STL imports, structured grids, and unrelated mesh algorithms use the same
 lifecycle vocabulary with different stage graphs and artifacts.
+
+
+## Runtime process execution and cleanup outcomes
+
+A supervised process has two independent outcomes:
+
+- **Execution status**: `succeeded`, `failed`, or `cancelled`. This records what happened to the command itself. Output-stream failures remain execution failures because the command's observable output could not be consumed reliably.
+- **Cleanup status**: separate cleanup evidence records whether owned process resources were released. A cleanup failure must not rewrite a successful or cancelled execution into a different execution fact.
+
+The workflow result combines both dimensions. Any cleanup failure makes the overall workflow fail and prevents downstream cases from consuming outputs from that producer, while the producer's Case record retains its original execution status and cleanup diagnostics. Thus a cancelled command with failed cleanup remains `cancelled` at Case level, but the workflow is `failed`.
+
+POSIX process-group termination is idempotent: `ProcessLookupError` means the group is already absent and therefore satisfies the cleanup target. Other operating-system errors, including permission failures, remain explicit cleanup failures; they must not be hidden by falling back to terminating only the direct child. Windows Job Object cleanup follows the same result semantics even though its resource mechanism differs.

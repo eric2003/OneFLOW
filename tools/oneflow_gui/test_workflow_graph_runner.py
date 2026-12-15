@@ -158,7 +158,7 @@ class WorkflowGraphRunnerTest(unittest.TestCase):
             self.assertEqual(mesh.output_errors, errors)
             self.assertIn("stdout read failed", mesh.message)
 
-    def test_cleanup_failure_fails_case_and_blocks_dependents(self) -> None:
+    def test_cleanup_failure_preserves_execution_status_and_blocks_dependents(self) -> None:
         """oneflow-contract-evidence: runtime/gui-process-execution/workflow-cleanup-failure"""
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -182,13 +182,34 @@ class WorkflowGraphRunnerTest(unittest.TestCase):
             statuses = {item.case_id: item.status for item in result.cases}
             mesh_result = next(item for item in result.cases if item.case_id == "mesh")
 
-            self.assertEqual(statuses["mesh"], "failed")
+            self.assertEqual(statuses["mesh"], "succeeded")
             self.assertEqual(statuses["solver"], "skipped")
             self.assertEqual(statuses["independent"], "succeeded")
             self.assertEqual(result.status, "failed")
             self.assertEqual(mesh_result.return_code, 0)
             self.assertIs(mesh_result.cleanup, cleanup)
             self.assertIn("permission denied", mesh_result.message)
+
+    def test_cancelled_case_preserves_cancelled_status_when_cleanup_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            plan = self._plan(root)
+            cleanup = ProcessCleanupResult(
+                "posix_process_group",
+                (ProcessCleanupOperation("posix_process_group", True, False, "permission denied"),),
+            )
+
+            def run_step(step):
+                if step.case_id == "mesh":
+                    return ProcessResult("cancelled", -9, "user stopped", cleanup)
+                return "succeeded", "ok"
+
+            result = run_case_graph(plan, run_step, run_root=root / "run")
+            mesh = next(item for item in result.cases if item.case_id == "mesh")
+            self.assertEqual(mesh.status, "cancelled")
+            self.assertIs(mesh.cleanup, cleanup)
+            self.assertIn("permission denied", mesh.message)
+            self.assertEqual(result.status, "failed")
 
     def test_in_place_mode_runs_cases_in_project_directories(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

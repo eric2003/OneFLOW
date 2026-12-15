@@ -90,8 +90,8 @@ class ProcessExecution:
 
     @property
     def status(self) -> str:
-        """Return the shared terminal state, including stream and cleanup failures."""
-        if self.output_errors or not self.cleanup.success:
+        """Return the process execution state, independent of resource cleanup."""
+        if self.output_errors:
             return "failed"
         if self.cancelled:
             return "cancelled"
@@ -121,9 +121,9 @@ def _cleanup_process_resources(
     if current_platform_key() in {"linux", "darwin"}:
         try:
             terminated = terminate_process_group(process.pid)
-            detail = ""
+            detail = "" if terminated else "Process-group termination was not confirmed."
             operation = ProcessCleanupOperation(
-                "posix_process_group", True, True, detail
+                "posix_process_group", True, terminated, detail
             )
         except OSError as error:
             operation = ProcessCleanupOperation(

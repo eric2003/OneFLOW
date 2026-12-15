@@ -57,24 +57,24 @@ def run_case_graph(
     pair or the shared structured process outcome.
     """
     results: list[CaseExecutionResult] = []
-    status_by_id: dict[str, str] = {}
+    dependency_ready_by_id: dict[str, bool] = {}
     runtime_directories: dict[str, Path] = {}
     cancellation_requested = False
 
     for step in plan.steps:
         if cancellation_requested or is_cancelled():
             results.append(CaseExecutionResult(step.case_id, "cancelled", "Run cancelled."))
-            status_by_id[step.case_id] = "cancelled"
+            dependency_ready_by_id[step.case_id] = False
             continue
 
         failed_dependencies = [
             dependency for dependency in step.depends_on
-            if status_by_id.get(dependency) != "succeeded"
+            if not dependency_ready_by_id.get(dependency, False)
         ]
         if failed_dependencies:
             message = "Blocked by unsuccessful dependencies: " + ", ".join(failed_dependencies)
             results.append(CaseExecutionResult(step.case_id, "skipped", message))
-            status_by_id[step.case_id] = "skipped"
+            dependency_ready_by_id[step.case_id] = False
             continue
 
         missing_inputs: list[str] = []
@@ -89,7 +89,7 @@ def run_case_graph(
         if missing_inputs:
             message = "Required input artifacts are missing: " + ", ".join(missing_inputs)
             results.append(CaseExecutionResult(step.case_id, "failed", message))
-            status_by_id[step.case_id] = "failed"
+            dependency_ready_by_id[step.case_id] = False
             continue
 
         try:
@@ -100,7 +100,7 @@ def run_case_graph(
             )
         except (OSError, ValueError) as error:
             results.append(CaseExecutionResult(step.case_id, "failed", str(error)))
-            status_by_id[step.case_id] = "failed"
+            dependency_ready_by_id[step.case_id] = False
             continue
 
         runtime_directories[step.case_id] = staged_directory
@@ -138,8 +138,8 @@ def run_case_graph(
                 message = f"{message} {output_message}".strip()
         if cleanup is not None and not cleanup.success:
             cleanup_message = f"Process cleanup failed: {cleanup.message}"
-            message = f"{message} {cleanup_message}".strip()
-            status = "failed"
+            if cleanup_message not in message:
+                message = f"{message} {cleanup_message}".strip()
         if status == "succeeded":
             missing_outputs = [
                 str(staged_directory / output.relative_path)
@@ -152,11 +152,17 @@ def run_case_graph(
         results.append(
             CaseExecutionResult(step.case_id, status, message, return_code, cleanup, output_errors)
         )
-        status_by_id[step.case_id] = status
+        dependency_ready_by_id[step.case_id] = (
+            status == "succeeded" and (cleanup is None or cleanup.success)
+        )
         if status == "cancelled":
             cancellation_requested = True
 
-    if any(item.status == "failed" for item in results):
+    if any(
+        item.status == "failed"
+        or (item.cleanup is not None and not item.cleanup.success)
+        for item in results
+    ):
         overall_status = "failed"
     elif any(item.status == "cancelled" for item in results):
         overall_status = "cancelled"

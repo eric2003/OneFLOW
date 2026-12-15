@@ -195,7 +195,8 @@ def terminate_process_group(process_group_id: int) -> bool:
     try:
         os.killpg(process_group_id, signal.SIGKILL)
     except ProcessLookupError:
-        return False
+        # The group is already gone; cleanup has reached its desired state.
+        return True
     except OSError:
         raise
     return True
@@ -228,14 +229,9 @@ def terminate_process_tree(
         process.terminate()
         return True
 
-    try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        if process.poll() is None:
-            process.kill()
-    except OSError:
-        if process.poll() is None:
-            process.kill()
+    terminated = terminate_process_group(process.pid)
+    if not terminated and process.poll() is None:
+        process.kill()
     return True
 
 def terminate_and_reap(
@@ -249,19 +245,29 @@ def terminate_and_reap(
     if process.poll() is not None:
         return False
 
-    terminate_process_tree(
-        process,
-        platform_name=platform_name,
-        command_runner=command_runner,
-    )
     try:
-        process.wait(timeout=timeout)
-    except subprocess.TimeoutExpired:
         terminate_process_tree(
             process,
             platform_name=platform_name,
             command_runner=command_runner,
         )
+    except OSError:
+        # Preserve the group-cleanup failure for the subsequent cleanup
+        # evidence pass, but still reap the direct child.
+        if process.poll() is None:
+            process.kill()
+    try:
+        process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            terminate_process_tree(
+                process,
+                platform_name=platform_name,
+                command_runner=command_runner,
+            )
+        except OSError:
+            if process.poll() is None:
+                process.kill()
         if process.poll() is None:
             process.kill()
         process.wait()
