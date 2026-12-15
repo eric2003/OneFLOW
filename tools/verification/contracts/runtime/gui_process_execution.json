@@ -41,15 +41,15 @@
     },
     {
       "kind": "python_test",
-      "reference": "ProcessControlTest.test_terminate_and_reap_kills_child_if_tree_termination_does_not",
+      "reference": "ProcessControlTest.test_terminate_and_reap_kills_direct_child_after_timeout",
       "status": "linked_not_executed",
       "scope": "tools/oneflow_gui/test_process_control.py; verifies direct-child kill and reap as the final fallback."
     },
     {
       "kind": "python_test",
-      "reference": "ProcessControlTest.test_windows_termination_stops_descendant_processes",
+      "reference": "ProcessControlTest.test_windows_termination_uses_only_owned_job_object",
       "status": "linked_not_executed",
-      "scope": "tools/oneflow_gui/test_process_control.py; native Windows taskkill /T descendant test."
+      "scope": "tools/oneflow_gui/test_process_control.py; verifies Windows descendant termination is restricted to an explicitly owned Job Object."
     },
     {
       "kind": "python_test",
@@ -74,7 +74,7 @@
     "proves": [
       "The three GUI process execution paths use a shared process-tree termination and direct-child reaping policy.",
       "The process-control unit tests cover normal shutdown, timeout escalation, and a direct-child fallback.",
-      "Native descendant tests are declared for POSIX and Windows, with execution dependent on the host platform."
+      "A native POSIX process-group descendant test verifies tree termination; Windows unit tests verify Job Object ownership and direct-child-only fallback without claiming a native descendant integration test."
     ],
     "does_not_prove": [
       "That every MPI implementation terminates all remote ranks or launcher-managed processes.",
