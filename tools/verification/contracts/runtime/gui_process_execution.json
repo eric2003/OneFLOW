@@ -29,45 +29,51 @@
   "verification": [
     {
       "kind": "python_test",
-      "reference": "ProcessControlTest.test_terminate_and_reap_waits_for_direct_child",
+      "reference": "test-id:runtime/gui-process-execution/process-control-wait",
       "status": "linked_not_executed",
-      "scope": "tools/oneflow_gui/test_process_control.py; verifies the normal tree-termination and direct-child wait sequence."
+      "scope": "tools/oneflow_gui/test_process_control.py; verifies normal direct-child wait and process termination."
     },
     {
       "kind": "python_test",
-      "reference": "ProcessControlTest.test_terminate_and_reap_escalates_after_timeout",
+      "reference": "test-id:runtime/gui-process-execution/timeout-escalation",
       "status": "linked_not_executed",
-      "scope": "tools/oneflow_gui/test_process_control.py; verifies retry after the initial wait timeout."
+      "scope": "tools/oneflow_gui/test_process_control.py; verifies timeout escalation."
     },
     {
       "kind": "python_test",
-      "reference": "ProcessControlTest.test_terminate_and_reap_kills_direct_child_after_timeout",
+      "reference": "test-id:runtime/gui-process-execution/direct-child-fallback",
       "status": "linked_not_executed",
-      "scope": "tools/oneflow_gui/test_process_control.py; verifies direct-child kill and reap as the final fallback."
+      "scope": "tools/oneflow_gui/test_process_control.py; verifies final direct-child kill and reap fallback."
     },
     {
       "kind": "python_test",
-      "reference": "ProcessControlTest.test_windows_termination_uses_only_owned_job_object",
+      "reference": "test-id:runtime/gui-process-execution/windows-job-ownership",
       "status": "linked_not_executed",
-      "scope": "tools/oneflow_gui/test_process_control.py; verifies Windows descendant termination is restricted to an explicitly owned Job Object."
+      "scope": "tools/oneflow_gui/test_process_control.py; verifies Windows descendant cleanup uses only the owned Job Object."
     },
     {
       "kind": "python_test",
-      "reference": "ProcessControlTest.test_posix_termination_stops_descendant_processes",
+      "reference": "test-id:runtime/gui-process-execution/posix-descendant-cleanup",
       "status": "linked_not_executed",
-      "scope": "tools/oneflow_gui/test_process_control.py; native POSIX process-group descendant test."
+      "scope": "tools/oneflow_gui/test_process_control.py; verifies native POSIX process-group descendant termination."
     },
     {
       "kind": "python_test",
-      "reference": "CaseRunnerProcessTest.test_cancellation_stops_solver_descendant_processes",
+      "reference": "test-id:runtime/gui-process-execution/shared-executor-cleanup",
       "status": "linked_not_executed",
-      "scope": "tools/oneflow_gui/test_runner_process.py; verifies Case Database runner cancellation removes solver descendants."
+      "scope": "tools/oneflow_gui/test_process_execution.py; verifies shared executor cleanup failures and ownership reporting."
     },
     {
       "kind": "python_test",
-      "reference": "WorkflowProcessTest.test_cancellation_terminates_descendant_processes",
+      "reference": "test-id:runtime/gui-process-execution/case-runner-cancellation",
       "status": "linked_not_executed",
-      "scope": "tools/oneflow_gui/test_workflow_process.py; verifies workflow cancellation removes external-process descendants."
+      "scope": "tools/oneflow_gui/test_runner_process.py; verifies Case Runner cancellation removes solver descendants."
+    },
+    {
+      "kind": "python_test",
+      "reference": "test-id:runtime/gui-process-execution/workflow-cancellation",
+      "status": "linked_not_executed",
+      "scope": "tools/oneflow_gui/test_workflow_process.py; verifies Workflow cancellation removes external-process descendants."
     }
   ],
   "claims": {

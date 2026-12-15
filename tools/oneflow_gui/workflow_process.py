@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .process_control import process_group_options, validate_process_command
-from .process_execution import execute_process
+from .process_execution import ProcessCleanupResult, execute_process
 
 
 def _process_creation_options() -> dict[str, object]:
@@ -23,6 +23,7 @@ class ProcessResult:
     status: str
     return_code: int
     message: str
+    cleanup: ProcessCleanupResult | None = None
 
 
 def run_process(
@@ -56,18 +57,19 @@ def run_process(
             "failed",
             execution.return_code,
             f"Workflow process cleanup failed: {execution.cleanup.message}",
+            execution.cleanup,
         )
     if execution.cancelled:
         message = "Workflow run cancelled."
         if execution.cleanup.message != "Process resources cleaned successfully.":
             message += f" {execution.cleanup.message}"
-        return ProcessResult("cancelled", execution.return_code, message)
+        return ProcessResult("cancelled", execution.return_code, message, execution.cleanup)
     if execution.return_code == 0:
         message = "OneFLOW exited successfully."
         if execution.cleanup.message != "Process resources cleaned successfully.":
             message += f" {execution.cleanup.message}"
-        return ProcessResult("succeeded", execution.return_code, message)
+        return ProcessResult("succeeded", execution.return_code, message, execution.cleanup)
     message = f"OneFLOW exited with code {execution.return_code}."
     if execution.cleanup.message != "Process resources cleaned successfully.":
         message += f" {execution.cleanup.message}"
-    return ProcessResult("failed", execution.return_code, message)
+    return ProcessResult("failed", execution.return_code, message, execution.cleanup)

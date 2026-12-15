@@ -223,7 +223,12 @@ def run_case(
             message += f" {execution.cleanup.message}"
 
         return CaseRunResult(
-            case.case_id, state, return_code, case_workspace, message
+            case.case_id,
+            state,
+            return_code,
+            case_workspace,
+            message,
+            cleanup=execution.cleanup,
         )
     except (OSError, shutil.Error, ValueError) as error:
         return CaseRunResult(

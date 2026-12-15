@@ -89,6 +89,7 @@ class ProcessExecutionTest(unittest.TestCase):
         self.assertTrue(process.stdout.closed)
 
     def test_cleanup_failure_is_returned_in_execution_contract(self) -> None:
+        """oneflow-contract-evidence: runtime/gui-process-execution/shared-executor-cleanup"""
         process = self._start("print(\"cleanup failure test\")")
         with (
             patch("tools.oneflow_gui.process_execution.current_platform_key", return_value="linux"),

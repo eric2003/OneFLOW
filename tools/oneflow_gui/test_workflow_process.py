@@ -34,7 +34,28 @@ class WorkflowProcessTest(unittest.TestCase):
         result, output = self._run("print('mesh ready')")
         self.assertEqual(result.status, "succeeded")
         self.assertEqual(result.return_code, 0)
+        self.assertIsNotNone(result.cleanup)
         self.assertIn("mesh ready", output)
+
+    def test_result_preserves_incomplete_descendant_ownership(self) -> None:
+        with (
+            patch(
+                "tools.oneflow_gui.process_execution.current_platform_key",
+                return_value="unknown-platform",
+            ),
+            patch(
+                "tools.oneflow_gui.process_execution.attach_process_job",
+                return_value=False,
+            ),
+        ):
+            result, _ = self._run("print('direct child only')")
+
+        self.assertEqual(result.status, "succeeded")
+        self.assertIsNotNone(result.cleanup)
+        self.assertTrue(result.cleanup.success)
+        self.assertFalse(result.cleanup.complete)
+        self.assertEqual(result.cleanup.ownership, "direct_child_only")
+        self.assertIn("only the direct child", result.message)
 
     def test_nonzero_exit_is_a_failed_result(self) -> None:
         result, output = self._run("print('solver failed'); raise SystemExit(7)")
@@ -52,6 +73,7 @@ class WorkflowProcessTest(unittest.TestCase):
         self.assertNotEqual(result.return_code, 0)
 
     def test_cancellation_terminates_descendant_processes(self) -> None:
+        """oneflow-contract-evidence: runtime/gui-process-execution/workflow-cancellation"""
         started_marker = self._cwd / "child-started.txt"
         survived_marker = self._cwd / "child-survived.txt"
         child_code = (

@@ -937,14 +937,52 @@ def _read_python_numeric_constant(
     raise ValueError(f"{relative_path}: missing numeric constant {constant_name}")
 
 
-def _has_python_test_declaration(source: str, reference: str) -> bool:
-    """Check a unittest class/method declaration without importing the module."""
-    suite, separator, test_name = reference.partition(".")
-    if not separator or not suite or not test_name or "." in test_name:
-        return False
+def _has_python_test_declaration(
+    source: str,
+    reference: str,
+    source_path: str | None = None,
+) -> bool:
+    """Resolve stable semantic test IDs and legacy exact method links statically."""
     try:
         module = ast.parse(source)
     except SyntaxError:
+        return False
+
+    if reference.startswith("test-id:"):
+        evidence_id = reference.removeprefix("test-id:").strip()
+        if not evidence_id:
+            return False
+        marker = f"oneflow-contract-evidence: {evidence_id}"
+        matches = 0
+        testcase_bases = {"TestCase", "IsolatedAsyncioTestCase"}
+        for node in module.body:
+            if not isinstance(node, ast.ClassDef):
+                continue
+            base_names = {
+                base.id if isinstance(base, ast.Name) else base.attr
+                for base in node.bases
+                if isinstance(base, (ast.Name, ast.Attribute))
+            }
+            if not (base_names & testcase_bases):
+                continue
+            is_async_case = "IsolatedAsyncioTestCase" in base_names
+            for member in node.body:
+                is_test_method = (
+                    isinstance(member, ast.FunctionDef)
+                    or (
+                        is_async_case
+                        and isinstance(member, ast.AsyncFunctionDef)
+                    )
+                ) and member.name.startswith("test_")
+                if not is_test_method:
+                    continue
+                docstring = ast.get_docstring(member) or ""
+                if marker in {line.strip() for line in docstring.splitlines()}:
+                    matches += 1
+        return matches == 1
+
+    suite, separator, test_name = reference.partition(".")
+    if not separator or not suite or not test_name or "." in test_name:
         return False
     return any(
         isinstance(node, ast.ClassDef)
@@ -952,7 +990,7 @@ def _has_python_test_declaration(source: str, reference: str) -> bool:
         and any(
             isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef))
             and member.name == test_name
-            for member in ast.walk(node)
+            for member in node.body
         )
         for node in module.body
     )
@@ -1010,14 +1048,16 @@ def resolve_contract_evidence(
                     )
                 )
                 continue
-            if not _has_python_test_declaration(source, item.reference):
+            if not _has_python_test_declaration(
+                source, item.reference, source_path
+            ):
+                diagnostic = (
+                    f"Python test evidence ID not found or duplicated: {item.reference}"
+                    if item.reference.startswith("module:")
+                    else f"Python unittest declaration not found: {item.reference}"
+                )
                 results.append(
-                    EvidenceResolution(
-                        item,
-                        "stale",
-                        str(path),
-                        f"Python unittest declaration not found: {item.reference}",
-                    )
+                    EvidenceResolution(item, "stale", str(path), diagnostic)
                 )
                 continue
             results.append(EvidenceResolution(item, "resolved", str(path)))
@@ -1288,10 +1328,16 @@ def validate_contract_summaries(
                     f"{source_path_reference}: {exc}"
                 )
                 continue
-            if not _has_python_test_declaration(source, item.reference):
+            if not _has_python_test_declaration(
+                source, item.reference, source_path_reference
+            ):
+                diagnostic = (
+                    f"discoverable unittest tests not found for module evidence: {item.reference}"
+                    if item.reference.startswith("module:")
+                    else f"Python unittest declaration not found: {item.reference}"
+                )
                 issues.append(
-                    f"{summary.id}: Python unittest declaration not found: "
-                    f"{item.reference} in {source_path_reference}"
+                    f"{summary.id}: {diagnostic} in {source_path_reference}"
                 )
         if summary.workflow_data is not None:
             workflow_data = summary.workflow_data

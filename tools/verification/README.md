@@ -357,17 +357,19 @@ CMake configure/build/CTest/regression run.
 
 ## Python unittest contract evidence
 
-Versioned contracts may now declare `python_test` evidence using a fully
-qualified unittest class/method identity and a repository-relative source path
-in the evidence scope. The catalog parses the source with Python's AST and
-checks that the named class and test method are declared; it does not import
-the test module, execute the test, or promote `linked_not_executed` to a
-passing result.
+Versioned contracts declare `python_test` evidence using a stable semantic
+reference, `test-id:<id>`, and a repository-relative source path in the evidence
+scope. The corresponding unittest method carries the same ID in its docstring
+as `oneflow-contract-evidence: <id>`. The catalog parses the module with
+Python's AST and requires exactly one discoverable test method carrying that
+marker. Renaming a method does not break the link; deleting the test or its
+marker, or duplicating the ID, makes the evidence stale.
 
-The GUI process-execution contract uses this evidence kind to connect its
-process-control, Case Runner, and Workflow descendant-cancellation tests to
-the shared Contract Workbench. This is deliberately separate from the
-solver's accelerator-runtime lifecycle contract.
+The marker lives beside the behavior it identifies. There is no external test
+registry and no dynamic import. Legacy class/method references remain readable
+for compatibility. Static discovery does not execute tests or promote
+`linked_not_executed` to a passing result; execution records remain separate
+evidence.
 
 Focused validation:
 

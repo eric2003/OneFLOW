@@ -48,10 +48,57 @@ class CaseRunnerProcessTest(unittest.TestCase):
                 )
 
             self.assertEqual(result.state, RunState.SUCCEEDED)
+            self.assertIsNotNone(result.cleanup)
+            self.assertTrue(result.cleanup.complete)
             attach.assert_called_once()
             close.assert_called_once()
 
+    def test_case_result_preserves_incomplete_descendant_ownership(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source-case"
+            source.mkdir()
+            (source / "control.txt").write_text("case input", encoding="utf-8")
+            case = CaseDefinition(
+                "direct-child-only-case",
+                "Direct Child Only Case",
+                source,
+                source / "control.txt",
+                None,
+                None,
+            )
+            with (
+                patch(
+                    "tools.oneflow_gui.runner.build_command",
+                    return_value=[sys.executable, "-S", "-c", "print('case complete')"],
+                ),
+                patch(
+                    "tools.oneflow_gui.process_execution.current_platform_key",
+                    return_value="unknown-platform",
+                ),
+                patch(
+                    "tools.oneflow_gui.process_execution.attach_process_job",
+                    return_value=False,
+                ),
+            ):
+                result = run_case(
+                    case,
+                    Path(sys.executable),
+                    root / "workspace",
+                    "run-direct-child-only",
+                    threading.Event(),
+                    lambda message: None,
+                )
+
+            self.assertEqual(result.state, RunState.SUCCEEDED)
+            self.assertIsNotNone(result.cleanup)
+            self.assertTrue(result.cleanup.success)
+            self.assertFalse(result.cleanup.complete)
+            self.assertEqual(result.cleanup.ownership, "direct_child_only")
+            self.assertIn("only the direct child", result.message)
+
     def test_cancellation_stops_solver_descendant_processes(self) -> None:
+        """oneflow-contract-evidence: runtime/gui-process-execution/case-runner-cancellation"""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "source-case"

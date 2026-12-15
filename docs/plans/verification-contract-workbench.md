@@ -819,18 +819,19 @@ and finalization inside the solver. Similar words such as *process* and
 *lifecycle* must not collapse different resource owners into one contract.
 
 The contract links the shared process-control shutdown policy and the three
-GUI execution paths to concrete Python unittest methods. The catalog recognizes
-the new `python_test` evidence kind by parsing source with Python's AST and
-checking the declared test class/method. This is static evidence resolution:
-it does not import or run the module, and it preserves the explicit
-`linked_not_executed` status. A missing or renamed method becomes stale rather
-than being silently matched by a similar test name.
+GUI execution paths to semantic Python unittest evidence IDs rather than
+function names. A test method carries its stable ID in a docstring marker,
+`oneflow-contract-evidence: <id>`; the contract references it as
+`test-id:<id>`. The catalog parses the declared source file with Python's AST
+and requires exactly one discoverable unittest method carrying that marker.
+Renaming the Python method therefore preserves the link, while deleting the
+test, deleting its marker, or duplicating the ID makes the evidence stale.
 
-The catalog tests cover both successful Python test declaration resolution and
-a missing method. The contract itself is loaded and validated as part of the
-combined catalog test, and that test is now included in the Ubuntu/Windows
-Python tooling CI matrix. This makes the path from runtime claim to source test
-navigable without conflating declaration with execution evidence.
+The marker is colocated with the test behavior, so no external registry or
+dynamic test-module import is required. Legacy class/method references remain
+supported for existing contracts. Static resolution preserves
+`linked_not_executed`; only execution records can establish a test outcome.
+The catalog tests cover renamed methods, missing IDs, and legacy references.
 
 Focused validation:
 

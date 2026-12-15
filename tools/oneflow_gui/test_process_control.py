@@ -110,6 +110,7 @@ class ProcessControlTest(unittest.TestCase):
         self.assertNotIn("_oneflow_job", vars(process))
 
     def test_windows_termination_uses_only_owned_job_object(self) -> None:
+        """oneflow-contract-evidence: runtime/gui-process-execution/windows-job-ownership"""
         process = Mock()
         process.pid = 1234
         process.poll.return_value = None
@@ -142,6 +143,7 @@ class ProcessControlTest(unittest.TestCase):
             terminate_process_tree(process, platform_name="nt")
 
     def test_terminate_and_reap_waits_for_direct_child(self) -> None:
+        """oneflow-contract-evidence: runtime/gui-process-execution/process-control-wait"""
         process = Mock()
         process.poll.side_effect = [None, None, 0]
         process.wait.return_value = 0
@@ -152,6 +154,7 @@ class ProcessControlTest(unittest.TestCase):
         process.kill.assert_not_called()
 
     def test_terminate_and_reap_escalates_after_timeout(self) -> None:
+        """oneflow-contract-evidence: runtime/gui-process-execution/timeout-escalation"""
         process = Mock()
         process.poll.side_effect = [None, None, None, 0]
         process.wait.side_effect = [subprocess.TimeoutExpired('solver', 1.0), 0]
@@ -163,6 +166,7 @@ class ProcessControlTest(unittest.TestCase):
         self.assertEqual(process.wait.call_count, 2)
 
     def test_terminate_and_reap_kills_direct_child_after_timeout(self) -> None:
+        """oneflow-contract-evidence: runtime/gui-process-execution/direct-child-fallback"""
         process = Mock()
         process.poll.side_effect = [None, None, None, None, 0]
         process.wait.side_effect = [subprocess.TimeoutExpired('solver', 1.0), 0]
@@ -188,6 +192,7 @@ class ProcessControlTest(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "posix", "Requires POSIX process groups")
     def test_posix_termination_stops_descendant_processes(self) -> None:
+        """oneflow-contract-evidence: runtime/gui-process-execution/posix-descendant-cleanup"""
         with tempfile.TemporaryDirectory() as directory:
             started_marker = Path(directory) / "child-started.txt"
             marker = Path(directory) / "child-survived.txt"
