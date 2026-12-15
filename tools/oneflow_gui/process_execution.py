@@ -62,6 +62,23 @@ class ProcessCleanupResult:
             )
         return "Process resources cleaned successfully."
 
+    def to_dict(self) -> dict[str, object]:
+        """Return a JSON-safe snapshot for workflow and run-history evidence."""
+        return {
+            "ownership": self.ownership,
+            "success": self.success,
+            "complete": self.complete,
+            "operations": [
+                {
+                    "name": item.name,
+                    "attempted": item.attempted,
+                    "succeeded": item.succeeded,
+                    "detail": item.detail,
+                }
+                for item in self.operations
+            ],
+        }
+
 @dataclass(frozen=True, slots=True)
 class ProcessExecution:
     """Transport-neutral result of one supervised process."""

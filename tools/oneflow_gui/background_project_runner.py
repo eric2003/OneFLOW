@@ -89,7 +89,7 @@ def _run_project(
                 _log("Command: " + json.dumps(command, ensure_ascii=True))
                 result = run_process(command, cwd=executable.parent, on_output=_log, is_cancelled=lambda: False)
                 _log(f"Case {step.case_id}: {result.status} - {result.message}")
-                return result.status, result.message
+                return result
 
             graph_result = run_case_graph(
                 plan,
@@ -100,6 +100,12 @@ def _run_project(
             summary = "; ".join(
                 f"{case.case_id}={case.status}" for case in graph_result.cases
             )
+            for case_result in graph_result.cases:
+                if case_result.cleanup is not None:
+                    _log(
+                        f"Case {case_result.case_id} process cleanup: "
+                        + json.dumps(case_result.cleanup.to_dict(), ensure_ascii=True)
+                    )
             _log(f"Workflow result: {summary}")
             return 0 if graph_result.status == "succeeded" else 1
 
@@ -107,6 +113,8 @@ def _run_project(
         _log("Command: " + json.dumps(command, ensure_ascii=True))
         result = run_process(command, cwd=executable.parent, on_output=_log, is_cancelled=lambda: False)
         _log(result.message)
+        if getattr(result, "cleanup", None) is not None:
+            _log("Process cleanup: " + json.dumps(result.cleanup.to_dict(), ensure_ascii=True))
         return result.return_code if result.return_code is not None else 1
     except (OSError, ValueError, shutil.Error, json.JSONDecodeError) as error:
         _log(f"Project run failed: {error}")

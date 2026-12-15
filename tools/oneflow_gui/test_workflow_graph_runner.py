@@ -6,7 +6,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tools.oneflow_gui.process_execution import ProcessCleanupResult
 from tools.oneflow_gui.workflow_graph_runner import run_case_graph
+from tools.oneflow_gui.workflow_process import ProcessResult
 from tools.oneflow_gui.workflow_plan import build_case_graph_plan
 
 
@@ -105,6 +107,32 @@ class WorkflowGraphRunnerTest(unittest.TestCase):
                 (root / "solver" / "script" / "cfd.txt").read_text(encoding="utf-8"),
                 'string gridFileName = "grid/old.ofl";\n',
             )
+
+    def test_preserves_structured_process_cleanup_result(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            plan = self._plan(root)
+            run_root = root / "run"
+            cleanup = ProcessCleanupResult("direct_child_only", ())
+
+            def run_step(step):
+                if step.case_id == "mesh":
+                    output = step.directory / "results" / "mesh.ofl"
+                    output.parent.mkdir(parents=True, exist_ok=True)
+                    output.write_bytes(b"mesh")
+                    return ProcessResult(
+                        "succeeded", 0, "mesh complete; descendant ownership unavailable", cleanup
+                    )
+                return "succeeded", "ok"
+
+            result = run_case_graph(plan, run_step, run_root=run_root)
+            mesh_result = next(item for item in result.cases if item.case_id == "mesh")
+
+            self.assertEqual(result.status, "succeeded")
+            self.assertEqual(mesh_result.return_code, 0)
+            self.assertIs(mesh_result.cleanup, cleanup)
+            self.assertTrue(mesh_result.cleanup.success)
+            self.assertFalse(mesh_result.cleanup.complete)
 
     def test_in_place_mode_runs_cases_in_project_directories(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

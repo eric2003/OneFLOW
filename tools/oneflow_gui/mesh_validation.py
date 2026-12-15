@@ -24,7 +24,7 @@ from tools.oneflow_gui.executable_discovery import discover_geometry_executable
 from tools.oneflow_gui.mesh_stage_registry import discover_mesh_stage_cases
 from tools.oneflow_gui.workflow_graph_runner import run_case_graph
 from tools.oneflow_gui.workflow_plan import build_case_graph_plan
-from tools.oneflow_gui.workflow_process import run_process
+from tools.oneflow_gui.workflow_process import ProcessResult, run_process
 from tools.oneflow_gui.workflow_runtime_overrides import apply_runtime_overrides
 from tools.case_lifecycle import validate_lifecycle_contract
 from tools.oneflow_gui.implementation_selection import resolve_case_implementation
@@ -1432,6 +1432,13 @@ def _persist_graph_stage_outcomes(result, plan, run_root: Path) -> None:
                 output[-1],
             ):
                 output.pop()
+        if outcome.return_code is not None:
+            output.append(f"Process return code: {outcome.return_code}")
+        if outcome.cleanup is not None:
+            output.append(
+                "Process cleanup: "
+                + json.dumps(outcome.cleanup.to_dict(), ensure_ascii=True)
+            )
         log_path.parent.mkdir(parents=True, exist_ok=True)
         log_path.write_text(
             _format_mesh_validation_stage_log(
@@ -2294,6 +2301,7 @@ def run_mesh_validation(
                 status, message = "failed", f"CGNS geometry lineage verification failed: {error}"
 
         output: list[str] = []
+        process_result = None
         def emit(line: str) -> None:
             output.append(line)
             if line.startswith("@@ONEFLOW_PROGRESS "):
@@ -2302,9 +2310,9 @@ def run_mesh_validation(
                 print(f"[{step.case_id}] {line}", flush=True)
         if not status:
             try:
-                result = run_process(command, cwd=step.directory, on_output=emit,
-                                     is_cancelled=lambda: False)
-                status, message = result.status, result.message
+                process_result = run_process(command, cwd=step.directory, on_output=emit,
+                                              is_cancelled=lambda: False)
+                status, message = process_result.status, process_result.message
             except OSError as error:
                 status, message = "failed", str(error)
 
@@ -2406,6 +2414,11 @@ def run_mesh_validation(
             progress_completed_stages += 1
         emit_progress(step, status, message)
         print(f"[{step.case_id}] {status}: {message}", flush=True)
+        if process_result is not None:
+            return ProcessResult(
+                status, process_result.return_code, message,
+                getattr(process_result, "cleanup", None),
+            )
         return status, message
 
     result = run_case_graph(plan, execute, run_root=run_root)

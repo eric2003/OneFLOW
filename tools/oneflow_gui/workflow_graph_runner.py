@@ -5,6 +5,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Protocol
+
+from .process_execution import ProcessCleanupResult
 
 from .workflow_case_runtime import (
     prepare_case_directory,
@@ -13,11 +16,22 @@ from .workflow_case_runtime import (
 from .workflow_plan import WorkflowExecutionPlan, WorkflowPlanStep
 
 
+class ProcessStepOutcome(Protocol):
+    """Structural contract accepted from the shared external-process runner."""
+
+    status: str
+    message: str
+    return_code: int
+    cleanup: ProcessCleanupResult | None
+
+
 @dataclass(frozen=True, slots=True)
 class CaseExecutionResult:
     case_id: str
     status: str
     message: str
+    return_code: int | None = None
+    cleanup: ProcessCleanupResult | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,7 +42,7 @@ class WorkflowGraphRunResult:
 
 def run_case_graph(
     plan: WorkflowExecutionPlan,
-    run_step: Callable[[WorkflowPlanStep], tuple[str, str]],
+    run_step: Callable[[WorkflowPlanStep], tuple[str, str] | ProcessStepOutcome],
     *,
     run_root: Path | str,
     is_cancelled: Callable[[], bool] = lambda: False,
@@ -37,7 +51,8 @@ def run_case_graph(
     """Run cases in dependency order, either in place or in an isolated workspace.
 
     The callback receives case directories and input producer directories that
-    match the selected execution mode. It returns (status, message).
+    match the selected execution mode. It returns either a legacy (status, message)
+    pair or the shared structured process outcome.
     """
     results: list[CaseExecutionResult] = []
     status_by_id: dict[str, str] = {}
@@ -100,7 +115,16 @@ def run_case_graph(
             inputs=staged_inputs,
         )
 
-        status, message = run_step(staged_step)
+        step_outcome = run_step(staged_step)
+        if isinstance(step_outcome, tuple):
+            status, message = step_outcome
+            return_code = None
+            cleanup = None
+        else:
+            status = step_outcome.status
+            message = step_outcome.message
+            return_code = getattr(step_outcome, "return_code", None)
+            cleanup = getattr(step_outcome, "cleanup", None)
         if status not in {"succeeded", "failed", "cancelled"}:
             raise ValueError(f"Unsupported case execution status: {status!r}")
         if status == "succeeded":
@@ -112,7 +136,9 @@ def run_case_graph(
             if missing_outputs:
                 status = "failed"
                 message = "Declared output artifacts were not produced: " + ", ".join(missing_outputs)
-        results.append(CaseExecutionResult(step.case_id, status, message))
+        results.append(
+            CaseExecutionResult(step.case_id, status, message, return_code, cleanup)
+        )
         status_by_id[step.case_id] = status
         if status == "cancelled":
             cancellation_requested = True

@@ -833,6 +833,13 @@ supported for existing contracts. Static resolution preserves
 `linked_not_executed`; only execution records can establish a test outcome.
 The catalog tests cover renamed methods, missing IDs, and legacy references.
 
+The shared process result is also retained across the Case Runner and workflow
+graph boundary. Each workflow case result carries its return code and typed
+cleanup outcome; GUI workflow history and Mesh-to-CFD stage logs serialize the
+same ownership, completeness, and per-operation cleanup details. Legacy
+workflow callbacks returning `(status, message)` remain supported during
+migration, but new process-backed callbacks return the structured result.
+
 Focused validation:
 
 ```powershell

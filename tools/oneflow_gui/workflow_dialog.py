@@ -125,13 +125,14 @@ class WorkflowRunWorker(QThread):
                     process_records[step.case_id] = {
                         "command": case_command,
                         "return_code": result.return_code,
+                        "cleanup": result.cleanup.to_dict() if getattr(result, "cleanup", None) is not None else None,
                         "started_at": case_started_at,
                         "finished_at": case_finished_at,
                         "source_path": str(source_directories[step.case_id]),
                         "working_directory": str(self._executable.parent),
                         "artifacts": output_artifacts,
                     }
-                    return result.status, result.message
+                    return result
 
                 graph_result = run_case_graph(
                     plan,
@@ -146,6 +147,8 @@ class WorkflowRunWorker(QThread):
                         "case_id": case_result.case_id,
                         "status": case_result.status,
                         "message": case_result.message,
+                        "return_code": case_result.return_code,
+                        "cleanup": case_result.cleanup.to_dict() if case_result.cleanup is not None else None,
                     }
                     record.update(process_records.get(case_result.case_id, {}))
                     step_records.append(record)
@@ -183,6 +186,7 @@ class WorkflowRunWorker(QThread):
                         "directories": [str(path) for path in self._directories],
                         "command": command,
                         "return_code": return_code,
+                        "cleanup": result.cleanup.to_dict() if getattr(result, "cleanup", None) is not None else None,
                         "started_at": started_at,
                         "finished_at": _timestamp(),
                         "source_path": str(self._directories[0]),

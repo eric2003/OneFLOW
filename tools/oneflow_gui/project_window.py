@@ -52,7 +52,7 @@ from .project_inventory import (
 )
 from .project_repository import ProjectDefinition, ProjectType
 from .user_data_paths import UserDataPaths
-from .workflow_graph_runner import run_case_graph
+from .workflow_graph_runner import CaseExecutionResult, run_case_graph
 from .workflow_plan import build_case_graph_plan
 from .workflow_process import run_process
 from .workflow_repository import WorkflowRepository, WorkflowRunRecord
@@ -78,6 +78,7 @@ class ProjectRunOutcome:
     message: str
     project_directory: Path
     return_code: int | None
+    cases: tuple[CaseExecutionResult, ...] = ()
 
 
 class ProjectRunWorker(QThread):
@@ -139,7 +140,7 @@ class ProjectRunWorker(QThread):
                 is_cancelled=self._cancel.is_set,
             )
             self.log_line.emit(f"Case {step.case_id}: {result.status} - {result.message}")
-            return result.status, result.message
+            return result
 
         in_place = self._execution_mode == "source"
         if in_place:
@@ -165,6 +166,7 @@ class ProjectRunWorker(QThread):
             0 if graph_result.status == "succeeded" else (
                 None if graph_result.status == "cancelled" else 1
             ),
+            graph_result.cases,
         )
 
     def run(self) -> None:
