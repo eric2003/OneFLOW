@@ -1396,6 +1396,7 @@ class MeshValidationDialog(QDialog):
         self.log_view.appendPlainText("OVERALL: " + verdict)
         self.result_summary.setText("OVERALL: " + verdict)
         self._refresh_run_history()
+        self._refresh_implementation_detection()
 
     def _worker_finished(self) -> None:
         self._worker = None

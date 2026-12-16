@@ -66,6 +66,10 @@ public:
         const auto now = std::chrono::system_clock::now();
         const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
             now.time_since_epoch()).count();
+        const std::string eventKind =
+            name == "volume_mesh_started" ? "stage_start" :
+            (name == "volume_mesh_completed" || name == "volume_mesh_failed")
+                ? "stage_end" : "stage_event";
         Json event{
             {"schema", "oneflow.execution-stage-event"},
             {"version", 1},
@@ -73,6 +77,7 @@ public:
             {"role", "core"},
             {"implementation_id", implementationId_},
             {"stage_id", stageId_},
+            {"event", eventKind},
             {"stage", name},
             {"status", status},
             {"timestamp_unix_ms", milliseconds},

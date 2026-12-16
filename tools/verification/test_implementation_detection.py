@@ -22,6 +22,31 @@ def event(language="cpp", role="core", implementation_id="tee-cpp",
 
 
 class ImplementationDetectionTest(unittest.TestCase):
+    def test_stage_lifecycle_missing_end_is_incomplete(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "events.events.jsonl"
+            started = event()
+            started["event"] = "stage_start"
+            path.write_text(json.dumps(started) + "\n", encoding="utf-8")
+            result = inspect_event_file(path)
+            self.assertEqual(result["status"], "INCOMPLETE")
+            self.assertTrue(any("stage lifecycle" in issue for issue in result["issues"]))
+
+    def test_stage_lifecycle_start_and_end_is_valid(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "events.events.jsonl"
+            started = event()
+            started["event"] = "stage_start"
+            ended = event()
+            ended["event"] = "stage_end"
+            ended["status"] = "PASS"
+            path.write_text(
+                json.dumps(started) + "\n" + json.dumps(ended) + "\n",
+                encoding="utf-8",
+            )
+            result = inspect_event_file(path)
+            self.assertEqual(result["status"], "VALID")
+
     def test_directory_name_does_not_determine_language(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "python" / "stl_to_gmsh.events.jsonl"

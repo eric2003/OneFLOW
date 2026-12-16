@@ -22,6 +22,7 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
     languages: set[str] = set()
     identities: set[str] = set()
     stages: set[str] = set()
+    lifecycle_events: list[str] = []
     hard_invalid = False
     missing_contract = False
     try:
@@ -55,6 +56,13 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
         role = event.get("role")
         implementation_id = event.get("implementation_id")
         stage = event.get("stage_id", event.get("stage"))
+        event_kind = event.get("event")
+        if event_kind is not None:
+            if event_kind not in {"stage_start", "stage_event", "stage_end"}:
+                issues.append(f"line {line_number}: invalid event kind {event_kind!r}")
+                hard_invalid = True
+            elif event_kind in {"stage_start", "stage_end"}:
+                lifecycle_events.append(event_kind)
         if not isinstance(language, str) or language not in LANGUAGES:
             issues.append(f"line {line_number}: missing or invalid language")
             missing_contract = True
@@ -76,6 +84,18 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
             identities.add(implementation_id)
         if isinstance(stage, str) and stage.strip():
             stages.add(stage)
+    if lifecycle_events:
+        starts = lifecycle_events.count("stage_start")
+        ends = lifecycle_events.count("stage_end")
+        if starts != 1 or ends != 1:
+            issues.append(
+                "stage lifecycle is incomplete or duplicated "
+                f"(stage_start={starts}, stage_end={ends})"
+            )
+            missing_contract = True
+        elif lifecycle_events.index("stage_end") < lifecycle_events.index("stage_start"):
+            issues.append("stage_end occurs before stage_start")
+            hard_invalid = True
     if len(identities) > 1:
         issues.append("conflicting implementation_id values in one event file")
         hard_invalid = True
