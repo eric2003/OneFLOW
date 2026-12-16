@@ -1722,7 +1722,7 @@ int run_circular_tee_occ_native_case(int argc, char** argv) {
   if (!report) throw std::runtime_error("Cannot write OCC Native route report");
   report << nativeReport.dump(2) << '\n';
   if (!report) throw std::runtime_error("Failed writing OCC Native route report");
-  std::cout << "PASS: native C++ OCC Native route validated " << tetrahedra
+  std::cout << "PASS: native C++ OCC Native route validated " << topology.tetrahedronCount
             << " TETRA_4 elements and " << actualGroups.size()
             << " Physical Groups.\n";
   return 0;
