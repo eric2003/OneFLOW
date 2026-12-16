@@ -604,6 +604,22 @@ cases are skipped only when the operating system or filesystem does not
 support the feature being tested.
 
 
+## Fast local GUI and Runtime preflight
+
+Before committing changes to the Python Workbench or Runtime, run the same
+focused checks used by the Python Tooling CI job:
+
+```powershell
+python -m pip install -r tools/requirements-lint.txt
+python -m tools.oneflow_gui.preflight
+```
+
+The preflight checks undefined Python names with the repository's narrow Ruff
+rules, then runs the existing shared GUI and Runtime contract suite. It stops
+at the first failure and returns a non-zero exit code. It does not replace the
+broader Python Tooling CI checks, cross-platform execution, or integration
+tests.
+
 ## Cross-platform process-tree ownership
 
 Both Development Case execution (`runner.py`) and Saved Workflow external
