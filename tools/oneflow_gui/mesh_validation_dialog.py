@@ -773,12 +773,17 @@ class MeshValidationDialog(QDialog):
                 paths = [UserDataPaths.discover().mesh_validation]
 
         unique_paths = list(dict.fromkeys(Path(path) for path in paths))
-        self.workspace_label.setText("Validation output: waiting for an active Stage.")
-        self.workspace_label.setToolTip("")
         if len(unique_paths) == 1:
             self._history_workspace = unique_paths[0]
+            rendered_directory = str(unique_paths[0])
+            self.workspace_label.setText("Validation output: " + rendered_directory)
+            self.workspace_label.setToolTip(rendered_directory)
         else:
             self._history_workspace = UserDataPaths.discover().mesh_validation
+            self.workspace_label.setText(
+                f"Validation output: {len(unique_paths)} selected Case workspaces"
+            )
+            self.workspace_label.setToolTip("\n".join(str(path) for path in unique_paths))
         if hasattr(self, "history_tree"):
             self._refresh_run_history()
 
