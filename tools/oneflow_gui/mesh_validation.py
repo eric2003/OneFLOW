@@ -202,10 +202,18 @@ def _resolve_mesh_execution(
         return execution
     selected = selection.implementation
     execution["_resolved_implementation_id"] = selection.implementation_id
+    if selected.get("kind") == "native_cpp_cli":
+        execution.update({
+            "kind": "native_cpp_cli",
+            "native_command": selected.get("command"),
+            "native_mesh_size": selected.get("mesh_size", 3.0),
+            "native_cut_inset_diameter_factor": selected.get(
+                "cut_inset_diameter_factor", 0.0
+            ),
+        })
+        return execution
     script = selected.get("script")
-    # Native geometry producers are launched through thin Python workflow
-    # adapters. Optional geometry selection is passed to the shared native CLI
-    # runner; downstream Gmsh and OneFLOW stages remain unchanged.
+    # Existing Python and hybrid workflow adapters remain unchanged.
     execution.update({"kind": "python", "script": script})
     if "geometry" in selected:
         execution["geometry"] = selected["geometry"]
@@ -1882,6 +1890,47 @@ def _mesh_case_command(
     """Build the selected mesh producer command without coupling to its language."""
     execution = _resolve_mesh_execution(mesh_entry, implementation_id)
     kind = execution.get("kind", "oneflow")
+    if kind == "native_cpp_cli":
+        root = repository_root.resolve()
+        command_name = execution.get("native_command")
+        if (
+            not isinstance(command_name, str)
+            or not command_name
+            or any(not (character.islower() or character.isdigit() or character == "-")
+                   for character in command_name)
+        ):
+            raise ValueError("Native C++ CLI implementation must declare a valid command.")
+        geometry_executable = discover_geometry_executable(root)
+        command = [
+            str(geometry_executable), command_name,
+            "--case-directory", str(case_directory),
+            "--gmsh", str(gmsh_executable),
+        ]
+        geometry = _mesh_geometry_contract(mesh_entry)
+        if geometry.get("benchmark_family") == "pipe_tee":
+            selected_mode = operating_mode or DEFAULT_PIPE_TEE_OPERATING_MODE
+            if selected_mode not in PIPE_TEE_OPERATING_MODES:
+                raise ValueError(f"Unsupported T-junction operating mode: {selected_mode!r}")
+            command.extend(["--operating-mode", selected_mode])
+        elif operating_mode is not None:
+            raise ValueError("Operating mode selection is only supported by a T-junction Case.")
+        mesh_size = execution.get("native_mesh_size", 3.0)
+        cut_inset = execution.get("native_cut_inset_diameter_factor", 0.0)
+        if (
+            isinstance(mesh_size, bool) or not isinstance(mesh_size, (int, float))
+            or mesh_size <= 0
+        ):
+            raise ValueError("Native C++ CLI mesh size must be positive.")
+        if (
+            isinstance(cut_inset, bool) or not isinstance(cut_inset, (int, float))
+            or cut_inset < 0
+        ):
+            raise ValueError("Native C++ CLI cut inset factor must be non-negative.")
+        command.extend([
+            "--mesh-size", str(mesh_size),
+            "--cut-inset-diameter-factor", str(cut_inset),
+        ])
+        return command
     if kind == "oneflow":
         return [str(oneflow_executable), "r", str(case_directory)]
     if kind != "python":
