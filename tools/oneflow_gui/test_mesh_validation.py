@@ -2227,8 +2227,6 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 case_id,
             )
             cpp = implementations["native_cpp_geometry"]
-            cpp_script = repository_root / cpp["script"]
-            self.assertTrue(cpp_script.is_file(), case_id)
             self.assertEqual(cpp["kind"], "cpp")
             with mock.patch(
                 "tools.oneflow_gui.mesh_validation.discover_geometry_executable",
@@ -2238,9 +2236,23 @@ class MeshValidationCatalogTest(unittest.TestCase):
                     repository_root, route_entry, Path("OneFLOW.exe"), Path("gmsh"),
                     Path("stage"), implementation_id="native_cpp_geometry",
                 )
-            self.assertEqual(Path(command[1]).resolve(), cpp_script.resolve())
-            self.assertIn("--executable", command)
-            self.assertEqual(command[-2:], ["--operating-mode", "main_left_branch_inlets"])
+            if cpp.get("runner") == "native_cli":
+                self.assertTrue(cpp.get("command"), case_id)
+                self.assertNotIn("script", cpp, case_id)
+                self.assertEqual(Path(command[0]), Path("OneFLOW_Geometry_CLI.exe"))
+                self.assertEqual(command[1], cpp["command"])
+                self.assertIn("--case-directory", command)
+                self.assertIn("--gmsh", command)
+                self.assertEqual(
+                    command[command.index("--operating-mode") + 1],
+                    "main_left_branch_inlets",
+                )
+            else:
+                cpp_script = repository_root / cpp["script"]
+                self.assertTrue(cpp_script.is_file(), case_id)
+                self.assertEqual(Path(command[1]).resolve(), cpp_script.resolve())
+                self.assertIn("--executable", command)
+                self.assertEqual(command[-2:], ["--operating-mode", "main_left_branch_inlets"])
             cpp_route_workspace = mesh_validation_workspace(
                 repository_root, case_id, implementation_id="native_cpp_geometry",
             )
