@@ -41,6 +41,12 @@ struct GmshMeshReadReport {
     std::size_t negativeXYTriangleCount{0};
     double minimumTriangleArea{0.0};
     double maximumTriangleArea{0.0};
+    std::size_t tetrahedronCount{0};
+    std::size_t degenerateTetrahedronCount{0};
+    double minimumTetrahedronVolume{0.0};
+    double maximumTetrahedronVolume{0.0};
+    double minimumTetrahedronMeanRatio{0.0};
+    double maximumTetrahedronMeanRatio{0.0};
 };
 GmshMesh ReadGmsh22AsciiMesh(const std::string& content);
 GmshMesh ReadGmsh41AsciiMesh(const std::string& content);

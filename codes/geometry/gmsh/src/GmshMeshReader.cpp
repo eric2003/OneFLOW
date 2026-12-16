@@ -372,6 +372,74 @@ GmshMeshReadReport BuildGmshMeshReadReport(const GmshMesh& mesh) {
             }
         }
     }
+
+    // Report first-order tetrahedral geometry alongside the existing surface
+    // triangle diagnostics. Quality is evidence only; acceptance thresholds
+    // remain a separate validation policy.
+    const double coordinateScale = std::max({
+        report.maximumCoordinates[0] - report.minimumCoordinates[0],
+        report.maximumCoordinates[1] - report.minimumCoordinates[1],
+        report.maximumCoordinates[2] - report.minimumCoordinates[2]
+    });
+    const double volumeTolerance = 64.0 * std::numeric_limits<double>::epsilon()
+        * coordinateScale * coordinateScale * coordinateScale;
+    for (const GmshElement& element : mesh.elements) {
+        if (element.entityDimension != 3 || element.type != 4) continue;
+        if (element.nodeTags.size() != 4) {
+            throw std::runtime_error("Cannot report TETRA_4 with invalid connectivity");
+        }
+        std::array<const std::array<double, 3>*, 4> points{};
+        for (std::size_t i = 0; i < points.size(); ++i) {
+            const auto found = mesh.nodeTagToIndex.find(element.nodeTags[i]);
+            if (found == mesh.nodeTagToIndex.end()) {
+                throw std::runtime_error("Cannot report TETRA_4 with unresolved node tag");
+            }
+            points[i] = &mesh.nodes[found->second].coordinates;
+        }
+        const auto edge = [](const auto& a, const auto& b) {
+            return std::array<double, 3>{{
+                b[0] - a[0], b[1] - a[1], b[2] - a[2]
+            }};
+        };
+        const auto& p0 = *points[0];
+        const auto ab = edge(p0, *points[1]);
+        const auto ac = edge(p0, *points[2]);
+        const auto ad = edge(p0, *points[3]);
+        const double determinant =
+            ab[0] * (ac[1] * ad[2] - ac[2] * ad[1])
+          - ab[1] * (ac[0] * ad[2] - ac[2] * ad[0])
+          + ab[2] * (ac[0] * ad[1] - ac[1] * ad[0]);
+        const double volume = std::abs(determinant) / 6.0;
+        double edgeLengthSquaredSum = 0.0;
+        for (std::size_t i = 0; i < points.size(); ++i) {
+            for (std::size_t j = i + 1; j < points.size(); ++j) {
+                const auto delta = edge(*points[i], *points[j]);
+                edgeLengthSquaredSum += delta[0] * delta[0]
+                    + delta[1] * delta[1] + delta[2] * delta[2];
+            }
+        }
+        const double meanRatio = edgeLengthSquaredSum > 0.0
+            ? 12.0 * std::pow(3.0 * volume, 2.0 / 3.0) / edgeLengthSquaredSum
+            : 0.0;
+
+        ++report.tetrahedronCount;
+        if (volume <= volumeTolerance) ++report.degenerateTetrahedronCount;
+        if (report.tetrahedronCount == 1) {
+            report.minimumTetrahedronVolume = volume;
+            report.maximumTetrahedronVolume = volume;
+            report.minimumTetrahedronMeanRatio = meanRatio;
+            report.maximumTetrahedronMeanRatio = meanRatio;
+        } else {
+            report.minimumTetrahedronVolume =
+                std::min(report.minimumTetrahedronVolume, volume);
+            report.maximumTetrahedronVolume =
+                std::max(report.maximumTetrahedronVolume, volume);
+            report.minimumTetrahedronMeanRatio =
+                std::min(report.minimumTetrahedronMeanRatio, meanRatio);
+            report.maximumTetrahedronMeanRatio =
+                std::max(report.maximumTetrahedronMeanRatio, meanRatio);
+        }
+    }
     return report;
 }
 
@@ -412,6 +480,14 @@ std::string GmshMeshReadReportToJson(const GmshMeshReadReport& report) {
         << "    \"negative_xy_orientation_count\": " << report.negativeXYTriangleCount << ",\n"
         << "    \"minimum_area\": " << report.minimumTriangleArea << ",\n"
         << "    \"maximum_area\": " << report.maximumTriangleArea << "\n"
+        << "  },\n"
+        << "  \"tetra_4_geometry\": {\n"
+        << "    \"count\": " << report.tetrahedronCount << ",\n"
+        << "    \"degenerate_count\": " << report.degenerateTetrahedronCount << ",\n"
+        << "    \"minimum_volume\": " << report.minimumTetrahedronVolume << ",\n"
+        << "    \"maximum_volume\": " << report.maximumTetrahedronVolume << ",\n"
+        << "    \"minimum_mean_ratio\": " << report.minimumTetrahedronMeanRatio << ",\n"
+        << "    \"maximum_mean_ratio\": " << report.maximumTetrahedronMeanRatio << "\n"
         << "  },\n"
         << "  \"validation\": {\n"
         << "    \"unique_source_tags\": \"PASS\",\n"

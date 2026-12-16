@@ -1697,19 +1697,24 @@ int run_circular_tee_occ_native_case(int argc, char** argv) {
   }
   if (actualGroups != expectedGroups)
     throw std::runtime_error("OCC Native MSH4 physical groups do not match the selected T-junction operating mode");
-  std::size_t tetrahedra = 0;
-  for (const auto& element : mesh.elements)
-    if (element.entityDimension == 3 && element.type == 4 &&
-        element.nodeTags.size() == 4) ++tetrahedra;
-  if (tetrahedra == 0)
-    throw std::runtime_error("OCC Native MSH4 output contains no TETRA_4 volume elements");
+  const ONEFLOW::GmshTetrahedralTopologyReport topology =
+      ONEFLOW::ValidateGmshTetrahedralTopology(mesh);
+  const ONEFLOW::GmshMeshReadReport meshMetrics =
+      ONEFLOW::BuildGmshMeshReadReport(mesh);
 
   nlohmann::json nativeReport{
       {"status", "success"},
+      {"validated", true},
       {"implementation", "native_cpp"},
       {"operating_mode", operatingMode},
       {"msh_version", "4.1"},
-      {"tetrahedron_count", tetrahedra},
+      {"tetrahedron_count", topology.tetrahedronCount},
+      {"tetrahedral_topology", {
+          {"boundary_face_count", topology.boundaryFaceCount},
+          {"internal_face_count", topology.internalFaceCount},
+          {"surface_triangle_count", topology.surfaceTriangleCount}}},
+      {"mesh_metrics", nlohmann::json::parse(
+          ONEFLOW::GmshMeshReadReportToJson(meshMetrics))},
       {"physical_groups", nlohmann::json::array()}};
   for (const auto& name : actualGroups)
     nativeReport["physical_groups"].push_back(name);

@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <cmath>
 #include "GmshMeshReader.h"
 #include <stdexcept>
 #include <string>
@@ -190,6 +191,72 @@ TEST(GmshMeshReaderTest, RejectsSurfaceTrianglesThatDoNotMatchTetrahedralFaces) 
 }
 
 
+TEST(GmshMeshReaderTest, ReportsUnitMeanRatioForRegularTetrahedron) {
+    ONEFLOW::GmshMesh mesh;
+    const double root3 = std::sqrt(3.0);
+    const double rootTwoThirds = std::sqrt(2.0 / 3.0);
+    const std::array<std::array<double, 3>, 4> coordinates{{
+        {{0.0, 0.0, 0.0}},
+        {{1.0, 0.0, 0.0}},
+        {{0.5, root3 / 2.0, 0.0}},
+        {{0.5, root3 / 6.0, rootTwoThirds}}
+    }};
+    for (std::size_t i = 0; i < coordinates.size(); ++i) {
+        ONEFLOW::GmshNode node;
+        node.tag = static_cast<long long>(i + 1);
+        node.coordinates = coordinates[i];
+        mesh.nodeTagToIndex.emplace(node.tag, mesh.nodes.size());
+        mesh.nodes.push_back(node);
+    }
+    ONEFLOW::GmshElement tetrahedron;
+    tetrahedron.entityDimension = 3;
+    tetrahedron.type = 4;
+    tetrahedron.nodeTags = {1, 2, 3, 4};
+    mesh.elements.push_back(tetrahedron);
+
+    const auto report = ONEFLOW::BuildGmshMeshReadReport(mesh);
+    EXPECT_EQ(report.tetrahedronCount, 1u);
+    EXPECT_EQ(report.degenerateTetrahedronCount, 0u);
+    EXPECT_NEAR(report.minimumTetrahedronVolume, std::sqrt(2.0) / 12.0, 1.0e-12);
+    EXPECT_NEAR(report.maximumTetrahedronVolume, std::sqrt(2.0) / 12.0, 1.0e-12);
+    EXPECT_NEAR(report.minimumTetrahedronMeanRatio, 1.0, 1.0e-12);
+    EXPECT_NEAR(report.maximumTetrahedronMeanRatio, 1.0, 1.0e-12);
+
+    const std::string json = ONEFLOW::GmshMeshReadReportToJson(report);
+    EXPECT_NE(json.find("\"tetra_4_geometry\""), std::string::npos);
+    EXPECT_NE(json.find("\"minimum_mean_ratio\""), std::string::npos);
+}
+
+TEST(GmshMeshReaderTest, ReportsDegenerateTetrahedronWithoutHidingItsQuality) {
+    ONEFLOW::GmshMesh mesh;
+    const std::array<std::array<double, 3>, 4> coordinates{{
+        {{0.0, 0.0, 0.0}},
+        {{1.0, 0.0, 0.0}},
+        {{0.0, 1.0, 0.0}},
+        {{1.0, 1.0, 0.0}}
+    }};
+    for (std::size_t i = 0; i < coordinates.size(); ++i) {
+        ONEFLOW::GmshNode node;
+        node.tag = static_cast<long long>(i + 1);
+        node.coordinates = coordinates[i];
+        mesh.nodeTagToIndex.emplace(node.tag, mesh.nodes.size());
+        mesh.nodes.push_back(node);
+    }
+    ONEFLOW::GmshElement tetrahedron;
+    tetrahedron.entityDimension = 3;
+    tetrahedron.type = 4;
+    tetrahedron.nodeTags = {1, 2, 3, 4};
+    mesh.elements.push_back(tetrahedron);
+
+    const auto report = ONEFLOW::BuildGmshMeshReadReport(mesh);
+    EXPECT_EQ(report.tetrahedronCount, 1u);
+    EXPECT_EQ(report.degenerateTetrahedronCount, 1u);
+    EXPECT_DOUBLE_EQ(report.minimumTetrahedronVolume, 0.0);
+    EXPECT_DOUBLE_EQ(report.maximumTetrahedronVolume, 0.0);
+    EXPECT_DOUBLE_EQ(report.minimumTetrahedronMeanRatio, 0.0);
+    EXPECT_DOUBLE_EQ(report.maximumTetrahedronMeanRatio, 0.0);
+}
+
 TEST(GmshMeshReaderTest, ReadsBundledSquareMshFileAndBuildsDiagnosticReport) {
     const std::string path =
         std::string(ONEFLOW_SOURCE_DIR) + "/grid/conversion/gmsh_to_cgns/grid/square.msh";
@@ -221,6 +288,8 @@ TEST(GmshMeshReaderTest, ReadsBundledSquareMshFileAndBuildsDiagnosticReport) {
     EXPECT_DOUBLE_EQ(report.maximumCoordinates[1], 1.0);
     EXPECT_DOUBLE_EQ(report.minimumTriangleArea, 0.5);
     EXPECT_DOUBLE_EQ(report.maximumTriangleArea, 0.5);
+    EXPECT_EQ(report.tetrahedronCount, 0u);
+    EXPECT_EQ(report.degenerateTetrahedronCount, 0u);
 
     const std::string json = ONEFLOW::GmshMeshReadReportToJson(report);
     EXPECT_NE(json.find("\"status\": \"READ_SUCCESS\""), std::string::npos);
