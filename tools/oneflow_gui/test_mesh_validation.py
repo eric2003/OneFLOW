@@ -2148,6 +2148,14 @@ class MeshValidationCatalogTest(unittest.TestCase):
         geometry_index = cpp_command.index("--geometry")
         self.assertEqual(cpp_command[geometry_index + 1], "pipe-bend")
 
+    def test_hybrid_choice_is_presented_as_cpp_and_python(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        options = mesh_case_implementation_options(
+            repository_root, "stl_to_gmsh_pipe_tee_circular_duct_occ_native"
+        )
+        hybrid = next(item for item in options if item[0] == "hybrid")
+        self.assertEqual(hybrid[1], "C++ & Python")
+
     def test_pipe_tee_validation_supports_all_three_operating_modes(self):
         repository_root = Path(__file__).resolve().parents[2]
         catalog = json.loads(
