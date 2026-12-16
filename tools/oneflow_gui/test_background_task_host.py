@@ -268,6 +268,27 @@ class BackgroundTaskHostTest(unittest.TestCase):
         self.assertIn("CloseHandle failed after retry", log_output)
         self.assertIn("Final status: failed", log_output)
 
+    def test_host_cleanup_exception_marks_task_failed(self) -> None:
+        from unittest.mock import patch
+
+        with patch(
+            "tools.oneflow_gui.background_task_host.cleanup_process_resources",
+            side_effect=RuntimeError("simulated cleanup contract failure"),
+        ):
+            result = run_host(
+                root=self.root,
+                task_id="task-001",
+                command=[sys.executable, "-S", "-c", "print('completed')"],
+                cwd=self.root,
+                poll_interval=0.01,
+            )
+
+        task = self.registry.load("task-001")
+        self.assertEqual(result, 1)
+        self.assertEqual(task.status, "failed")
+        self.assertIn("Process cleanup failed", task.message)
+        self.assertIn("simulated cleanup contract failure", self.log_file.read_text(encoding="utf-8"))
+
     def test_host_marks_incomplete_descendant_ownership_failed(self) -> None:
         from unittest.mock import patch
 

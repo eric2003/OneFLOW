@@ -82,6 +82,7 @@ def run_host(
     stop_requested = False
     job_attached = False
     termination_result: ProcessTerminationResult | None = None
+    cleanup_complete = True
     try:
         with log_file.open("a", encoding="utf-8", newline="\n") as stream:
             stream.write("Command: " + json.dumps(command, ensure_ascii=True) + "\n")
@@ -178,6 +179,7 @@ def run_host(
                     + json.dumps(cleanup.to_dict(), ensure_ascii=True, sort_keys=True),
                 )
                 if not cleanup.complete:
+                    cleanup_complete = False
                     cleanup_state = "failed" if not cleanup.success else "incomplete"
                     _write_log(
                         log_file,
@@ -190,9 +192,13 @@ def run_host(
                     if return_code == 0:
                         return_code = 1
             except Exception as error:
+                cleanup_complete = False
+                final_status = "failed"
+                final_message = f"Process cleanup failed: {error}"
+                if return_code == 0:
+                    return_code = 1
                 # Cleanup diagnostics must not prevent the task's final state
-                # from being persisted. The shared result is logged whenever
-                # the platform cleanup operation returns normally.
+                # from being persisted.
                 try:
                     _write_log(
                         log_file,
@@ -208,8 +214,9 @@ def run_host(
             # be reopened by a later request.
             if current.status in ACTIVE_STATUSES and stop_path.exists():
                 stop_path.unlink(missing_ok=True)
-                final_status = "stopped"
-                final_message = "Process stopped by request."
+                if cleanup_complete:
+                    final_status = "stopped"
+                    final_message = "Process stopped by request."
             return replace(
                 current,
                 status=final_status,
