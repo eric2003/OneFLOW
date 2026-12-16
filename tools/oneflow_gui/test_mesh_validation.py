@@ -3467,8 +3467,13 @@ class VariableSectionDiffuserMeshValidationRegistrationTest(unittest.TestCase):
                     {"python_reference", "hybrid", "native_cpp_geometry"},
                 )
                 self.assertEqual(implementations["hybrid"]["kind"], "hybrid")
-                self.assertEqual(entry["required_implementation_kinds"], ["python", "cpp"])
-                cpp_runner = root / implementations["native_cpp_geometry"]["script"]
+                self.assertEqual(entry["required_implementation_kinds"], ["python", "hybrid"])
+                migration = implementations["native_cpp_geometry"]
+                self.assertEqual(migration["kind"], "hybrid")
+                self.assertEqual(migration["target_kind"], "cpp")
+                self.assertEqual(migration["migration"]["status"], "in_progress")
+                self.assertEqual(set(migration["work_languages"]), {"cpp", "python"})
+                cpp_runner = root / migration["script"]
                 self.assertTrue(cpp_runner.is_file(), f"Missing C++ route adapter: {cpp_runner}")
                 cpp_steps = build_mesh_validation_cases(
                     root, case_id, "laminar_flat_plate",
