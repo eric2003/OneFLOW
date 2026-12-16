@@ -201,14 +201,12 @@ jobs:
           geometry_executable="$(find "$GITHUB_WORKSPACE/build" -type f -name OneFLOW_Geometry_CLI -perm -u+x -print -quit)"
           test -n "$geometry_executable"
           case_root="$RUNNER_TEMP/oneflow-oecd-nea-native-cpp-stl"
-          # Match the validated Python/Hybrid reference parameters exactly (source 0.03 m, volume 0.05 m).
-          python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py \
+          # Exercise the same benchmark-specific native CLI command selected by the GUI.
+          "$geometry_executable" oecd-nea-vattenfall-occ-to-stl-case \
             --case-directory "$case_root" \
             --gmsh "$GMSH_EXECUTABLE" \
-            --executable "$geometry_executable" \
-            --meshing-route stl \
-            --source-surface-mesh-size 0.03 \
-            --volume-mesh-size 0.05
+            --mesh-size 0.03 \
+            --operating-mode main_left_branch_inlets
           stl="$case_root/input/pipe_tee_oecd_nea_vattenfall.stl"
           surface_mesh="$case_root/input/pipe_tee_oecd_nea_vattenfall.surface.msh"
           volume_mesh="$case_root/results/pipe_tee_oecd_nea_vattenfall.msh"
@@ -226,13 +224,13 @@ jobs:
           PY
 
           generic_case_root="$case_root/generic-planar-cut"
-          echo "===== OECD/NEA Generic Planar Cut: native C++ source + cutter + volume mesher ====="
-          python -u grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/cpp/run_cpp_case.py \
+          echo "===== OECD/NEA Generic Planar Cut: direct native C++ route command ====="
+          "$geometry_executable" oecd-nea-vattenfall-generic-planar-cut-case \
             --case-directory "$generic_case_root" \
             --gmsh "$GMSH_EXECUTABLE" \
-            --executable "$geometry_executable" \
-            --source-surface-mesh-size 0.03 \
-            --volume-mesh-size 0.06
+            --mesh-size 0.03 \
+            --operating-mode main_left_branch_inlets \
+            --cut-inset-diameter-factor 0.5
           generic_report="$generic_case_root/results/pipe_tee_oecd_nea_vattenfall.report.json"
           generic_route_report="$generic_case_root/results/oecd_nea_vattenfall_generic_planar_cut.route-report.json"
           test -s "$generic_report"
