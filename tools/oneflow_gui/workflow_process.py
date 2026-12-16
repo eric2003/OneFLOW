@@ -18,13 +18,29 @@ def _process_creation_options() -> dict[str, object]:
 
 @dataclass(frozen=True, slots=True)
 class ProcessResult:
-    """Outcome of one external process."""
+    """Direct-child outcome plus the process-lifecycle postcondition."""
 
     status: str
     return_code: int
     message: str
     cleanup: ProcessCleanupResult | None = None
     output_errors: tuple[str, ...] = ()
+
+    @property
+    def lifecycle_status(self) -> str:
+        """Return the task outcome after applying the cleanup postcondition."""
+        if self.cleanup is not None and not self.cleanup.complete:
+            return "failed"
+        return self.status
+
+    @property
+    def lifecycle_return_code(self) -> int:
+        """Return the task-level code without rewriting the direct-child result."""
+        if self.cleanup is not None and not self.cleanup.complete:
+            return 1
+        if self.status == "failed" and self.return_code == 0:
+            return 1
+        return self.return_code
 
 
 def run_process(

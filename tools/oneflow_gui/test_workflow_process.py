@@ -16,7 +16,7 @@ from tools.oneflow_gui.process_execution import (
     ProcessCleanupResult,
     ProcessExecution,
 )
-from tools.oneflow_gui.workflow_process import run_process
+from tools.oneflow_gui.workflow_process import ProcessResult, run_process
 
 
 class WorkflowProcessTest(unittest.TestCase):
@@ -140,6 +140,32 @@ class WorkflowProcessTest(unittest.TestCase):
         self.assertIs(result.cleanup, cleanup)
         self.assertIn("Process cleanup failed", result.message)
         self.assertIn("permission denied", result.message)
+
+    def test_incomplete_cleanup_fails_lifecycle_without_rewriting_process_status(self) -> None:
+        cleanup = ProcessCleanupResult("direct_child_only", ())
+        result = ProcessResult(
+            "succeeded", 0, "process exited; descendant ownership unavailable", cleanup
+        )
+
+        self.assertEqual(result.status, "succeeded")
+        self.assertEqual(result.return_code, 0)
+        self.assertEqual(result.lifecycle_status, "failed")
+        self.assertEqual(result.lifecycle_return_code, 1)
+
+        failed_process = ProcessResult("failed", 7, "solver exited with code 7")
+        self.assertEqual(failed_process.lifecycle_status, "failed")
+        self.assertEqual(failed_process.lifecycle_return_code, 7)
+
+    def test_cleanup_failure_fails_lifecycle_outcome(self) -> None:
+        cleanup = ProcessCleanupResult(
+            "posix_process_group",
+            (ProcessCleanupOperation("terminate_group", True, False, "permission denied"),),
+        )
+        result = ProcessResult("succeeded", 0, "process exited", cleanup)
+
+        self.assertEqual(result.status, "succeeded")
+        self.assertEqual(result.lifecycle_status, "failed")
+        self.assertEqual(result.lifecycle_return_code, 1)
 
     def test_nonzero_exit_is_a_failed_result(self) -> None:
         result, output = self._run("print('solver failed'); raise SystemExit(7)")

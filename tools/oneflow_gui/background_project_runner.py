@@ -138,14 +138,9 @@ def _run_project(
             _log("Process output errors: " + json.dumps(result.output_errors, ensure_ascii=True))
         if getattr(result, "cleanup", None) is not None:
             _log("Process cleanup: " + json.dumps(result.cleanup.to_dict(), ensure_ascii=True))
-        cleanup = getattr(result, "cleanup", None)
-        outcome_status = (
-            result.status if cleanup is None or cleanup.complete else "failed"
-        )
         return _ProjectRunOutcome(
-            outcome_status,
-            result.return_code
-            if outcome_status in {"succeeded", "cancelled"} else 1,
+            result.lifecycle_status,
+            result.lifecycle_return_code,
         )
     except (OSError, ValueError, shutil.Error, json.JSONDecodeError) as error:
         _log(f"Project run failed: {error}")

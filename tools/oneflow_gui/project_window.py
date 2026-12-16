@@ -236,10 +236,10 @@ class ProjectRunWorker(QThread):
             self.completed.emit(
                 ProjectRunOutcome(
                     self._run_id,
-                    result.status,
+                    result.lifecycle_status,
                     result.message,
                     project_directory,
-                    result.return_code,
+                    result.lifecycle_return_code,
                 )
             )
         except (OSError, shutil.Error, ValueError) as error:

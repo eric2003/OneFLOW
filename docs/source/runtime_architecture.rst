@@ -1269,6 +1269,9 @@ name, whether it was attempted, success/failure, and diagnostic detail.
 Callers must not infer successful cleanup from a zero process exit code.
 
 The cleanup result also states the ownership boundary established at launch.
+The workflow-process adapter exposes both the direct-child process status and
+the task-level lifecycle status/return code. The latter apply the cleanup
+completeness postcondition without rewriting the original process exit fact.
 POSIX execution owns a newly created process group and reports its cleanup
 operation. Windows descendant-wide ownership exists only when the child was
 successfully attached to the kill-on-close Job Object. If Job Object attachment
