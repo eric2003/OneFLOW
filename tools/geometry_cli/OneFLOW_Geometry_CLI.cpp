@@ -2408,8 +2408,6 @@ int run_oecd_nea_vattenfall_case(
   }
 }
 
-}
-
 int main(int argc,char** argv){
  try{
   if(argc>1 && std::string(argv[1])=="oecd-nea-vattenfall-occ-native-case")
