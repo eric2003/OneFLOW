@@ -227,9 +227,19 @@ ProcessResult RunProcess(
     // __GLIBC__ but has no declaration, so the old guard broke the build.
     // Without a chdir action the caller gets ENOTSUP instead of a silent spawn
     // in the wrong directory.
-#if defined(__APPLE__) || \
-    ( defined(__GLIBC__) && \
-      ( __GLIBC__ > 2 || ( __GLIBC__ == 2 && __GLIBC_MINOR__ >= 29 ) ) )
+#if defined(__APPLE__)
+    if ( spawnError == 0 && ! workingDirectory.empty() )
+    {
+#if defined(__MAC_OS_X_VERSION_MAX_ALLOWED) && __MAC_OS_X_VERSION_MAX_ALLOWED >= 260000
+        spawnError = posix_spawn_file_actions_addchdir(
+            &actions, workingDirectory.c_str() );
+#else
+        spawnError = posix_spawn_file_actions_addchdir_np(
+            &actions, workingDirectory.c_str() );
+#endif
+    }
+#elif defined(__GLIBC__) && \
+    ( __GLIBC__ > 2 || ( __GLIBC__ == 2 && __GLIBC_MINOR__ >= 29 ) )
     if ( spawnError == 0 && ! workingDirectory.empty() )
         spawnError = posix_spawn_file_actions_addchdir_np(
             &actions, workingDirectory.c_str() );
