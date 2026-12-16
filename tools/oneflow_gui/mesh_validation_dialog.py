@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -13,7 +14,8 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from PySide6.QtCore import QThread, Signal, Qt
+from PySide6.QtCore import QThread, Signal, Qt, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
     QFileDialog, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
@@ -51,11 +53,13 @@ class MeshValidationWorker(QThread):
 
     def __init__(
         self, commands: list[tuple[str, tuple[str, ...], Path]],
-        log_directory: Path,
+        log_directory: Path, directory_log_path: Path,
     ) -> None:
         super().__init__()
         self._commands = commands
         self._log_directory = Path(log_directory)
+        self._directory_log_path = Path(directory_log_path)
+        self._recorded_stage_directories: set[str] = set()
         self._cancel = threading.Event()
         self._process: subprocess.Popen[str] | None = None
         self._lock = threading.Lock()
@@ -71,6 +75,8 @@ class MeshValidationWorker(QThread):
         passed: list[str] = []
         failed: list[str] = []
         self._log_directory.mkdir(parents=True, exist_ok=True)
+        self._directory_log_path.parent.mkdir(parents=True, exist_ok=True)
+        self._directory_log_path.write_text("", encoding="utf-8", newline="\n")
         for label, arguments, working_directory in self._commands:
             if self._cancel.is_set():
                 break
@@ -106,6 +112,15 @@ class MeshValidationWorker(QThread):
                                     event = parse_progress_event(rendered_line)
                                     if event is not None:
                                         progress_events.append(event)
+                                        stage_directory = event.get("stage_directory")
+                                        if isinstance(stage_directory, str) and stage_directory.strip():
+                                            directory = str(Path(stage_directory).expanduser())
+                                            if directory not in self._recorded_stage_directories:
+                                                self._recorded_stage_directories.add(directory)
+                                                with self._directory_log_path.open(
+                                                    "a", encoding="utf-8", newline="\n"
+                                                ) as directory_log:
+                                                    directory_log.write(directory + os.sep + "\n")
                                         log_stream.write(rendered_line + "\n")
                                         log_stream.flush()
                                         self.progress_event.emit(event)
@@ -566,10 +581,18 @@ class MeshValidationDialog(QDialog):
                 else UserDataPaths.discover().mesh_validation
             )
         )
-        self.workspace_label = QLabel("Validation output: " + str(workspace))
+        self.workspace_label = QLabel("Validation output: waiting for an active Stage.")
         self.workspace_label.setWordWrap(True)
         self.workspace_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        content_layout.addWidget(self.workspace_label)
+        workspace_row = QHBoxLayout()
+        workspace_row.addWidget(self.workspace_label, 1)
+        self.view_directories_button = QPushButton("View directories")
+        self.view_directories_button.setToolTip(
+            "Open the plain-text list of Stage working directories from the latest run."
+        )
+        self.view_directories_button.clicked.connect(self._open_directory_log)
+        workspace_row.addWidget(self.view_directories_button)
+        content_layout.addLayout(workspace_row)
         self.case_tree.itemChanged.connect(
             lambda _item, _column: self._refresh_workspace_label()
         )
@@ -747,26 +770,25 @@ class MeshValidationDialog(QDialog):
                 paths = [UserDataPaths.discover().mesh_validation]
 
         unique_paths = list(dict.fromkeys(Path(path) for path in paths))
+        self.workspace_label.setText("Validation output: waiting for an active Stage.")
+        self.workspace_label.setToolTip("")
         if len(unique_paths) == 1:
-            rendered = str(unique_paths[0])
-            self.workspace_label.setText("Validation output: " + rendered)
-            self.workspace_label.setToolTip(rendered)
             self._history_workspace = unique_paths[0]
         else:
-            rendered_paths = [str(path) for path in unique_paths]
-            visible_paths = rendered_paths[:5]
-            suffix = (
-                f"\n… and {len(rendered_paths) - len(visible_paths)} more"
-                if len(rendered_paths) > len(visible_paths) else ""
-            )
-            self.workspace_label.setText(
-                f"Validation output ({len(rendered_paths)} Case-specific directories):\n"
-                + "\n".join(visible_paths) + suffix
-            )
-            self.workspace_label.setToolTip("\n".join(rendered_paths))
             self._history_workspace = UserDataPaths.discover().mesh_validation
         if hasattr(self, "history_tree"):
             self._refresh_run_history()
+
+    def _open_directory_log(self) -> None:
+        """Open the latest run's concise Stage-directory inventory."""
+        path = UserDataPaths.discover().mesh_validation / "_validation-output-directories.log"
+        if not path.is_file():
+            QMessageBox.information(
+                self, "Validation directories",
+                "No Stage directory log is available yet. Run validation first.",
+            )
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
     def _set_subtree_state(self, item: QTreeWidgetItem, state: Qt.CheckState) -> None:
         item.setCheckState(0, state)
@@ -946,7 +968,8 @@ class MeshValidationDialog(QDialog):
         self.run_button.setEnabled(False)
         self.stop_button.setEnabled(True)
         log_directory = UserDataPaths.discover().mesh_validation / "_execution-logs"
-        self._worker = MeshValidationWorker(commands, log_directory)
+        directory_log_path = UserDataPaths.discover().mesh_validation / "_validation-output-directories.log"
+        self._worker = MeshValidationWorker(commands, log_directory, directory_log_path)
         self.execution_stage_tree.clear()
         self.execution_progress.setValue(0)
         self.execution_summary.setText("Execution started. Waiting for structured stage events.")
@@ -964,6 +987,11 @@ class MeshValidationDialog(QDialog):
         stage_id = str(event.get("stage_id") or case_id)
         status = str(event.get("status") or "running")
         message = str(event.get("message") or "")
+        stage_directory = event.get("stage_directory")
+        if status == "running" and isinstance(stage_directory, str) and stage_directory.strip():
+            rendered_directory = str(Path(stage_directory).expanduser())
+            self.workspace_label.setText("Validation output: " + rendered_directory)
+            self.workspace_label.setToolTip(rendered_directory)
         if event.get("progress_scope") == "substage":
             completed = event.get("completed_substages")
             total = event.get("total_substages")

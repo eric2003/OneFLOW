@@ -2310,6 +2310,7 @@ def run_mesh_validation(
             "workflow": "mesh_validation",
             "case_id": step.case_id,
             "stage_id": step.case_id,
+            "stage_directory": str(step.directory),
             "status": status,
             "completed_stages": progress_completed_stages,
             "total_stages": progress_total_stages,

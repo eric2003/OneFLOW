@@ -1946,7 +1946,8 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 "native_cpp_geometry",
             )
             self.assertEqual(
-                dialog.workspace_label.text(), "Validation output: " + str(expected)
+                dialog.workspace_label.text(),
+                "Validation output: waiting for an active Stage.",
             )
 
             python_item = next(
@@ -1965,7 +1966,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             )
             self.assertEqual(
                 dialog.workspace_label.text(),
-                "Validation output: " + str(python_expected),
+                "Validation output: waiting for an active Stage.",
             )
             self.assertNotEqual(expected, python_expected)
         finally:
@@ -1993,9 +1994,32 @@ class MeshValidationCatalogTest(unittest.TestCase):
             dialog._refresh_workspace_label()
             expected = mesh_validation_workspace(repository_root, case_id)
             self.assertEqual(
-                dialog.workspace_label.text(), "Validation output: " + str(expected)
+                dialog.workspace_label.text(),
+                "Validation output: waiting for an active Stage.",
             )
             self.assertIn("prolate_spheroid", str(expected))
+        finally:
+            dialog.close()
+            dialog.deleteLater()
+
+    def test_validation_output_label_tracks_actual_stage_directory_event(self):
+        from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
+
+        repository_root = Path(__file__).resolve().parents[2]
+        dialog = MeshValidationDialog(repository_root)
+        try:
+            stage_directory = Path(tempfile.gettempdir()) / "oneflow-stage" / "gmsh_to_cgns"
+            dialog._progress_event_received({
+                "case_id": "mesh_case",
+                "stage_id": "gmsh_to_cgns",
+                "status": "running",
+                "stage_directory": str(stage_directory),
+                "message": "Stage started.",
+            })
+            self.assertEqual(
+                dialog.workspace_label.text(),
+                "Validation output: " + str(stage_directory),
+            )
         finally:
             dialog.close()
             dialog.deleteLater()
