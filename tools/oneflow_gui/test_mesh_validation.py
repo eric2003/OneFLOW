@@ -2218,7 +2218,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             }
             self.assertEqual(set(implementations), {"python_reference", "hybrid", "native_cpp_geometry"})
             hybrid = implementations["hybrid"]
-            self.assertEqual(hybrid["kind"], "cpp")
+            self.assertEqual(hybrid["kind"], "hybrid")
             self.assertTrue((repository_root / hybrid["script"]).is_file(), case_id)
             options = mesh_case_implementation_options(repository_root, case_id)
             self.assertEqual(
@@ -2226,6 +2226,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 ["python_reference", "hybrid", "native_cpp_geometry"],
                 case_id,
             )
+            self.assertEqual(options[1][1], "C++ & Python", case_id)
             cpp = implementations["native_cpp_geometry"]
             self.assertEqual(cpp["kind"], "cpp")
             with mock.patch(
@@ -3834,7 +3835,7 @@ class HybridCppInventoryTest(unittest.TestCase):
             option_ids = [item[0] for item in mesh_case_implementation_options(root, entry["id"])]
             self.assertIn("hybrid", option_ids, entry["id"])
             self.assertEqual(hybrid.get("workspace_component"), "hybrid", entry["id"])
-            self.assertEqual(hybrid.get("kind"), "cpp", entry["id"])
+            self.assertEqual(hybrid.get("kind"), "hybrid", entry["id"])
             self.assertIn("Hybrid", hybrid.get("label", ""), entry["id"])
             for cpp in cpp_routes:
                 self.assertNotEqual(cpp.get("id"), "hybrid", entry["id"])
@@ -3897,7 +3898,8 @@ class HybridCppInventoryTest(unittest.TestCase):
                     or "hybrid" in hybrid_script.stem.lower(),
                     f"Hybrid runner must live in a distinct Hybrid path: {hybrid_script}",
                 )
-                self.assertEqual(cpp.get("kind"), hybrid.get("kind"), entry["id"])
+                self.assertEqual(cpp.get("kind"), "cpp", entry["id"])
+                self.assertEqual(hybrid.get("kind"), "hybrid", entry["id"])
             checked += 1
         self.assertGreaterEqual(checked, 40)
 

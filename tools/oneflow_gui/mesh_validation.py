@@ -699,7 +699,7 @@ def build_mesh_validation_cases(
     implementation = execution.get("kind", "oneflow")
     if (
         mesh.get("group") != "STL to Gmsh"
-        or implementation not in {"oneflow", "python", "existing_mesh"}
+        or implementation not in {"oneflow", "python", "hybrid", "cpp", "existing_mesh"}
     ):
         raise ValueError(
             f"Case {mesh_case_id!r} is not a supported Mesh-to-CFD validation entry."
