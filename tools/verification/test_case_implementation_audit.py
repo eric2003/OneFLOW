@@ -9,6 +9,32 @@ from tools.verification.case_implementation_audit import (
 
 
 class CaseImplementationAuditTest(unittest.TestCase):
+    def test_kind_must_match_declared_work_languages(self) -> None:
+        catalog = {
+            "cases": [{
+                "id": "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
+                "execution": {"implementations": [
+                    {"id": "python_reference", "kind": "python", "work_languages": ["python"]},
+                    {"id": "hybrid", "kind": "hybrid", "work_languages": ["cpp", "python"]},
+                    {"id": "native_cpp_geometry", "kind": "cpp", "work_languages": ["cpp", "python"]},
+                ]},
+            }]
+        }
+        issues = _catalog_issues(catalog)
+        self.assertTrue(any("expected 'hybrid'" in issue for issue in issues))
+
+    def test_circular_duct_implementations_require_work_languages(self) -> None:
+        catalog = {
+            "cases": [{
+                "id": "stl_to_gmsh_pipe_tee_circular_duct_occ_native",
+                "execution": {"implementations": [
+                    {"id": "native_cpp_geometry", "kind": "cpp"},
+                ]},
+            }]
+        }
+        issues = _catalog_issues(catalog)
+        self.assertTrue(any("work_languages is required" in issue for issue in issues))
+
     def test_multi_implementation_default_is_detected(self) -> None:
         catalog = {
             "cases": [{

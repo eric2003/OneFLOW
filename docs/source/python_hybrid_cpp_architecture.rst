@@ -49,12 +49,15 @@ implementation: it is a frozen, independently registered snapshot of the
 original C++ workflow at the split point. It starts with the same behavior as
 C++, then remains separate while C++ evolves.
 
-The original C++ route may initially contain the same Python orchestration or
-Python-owned algorithm steps as Hybrid. That does not change its route
-identity: C++ is the evolving implementation track, while Hybrid preserves
-the historical mixed workflow. Remaining Python dependencies in C++ must be
-visible and progressively replaced; they must not cause the C++ Case to be
-renamed or redirected to Hybrid.
+The original C++ route keeps its stable Case ID, ``cpp/`` workspace,
+and migration identity even while Python-owned steps remain. Its ``kind``
+must nevertheless describe the actual execution work: while substantive
+Python processing remains alongside C++, declare ``kind: hybrid`` and
+``work_languages: ["cpp", "python"]``. Once those Python-owned steps have
+been replaced and the complete route performs its OneFLOW-owned work in C++,
+change the declaration to ``kind: cpp`` and ``work_languages: ["cpp"]``.
+This is a classification update, not a Case rename or a change to the frozen
+Hybrid baseline.
 
 Terminology and route identity
 ------------------------------
@@ -70,11 +73,14 @@ For catalogued implementations:
   kinds and not directory names. Do not rename them as part of a runner or
   directory cleanup without an explicit migration of saved selections and
   persisted reports.
-* ``kind`` identifies which languages perform the implementation's
-  substantive OneFLOW algorithms and workflow work:
-  ``python`` means Python performs that work; ``cpp`` means C++ performs
-  it; ``hybrid`` means both Python and C++ contribute substantive algorithms
-  or workflow execution.
+* ``work_languages`` explicitly lists the languages that perform
+  substantive OneFLOW-owned algorithms or data/workflow processing for this
+  implementation. Third-party tools and libraries (Gmsh, OCC, CGNS, HDF5,
+  etc.) are not included.
+* ``kind`` is derived from ``work_languages``: ``["python"]`` means
+  ``python``; ``["cpp"]`` means ``cpp``; and ``["cpp", "python"]`` means
+  ``hybrid``. The Case implementation audit checks that the declared
+  ``kind`` matches this language ownership.
 * A Python script that only prepares paths/arguments and starts a C++ process,
   then leaves the work and results to that process, does not make the route
   Hybrid. It remains ``kind: cpp``. A script that performs Python algorithms,
