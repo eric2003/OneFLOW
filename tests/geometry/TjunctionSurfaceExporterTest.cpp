@@ -1,4 +1,5 @@
 #include "GeometryHash.h"
+#include "GmshMeshReader.h"
 #include "StlMeshIO.h"
 #include "TjunctionSurfaceExporter.h"
 
@@ -144,6 +145,53 @@ TEST(TjunctionSurfaceExporterTest, RejectsUnsupportedVersionWithoutWritingArtifa
         requestPath.string(), temporary.File("result.json").string()),
         std::invalid_argument);
     EXPECT_FALSE(std::filesystem::exists(output));
+}
+
+
+TEST(TjunctionSurfaceExporterTest, ExportsNamedGmshSurfaceGroupsThroughNativeBridge)
+{
+    TemporaryDirectory temporary;
+    ONEFLOW::GmshMesh mesh;
+    const std::array<std::string, 4> names{
+        "wall", "main_left", "main_right", "branch"};
+    const std::array<std::array<std::array<double, 3>, 3>, 4> triangles{{
+        {{{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}}},
+        {{{0.0, 0.0, 1.0}, {1.0, 0.0, 1.0}, {0.0, 1.0, 1.0}}},
+        {{{0.0, 0.0, 2.0}, {1.0, 0.0, 2.0}, {0.0, 1.0, 2.0}}},
+        {{{0.0, 0.0, 3.0}, {1.0, 0.0, 3.0}, {0.0, 1.0, 3.0}}}
+    }};
+
+    long long nextNodeTag = 1;
+    for (std::size_t region = 0; region < names.size(); ++region) {
+        const long long entityTag = static_cast<long long>(region + 1);
+        const long long physicalTag = static_cast<long long>(region + 1);
+        mesh.physicalNames[{2, physicalTag}] = names[region];
+        mesh.entityPhysicalTags[{2, entityTag}] = {physicalTag};
+        std::vector<long long> nodeTags;
+        for (const auto& point : triangles[region]) {
+            const std::size_t index = mesh.nodes.size();
+            mesh.nodes.push_back({
+                nextNodeTag, point, 2, entityTag, {}});
+            mesh.nodeTagToIndex[nextNodeTag] = index;
+            nodeTags.push_back(nextNodeTag++);
+        }
+        mesh.elements.push_back({
+            static_cast<long long>(region + 1), 2, 2, entityTag, nodeTags});
+    }
+
+    const auto output = temporary.File("tee.stl");
+    const auto resultPath = temporary.File("result.json");
+    ASSERT_NO_THROW(ONEFLOW::ExportTjunctionSurfaceMesh(
+        mesh, output.string(), "main_left_branch_inlets", resultPath.string()));
+
+    const Json result = ReadJson(resultPath);
+    EXPECT_EQ(result.at("status"), "success");
+    EXPECT_EQ(result.at("surface").at("triangle_count"), 4);
+    EXPECT_EQ(result.at("subregions").size(), 3u);
+    const auto closed = ONEFLOW::StlMeshReader::Read(
+        output.string(), ONEFLOW::StlFormat::Binary);
+    EXPECT_EQ(closed.triangles.size(), 4u);
+    EXPECT_FALSE(std::filesystem::exists(output.string() + ".request.json"));
 }
 
 } // namespace
