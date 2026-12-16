@@ -28,6 +28,20 @@ that report for MSH structure, tetrahedral topology, Physical Group, and
 Boolean-union containment evidence; it does not parse the same MSH again with
 the Python reader. Python and Hybrid routes continue to use the existing
 Python MSH inspection path.
+
+The four OECD/NEA–Vattenfall C++ choices are dispatched directly through
+benchmark-specific commands in the shared ``OneFLOW_Geometry_CLI`` executable:
+``oecd-nea-vattenfall-occ-native-case``,
+``oecd-nea-vattenfall-occ-to-stl-case``,
+``oecd-nea-vattenfall-manual-stl-alias-case``, and
+``oecd-nea-vattenfall-generic-planar-cut-case``. These commands read the
+benchmark geometry parameters from ``benchmark.json`` and orchestrate the
+native C++ geometry producer, STL cutter where applicable, and native volume
+mesher in one process. The GUI does not invoke a Python runner or compile a
+case-specific executable for these C++ choices. Python and Hybrid selections
+retain their existing runner paths and behavior. The Manual STL choice remains
+an explicitly temporary alias of OCC-to-STL, not an independent Manual STL
+algorithm.
 Mesh Case labels use the full geometry, construction route, and volume-mesh
 method (for example, ``90-Degree Pipe Bend OCC Native with Automatic TETRA_4
 Volume Mesh``). When a Case has multiple producers, the GUI lists Python,
