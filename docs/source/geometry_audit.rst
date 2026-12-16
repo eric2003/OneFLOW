@@ -31,8 +31,10 @@ failure uses the normal Python CLI error behavior.
 - Legacy single-runner declarations remain valid without an implementation ID.
 - Explicit `execution.implementations` entries have unique, non-empty IDs.
 - Python runners parse successfully with Python's AST parser.
-- If an implementation entry declares an `implementation` mode, it must agree
-  with its `kind`.
+- An optional `implementation` field on a script runner is a lower-level
+  dispatch mode (`python` or `cpp`), not the catalog implementation kind.
+  For example, a frozen `kind: hybrid` workflow may intentionally dispatch its
+  C++ branch with `implementation: cpp`.
 
 Implementation entries may declare one of the lifecycle statuses
 `Not Implemented`, `Implemented`, `Not Verified`, `Blocked`, `Ready`,

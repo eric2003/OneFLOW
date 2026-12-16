@@ -269,8 +269,11 @@ def _audit_case_catalog(
                 issues.append(f"{case_id}: implementation {implementation_id} has unsupported status {status!r}")
                 continue
             implementation_mode = implementation.get("implementation")
-            if implementation_mode and implementation_mode != kind:
-                issues.append(f"{case_id}: implementation {implementation_id} declares mode {implementation_mode!r} but kind is {kind!r}")
+            if implementation_mode is not None and implementation_mode not in {"python", "cpp"}:
+                issues.append(
+                    f"{case_id}: implementation {implementation_id} declares "
+                    f"unsupported script dispatch mode {implementation_mode!r}"
+                )
             script = implementation.get("script")
             command = implementation.get("command")
             runner = implementation.get("runner", "script")

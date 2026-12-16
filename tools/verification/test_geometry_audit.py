@@ -51,6 +51,17 @@ class GeometryAuditTest(unittest.TestCase):
         self.assertEqual(report["summary"]["status"], "PASS")
         self.assertEqual(report["issues"], [])
 
+    def test_hybrid_kind_can_use_cpp_script_dispatch_mode(self) -> None:
+        root = self._repository(cpp_script="cases/cpp_runner.py")
+        catalog_path = root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        hybrid = catalog["cases"][0]["execution"]["implementations"][1]
+        hybrid.update({"kind": "hybrid", "implementation": "cpp"})
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_repository(root)
+        self.assertEqual(report["summary"]["status"], "PASS", report["issues"])
+        self.assertEqual(report["issues"], [])
+
     def test_native_cpp_cli_is_a_cpp_implementation_without_a_runner_script(self) -> None:
         root = self._repository(cpp_script="cases/cpp_runner.py")
         catalog_path = root / "grid/case_catalog.json"
