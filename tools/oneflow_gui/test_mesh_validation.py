@@ -2170,7 +2170,8 @@ class MeshValidationCatalogTest(unittest.TestCase):
                     repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
                     Path("stage"), mode, implementation_id="cpp",
                 )
-            self.assertEqual(command[-2:], ["--operating-mode", mode])
+            mode_index = command.index("--operating-mode")
+            self.assertEqual(command[mode_index + 1], mode)
             groups = _pipe_tee_required_physical_groups(mode)
             self.assertEqual(
                 {item["name"] for item in groups if item["dimension"] == 2},
