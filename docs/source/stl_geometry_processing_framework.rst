@@ -70,10 +70,12 @@ C++:
   compatibility path.
 * Native tests verify generic-versus-legacy two-plane parity, explicit
   rejection when cut boundaries intersect, adjacent source-cap reuse, and a
-  three-port T-shaped closed-shell fixture. The Python and C++ qualification
-  tests consume the same blind STL fixture and check the same three named
-  ports, cap counts, closed-shell topology and enclosed volume. The GUI and
-  native Case entry points remain two-plane integrations.
+  three-port T-shaped closed-shell fixture. A same-fixture regression also
+  compares the three-plane kernel with the existing three-pass two-plane
+  composition: named port loop and cap counts, closed-shell topology, and
+  enclosed volume are checked independently. This is a bounded rectangular
+  fixture comparison, not yet proof of parity for the OECD/NEA cylindrical
+  wall. The GUI and native Case entry points remain two-plane integrations.
 * `GridConversion.cpp` and `OneFLOW_Geometry_CLI.cpp` still expose the
   legacy two-plane integration and have not yet been migrated to the
   configuration-driven workflow.
