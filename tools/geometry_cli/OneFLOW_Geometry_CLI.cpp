@@ -2021,7 +2021,7 @@ int run_mesh_volume(int argc, char** argv) {
             << "  Report: " << result.reportFile << "\n"
             << "  Events: " << result.eventsFile << "\n";
   return 0;
-
+}
 
 int invoke_cli_handler(
     int (*handler)(int, char**),
