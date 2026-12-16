@@ -3467,7 +3467,7 @@ class VariableSectionDiffuserMeshValidationRegistrationTest(unittest.TestCase):
                     {"python_reference", "hybrid", "native_cpp_geometry"},
                 )
                 self.assertEqual(implementations["hybrid"]["kind"], "hybrid")
-                self.assertEqual(entry["required_implementation_kinds"], ["python", "hybrid"])
+                self.assertEqual(entry["required_implementation_kinds"], ["python", "cpp"])
                 migration = implementations["native_cpp_geometry"]
                 self.assertEqual(migration["kind"], "hybrid")
                 self.assertEqual(migration["target_kind"], "cpp")

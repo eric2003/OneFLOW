@@ -45,15 +45,25 @@ marked `Not Implemented`, `Blocked`, or `Not Applicable` are visible but
 cannot be selected for execution.
 
 A case may declare `required_implementation_kinds`, for example
-`["python", "hybrid", "cpp"]`. The implementation kind is one of
-`python`, `hybrid`, or `cpp`; the separate `runner` field is
-`script` or `native_cli`. Runner and kind are independent: a native CLI may host a mixed implementation,
-while a script may be only a thin launcher for native C++. The audit verifies
-that every required implementation kind has an
-explicit implementation entry, including entries that are not implemented
-yet. This distinguishes catalog completeness from implementation readiness:
-a reserved C++ entry can satisfy the form-completeness contract without being
-treated as runnable code.
+`["python", "cpp"]`, to state which implementation routes the case provides.
+An implementation `kind` is its current execution classification;
+`target_kind`, when present, records its intended destination. The separate
+`runner` field is `script` or `native_cli`. Runner and kind are independent:
+a native CLI may host a mixed implementation, while a script may be only a
+thin launcher for native C++.
+
+A current/target mismatch is accepted only when the target is `cpp` and the
+exact case/implementation pair is listed in `cpp_migration_exemptions` in
+`geometry_legacy_allowlist.json`. This exemption covers only the temporary
+kind mismatch; the implementation is still audited using its current kind.
+Python and Hybrid routes receive no general exemption, and mismatches targeting
+Python or Hybrid fail. When actual work languages become exactly `["cpp"]`,
+the audit treats the effective current kind as `cpp`, so the mismatch no
+longer needs an exemption.
+
+Required route completeness counts a declared `target_kind` as the route being
+migrated toward, while reports retain the implementation's current
+classification.
 
 A shared Python adapter may serve Python and C++ implementation entries only
 when its AST exposes `--implementation` choices for both modes, accepts an

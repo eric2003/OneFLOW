@@ -2868,7 +2868,7 @@
       },
       "required_implementation_kinds": [
         "python",
-        "hybrid"
+        "cpp"
       ]
     },
     {
@@ -2950,7 +2950,7 @@
       },
       "required_implementation_kinds": [
         "python",
-        "hybrid"
+        "cpp"
       ]
     },
     {
@@ -3032,7 +3032,7 @@
       },
       "required_implementation_kinds": [
         "python",
-        "hybrid"
+        "cpp"
       ]
     },
     {
@@ -3114,7 +3114,7 @@
       },
       "required_implementation_kinds": [
         "python",
-        "hybrid"
+        "cpp"
       ]
     },
     {
@@ -3503,7 +3503,7 @@
       },
       "required_implementation_kinds": [
         "python",
-        "hybrid"
+        "cpp"
       ]
     },
     {
@@ -3593,7 +3593,7 @@
       },
       "required_implementation_kinds": [
         "python",
-        "hybrid"
+        "cpp"
       ]
     },
     {
@@ -3683,7 +3683,7 @@
       },
       "required_implementation_kinds": [
         "python",
-        "hybrid"
+        "cpp"
       ]
     },
     {
@@ -3773,7 +3773,7 @@
       },
       "required_implementation_kinds": [
         "python",
-        "hybrid"
+        "cpp"
       ]
     },
     {

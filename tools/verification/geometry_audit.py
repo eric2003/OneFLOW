@@ -265,6 +265,9 @@ def _audit_case_catalog(
             implementation_id = str(implementation.get("id", "<unknown>"))
             if kind in ("python", "hybrid", "cpp"):
                 declared_kinds.add(kind)
+            target_kind = implementation.get("target_kind")
+            if target_kind in ("python", "hybrid", "cpp"):
+                declared_kinds.add(target_kind)
             if status not in allowed_statuses:
                 issues.append(f"{case_id}: implementation {implementation_id} has unsupported status {status!r}")
                 continue

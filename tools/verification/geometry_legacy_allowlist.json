@@ -432,5 +432,63 @@
       "kind": "python",
       "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_to_stl/automatic_tetrahedra/run_case.py"
     }
+  ],
+  "cpp_migration_exemptions": [
+    {
+      "case_id": "stl_to_gmsh_variable_section_diffuser_occ_native",
+      "implementation_id": "native_cpp_geometry",
+      "current_kind": "hybrid",
+      "target_kind": "cpp",
+      "reason": "C++ migration is in progress; Python still performs substantive route processing."
+    },
+    {
+      "case_id": "stl_to_gmsh_variable_section_diffuser_occ_to_stl",
+      "implementation_id": "native_cpp_geometry",
+      "current_kind": "hybrid",
+      "target_kind": "cpp",
+      "reason": "C++ migration is in progress; Python still performs substantive route processing."
+    },
+    {
+      "case_id": "stl_to_gmsh_variable_section_diffuser_manual_stl",
+      "implementation_id": "native_cpp_geometry",
+      "current_kind": "hybrid",
+      "target_kind": "cpp",
+      "reason": "C++ migration is in progress; Python still performs substantive route processing."
+    },
+    {
+      "case_id": "stl_to_gmsh_variable_section_diffuser_generic_planar_cut",
+      "implementation_id": "native_cpp_geometry",
+      "current_kind": "hybrid",
+      "target_kind": "cpp",
+      "reason": "C++ migration is in progress; Python still performs substantive route processing."
+    },
+    {
+      "case_id": "stl_to_gmsh_rectangular_straight_diffuser_occ_native",
+      "implementation_id": "native_cpp_geometry",
+      "current_kind": "hybrid",
+      "target_kind": "cpp",
+      "reason": "C++ migration is in progress; Python still performs substantive route processing."
+    },
+    {
+      "case_id": "stl_to_gmsh_rectangular_straight_diffuser_occ_to_stl",
+      "implementation_id": "native_cpp_geometry",
+      "current_kind": "hybrid",
+      "target_kind": "cpp",
+      "reason": "C++ migration is in progress; Python still performs substantive route processing."
+    },
+    {
+      "case_id": "stl_to_gmsh_rectangular_straight_diffuser_manual_stl",
+      "implementation_id": "native_cpp_geometry",
+      "current_kind": "hybrid",
+      "target_kind": "cpp",
+      "reason": "C++ migration is in progress; Python still performs substantive route processing."
+    },
+    {
+      "case_id": "stl_to_gmsh_rectangular_straight_diffuser_generic_planar_cut",
+      "implementation_id": "native_cpp_geometry",
+      "current_kind": "hybrid",
+      "target_kind": "cpp",
+      "reason": "C++ migration is in progress; Python still performs substantive route processing."
+    }
   ]
 }
