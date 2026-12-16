@@ -132,7 +132,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
                 item["kind"]: item.get("workspace_component")
                 for item in entry["execution"]["implementations"]
             }
-            self.assertEqual(components, {"python": "python", "cpp": "cpp"})
+            self.assertEqual(components, {"python": "python", "hybrid": "hybrid", "cpp": "cpp"})
 
     def test_all_four_cpp_routes_are_registered_and_use_matching_reference_paths(self):
         catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
