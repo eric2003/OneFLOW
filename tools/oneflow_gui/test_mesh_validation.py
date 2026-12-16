@@ -28,8 +28,7 @@ from tools.oneflow_gui.mesh_validation import (
     mesh_validation_workspace, project_mesh_validation_workspace,
     reset_mesh_validation_workspace, create_mesh_validation_run_workspace,
     prepare_mesh_validation_run_workspace,
-    _copy_existing_mesh, _graph_step_records, _read_native_cpp_mesh_report,
-    _inspect_mesh_validation_output, _mesh_implementation_name,
+    _copy_existing_mesh, _graph_step_records,
     _mesh_case_command, _mesh_validation_stage_results, run_report_stage_rows,
     _pipe_tee_required_physical_groups,
     existing_mesh_case_paths, _validate_required_physical_groups, _effective_required_physical_groups,
@@ -50,125 +49,6 @@ from tools.oneflow_gui.workflow_graph_runner import (
 from tools.oneflow_gui.execution_progress import (
     PROGRESS_EVENT_PREFIX, parse_progress_event,
 )
-
-
-class NativeCppMshReportTest(unittest.TestCase):
-    def setUp(self):
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
-        self.mesh_path = self.root / "results" / "pipe_tee.msh"
-        self.mesh_path.parent.mkdir(parents=True)
-        self.mesh_path.write_text("not parsed by the Python MSH reader", encoding="utf-8")
-        self.report_path = self.mesh_path.with_suffix(".report.json")
-        self.report = {
-            "schema": "oneflow.native-volume-mesh-report",
-            "version": 1,
-            "status": "success",
-            "validated": True,
-            "mesh_file": str(self.mesh_path),
-            "mesh_metrics": {
-                "node_count": 120,
-                "element_count": 480,
-                "physical_group_count": 5,
-                "tri_3_geometry": {"count": 240, "degenerate_count": 0},
-                "validation": {
-                    "unique_source_tags": "PASS",
-                    "node_references": "PASS",
-                    "finite_coordinates": "PASS",
-                    "connectivity_arity": "PASS",
-                },
-            },
-            "tetrahedral_topology": {
-                "tetrahedron_count": 360,
-                "boundary_face_count": 240,
-                "internal_face_count": 600,
-                "surface_triangle_count": 240,
-            },
-            "physical_groups": [
-                {"dimension": 2, "tag": 1, "name": "wall", "element_count": 180},
-                {"dimension": 2, "tag": 2, "name": "main_inflow", "element_count": 20},
-                {"dimension": 2, "tag": 3, "name": "branch_inflow", "element_count": 20},
-                {"dimension": 2, "tag": 4, "name": "outflow", "element_count": 20},
-                {"dimension": 3, "tag": 5, "name": "fluid_domain", "element_count": 360},
-            ],
-            "geometry_validation": {"status": "PASS", "checked_tetrahedra": 360},
-            "validations": [{
-                "validator_id": "geometry.circular_t_junction.boolean_union_containment",
-                "status": "PASS",
-            }],
-        }
-        self.report_path.write_text(json.dumps(self.report), encoding="utf-8")
-        self.mesh_entry = {
-            "geometry_variant": "oecd_nea_vattenfall",
-            "required_physical_groups": [
-                {"name": "wall", "dimension": 2},
-                {"name": "main_inflow", "dimension": 2},
-                {"name": "branch_inflow", "dimension": 2},
-                {"name": "outflow", "dimension": 2},
-                {"name": "fluid_domain", "dimension": 3},
-            ],
-        }
-
-    def test_oecd_cpp_route_consumes_native_report_without_python_msh_parse(self):
-        with mock.patch(
-            "tools.oneflow_gui.mesh_validation.inspect_msh4",
-            side_effect=AssertionError("Python MSH reader must not run for the C++ route"),
-        ) as python_reader:
-            mesh_info, report, report_path = _inspect_mesh_validation_output(
-                self.mesh_path, self.mesh_entry, "cpp",
-            )
-        python_reader.assert_not_called()
-        self.assertEqual(mesh_info["nodes"], 120)
-        self.assertEqual(mesh_info["tetrahedron_elements"], 360)
-        self.assertEqual(len(mesh_info["physical_groups"]), 5)
-        self.assertIsNotNone(report)
-        self.assertEqual(report_path, self.report_path)
-
-    def test_native_report_accepts_equivalent_normalized_mesh_path(self):
-        equivalent_path = self.mesh_path.parent / "unused" / ".." / self.mesh_path.name
-        self.report["mesh_file"] = str(equivalent_path)
-        self.report_path.write_text(json.dumps(self.report), encoding="utf-8")
-        mesh_info, report, report_path = _inspect_mesh_validation_output(
-            self.mesh_path, self.mesh_entry, "cpp",
-        )
-        self.assertEqual(mesh_info["nodes"], 120)
-        self.assertIsNotNone(report)
-        self.assertEqual(report_path, self.report_path)
-
-    def test_python_and_hybrid_routes_keep_the_python_msh_reader(self):
-        mesh_info = {
-            "nodes": 10, "elements": 20, "tetrahedron_elements": 5,
-            "physical_groups": [],
-        }
-        python_mesh_entry = {"geometry_variant": "oecd_nea_vattenfall"}
-        for implementation in ("python", "hybrid"):
-            with self.subTest(implementation=implementation), mock.patch(
-                "tools.oneflow_gui.mesh_validation.inspect_msh4",
-                return_value=mesh_info,
-            ) as python_reader:
-                result, report, report_path = _inspect_mesh_validation_output(
-                    self.mesh_path, python_mesh_entry, implementation,
-                )
-            python_reader.assert_called_once_with(self.mesh_path)
-            self.assertIsNone(report)
-            self.assertIsNone(report_path)
-            self.assertIs(result, mesh_info)
-
-    def test_selected_implementation_identity_survives_python_runner_adapter(self):
-        self.assertEqual(
-            _mesh_implementation_name({"kind": "python", "_resolved_implementation_id": "cpp"}),
-            "cpp",
-        )
-        self.assertEqual(
-            _mesh_implementation_name({"kind": "python", "_resolved_implementation_id": "hybrid"}),
-            "hybrid",
-        )
-        self.assertEqual(
-            _mesh_implementation_name({"kind": "python", "_resolved_implementation_id": "python_reference"}),
-            "python",
-        )
-        self.assertEqual(_mesh_implementation_name({"runner": "native_cli"}), "cpp")
 
 
 class TjunctionPhysicalGroupContractTest(unittest.TestCase):
@@ -1509,134 +1389,6 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertEqual(Path(command[1]).resolve(),
             (self.root / "grid/stl_to_gmsh/route/cpp/run_case.py").resolve())
 
-    def test_generic_tee_cpp_native_cli_runner_launches_without_python_adapter(self):
-        entry = {
-            "id": "stl_to_gmsh_pipe_tee_circular_duct_generic_planar_cut",
-            "benchmark_family": "pipe_tee",
-            "geometry_variant": "circular_duct",
-            "geometry_source": "generic_planar_cut",
-            "volume_mesh_method": "automatic_tetrahedra",
-            "execution": {
-                "kind": "python",
-                "implementations": [{
-                    "id": "native_cpp_geometry",
-                    "kind": "cpp",
-                    "runner": "native_cli",
-                    "command": "circular-tee-generic-planar-cut-volume",
-                    "mesh_size": 3.0,
-                    "cut_inset_diameter_factor": 0.0,
-                }],
-            },
-        }
-        expected_executable = (
-            self.root / "build/bin/Debug/OneFLOW_Geometry_CLI.exe"
-        ).resolve()
-        with mock.patch(
-            "tools.oneflow_gui.mesh_validation.discover_geometry_executable",
-            return_value=expected_executable,
-        ) as discover:
-            command = _mesh_case_command(
-                self.root, entry, Path("OneFLOW.exe"), Path("gmsh.exe"),
-                self.root / ".oneflow/staged/generic_planar_cut",
-                operating_mode="main_inlets",
-                implementation_id="native_cpp_geometry",
-            )
-        discover.assert_called_once_with(self.root.resolve())
-        self.assertEqual(command, [
-            str(expected_executable),
-            "circular-tee-generic-planar-cut-volume",
-            "--case-directory",
-            str(self.root / ".oneflow/staged/generic_planar_cut"),
-            "--gmsh", "gmsh.exe",
-            "--operating-mode", "main_inlets",
-            "--mesh-size", "3.0",
-            "--cut-inset-diameter-factor", "0.0",
-        ])
-        self.assertNotIn(sys.executable, command)
-
-    def test_occ_to_stl_cpp_native_cli_runner_uses_direct_volume_command(self):
-        entry = {
-            "id": "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
-            "benchmark_family": "pipe_tee",
-            "geometry_variant": "circular_duct",
-            "geometry_source": "occ_to_stl",
-            "volume_mesh_method": "automatic_tetrahedra",
-            "execution": {
-                "kind": "python",
-                "implementations": [{
-                    "id": "native_cpp_geometry",
-                    "kind": "cpp",
-                    "runner": "native_cli",
-                    "command": "circular-tee-occ-stl-volume-case",
-                    "mesh_size": 3.0,
-                }],
-            },
-        }
-        expected_executable = (
-            self.root / "build/bin/Debug/OneFLOW_Geometry_CLI.exe"
-        ).resolve()
-        with mock.patch(
-            "tools.oneflow_gui.mesh_validation.discover_geometry_executable",
-            return_value=expected_executable,
-        ):
-            command = _mesh_case_command(
-                self.root, entry, Path("OneFLOW.exe"), Path("gmsh.exe"),
-                self.root / ".oneflow/staged/occ_to_stl",
-                operating_mode="branch_inlet",
-                implementation_id="native_cpp_geometry",
-            )
-        self.assertEqual(command, [
-            str(expected_executable),
-            "circular-tee-occ-stl-volume-case",
-            "--case-directory",
-            str(self.root / ".oneflow/staged/occ_to_stl"),
-            "--gmsh", "gmsh.exe",
-            "--operating-mode", "branch_inlet",
-            "--mesh-size", "3.0",
-        ])
-        self.assertNotIn("--cut-inset-diameter-factor", command)
-
-    def test_occ_native_cpp_runner_uses_direct_geometry_command(self):
-        entry = {
-            "id": "stl_to_gmsh_pipe_tee_circular_duct_occ_native",
-            "benchmark_family": "pipe_tee",
-            "geometry_variant": "circular_duct",
-            "geometry_source": "occ_native",
-            "volume_mesh_method": "automatic_tetrahedra",
-            "execution": {
-                "kind": "python",
-                "implementations": [{
-                    "id": "native_cpp_geometry",
-                    "kind": "cpp",
-                    "runner": "native_cli",
-                    "command": "circular-tee-occ-native-case",
-                    "mesh_size": 3.0,
-                }],
-            },
-        }
-        expected_executable = (
-            self.root / "build/bin/Debug/OneFLOW_Geometry_CLI.exe"
-        ).resolve()
-        with mock.patch(
-            "tools.oneflow_gui.mesh_validation.discover_geometry_executable",
-            return_value=expected_executable,
-        ):
-            command = _mesh_case_command(
-                self.root, entry, Path("OneFLOW.exe"), Path("gmsh.exe"),
-                self.root / ".oneflow/staged/occ_native",
-                operating_mode="main_left_branch_inlets",
-                implementation_id="native_cpp_geometry",
-            )
-        self.assertEqual(command, [
-            str(expected_executable),
-            "circular-tee-occ-native-case",
-            "--case-directory",
-            str(self.root / ".oneflow/staged/occ_native"),
-            "--gmsh", "gmsh.exe",
-            "--operating-mode", "main_left_branch_inlets",
-            "--mesh-size", "3.0",
-        ])
-
     def test_python_mesh_producer_script_cannot_escape_repository(self):
         with self.assertRaisesRegex(ValueError, "inside the repository"):
             _mesh_case_command(
@@ -2069,8 +1821,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 "native_cpp_geometry",
             )
             self.assertEqual(
-                dialog.workspace_label.text(),
-                "Validation output: waiting for an active Stage.",
+                dialog.workspace_label.text(), "Validation output: " + str(expected)
             )
 
             python_item = next(
@@ -2089,7 +1840,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             )
             self.assertEqual(
                 dialog.workspace_label.text(),
-                "Validation output: waiting for an active Stage.",
+                "Validation output: " + str(python_expected),
             )
             self.assertNotEqual(expected, python_expected)
         finally:
@@ -2117,32 +1868,9 @@ class MeshValidationCatalogTest(unittest.TestCase):
             dialog._refresh_workspace_label()
             expected = mesh_validation_workspace(repository_root, case_id)
             self.assertEqual(
-                dialog.workspace_label.text(),
-                "Validation output: waiting for an active Stage.",
+                dialog.workspace_label.text(), "Validation output: " + str(expected)
             )
             self.assertIn("prolate_spheroid", str(expected))
-        finally:
-            dialog.close()
-            dialog.deleteLater()
-
-    def test_validation_output_label_tracks_actual_stage_directory_event(self):
-        from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
-
-        repository_root = Path(__file__).resolve().parents[2]
-        dialog = MeshValidationDialog(repository_root)
-        try:
-            stage_directory = Path(tempfile.gettempdir()) / "oneflow-stage" / "gmsh_to_cgns"
-            dialog._progress_event_received({
-                "case_id": "mesh_case",
-                "stage_id": "gmsh_to_cgns",
-                "status": "running",
-                "stage_directory": str(stage_directory),
-                "message": "Stage started.",
-            })
-            self.assertEqual(
-                dialog.workspace_label.text(),
-                "Validation output: " + str(stage_directory),
-            )
         finally:
             dialog.close()
             dialog.deleteLater()
@@ -2434,8 +2162,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
                 Path("stage"), mode, implementation_id="cpp",
             )
-            mode_index = command.index("--operating-mode")
-            self.assertEqual(command[mode_index + 1], mode)
+            self.assertEqual(command[-2:], ["--operating-mode", mode])
             groups = _pipe_tee_required_physical_groups(mode)
             self.assertEqual(
                 {item["name"] for item in groups if item["dimension"] == 2},
@@ -2491,15 +2218,9 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 case_id,
             )
             cpp = implementations["native_cpp_geometry"]
+            cpp_script = repository_root / cpp["script"]
+            self.assertTrue(cpp_script.is_file(), case_id)
             self.assertEqual(cpp["kind"], "cpp")
-            self.assertEqual(cpp["runner"], "native_cli")
-            self.assertEqual(cpp["command"], (
-                "circular-tee-occ-native-case"
-                if route == "occ_native" else
-                "circular-tee-occ-stl-volume-case"
-                if route in {"occ_to_stl", "manual_stl"} else
-                "circular-tee-generic-planar-cut-volume"
-            ))
             with mock.patch(
                 "tools.oneflow_gui.mesh_validation.discover_geometry_executable",
                 return_value=Path("OneFLOW_Geometry_CLI.exe"),
@@ -2508,11 +2229,9 @@ class MeshValidationCatalogTest(unittest.TestCase):
                     repository_root, route_entry, Path("OneFLOW.exe"), Path("gmsh"),
                     Path("stage"), implementation_id="native_cpp_geometry",
                 )
-            self.assertEqual(command[0], "OneFLOW_Geometry_CLI.exe")
-            self.assertEqual(command[1], cpp["command"])
-            self.assertIn("--mesh-size", command)
-            mode_index = command.index("--operating-mode")
-            self.assertEqual(command[mode_index + 1], "main_left_branch_inlets")
+            self.assertEqual(Path(command[1]).resolve(), cpp_script.resolve())
+            self.assertIn("--executable", command)
+            self.assertEqual(command[-2:], ["--operating-mode", "main_left_branch_inlets"])
             cpp_route_workspace = mesh_validation_workspace(
                 repository_root, case_id, implementation_id="native_cpp_geometry",
             )
@@ -3971,95 +3690,72 @@ class CircularDuctWorkspaceLayoutTest(unittest.TestCase):
             ("occ_native", "automatic_tetrahedra", "main_left_branch_inlets", "cpp"),
         )
 class OECDNEACircularDuctImplementationLayoutTest(unittest.TestCase):
-    ROUTES = {
-        "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall": (
-            "occ_native", "circular-tee-occ-native-case",
-        ),
-        "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl": (
-            "occ_to_stl", "circular-tee-occ-stl-volume-case",
-        ),
-        "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl": (
-            "manual_stl", "circular-tee-occ-stl-volume-case",
-        ),
-        "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut": (
-            "generic_planar_cut", "circular-tee-generic-planar-cut-volume",
-        ),
-    }
-
-    def test_four_routes_keep_python_hybrid_and_cpp_choices_distinct(self):
+    def test_four_routes_have_python_hybrid_and_cpp_directories(self):
         from tools.oneflow_gui.mesh_validation import _catalog
         root = Path(__file__).resolve().parents[2]
         catalog = _catalog(root)
-        user_paths = SimpleNamespace(
-            mesh_validation=Path(tempfile.gettempdir()) / "oneflow-oecd-implementation-layout-test"
-        )
+        routes = {
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall": "occ_native",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl": "occ_to_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl": "manual_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut": "generic_planar_cut",
+        }
+        user_paths = SimpleNamespace(mesh_validation=Path(tempfile.gettempdir()) / "oneflow-oecd-implementation-layout-test")
         with mock.patch("tools.oneflow_gui.mesh_validation.UserDataPaths.discover", return_value=user_paths):
-            for case_id, (_route, command_name) in self.ROUTES.items():
+            for case_id, route in routes.items():
                 entry = next(item for item in catalog["cases"] if item["id"] == case_id)
-                python, hybrid, cpp = entry["execution"]["implementations"]
-                self.assertEqual([item["label"] for item in (python, hybrid, cpp)], ["Python", "Hybrid", "C++"])
-
-                for implementation, component in ((python, "python"), (hybrid, "hybrid")):
+                implementations = entry["execution"]["implementations"]
+                self.assertEqual([item["label"] for item in implementations], ["Python", "Hybrid", "C++"])
+                for implementation, component in zip(implementations, ("python", "hybrid", "cpp")):
                     script = root / implementation["script"]
                     self.assertTrue(script.is_file(), script)
                     self.assertTrue((script.parent / "expected.json").is_file())
-                    if component == "hybrid":
+                    if component != "python":
                         self.assertTrue((script.parent / "benchmark.json").is_file())
-                    workspace = mesh_validation_workspace(
-                        root, case_id, "main_left_branch_inlets", implementation["id"]
-                    )
+                    workspace = mesh_validation_workspace(root, case_id, "main_left_branch_inlets", implementation["id"])
                     self.assertEqual(workspace.name, component)
                     self.assertEqual(workspace.parent.name, "main_left_branch_inlets")
-
-                self.assertEqual(cpp["kind"], "cpp")
-                self.assertEqual(cpp["workspace_component"], "cpp")
-                self.assertEqual(cpp["runner"], "native_cli")
-                self.assertEqual(cpp["command"], command_name)
-                self.assertNotIn("script", cpp)
-                cpp_directory = root / entry["directory"] / "cpp"
-                self.assertTrue(cpp_directory.is_dir())
-                self.assertTrue((cpp_directory / "expected.json").is_file())
-                self.assertTrue((cpp_directory / "benchmark.json").is_file())
-                workspace = mesh_validation_workspace(
-                    root, case_id, "main_left_branch_inlets", cpp["id"]
-                )
-                self.assertEqual(workspace.name, "cpp")
-                self.assertEqual(workspace.parent.name, "main_left_branch_inlets")
-
-                hybrid_runner = root / entry["directory"] / "hybrid" / "run_pipe_tee_cpp_case.py"
-                self.assertTrue(hybrid_runner.is_file())
-                if case_id.endswith("generic_planar_cut"):
-                    hybrid_entry = (root / hybrid["script"]).read_text(encoding="utf-8")
+                for flavor in ("hybrid", "cpp"):
+                    implementation_dir = root / entry["directory"] / flavor
+                    self.assertTrue((implementation_dir / "run_pipe_tee_cpp_case.py").is_file())
+                    if route in {"occ_to_stl", "manual_stl"}:
+                        self.assertTrue((implementation_dir / "run_pipe_tee_cpp_stl_case.py").is_file())
+                if case_id == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut":
+                    hybrid_entry = (root / implementations[1]["script"]).read_text(encoding="utf-8")
+                    cpp_entry = (root / implementations[2]["script"]).read_text(encoding="utf-8")
                     self.assertIn("generate_volume_mesh", hybrid_entry)
-
-    def test_cpp_choices_build_direct_native_cli_commands_for_all_four_routes(self):
-        from tools.oneflow_gui.mesh_validation import _catalog
-        root = Path(__file__).resolve().parents[2]
-        catalog = _catalog(root)
-        executable = (root / "build/bin/Debug/OneFLOW_Geometry_CLI.exe").resolve()
-        with mock.patch(
-            "tools.oneflow_gui.mesh_validation.discover_geometry_executable",
-            return_value=executable,
-        ) as discover:
-            for case_id, (_route, expected_command) in self.ROUTES.items():
-                entry = next(item for item in catalog["cases"] if item["id"] == case_id)
-                command = _mesh_case_command(
-                    root, entry, Path("OneFLOW.exe"), Path("gmsh.exe"),
-                    root / ".oneflow/staged" / case_id,
-                    operating_mode="main_left_branch_inlets",
-                    implementation_id="cpp",
-                )
-                self.assertEqual(command[0], str(executable))
-                self.assertEqual(command[1], expected_command)
-                self.assertNotIn(sys.executable, command)
-                self.assertIn("--mesh-size", command)
-                self.assertIn("--operating-mode", command)
-                if expected_command == "circular-tee-generic-planar-cut-volume":
-                    self.assertEqual(
-                        command[command.index("--cut-inset-diameter-factor") + 1],
-                        "0.0",
+                    self.assertNotIn("generate_volume_mesh", cpp_entry)
+                    self.assertIn("SHARED_RUNNER", cpp_entry)
+                    shared_runner = root / entry["directory"] / "run_cpp_case.py"
+                    self.assertIn('"mesh-stl-volume"', shared_runner.read_text(encoding="utf-8"))
+                else:
+                    self.assertEqual((root / implementations[1]["script"]).read_bytes(), (root / implementations[2]["script"]).read_bytes())
+                hybrid_runner = root / entry["directory"] / "hybrid" / "run_pipe_tee_cpp_case.py"
+                cpp_runner = root / entry["directory"] / "cpp" / "run_pipe_tee_cpp_case.py"
+                if case_id == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall":
+                    hybrid_source = hybrid_runner.read_text(encoding="utf-8")
+                    cpp_source = cpp_runner.read_text(encoding="utf-8")
+                    self.assertIn("--python", hybrid_source)
+                    self.assertIn("--extractor", hybrid_source)
+                    self.assertNotIn("--python", cpp_source)
+                    self.assertNotIn("--extractor", cpp_source)
+                    self.assertIn("importlib.util.spec_from_file_location", cpp_source)
+                    self.assertIn(
+                        'Path(__file__).resolve().parents[2] / "run_pipe_tee_cpp_case.py"',
+                        cpp_source,
                     )
-        self.assertEqual(discover.call_count, len(self.ROUTES))
+                    self.assertIn("main = MODULE.main", cpp_source)
+                    self.assertIn("run_case = MODULE.run_case", cpp_source)
+                    self.assertNotIn("from run_pipe_tee_cpp_case import", cpp_source)
+                    shared_runner = (
+                        root / Path(entry["directory"]).parent / "run_pipe_tee_cpp_case.py"
+                    )
+                    self.assertIn(
+                        '"oecd-nea-vattenfall-tee"',
+                        shared_runner.read_text(encoding="utf-8"),
+                    )
+                else:
+                    self.assertEqual(hybrid_runner.read_bytes(), cpp_runner.read_bytes())
 
 
 class HybridCppInventoryTest(unittest.TestCase):
@@ -4074,8 +3770,7 @@ class HybridCppInventoryTest(unittest.TestCase):
             implementations = (entry.get("execution") or {}).get("implementations", [])
             cpp_routes = [
                 item for item in implementations
-                if item.get("kind") == "cpp"
-                and item.get("id") != "hybrid"
+                if item.get("kind") == "cpp" and item.get("id") != "hybrid"
             ]
             if not cpp_routes:
                 continue
@@ -4100,20 +3795,12 @@ class HybridCppInventoryTest(unittest.TestCase):
                     self.assertEqual(hybrid.get("status"), "Not Applicable", entry["id"])
                     self.assertIsNone(hybrid.get("script"), entry["id"])
                     continue
-                hybrid_script = root / hybrid["script"]
-                self.assertTrue(hybrid_script.is_file(), f"Missing frozen Hybrid runner: {hybrid_script}")
-                if cpp.get("runner") == "native_cli":
-                    self.assertTrue(cpp.get("command"), entry["id"])
-                    self.assertIsNone(cpp.get("script"), entry["id"])
-                    cli_source = (root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(
-                        encoding="utf-8"
-                    )
-                    self.assertIn(f'"{cpp["command"]}"', cli_source, entry["id"])
-                    checked += 1
-                    continue
                 self.assertTrue(cpp.get("script"), entry["id"])
+                self.assertTrue(hybrid.get("script"), entry["id"])
                 cpp_script = root / cpp["script"]
+                hybrid_script = root / hybrid["script"]
                 self.assertTrue(cpp_script.is_file(), f"Missing original C++ runner: {cpp_script}")
+                self.assertTrue(hybrid_script.is_file(), f"Missing frozen Hybrid runner: {hybrid_script}")
                 self.assertNotEqual(cpp_script, hybrid_script, entry["id"])
                 cpp_source = cpp_script.read_text(encoding="utf-8")
                 hybrid_source = hybrid_script.read_text(encoding="utf-8")
