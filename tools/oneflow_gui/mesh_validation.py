@@ -128,6 +128,8 @@ def mesh_case_implementation_options(
                 "must declare a script for the script runner."
             )
         label = item.get("label") or identifier.replace("_", " ").title()
+        if implementation_kind == "hybrid" and str(label).strip().lower() == "hybrid":
+            label = "C++ & Python"
         if status not in {"Implemented", "Ready"} and status.lower() not in str(label).lower():
             label = f"{label} ({status})"
         options.append((identifier, str(label), bool(item.get("default", False))))
