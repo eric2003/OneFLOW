@@ -336,8 +336,8 @@ References
 * CGNS SIDS: https://cgns.github.io/CGNS_docs_current/sids/
 * CGNS Mid-Level Library: https://cgns.github.io/CGNS_docs_current/midlevel/
 * Gmsh Reference Manual: https://gmsh.info/doc/texinfo/gmsh.html
-* Implementation: codes/geometry/src/Boundary.cpp,
-  codes/geometry/src/GridConversion.cpp
+* Implementation: codes/geometry/core/src/Boundary.cpp,
+  codes/geometry/core/src/GridConversion.cpp
 * mesh_architecture
 * mesh_to_cfd_validation
 * contract_workbench_information_architecture

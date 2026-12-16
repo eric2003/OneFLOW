@@ -58,6 +58,10 @@ class PipeTeeCrossOverExperimentTest(unittest.TestCase):
         self.assertIn('Physical Surface("main_left", 2)', circular_geo)
         self.assertIn('Physical Surface("main_right", 3)', circular_geo)
         self.assertIn('Physical Surface("branch", 4)', circular_geo)
+        self.assertIn(f"Mesh.MshFileVersion = {EXPERIMENT.SURFACE_MSH_VERSION};", circular_geo)
+        self.assertIn(f"Mesh.MshFileVersion = {EXPERIMENT.SURFACE_MSH_VERSION};", oecd_geo)
+        self.assertEqual(EXPERIMENT.SURFACE_MSH_VERSION, "4.1")
+        self.assertEqual(EXPERIMENT.SURFACE_MSH_FORMAT, "msh4")
 
         self.assertIn('Physical Surface("main_inflow", 2)', oecd_geo)
         self.assertIn('Physical Surface("outflow", 3)', oecd_geo)

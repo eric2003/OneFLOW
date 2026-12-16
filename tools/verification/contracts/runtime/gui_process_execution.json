@@ -11,7 +11,7 @@
     "docs/plans/verification-contract-workbench.md",
     "tools/verification/README.md"
   ],
-  "architecture": "The GUI test worker, Case Database runner, and workflow process runner create isolated process groups and delegate shutdown to process_control. terminate_and_reap applies a shared escalation policy. Each caller retains ownership of its output forwarding and typed result. This contract is separate from the accelerator runtime lifecycle contract: it governs operating-system processes launched by the desktop workbench, not backend resource finalization inside the solver.",
+  "architecture": "The GUI test worker, Case Database runner, and workflow process runner create isolated process groups and delegate shutdown to process_control. terminate_and_reap applies a shared escalation policy. Each caller retains ownership of its output forwarding and typed result. This contract is separate from the accelerator runtime lifecycle contract: it governs operating-system processes launched by the desktop workbench, not backend resource finalization inside the solver. Owned Job Object and POSIX process-group cleanup each use one bounded retry and retain first-attempt diagnostics. Cancellation/output-failure termination results are carried into cleanup evidence: a failed tree attempt receives one cleanup retry, while a successful POSIX tree termination is not repeated.",
   "implementation": {
     "source_paths": [
       "tools/oneflow_gui/process_control.py",
@@ -29,52 +29,64 @@
   "verification": [
     {
       "kind": "python_test",
-      "reference": "ProcessControlTest.test_terminate_and_reap_waits_for_direct_child",
+      "reference": "test-id:runtime/gui-process-execution/process-control-wait",
       "status": "linked_not_executed",
-      "scope": "tools/oneflow_gui/test_process_control.py; verifies the normal tree-termination and direct-child wait sequence."
+      "scope": "tools/oneflow_gui/test_process_control.py; verifies normal direct-child wait and process termination."
     },
     {
       "kind": "python_test",
-      "reference": "ProcessControlTest.test_terminate_and_reap_escalates_after_timeout",
+      "reference": "test-id:runtime/gui-process-execution/timeout-escalation",
       "status": "linked_not_executed",
-      "scope": "tools/oneflow_gui/test_process_control.py; verifies retry after the initial wait timeout."
+      "scope": "tools/oneflow_gui/test_process_control.py; verifies timeout escalation."
     },
     {
       "kind": "python_test",
-      "reference": "ProcessControlTest.test_terminate_and_reap_kills_child_if_tree_termination_does_not",
+      "reference": "test-id:runtime/gui-process-execution/direct-child-fallback",
       "status": "linked_not_executed",
-      "scope": "tools/oneflow_gui/test_process_control.py; verifies direct-child kill and reap as the final fallback."
+      "scope": "tools/oneflow_gui/test_process_control.py; verifies final direct-child kill and reap fallback."
     },
     {
       "kind": "python_test",
-      "reference": "ProcessControlTest.test_windows_termination_stops_descendant_processes",
+      "reference": "test-id:runtime/gui-process-execution/windows-job-ownership",
       "status": "linked_not_executed",
-      "scope": "tools/oneflow_gui/test_process_control.py; native Windows taskkill /T descendant test."
+      "scope": "tools/oneflow_gui/test_process_control.py; verifies Windows descendant cleanup uses only the owned Job Object."
     },
     {
       "kind": "python_test",
-      "reference": "ProcessControlTest.test_posix_termination_stops_descendant_processes",
+      "reference": "test-id:runtime/gui-process-execution/posix-descendant-cleanup",
       "status": "linked_not_executed",
-      "scope": "tools/oneflow_gui/test_process_control.py; native POSIX process-group descendant test."
+      "scope": "tools/oneflow_gui/test_process_control.py; verifies native POSIX process-group descendant termination."
     },
     {
       "kind": "python_test",
-      "reference": "CaseRunnerProcessTest.test_cancellation_stops_solver_descendant_processes",
+      "reference": "test-id:runtime/gui-process-execution/shared-executor-cleanup",
       "status": "linked_not_executed",
-      "scope": "tools/oneflow_gui/test_runner_process.py; verifies Case Database runner cancellation removes solver descendants."
+      "scope": "tools/oneflow_gui/test_process_execution.py; verifies shared executor cleanup failures and ownership reporting."
     },
     {
       "kind": "python_test",
-      "reference": "WorkflowProcessTest.test_cancellation_terminates_descendant_processes",
+      "reference": "test-id:runtime/gui-process-execution/case-runner-cancellation",
       "status": "linked_not_executed",
-      "scope": "tools/oneflow_gui/test_workflow_process.py; verifies workflow cancellation removes external-process descendants."
+      "scope": "tools/oneflow_gui/test_runner_process.py; verifies Case Runner cancellation removes solver descendants."
+    },
+    {
+      "kind": "python_test",
+      "reference": "test-id:runtime/gui-process-execution/workflow-cancellation",
+      "status": "linked_not_executed",
+      "scope": "tools/oneflow_gui/test_workflow_process.py; verifies Workflow cancellation removes external-process descendants."
+    },
+    {
+      "kind": "python_test",
+      "reference": "test-id:runtime/gui-process-execution/workflow-cleanup-failure",
+      "status": "linked_not_executed",
+      "scope": "tools/oneflow_gui/test_workflow_graph_runner.py; verifies cleanup failure remains separate from successful process execution, is reported, and blocks dependent cases."
     }
   ],
   "claims": {
     "proves": [
       "The three GUI process execution paths use a shared process-tree termination and direct-child reaping policy.",
       "The process-control unit tests cover normal shutdown, timeout escalation, and a direct-child fallback.",
-      "Native descendant tests are declared for POSIX and Windows, with execution dependent on the host platform."
+      "A native POSIX process-group descendant test verifies tree termination; Windows unit tests verify Job Object ownership and direct-child-only fallback without claiming a native descendant integration test."
     ],
     "does_not_prove": [
       "That every MPI implementation terminates all remote ranks or launcher-managed processes.",

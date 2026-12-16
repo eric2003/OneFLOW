@@ -81,11 +81,14 @@ class PipeTeeGeometryTest(unittest.TestCase):
         stl_implementations = {
             item["id"]: item for item in stl["execution"]["implementations"]
         }
-        self.assertIn("python_reference", native_implementations)
-        self.assertIn("native_cpp_geometry", native_implementations)
+        self.assertEqual(
+            set(native_implementations),
+            {"python_reference", "hybrid", "cpp"},
+        )
         self.assertNotIn("python_stl_regions", native_implementations)
         self.assertIn("python_stl_regions", stl_implementations)
-        self.assertIn("native_cpp_stl_regions", stl_implementations)
+        self.assertIn("hybrid", stl_implementations)
+        self.assertIn("cpp", stl_implementations)
         for implementation in (
             *native_implementations.values(), *stl_implementations.values()
         ):
@@ -93,12 +96,14 @@ class PipeTeeGeometryTest(unittest.TestCase):
                 (ROOT / implementation["script"]).is_file(),
                 implementation["script"],
             )
+        self.assertEqual(native_implementations["hybrid"]["kind"], "cpp")
+        self.assertEqual(stl_implementations["hybrid"]["kind"], "cpp")
         self.assertEqual(
-            native_implementations["native_cpp_geometry"]["compiler_standard"],
+            native_implementations["cpp"]["compiler_standard"],
             "c++17",
         )
         self.assertEqual(
-            stl_implementations["native_cpp_stl_regions"]["compiler_standard"],
+            stl_implementations["cpp"]["compiler_standard"],
             "c++17",
         )
         self.assertFalse(
@@ -204,7 +209,22 @@ class PipeTeeGeometryTest(unittest.TestCase):
         stl_runner = (base / "run_pipe_tee_cpp_case.py").read_text(encoding="utf-8")
         generic_cpp = (base / "generic_planar_cut/run_cpp_case.py").read_text(encoding="utf-8")
         generic_python = (base / "generic_planar_cut/run_case.py").read_text(encoding="utf-8")
-        self.assertIn('region_surface_topology="classify_reparametrize"', stl_runner)
+        self.assertIn('"mesh-stl-volume"', stl_runner)
+        self.assertIn('"--surface-angle-degrees", "40"', stl_runner)
+        self.assertIn('"--curve-angle-degrees", "180"', stl_runner)
+        self.assertNotIn("generate_volume_mesh", stl_runner)
+        native_cli = (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
+        self.assertIn('argv[1])=="mesh-stl-volume"', native_cli)
+        self.assertIn("GenerateAndValidateNativeStlVolumeMesh", native_cli)
+        native_pipeline = (
+            ROOT / "codes/geometry/gmsh/src/NativeStlVolumeMeshPipeline.cpp"
+        ).read_text(encoding="utf-8")
+        self.assertIn("ClassifySurfaces{", native_pipeline)
+        self.assertIn("CreateTopology;", native_pipeline)
+        self.assertIn("CreateGeometry;", native_pipeline)
+        self.assertIn("Mesh.Algorithm3D = 10;", native_pipeline)
+        self.assertIn("ReadAndValidateStlSurfaceRegionManifest", native_pipeline)
+        self.assertIn("GenerateAndValidateNativeVolumeMesh", native_pipeline)
         self.assertIn("cut_inset_diameter_factor", generic_cpp)
         self.assertIn('"--cut-inset-diameter-factor"', generic_cpp)
         self.assertIn('str(geometry_cli), "cut-three"', generic_cpp)
@@ -219,26 +239,87 @@ class PipeTeeGeometryTest(unittest.TestCase):
         self.assertIn("main_inset = inset_diameter_factor * DEFAULTS[\"main_diameter\"]", generic_python)
         self.assertIn("branch_inset = inset_diameter_factor * DEFAULTS[\"branch_diameter\"]", generic_python)
 
+    def test_msh_version_selector_defaults_to_41_and_keeps_22_compatibility(self):
+        base = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall"
+        cpp_source = (base / "geometry/cpp/generate_pipe_tee.cpp").read_text(encoding="utf-8")
+        python_source = (base / "geometry/python/generate_pipe_tee.py").read_text(encoding="utf-8")
+        cpp_runner = (base / "automatic_tetrahedra/run_pipe_tee_cpp_case.py").read_text(encoding="utf-8")
+        python_runner = (base / "automatic_tetrahedra/run_pipe_tee_case.py").read_text(encoding="utf-8")
+        python_stl_runner = (base / "automatic_tetrahedra/run_pipe_tee_stl_case.py").read_text(encoding="utf-8")
+
+        self.assertIn('args["--msh-version"] : "4.1"', cpp_source)
+        self.assertIn('mshVersion == "4.1" ? "msh4" : "msh2"', cpp_source)
+        self.assertIn("ReadGmsh41AsciiMesh", cpp_source)
+        self.assertIn('msh_version: str = "4.1"', python_source)
+        self.assertIn('"msh4" if msh_version == "4.1" else "msh2"', python_source)
+        self.assertIn('default="4.1"', python_source)
+        self.assertIn('"--msh-version", msh_version', cpp_runner)
+        self.assertIn('msh_version: str = "4.1"', python_runner)
+        self.assertIn('default="4.1"', python_runner)
+        self.assertIn('msh_version=args.msh_version', python_stl_runner)
+
     def test_cpp_route_uses_the_prebuilt_shared_geometry_cli(self):
         root = Path(__file__).resolve().parents[4]
-        runner = (
+        implementation_directory = (
+            root / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
+            "automatic_tetrahedra/occ_native"
+        )
+        runner = (implementation_directory / "cpp" / "run_pipe_tee_cpp_case.py").read_text(
+            encoding="utf-8"
+        )
+        shared_runner = (
             root / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
             "automatic_tetrahedra/run_pipe_tee_cpp_case.py"
         ).read_text(encoding="utf-8")
+        hybrid_runner = (
+            implementation_directory / "hybrid" / "run_pipe_tee_cpp_case.py"
+        ).read_text(encoding="utf-8")
         cli = (root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
         cmake = (root / "codes/CMakeLists.txt").read_text(encoding="utf-8")
-        self.assertIn("discover_geometry_executable", runner)
-        self.assertIn('"oecd-nea-vattenfall-tee"', runner)
+        self.assertIn("spec_from_file_location", runner)
+        self.assertIn("parents[2]", runner)
+        self.assertNotIn("from run_pipe_tee_cpp_case import", runner)
+        from tools.verification.geometry_implementation_audit import _imported_python_sources
+        call_chain = _imported_python_sources(root, implementation_directory / "cpp" / "run_pipe_tee_cpp_case.py")
+        self.assertTrue(
+            any("discover_geometry_executable" in source for source in call_chain),
+            "The static audit must follow the explicit importlib path to the shared native runner.",
+        )
+        self.assertIn("discover_geometry_executable", shared_runner)
+        self.assertIn('"oecd-nea-vattenfall-tee"', shared_runner)
+        self.assertIn('"--generator-source"', shared_runner)
+        self.assertIn('"mesh-volume"', shared_runner)
+        self.assertIn('"--exact-physical-groups"', shared_runner)
         self.assertNotIn("discover_compiler", runner)
         self.assertNotIn("def build(", runner)
         self.assertIn("RunOECDNEAVattenfallTeeCommand", cli)
+        self.assertIn("GenerateAndValidateNativeVolumeMesh", cli)
         self.assertIn("generate_pipe_tee.cpp", cmake)
+        self.assertIn("NativeVolumeMeshPipeline.cpp", cmake)
         native_source = (
             ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall"
             / "geometry/cpp/generate_pipe_tee.cpp"
         ).read_text(encoding="utf-8")
         self.assertIn("std::isfinite(meshSize)", native_source)
         self.assertIn("std::isfinite(parameter)", native_source)
+        self.assertIn("ReadGmsh22AsciiMesh", native_source)
+        self.assertIn("ExportTjunctionSurfaceRequest", native_source)
+        self.assertIn("validate_geometry", native_source)
+        self.assertIn("physical_port_names", native_source)
+        self.assertIn('{"main_left", "main_left_inflow"}', native_source)
+        self.assertIn('{"main_right", "main_right_outflow"}', native_source)
+        self.assertIn('{"branch", "branch_inflow"}', native_source)
+        self.assertIn("read_surface(msh, operatingMode)", native_source)
+        self.assertIn("mode_port_groups", shared_runner)
+        self.assertIn("mode_port_groups[operating_mode]", shared_runner)
+        self.assertNotIn("build_geometry_contract", shared_runner)
+        self.assertNotIn("--tjunction-containment-tolerance", shared_runner)
+        self.assertNotIn("--python", shared_runner)
+        self.assertNotIn("--extractor", shared_runner)
+        # Hybrid intentionally retains the original Python-backed execution.
+        self.assertIn("--python", hybrid_runner)
+        self.assertIn("--extractor", hybrid_runner)
+        self.assertIn("EXTRACTOR", hybrid_runner)
         self.assertIn("OECDNEAVattenfallTeeGeometryCLI.h", cmake)
 
     def test_geo_definition_has_boolean_union_and_separate_inlet_surface_regions(self):
@@ -307,6 +388,8 @@ class PipeTeeGeometryTest(unittest.TestCase):
                         f"{name} selector bounds differ: {selectors[name]}",
                     )
             self.assertTrue(run_gmsh.called)
+            self.assertIn("-format", run_gmsh.call_args.args[0])
+            self.assertIn("msh4", run_gmsh.call_args.args[0])
             self.assertEqual(
                 exporter.call_args.kwargs["geometry_parameters"]["main_inlet_length"],
                 0.420,
@@ -319,6 +402,33 @@ class PipeTeeGeometryTest(unittest.TestCase):
                 exporter.call_args.kwargs["geometry_parameters"]["branch_inlet_length"],
                 0.500,
             )
+
+    def test_generate_defaults_to_msh41_and_preserves_explicit_msh22_compatibility(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "msh41_default.stl"
+            with (
+                patch.object(MODULE.shutil, "which", return_value="/usr/bin/gmsh"),
+                patch.object(MODULE.subprocess, "run") as run_gmsh,
+                patch.object(MODULE, "export_surface", return_value={"stl": output}) as exporter,
+            ):
+                MODULE.generate(output, "gmsh", source_surface_mesh_size=0.020)
+            geo = output.with_suffix(".geo").read_text(encoding="ascii")
+            self.assertIn("Mesh.MshFileVersion = 4.1;", geo)
+            self.assertIn("msh4", run_gmsh.call_args.args[0])
+            self.assertEqual(exporter.call_args.kwargs["geometry_parameters"]["source_surface_mesh_size"], 0.020)
+
+            legacy_output = Path(temporary) / "msh22_compatibility.stl"
+            with (
+                patch.object(MODULE.shutil, "which", return_value="/usr/bin/gmsh"),
+                patch.object(MODULE.subprocess, "run") as legacy_gmsh,
+                patch.object(MODULE, "export_surface", return_value={"stl": legacy_output}),
+            ):
+                MODULE.generate(legacy_output, "gmsh", msh_version="2.2")
+            legacy_geo = legacy_output.with_suffix(".geo").read_text(encoding="ascii")
+            self.assertIn("Mesh.MshFileVersion = 2.2;", legacy_geo)
+            self.assertIn("msh2", legacy_gmsh.call_args.args[0])
 
     def test_surface_geometry_validator_checks_three_orthogonal_ports(self):
         nodes = {}
@@ -569,6 +679,21 @@ class PipeTeeGeometryTest(unittest.TestCase):
             self.assertTrue(metrics["consistently_oriented"])
             self.assertEqual(metrics["connected_component_count"], 1)
 
+    def test_occ_native_cpp_compatibility_runner_loads_shared_module_without_self_import(self):
+        import runpy
+
+        runner = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall"
+            / "automatic_tetrahedra/occ_native/cpp/run_pipe_tee_cpp_case.py"
+        )
+        namespace = runpy.run_path(str(runner))
+        self.assertTrue(callable(namespace["main"]))
+        self.assertTrue(callable(namespace["run_case"]))
+        self.assertIn(
+            "_oneflow_oecd_nea_shared_cpp_runner",
+            runner.read_text(encoding="utf-8"),
+        )
+
     def test_cpp_geometry_driver_is_embedded_in_shared_cli(self):
         source = (
             ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall"
@@ -745,7 +870,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
             cpp_runner = (
                 Path(__file__).resolve().parents[4] / "grid" / "stl_to_gmsh" / "3d"
                 / "pipe_tee" / "oecd_nea_vattenfall" / "automatic_tetrahedra"
-                / "run_pipe_tee_cpp_case.py"
+                / "occ_native" / "cpp" / "run_pipe_tee_cpp_case.py"
             )
             cpp_run_case = runpy.run_path(str(cpp_runner))["run_case"]
             cpp_mesh = cpp_run_case(
@@ -763,6 +888,25 @@ class PipeTeeGeometryTest(unittest.TestCase):
             cpp_report = json.loads(
                 cpp_mesh.with_suffix(".report.json").read_text(encoding="utf-8")
             )
+            expected_float32_tolerance = max(
+                benchmark_geometry["main_pipe"]["inner_diameter"],
+                benchmark_geometry["branch_pipe"]["inner_diameter"],
+                benchmark_geometry["main_pipe"]["inlet_length"],
+                benchmark_geometry["main_pipe"]["outlet_length"],
+                benchmark_geometry["branch_pipe"]["inlet_length"],
+            ) * (2.0 ** -24)
+            stl_geometry_validation = cpp_report["geometry_validation"]
+            self.assertEqual(
+                stl_geometry_validation["containment_tolerance_source"],
+                "stl_input_precision_estimate",
+            )
+            self.assertGreater(
+                stl_geometry_validation["input_precision_tolerance_m"], 0.0
+            )
+            self.assertEqual(
+                stl_geometry_validation["containment_tolerance_m"],
+                stl_geometry_validation["input_precision_tolerance_m"],
+            )
             self.assertEqual(cpp_report["region_surface_topology"], "classify_reparametrize")
             self.assertEqual(
                 {
@@ -775,6 +919,54 @@ class PipeTeeGeometryTest(unittest.TestCase):
                 },
             )
             self.assertGreater(cpp_summary["tetrahedron_elements"], 0)
+
+            # Direct OCC volume meshing now runs through the shared native
+            # C++ pipeline, including analytic containment and execution events.
+            cpp_direct_mesh = cpp_run_case(
+                Path(temporary) / "cpp_direct_occ_route",
+                gmsh=shutil.which("gmsh"),
+                source_surface_mesh_size=0.03,
+                operating_mode="main_left_branch_inlets",
+                meshing_route="direct_occ",
+            )
+            direct_report_path = cpp_direct_mesh.with_suffix(".report.json")
+            direct_report = json.loads(direct_report_path.read_text(encoding="utf-8"))
+            self.assertEqual(direct_report["status"], "success")
+            self.assertEqual(direct_report["geometry_validation"]["status"], "PASS")
+            self.assertEqual(
+                direct_report["geometry_validation"]["containment_tolerance_m"],
+                expected_float32_tolerance,
+            )
+            self.assertEqual(
+                direct_report["geometry_validation"]["containment_tolerance_source"],
+                "legacy_geometry_scale_fallback",
+            )
+            self.assertGreater(direct_report["geometry_validation"]["checked_tetrahedra"], 0)
+            self.assertEqual(
+                direct_report["geometry_validation"]["checked_samples"],
+                direct_report["geometry_validation"]["checked_tetrahedra"] * 11,
+            )
+            self.assertEqual(
+                {(item["dimension"], item["name"]) for item in direct_report["physical_groups"]},
+                {
+                    (2, "wall"), (2, "main_left_inflow"),
+                    (2, "branch_inflow"), (2, "main_right_outflow"),
+                    (3, "fluid_domain"),
+                },
+            )
+            direct_events = [
+                json.loads(line)
+                for line in cpp_direct_mesh.with_suffix(".events.jsonl").read_text(
+                    encoding="utf-8"
+                ).splitlines()
+                if line.strip()
+            ]
+            direct_stages = {event["stage"]: event["status"] for event in direct_events}
+            self.assertEqual(direct_stages["gmsh_completed"], "PASS")
+            self.assertEqual(direct_stages["physical_groups_validated"], "PASS")
+            self.assertEqual(direct_stages["geometry_containment_validated"], "PASS")
+            self.assertEqual(direct_stages["msh_validated"], "PASS")
+            self.assertEqual(direct_stages["report_written"], "PASS")
 
 
 if __name__ == "__main__":

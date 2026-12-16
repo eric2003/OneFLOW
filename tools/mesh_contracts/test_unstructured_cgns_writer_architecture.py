@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class UnstructuredCgnsWriterArchitectureTest(unittest.TestCase):
     def test_gmsh_builds_common_mesh_data_and_calls_common_writer(self) -> None:
-        source = (ROOT / "codes/geometry/src/GridConversion.cpp").read_text(
+        source = (ROOT / "codes/geometry/core/src/GridConversion.cpp").read_text(
             encoding="utf-8"
         )
         start = source.index("UnstructuredMeshData BuildUnstructuredMeshFromGmsh")
@@ -23,7 +23,7 @@ class UnstructuredCgnsWriterArchitectureTest(unittest.TestCase):
         self.assertNotIn("FillSU2CgnsZone", adapter)
 
     def test_su2_reader_delegates_zone_population_to_common_writer(self) -> None:
-        source = (ROOT / "codes/geometry/src/Su2Grid.cpp").read_text(
+        source = (ROOT / "codes/geometry/core/src/Su2Grid.cpp").read_text(
             encoding="utf-8"
         )
         start = source.index("void Su2Grid::FillSU2CgnsZone")
@@ -33,10 +33,10 @@ class UnstructuredCgnsWriterArchitectureTest(unittest.TestCase):
 
     def test_common_writer_has_no_source_format_dependency(self) -> None:
         header = (
-            ROOT / "codes/geometry/include/UnstructuredCgnsZoneWriter.h"
+            ROOT / "codes/geometry/core/include/UnstructuredCgnsZoneWriter.h"
         ).read_text(encoding="utf-8")
         source = (
-            ROOT / "codes/geometry/src/UnstructuredCgnsZoneWriter.cpp"
+            ROOT / "codes/geometry/core/src/UnstructuredCgnsZoneWriter.cpp"
         ).read_text(encoding="utf-8")
         self.assertNotIn("Su2Grid.h", header)
         self.assertNotIn("Su2Grid.h", source)

@@ -1,9 +1,6 @@
 """Workbench page for cutting arbitrary closed STL shells by two planes."""
 from __future__ import annotations
 
-import os
-import shlex
-import subprocess
 import sys
 from pathlib import Path
 
@@ -14,6 +11,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QPlainTextEdit, QPushButton, QVBoxLayout,
 )
 from grid.stl_to_gmsh.generate_volume_mesh import DEFAULT_SPHERE_STL
+from .command_line import format_command_arguments
 from .user_data_paths import UserDataPaths
 
 
@@ -173,7 +171,7 @@ class GenericSurfaceCutDialog(QDialog):
 
     def _command(self) -> str:
         command = [sys.executable, *self._arguments()]
-        return subprocess.list2cmdline(command) if os.name == "nt" else shlex.join(command)
+        return format_command_arguments(command)
 
     def _refresh(self, *_args) -> None:
         try:

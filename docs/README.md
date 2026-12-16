@@ -148,7 +148,7 @@ Useful related entry points:
 | Generic STL geometry processing interfaces and migration contract | [STL geometry processing framework](source/stl_geometry_processing_framework.rst) |
 | System architecture review | [Architecture review](source/architecture_review.rst) |
 | Runtime architecture | [Runtime architecture](source/runtime_architecture.rst) |
-| Mesh, grid topology, and Workbench architecture | [Mesh architecture](source/mesh_architecture.rst), [grid topology](source/grid_topology.rst), [Workbench architecture](source/workbench_architecture.rst) |
+| Native C++ mesh validator interface and evidence contract | [Native mesh validation](source/native_mesh_validation.rst) |\n| Mesh, grid topology, and Workbench architecture | [Mesh architecture](source/mesh_architecture.rst), [grid topology](source/grid_topology.rst), [Workbench architecture](source/workbench_architecture.rst) |
 | AI collaboration specification (English/Chinese) | [AI task template](AI_TASK_TEMPLATE.md), [Chinese counterpart](AI_TASK_TEMPLATE_zh_CN.md) |
 | AI context and handoff | [AI context](AI_CONTEXT.md) |
 | Documentation ownership and consolidation | [Documentation consolidation plan](plans/oneflow-documentation-consolidation-plan.md) |

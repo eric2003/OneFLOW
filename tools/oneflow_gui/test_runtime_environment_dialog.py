@@ -85,7 +85,7 @@ class RuntimeEnvironmentQueryTest(unittest.TestCase):
                 stderr="",
             )
             with patch(
-                "tools.oneflow_gui.runtime_environment_dialog.subprocess.run",
+                "tools.oneflow_gui.runtime_environment.subprocess.run",
                 return_value=completed,
             ) as run:
                 result = query_runtime_environment(executable)
@@ -124,7 +124,7 @@ class RuntimeEnvironmentQueryTest(unittest.TestCase):
                 stderr="CGNS runtime query failed",
             )
             with patch(
-                "tools.oneflow_gui.runtime_environment_dialog.subprocess.run",
+                "tools.oneflow_gui.runtime_environment.subprocess.run",
                 return_value=completed,
             ):
                 with self.assertRaisesRegex(
@@ -139,7 +139,7 @@ class RuntimeEnvironmentQueryTest(unittest.TestCase):
                 args=[], returncode=0, stdout="{", stderr=""
             )
             with patch(
-                "tools.oneflow_gui.runtime_environment_dialog.subprocess.run",
+                "tools.oneflow_gui.runtime_environment.subprocess.run",
                 return_value=completed,
             ):
                 with self.assertRaisesRegex(ValueError, "invalid environment JSON"):
@@ -157,7 +157,7 @@ class RuntimeEnvironmentQueryTest(unittest.TestCase):
                 stderr="",
             )
             with patch(
-                "tools.oneflow_gui.runtime_environment_dialog.subprocess.run",
+                "tools.oneflow_gui.runtime_environment.subprocess.run",
                 return_value=completed,
             ):
                 with self.assertRaisesRegex(ValueError, "Unsupported"):
@@ -167,7 +167,7 @@ class RuntimeEnvironmentQueryTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             missing = Path(directory) / "missing-OneFLOW"
             with patch(
-                "tools.oneflow_gui.runtime_environment_dialog.subprocess.run"
+                "tools.oneflow_gui.runtime_environment.subprocess.run"
             ) as run:
                 with self.assertRaises(FileNotFoundError):
                     query_runtime_environment(missing)
@@ -180,7 +180,7 @@ class RuntimeEnvironmentQueryTest(unittest.TestCase):
                 cmd=[str(executable)], timeout=2.0
             )
             with patch(
-                "tools.oneflow_gui.runtime_environment_dialog.subprocess.run",
+                "tools.oneflow_gui.runtime_environment.subprocess.run",
                 side_effect=timeout_error,
             ):
                 with self.assertRaisesRegex(RuntimeError, "exceeded 15 seconds"):

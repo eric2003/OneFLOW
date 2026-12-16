@@ -113,7 +113,7 @@ class ContractCatalogTest(unittest.TestCase):
         self.assertEqual(contract.group_title, "Mesh Generation")
         self.assertIn("grid/stl_to_gmsh/converter.py",
                       contract.implementation_paths)
-        self.assertIn("codes/geometry/src/GridConversion.cpp",
+        self.assertIn("codes/geometry/core/src/GridConversion.cpp",
                       contract.implementation_paths)
         self.assertIn("docs/source/stl_to_gmsh_sphere.rst",
                       contract.documentation_paths)
@@ -142,8 +142,8 @@ class ContractCatalogTest(unittest.TestCase):
             {
                 "codes/geometry/stl/include/StlMeshIO.h",
                 "codes/geometry/stl/src/StlMeshIO.cpp",
-                "codes/geometry/src/GridConversion.cpp",
-                "codes/geometry/src/GridTypes.cpp",
+                "codes/geometry/core/src/GridConversion.cpp",
+                "codes/geometry/core/src/GridTypes.cpp",
                 "grid/stl_import/reader.py",
                 "grid/stl_import/validation.py",
                 "grid/stl_import/inspect.py",
@@ -294,7 +294,7 @@ class ContractCatalogTest(unittest.TestCase):
         resolutions = resolve_contract_evidence(self.repository_root, summary)
 
         self.assertEqual(summary.id, "runtime/gui-process-execution")
-        self.assertEqual(len(summary.evidence), 7)
+        self.assertEqual(len(summary.evidence), 9)
         self.assertEqual(issues, [], "\n".join(issues))
         self.assertEqual(
             [item.status for item in resolutions],
@@ -1047,7 +1047,7 @@ class ContractCatalogTest(unittest.TestCase):
         )
         self.assertEqual(parameters["parameter/bc-region-map-file"].parameter_key, "bcRegionMapFile")
         self.assertIn(
-            "codes/geometry/src/GridTypes.cpp",
+            "codes/geometry/core/src/GridTypes.cpp",
             parameters["parameter/bc-region-map-file"].implementation_paths,
         )
         self.assertEqual(parameters["parameter/max-steps"].group_id, "run_control")
@@ -1334,17 +1334,16 @@ class ContractCatalogTest(unittest.TestCase):
         self.assertEqual([item.status for item in resolutions], ["resolved"])
         self.assertEqual(issues, [], "\n".join(issues))
 
-    def test_resolves_python_unittest_declarations_without_importing_them(self) -> None:
-        from .contract_catalog import resolve_contract_evidence
-
+    def test_resolves_stable_python_test_evidence_ids_without_importing_them(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
             source = root / "ProcessControlTest.py"
             source.write_text(
                 "class ProcessControlTest(unittest.TestCase):\n"
-                "    def test_termination_contract(self):\n"
+                "    def test_renamed_method(self):\n"
+                '        """oneflow-contract-evidence: stable-process-control-id"""\n'
                 "        pass\n"
-                "    async def test_async_contract(self):\n"
+                "    def test_unlinked_method(self):\n"
                 "        pass\n",
                 encoding="utf-8",
             )
@@ -1364,34 +1363,35 @@ class ContractCatalogTest(unittest.TestCase):
                 evidence=(
                     ContractEvidence(
                         kind="python_test",
-                        reference="ProcessControlTest.test_termination_contract",
+                        reference="test-id:stable-process-control-id",
                         status="linked_not_executed",
-                        scope="ProcessControlTest.py; test source.",
+                        scope="ProcessControlTest.py; stable semantic evidence ID.",
                     ),
                     ContractEvidence(
                         kind="python_test",
-                        reference="ProcessControlTest.test_missing",
+                        reference="test-id:missing-process-control-id",
                         status="linked_not_executed",
-                        scope="ProcessControlTest.py; test source.",
+                        scope="ProcessControlTest.py; missing semantic evidence ID.",
                     ),
                     ContractEvidence(
                         kind="python_test",
-                        reference="ProcessControlTest.test_async_contract",
+                        reference="ProcessControlTest.test_renamed_method",
                         status="linked_not_executed",
-                        scope="ProcessControlTest.py; test source.",
+                        scope="ProcessControlTest.py; legacy exact-method compatibility.",
                     ),
                 ),
                 claims=(),
                 limitations=(),
             )
-
             resolutions = resolve_contract_evidence(root, summary)
+            issues = validate_contract_summaries(root, [summary])
 
         self.assertEqual(
             [item.status for item in resolutions],
             ["resolved", "stale", "resolved"],
         )
-        self.assertIn("Python unittest declaration not found", resolutions[1].diagnostic)
+        self.assertIn("Python test evidence ID not found", resolutions[1].diagnostic)
+        self.assertTrue(any("Python test evidence ID not found or duplicated" in issue for issue in issues))
 
     def test_resolves_typed_google_test_declarations(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:

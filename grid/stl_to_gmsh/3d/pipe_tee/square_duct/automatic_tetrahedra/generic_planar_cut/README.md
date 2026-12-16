@@ -22,7 +22,8 @@ cutting service on the square-duct T-junction.
 
 - Source surface mesh size: 0.75 m
 - Volume mesh size: 0.75 m
-- Cut tolerance: derived from source bounds, edge-length distribution, local triangle altitudes, and binary-STL float32 coordinate precision
+- Python reference cut tolerance: derived from source bounds, edge-length distribution, local triangle altitudes, and its STL coordinate representation
+- Native C++ cut tolerance: half an ULP of binary STL float32 coordinates or the double-precision arithmetic bound based on the measured coordinate magnitude and bounding-box diagonal, whichever is larger; checked against the minimum source edge and triangle altitude
 - Terminal extension: 0 m
 - Cap policy: reuse complete coplanar source terminal faces
 - MSH output: Gmsh 4.1
@@ -39,5 +40,15 @@ The aggregate parent regions `inflow` and `outflow` remain in the region
 manifest only; they are not overlapping final Physical Surface groups.
 
 The native C++ implementation performs the three-plane cut through the
-Geometry CLI `cut-three` command and follows the same manifest and Physical
-Surface contract as the Python reference route.
+Geometry CLI `cut-three --case square_duct` command. The native CLI supplies
+the three case planes from the Square-duct geometry contract, reads only the
+STL input, and derives its tolerance from the measured source geometry. It
+rejects a tolerance that reaches one tenth of the smallest source edge or
+triangle altitude. It does not import the Python reference runner or its
+plane/tolerance functions.
+
+After volume meshing, the native `validate-square-tee` command reads MSH 4.1
+through the shared C++ Gmsh reader and checks the exact mode-specific Physical
+Groups, TRI_3/TETRA_4 element types, analytic planar face coverage, face areas,
+coordinate envelope and sharp corners. Python remains the orchestration layer
+for CI; it does not parse or validate the native C++ MSH output.

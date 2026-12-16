@@ -104,7 +104,7 @@ one connected component, genus-zero topology and positive signed volume.
 The native C++ reader is ``StlMeshReader`` in
 ``codes/geometry/stl/src/StlMeshIO.cpp``, declared in
 ``codes/geometry/stl/include/StlMeshIO.h``. The STL-to-Gmsh dispatch and
-geometry generation are in ``codes/geometry/src/GridConversion.cpp``.
+geometry generation are in ``codes/geometry/core/src/GridConversion.cpp``.
 The native closed-shell route validates the surface before Gmsh generation;
 the cylinder route additionally checks the manifest patch partition and
 analytic dimensions. Do not assume the C++ route implements every Python
@@ -224,6 +224,47 @@ a volume-mesh refinement study. Gmsh target size is not an exact element
 count. Record the Gmsh version, input STL checksum, size bounds, generated
 node/cell counts and validation report for each run.
 
+Native volume-mesh validation contracts
+-----------------------------------------
+
+The native C++ volume-mesh pipeline owns Gmsh execution, MSH parsing,
+Physical Group checks and representation-neutral tetrahedral topology
+validation. It receives a list of ``INativeMeshValidator`` implementations
+and executes them in order. The pipeline does not include or identify any
+particular geometry model.
+
+``NativeMeshValidation.h`` defines the common validator interface,
+``NativeMeshValidationResult`` and ``InputPrecisionMetadata``. Each validator
+receives the parsed ``GmshMesh`` and source precision metadata, and returns a
+validator ID, status, message and structured evidence. The pipeline writes
+these results to the generic ``validations`` report array and emits their
+execution events. A validator may additionally supply a compatibility
+report section; the generic pipeline writes that section without interpreting
+its contents.
+
+``TjunctionContainmentValidator`` is a separately compiled implementation of
+the circular T-junction Boolean-union containment check. Its analytic
+dimensions and lengths live in ``TjunctionContainmentOptions``. The existing
+sampling algorithm and tolerance precedence remain unchanged: explicit
+containment tolerance, then source precision estimate, then the legacy
+geometry-scale fallback. The legacy ``geometry_validation`` report section
+is emitted by this validator for existing consumers, while the generic
+``validations`` array is the model-neutral report contract.
+
+``InputPrecisionMetadata`` describes the source representation, including
+its coordinate error bound and estimation method. Binary STL float32
+half-ULP information belongs here and is written to the top-level
+``input_precision`` report section whether or not a geometry validator runs.
+It never selects or enables a validator.
+
+The implementations are statically linked and explicitly composed by the
+geometry frontend; no dynamic plugin loader or global mutable registry is
+introduced. A new validator implements the common interface and is added to
+the caller's validation plan. Generic STL and Square Duct routes can therefore
+retain precision metadata and common mesh checks without constructing a
+T-junction validator. OECD/NEA routes explicitly construct the existing
+T-junction validator and preserve its analytic checks and compatibility
+evidence.
 Gmsh-to-CFD handoff
 -------------------
 
@@ -231,7 +272,7 @@ The expected pipeline is:
 
 ``STL + manifest -> Gmsh .geo -> MSH 4.1 -> CGNS -> OneFLOW grid -> CFD Case``
 
-The C++ MSH reader in ``codes/geometry/src/GridConversion.cpp`` parses
+The C++ MSH reader in ``codes/geometry/core/src/GridConversion.cpp`` parses
 ASCII MSH 4.1 (and the documented legacy 2.x path), maps supported
 first-order element types, preserves Physical Group names and writes CGNS
 through the unstructured-grid writer. The subsequent CGNS-to-OneFLOW stage

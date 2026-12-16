@@ -24,20 +24,21 @@ All four routes are implemented and form the reference set:
   that volume directly.
 - `occ_to_stl`: construct the same OCC volume, export its boundary to STL,
   re-import the STL, and generate tetrahedra with the generic STL mesher.
-  The OCC-specific MSH2 parser, uniform surface subdivision, shell orientation
-  and closed-manifold checks remain in `pipe_tee_square_occ.py`. Its validated
-  coordinate triangles are passed to the shared
-  `pipe_tee_surface_regions.py` exporter, which owns the closed STL, aggregate
-  regions, three operating-mode port subregions, checksums and
-  `region_manifest.json`. Square-specific connected coplanar wall patches are
-  retained through the exporter's `additional_subregions` interface as
-  `wall_planar_*` annotations.
+  The native C++ route creates the OCC source geometry through the Geometry
+  CLI, invokes Gmsh for the source surface mesh, then uses
+  `square-tee-export` and the shared C++ STL/region exporter to write the
+  closed STL, named port subregions, checksums and `region_manifest.json`.
+  The Python reference route retains its independent MSH parser, subdivision,
+  shell orientation and export implementation. Square-specific connected
+  coplanar wall patches remain `wall_planar_*` annotations.
 - `generic_planar_cut`: generate a coarse OCC source shell with the exact
   terminal faces, export it to STL, then invoke the geometry-agnostic
   multi-plane cutter using only the STL and three explicit terminal planes.
-  The cutter does not read analytic geometry metadata or the source region
-  manifest; it reuses the three coplanar source caps and writes a fresh
-  wall/inflow/outflow region manifest before volume meshing.
+  Neither implementation reads analytic geometry metadata or the source
+  region manifest during cutting; both reuse the three coplanar source caps
+  and write a fresh wall/inflow/outflow region manifest before volume meshing.
+  The native C++ CLI owns the Square case planes and derives its cut tolerance
+  from binary STL float32 coordinate precision, global coordinate scale, shortest edge and minimum triangle altitude.
 
 The four routes must preserve the same geometry envelope, port identities,
 operating modes, and volume-mesh target. Their source provenance remains
@@ -71,10 +72,12 @@ emitted as overlapping aggregate Physical Surface groups.
 
 Both Python reference and native C++ implementations are registered for all
 four routes. The native C++ CLI provides `square-tee-stl`,
-`square-tee-occ-geo`, and `square-tee-export`; the Generic Planar Cut route
-also uses the native `cut-three` operation. Python and C++ are separate
-implementations of the same boundary contract, not labels for a shared
-Python execution path.
+`square-tee-occ-geo`, `square-tee-export`, `cut-three`, and
+`validate-square-tee`. Python is used to orchestrate CI and launch external
+Gmsh processes; STL generation/export, cutting, volume-mesh invocation,
+Physical Group checks, MSH reading, and analytic boundary validation are
+performed by native C++ components. The Python reference remains independent
+and is not rewritten to call the C++ implementation.
 
 ## Validation scope
 
@@ -102,13 +105,19 @@ that the two broad side faces each cover 6.0 m2, the main-duct end caps each
 cover 1.0 m2, the branch end cap covers 1.0 m2, and the remaining wall faces
 cover their expected areas.
 
-This contract does not require the three routes to use identical boundary
+This contract does not require the four routes to use identical boundary
 nodes or triangles. It does require exact planar coverage, including the
 sharp corners and the full port cross-sections. A route that rounds, clips,
 shrinks, or otherwise changes a corner fails even if Gmsh creates a valid
-volume mesh and all Physical Groups are present. The validation evidence is
-written beside the generated MSH file as
+volume mesh and all Physical Groups are present. The native C++ route performs
+the MSH 4.1 read, exact Physical Group inventory,
+TRI_3/TETRA_4 element checks, analytic face classification, per-face area
+checks, coordinate-envelope checks and sharp-corner checks in the
+`validate-square-tee` CLI command. The Python reference retains its own
+validator. Both write the route evidence beside the generated MSH file as
 `.geometry-validation.json`.
 
-The 1e-8 m geometry tolerance is a numerical comparison tolerance, not a
-permitted geometric simplification or a CFD accuracy target.
+The native C++ cut tolerance includes half an ULP of binary STL float32 coordinates plus a double-precision arithmetic bound based on the measured coordinate magnitude and bounding-box diagonal, without a unit-scale floor; it is rejected if it reaches one tenth of the smallest protected edge or triangle altitude. The native C++ validator uses a separate scale-relative coordinate tolerance based on
+the measured boundary extent. The Python reference's 1e-8 m comparison
+tolerance is not a permitted geometric simplification or a CFD accuracy
+target.

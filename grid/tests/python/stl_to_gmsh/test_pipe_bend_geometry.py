@@ -235,9 +235,11 @@ class PipeBendGeometryTest(unittest.TestCase):
             implementations = {
                 item["id"]: item for item in entry["execution"]["implementations"]
             }
-            self.assertEqual(set(implementations), {"python_reference", "native_cpp_geometry"})
+            self.assertEqual(set(implementations), {"python_reference", "hybrid", "native_cpp_geometry"})
             self.assertEqual(implementations["python_reference"]["kind"], "python")
             self.assertEqual(implementations["native_cpp_geometry"]["kind"], "cpp")
+            self.assertEqual(implementations["hybrid"]["kind"], "cpp")
+            self.assertEqual(implementations["hybrid"]["workspace_component"], "hybrid")
             self.assertEqual(
                 implementations["native_cpp_geometry"]["workspace_component"], "cpp"
             )
@@ -653,7 +655,7 @@ class PipeBendGeometryTest(unittest.TestCase):
         implementations = {
             item["id"]: item for item in entry["execution"]["implementations"]
         }
-        self.assertEqual(set(implementations), {"python_reference", "native_cpp_geometry"})
+        self.assertEqual(set(implementations), {"python_reference", "hybrid", "native_cpp_geometry"})
         self.assertEqual(implementations["python_reference"]["implementation"], "python")
         self.assertEqual(implementations["native_cpp_geometry"]["implementation"], "cpp")
         self.assertTrue((ROOT / entry["execution"]["script"]).is_file())
@@ -668,7 +670,7 @@ class PipeBendGeometryTest(unittest.TestCase):
         implementations = {
             item["id"]: item for item in entry["execution"]["implementations"]
         }
-        self.assertEqual(set(implementations), {"python_reference", "native_cpp_geometry"})
+        self.assertEqual(set(implementations), {"python_reference", "hybrid", "native_cpp_geometry"})
         self.assertEqual(implementations["python_reference"]["kind"], "python")
         self.assertEqual(implementations["native_cpp_geometry"]["kind"], "cpp")
         self.assertEqual(implementations["native_cpp_geometry"]["geometry"], "pipe-bend")
@@ -684,7 +686,7 @@ class PipeBendGeometryTest(unittest.TestCase):
         implementations = {
             item["id"]: item for item in entry["execution"]["implementations"]
         }
-        self.assertEqual(set(implementations), {"python_reference", "native_cpp_geometry"})
+        self.assertEqual(set(implementations), {"python_reference", "hybrid", "native_cpp_geometry"})
         self.assertNotIn("default", implementations["python_reference"])
         self.assertNotIn("default", implementations["native_cpp_geometry"])
         self.assertEqual(implementations["python_reference"]["kind"], "python")

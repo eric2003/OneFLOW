@@ -1158,3 +1158,148 @@ to an observable contract. The C++ target is registered through
 ``gtest_discover_tests()``, and both Windows and Linux CI execute the
 configured CTest suite. The test does not establish multi-rank MPI behavior
 or numerical CFD correctness.
+
+Process ownership is part of the runtime contract, not a detail owned by an
+individual GUI dialog. The shared helpers in
+``tools/oneflow_gui/process_control.py`` define command validation, isolated
+process-group creation, Windows Job Object ownership, owned-resource termination,
+and direct-child reaping. Both the case runner
+(`tools/oneflow_gui/runner.py`) and Qt-independent workflow runner
+(`tools/oneflow_gui/workflow_process.py`) use this boundary.
+
+Every exit path must preserve the same lifecycle guarantees: normal completion reports cleanup of owned resources; cancellation terminates
+owned resources and reaps the direct child; and failures in output delivery or callbacks
+must not leave a solver running after its worker unwinds. Platform-specific mechanisms remain adapters behind this shared contract
+(POSIX process groups and Windows Job Objects). Windows PID snapshots are not
+used as a fallback because parent-PID observations do not prove process identity
+or ownership. Tests exercise the contract
+through deterministic platform-injected unit cases and real subprocess cases.
+
+
+Shared subprocess execution lifecycle
+--------------------------------------
+
+The GUI case runner and Qt-independent workflow runner own different business
+semantics, but they must not implement separate subprocess supervision loops.
+Both create the process with their required working directory and platform
+creation options, then delegate output streaming and process lifetime to
+``tools/oneflow_gui/process_execution.py``. The detached background-task host
+has a different transport (its child writes directly to the task log) and a
+different stop-grace policy, but it delegates the final OS-resource cleanup to
+the same Runtime cleanup contract rather than maintaining a third platform
+cleanup implementation.
+
+``execute_process()`` owns the common sequence: attach the Windows Job Object,
+drain merged stdout on a reader thread, poll cancellation, terminate and reap
+the direct child, clean up descendants after the root exits, and close operating-
+system handles. The caller supplies only three policy hooks: output delivery,
+cancellation observation, and (optionally) cancellation notification. The
+returned ``ProcessExecution`` contains the direct-child exit code and whether
+cancellation was requested; the case runner and workflow adapter translate
+that transport result into their own public status models.
+
+The platform boundary remains ``process_control.py``: it creates isolated
+process groups, attaches/closes Windows Job Objects, terminates only owned
+resources, and reaps direct children. The execution service is platform-neutral
+orchestration; it does not duplicate Windows or POSIX mechanisms. After the
+direct child exits, it cleans the POSIX process group because a descendant can
+outlive the group leader while retaining the inherited stdout pipe. On Windows,
+closing the kill-on-close Job Object provides descendant cleanup only when
+attachment succeeded; otherwise the result explicitly records direct-child-only
+ownership.
+
+This separation gives GUI case execution and workflow execution the same
+observable lifecycle without forcing them to share unrelated business states,
+command construction, working directories, or console-window policies. Tests
+cover the shared execution service through the existing runner/workflow
+subprocess integration suites, including normal completion, cancellation,
+descendant cleanup, and output-callback failure.
+
+Failure-tolerant subprocess ownership
+--------------------------------------
+
+Windows Job Object assignment is a best-effort ownership mechanism rather than
+a prerequisite for starting a workflow: nested or restricted job environments
+may reject assignment. The shared execution service therefore keeps attachment
+inside its exception-safe lifecycle boundary. It does not perform a Windows
+PID/parent-PID sweep after the root exits: such a snapshot cannot establish
+process identity or ownership. When Job Object attachment is unavailable, the
+result reports direct-child-only ownership. POSIX execution cleans the isolated
+process group. This avoids relying on the direct child's poll state alone to
+infer descendant ownership.
+
+Cancellation and output-failure paths retain the structured outcome of tree
+termination and direct-child reaping. A failed tree-termination attempt is
+retried once by the owned-resource cleanup pass, and the original failure stays
+in cleanup evidence even if the retry succeeds. When POSIX tree termination
+already succeeded, the executor does not issue a redundant process-group kill;
+Windows still closes the owned Job Object handle as a separate ownership-release
+operation. The output reader is joined after its end-of-stream sentinel, without returning
+while the reader thread is still alive. A failure during Job Object attachment
+also terminates and reaps the already-created direct child before propagating
+the original exception. Focused tests cover attachment failure, injected cleanup failures, and the
+POSIX case where a successful root exits while a descendant still holds stdout.
+The Windows Job Object path is validated separately from direct-child fallback.
+
+
+Subprocess cleanup as an execution postcondition
+-----------------------------------------------
+
+The shared executor treats process-tree cleanup as a postcondition of every
+completed execution, rather than relying only on a polling-loop observation of
+the direct child's exit. This closes the timing gap where the output reader can
+reach EOF before the next poll observes process termination. The executor
+performs a final cleanup sweep before returning, while exceptional exits retain
+the same cleanup boundary. The output reader also always publishes its end-of-
+stream sentinel, even if closing the parent pipe handle raises, so the consumer
+is not left waiting indefinitely for a notification that can no longer arrive.
+
+This remains one transport-neutral lifecycle rule. Windows Job Objects and
+POSIX process-group cleanup stay behind
+``process_control.py``; GUI and workflow callers do not implement separate
+platform-specific completion logic.
+
+
+Subprocess cleanup result contract
+----------------------------------
+
+The shared ProcessExecution result reports both the direct-child outcome and
+a structured ProcessCleanupResult. Each cleanup operation carries an explicit
+name, whether it was attempted, success/failure, and diagnostic detail.
+Callers must not infer successful cleanup from a zero process exit code.
+
+The cleanup result also states the ownership boundary established at launch.
+The workflow-process adapter exposes both the direct-child process status and
+the task-level lifecycle status/return code. The latter apply the cleanup
+completeness postcondition without rewriting the original process exit fact.
+POSIX execution owns a newly created process group and reports its cleanup
+operation. Windows descendant-wide ownership exists only when the child was
+successfully attached to the kill-on-close Job Object. If Job Object attachment
+is unavailable, the result explicitly reports direct_child_only; Runtime does
+not scan Toolhelp PID/parent-PID snapshots or terminate processes whose
+identity and ownership cannot be verified. A Job Object close failure and a
+POSIX process-group cleanup error are retained in the result rather than
+converted into an invisible boolean. Both owned-resource cleanup paths make
+one bounded retry; a recovered retry remains visible in diagnostic detail,
+while a second failure remains a failed cleanup postcondition. Earlier
+cancellation/output-failure termination attempts are folded into this same
+evidence rather than being silently overwritten by a later successful sweep.
+
+Runtime owns this transport-level evidence. Adapters retain the direct-child
+execution status as an execution fact, but a task or workflow is not considered
+successful unless cleanup is complete. A failed cleanup or an ownership boundary
+limited to the direct child makes the overall run fail and blocks dependent
+workflow cases. Independent cases may still run. The detached background-task
+host records the same JSON-safe cleanup result in its task log and commits a
+failed task state when the cleanup postcondition is not complete. These adapters
+do not reimplement operating-system cleanup. A callback/streaming exception remains
+the primary exception; if cleanup also fails, Runtime attaches the cleanup
+diagnostic as exception context where supported.
+
+Focused validation consists of injected cleanup failures, real subprocess
+completion/cancellation tests, and the Windows/Linux/macOS CI contract. This is
+not a general operating-system process manager and does not claim that an
+unowned Windows descendant can be safely discovered after its parent exits.
+
+
+The result distinguishes operation success from cleanup completeness: a direct-child-only result can have successful attempted operations while explicitly remaining incomplete because descendant ownership was not established.

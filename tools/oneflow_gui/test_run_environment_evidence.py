@@ -21,13 +21,14 @@ class RunEnvironmentEvidenceTest(unittest.TestCase):
             document = {
                 "schema_version": 1,
                 "oneflow": {"version": "1.0.2.0"},
+                "build": {"compiler": "Clang", "compiler_version": "unknown", "configuration": "Debug"},
                 "dependencies": [],
             }
             completed = subprocess.CompletedProcess(
                 args=[], returncode=0, stdout=json.dumps(document), stderr=""
             )
             with patch(
-                "tools.oneflow_gui.run_environment_evidence.subprocess.run",
+                "tools.oneflow_gui.runtime_environment.subprocess.run",
                 return_value=completed,
             ) as run:
                 evidence = RunEnvironmentEvidence(
@@ -65,7 +66,7 @@ class RunEnvironmentEvidenceTest(unittest.TestCase):
             executable = root / "OneFLOW"
             executable.touch()
             with patch(
-                "tools.oneflow_gui.run_environment_evidence.subprocess.run",
+                "tools.oneflow_gui.runtime_environment.subprocess.run",
                 side_effect=subprocess.TimeoutExpired("OneFLOW", 15),
             ):
                 evidence = RunEnvironmentEvidence(

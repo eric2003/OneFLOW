@@ -11,13 +11,18 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         root = Path(temporary.name)
         (root / "grid").mkdir()
-        for directory in ("codes/geometry/stl/include", "codes/geometry/stl/src",
+        for directory in ("codes/geometry/core/include", "codes/geometry/core/src",
+                          "codes/geometry/gmsh/include", "codes/geometry/gmsh/src",
+                          "codes/geometry/stl/include", "codes/geometry/stl/src",
                           "codes/geometry/constructors/include", "codes/geometry/constructors/src",
                           "tools/geometry_cli",
                           "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/python",
                           "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp"):
             (root / directory).mkdir(parents=True, exist_ok=True)
         for relative in (
+            "codes/geometry/core/include/GridTypes.h", "codes/geometry/core/src/GridTypes.cpp",
+            "codes/geometry/gmsh/include/GmshMeshReader.h", "codes/geometry/gmsh/src/GmshMeshReader.cpp",
+            "codes/geometry/gmsh/include/NativeVolumeMeshPipeline.h", "codes/geometry/gmsh/src/NativeVolumeMeshPipeline.cpp",
             "codes/geometry/stl/include/StlSurfaceSweep.h", "codes/geometry/stl/src/StlSurfaceSweep.cpp",
             "codes/geometry/stl/include/StlSurfaceCut.h", "codes/geometry/stl/src/StlSurfaceCut.cpp",
             "codes/geometry/constructors/include/PipeGeometryConstructors.h",

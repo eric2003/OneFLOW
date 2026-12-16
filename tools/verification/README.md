@@ -357,17 +357,27 @@ CMake configure/build/CTest/regression run.
 
 ## Python unittest contract evidence
 
-Versioned contracts may now declare `python_test` evidence using a fully
-qualified unittest class/method identity and a repository-relative source path
-in the evidence scope. The catalog parses the source with Python's AST and
-checks that the named class and test method are declared; it does not import
-the test module, execute the test, or promote `linked_not_executed` to a
-passing result.
+Versioned contracts declare `python_test` evidence using a stable semantic
+reference, `test-id:<id>`, and a repository-relative source path in the evidence
+scope. The corresponding unittest method carries the same ID in its docstring
+as `oneflow-contract-evidence: <id>`. The catalog parses the module with
+Python's AST and requires exactly one discoverable test method carrying that
+marker. Renaming a method does not break the link; deleting the test or its
+marker, or duplicating the ID, makes the evidence stale.
 
-The GUI process-execution contract uses this evidence kind to connect its
-process-control, Case Runner, and Workflow descendant-cancellation tests to
-the shared Contract Workbench. This is deliberately separate from the
-solver's accelerator-runtime lifecycle contract.
+The marker lives beside the behavior it identifies. There is no external test
+registry and no dynamic import. Legacy class/method references remain readable
+for compatibility. Static discovery does not execute tests or promote
+`linked_not_executed` to a passing result; execution records remain separate
+evidence.
+
+For process-backed workflow graphs, a successful child exit is not sufficient
+to mark a case successful when its structured cleanup result reports a failed
+cleanup operation. The graph converts that contradictory outcome to
+`failed`, preserves the return code and cleanup evidence, and blocks dependent
+cases. A successful but incomplete ownership boundary (for example,
+`direct_child_only`) remains distinguishable from a cleanup operation failure;
+it is preserved as a limitation rather than silently relabeled as complete.
 
 Focused validation:
 
@@ -749,3 +759,45 @@ prints allowlist entry and configured-exemption counts. If a synthetic or standa
 repository has no baseline file, the audit fails closed into strict mode with
 zero exemptions. Legacy compatibility is a migration aid, not a correctness
 claim; functional checks remain mandatory.
+
+
+## Shared process terminal-state semantics
+
+The shared subprocess result exposes one terminal-state decision: cleanup
+operation failure yields `failed` before cancellation is considered; otherwise
+cancellation yields `cancelled`, a zero exit code yields `succeeded`, and a
+non-zero exit code yields `failed`. Case Runner and Workflow Process consume
+this same result instead of maintaining separate state mappings. Contextual
+messages remain local to each caller, while structured cleanup details and the
+original return code remain attached to the result.
+
+
+## Background task cancellation propagation
+
+Background task stop requests are persistent task signals shared by the task
+registry, detached host, and project runner. The host first allows a cooperative
+child to observe the signal and cancel its own supervised process group; only
+after the bounded grace period does the host fall back to terminating the host
+process tree. This matters on POSIX, where nested process groups are independent
+and terminating only the project-runner group does not guarantee that a
+separately isolated solver group is stopped.
+
+
+## Process output stream is part of execution success
+
+The shared process result records stdout read and close failures as structured
+output errors. Either condition makes the process execution fail even when the
+child returns exit code zero. Runner and Workflow Process preserve this
+terminal state while retaining the original exit code and cleanup evidence.
+
+
+## Structured process output failures
+
+The shared process lifecycle reports stdout reader and stream-close failures as
+`ProcessExecution.output_errors`. Workflow process results, graph case results,
+persisted workflow step records, and `ExecutionRecord.diagnostics` preserve these
+errors as structured data in addition to the human-readable message. An output
+failure is terminally `failed` even when the child process exits with code zero;
+the workflow graph therefore blocks dependent cases. Background project execution
+also returns a failing process status rather than treating exit code zero alone as
+success when output supervision failed.

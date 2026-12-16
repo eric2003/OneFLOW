@@ -10,15 +10,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from .command_line import format_command_arguments
 from .task_types import ExecutionLocation, TaskType, task_definition
-
-
-def format_command_arguments(arguments: tuple[str, ...] | list[str], *, platform_name: str | None = None) -> str:
-    """Render an argument vector for logs using the host command-line syntax."""
-    platform_value = (platform_name or os.name).lower()
-    if platform_value in {"nt", "windows"}:
-        return subprocess.list2cmdline(list(arguments))
-    return shlex.join(str(argument) for argument in arguments)
 
 
 def oneflow_executable_path(
@@ -237,6 +230,7 @@ _PYTHON_UNIT_TESTS = (
     ("T-junction shared surface region tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_tee_surface_regions")),
     ("T-junction surface export contract tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_tee_surface_export_contract")),
     ("Native ASCII/Binary STL conversion tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_stl_format_conversion_cpp")),
+    ("Native C++ STL inspection Workbench tests", ("-m", "unittest", "tools.oneflow_gui.test_stl_inspection_dialog")),
     ("Shared Gmsh MSH2.2 reader tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_gmsh_mesh_reader")),
     ("Circular-tee comparison geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_circular_tee_comparison")),
     ("Circular-tee Generic Planar Cut placement tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_circular_tee_cut_planes")),
@@ -269,6 +263,7 @@ _PYTHON_UNIT_TESTS = (
     ("Flat-plate layout compiler tests", ("-m", "unittest", "grid.tests.python.mesh_layout.test_compile_flat_plate")),
     ("Explicit layout topology tests", ("-m", "unittest", "grid.tests.python.mesh_layout.test_layout_topology")),
     ("Desktop service tests", ("-m", "unittest", "tools.oneflow_gui.test_services")),
+    ("Background task process identity and recovery tests", ("-m", "unittest", "tools.oneflow_gui.test_process_identity")),
     ("Project repository tests", ("-m", "unittest", "tools.oneflow_gui.test_project_repository")),
     ("Case script discovery tests", ("-m", "unittest", "tools.oneflow_gui.test_script_file_discovery")),
     ("Case repository command tests", ("-m", "unittest", "tools.oneflow_gui.test_case_repository")),
@@ -286,6 +281,8 @@ _PYTHON_UNIT_TESTS = (
     ("User data path tests", ("-m", "unittest", "tools.oneflow_gui.test_user_data_paths")),
     ("Cross-platform path utility tests", ("-m", "unittest", "tools.oneflow_gui.test_path_utils")),
     ("Application settings tests", ("-m", "unittest", "tools.oneflow_gui.test_application_settings")),
+    ("Runtime environment capability assessment tests", ("-m", "unittest", "tools.oneflow_gui.test_runtime_environment")),
+    ("Runtime capability snapshot service tests", ("-m", "unittest", "tools.oneflow_gui.test_runtime_capabilities")),
     ("Runtime environment query tests", ("-m", "unittest", "tools.oneflow_gui.test_runtime_environment_dialog")),
     ("Per-run environment evidence tests", ("-m", "unittest", "tools.oneflow_gui.test_run_environment_evidence")),
     ("Run history environment evidence view tests", ("-m", "unittest", "tools.oneflow_gui.test_run_history_dialog")),
@@ -323,6 +320,7 @@ _PYTHON_UNIT_TESTS = (
     ("Contract to configured CTest evidence tests", ("-m", "unittest", "tools.verification.test_ctest_evidence")),
     ("Contract Workbench dialog tests", ("-m", "unittest", "tools.oneflow_gui.test_contract_workbench_dialog")),
     ("Mesh Generation Workbench dialog tests", ("-m", "unittest", "tools.oneflow_gui.test_mesh_generation_dialog")),
+    ("Native STL conversion dialog tests", ("-m", "unittest", "tools.oneflow_gui.test_stl_format_conversion_dialog")),
     ("Sparse STL surface remeshing tests", ("-m", "unittest", "tools.oneflow_gui.test_stl_surface_remesh")),
     ("Mesh project lifecycle tests", ("-m", "unittest", "tools.oneflow_gui.test_mesh_project")),
     ("Geometry asset store tests", ("-m", "unittest", "tools.oneflow_gui.test_geometry_asset_store")),
@@ -332,7 +330,10 @@ _PYTHON_UNIT_TESTS = (
     ("Repository test inventory discovery tests", ("-m", "unittest", "tools.oneflow_gui.test_test_inventory")),
     ("Executable discovery tests", ("-m", "unittest", "tools.oneflow_gui.test_executable_discovery")),
     ("Process control tests", ("-m", "unittest", "tools.oneflow_gui.test_process_control")),
+    ("Runtime platform boundary tests", ("-m", "unittest", "tools.oneflow_gui.test_platform_boundary")),
+    ("Desktop integration tests", ("-m", "unittest", "tools.oneflow_gui.test_desktop_integration")),
     ("Case runner process tests", ("-m", "unittest", "tools.oneflow_gui.test_runner_process")),
+    ("Shared process execution tests", ("-m", "unittest", "tools.oneflow_gui.test_process_execution")),
     ("Mesh layout editor document tests", ("-m", "unittest", "grid.tests.python.mesh_layout.test_editor_document")),
     ("Rectangle layout compiler tests", ("-m", "unittest", "grid.tests.python.mesh_layout.test_compile_rectangle")),
     ("Geometry analytic contract tests", ("-m", "unittest", "discover", "-s", "tools", "-p", "test_analytic_contracts.py")),
@@ -343,6 +344,7 @@ _PYTHON_UNIT_TESTS = (
     ("Background task host tests", ("-m", "unittest", "tools.oneflow_gui.test_background_task_host")),
     ("Background task manager tests", ("-m", "unittest", "tools.oneflow_gui.test_background_task_manager")),
     ("Background task registry tests", ("-m", "unittest", "tools.oneflow_gui.test_background_task_registry")),
+    ("Portable file lock tests", ("-m", "unittest", "tools.oneflow_gui.test_file_lock")),
     ("Geometry contract bridge tests", ("-m", "unittest", "tools.oneflow_gui.test_geometry_contract_bridge")),
     ("Mesh layout project tests", ("-m", "unittest", "tools.oneflow_gui.test_mesh_layout_projects")),
     ("Project inventory tests", ("-m", "unittest", "tools.oneflow_gui.test_project_inventory")),
@@ -356,6 +358,7 @@ _PYTHON_TEST_EXCLUSIONS = {
     "tools/oneflow_gui/test_main_window.py": "Qt widget/queue tests; keep in a dedicated headless GUI test group.",
     "tools/oneflow_gui/test_new_project_dialog.py": "Qt dialog tests; keep in a dedicated headless GUI test group.",
     "tools/oneflow_gui/test_workspace_dialog.py": "Qt dialog tests; keep in a dedicated headless GUI test group.",
+    "tools/oneflow_gui/test_native_stl_conversion_cli.py": "Requires a built OneFLOW_Geometry_CLI via ONEFLOW_GEOMETRY_EXECUTABLE; executed by the dedicated cross-platform native CLI integration steps in python-tools.yml.",
     "tools/verification/test_latex_preview.py": "Optional Matplotlib rendering dependency; run in the visualization-enabled test environment.",
 }
 

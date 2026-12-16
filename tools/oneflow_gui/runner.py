@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import queue
 import shutil
 import subprocess
 import threading
@@ -12,7 +11,8 @@ from typing import Callable
 from uuid import uuid4
 
 from .models import CaseDefinition, CaseRunResult, RunState
-from .process_control import process_group_options, terminate_and_reap
+from .process_control import process_group_options
+from .process_execution import execute_process
 
 
 LogCallback = Callable[[str], None]
@@ -198,54 +198,36 @@ def run_case(
             bufsize=1,
             **process_group_options(),
         )
-        output_queue: queue.Queue[str | None] = queue.Queue()
-
-        def read_output() -> None:
-            """Drain the pipe on a dedicated thread to avoid blocking cancellation."""
-            assert process.stdout is not None
-            try:
-                for line in process.stdout:
-                    output_queue.put(line.rstrip("\r\n"))
-            finally:
-                process.stdout.close()
-                output_queue.put(None)
-
-        reader = threading.Thread(
-            target=read_output,
-            name=f"oneflow-output-{case.case_id}",
-            daemon=True,
+        execution = execute_process(
+            process,
+            on_output=lambda line: log(f"[{case.case_id}] {line}"),
+            is_cancelled=cancel_event.is_set,
+            on_cancel=lambda: log(
+                f"[{case.case_id}] Stop requested; terminating process tree."
+            ),
         )
-        reader.start()
-        reader_finished = False
-
-        while process.poll() is None or not reader_finished:
-            if cancel_event.is_set() and process.poll() is None:
-                log(f"[{case.case_id}] Stop requested; terminating process tree.")
-                terminate_and_reap(process)
-
-            try:
-                line = output_queue.get(timeout=0.1)
-                if line is None:
-                    reader_finished = True
-                else:
-                    log(f"[{case.case_id}] {line}")
-            except queue.Empty:
-                continue
-
-        reader.join(timeout=1.0)
-        return_code = process.returncode
-        if cancel_event.is_set():
-            state = RunState.CANCELLED
+        return_code = execution.return_code
+        state = RunState(execution.status.title())
+        if execution.output_errors:
+            message = "Process output stream failed: " + "; ".join(execution.output_errors)
+        elif execution.status == "failed" and not execution.cleanup.success:
+            message = f"Process cleanup failed: {execution.cleanup.message}"
+        elif execution.cancelled:
             message = "Run cancelled."
-        elif return_code == 0:
-            state = RunState.SUCCEEDED
+        elif execution.return_code == 0:
             message = "Process exited successfully."
         else:
-            state = RunState.FAILED
-            message = f"OneFLOW exited with code {return_code}."
+            message = f"OneFLOW exited with code {execution.return_code}."
+        if execution.cleanup.success and execution.cleanup.message != "Process resources cleaned successfully.":
+            message += f" {execution.cleanup.message}"
 
         return CaseRunResult(
-            case.case_id, state, return_code, case_workspace, message
+            case.case_id,
+            state,
+            return_code,
+            case_workspace,
+            message,
+            cleanup=execution.cleanup,
         )
     except (OSError, shutil.Error, ValueError) as error:
         return CaseRunResult(

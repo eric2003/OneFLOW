@@ -7,6 +7,8 @@ import sys
 from pathlib import Path
 from typing import Mapping
 
+from .runtime_platform import bytecode_cache_root
+
 
 def _bytecode_cache_root(
     *,
@@ -14,28 +16,10 @@ def _bytecode_cache_root(
     environ: Mapping[str, str] | None = None,
     home: Path | None = None,
 ) -> Path:
-    """Return the platform-standard cache location for OneFLOW bytecode."""
-    platform = sys.platform if platform is None else platform
-    environ = os.environ if environ is None else environ
-    home = Path.home() if home is None else Path(home)
-
-    if platform == "win32":
-        base = Path(environ.get("LOCALAPPDATA", home / "AppData" / "Local"))
-        return base / "OneFLOW" / "pycache"
-
-    if platform == "darwin":
-        return home / "Library" / "Caches" / "OneFLOW" / "pycache"
-
-    xdg_cache_home = environ.get("XDG_CACHE_HOME")
-    if xdg_cache_home:
-        configured_cache = Path(xdg_cache_home).expanduser()
-        if configured_cache.is_absolute():
-            base = configured_cache
-        else:
-            base = home / ".cache"
-    else:
-        base = home / ".cache"
-    return base / "oneflow" / "pycache"
+    """Return the platform-standard cache location through the shared profile."""
+    return bytecode_cache_root(
+        platform_name=platform, environ=environ, home=home
+    )
 
 
 def _configure_bytecode_cache() -> None:

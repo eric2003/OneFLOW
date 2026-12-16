@@ -74,7 +74,7 @@ def run_case(case_directory: Path, gmsh: str, mesh_size: float = 0.75,
     else:
         try:
             subprocess.run(
-                [executable, str(geo), "-2", "-format", "msh2", "-o", str(surface_msh)],
+                [executable, str(geo), "-2", "-format", "msh4", "-o", str(surface_msh)],
                 check=True, capture_output=True, text=True,
             )
         except subprocess.CalledProcessError as error:

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
 
+from tools.oneflow_gui.path_utils import PathResolutionError
 from tools.oneflow_gui.user_data_paths import UserDataPaths
 
 
@@ -26,6 +28,10 @@ class UserDataPathsTest(unittest.TestCase):
             self.assertEqual(paths.grid_development, paths.root / "grid-development")
             self.assertEqual(paths.grid_development_cases, paths.grid_development / "cases")
             self.assertEqual(paths.mesh_validation, paths.root / "mesh-validation")
+            self.assertEqual(
+                paths.stl_to_gmsh_staging,
+                paths.grid_development / "stl-to-gmsh",
+            )
             self.assertEqual(paths.mesh_generation, paths.root / "mesh-generation")
             self.assertEqual(paths.cfd_regression_workspace, paths.root / "cfd-regression")
             self.assertEqual(paths.settings_file, paths.root / "settings.json")
@@ -75,6 +81,21 @@ class UserDataPathsTest(unittest.TestCase):
             self.assertEqual(paths.root, root.resolve())
             self.assertEqual(paths.workflow_data, root.resolve() / "workflow-data")
             self.assertEqual(paths.test_run_logs, root.resolve() / "test-runs" / "logs")
+
+    def test_foreign_override_falls_back_and_reports_configuration_error(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            foreign = "/home/runner/.oneflow" if os.name == "nt" else r"C:\Users\runner\.oneflow"
+            paths = UserDataPaths.discover(
+                home=home, environ={"ONEFLOW_HOME": foreign}
+            )
+            self.assertEqual(paths.root, (home / ".oneflow").resolve())
+            self.assertIsNotNone(paths.configuration_error)
+            self.assertIn("not valid", paths.configuration_error)
+            with self.assertRaises(PathResolutionError):
+                UserDataPaths.discover(
+                    home=home, environ={"ONEFLOW_HOME": foreign}, strict=True
+                )
 
     def test_empty_override_keeps_default_home(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

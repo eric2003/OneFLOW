@@ -6,7 +6,6 @@ import argparse
 import hashlib
 import json
 import math
-import os
 import shutil
 import subprocess
 import sys
@@ -16,28 +15,14 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 CASE = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
+from tools.oneflow_gui.executable_discovery import discover_geometry_executable as _discover_geometry_executable
 CONFIG = CASE / "geometry/configs/generic.json"
 EXPECTED_GROUPS = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")}
 
 
 def discover_geometry_executable() -> Path:
-    configured = os.environ.get("ONEFLOW_GEOMETRY_EXECUTABLE", "").strip()
-    candidates = [Path(configured)] if configured else []
-    suffix = ".exe" if os.name == "nt" else ""
-    for folder in ("build/bin/Debug", "build/bin/Release", "build/bin",
-                   "build/Debug", "build/Release", "build", "bin"):
-        candidates.append(ROOT / folder / f"OneFLOW_Geometry_CLI{suffix}")
-    located = shutil.which("OneFLOW_Geometry_CLI") or shutil.which("OneFLOW_Geometry_CLI.exe")
-    if located:
-        candidates.append(Path(located))
-    for candidate in candidates:
-        resolved = candidate.expanduser().resolve()
-        if resolved.is_file():
-            return resolved
-    raise RuntimeError(
-        "Prebuilt OneFLOW_Geometry_CLI was not found. Build the shared CMake target "
-        "once or set ONEFLOW_GEOMETRY_EXECUTABLE."
-    )
+    """Use the shared executable discovery contract."""
+    return _discover_geometry_executable(ROOT)
 
 
 def _run(command: list[str], *, label: str) -> subprocess.CompletedProcess:

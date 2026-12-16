@@ -192,13 +192,13 @@ class RectangularCBendGeometryTest(unittest.TestCase):
         for route in ("occ_native","occ_to_stl","manual_stl","generic_planar_cut"):
             entry=next(x for x in catalog["cases"] if x["id"]==f"stl_to_gmsh_rectangular_c_bend_diffuser_{route}")
             impl=entry["execution"]["implementations"]
-            self.assertEqual({x["id"] for x in impl},{"python_reference","native_cpp_geometry"})
+            self.assertEqual({x["id"] for x in impl},{"python_reference","hybrid","native_cpp_geometry"})
             cpp=next(x for x in impl if x["id"]=="native_cpp_geometry")
             self.assertEqual(cpp["kind"],"cpp")
             self.assertEqual(cpp["geometry_executable_argument"],"--geometry-executable")
             self.assertTrue((ROOT/cpp["script"]).is_file())
             self.assertEqual(entry["required_implementation_kinds"],["python","cpp"])
             from tools.oneflow_gui.mesh_validation import mesh_case_implementation_options
-            self.assertEqual({x[0] for x in mesh_case_implementation_options(ROOT,entry["id"])},{"python_reference","native_cpp_geometry"})
+            self.assertEqual({x[0] for x in mesh_case_implementation_options(ROOT,entry["id"])},{"python_reference","hybrid","native_cpp_geometry"})
 
 if __name__=="__main__": unittest.main()

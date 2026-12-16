@@ -31,14 +31,17 @@ class SquarePipeTeeNativeCppTest(unittest.TestCase):
                 Path(temporary), gmsh=shutil.which("gmsh"), mesh_size=0.75,
                 operating_mode=mode, route=route, executable=Path(CLI),
             )
-            summary = MODULE.inspect_msh4(mesh)
-            actual = {(item["dimension"], item["name"]) for item in summary["physical_groups"]}
-            self.assertEqual(actual, MODULE.expected_physical_groups(mode))
-            self.assertGreater(summary["tetrahedron_elements"], 0)
-            self.assertGreater(summary["triangle_elements"], 0)
             report = json.loads(
                 mesh.with_suffix(".geometry-validation.json").read_text(encoding="utf-8")
             )
+            summary = report["mesh_summary"]
+            actual = {
+                (item["dimension"], item["name"])
+                for item in summary["physical_groups"]
+            }
+            self.assertEqual(actual, MODULE.expected_physical_groups(mode))
+            self.assertGreater(summary["tetrahedron_elements"], 0)
+            self.assertGreater(summary["triangle_elements"], 0)
             self.assertEqual(report["implementation"], "native_cpp_geometry")
             self.assertEqual(report["operating_mode"], mode)
             self.assertEqual(report["boundary_geometry"]["status"], "PASS")
@@ -62,7 +65,10 @@ class SquarePipeTeeNativeCppTest(unittest.TestCase):
                 operating_mode="main_left_branch_inlets",
                 route="generic_planar_cut", executable=Path(CLI),
             )
-            summary = MODULE.inspect_msh4(mesh)
+            report = json.loads(
+                mesh.with_suffix(".geometry-validation.json").read_text(encoding="utf-8")
+            )
+            summary = report["mesh_summary"]
             self.assertEqual(
                 {(item["dimension"], item["name"]) for item in summary["physical_groups"]},
                 MODULE.expected_physical_groups("main_left_branch_inlets"),
@@ -73,6 +79,30 @@ class SquarePipeTeeNativeCppTest(unittest.TestCase):
             )
             self.assertFalse(cut_report["analytic_geometry_metadata_read"])
             self.assertFalse(cut_report["source_region_manifest_read"])
+            self.assertEqual(
+                cut_report["tolerance_derivation"],
+                "binary_stl_float32_ulp_and_source_edge_altitude_guard",
+            )
+            self.assertGreater(cut_report["float32_coordinate_ulp"], 0.0)
+            self.assertGreater(cut_report["protected_minimum_feature"], 0.0)
+            self.assertAlmostEqual(
+                cut_report["arithmetic_scale"],
+                max(
+                    cut_report["coordinate_magnitude"],
+                    cut_report["bounding_box_diagonal"],
+                ),
+            )
+            self.assertAlmostEqual(
+                cut_report["tolerance"],
+                max(
+                    cut_report["representation_error_bound"],
+                    cut_report["arithmetic_error_bound"],
+                ),
+            )
+            self.assertLess(
+                cut_report["tolerance"],
+                0.1 * cut_report["protected_minimum_feature"],
+            )
             manifest = json.loads(
                 (root / "input" / "generic_planar_cut" / "region_manifest.json")
                 .read_text(encoding="utf-8")

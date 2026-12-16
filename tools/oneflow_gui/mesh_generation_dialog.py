@@ -5,8 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-import os
-import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -51,11 +49,14 @@ from grid.stl_to_gmsh.generate_volume_mesh import (
     default_output_path,
     discover_gmsh,
 )
+from .command_line import format_command_arguments
 from .user_data_paths import UserDataPaths
 from .geometry_library_dialog import GeometryLibraryDialog
 from .cylinder_cut_dialog import CylinderCutWorkbenchDialog
 from .generic_surface_cut_dialog import GenericSurfaceCutDialog
 from .stl_surface_remesh_dialog import StlSurfaceRemeshDialog
+from .stl_format_conversion_dialog import StlFormatConversionDialog
+from .stl_inspection_dialog import StlInspectionDialog
 from .mesh_validation_dialog import MeshValidationDialog
 from .oblique_cylinder_cut_dialog import ObliqueCylinderCutDialog
 from .mesh_stage_registry import (
@@ -155,6 +156,27 @@ class MeshGenerationDialog(QDialog):
         )
         surface_remesh_button.clicked.connect(self._open_stl_surface_remeshing)
         root.addWidget(surface_remesh_button)
+
+        stl_conversion_button = QPushButton("STL Format Conversion (Native C++)...")
+        stl_conversion_button.setObjectName("stlFormatConversionButton")
+        stl_conversion_button.setMinimumHeight(64)
+        stl_conversion_button.setToolTip(
+            "Convert ASCII STL and Binary STL through the native C++ OneFLOW_Geometry_CLI. "
+            "The GUI only selects files and launches the C++ implementation."
+        )
+        stl_conversion_button.clicked.connect(self._open_stl_format_conversion)
+        root.addWidget(stl_conversion_button)
+
+        stl_inspection_button = QPushButton("STL Inspection (Native C++)...")
+        stl_inspection_button.setObjectName("stlInspectionButton")
+        stl_inspection_button.setMinimumHeight(64)
+        stl_inspection_button.setToolTip(
+            "Inspect STL facet geometry and welded surface topology through the native "
+            "C++ OneFLOW_Geometry_CLI. The GUI presents the C++ JSON report and does "
+            "not implement mesh inspection in Python."
+        )
+        stl_inspection_button.clicked.connect(self._open_stl_inspection)
+        root.addWidget(stl_inspection_button)
 
         oblique_cut_button = QPushButton("Oblique-cut Cylinder STL to Gmsh...")
         oblique_cut_button.setMinimumHeight(64)
@@ -276,6 +298,12 @@ class MeshGenerationDialog(QDialog):
 
     def _open_stl_surface_remeshing(self) -> None:
         StlSurfaceRemeshDialog(self._repository_root, self).exec()
+
+    def _open_stl_format_conversion(self) -> None:
+        StlFormatConversionDialog(self._repository_root, self).exec()
+
+    def _open_stl_inspection(self) -> None:
+        StlInspectionDialog(self._repository_root, self).exec()
 
     def _open_oblique_cylinder_cut(self) -> None:
         ObliqueCylinderCutDialog(self._repository_root, self).exec()
@@ -445,7 +473,7 @@ class RegisteredMeshCaseDialog(QDialog):
         arguments = list(command_arguments)
         self.generate_button.setEnabled(False)
         self.output_view.appendPlainText(
-            "Command: " + (subprocess.list2cmdline([sys.executable, *arguments]) if os.name == "nt" else shlex.join([sys.executable, *arguments]))
+            "Command: " + format_command_arguments([sys.executable, *arguments])
         )
         self._process.start(sys.executable, arguments)
 
@@ -1055,7 +1083,7 @@ class PipeTeeMeshDialog(QDialog):
     def _refresh_command(self, *_args) -> None:
         try:
             args = [sys.executable, *self._arguments()]
-            command = subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)
+            command = format_command_arguments(args)
             self.command_view.setPlainText(command)
             self.run_button.setEnabled(self._process.state() == QProcess.ProcessState.NotRunning)
             self.status_label.setText("Command is valid.")
@@ -1267,7 +1295,7 @@ class RectangularDuctMeshDialog(QDialog):
     def _refresh_command(self, *_args) -> None:
         try:
             args = [sys.executable, *self._arguments()]
-            command = subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)
+            command = format_command_arguments(args)
             self.command_view.setPlainText(command)
             self.run_button.setEnabled(self._process.state() == QProcess.ProcessState.NotRunning)
         except (OSError, ValueError) as error:
@@ -1523,7 +1551,7 @@ class RectangularStraightDiffuserMeshDialog(QDialog):
     def _refresh_command(self, *_args) -> None:
         try:
             args = [sys.executable, *self._arguments()]
-            command = subprocess.list2cmdline(args) if os.name == "nt" else shlex.join(args)
+            command = format_command_arguments(args)
             self.command_view.setPlainText(command)
             self.run_button.setEnabled(self._process.state() == QProcess.ProcessState.NotRunning)
         except (OSError, ValueError) as error:
@@ -2313,9 +2341,7 @@ class StlToGmshDialog(QDialog):
 
     def _command_text(self) -> str:
         args = [sys.executable, *self._arguments()]
-        if os.name == "nt":
-            return subprocess.list2cmdline(args)
-        return shlex.join(args)
+        return format_command_arguments(args)
 
     def _has_region_manifest(self) -> bool:
         stl_text = self.stl_path.text().strip()
@@ -2472,8 +2498,7 @@ class StlToGmshDialog(QDialog):
         self.output_view.appendPlainText(f"Program: {sys.executable}")
         self.output_view.appendPlainText(f"Script: {script}")
         rendered_arguments = (
-            subprocess.list2cmdline(script_arguments)
-            if os.name == "nt" else shlex.join(script_arguments)
+            format_command_arguments(script_arguments)
         )
         self.output_view.appendPlainText(f"Arguments: {rendered_arguments}")
         self._process.setWorkingDirectory(str(self._repository_root))

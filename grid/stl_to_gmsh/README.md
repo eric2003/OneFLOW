@@ -450,22 +450,23 @@ block, and 470 mm branch extension above the block. The resulting centreline-to-
 end distances are 1220 mm on the main pipe and 693 mm on the branch. The reference operating point is 9 L/s at 19 °C in
 the main inlet and 6 L/s at 36 °C in the branch inlet.
 
-The Python reference and C++17 geometry driver both use Gmsh/OpenCASCADE to
-form the Boolean-union fluid domain. For the Python OCC → STL route, the
-geometry producer writes a Gmsh MSH2 surface mesh. Its OECD-specific MSH2
-parser retains the physical-group interpretation, and the analytic validator
-checks the three port planes, circular areas/radii, wall-cylinder membership
-and removal of internal overlap faces. The producer then converts those four
-physical groups to the stable geometric port identities `main_left`,
-`main_right` and `branch`, and calls
-`grid/stl_to_gmsh/pipe_tee_surface_regions.py` to write the closed STL,
-`wall`/`inflow`/`outflow` patches, named port subregions and
-`region_manifest.json`. The OECD geometry manifest remains owned by the
-geometry producer; region artifact serialization and role mapping are shared.
-The native C++17 route produces its surface MSH2 through the prebuilt
-geometry CLI, then invokes this same `generate_pipe_tee.py` extractor with
-`--extract-msh`. Thus Python and C++ retain separate geometry producers but
-share the OECD MSH2 interpretation, analytic validation and region exporter.
+The Python reference and native C++17 geometry driver both use
+Gmsh/OpenCASCADE to form the Boolean-union fluid domain. Both providers now
+expose an explicit `--msh-version 2.2|4.1` selector and understand ASCII MSH
+2.2 and 4.1 surface meshes through equivalent physical-group contracts.
+**This is an additive capability only:** both interfaces continue to default
+to MSH 2.2, preserving the established workflow. No route is switched to MSH
+4.1 by this change.
+
+The OECD analytic validator checks the three port planes, circular
+areas/radii, wall-cylinder membership and removal of internal overlap faces.
+The producer then converts those physical groups to the stable geometric port
+identities `main_left`, `main_right` and `branch`, and writes the closed
+STL, `wall`/`inflow`/`outflow` patches, named port subregions and
+`region_manifest.json`. Python retains its reference implementation and
+native C++ retains its independent reader, analytic validation and STL
+exporter. The two implementations expose the same MSH-version choice without
+changing which implementation owns or executes either route.
 
 The OCC → STL runner is
 `automatic_tetrahedra/occ_to_stl/run_case.py`, which delegates to

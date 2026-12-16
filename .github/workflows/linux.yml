@@ -49,7 +49,7 @@ jobs:
           # The GCC installation step has already refreshed Ubuntu package indexes.
           # Do not refresh all configured repositories again here: the hosted image
           # may expose a transiently unavailable Microsoft feed (HTTP 403).
-          sudo apt-get install libhdf5-dev libcgns-dev libmetis-dev libmpich-dev -y
+          sudo apt-get install libhdf5-dev libcgns-dev libmetis-dev libmpich-dev libgl1 libglu1-mesa -y
         shell: bash
       - name: CMake Build and Install
         env:
@@ -182,14 +182,110 @@ jobs:
         
 
 
-      - name: Restore cached Gmsh 4.15.2 for optional S-bend validation
+      - name: Restore cached Gmsh 4.15.2 for OECD/NEA native C++ validation
         id: gmsh_setup
-        if: github.event_name == 'workflow_dispatch' && inputs.run_extended_mesh_validation
         uses: ./.github/actions/setup-gmsh
 
-      - name: Install Gmsh Python API dependencies for optional S-bend validation
+      - name: Install Gmsh Python API dependencies for OECD/NEA native C++ validation
         if: steps.gmsh_setup.outputs.available == 'true'
         run: python -m pip install numpy gmsh==4.15.2
+
+      - name: Verify OECD/NEA native C++ STL and Gmsh surface-to-volume mesh
+        if: steps.gmsh_setup.outputs.available == 'true'
+        timeout-minutes: 15
+        env:
+          ONEFLOW_HOME: ${{ runner.temp }}/oneflow-oecd-nea-native-cpp-home
+        shell: bash
+        run: |
+          set -euo pipefail
+          geometry_executable="$(find "$GITHUB_WORKSPACE/build" -type f -name OneFLOW_Geometry_CLI -perm -u+x -print -quit)"
+          test -n "$geometry_executable"
+          case_root="$RUNNER_TEMP/oneflow-oecd-nea-native-cpp-stl"
+          # Match the validated Python/Hybrid reference parameters exactly (source 0.03 m, volume 0.05 m).
+          python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py \
+            --case-directory "$case_root" \
+            --gmsh "$GMSH_EXECUTABLE" \
+            --executable "$geometry_executable" \
+            --meshing-route stl \
+            --source-surface-mesh-size 0.03 \
+            --volume-mesh-size 0.05
+          stl="$case_root/input/pipe_tee_oecd_nea_vattenfall.stl"
+          surface_mesh="$case_root/input/pipe_tee_oecd_nea_vattenfall.surface.msh"
+          volume_mesh="$case_root/results/pipe_tee_oecd_nea_vattenfall.msh"
+          report="$case_root/results/pipe_tee_oecd_nea_vattenfall.report.json"
+          for artifact in "$stl" "$surface_mesh" "$volume_mesh" "$report"; do
+            test -s "$artifact" || { echo "Missing or empty OECD/NEA artifact: $artifact"; exit 1; }
+          done
+          python - "$report" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          assert report.get("validated") is True, report
+          print("PASS: Gmsh volume-mesh report validated")
+          PY
+
+          generic_case_root="$case_root/generic-planar-cut"
+          echo "===== OECD/NEA Generic Planar Cut: native C++ source + cutter + volume mesher ====="
+          python -u grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/cpp/run_cpp_case.py \
+            --case-directory "$generic_case_root" \
+            --gmsh "$GMSH_EXECUTABLE" \
+            --executable "$geometry_executable" \
+            --source-surface-mesh-size 0.03 \
+            --volume-mesh-size 0.06
+          generic_report="$generic_case_root/results/pipe_tee_oecd_nea_vattenfall.report.json"
+          generic_route_report="$generic_case_root/results/oecd_nea_vattenfall_generic_planar_cut.route-report.json"
+          test -s "$generic_report"
+          test -s "$generic_route_report"
+          python - "$generic_report" "$generic_route_report" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          mesh_report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          route_report = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+          assert mesh_report.get("validated") is True, mesh_report
+          assert mesh_report.get("geometry_validation", {}).get("status") == "PASS", mesh_report
+          assert route_report.get("validated") is True, route_report
+          assert "native_cpp_stl_volume_mesher" in route_report.get("implementation", ""), route_report
+          assert "native_stl_volume_mesh" in route_report.get("commands", {}), route_report
+          print("PASS: OECD/NEA Generic Planar Cut completed native C++ source, cut and STL volume meshing")
+          PY
+
+      - name: Verify native C++ validator evidence through shared Mesh-to-CFD integration runner
+        if: steps.gmsh_setup.outputs.available == 'true'
+        timeout-minutes: 20
+        env:
+          ONEFLOW_HOME: ${{ runner.temp }}/oneflow-oecd-nea-gui-evidence-home
+          ONEFLOW_EXE: ${{ github.workspace }}/Run/bin/OneFLOW
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LD_LIBRARY_PATH="${{ github.workspace }}/Run/bin:/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
+          native_case_root="$RUNNER_TEMP/oneflow-oecd-nea-native-cpp-stl"
+          stage_root="$RUNNER_TEMP/oneflow-oecd-nea-gui-evidence-validation"
+          python -m tools.oneflow_gui.native_mesh_evidence_integration \
+            --native-case-root "$native_case_root" \
+            --stage-root "$stage_root" \
+            --oneflow-executable "$ONEFLOW_EXE" \
+            --gmsh "$GMSH_EXECUTABLE"
+
+      - name: Report OECD/NEA native C++ validation was not run
+        if: steps.gmsh_setup.outputs.available != 'true'
+        shell: bash
+        run: |
+          echo "::warning::OECD/NEA native C++ STL/Gmsh validation NOT RUN: Gmsh 4.15.2 was unavailable; this is not a passing validation."
+          echo "OECD/NEA native C++ STL/Gmsh validation NOT RUN: Gmsh 4.15.2 was unavailable; this is not a passing validation." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload OECD/NEA native C++ mesh evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oecd-nea-native-cpp-mesh-linux
+          path: |
+            ${{ runner.temp }}/oneflow-oecd-nea-native-cpp-stl
+            ${{ runner.temp }}/oneflow-oecd-nea-gui-evidence-home
+            ${{ runner.temp }}/oneflow-oecd-nea-gui-evidence-validation
+          if-no-files-found: ignore
 
       - name: Run all S-bend routes through CGNS, OneFLOW and two-step CFD smoke
         timeout-minutes: 30

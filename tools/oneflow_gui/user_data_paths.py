@@ -5,6 +5,9 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Mapping
+
+from tools.oneflow_gui.path_utils import HostPathResolver, PathResolutionError
 
 
 @dataclass(frozen=True, slots=True)
@@ -12,22 +15,37 @@ class UserDataPaths:
     """Resolve user-owned application data without creating directories."""
 
     root: Path
+    configuration_error: str | None = None
 
     @classmethod
     def discover(
         cls,
         *,
         home: Path | None = None,
-        environ: dict[str, str] | None = None,
+        environ: Mapping[str, str] | None = None,
+        platform_name: str | None = None,
+        strict: bool = False,
     ) -> "UserDataPaths":
-        """Use ONEFLOW_HOME when configured, otherwise the user's home folder."""
+        """Use ONEFLOW_HOME when configured, otherwise the user's home folder.
+
+        The default is ``~/.oneflow`` on every supported OS. An incompatible
+        explicit override falls back to that default and is retained as
+        ``configuration_error``; callers can request ``strict=True`` to raise.
+        """
         environment = os.environ if environ is None else environ
         configured_root = environment.get("ONEFLOW_HOME", "").strip()
-        if configured_root:
-            root = Path(configured_root).expanduser()
-        else:
-            root = (home if home is not None else Path.home()) / ".oneflow"
-        return cls(root.resolve())
+        default_root = HostPathResolver.resolve(
+            (home if home is not None else Path.home()) / ".oneflow"
+        )
+        if not configured_root:
+            return cls(default_root)
+        try:
+            root = HostPathResolver.resolve(configured_root, platform_name=platform_name)
+        except PathResolutionError as error:
+            if strict:
+                raise
+            return cls(default_root, str(error))
+        return cls(root)
 
     @property
     def settings_file(self) -> Path:
@@ -96,6 +114,11 @@ class UserDataPaths:
     def grid_development_cases(self) -> Path:
         """Fixed staging root for selected grid-development Cases."""
         return self.grid_development / "cases"
+
+    @property
+    def stl_to_gmsh_staging(self) -> Path:
+        """Default staging root for the standalone STL-to-Gmsh Case runner."""
+        return self.grid_development / "stl-to-gmsh"
 
     @property
     def mesh_validation(self) -> Path:

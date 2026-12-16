@@ -5,6 +5,8 @@ import json
 import re
 from pathlib import Path
 
+from .user_data_paths import UserDataPaths
+
 _CASE_ID = re.compile(r"^[a-z0-9]+(?:_[a-z0-9]+)*$")
 _ALLOWED_STAGE_STATES = {
     "NOT_IMPLEMENTED", "READY", "IN_PROGRESS", "PASS", "WARNING", "REVIEW"
@@ -66,8 +68,10 @@ def build_stage_generator_command(
     script = (root / generator["script"]).resolve()
     if root not in script.parents or not script.is_file():
         raise ValueError(f"Generator script is missing or outside repository: {script}")
-    destination = Path(output_root) if output_root is not None else (
-        Path.home() / ".oneflow" / "mesh-generation"
+    destination = (
+        Path(output_root)
+        if output_root is not None
+        else UserDataPaths.discover().mesh_generation
     )
     output = destination / definition["id"] / generator["output"]
     arguments = [str(script), "--output", str(output)]

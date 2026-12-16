@@ -358,3 +358,24 @@ reported as available only when its runtime API symbol is visible in the
 process; otherwise it is explicitly not detected. Tests verify the response
 contract and status semantics, not a developer machine's CGNS/HDF5 path or
 version.
+
+
+Shared runtime probe and workflow capability assessment
+--------------------------------------------------------
+
+The Workbench Runtime Environment dialog and per-run evidence use the same
+Python service to launch the selected OneFLOW executable and validate the
+versioned JSON response. The dialog consumes a Workbench-owned, thread-safe
+capability snapshot: the first open performs lazy probes, later opens reuse the
+cached evidence, and the Refresh button explicitly repeats the probes. A
+successful OneFLOW probe establishes executable launch and schema
+compatibility; it does not claim that all workflow-specific dependencies are
+ready.
+
+Workflow requirements are separate from the executable's observed dependency
+list. A workflow declares which dependencies are required and which are
+optional. A dependency reported as ``disabled`` is explicit negative build
+evidence; ``not_detected`` and ``query_failed`` are unknown rather than proof
+that the library is absent. Missing required dependencies block the declared
+capability, while missing or unknown optional dependencies produce a degraded
+assessment. Capabilities without declared requirements remain not assessed.

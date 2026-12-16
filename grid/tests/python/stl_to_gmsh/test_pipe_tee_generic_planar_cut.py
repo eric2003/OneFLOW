@@ -4,7 +4,11 @@ from __future__ import annotations
 import importlib.util
 import json
 import math
+import os
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 from grid.stl_to_gmsh.converter import _classification_angles, Stl2DError
@@ -34,6 +38,31 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertEqual(contract["main_outlet_length"], 1.22)
         self.assertEqual(contract["branch_inlet_length"], 0.693)
         self.assertEqual(contract["containment_tolerance_m"], 1.0e-6)
+
+    def test_native_cpp_generic_planar_cut_entry_uses_shared_native_volume_mesher(self):
+        route_directory = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
+            "automatic_tetrahedra/generic_planar_cut"
+        )
+        entry_source = (route_directory / "cpp/run_cpp_case.py").read_text(encoding="utf-8")
+        shared_source = (route_directory / "run_cpp_case.py").read_text(encoding="utf-8")
+        self.assertIn("SHARED_RUNNER", entry_source)
+        self.assertIn('parents[1] / "run_cpp_case.py"', entry_source)
+        self.assertIn("sys.dont_write_bytecode = True", shared_source)
+        self.assertIn('"mesh-stl-volume"', shared_source)
+        self.assertIn('"--region-manifest"', shared_source)
+        self.assertIn('"--tjunction-containment-tolerance"', shared_source)
+        self.assertIn('"--main-diameter"', shared_source)
+        self.assertIn('"--cut-inset-diameter-factor"', shared_source)
+        self.assertNotIn("build_cut_planes", shared_source)
+        self.assertNotIn("from run_case import", shared_source)
+        self.assertNotIn("generate_volume_mesh", shared_source)
+        self.assertIn("def build_geometry_contract(geometry: dict)", shared_source)
+        self.assertNotIn('"--main-left-point"', shared_source)
+        self.assertIn('cut_report.get("cutting_planes")', shared_source)
+        self.assertIn('"native_cpp_cut_report"', shared_source)
+        self.assertIn("native_cpp_stl_volume_mesher", shared_source)
+        self.assertNotIn("generate_volume_mesh(", shared_source)
 
     def test_classification_angles_match_reparametrization_reference(self):
         surface_degrees, curve_degrees, surface_radians, curve_radians = _classification_angles({})
@@ -97,6 +126,44 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertIn("Mesh.MeshSizeFromCurvature = 16;", source)
         self.assertIn("BooleanUnion", source)
 
+    def test_native_cpp_cut_cli_owns_parameter_validation_and_plane_construction(self):
+        source = (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
+        self.assertIn('option == "--main-diameter"', source)
+        self.assertIn('option == "--cut-inset-diameter-factor"', source)
+        self.assertIn("leftPoint = {-mainInletLength + mainInset, 0.0, 0.0};", source)
+        self.assertIn("rightPoint = {mainOutletLength - mainInset, 0.0, 0.0};", source)
+        self.assertIn("branchPoint = {0.0, 0.0, branchInletLength - branchInset};", source)
+        self.assertIn("native_tjunction_parameters", source)
+        self.assertIn("cut inset collapses or reverses", source)
+
+    def test_native_cpp_route_consumes_native_msh_report_without_python_reader(self):
+        route_directory = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
+            "automatic_tetrahedra/generic_planar_cut"
+        )
+        shared_source = (route_directory / "run_cpp_case.py").read_text(encoding="utf-8")
+        self.assertIn("def _native_mesh_summary(report: dict)", shared_source)
+        self.assertIn("_native_mesh_summary(volume_report)", shared_source)
+        self.assertNotIn("_validate_mesh", shared_source)
+        self.assertNotIn("inspect_msh4", shared_source)
+        self.assertNotIn("grid.stl_to_gmsh.converter", shared_source)
+        self.assertIn('"tetrahedral_topology"', shared_source)
+        self.assertIn('"physical_groups"', shared_source)
+        self.assertIn('"geometry_validation"', shared_source)
+
+    def test_native_cpp_route_uses_native_stl_inspector_not_python_mesh_reader(self):
+        route_directory = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
+            "automatic_tetrahedra/generic_planar_cut"
+        )
+        shared_source = (route_directory / "run_cpp_case.py").read_text(encoding="utf-8")
+        self.assertIn('"inspect-stl"', shared_source)
+        self.assertIn('"is_closed_genus_zero_shell"', shared_source)
+        self.assertNotIn("grid.stl_import.reader", shared_source)
+        self.assertNotIn("grid.stl_import.validation", shared_source)
+        self.assertNotIn("analyze_surface(", shared_source)
+        self.assertNotIn("read_stl(", shared_source)
+
     def test_catalog_registers_python_generic_planar_cut_case(self):
         catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
         cases = {item["id"]: item for item in catalog["cases"]}
@@ -132,6 +199,123 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
             "automatic_tetrahedra/generic_planar_cut_case1"
         )
         self.assertFalse(debug_directory.exists())
+
+
+CLI = os.environ.get("ONEFLOW_GEOMETRY_EXECUTABLE", "")
+HAS_NATIVE_CLI = bool(CLI and Path(CLI).is_file())
+GMSH = shutil.which("gmsh")
+HAS_GMSH = bool(GMSH)
+
+
+@unittest.skipUnless(
+    HAS_NATIVE_CLI and HAS_GMSH,
+    "Native geometry CLI and Gmsh are required for the C++ cut integration test",
+)
+class OECDGenericPlanarCutNativeRuntimeTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temporary = tempfile.TemporaryDirectory(prefix="oneflow-oecd-native-cut-")
+        cls.case_root = Path(cls.temporary.name)
+        configured_source = os.environ.get("ONEFLOW_OECD_SOURCE_STL", "").strip()
+        cls.source_stl = Path(configured_source).expanduser().resolve() if configured_source else (
+            cls.case_root / "source" / "oecd_nea_vattenfall_source.stl"
+        )
+        benchmark_path = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
+            "automatic_tetrahedra/benchmark.json"
+        )
+        geometry = json.loads(benchmark_path.read_text(encoding="utf-8"))["geometry"]
+        if not cls.source_stl.is_file() or cls.source_stl.stat().st_size == 0:
+            cls.source_stl.parent.mkdir(parents=True, exist_ok=True)
+            generator_source = (
+                ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
+                "geometry/cpp/generate_pipe_tee.cpp"
+            )
+            command = [
+                CLI, "oecd-nea-vattenfall-tee",
+                "--output", str(cls.source_stl),
+                "--gmsh", GMSH,
+                "--generator-source", str(generator_source),
+                "--mesh-size", "0.03",
+                "--main-diameter", str(geometry["main_pipe"]["inner_diameter"]),
+                "--branch-diameter", str(geometry["branch_pipe"]["inner_diameter"]),
+                "--main-inlet-length", str(geometry["main_pipe"]["inlet_length"]),
+                "--main-outlet-length", str(geometry["main_pipe"]["outlet_length"]),
+                "--branch-inlet-length", str(geometry["branch_pipe"]["inlet_length"]),
+                "--operating-mode", "main_left_branch_inlets",
+            ]
+            result = subprocess.run(
+                command, cwd=ROOT, check=True, capture_output=True, text=True, timeout=240,
+            )
+            if not cls.source_stl.is_file() or cls.source_stl.stat().st_size == 0:
+                raise RuntimeError(
+                    "Native C++ OECD/NEA source generation did not create an STL: "
+                    + result.stdout[-3000:] + result.stderr[-3000:]
+                )
+        cls.geometry = geometry
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.temporary.cleanup()
+
+    def test_native_cut_planes_match_exact_terminal_faces_for_all_modes(self):
+        expected_points = {
+            "main_left": [-self.geometry["main_pipe"]["inlet_length"], 0.0, 0.0],
+            "main_right": [self.geometry["main_pipe"]["outlet_length"], 0.0, 0.0],
+            "branch": [0.0, 0.0, self.geometry["branch_pipe"]["inlet_length"]],
+        }
+        expected_subregions = {
+            "main_left_branch_inlets": {
+                "main_left_inflow": "inflow",
+                "main_right_outflow": "outflow",
+                "branch_inflow": "inflow",
+            },
+            "main_inlets": {
+                "main_left_inflow": "inflow",
+                "main_right_inflow": "inflow",
+                "branch_outflow": "outflow",
+            },
+            "branch_inlet": {
+                "main_left_outflow": "outflow",
+                "main_right_outflow": "outflow",
+                "branch_inflow": "inflow",
+            },
+        }
+        geometry = self.geometry
+        for mode, expected_mapping in expected_subregions.items():
+            with self.subTest(operating_mode=mode):
+                output = self.case_root / mode
+                command = [
+                    CLI, "cut-three",
+                    "--input", str(self.source_stl),
+                    "--output-directory", str(output),
+                    "--operating-mode", mode,
+                    "--tolerance", "1e-7",
+                    "--units", "m",
+                    "--main-diameter", str(geometry["main_pipe"]["inner_diameter"]),
+                    "--branch-diameter", str(geometry["branch_pipe"]["inner_diameter"]),
+                    "--main-inlet-length", str(geometry["main_pipe"]["inlet_length"]),
+                    "--main-outlet-length", str(geometry["main_pipe"]["outlet_length"]),
+                    "--branch-inlet-length", str(geometry["branch_pipe"]["inlet_length"]),
+                    "--cut-inset-diameter-factor", "0",
+                ]
+                subprocess.run(
+                    command, cwd=ROOT, check=True, capture_output=True, text=True, timeout=120,
+                )
+                report = json.loads((output / "cut_report.json").read_text(encoding="utf-8"))
+                manifest = json.loads((output / "region_manifest.json").read_text(encoding="utf-8"))
+                self.assertEqual(report["cut_plane_definition"], "native_tjunction_parameters")
+                self.assertEqual(report["cut_inset_diameter_factor"], 0.0)
+                self.assertEqual(report["operating_mode"], mode)
+                for port, point in expected_points.items():
+                    self.assertEqual(report["cutting_planes"][port]["point"], point)
+                actual_mapping = {
+                    name: record["parent_region"]
+                    for name, record in manifest["subregions"].items()
+                }
+                self.assertEqual(actual_mapping, expected_mapping)
+                self.assertTrue((output / "closed_surface.stl").is_file())
+                self.assertGreater((output / "closed_surface.stl").stat().st_size, 84)
 
 
 if __name__ == "__main__":

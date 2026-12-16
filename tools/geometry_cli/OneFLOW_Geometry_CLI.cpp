@@ -2,8 +2,14 @@
 // The closed STL is a fluid-domain shell; inlet/outlet caps are not solid walls.
 #include "PipeGeometryConstructors.h"
 #include "StlSurfaceCut.h"
+#include "StlMeshInspector.h"
 #include "GeometryHash.h"
 #include "TjunctionSurfaceExporter.h"
+#include "NativeVolumeMeshPipeline.h"
+#include "TjunctionContainmentValidator.h"
+#include "NativeStlVolumeMeshPipeline.h"
+#include "GmshMeshReader.h"
+#include "ProcessRunner.h"
 #include "RectangularDuctGeometryCLI.h"
 #include "HexagonalDuctGeometryCLI.h"
 #include "RectangularDiffuserGeometryCLI.h"
@@ -22,6 +28,9 @@
 #include <fstream>
 #include <iomanip>
 #include <map>
+#include <memory>
+#include <limits>
+#include <set>
 #include <iterator>
 #include <iostream>
 #include <stdexcept>
@@ -160,6 +169,23 @@ void write(const std::filesystem::path& path,const Config& c,const std::vector<V
 
 }
 }
+std::filesystem::path default_user_data_root()
+{
+  // Match tools/oneflow_gui/user_data_paths.py: ONEFLOW_HOME is the
+  // complete data root; otherwise use the user's ~/.oneflow directory.
+  if (const char* configured = std::getenv("ONEFLOW_HOME")) {
+    const std::string value(configured);
+    if (!value.empty())
+      return std::filesystem::absolute(std::filesystem::path(value)).lexically_normal();
+  }
+  const char* home = std::getenv("USERPROFILE");
+  if (!home || !*home) home = std::getenv("HOME");
+  if (!home || !*home)
+    throw std::runtime_error(
+        "Cannot resolve OneFLOW user-data directory: set ONEFLOW_HOME or a home-directory environment variable.");
+  return (std::filesystem::path(home) / ".oneflow").lexically_normal();
+}
+
 std::filesystem::path find_repository_root(){
   auto current=std::filesystem::weakly_canonical(std::filesystem::current_path());
   for(auto candidate=current;!candidate.empty();){
@@ -514,7 +540,16 @@ int run_cut_three(int argc, char** argv) {
   bool haveRightPoint = false, haveRightNormal = false;
   bool haveBranchPoint = false, haveBranchNormal = false;
   bool leftKeepPositive = true, rightKeepPositive = false, branchKeepPositive = false;
-  double tolerance = 1.0e-7;
+  double tolerance = 0.0;
+  bool haveTolerance = false;
+  bool squareDuctDefaults = false;
+  bool haveMainDiameter = false, haveBranchDiameter = false;
+  bool haveMainInletLength = false, haveMainOutletLength = false;
+  bool haveBranchInletLength = false;
+  double mainDiameter = 0.0, branchDiameter = 0.0;
+  double mainInletLength = 0.0, mainOutletLength = 0.0, branchInletLength = 0.0;
+  double cutInsetDiameterFactor = 0.5;
+  bool haveCutInsetDiameterFactor = false;
   std::string operatingMode = "main_left_branch_inlets";
   std::string units = "m";
 
@@ -561,10 +596,28 @@ int run_cut_three(int argc, char** argv) {
       branchNormal = readVector(i, option); haveBranchNormal = true;
     } else if (option == "--branch-keep") {
       readKeep(value(), branchKeepPositive);
+    } else if (option == "--main-diameter") {
+      mainDiameter = std::stod(value()); haveMainDiameter = true;
+    } else if (option == "--branch-diameter") {
+      branchDiameter = std::stod(value()); haveBranchDiameter = true;
+    } else if (option == "--main-inlet-length") {
+      mainInletLength = std::stod(value()); haveMainInletLength = true;
+    } else if (option == "--main-outlet-length") {
+      mainOutletLength = std::stod(value()); haveMainOutletLength = true;
+    } else if (option == "--branch-inlet-length") {
+      branchInletLength = std::stod(value()); haveBranchInletLength = true;
+    } else if (option == "--cut-inset-diameter-factor") {
+      cutInsetDiameterFactor = std::stod(value()); haveCutInsetDiameterFactor = true;
     } else if (option == "--operating-mode") {
       operatingMode = value();
+    } else if (option == "--case") {
+      const std::string caseName = value();
+      if (caseName != "square_duct")
+        throw std::invalid_argument("unsupported three-plane cut case: " + caseName);
+      squareDuctDefaults = true;
     } else if (option == "--tolerance") {
       tolerance = std::stod(value());
+      haveTolerance = true;
     } else if (option == "--units") {
       units = value();
     } else {
@@ -572,17 +625,74 @@ int run_cut_three(int argc, char** argv) {
     }
   }
 
-  if (input.empty() || outputDirectory.empty() ||
-      !haveLeftPoint || !haveLeftNormal ||
-      !haveRightPoint || !haveRightNormal ||
-      !haveBranchPoint || !haveBranchNormal) {
-    throw std::invalid_argument(
-        "cut-three requires input/output and point/normal for all three ports");
+  if (input.empty() || outputDirectory.empty())
+    throw std::invalid_argument("cut-three requires --input and --output-directory");
+  if (squareDuctDefaults) {
+    if (haveLeftPoint || haveLeftNormal || haveRightPoint || haveRightNormal ||
+        haveBranchPoint || haveBranchNormal)
+      throw std::invalid_argument("square_duct cut planes are defined by the native case contract");
+    leftPoint = {-2.0, 0.0, 0.0};
+    leftNormal = {1.0, 0.0, 0.0};
+    rightPoint = {2.0, 0.0, 0.0};
+    rightNormal = {1.0, 0.0, 0.0};
+    branchPoint = {0.0, 0.0, 2.5};
+    branchNormal = {0.0, 0.0, 1.0};
+    haveLeftPoint = haveLeftNormal = true;
+    haveRightPoint = haveRightNormal = true;
+    haveBranchPoint = haveBranchNormal = true;
   }
+  const bool haveAnyTjunctionGeometry =
+      haveMainDiameter || haveBranchDiameter || haveMainInletLength ||
+      haveMainOutletLength || haveBranchInletLength || haveCutInsetDiameterFactor;
+  if (haveAnyTjunctionGeometry) {
+    if (squareDuctDefaults || haveLeftPoint || haveLeftNormal ||
+        haveRightPoint || haveRightNormal || haveBranchPoint || haveBranchNormal)
+      throw std::invalid_argument(
+          "parameter-derived T-junction planes cannot be combined with explicit planes or --case");
+    if (!haveMainDiameter || !haveBranchDiameter || !haveMainInletLength ||
+        !haveMainOutletLength || !haveBranchInletLength)
+      throw std::invalid_argument(
+          "parameter-derived T-junction planes require both diameters and all three port lengths");
+    const auto requirePositiveFinite = [](double value, const char* label) {
+      if (!std::isfinite(value) || value <= 0.0)
+        throw std::invalid_argument(std::string(label) + " must be positive and finite");
+    };
+    requirePositiveFinite(mainDiameter, "--main-diameter");
+    requirePositiveFinite(branchDiameter, "--branch-diameter");
+    requirePositiveFinite(mainInletLength, "--main-inlet-length");
+    requirePositiveFinite(mainOutletLength, "--main-outlet-length");
+    requirePositiveFinite(branchInletLength, "--branch-inlet-length");
+    if (!std::isfinite(cutInsetDiameterFactor) || cutInsetDiameterFactor < 0.0)
+      throw std::invalid_argument(
+          "--cut-inset-diameter-factor must be finite and non-negative");
+    const double mainInset = cutInsetDiameterFactor * mainDiameter;
+    const double branchInset = cutInsetDiameterFactor * branchDiameter;
+    if (!std::isfinite(mainInset) || !std::isfinite(branchInset))
+      throw std::invalid_argument("cut inset distances must be finite");
+    leftPoint = {-mainInletLength + mainInset, 0.0, 0.0};
+    rightPoint = {mainOutletLength - mainInset, 0.0, 0.0};
+    branchPoint = {0.0, 0.0, branchInletLength - branchInset};
+    if (!(leftPoint[0] < rightPoint[0]) || branchPoint[2] <= 0.0)
+      throw std::invalid_argument(
+          "cut inset collapses or reverses one or more T-junction ports");
+    leftNormal = {1.0, 0.0, 0.0};
+    rightNormal = {1.0, 0.0, 0.0};
+    branchNormal = {0.0, 0.0, 1.0};
+    leftKeepPositive = true;
+    rightKeepPositive = false;
+    branchKeepPositive = false;
+    haveLeftPoint = haveLeftNormal = true;
+    haveRightPoint = haveRightNormal = true;
+    haveBranchPoint = haveBranchNormal = true;
+  }
+  if (!haveLeftPoint || !haveLeftNormal || !haveRightPoint || !haveRightNormal ||
+      !haveBranchPoint || !haveBranchNormal)
+    throw std::invalid_argument(
+        "cut-three requires point/normal for all ports, --case square_duct, or complete T-junction dimensions");
   if (operatingMode != "main_left_branch_inlets" &&
       operatingMode != "main_inlets" && operatingMode != "branch_inlet")
     throw std::invalid_argument("unsupported three-port T-junction operating mode");
-  if (!std::isfinite(tolerance) || tolerance <= 0.0)
+  if (haveTolerance && (!std::isfinite(tolerance) || tolerance <= 0.0))
     throw std::invalid_argument("three-plane cut tolerance must be positive and finite");
   if (units != "m" && units != "mm" && units != "cm" && units != "in")
     throw std::invalid_argument("--units must be one of m, mm, cm, in");
@@ -613,6 +723,83 @@ int run_cut_three(int argc, char** argv) {
     throw std::invalid_argument("cut output must be outside the current source working tree");
 
   const ONEFLOW::StlMesh source = ONEFLOW::StlMeshReader::Read(input.string());
+  const bool toleranceDerived = !haveTolerance;
+  double float32Ulp = 0.0;
+  double representationError = 0.0;
+  double arithmeticError = 0.0;
+  double protectedFeature = 0.0;
+  double arithmeticScale = 0.0;
+  double boundingBoxDiagonal = 0.0;
+  double coordinateMagnitude = 0.0;
+  for (const auto& triangle : source.triangles) {
+    for (const V& point : triangle.vertices) {
+      for (const double coordinate : point) {
+        if (!std::isfinite(coordinate))
+          throw std::runtime_error("source STL contains a non-finite coordinate");
+        coordinateMagnitude = std::max(coordinateMagnitude, std::abs(coordinate));
+      }
+    }
+  }
+  if (!haveTolerance) {
+    if (source.triangles.empty())
+      throw std::runtime_error("cannot derive cut tolerance from an empty STL");
+    V lower{std::numeric_limits<double>::infinity(),
+            std::numeric_limits<double>::infinity(),
+            std::numeric_limits<double>::infinity()};
+    V upper{-std::numeric_limits<double>::infinity(),
+            -std::numeric_limits<double>::infinity(),
+            -std::numeric_limits<double>::infinity()};
+    double minimumEdge = std::numeric_limits<double>::infinity();
+    double minimumAltitude = std::numeric_limits<double>::infinity();
+    for (const auto& triangle : source.triangles) {
+      for (const V& point : triangle.vertices) {
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+          lower[axis] = std::min(lower[axis], point[axis]);
+          upper[axis] = std::max(upper[axis], point[axis]);
+
+        }
+      }
+      const V a = triangle.vertices[0];
+      const V b = triangle.vertices[1];
+      const V d = triangle.vertices[2];
+      const double ab = norm(sub(b, a));
+      const double bd = norm(sub(d, b));
+      const double da = norm(sub(a, d));
+      const double longest = std::max({ab, bd, da});
+      const double twiceArea = norm(cross(sub(b, a), sub(d, a)));
+      if (!std::isfinite(longest) || !std::isfinite(twiceArea) ||
+          longest <= 0.0 || twiceArea <= 0.0)
+        throw std::runtime_error("source STL contains a degenerate triangle");
+      minimumEdge = std::min({minimumEdge, ab, bd, da});
+      minimumAltitude = std::min(minimumAltitude, twiceArea / longest);
+    }
+    boundingBoxDiagonal = norm(sub(upper, lower));
+    if (coordinateMagnitude > 0.0) {
+      int exponent = 0;
+      std::frexp(coordinateMagnitude, &exponent);
+      float32Ulp = std::max(
+          std::ldexp(1.0, exponent - 24),
+          static_cast<double>(std::numeric_limits<float>::denorm_min()));
+    }
+    representationError = 0.5 * float32Ulp;
+    arithmeticScale = std::max(boundingBoxDiagonal, coordinateMagnitude);
+    if (!std::isfinite(arithmeticScale) || arithmeticScale <= 0.0)
+      throw std::runtime_error("cannot derive cut tolerance from a degenerate STL coordinate scale");
+    const double arithmeticUlp = std::nextafter(
+        arithmeticScale, std::numeric_limits<double>::infinity()) - arithmeticScale;
+    arithmeticError = 8.0 * arithmeticUlp;
+    tolerance = std::max(representationError, arithmeticError);
+    protectedFeature = std::min(minimumEdge, minimumAltitude);
+    if (!std::isfinite(tolerance) || tolerance <= 0.0 ||
+        !std::isfinite(protectedFeature) || protectedFeature <= 0.0 ||
+        tolerance >= 0.1 * protectedFeature)
+      throw std::runtime_error(
+          "derived cut tolerance is incompatible with binary STL precision and source edge/altitude scales");
+    std::cout << "Derived native cut tolerance " << std::setprecision(17)
+              << tolerance << " (float32 representation bound " << representationError
+              << ", double arithmetic bound " << arithmeticError
+              << "); minimum protected edge/altitude " << protectedFeature << "\n";
+  }
   auto makeOptions = [&](const V& inletPoint, const V& inletNormal, bool inletKeep,
                          const V& outletPoint, const V& outletNormal, bool outletKeep) {
     ONEFLOW::StlSurfaceCutOptions options;
@@ -822,7 +1009,28 @@ int run_cut_three(int argc, char** argv) {
       << "  \"closed_surface_is_closed\": true,\n"
       << "  \"closed_surface_signed_volume\": " << topology.signedVolume << ",\n"
       << "  \"operating_mode\": \"" << operatingMode << "\",\n"
+      << "  \"cut_plane_definition\": \""
+      << (haveAnyTjunctionGeometry ? "native_tjunction_parameters" : "explicit_point_normal")
+      << "\",\n"
+      << "  \"cut_inset_diameter_factor\": "
+      << (haveAnyTjunctionGeometry ? cutInsetDiameterFactor : 0.0) << ",\n"
+      << "  \"geometry_parameters\": {"
+      << "\"main_diameter\": " << mainDiameter
+      << ", \"branch_diameter\": " << branchDiameter
+      << ", \"main_inlet_length\": " << mainInletLength
+      << ", \"main_outlet_length\": " << mainOutletLength
+      << ", \"branch_inlet_length\": " << branchInletLength << "},\n"
       << "  \"tolerance\": " << tolerance << ",\n"
+      << "  \"tolerance_derivation\": \""
+      << (toleranceDerived ? "binary_stl_float32_ulp_and_source_edge_altitude_guard" : "explicit")
+      << "\",\n"
+      << "  \"float32_coordinate_ulp\": " << float32Ulp << ",\n"
+      << "  \"coordinate_magnitude\": " << coordinateMagnitude << ",\n"
+      << "  \"bounding_box_diagonal\": " << boundingBoxDiagonal << ",\n"
+      << "  \"arithmetic_scale\": " << arithmeticScale << ",\n"
+      << "  \"representation_error_bound\": " << representationError << ",\n"
+      << "  \"arithmetic_error_bound\": " << arithmeticError << ",\n"
+      << "  \"protected_minimum_feature\": " << protectedFeature << ",\n"
       << "  \"cutting_planes\": {\n"
       << "    \"main_left\": { \"point\": [" << leftPoint[0] << ", " << leftPoint[1] << ", " << leftPoint[2]
       << "], \"normal\": [" << leftNormal[0] << ", " << leftNormal[1] << ", " << leftNormal[2]
@@ -857,6 +1065,193 @@ int run_cut_three(int argc, char** argv) {
   return 0;
 }
 
+
+int run_validate_square_tee(int argc, char** argv) {
+  std::filesystem::path meshPath, outputPath;
+  std::string mode = "main_left_branch_inlets";
+  for (int i = 2; i < argc; ++i) {
+    const std::string option = argv[i];
+    if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
+    const std::string value = argv[++i];
+    if (option == "--mesh") meshPath = value;
+    else if (option == "--output") outputPath = value;
+    else if (option == "--operating-mode") mode = value;
+    else throw std::invalid_argument("unknown square-tee validation option: " + option);
+  }
+  if (meshPath.empty()) throw std::invalid_argument("validate-square-tee requires --mesh");
+  if (mode != "main_left_branch_inlets" && mode != "main_inlets" && mode != "branch_inlet")
+    throw std::invalid_argument("unsupported square-tee operating mode");
+
+  const ONEFLOW::GmshMesh mesh = ONEFLOW::ReadGmsh41AsciiMesh(read_bytes(meshPath));
+  const ONEFLOW::GmshTetrahedralTopologyReport tetraTopology =
+      ONEFLOW::ValidateGmshTetrahedralTopology(mesh);
+  using Group = std::pair<int, std::string>;
+  std::set<Group> actualGroups, expectedGroups{{2, "wall"}, {3, "fluid_domain"}};
+  std::map<Group, std::size_t> groupCounts;
+  for (const auto& item : mesh.physicalNames)
+    actualGroups.emplace(item.first.first, item.second);
+  if (mode == "main_left_branch_inlets") {
+    expectedGroups.emplace(2, "main_left_inflow");
+    expectedGroups.emplace(2, "main_right_outflow");
+    expectedGroups.emplace(2, "branch_inflow");
+  } else if (mode == "main_inlets") {
+    expectedGroups.emplace(2, "main_left_inflow");
+    expectedGroups.emplace(2, "main_right_inflow");
+    expectedGroups.emplace(2, "branch_outflow");
+  } else {
+    expectedGroups.emplace(2, "main_left_outflow");
+    expectedGroups.emplace(2, "main_right_outflow");
+    expectedGroups.emplace(2, "branch_inflow");
+  }
+  for (const auto& element : mesh.elements) {
+    if (element.entityDimension != 2 && element.entityDimension != 3) continue;
+    const auto entity = mesh.entityPhysicalTags.find({element.entityDimension, element.entityTag});
+    if (entity == mesh.entityPhysicalTags.end()) continue;
+    for (const long long tag : entity->second) {
+      const auto name = mesh.physicalNames.find({element.entityDimension, tag});
+      if (name == mesh.physicalNames.end())
+        throw std::runtime_error("Gmsh element references an unnamed Physical Group");
+      ++groupCounts[{element.entityDimension, name->second}];
+    }
+  }
+  if (actualGroups != expectedGroups)
+    throw std::runtime_error("Square-tee Physical Groups do not match the native case contract");
+  for (const auto& group : expectedGroups)
+    if (groupCounts[group] == 0)
+      throw std::runtime_error("Square-tee Physical Group is empty: " + group.second);
+
+  using Point = std::array<double, 3>;
+  auto pointFor = [&](long long tag) -> Point {
+    const auto found = mesh.nodeTagToIndex.find(tag);
+    if (found == mesh.nodeTagToIndex.end())
+      throw std::runtime_error("Surface element references an unknown Gmsh node");
+    return mesh.nodes.at(found->second).coordinates;
+  };
+  std::map<std::string, double> areas{
+      {"y_min",0.0},{"y_max",0.0},{"x_min",0.0},{"x_max",0.0},
+      {"z_min",0.0},{"z_main_top",0.0},{"branch_x_min",0.0},
+      {"branch_x_max",0.0},{"branch_top",0.0}};
+  Point lower{std::numeric_limits<double>::infinity(),std::numeric_limits<double>::infinity(),
+              std::numeric_limits<double>::infinity()};
+  Point upper{-std::numeric_limits<double>::infinity(),-std::numeric_limits<double>::infinity(),
+              -std::numeric_limits<double>::infinity()};
+  double coordinateMagnitude=0.0;
+  std::vector<std::array<Point,3>> triangles;
+  std::size_t tetrahedra=0, volumeElements=0;
+  for (const auto& element : mesh.elements) {
+    if (element.entityDimension==3) {
+      ++volumeElements;
+      if (element.type==4) ++tetrahedra;
+    }
+    if (element.entityDimension!=2) continue;
+    if (element.type!=2 || element.nodeTags.size()!=3)
+      throw std::runtime_error("Square-tee validation requires first-order TRI_3 boundary elements");
+    std::array<Point,3> tri{pointFor(element.nodeTags[0]),pointFor(element.nodeTags[1]),
+                           pointFor(element.nodeTags[2])};
+    for (const Point& p : tri) for (std::size_t axis=0;axis<3;++axis) {
+      lower[axis]=std::min(lower[axis],p[axis]);
+      upper[axis]=std::max(upper[axis],p[axis]);
+      coordinateMagnitude=std::max(coordinateMagnitude,std::abs(p[axis]));
+    }
+    triangles.push_back(tri);
+  }
+  if (triangles.empty() || tetrahedra==0 || volumeElements!=tetrahedra)
+    throw std::runtime_error("Square-tee mesh must contain TRI_3 boundary and TETRA_4 volume elements");
+  const Point extent{upper[0]-lower[0],upper[1]-lower[1],upper[2]-lower[2]};
+  const double scale=std::max(norm(extent),coordinateMagnitude);
+  const double tolerance=std::max(128.0*std::numeric_limits<double>::epsilon()*scale,1.0e-10*scale);
+  auto near=[&](double a,double b){return std::abs(a-b)<=tolerance;};
+  std::vector<Point> boundaryNodes;
+  for (const auto& tri : triangles) {
+    const Point a=tri[0], b=tri[1], d=tri[2];
+    const double area=0.5*norm(cross(sub(b,a),sub(d,a)));
+    if (!std::isfinite(area)||area<=0.0)
+      throw std::runtime_error("MSH contains a degenerate boundary triangle");
+    std::array<double,3> xs{a[0],b[0],d[0]}, ys{a[1],b[1],d[1]}, zs{a[2],b[2],d[2]};
+    auto allNear=[&](const std::array<double,3>& values,double expected) {
+      return std::all_of(values.begin(),values.end(),[&](double value){return near(value,expected);});
+    };
+    std::string category;
+    if(allNear(ys,-0.5)) category="y_min";
+    else if(allNear(ys,0.5)) category="y_max";
+    else if(allNear(xs,-2.0)) category="x_min";
+    else if(allNear(xs,2.0)) category="x_max";
+    else if(allNear(zs,-0.5)) category="z_min";
+    else if(allNear(zs,2.5)) category="branch_top";
+    else if(allNear(zs,0.5)) {
+      const auto [minX,maxX]=std::minmax_element(xs.begin(),xs.end());
+      if(*maxX<=-0.5+tolerance || *minX>=0.5-tolerance) category="z_main_top";
+    }
+    if(category.empty() && allNear(xs,-0.5) &&
+       *std::min_element(zs.begin(),zs.end())>=0.5-tolerance) category="branch_x_min";
+    if(category.empty() && allNear(xs,0.5) &&
+       *std::min_element(zs.begin(),zs.end())>=0.5-tolerance) category="branch_x_max";
+    if(category.empty())
+      throw std::runtime_error("MSH boundary triangle is not on an analytic square-tee face");
+    areas[category]+=area;
+    boundaryNodes.insert(boundaryNodes.end(),tri.begin(),tri.end());
+  }
+  const std::map<std::string,double> expectedAreas{
+      {"y_min",6.0},{"y_max",6.0},{"x_min",1.0},{"x_max",1.0},
+      {"z_min",4.0},{"z_main_top",3.0},{"branch_x_min",2.0},
+      {"branch_x_max",2.0},{"branch_top",1.0}};
+  for(const auto& [name,expected]:expectedAreas)
+    if(std::abs(areas[name]-expected)>std::max(tolerance*100.0,expected*1.0e-8))
+      throw std::runtime_error("Square-tee analytic face area mismatch: "+name);
+
+  const std::array<std::pair<double,double>,8> corners{{
+      {-2.0,-0.5},{2.0,-0.5},{2.0,0.5},{0.5,0.5},
+      {0.5,2.5},{-0.5,2.5},{-0.5,0.5},{-2.0,0.5}}};
+  for(const auto& [x,z]:corners) for(const double y:{-0.5,0.5}) {
+    const bool found=std::any_of(boundaryNodes.begin(),boundaryNodes.end(),[&](const Point& p){
+      return std::abs(p[0]-x)<=tolerance && std::abs(p[1]-y)<=tolerance &&
+             std::abs(p[2]-z)<=tolerance;
+    });
+    if(!found) throw std::runtime_error("Square-tee sharp boundary corner is missing from the MSH mesh");
+  }
+  const std::array<std::pair<std::string,double>,6> expectedBounds{{
+      {"xmin",-2.0},{"xmax",2.0},{"ymin",-0.5},{"ymax",0.5},{"zmin",-0.5},{"zmax",2.5}}};
+  const std::array<double,6> bounds{lower[0],upper[0],lower[1],upper[1],lower[2],upper[2]};
+  for(std::size_t i=0;i<bounds.size();++i)
+    if(!near(bounds[i],expectedBounds[i].second))
+      throw std::runtime_error("Square-tee analytic coordinate bound mismatch: "+expectedBounds[i].first);
+
+  double totalArea=0.0;
+  for(const auto& item:areas) totalArea+=item.second;
+  std::ostringstream report;
+  report<<std::setprecision(17)<<"{\n  \"status\": \"PASS\",\n"
+      <<"  \"geometry\": \"analytic_square_duct_pipe_tee\",\n"
+      <<"  \"boundary_triangle_count\": "<<triangles.size()<<",\n"
+      <<"  \"tetrahedron_elements\": "<<tetrahedra<<",\n"
+      <<"  \"geometry_tolerance\": "<<tolerance<<",\n"
+      <<"  \"boundary_area\": "<<totalArea<<",\n  \"face_areas\": {";
+  std::size_t index=0;
+  for(const auto& item:areas){if(index++)report<<",";report<<"\n    \""<<item.first<<"\": "<<item.second;}
+  report<<"\n  },\n  \"coordinate_bounds\": {\"xmin\": "<<lower[0]<<", \"xmax\": "<<upper[0]
+      <<", \"ymin\": "<<lower[1]<<", \"ymax\": "<<upper[1]
+      <<", \"zmin\": "<<lower[2]<<", \"zmax\": "<<upper[2]<<"},\n"
+      <<"  \"physical_groups\": [";
+  index=0;
+  for(const auto& group:expectedGroups){
+    if(index++)report<<",";
+    report<<"{\"dimension\": "<<group.first<<", \"name\": \""<<json_escape(group.second)
+          <<"\", \"element_count\": "<<groupCounts[group]<<"}";
+  }
+  report<<"],\n  \"mesh_summary\": {\"node_count\": "<<mesh.nodes.size()
+      <<", \"element_count\": "<<mesh.elements.size()<<", \"triangle_elements\": "<<triangles.size()
+      <<", \"tetrahedron_elements\": "<<tetrahedra
+      <<", \"boundary_face_count\": "<<tetraTopology.boundaryFaceCount
+      <<", \"internal_face_count\": "<<tetraTopology.internalFaceCount<<"}\n}\n";
+  if(!outputPath.empty()){
+    std::ofstream output(outputPath);
+    if(!output)throw std::runtime_error("cannot write square-tee validation report");
+    output<<report.str();
+    if(!output)throw std::runtime_error("failed writing square-tee validation report");
+  } else std::cout<<report.str();
+  std::cout<<"PASS: native C++ square-tee MSH and analytic boundary validation\n";
+  return 0;
+}
+
 int run_convert_stl(int argc, char** argv) {
   std::string input, output, format;
   for (int i = 2; i < argc; ++i) {
@@ -880,6 +1275,111 @@ int run_convert_stl(int argc, char** argv) {
   return 0;
 }
 
+int run_inspect_stl(int argc, char** argv) {
+  std::string input, output;
+  double topologyWeldTolerance = 1.0e-9;
+  for (int i = 2; i < argc; ++i) {
+    const std::string option = argv[i];
+    if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
+    const std::string value = argv[++i];
+    if (option == "--input") input = value;
+    else if (option == "--output") output = value;
+    else if (option == "--topology-weld-tolerance")
+      topologyWeldTolerance = std::stod(value);
+    else throw std::invalid_argument("unknown inspect-stl option: " + option);
+  }
+  if (input.empty())
+    throw std::invalid_argument("inspect-stl requires --input and accepts optional --output");
+  if (!output.empty()) {
+    const auto inputPath = std::filesystem::weakly_canonical(
+        std::filesystem::absolute(input));
+    const auto outputPath = std::filesystem::weakly_canonical(
+        std::filesystem::absolute(output));
+    std::error_code equivalentError;
+    if (inputPath == outputPath ||
+        (std::filesystem::exists(output) &&
+         std::filesystem::equivalent(input, output, equivalentError) &&
+         !equivalentError))
+      throw std::invalid_argument(
+          "STL inspection report path must differ from the input STL path");
+  }
+
+  const ONEFLOW::StlMesh mesh = ONEFLOW::StlMeshReader::Read(input);
+  ONEFLOW::StlMeshInspectionOptions inspectionOptions;
+  inspectionOptions.topologyWeldTolerance = topologyWeldTolerance;
+  const ONEFLOW::StlMeshInspectionReport report =
+      ONEFLOW::InspectStlMesh(mesh, inspectionOptions);
+  std::ostringstream json;
+  json << std::setprecision(17)
+       << "{\n"
+       << "  \"schema\": \"oneflow.stl-inspection-report\",\n"
+       << "  \"version\": 1,\n"
+       << "  \"input\": \"" << json_escape(input) << "\",\n"
+       << "  \"format_scope\": \"ASCII_or_Binary_STL\",\n"
+       << "  \"triangle_count\": " << report.triangleCount << ",\n"
+       << "  \"has_bounds\": " << (report.hasBounds ? "true" : "false") << ",\n";
+  auto writeVector = [&](const char* name, const std::array<double, 3>& value) {
+    json << "  \"" << name << "\": ["
+         << value[0] << ", " << value[1] << ", " << value[2] << "],\n";
+  };
+  writeVector("bounds_min", report.minimum);
+  writeVector("bounds_max", report.maximum);
+  json << "  \"surface_area\": " << report.surfaceArea << ",\n"
+       << "  \"degenerate_triangle_count\": " << report.degenerateTriangleCount << ",\n"
+       << "  \"zero_normal_count\": " << report.zeroNormalCount << ",\n"
+       << "  \"non_unit_normal_count\": " << report.nonUnitNormalCount << ",\n"
+       << "  \"normal_winding_mismatch_count\": "
+       << report.normalWindingMismatchCount << ",\n"
+       << "  \"nonzero_attribute_facet_count\": "
+       << report.nonzeroAttributeFacetCount << ",\n"
+       << "  \"attribute_value_counts\": {";
+  bool first = true;
+  for (const auto& entry : report.attributeValueCounts) {
+    if (!first) json << ",";
+    json << "\n    \"" << entry.first << "\": " << entry.second;
+    first = false;
+  }
+  if (!first) json << "\n  ";
+  json << "},\n"
+       << "  \"topology_assessment\": \""
+       << (report.topologyEvaluated ? "evaluated" : "unavailable") << "\",\n"
+       << "  \"topology_weld_tolerance\": " << topologyWeldTolerance << ",\n"
+       << "  \"topology\": {\n"
+       << "    \"welded_vertex_count\": " << report.topology.weldedVertexCount << ",\n"
+       << "    \"edge_count\": " << report.topology.edgeCount << ",\n"
+       << "    \"boundary_edge_count\": " << report.topology.boundaryEdgeCount << ",\n"
+       << "    \"non_manifold_edge_count\": " << report.topology.nonManifoldEdgeCount << ",\n"
+       << "    \"connected_component_count\": " << report.topology.connectedComponentCount << ",\n"
+       << "    \"duplicate_triangle_count\": " << report.topology.duplicateTriangleCount << ",\n"
+       << "    \"euler_characteristic\": " << report.topology.eulerCharacteristic << ",\n"
+       << "    \"signed_volume\": " << report.topology.signedVolume << ",\n"
+       << "    \"is_closed_two_manifold\": "
+       << (report.topologyEvaluated && report.topology.IsClosedTwoManifold() ? "true" : "false") << ",\n"
+       << "    \"is_closed_genus_zero_shell\": "
+       << (report.topologyEvaluated && report.topology.IsClosedGenusZeroShell() ? "true" : "false") << ",\n"
+       << "    \"has_consistent_outward_orientation\": "
+       << (report.topologyEvaluated && report.topology.HasConsistentOutwardOrientation() ? "true" : "false") << "\n"
+       << "  },\n";
+  if (!report.topologyEvaluated)
+    json << "  \"topology_error\": \"" << json_escape(report.topologyError) << "\",\n";
+  json << "  \"cfd_readiness\": \"not_assessed\"\n"
+       << "}\n";
+
+  const std::string document = json.str();
+  if (!output.empty()) {
+    const std::filesystem::path outputPath(output);
+    if (!outputPath.parent_path().empty())
+      std::filesystem::create_directories(outputPath.parent_path());
+    std::ofstream reportFile(outputPath, std::ios::binary);
+    if (!reportFile) throw std::runtime_error("cannot open STL inspection report: " + output);
+    reportFile << document;
+    reportFile.close();
+    if (!reportFile) throw std::runtime_error("failed writing STL inspection report: " + output);
+  }
+  std::cout << document;
+  return 0;
+}
+
 int run_export_tjunction(int argc, char** argv) {
   std::string request, result;
   for (int i = 2; i < argc; ++i) {
@@ -897,9 +1397,105 @@ int run_export_tjunction(int argc, char** argv) {
   return 0;
 }
 
+int run_mesh_stl_volume(int argc, char** argv) {
+  ONEFLOW::NativeStlVolumeMeshOptions options;
+  auto& volume = options.volumeMesh;
+  ONEFLOW::TjunctionContainmentOptions tJunction;
+  bool hasTjunctionContract = false;
+  for (int i = 2; i < argc; ++i) {
+    const std::string option = argv[i];
+    if (option == "--preserve-port-subregions") {
+      options.preservePortSubregions = true;
+      continue;
+    }
+    if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
+    const std::string value = argv[++i];
+    if (option == "--stl") options.stlFile = value;
+    else if (option == "--region-manifest") options.regionManifestFile = value;
+    else if (option == "--msh") volume.meshFile = value;
+    else if (option == "--gmsh") volume.gmshExecutable = value;
+    else if (option == "--msh-version") volume.mshVersion = value;
+    else if (option == "--working-directory") volume.workingDirectory = value;
+    else if (option == "--report") volume.reportFile = value;
+    else if (option == "--events") volume.eventsFile = value;
+    else if (option == "--mesh-size-min") options.meshSizeMin = std::stod(value);
+    else if (option == "--mesh-size-max") options.meshSizeMax = std::stod(value);
+    else if (option == "--surface-angle-degrees") options.surfaceAngleDegrees = std::stod(value);
+    else if (option == "--curve-angle-degrees") options.curveAngleDegrees = std::stod(value);
+    else if (option == "--topology-tolerance") options.topologyTolerance = std::stod(value);
+    else if (option == "--tjunction-main-diameter") { tJunction.mainDiameter = std::stod(value); hasTjunctionContract = true; }
+    else if (option == "--tjunction-branch-diameter") { tJunction.branchDiameter = std::stod(value); hasTjunctionContract = true; }
+    else if (option == "--tjunction-main-inlet-length") { tJunction.mainInletLength = std::stod(value); hasTjunctionContract = true; }
+    else if (option == "--tjunction-main-outlet-length") { tJunction.mainOutletLength = std::stod(value); hasTjunctionContract = true; }
+    else if (option == "--tjunction-branch-inlet-length") { tJunction.branchInletLength = std::stod(value); hasTjunctionContract = true; }
+    else if (option == "--tjunction-containment-tolerance") { tJunction.tolerance = std::stod(value); hasTjunctionContract = true; }
+    else if (option == "--tjunction-geometry-id") { tJunction.geometryId = value; hasTjunctionContract = true; }
+    else throw std::invalid_argument("unknown mesh-stl-volume option: " + option);
+  }
+  if (hasTjunctionContract) volume.validators.push_back(std::make_shared<ONEFLOW::TjunctionContainmentValidator>(std::move(tJunction)));
+  const ONEFLOW::NativeVolumeMeshResult result =
+      ONEFLOW::GenerateAndValidateNativeStlVolumeMesh(options);
+  std::cout << "Native C++ STL volume mesh: " << result.status << "\\n"
+            << "  MSH: " << result.meshFile << "\\n"
+            << "  Nodes: " << result.nodeCount << "\\n"
+            << "  Elements: " << result.elementCount << "\\n"
+            << "  TETRA_4: " << result.tetrahedronCount << "\\n"
+            << "  Physical groups: " << result.physicalGroupCount << "\\n"
+            << "  Report: " << result.reportFile << "\\n"
+            << "  Events: " << result.eventsFile << "\\n";
+  return 0;
+}
+
+int run_mesh_volume(int argc, char** argv) {
+  ONEFLOW::NativeVolumeMeshOptions options;
+  ONEFLOW::TjunctionContainmentOptions tJunction;
+  bool hasTjunctionContract = false;
+  std::vector<std::string> requiredGroups;
+  for (int i = 2; i < argc; ++i) {
+    const std::string option = argv[i];
+    if (option == "--exact-physical-groups") {
+      options.exactPhysicalGroups = true;
+      continue;
+    }
+    if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
+    const std::string value = argv[++i];
+    if (option == "--geo") options.geometryFile = value;
+    else if (option == "--msh") options.meshFile = value;
+    else if (option == "--gmsh") options.gmshExecutable = value;
+    else if (option == "--msh-version") options.mshVersion = value;
+    else if (option == "--working-directory") options.workingDirectory = value;
+    else if (option == "--report") options.reportFile = value;
+    else if (option == "--events") options.eventsFile = value;
+    else if (option == "--require-group") requiredGroups.push_back(value);
+    else if (option == "--tjunction-main-diameter") { tJunction.mainDiameter = std::stod(value); hasTjunctionContract = true; }
+    else if (option == "--tjunction-branch-diameter") { tJunction.branchDiameter = std::stod(value); hasTjunctionContract = true; }
+    else if (option == "--tjunction-main-inlet-length") { tJunction.mainInletLength = std::stod(value); hasTjunctionContract = true; }
+    else if (option == "--tjunction-main-outlet-length") { tJunction.mainOutletLength = std::stod(value); hasTjunctionContract = true; }
+    else if (option == "--tjunction-branch-inlet-length") { tJunction.branchInletLength = std::stod(value); hasTjunctionContract = true; }
+    else if (option == "--tjunction-containment-tolerance") { tJunction.tolerance = std::stod(value); hasTjunctionContract = true; }
+    else throw std::invalid_argument("unknown mesh-volume option: " + option);
+  }
+  if (hasTjunctionContract) options.validators.push_back(std::make_shared<ONEFLOW::TjunctionContainmentValidator>(std::move(tJunction)));
+  options.requiredPhysicalGroups = std::move(requiredGroups);
+  const ONEFLOW::NativeVolumeMeshResult result =
+      ONEFLOW::GenerateAndValidateNativeVolumeMesh(options);
+  std::cout << "Native C++ volume mesh: " << result.status << "\n"
+            << "  MSH 4.1: " << result.meshFile << "\n"
+            << "  Nodes: " << result.nodeCount << "\n"
+            << "  Elements: " << result.elementCount << "\n"
+            << "  TETRA_4: " << result.tetrahedronCount << "\n"
+            << "  Physical groups: " << result.physicalGroupCount << "\n"
+            << "  Report: " << result.reportFile << "\n"
+            << "  Events: " << result.eventsFile << "\n";
+  return 0;
+}
+
 int main(int argc,char** argv){
  try{
   if(argc>1 && std::string(argv[1])=="convert-stl") return run_convert_stl(argc,argv);
+  if(argc>1 && std::string(argv[1])=="mesh-volume") return run_mesh_volume(argc,argv);
+  if(argc>1 && std::string(argv[1])=="mesh-stl-volume") return run_mesh_stl_volume(argc,argv);
+  if(argc>1 && std::string(argv[1])=="inspect-stl") return run_inspect_stl(argc,argv);
   if(argc>1 && std::string(argv[1])=="export-tjunction") return run_export_tjunction(argc,argv);
   if(argc>1 && std::string(argv[1])=="oecd-nea-vattenfall-tee")
     return RunOECDNEAVattenfallTeeCommand(argc,argv);
@@ -936,11 +1532,12 @@ int main(int argc,char** argv){
     return RunRectangularCBendDiffuserOccGeoCommand(argc,argv);
   if(argc>1 && std::string(argv[1])=="cut") return run_cut(argc,argv);
   if(argc>1 && std::string(argv[1])=="cut-three") return run_cut_three(argc,argv);
+  if(argc>1 && std::string(argv[1])=="validate-square-tee") return run_validate_square_tee(argc,argv);
   if(argc>1 && std::string(argv[1])=="pipe-bend-occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
    if(argc>1 && std::string(argv[1])=="s-bend-occ-geo") return run_occ_geo(argc,argv,"s-bend");
    if(argc>1 && std::string(argv[1])=="occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
   if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\ns-bend\ncircular-pipe\nrectangular-duct\nhexagonal-duct\nrectangular-diffuser\nrectangular-c-bend-diffuser\nvariable-section-pipe\noecd-nea-vattenfall-tee\ncircular-tee-occ-native\ncircular-tee-occ-surface\n";return 0;}
-  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | cut-three [three-port cut options] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, rectangular-c-bend-diffuser, variable-section-pipe\nOperations: convert-stl --input <file> --output <file> --format ascii|binary, export-tjunction --request <json> --result <json>, oecd-nea-vattenfall-tee, circular-tee-occ-native, circular-tee-occ-surface, square-tee-stl, square-tee-occ-geo, square-tee-export, rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, rectangular-c-bend-diffuser, rectangular-c-bend-diffuser-occ-geo, variable-section-pipe-occ-geo, cut, cut-three, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | cut-three [three-port cut options] | validate-square-tee --mesh <file.msh> [--operating-mode <mode>] [--output <report.json>] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, rectangular-c-bend-diffuser, variable-section-pipe\nOperations: mesh-volume --geo <file.geo>, mesh-stl-volume --stl <file.stl> --region-manifest <manifest.json> --msh <file.msh> --gmsh <executable> [--mesh-size-min <m> --mesh-size-max <m>], mesh-volume --geo <file.geo> --msh <file.msh> --gmsh <executable> --msh-version 4.1|2.2 --report <report.json> --events <events.jsonl> [--require-group <name>], convert-stl --input <file> --output <file> --format ascii|binary, inspect-stl --input <file> [--output report.json] [--topology-weld-tolerance <value>], export-tjunction --request <json> --result <json>, oecd-nea-vattenfall-tee, circular-tee-occ-native, circular-tee-occ-surface, square-tee-stl, square-tee-occ-geo, square-tee-export, rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, rectangular-c-bend-diffuser, rectangular-c-bend-diffuser-occ-geo, variable-section-pipe-occ-geo, cut, cut-three, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
   Config c;
   if(argc>1 && (std::string(argv[1])=="pipe-bend"||std::string(argv[1])=="s-bend"||std::string(argv[1])=="circular-pipe")){
     c.geometry=argv[1];firstOption=2;
@@ -953,12 +1550,11 @@ int main(int argc,char** argv){
       c.outlet=3.0;
     }
   }
-  const char* home=std::getenv("USERPROFILE");if(!home)home=std::getenv("HOME");
   const std::string defaultName = c.geometry=="pipe-bend" ? "pipe_bend_90_degree" :
       c.geometry=="s-bend" ? "pipe_bend_s_bend_constant_diameter" : "circular_pipe";
-  std::filesystem::path output;
-  if(home)output=std::filesystem::path(home)/".oneflow/mesh-generation/generated_stl"/defaultName/(defaultName+".stl");
-  else output=defaultName+".stl";
+  std::filesystem::path output =
+      default_user_data_root() / "mesh-generation" / "generated_stl" /
+      defaultName / (defaultName + ".stl");
   for(int i=firstOption;i<argc;++i){std::string a=argv[i];auto val=[&](){if(i+1>=argc)throw std::invalid_argument("missing value for "+a);return std::string(argv[++i]);};
    if(a=="--output")output=val();
    else if(a=="--radius")c.radius=std::stod(val());

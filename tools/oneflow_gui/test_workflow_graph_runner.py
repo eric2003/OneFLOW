@@ -6,7 +6,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tools.oneflow_gui.process_execution import ProcessCleanupOperation, ProcessCleanupResult
 from tools.oneflow_gui.workflow_graph_runner import run_case_graph
+from tools.oneflow_gui.workflow_process import ProcessResult
 from tools.oneflow_gui.workflow_plan import build_case_graph_plan
 
 
@@ -105,6 +107,114 @@ class WorkflowGraphRunnerTest(unittest.TestCase):
                 (root / "solver" / "script" / "cfd.txt").read_text(encoding="utf-8"),
                 'string gridFileName = "grid/old.ofl";\n',
             )
+
+    def test_incomplete_descendant_ownership_blocks_dependents(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            plan = self._plan(root)
+            run_root = root / "run"
+            cleanup = ProcessCleanupResult("direct_child_only", ())
+
+            def run_step(step):
+                if step.case_id == "mesh":
+                    output = step.directory / "results" / "mesh.ofl"
+                    output.parent.mkdir(parents=True, exist_ok=True)
+                    output.write_bytes(b"mesh")
+                    return ProcessResult(
+                        "succeeded", 0, "mesh complete; descendant ownership unavailable", cleanup
+                    )
+                return "succeeded", "ok"
+
+            result = run_case_graph(plan, run_step, run_root=run_root)
+            mesh_result = next(item for item in result.cases if item.case_id == "mesh")
+
+            statuses = {item.case_id: item.status for item in result.cases}
+            self.assertEqual(result.status, "failed")
+            self.assertEqual(statuses["mesh"], "succeeded")
+            self.assertEqual(statuses["solver"], "skipped")
+            self.assertEqual(statuses["independent"], "succeeded")
+            self.assertEqual(mesh_result.return_code, 0)
+            self.assertIs(mesh_result.cleanup, cleanup)
+            self.assertTrue(mesh_result.cleanup.success)
+            self.assertFalse(mesh_result.cleanup.complete)
+            self.assertIn("Process cleanup incomplete", mesh_result.message)
+
+    def test_output_stream_failure_fails_case_and_blocks_dependents(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            plan = self._plan(root)
+            errors = ("stdout read failed: OSError: pipe closed",)
+
+            def run_step(step):
+                if step.case_id == "mesh":
+                    return ProcessResult(
+                        "succeeded", 0, "Process output stream failed: " + "; ".join(errors),
+                        ProcessCleanupResult("posix_process_group", ()), errors,
+                    )
+                return "succeeded", "ok"
+
+            result = run_case_graph(plan, run_step, run_root=root / "run")
+            statuses = {item.case_id: item.status for item in result.cases}
+            mesh = next(item for item in result.cases if item.case_id == "mesh")
+            self.assertEqual(statuses["mesh"], "failed")
+            self.assertEqual(statuses["solver"], "skipped")
+            self.assertEqual(result.status, "failed")
+            self.assertEqual(mesh.return_code, 0)
+            self.assertEqual(mesh.output_errors, errors)
+            self.assertIn("stdout read failed", mesh.message)
+
+    def test_cleanup_failure_preserves_execution_status_and_blocks_dependents(self) -> None:
+        """oneflow-contract-evidence: runtime/gui-process-execution/workflow-cleanup-failure"""
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            plan = self._plan(root)
+            cleanup = ProcessCleanupResult(
+                "posix_process_group",
+                (ProcessCleanupOperation("posix_process_group", True, False, "permission denied"),),
+            )
+
+            def run_step(step):
+                if step.case_id == "mesh":
+                    output = step.directory / "results" / "mesh.ofl"
+                    output.parent.mkdir(parents=True, exist_ok=True)
+                    output.write_bytes(b"mesh")
+                    return ProcessResult(
+                        "succeeded", 0, "mesh process exited successfully", cleanup
+                    )
+                return "succeeded", "ok"
+
+            result = run_case_graph(plan, run_step, run_root=root / "run")
+            statuses = {item.case_id: item.status for item in result.cases}
+            mesh_result = next(item for item in result.cases if item.case_id == "mesh")
+
+            self.assertEqual(statuses["mesh"], "succeeded")
+            self.assertEqual(statuses["solver"], "skipped")
+            self.assertEqual(statuses["independent"], "succeeded")
+            self.assertEqual(result.status, "failed")
+            self.assertEqual(mesh_result.return_code, 0)
+            self.assertIs(mesh_result.cleanup, cleanup)
+            self.assertIn("permission denied", mesh_result.message)
+
+    def test_cancelled_case_preserves_cancelled_status_when_cleanup_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            plan = self._plan(root)
+            cleanup = ProcessCleanupResult(
+                "posix_process_group",
+                (ProcessCleanupOperation("posix_process_group", True, False, "permission denied"),),
+            )
+
+            def run_step(step):
+                if step.case_id == "mesh":
+                    return ProcessResult("cancelled", -9, "user stopped", cleanup)
+                return "succeeded", "ok"
+
+            result = run_case_graph(plan, run_step, run_root=root / "run")
+            mesh = next(item for item in result.cases if item.case_id == "mesh")
+            self.assertEqual(mesh.status, "cancelled")
+            self.assertIs(mesh.cleanup, cleanup)
+            self.assertIn("permission denied", mesh.message)
+            self.assertEqual(result.status, "failed")
 
     def test_in_place_mode_runs_cases_in_project_directories(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

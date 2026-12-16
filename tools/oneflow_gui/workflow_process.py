@@ -2,40 +2,45 @@
 
 from __future__ import annotations
 
-import os
-import queue
 import subprocess
-import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from .process_control import (
-    attach_process_job,
-    close_process_job,
-    process_group_options,
-    terminate_and_reap,
-)
+from .process_control import process_group_options, validate_process_command
+from .process_execution import ProcessCleanupResult, execute_process
 
 
 def _process_creation_options() -> dict[str, object]:
-    """Combine process-tree isolation with the Windows no-console option."""
-    options = process_group_options()
-    if os.name == "nt":
-        options["creationflags"] = (
-            int(options.get("creationflags", 0))
-            | getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-        )
-    return options
+    """Combine process-tree isolation with the platform no-console option."""
+    return process_group_options(no_console=True)
 
 
 @dataclass(frozen=True, slots=True)
 class ProcessResult:
-    """Outcome of one external process."""
+    """Direct-child outcome plus the process-lifecycle postcondition."""
 
     status: str
     return_code: int
     message: str
+    cleanup: ProcessCleanupResult | None = None
+    output_errors: tuple[str, ...] = ()
+
+    @property
+    def lifecycle_status(self) -> str:
+        """Return the task outcome after applying the cleanup postcondition."""
+        if self.cleanup is not None and not self.cleanup.complete:
+            return "failed"
+        return self.status
+
+    @property
+    def lifecycle_return_code(self) -> int:
+        """Return the task-level code without rewriting the direct-child result."""
+        if self.cleanup is not None and not self.cleanup.complete:
+            return 1
+        if self.status == "failed" and self.return_code == 0:
+            return 1
+        return self.return_code
 
 
 def run_process(
@@ -46,11 +51,10 @@ def run_process(
     is_cancelled: Callable[[], bool],
 ) -> ProcessResult:
     """Run a command, stream merged output, and support cooperative cancellation."""
-    if not command or any(not isinstance(argument, str) or not argument for argument in command):
-        raise ValueError("Command must contain non-empty string arguments.")
+    command = validate_process_command(command)
 
     process = subprocess.Popen(
-        list(command),
+        command,
         cwd=str(cwd),
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -59,43 +63,28 @@ def run_process(
         bufsize=1,
         **_process_creation_options(),
     )
-    attach_process_job(process)
-    output_queue: queue.Queue[str | None] = queue.Queue()
+    execution = execute_process(
+        process,
+        on_output=on_output,
+        is_cancelled=is_cancelled,
+    )
 
-    def read_output() -> None:
-        assert process.stdout is not None
-        try:
-            for line in process.stdout:
-                output_queue.put(line.rstrip("\r\n"))
-        finally:
-            process.stdout.close()
-            output_queue.put(None)
+    if execution.output_errors:
+        message = "Process output stream failed: " + "; ".join(execution.output_errors)
+    elif execution.cancelled:
+        message = "Workflow run cancelled."
+    elif execution.return_code == 0:
+        message = "OneFLOW exited successfully."
+    else:
+        message = f"OneFLOW exited with code {execution.return_code}."
 
-    reader = threading.Thread(target=read_output, daemon=True)
-    reader.start()
-    reader_finished = False
-    cancellation_requested = False
-    job_closed = False
-    while process.poll() is None or not reader_finished:
-        if process.poll() is not None and not job_closed:
-            close_process_job(process)
-            job_closed = True
-        if is_cancelled() and process.poll() is None:
-            cancellation_requested = True
-            terminate_and_reap(process)
-        try:
-            line = output_queue.get(timeout=0.1)
-            if line is None:
-                reader_finished = True
-            else:
-                on_output(line)
-        except queue.Empty:
-            continue
-    reader.join(timeout=1)
-    close_process_job(process)
-    return_code = process.returncode
-    if cancellation_requested:
-        return ProcessResult("cancelled", return_code, "Workflow run cancelled.")
-    if return_code == 0:
-        return ProcessResult("succeeded", return_code, "OneFLOW exited successfully.")
-    return ProcessResult("failed", return_code, f"OneFLOW exited with code {return_code}.")
+    # Keep execution status as the process fact, but never hide a failed
+    # resource-cleanup postcondition from callers of this adapter.
+    if not execution.cleanup.success:
+        message += f" Process cleanup failed: {execution.cleanup.message}"
+    elif execution.cleanup.message != "Process resources cleaned successfully.":
+        message += f" {execution.cleanup.message}"
+    return ProcessResult(
+        execution.status, execution.return_code, message, execution.cleanup,
+        execution.output_errors,
+    )

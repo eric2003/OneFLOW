@@ -11,10 +11,10 @@
   "references": [],
   "implementation": {
     "source_paths": [
-      "codes/geometry/include/GridTypes.h",
-      "codes/geometry/src/GridTypes.cpp",
-      "codes/geometry/src/CalcGrid.cpp",
-      "codes/geometry/src/Boundary.cpp",
+      "codes/geometry/core/include/GridTypes.h",
+      "codes/geometry/core/src/GridTypes.cpp",
+      "codes/geometry/core/src/CalcGrid.cpp",
+      "codes/geometry/core/src/Boundary.cpp",
       "codes/solver/src/BcData.cpp"
     ]
   },

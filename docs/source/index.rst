@@ -34,7 +34,7 @@ Mesh and engineering workflows
 ------------------------------
 
 * :doc:`geometry_asset_architecture` — format-independent geometry assets, definitions, representations, provenance and derivation.
-* :doc:`mesh_architecture` — mesh information levels, snapshots, and format adapters.
+* :doc:`mesh_architecture` — mesh information levels, snapshots, and format adapters.\n* :doc:`native_mesh_validation` — native C++ validator interface, PASS/WARN/FAIL semantics, report evidence, and event boundaries.
 * :doc:`stl_mesh_io` — native C++ STL ASCII/Binary I/O, facet semantics, and reader/writer verification.
 * :doc:`gmsh_interface` — Gmsh MSH 4.1-first input adapter, version support, semantic mapping, and conversion validation.
 * :doc:`stl_to_gmsh_2d` — planar STL boundary extraction, explicit CFD boundary groups, and Gmsh 2D generation.
@@ -68,6 +68,8 @@ Developer resources
 * :doc:`test_inventory` — source-discovered test catalog, separated by framework, with input/expected/result contracts.
 * :doc:`cmake_build_architecture` — module source discovery, compatibility rules, dependency boundaries, and CMake self-tests.
 * :doc:`runtime_architecture` — runtime entry points, configuration boundaries, execution flow, and refactoring rules.
+* :doc:`gui_process_lifecycle` — shared process-group creation, detached host launch, process-tree termination, and cross-platform lifecycle tests.
+* :doc:`gui_runtime_platforms` — platform-specific file locking, executable discovery, user-data paths, and runtime capability boundaries.
 * :doc:`runtime_environment` — runtime dependency introspection, CGNS version evidence, CLI JSON, and Workbench display.
 * :doc:`runtime_case_lifecycle` — production CLI-to-case execution sequence, configuration ingestion, cleanup ownership, and integration evidence.
 * :doc:`database_architecture` — parameter ownership, type-erased storage, const access, field pointer registration, and serialization contracts.
@@ -164,6 +166,8 @@ The existing reference library covers programming languages, build systems, para
    cmake_build_architecture
    verification_evidence_lifecycle
    runtime_architecture
+   gui_process_lifecycle
+   gui_runtime_platforms
    runtime_case_lifecycle
    database_architecture
    evolutionary_computation_architecture

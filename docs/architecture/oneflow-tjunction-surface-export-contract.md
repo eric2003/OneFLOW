@@ -18,7 +18,7 @@ to remain usable when the exporter is reimplemented in native C++.
 | Geometry construction and triangulation | Yes | No |
 | Analytic and topology validation | Yes | No |
 | Stable port identities (main_left, main_right, branch) | Supplies | Validates |
-| Common ASCII MSH2.2 node/physical-surface parsing | Supplies file | Shared MSH reader |
+| Common ASCII MSH 4.1/2.2 node/physical-surface parsing | Supplies file | Shared MSH reader |
 | Operating-mode role mapping | No | Yes |
 | Closed STL serialization | No | Yes |
 | wall, inflow, outflow aggregation | No | Yes |
@@ -69,49 +69,58 @@ its parent region.
 
 ## Current implementation and migration
 
-The current transition has provider-specific geometry front ends and one shared MSH reader. `grid/stl_to_gmsh/gmsh_mesh_reader.py` currently reads ASCII Gmsh MSH 2.2 and returns a common node map plus named TRI_3 physical-surface groups. OECD/NEA and Circular keep their own validation algorithms after this shared read.
+The current transition has provider-specific geometry front ends and a
+shared logical surface-reader contract. The Python
+`grid/stl_to_gmsh/gmsh_mesh_reader.py` and native C++ mesh reader both expose
+ASCII MSH 4.1 and MSH 2.2 parsing into physical-surface groups. OECD/NEA
+defaults to MSH 4.1; MSH 2.2 remains available as an explicit compatibility format. OECD/NEA and
+Circular retain their own validation algorithms after the read.
 
 | Provider | Geometry driver | MSH reader and geometry checks | Contract adapter |
 |---|---|---|---|
-| OECD/NEA | Native C++ driver creates OCC GEO and invokes Gmsh for MSH2.2 | Shared Python MSH2.2 reader; OECD provider runs analytic T-junction checks | Python extractor constructs Request v1 and calls this adapter |
-| Circular | Python OCC route creates MSH2.2 | Shared Python MSH2.2 reader; Circular provider orients the shell and checks topology | Python provider constructs Request v1 and calls this adapter |
+| OECD/NEA Python reference | Python OCC route creates MSH 4.1 by default or MSH 2.2 when explicitly selected | Shared Python reader dispatches by MSH header; OECD analytic checks | Python constructs Request v1 and calls the Python reference adapter |
+| OECD/NEA native C++ | Native C++ driver creates OCC GEO and invokes Gmsh for MSH 4.1 by default or MSH 2.2 when explicitly selected | Native C++ reader dispatches to the matching MSH parser; equivalent OECD analytic checks | Native C++ constructs Request v1 and calls `ExportTjunctionSurfaceRequest` |
+| Circular | Python OCC route creates MSH 4.1 by default | Shared Python MSH 4.1/2.2 reader; Circular provider orients the shell and checks topology | Python provider constructs Request v1 and calls this adapter |
 | Square | Python/C++ geometry routes | Provider-specific | Migration remains pending |
 
-For OECD/NEA, the native C++ executable currently delegates MSH2.2 parsing
-and OECD-specific analytic validation to its Python extraction command. The
-parser call now uses the same shared MSH reader as Circular; the providers only
-supply their required physical-group names and retain their own geometry checks.
-The shared reader does not perform geometry validation or STL export. The
-Circular provider uses the same request/result contract, but there is not yet
-a native Circular T-junction C++ geometry CLI. It must be implemented and
-tested before claiming Circular C++ parity.
+For OECD/NEA, the native C++ executable reads the generated surface mesh
+through `ReadGmsh22AsciiMesh` or `ReadGmsh41AsciiMesh`, selected from its
+file header, performs the OECD-specific analytic port and wall checks,
+constructs Request v1, and calls the native
+`ExportTjunctionSurfaceRequest` implementation. The Python reference exposes
+the same version selector and maps both formats into the same node/group data
+contract. Both implementations default to MSH 4.1 and allow explicit MSH 2.2
+selection for compatibility; neither implementation takes over the other's route.
+
+Circular still uses its Python OCC provider and Python reference exporter.
+The common request/result contract is available to the C++ implementation,
+but a native Circular T-junction geometry CLI and independent C++ parity tests
+remain pending. Square migration also remains pending.
 
 The current contract adapter is
 grid/stl_to_gmsh/pipe_tee_surface_export_contract.py.
 
-### MSH format migration policy
+### MSH format policy
 
-- **Current:** generate and read ASCII Gmsh MSH 2.2 so the existing provider
-  workflows remain stable during this refactor. The shared reader rejects
-  other versions and binary MSH2 files explicitly.
-- **Next:** add MSH 4.1 support through the same reader API and common data
-  model. Its Entity-to-Physical-Group associations must be parsed correctly;
-  MSH2 tag-position assumptions must not be reused.
-- **Target default:** after both readers and providers are verified, make MSH
-  4.1 the default and retain MSH 2.2 as a compatibility/fallback format.
+- **Default:** MSH 4.1 is used when no format is specified for new surface and volume mesh generation.
+- **Compatibility:** MSH 2.2 remains readable and can be explicitly selected with `--msh-version 2.2` where a legacy consumer requires it.
+- **Parsing contract:** Python and native C++ readers dispatch from the file header and map both ASCII formats into the same physical-group/triangle contract. Neither parser silently downgrades a mesh.
+- **Verification:** CI must exercise both formats, including sparse/non-contiguous entity tags in MSH 4.1 and explicit MSH 2.2 compatibility.
 
 ```text
-OECD/NEA:
-  C++ OCC driver -> Gmsh MSH2.2 -> shared Python MSH2.2 reader
-  -> OECD analytic validation -> Request v1 -> contract adapter -> exporter -> Result v1
+OECD/NEA Python reference:
+  Python OCC driver -> Gmsh MSH 4.1 (default) or MSH 2.2 (explicit compatibility)
+  -> shared Python MSH reader -> OECD analytic validation
+  -> Request v1 -> Python reference exporter -> Result v1
 
-Circular (current):
-  Python OCC driver -> Gmsh MSH2.2 -> shared Python MSH2.2 reader
-  -> Circular topology/orientation checks -> Request v1 -> contract adapter -> exporter -> Result v1
+OECD/NEA native C++:
+  C++ OCC driver -> Gmsh MSH 4.1 (default) or MSH 2.2 (explicit compatibility)
+  -> native C++ MSH reader -> OECD analytic validation
+  -> Request v1 -> native C++ exporter -> Result v1
 
-Future native implementation:
-  C++ geometry provider + MSH reader/validator -> the same logical Request/Result
-  -> native C++ exporter implementation
+Circular:
+  Python OCC driver -> Gmsh MSH 4.1 by default -> shared MSH 4.1/2.2 reader
+  -> Circular topology/orientation checks -> Request v1 -> Python reference exporter -> Result v1
 ```
 
 The current integration must not change verified OECD/NEA output behavior.

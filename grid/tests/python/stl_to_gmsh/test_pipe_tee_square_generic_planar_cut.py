@@ -97,7 +97,7 @@ class SquarePipeTeeGenericPlanarCutTest(unittest.TestCase):
         for case_id, route in routes.items():
             implementations = cases[case_id]["execution"]["implementations"]
             selected = {item["id"]: item for item in implementations}
-            self.assertEqual(set(selected), {"python_reference", "native_cpp_geometry"})
+            self.assertEqual(set(selected), {"python_reference", "hybrid", "native_cpp_geometry"})
             cpp = selected["native_cpp_geometry"]
             self.assertEqual(cpp["kind"], "cpp")
             self.assertEqual(cpp["geometry"], route)

@@ -118,7 +118,7 @@ class MeshContractDialog(QDialog):
         for name, description in self._DOMAIN_TEXT.items():
             if name == "Code":
                 description = self._read_repository_files(
-                    ("tools/mesh_contracts/snapshot.py", "codes/geometry/src/GridConversion.cpp"),
+                    ("tools/mesh_contracts/snapshot.py", "codes/geometry/core/src/GridConversion.cpp"),
                     max_chars=24000,
                 )
             elif name == "Documentation":

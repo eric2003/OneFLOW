@@ -152,6 +152,7 @@ class RunHistoryDialog(QDialog):
             except OSError as error:
                 details.append(f"Log unavailable: {error}")
         self.details.setPlainText("\n".join(details))
+        self.note_edit.setText(record.note)
 
     @staticmethod
     def _find_evidence_path(steps: tuple[dict, ...], key: str) -> Path | None:
@@ -173,7 +174,6 @@ class RunHistoryDialog(QDialog):
             return None
 
         return visit(steps)
-        self.note_edit.setText(record.note)
 
     def _save_note(self) -> None:
         record = self._selected_record()

@@ -15,7 +15,90 @@ from tools.oneflow_gui.runner import run_case
 
 
 class CaseRunnerProcessTest(unittest.TestCase):
+
+    def test_case_runner_attaches_and_closes_process_job(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source-case"
+            source.mkdir()
+            (source / "control.txt").write_text("case input", encoding="utf-8")
+            case = CaseDefinition(
+                "job-object-case",
+                "Job Object Case",
+                source,
+                source / "control.txt",
+                None,
+                None,
+            )
+            with (
+                patch(
+                    "tools.oneflow_gui.runner.build_command",
+                    return_value=[sys.executable, "-S", "-c", "print('case complete')"],
+                ),
+                patch("tools.oneflow_gui.process_execution.attach_process_job") as attach,
+                patch("tools.oneflow_gui.process_execution.close_process_job") as close,
+            ):
+                result = run_case(
+                    case,
+                    Path(sys.executable),
+                    root / "workspace",
+                    "run-job-object",
+                    threading.Event(),
+                    lambda message: None,
+                )
+
+            self.assertEqual(result.state, RunState.SUCCEEDED)
+            self.assertIsNotNone(result.cleanup)
+            self.assertTrue(result.cleanup.complete)
+            attach.assert_called_once()
+            close.assert_called_once()
+
+    def test_case_result_preserves_incomplete_descendant_ownership(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source-case"
+            source.mkdir()
+            (source / "control.txt").write_text("case input", encoding="utf-8")
+            case = CaseDefinition(
+                "direct-child-only-case",
+                "Direct Child Only Case",
+                source,
+                source / "control.txt",
+                None,
+                None,
+            )
+            with (
+                patch(
+                    "tools.oneflow_gui.runner.build_command",
+                    return_value=[sys.executable, "-S", "-c", "print('case complete')"],
+                ),
+                patch(
+                    "tools.oneflow_gui.process_execution.current_platform_key",
+                    return_value="unknown-platform",
+                ),
+                patch(
+                    "tools.oneflow_gui.process_execution.attach_process_job",
+                    return_value=False,
+                ),
+            ):
+                result = run_case(
+                    case,
+                    Path(sys.executable),
+                    root / "workspace",
+                    "run-direct-child-only",
+                    threading.Event(),
+                    lambda message: None,
+                )
+
+            self.assertEqual(result.state, RunState.SUCCEEDED)
+            self.assertIsNotNone(result.cleanup)
+            self.assertTrue(result.cleanup.success)
+            self.assertFalse(result.cleanup.complete)
+            self.assertEqual(result.cleanup.ownership, "direct_child_only")
+            self.assertIn("only the direct child", result.message)
+
     def test_cancellation_stops_solver_descendant_processes(self) -> None:
+        """oneflow-contract-evidence: runtime/gui-process-execution/case-runner-cancellation"""
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "source-case"
@@ -80,6 +163,40 @@ class CaseRunnerProcessTest(unittest.TestCase):
             self.assertTrue(started_marker.is_file())
             time.sleep(1.2)
             self.assertFalse(survived_marker.exists())
+
+    def test_output_callback_failure_terminates_solver_process(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source-case"
+            source.mkdir()
+            (source / "control.txt").write_text("case input", encoding="utf-8")
+            case = CaseDefinition(
+                "callback-failure-case", "Callback Failure Case", source,
+                source / "control.txt", None, None,
+            )
+            started_marker = root / "solver-started.txt"
+            parent_code = (
+                "import pathlib, time; "
+                f"pathlib.Path({str(started_marker)!r}).write_text('ready'); "
+                "print('solver-output', flush=True); "
+                "time.sleep(30)"
+            )
+
+            def fail_log(message: str) -> None:
+                if message == "[callback-failure-case] solver-output":
+                    raise RuntimeError("log consumer failed")
+
+            with patch(
+                "tools.oneflow_gui.runner.build_command",
+                return_value=[sys.executable, "-S", "-c", parent_code],
+            ):
+                with self.assertRaisesRegex(RuntimeError, "log consumer failed"):
+                    run_case(
+                        case, Path(sys.executable), root / "workspace",
+                        "run-callback-failure", threading.Event(), fail_log,
+                    )
+
+            self.assertTrue(started_marker.is_file())
 
 
 if __name__ == "__main__":

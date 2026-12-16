@@ -164,15 +164,16 @@ endif ()
 message ( STATUS "OpenACC_CXX_FLAGS now = ${OpenACC_CXX_FLAGS}" )
 
 find_package ( OpenMP )
-if ( OpenMP_FOUND )
+if ( OpenMP_CXX_FOUND )
     list ( APPEND PRJ_COMPILE_DEF ENABLE_OPENMP )
     message ( STATUS "OpenMP_CXX_INCLUDE_DIRS  = ${OpenMP_CXX_INCLUDE_DIRS}" )
     message ( STATUS "OpenMP_CXX_LIBRARIES  = ${OpenMP_CXX_LIBRARIES}" )
     message ( STATUS "OpenMP_CXX_FLAGS  = ${OpenMP_CXX_FLAGS}" )
     list ( APPEND PRJ_LIBRARIES ${OpenMP_CXX_LIBRARIES} )
+    set ( CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${OpenMP_CXX_FLAGS}" )
+else ()
+    message ( STATUS "OpenMP C++ support is unavailable; building without OpenMP." )
 endif ()
-
-set ( CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${OpenMP_CXX_FLAGS}" )
 if ( OpenACC_CXX_FOUND AND AUTO_ACC )
     set ( CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${OpenACC_CXX_FLAGS}" )
 endif ()
@@ -424,36 +425,54 @@ if ( NOT CGNS_ENABLE )
     list ( FILTER PRJ_INCLUDE_DIRS EXCLUDE REGEX "/codes/cgns/" )
 endif()
 
-# Build the reusable STL geometry kernel once. Both the OneFLOW application
+# Build the reusable geometry kernel once. Both the OneFLOW application
 # and future geometry frontends link this library instead of compiling the
 # same implementation files into separate executables.
-set ( ONEFLOW_STL_GEOMETRY_SOURCES
+set ( ONEFLOW_GEOMETRY_KERNEL_SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/src/GmshMeshReader.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/src/NativeVolumeMeshPipeline.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/src/TjunctionContainmentValidator.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/src/NativeStlVolumeMeshPipeline.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/GeometryHash.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlMeshIO.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlMeshInspector.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceRegionManifest.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/TjunctionSurfaceExporter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceCut.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceSweep.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceTopology.cpp
 )
-set ( ONEFLOW_STL_GEOMETRY_HEADERS
+set ( ONEFLOW_GEOMETRY_KERNEL_HEADERS
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/include/GmshMeshReader.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/include/NativeVolumeMeshPipeline.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/include/NativeMeshValidation.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/include/TjunctionContainmentValidator.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/include/NativeStlVolumeMeshPipeline.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/GeometryHash.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlMeshIO.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlMeshInspector.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceRegionManifest.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/TjunctionSurfaceExporter.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceCut.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceSweep.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceTopology.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlVertexWelding.h
 )
-list ( REMOVE_ITEM PRJ_SRC_LIST ${ONEFLOW_STL_GEOMETRY_SOURCES} )
-list ( REMOVE_ITEM PRJ_HEADER_LIST ${ONEFLOW_STL_GEOMETRY_HEADERS} )
+list ( REMOVE_ITEM PRJ_SRC_LIST ${ONEFLOW_GEOMETRY_KERNEL_SOURCES} )
+list ( REMOVE_ITEM PRJ_HEADER_LIST ${ONEFLOW_GEOMETRY_KERNEL_HEADERS} )
+list ( FILTER PRJ_SRC_LIST EXCLUDE REGEX "/codes/geometry/constructors/src/" )
 
 add_library ( OneFLOW_Geometry STATIC
-    ${ONEFLOW_STL_GEOMETRY_SOURCES}
-    ${ONEFLOW_STL_GEOMETRY_HEADERS}
+    ${ONEFLOW_GEOMETRY_KERNEL_SOURCES}
+    ${ONEFLOW_GEOMETRY_KERNEL_HEADERS}
 )
 target_include_directories ( OneFLOW_Geometry
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/geometry/core/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/io/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/basic/include
 )
 target_compile_features ( OneFLOW_Geometry
     PUBLIC
@@ -500,10 +519,15 @@ add_executable ( OneFLOW_Geometry_CLI
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/SquarePipeTeeGeometryCLI.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/SquarePipeTeeGeometryCLI.h
     ${CMAKE_CURRENT_SOURCE_DIR}/../grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/geometry/cpp/generate_pipe_tee.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/io/src/ProcessRunner.cpp
 )
 target_link_libraries ( OneFLOW_Geometry_CLI PRIVATE OneFLOW_Geometry )
 target_link_libraries ( OneFLOW_Geometry_CLI PRIVATE nlohmann_json::nlohmann_json )
 target_compile_features ( OneFLOW_Geometry_CLI PRIVATE cxx_std_20 )
+target_include_directories ( OneFLOW_Geometry_CLI PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/io/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/basic/include
+)
 
 GetGlobalValue ( THIRD_PROPERTY::INCLUDE_DIRS THIRD_INCLUDE_DIRS )
 

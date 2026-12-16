@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from .path_utils import HostPathResolver
+
 
 def build_multi_directory_command(
     executable: Path,
@@ -23,9 +25,9 @@ def build_multi_directory_command(
         text = str(directory).strip()
         if not text:
             raise ValueError(f"Directory argument {index + 1} must not be empty.")
-        resolved_directories.append(str(Path(text).expanduser().resolve()))
+        resolved_directories.append(str(HostPathResolver.resolve(text)))
 
-    return [str(Path(executable).expanduser().resolve()), "r", *resolved_directories]
+    return [str(HostPathResolver.resolve(executable)), "r", *resolved_directories]
 
 
 

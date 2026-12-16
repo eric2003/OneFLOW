@@ -277,7 +277,7 @@ int RunCircularTeeOccSurfaceCommand(int argc, char** argv) {
     geo << std::setprecision(12)
         << "SetFactory(\"OpenCASCADE\");\n"
         << "Geometry.OCCBooleanPreserveNumbering = 0;\n"
-        << "Mesh.MshFileVersion = 2.2;\n"
+        << "Mesh.MshFileVersion = 4.1;\n"
         << "Mesh.MeshSizeMin = " << mesh_size * 0.5 << ";\n"
         << "Mesh.MeshSizeMax = " << mesh_size << ";\n"
         << "Mesh.MeshSizeFromCurvature = " << (curvature_sizing ? 12 : 0) << ";\n"
@@ -312,14 +312,14 @@ int RunCircularTeeOccSurfaceCommand(int argc, char** argv) {
     if (!geo) throw std::runtime_error("failed writing Circular T-junction OCC surface GEO");
 
     const int result = run_program(args.at("--gmsh"), {
-      geometry.string(), "-2", "-format", "msh2", "-o", output.string(), "-v", "2"
+      geometry.string(), "-2", "-format", "msh4", "-o", output.string(), "-v", "2"
     });
     if (result != 0)
       throw std::runtime_error("Gmsh Circular T-junction OCC surface meshing failed with exit code " +
                                std::to_string(result));
     if (!std::filesystem::is_regular_file(output) ||
         std::filesystem::file_size(output) == 0)
-      throw std::runtime_error("Gmsh did not produce a non-empty MSH2 surface mesh");
+      throw std::runtime_error("Gmsh did not produce a non-empty MSH 4.1 surface mesh");
 
     std::cout << "PASS: native C++ Circular T-junction OCC surface mesh generated "
               << output << '\n';

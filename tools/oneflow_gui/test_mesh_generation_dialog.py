@@ -365,6 +365,36 @@ class MeshGenerationDialogTest(unittest.TestCase):
             self.assertIn('Physical Surface("branch_inflow", 3) = {branch_inlet[]};', branch_mode)
             self.assertNotIn('Physical Surface("main_inflow"', branch_mode)
 
+            # Native C++ geometry already emits the selected stable port names.
+            # The Hybrid compatibility helper must accept and preserve them.
+            native_mode_groups = {
+                "main_left_branch_inlets": (
+                    'Physical Surface("main_left_inflow", 2) = {inlet[]};',
+                    'Physical Surface("branch_inflow", 3) = {branch_inlet[]};',
+                    'Physical Surface("main_right_outflow", 4) = {outlet[]};',
+                ),
+                "main_inlets": (
+                    'Physical Surface("main_left_inflow", 2) = {inlet[]};',
+                    'Physical Surface("branch_outflow", 3) = {branch_inlet[]};',
+                    'Physical Surface("main_right_inflow", 4) = {outlet[]};',
+                ),
+                "branch_inlet": (
+                    'Physical Surface("main_left_outflow", 2) = {inlet[]};',
+                    'Physical Surface("branch_inflow", 3) = {branch_inlet[]};',
+                    'Physical Surface("main_right_outflow", 4) = {outlet[]};',
+                ),
+            }
+            for mode, groups in native_mode_groups.items():
+                native_geo = Path(directory) / f"native_{mode}.geo"
+                original = (
+                    'Physical Surface("wall", 1) = {wall[]};\n'
+                    + "\n".join(groups) + "\n"
+                    + 'Physical Volume("fluid_domain", 1) = {fluid[]};\n'
+                )
+                native_geo.write_text(original, encoding="ascii")
+                configure(native_geo, mode)
+                self.assertEqual(native_geo.read_text(encoding="ascii"), original)
+
 
     def test_region_surface_topology_is_exposed_for_manifest_backed_stl(self) -> None:
         dialog = StlToGmshDialog(self.repository_root)
@@ -970,7 +1000,7 @@ class MeshGenerationDialogTest(unittest.TestCase):
             self.assertGreaterEqual(len(pipe_bend_items), 2)
             self.assertEqual(
                 {item.parent().text(0) for item in pipe_bend_items},
-                {"C++", "Python"},
+                {"C++", "Hybrid", "Python"},
             )
 
             # Parent check states aggregate the producer leaves beneath each
@@ -1026,12 +1056,13 @@ class MeshGenerationDialogTest(unittest.TestCase):
             self.assertGreaterEqual(len(items), 2)
             self.assertEqual(
                 {item.parent().text(0) for item in items},
-                {"C++", "Python"},
+                {"C++", "Hybrid", "Python"},
             )
             self.assertEqual(
                 {item.text(0) for item in items},
                 {
                     "90-Degree Pipe Bend Generated STL with Automatic TETRA_4 Volume Mesh (C++)",
+                    "90-Degree Pipe Bend Generated STL with Automatic TETRA_4 Volume Mesh (Hybrid)",
                     "90-Degree Pipe Bend Generated STL with Automatic TETRA_4 Volume Mesh (Python)",
                 },
             )
@@ -1143,10 +1174,13 @@ class MeshGenerationDialogTest(unittest.TestCase):
                     return_value=(str(report_path), "JSON files (*.json)"),
                 ):
                     dialog._open_run_report()
-                self.assertEqual(dialog.result_tabs.count(), 5)
-                self.assertEqual(dialog.result_tabs.tabText(0), "Results")
-                self.assertEqual(dialog.result_tabs.tabText(1), "Artifacts")
-                self.assertEqual(dialog.result_tabs.tabText(4), "Run History")
+                self.assertEqual(dialog.result_tabs.count(), 6)
+                self.assertEqual(dialog.result_tabs.tabText(0), "Execution")
+                self.assertEqual(dialog.result_tabs.tabText(1), "Results")
+                self.assertEqual(dialog.result_tabs.tabText(2), "Artifacts")
+                self.assertEqual(dialog.result_tabs.tabText(3), "Console")
+                self.assertEqual(dialog.result_tabs.tabText(4), "Raw Report")
+                self.assertEqual(dialog.result_tabs.tabText(5), "Run History")
                 self.assertGreaterEqual(dialog.result_tree.topLevelItemCount(), 1)
                 self.assertGreaterEqual(dialog.artifact_tree.topLevelItemCount(), 1)
                 self.assertIn("restored console output", dialog.log_view.toPlainText())
@@ -1525,11 +1559,13 @@ class MeshGenerationDialogTest(unittest.TestCase):
     def test_volume_mesh_cli_has_beginner_friendly_defaults(self) -> None:
         self.assertTrue(DEFAULT_SPHERE_STL.is_file())
         self.assertEqual(DEFAULT_MESH_SIZE, 0.20)
-        with patch.dict(os.environ, {"ONEFLOW_HOME": "C:/OneFLOWData"}):
-            self.assertEqual(
-                default_output_path(),
-                Path("C:/OneFLOWData/mesh-generation/sphere/sphere.msh"),
-            )
+        with tempfile.TemporaryDirectory() as directory:
+            user_data_root = Path(directory) / "oneflow-data"
+            with patch.dict(os.environ, {"ONEFLOW_HOME": str(user_data_root)}):
+                self.assertEqual(
+                    default_output_path(),
+                    user_data_root.resolve() / "mesh-generation" / "sphere" / "sphere.msh",
+                )
 
     def test_gmsh_can_be_discovered_from_environment_without_cli_argument(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

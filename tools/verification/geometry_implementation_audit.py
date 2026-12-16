@@ -44,6 +44,12 @@ def _repo_file(root: Path, relative: Any) -> Path | None:
 def _native_kernel_status(root: Path) -> dict[str, Any]:
     """Inspect the shared geometry kernel without naming individual geometries."""
     required_files = (
+        "codes/geometry/core/include/GridTypes.h",
+        "codes/geometry/core/src/GridTypes.cpp",
+        "codes/geometry/gmsh/include/GmshMeshReader.h",
+        "codes/geometry/gmsh/src/GmshMeshReader.cpp",
+        "codes/geometry/gmsh/include/NativeVolumeMeshPipeline.h",
+        "codes/geometry/gmsh/src/NativeVolumeMeshPipeline.cpp",
         "codes/geometry/stl/include/StlSurfaceSweep.h",
         "codes/geometry/stl/src/StlSurfaceSweep.cpp",
         "codes/geometry/stl/include/StlSurfaceCut.h",
@@ -63,6 +69,8 @@ def _native_kernel_status(root: Path) -> dict[str, Any]:
     )
 
     source_directories = (
+        root / "codes/geometry/core/src",
+        root / "codes/geometry/gmsh/src",
         root / "codes/geometry/stl/src",
         root / "codes/geometry/constructors/src",
     )
@@ -70,10 +78,18 @@ def _native_kernel_status(root: Path) -> dict[str, Any]:
         source for directory in source_directories if directory.is_dir()
         for source in directory.rglob("*.cpp")
     )
+    discovered_source_roots = (
+        (root / "codes/geometry/core/src").resolve(),
+        (root / "codes/geometry/gmsh/src").resolve(),
+    )
     unregistered_sources = [
         source.relative_to(root).as_posix()
         for source in [*kernel_sources, *cli_sources]
         if source.name not in cmake_text
+        and not any(
+            source.resolve().as_posix().startswith(directory.as_posix() + "/")
+            for directory in discovered_source_roots
+        )
     ]
     target_requirements = (
         "add_library ( OneFLOW_Geometry",
@@ -88,6 +104,8 @@ def _native_kernel_status(root: Path) -> dict[str, Any]:
     public_algorithms: set[str] = set()
     missing_definitions: list[str] = []
     for include_root, source_root in (
+        (root / "codes/geometry/core/include", root / "codes/geometry/core/src"),
+        (root / "codes/geometry/gmsh/include", root / "codes/geometry/gmsh/src"),
         (root / "codes/geometry/stl/include", root / "codes/geometry/stl/src"),
         (root / "codes/geometry/constructors/include", root / "codes/geometry/constructors/src"),
     ):
@@ -176,7 +194,9 @@ def _discovered_runner_kinds(case_directory: Path) -> list[str]:
         ):
             continue
         parts = case_parts | {part.lower() for part in runner.relative_to(case_directory).parts}
-        if "cpp" in parts:
+        if "hybrid" in parts or "cpp" in parts:
+            # Hybrid is a frozen route copy of the original C++ workflow;
+            # its implementation kind remains cpp for algorithm ownership audits.
             kinds.add("cpp")
         elif "python" in parts:
             kinds.add("python")
@@ -206,6 +226,20 @@ def _runner_layout(root: Path, case: dict[str, Any], implementation: dict[str, A
             pass
         else:
             kind = implementation.get("kind")
+            hybrid_directory = case_root / "hybrid"
+            if (
+                implementation.get("id") == "hybrid"
+                or implementation.get("workspace_component") == "hybrid"
+            ):
+                try:
+                    script_file.relative_to(hybrid_directory)
+                    return "LOCAL"
+                except ValueError:
+                    if "hybrid" in script_file.stem.lower():
+                        return "LOCAL"
+                    if implementation.get("shared_runner") is True or script_path.startswith("grid/stl_to_gmsh/"):
+                        return "SHARED"
+                    return "MISMATCH"
             python_directory, cpp_directory = case_root / "python", case_root / "cpp"
             if python_directory.is_dir() and cpp_directory.is_dir() and kind in {"python", "cpp"}:
                 expected = case_root / kind
@@ -253,11 +287,88 @@ def _imported_python_sources(root: Path, entry: Path) -> list[str]:
         except SyntaxError:
             continue
         modules: set[str] = set()
+        dynamic_imports: list[tuple[str, ...]] = []
+        assigned_path_literals: dict[str, tuple[str, ...]] = {}
+        assigned_path_expressions: dict[str, ast.expr] = {}
+        for assignment in ast.walk(tree):
+            if isinstance(assignment, ast.Assign):
+                targets = assignment.targets
+                value = assignment.value
+            elif isinstance(assignment, ast.AnnAssign):
+                targets = [assignment.target]
+                value = assignment.value
+            else:
+                continue
+            if value is None:
+                continue
+            literals = tuple(
+                item.value for item in ast.walk(value)
+                if isinstance(item, ast.Constant)
+                and isinstance(item.value, str)
+                and item.value.strip()
+            )
+            for target in targets:
+                if isinstance(target, ast.Name):
+                    assigned_path_expressions[target.id] = value
+                    if literals:
+                        assigned_path_literals[target.id] = literals
+
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 modules.update(alias.name for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.module:
                 modules.add(node.module)
+            elif (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "spec_from_file_location"
+                and len(node.args) >= 2
+            ):
+                # Resolve explicit importlib file loaders as well as ordinary
+                # imports. Compatibility wrappers use this form when a local
+                # module has the same basename as the shared runner.
+                path_expression = node.args[1]
+                path_literals = tuple(
+                    item.value for item in ast.walk(path_expression)
+                    if isinstance(item, ast.Constant)
+                    and isinstance(item.value, str)
+                    and item.value.strip()
+                )
+                if isinstance(path_expression, ast.Name):
+                    path_literals += assigned_path_literals.get(path_expression.id, ())
+                    assigned_expression = assigned_path_expressions.get(path_expression.id)
+                    # Resolve the common pathlib form used by compatibility
+                    # wrappers: Path(__file__).resolve().parents[N] / "runner.py".
+                    # Resolving the indexed parent is more precise than trying
+                    # every ancestor with the filename alone.
+                    if assigned_expression is not None:
+                        for candidate in ast.walk(assigned_expression):
+                            if not (
+                                isinstance(candidate, ast.BinOp)
+                                and isinstance(candidate.op, ast.Div)
+                                and isinstance(candidate.right, ast.Constant)
+                                and isinstance(candidate.right.value, str)
+                                and isinstance(candidate.left, ast.Subscript)
+                                and isinstance(candidate.left.value, ast.Attribute)
+                                and candidate.left.value.attr == "parents"
+                                and isinstance(candidate.left.slice, ast.Constant)
+                                and isinstance(candidate.left.slice.value, int)
+                            ):
+                                continue
+                            parent_index = candidate.left.slice.value
+                            try:
+                                base = path.resolve().parents[parent_index]
+                            except IndexError:
+                                continue
+                            resolved = (base / candidate.right.value).resolve()
+                            try:
+                                resolved.relative_to(root.resolve())
+                            except ValueError:
+                                continue
+                            if resolved.is_file() and resolved not in visited:
+                                pending.append(resolved)
+                if path_literals:
+                    dynamic_imports.append(path_literals)
         for module in modules:
             module_path = Path(*module.split("."))
             for base in (path.parent, *path.parents):
@@ -270,6 +381,21 @@ def _imported_python_sources(root: Path, entry: Path) -> list[str]:
                     base / module_path / "__init__.py",
                 )
                 match = next((item.resolve() for item in candidates if item.is_file()), None)
+                if match is not None and match not in visited:
+                    pending.append(match)
+                    break
+        for literals in dynamic_imports:
+            for literal in literals:
+                relative_path = Path(literal)
+                bases = (Path(relative_path.anchor),) if relative_path.is_absolute() else (path.parent, *path.parents)
+                match = next(
+                    (
+                        (base / relative_path).resolve()
+                        for base in bases
+                        if (base / relative_path).is_file()
+                    ),
+                    None,
+                )
                 if match is not None and match not in visited:
                     pending.append(match)
                     break

@@ -12,6 +12,11 @@ import sys
 from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
+
+from tools.oneflow_gui.executable_discovery import executable_candidates
+from tools.oneflow_gui.user_data_paths import UserDataPaths
 NATIVE_CASES = {
     "2d/square/single_quad/cpp": ("2d/square/single_quad/cpp", "square.msh"),
     "2d/square/two_triangles/cpp": (
@@ -71,20 +76,13 @@ def find_oneflow_executable(explicit: str | None) -> Path:
         if not path.is_file():
             raise FileNotFoundError(f"OneFLOW executable does not exist: {path}")
         return path
-    candidates = (
-        "build/bin/Debug/OneFLOW.exe",
-        "build/bin/Release/OneFLOW.exe",
-        "build/bin/OneFLOW.exe",
-        "build/bin/Debug/OneFLOW",
-        "build/bin/Release/OneFLOW",
-        "build/bin/OneFLOW",
-    )
-    for candidate in candidates:
-        path = REPOSITORY_ROOT / candidate
+    candidates = executable_candidates(REPOSITORY_ROOT)
+    for path in candidates:
         if path.is_file():
             return path
     raise FileNotFoundError(
-        "OneFLOW executable was not found; pass --oneflow-executable"
+        "OneFLOW executable was not found; pass --oneflow-executable "
+        "or set ONEFLOW_EXECUTABLE"
     )
 
 
@@ -245,7 +243,7 @@ def main() -> int:
     parser.add_argument(
         "--stage-root",
         type=Path,
-        default=Path.home() / ".oneflow/grid-development/stl-to-gmsh",
+        default=UserDataPaths.discover().stl_to_gmsh_staging,
         help="staging directory outside the source tree",
     )
     args = parser.parse_args()

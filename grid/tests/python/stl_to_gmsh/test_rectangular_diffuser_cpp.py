@@ -41,7 +41,10 @@ class RectangularDiffuserCppTests(unittest.TestCase):
         self.assertEqual({item.get("geometry_source") for item in cases}, expected)
         for item in cases:
             implementations = item["execution"]["implementations"]
-            cpp = next(entry for entry in implementations if entry["kind"] == "cpp")
+            hybrid = next(entry for entry in implementations if entry["id"] == "hybrid")
+            cpp = next(entry for entry in implementations if entry["id"] == "native_cpp_geometry")
+            self.assertEqual(hybrid["label"], "Hybrid", item["id"])
+            self.assertEqual(hybrid["kind"], "cpp", item["id"])
             self.assertEqual(cpp["status"], "Implemented", item["id"])
             self.assertEqual(cpp["label"], "Native C++", item["id"])
             self.assertTrue((ROOT / cpp["script"]).is_file(), item["id"])

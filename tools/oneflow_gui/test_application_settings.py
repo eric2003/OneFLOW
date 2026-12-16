@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
 
+from tools.oneflow_gui.path_utils import PathResolutionError
 from tools.oneflow_gui.application_settings import (
     ApplicationSettings,
     DEFAULT_REPOSITORY_ROOT,
@@ -33,6 +35,36 @@ class ApplicationSettingsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             settings = ApplicationSettings.load(Path(directory) / "settings.json")
             self.assertEqual(settings.repository_root, DEFAULT_REPOSITORY_ROOT)
+
+    def test_missing_settings_use_the_launch_checkout_as_default(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "launch-checkout"
+            root.mkdir()
+            settings = ApplicationSettings.load(
+                root / "missing-settings.json",
+                default_repository_root=root,
+            )
+            self.assertEqual(settings.repository_root, root)
+
+    def test_saved_repository_root_overrides_launch_checkout_default(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            saved_root = root / "saved-checkout"
+            launch_root = root / "launch-checkout"
+            saved_root.mkdir()
+            launch_root.mkdir()
+            settings_file = root / "settings.json"
+            settings_file.write_text(
+                json.dumps({"repository_root": str(saved_root)}),
+                encoding="utf-8",
+            )
+
+            settings = ApplicationSettings.load(
+                settings_file,
+                default_repository_root=launch_root,
+            )
+
+            self.assertEqual(settings.repository_root, saved_root.resolve())
 
     def test_save_and_load_repository_root(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -69,7 +101,7 @@ class ApplicationSettingsTest(unittest.TestCase):
             settings = ApplicationSettings.load(settings_file)
 
             self.assertEqual(settings.build_configuration, "Release")
-            self.assertEqual(settings.executable_path, str(repository_root / "custom.exe"))
+            self.assertEqual(settings.executable_path, str((repository_root / "custom.exe").resolve()))
             self.assertEqual(settings.run_mode, "dependency_workflow")
             self.assertEqual(settings.source_editor, "vscode")
 
@@ -112,6 +144,53 @@ class ApplicationSettingsTest(unittest.TestCase):
             launch_root.mkdir()
             resolved = resolve_repository_root(ApplicationSettings(missing), launch_root)
             self.assertEqual(resolved, launch_root.resolve())
+
+    def test_foreign_saved_paths_fall_back_and_report_actionable_warnings(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            launch_root = root / "launch"
+            launch_root.mkdir()
+            if os.name == "nt":
+                foreign_repository = "/home/runner/OneFLOW"
+                foreign_executable = "/usr/bin/OneFLOW"
+            else:
+                foreign_repository = r"C:\Users\runner\OneFLOW"
+                foreign_executable = r"C:\Program Files\OneFLOW.exe"
+            settings_file = root / "settings.json"
+            settings_file.write_text(
+                json.dumps({"repository_root": foreign_repository, "executable_path": foreign_executable}),
+                encoding="utf-8",
+            )
+            settings = ApplicationSettings.load(settings_file, default_repository_root=launch_root)
+            self.assertEqual(settings.repository_root, launch_root.resolve())
+            self.assertEqual(settings.executable_path, "")
+            self.assertEqual(len(settings.warnings), 2)
+            self.assertTrue(all("incompatible with this host" in item for item in settings.warnings))
+
+    def test_load_resolves_legacy_relative_executable_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            settings_file = root / "settings.json"
+            settings_file.write_text(
+                json.dumps({
+                    "repository_root": str(root),
+                    "executable_path": "relative/bin/OneFLOW",
+                }),
+                encoding="utf-8",
+            )
+            settings = ApplicationSettings.load(settings_file)
+            self.assertEqual(
+                settings.executable_path,
+                str((Path.cwd() / "relative/bin/OneFLOW").resolve()),
+            )
+
+    def test_save_rejects_foreign_executable_path(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            foreign_executable = "/usr/bin/OneFLOW" if os.name == "nt" else r"C:\Program Files\OneFLOW.exe"
+            settings = ApplicationSettings(root, executable_path=foreign_executable)
+            with self.assertRaises(PathResolutionError):
+                settings.save(root / "settings.json")
 
     def test_existing_configured_checkout_takes_precedence(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

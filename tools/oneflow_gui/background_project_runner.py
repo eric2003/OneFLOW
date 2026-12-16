@@ -7,16 +7,27 @@ import json
 import shutil
 import sys
 from pathlib import Path
+from collections.abc import Callable
+from dataclasses import dataclass
 
 from .user_data_paths import UserDataPaths
 from .run_environment_evidence import RunEnvironmentEvidence
 from .workflow_graph_runner import run_case_graph
 from .workflow_plan import build_case_graph_plan
 from .workflow_process import run_process
+from .background_task_registry import BackgroundTaskRegistry
 
 
 def _log(message: str) -> None:
     print(message, flush=True)
+
+
+@dataclass(frozen=True, slots=True)
+class _ProjectRunOutcome:
+    """Terminal state and process code retained until evidence is finalized."""
+
+    status: str
+    return_code: int
 
 
 def _run_project(
@@ -26,7 +37,8 @@ def _run_project(
     execution_mode: str,
     custom_root: Path | None,
     repository_root: Path,
-) -> int:
+    is_cancelled: Callable[[], bool],
+) -> _ProjectRunOutcome:
     project_directory = project_directory.resolve()
     executable = executable.resolve()
     repository_root = repository_root.resolve()
@@ -87,30 +99,52 @@ def _run_project(
                 command = [str(executable), "r", str(step.directory)]
                 _log(f"Workflow case: {step.case_id}")
                 _log("Command: " + json.dumps(command, ensure_ascii=True))
-                result = run_process(command, cwd=executable.parent, on_output=_log, is_cancelled=lambda: False)
+                result = run_process(command, cwd=executable.parent, on_output=_log, is_cancelled=is_cancelled)
                 _log(f"Case {step.case_id}: {result.status} - {result.message}")
-                return result.status, result.message
+                return result
 
             graph_result = run_case_graph(
                 plan,
                 run_step,
                 run_root=run_root,
                 in_place=execution_mode == "source",
+                is_cancelled=is_cancelled,
             )
             summary = "; ".join(
                 f"{case.case_id}={case.status}" for case in graph_result.cases
             )
+            for case_result in graph_result.cases:
+                if case_result.output_errors:
+                    _log(
+                        f"Case {case_result.case_id} output errors: "
+                        + json.dumps(case_result.output_errors, ensure_ascii=True)
+                    )
+                if case_result.cleanup is not None:
+                    _log(
+                        f"Case {case_result.case_id} process cleanup: "
+                        + json.dumps(case_result.cleanup.to_dict(), ensure_ascii=True)
+                    )
             _log(f"Workflow result: {summary}")
-            return 0 if graph_result.status == "succeeded" else 1
+            return _ProjectRunOutcome(
+                graph_result.status,
+                0 if graph_result.status == "succeeded" else 1,
+            )
 
         command = [str(executable), "r", str(execution_directory)]
         _log("Command: " + json.dumps(command, ensure_ascii=True))
-        result = run_process(command, cwd=executable.parent, on_output=_log, is_cancelled=lambda: False)
+        result = run_process(command, cwd=executable.parent, on_output=_log, is_cancelled=is_cancelled)
         _log(result.message)
-        return result.return_code if result.return_code is not None else 1
+        if getattr(result, "output_errors", ()):
+            _log("Process output errors: " + json.dumps(result.output_errors, ensure_ascii=True))
+        if getattr(result, "cleanup", None) is not None:
+            _log("Process cleanup: " + json.dumps(result.cleanup.to_dict(), ensure_ascii=True))
+        return _ProjectRunOutcome(
+            result.lifecycle_status,
+            result.lifecycle_return_code,
+        )
     except (OSError, ValueError, shutil.Error, json.JSONDecodeError) as error:
         _log(f"Project run failed: {error}")
-        return 1
+        return _ProjectRunOutcome("failed", 1)
 
 
 
@@ -125,6 +159,8 @@ def run_project(
     """Capture the selected binary's environment and then execute the project."""
     executable = executable.expanduser().resolve()
     paths = UserDataPaths.discover()
+    stop_file = BackgroundTaskRegistry(paths.root).stop_file_path(run_id)
+    is_cancelled = stop_file.is_file
     evidence = RunEnvironmentEvidence(
         run_id=run_id,
         executable=executable,
@@ -135,21 +171,20 @@ def run_project(
         execution_mode=execution_mode,
     )
     _log(f"Runtime environment evidence: {evidence.environment_path}")
-    return_code = None
-    status = "failed"
+    outcome = _ProjectRunOutcome("failed", 1)
     try:
-        return_code = _run_project(
+        outcome = _run_project(
             project_directory,
             executable,
             run_id,
             execution_mode,
             custom_root,
             repository_root,
+            is_cancelled=is_cancelled,
         )
-        status = "succeeded" if return_code == 0 else "failed"
-        return return_code
+        return outcome.return_code
     finally:
-        evidence.finish(status=status, return_code=return_code)
+        evidence.finish(status=outcome.status, return_code=outcome.return_code)
 
 
 def main(argv: list[str] | None = None) -> int:

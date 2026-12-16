@@ -819,18 +819,33 @@ and finalization inside the solver. Similar words such as *process* and
 *lifecycle* must not collapse different resource owners into one contract.
 
 The contract links the shared process-control shutdown policy and the three
-GUI execution paths to concrete Python unittest methods. The catalog recognizes
-the new `python_test` evidence kind by parsing source with Python's AST and
-checking the declared test class/method. This is static evidence resolution:
-it does not import or run the module, and it preserves the explicit
-`linked_not_executed` status. A missing or renamed method becomes stale rather
-than being silently matched by a similar test name.
+GUI execution paths to semantic Python unittest evidence IDs rather than
+function names. A test method carries its stable ID in a docstring marker,
+`oneflow-contract-evidence: <id>`; the contract references it as
+`test-id:<id>`. The catalog parses the declared source file with Python's AST
+and requires exactly one discoverable unittest method carrying that marker.
+Renaming the Python method therefore preserves the link, while deleting the
+test, deleting its marker, or duplicating the ID makes the evidence stale.
 
-The catalog tests cover both successful Python test declaration resolution and
-a missing method. The contract itself is loaded and validated as part of the
-combined catalog test, and that test is now included in the Ubuntu/Windows
-Python tooling CI matrix. This makes the path from runtime claim to source test
-navigable without conflating declaration with execution evidence.
+The marker is colocated with the test behavior, so no external registry or
+dynamic test-module import is required. Legacy class/method references remain
+supported for existing contracts. Static resolution preserves
+`linked_not_executed`; only execution records can establish a test outcome.
+The catalog tests cover renamed methods, missing IDs, and legacy references.
+
+The shared process result is also retained across the Case Runner and workflow
+graph boundary. Each workflow case result carries its return code and typed
+cleanup outcome; GUI workflow history and Mesh-to-CFD stage logs serialize the
+same ownership, completeness, and per-operation cleanup details. Legacy
+workflow callbacks returning `(status, message)` remain supported during
+migration, but new process-backed callbacks return the structured result.
+
+The workflow graph also enforces the terminal-state invariant at its boundary:
+a cleanup operation failure overrides a nominally successful child exit,
+preserves both the child return code and cleanup details, and prevents
+dependent cases from running. Incomplete descendant ownership remains a
+separate, explicit limitation when all attempted cleanup operations succeeded.
+
 
 Focused validation:
 
@@ -1341,3 +1356,57 @@ Focused tests validate the typed formula payload, reject malformed LaTeX
 declarations, and check the GUI's formula/source/alias presentation. The
 existing catalog and Workbench CI jobs remain the authoritative validation
 path.
+
+
+## 30. Shared process terminal-state semantics
+
+The transport-neutral `ProcessExecution` result now owns the terminal-state
+precedence used by both Case Runner and Workflow Process: cleanup operation
+failure takes priority over cancellation, followed by cancellation, successful
+zero exit, and non-zero exit failure. Callers retain their own contextual
+messages, but no longer duplicate the state mapping. The result continues to
+carry the process return code and structured cleanup evidence; incomplete
+ownership remains distinct from a failed cleanup operation.
+
+Focused tests exercise success, non-zero exit, cancellation, and cleanup
+failure during cancellation through the shared result model.
+
+
+## 31. Cooperative cancellation across detached task boundaries
+
+The background task registry now owns the canonical stop-signal path. The
+project runner polls that signal through the shared process-execution
+cancellation callback and passes it to the workflow graph between Cases. The
+detached host gives the runner a bounded grace period to stop nested solver
+process groups and persist execution evidence before falling back to host
+process-tree termination. This preserves the distinction between cooperative
+cleanup and emergency host termination on platforms where nested process groups
+are independent.
+
+Focused tests cover both cooperative child exit and the existing forced-stop
+fallback.
+
+
+## 32. Output-stream failures participate in the terminal contract
+
+Output draining is part of the supervised process lifecycle, not a best-effort
+logging side channel. Reader-thread exceptions and pipe-close errors are
+captured in `ProcessExecution.output_errors`; any such error makes the shared
+terminal status `failed`, even if the subprocess returned zero. Case Runner and
+Workflow Process report the stream failure while preserving the process return
+code and structured cleanup result.
+
+Focused tests cover read and close failures, including propagation through the
+Workflow Process adapter.
+
+
+## Runtime output supervision evidence
+
+The shared subprocess lifecycle treats stdout read/close failures as execution
+failures independently of the child exit code. The structured `output_errors`
+collection is propagated through `ProcessResult`, workflow graph case results,
+persisted workflow step records, and execution-record diagnostics. This preserves
+both the process return code and the reason that output supervision failed; a
+zero exit code cannot turn an output-stream failure into a successful workflow
+step or allow dependent cases to proceed. Background project execution applies
+the same terminal-state rule.

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import math
 import shutil
@@ -17,25 +16,10 @@ ROOT = Path(__file__).resolve().parents[6]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from grid.stl_import.reader import read_stl
-from grid.stl_to_gmsh.converter import inspect_msh4
-from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.pipe_tee_square_occ import (
-    OPERATING_MODES, expected_physical_groups, physical_port_names,
-    validate_square_tee_msh_geometry,
+    OPERATING_MODES, expected_physical_groups,
 )
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
-_GENERIC_RUNNER = (
-    ROOT / "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra"
-    / "run_square_tee_generic_planar_cut_case.py"
-)
-_GENERIC_SPEC = importlib.util.spec_from_file_location("square_tee_generic_cut_reference", _GENERIC_RUNNER)
-assert _GENERIC_SPEC and _GENERIC_SPEC.loader
-_GENERIC_MODULE = importlib.util.module_from_spec(_GENERIC_SPEC)
-_GENERIC_SPEC.loader.exec_module(_GENERIC_MODULE)
-build_cut_planes = _GENERIC_MODULE.build_cut_planes
-derive_cut_tolerance = _GENERIC_MODULE.derive_cut_tolerance
-
 ROUTES = ("manual_stl", "occ_native", "occ_to_stl", "generic_planar_cut")
 
 
@@ -50,46 +34,31 @@ def _run(command: list[str], label: str, cwd: Path, timeout: float = 600.0) -> N
         raise RuntimeError(f"{label} failed: {str(detail)[-8000:]}") from error
 
 
-def _check_mesh(mesh: Path, mode: str) -> dict:
-    summary = inspect_msh4(mesh)
-    actual = {(item["dimension"], item["name"]) for item in summary["physical_groups"]}
-    expected = expected_physical_groups(mode)
-    if actual != expected:
-        raise RuntimeError(
-            f"Native C++ Square Duct Physical Groups {sorted(actual)} "
-            f"do not match {sorted(expected)}"
-        )
-    counts = {
-        (item["dimension"], item["name"]): item.get("element_count", 0)
-        for item in summary["physical_groups"]
-    }
-    empty = sorted(
-        f"{dimension}:{name}" for dimension, name in expected
-        if counts.get((dimension, name), 0) <= 0
-    )
-    if empty or summary["tetrahedron_elements"] <= 0 or summary["triangle_elements"] <= 0:
-        raise RuntimeError(f"Native C++ Square Duct mesh has empty groups or no volume mesh: {empty}")
-    return summary
+def _validate_mesh(geometry_cli: Path, mesh: Path, mode: str) -> dict:
+    report_path = mesh.with_suffix(".native-validation.json")
+    _run([
+        str(geometry_cli), "validate-square-tee",
+        "--mesh", str(mesh), "--operating-mode", mode,
+        "--output", str(report_path),
+    ], "Native C++ Square Duct MSH and analytic boundary validation", ROOT)
+    if not report_path.is_file():
+        raise RuntimeError("Native C++ Square Duct validator did not write its report.")
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    if report.get("status") != "PASS":
+        raise RuntimeError("Native C++ Square Duct validator did not return PASS.")
+    return report
 
 
-def _cut_command(geometry_cli: Path, source: Path, output: Path, planes: list[dict],
-                 mode: str, tolerance: float) -> list[str]:
-    by_name = {plane["name"]: plane for plane in planes}
-    command = [
+def _cut_command(geometry_cli: Path, source: Path, output: Path,
+                 mode: str) -> list[str]:
+    # The native CLI owns the case planes and derives tolerance from the
+    # measured source-STL edge/altitude scales; Python only launches the kernel.
+    return [
         str(geometry_cli), "cut-three",
+        "--case", "square_duct",
         "--input", str(source), "--output-directory", str(output),
-        "--operating-mode", mode, "--tolerance", str(tolerance), "--units", "m",
+        "--operating-mode", mode, "--units", "m",
     ]
-    for name in ("main_left", "main_right", "branch"):
-        plane = by_name[name]
-        option = name.replace("_", "-")
-        command.extend((f"--{option}-point", *(str(value) for value in plane["point"])))
-        command.extend((f"--{option}-normal", *(str(value) for value in plane["normal"])))
-        command.extend((
-            f"--{option}-keep",
-            "positive" if plane["keep_positive"] else "negative",
-        ))
-    return command
 
 
 def run_case(
@@ -138,18 +107,22 @@ def run_case(
             "--operating-mode", operating_mode,
         ], "Native C++ OCC geometry generation", ROOT)
         _run([
-            gmsh_executable, str(surface_geo), "-3", "-format", "msh4",
-            "-setnumber", "Mesh.MshFileVersion", "4.1", "-o", str(mesh),
-        ], "Gmsh OCC native volume meshing", inputs)
-        summary = _check_mesh(mesh, operating_mode)
-        boundary = validate_square_tee_msh_geometry(mesh)
-        if boundary.get("status") != "PASS":
-            raise RuntimeError("Native C++ OCC route failed analytic boundary validation.")
+            str(geometry_cli), "mesh-volume",
+            "--geo", str(surface_geo), "--msh", str(mesh),
+            "--gmsh", gmsh_executable, "--msh-version", "4.1",
+            "--working-directory", str(inputs),
+            "--exact-physical-groups",
+            *[argument for name in sorted(expected_physical_groups(operating_mode))
+              for argument in ("--require-group", f"{name[1]}:{name[0]}")],
+        ], "Native C++ OCC volume meshing and validation", ROOT)
+        native_validation = _validate_mesh(geometry_cli, mesh, operating_mode)
+        summary = dict(native_validation["mesh_summary"])
+        summary["physical_groups"] = native_validation["physical_groups"]
         report = {
             "schema": "oneflow.square-pipe-tee-boundary-validation", "version": 1,
             "route": route, "geometry_source": route, "geometry_variant": "square_duct",
             "implementation": "native_cpp_geometry", "operating_mode": operating_mode,
-            "mesh": str(mesh), "mesh_summary": summary, "boundary_geometry": boundary,
+            "mesh": str(mesh), "mesh_summary": summary, "boundary_geometry": native_validation,
         }
         mesh.with_suffix(".geometry-validation.json").write_text(
             json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
@@ -174,37 +147,42 @@ def run_case(
         ], "Native C++ OCC-to-STL region export", ROOT)
         volume_surface = stl
         if route == "generic_planar_cut":
-            planes = build_cut_planes(operating_mode)
-            tolerance_info = derive_cut_tolerance(read_stl(stl), planes)
-            tolerance = tolerance_info["effective_tolerance"]
             if cut_directory.exists():
                 shutil.rmtree(cut_directory)
             _run(
-                _cut_command(geometry_cli, stl, cut_directory, planes,
-                             operating_mode, tolerance),
-                "Native C++ blind-input three-plane cut", ROOT,
+                _cut_command(geometry_cli, stl, cut_directory, operating_mode),
+                "Native C++ blind-input three-plane cut with native plane/tolerance derivation",
+                ROOT,
             )
             volume_surface = cut_directory / "closed_surface.stl"
             if not volume_surface.is_file():
                 raise RuntimeError("Native C++ three-plane cutter did not create closed_surface.stl")
 
-    report = generate_volume_mesh(
-        volume_surface, mesh, gmsh_executable, mesh_size, mesh_size,
-        physical_subregions=physical_port_names(operating_mode),
-    )
-    if report.get("validated") is not True:
+    manifest = volume_surface.parent / "region_manifest.json"
+    if not manifest.is_file():
         raise RuntimeError(
-            f"Native C++ {route} volume meshing failed; inspect {mesh.with_suffix('.report.json')}"
+            f"Native C++ {route} requires the STL region manifest produced by its C++ surface route: {manifest}"
         )
-    summary = _check_mesh(mesh, operating_mode)
-    boundary = validate_square_tee_msh_geometry(mesh)
-    if boundary.get("status") != "PASS":
-        raise RuntimeError(f"Native C++ {route} route failed analytic boundary validation.")
+    _run([
+        str(geometry_cli), "mesh-stl-volume",
+        "--stl", str(volume_surface),
+        "--region-manifest", str(manifest),
+        "--msh", str(mesh),
+        "--gmsh", gmsh_executable,
+        "--msh-version", "4.1",
+        "--working-directory", str(volume_surface.parent),
+        "--mesh-size-min", str(mesh_size),
+        "--mesh-size-max", str(mesh_size),
+        "--preserve-port-subregions",
+    ], f"Native C++ {route} STL volume meshing", ROOT)
+    native_validation = _validate_mesh(geometry_cli, mesh, operating_mode)
+    summary = dict(native_validation["mesh_summary"])
+    summary["physical_groups"] = native_validation["physical_groups"]
     validation = {
         "schema": "oneflow.square-pipe-tee-boundary-validation", "version": 1,
         "route": route, "geometry_source": route, "geometry_variant": "square_duct",
         "implementation": "native_cpp_geometry", "operating_mode": operating_mode,
-        "mesh": str(mesh), "mesh_summary": summary, "boundary_geometry": boundary,
+        "mesh": str(mesh), "mesh_summary": summary, "boundary_geometry": native_validation,
     }
     mesh.with_suffix(".geometry-validation.json").write_text(
         json.dumps(validation, indent=2, sort_keys=True) + "\n", encoding="utf-8"

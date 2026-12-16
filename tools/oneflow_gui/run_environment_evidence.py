@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
-import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Sequence
+
+from .runtime_environment import query_runtime_environment
 
 
 MANIFEST_SCHEMA_VERSION = 1
@@ -67,35 +68,11 @@ class RunEnvironmentEvidence:
         _write_json(self.manifest_path, self._manifest)
 
     def _capture(self, timeout: float) -> None:
-        report: dict[str, Any]
         try:
-            completed = subprocess.run(
-                [
-                    str(self.executable),
-                    "--environment",
-                    "--format",
-                    "json",
-                ],
-                cwd=str(self.executable.parent),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=timeout,
-                check=False,
-            )
-            if completed.returncode != 0:
-                raise RuntimeError(
-                    f"OneFLOW environment query exited with code "
-                    f"{completed.returncode}: "
-                    f"{(completed.stderr or completed.stdout).strip()}"
-                )
-            report = json.loads(completed.stdout)
-            if not isinstance(report, dict) or report.get("schema_version") != 1:
-                raise ValueError("Unsupported OneFLOW environment JSON schema.")
+            report = query_runtime_environment(self.executable, timeout=timeout)
             self._manifest["environment_schema_version"] = report["schema_version"]
             self._manifest["environment_query_status"] = "captured"
-        except (OSError, RuntimeError, ValueError, json.JSONDecodeError, subprocess.TimeoutExpired) as error:
+        except (OSError, RuntimeError, ValueError) as error:
             report = {
                 "schema_version": 1,
                 "capture_status": "failed",

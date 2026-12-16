@@ -16,9 +16,13 @@ from pathlib import Path
 from PySide6.QtCore import QThread, Signal, Qt
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
-    QFileDialog, QMessageBox, QPlainTextEdit, QPushButton, QSpinBox, QSplitter,
-    QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QFileDialog, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
+    QSpinBox, QSplitter, QTabWidget, QTreeWidget, QTreeWidgetItem,
+    QVBoxLayout, QWidget,
 )
+
+from .command_line import format_command_arguments
+from .execution_progress import parse_progress_event
 
 from grid.stl_to_gmsh.run_report import write_run_report
 
@@ -28,8 +32,8 @@ from .mesh_validation import (
     mesh_case_implementation_language, mesh_case_implementation_options,
     mesh_case_runtime_arguments, mesh_case_lifecycle_summary,
     mesh_case_requires_oneflow_executable, progressive_mesh_case_summaries,
-    run_report_stage_rows,
-    geometry_lineage_rows,
+    run_report_stage_rows, native_mesh_validation_rows,
+    geometry_lineage_rows, mesh_validation_workspace,
     _collect_run_artifacts, _artifact_file_state,
     recover_mesh_validation_run, list_mesh_validation_runs,
 )
@@ -41,6 +45,7 @@ class MeshValidationWorker(QThread):
     """Run all selected validation Cases, continuing after individual failures."""
 
     output_line = Signal(str)
+    progress_event = Signal(dict)
     completed = Signal(bool, str)
     report_ready = Signal(str, object)
 
@@ -72,6 +77,7 @@ class MeshValidationWorker(QThread):
             safe_label = re.sub(r"[^A-Za-z0-9_.-]+", "_", label).strip("._") or "case"
             log_path = self._log_directory / f"{safe_label}-{uuid.uuid4().hex[:12]}.log"
             case_output: list[str] = []
+            progress_events: list[dict] = []
             with log_path.open("w", encoding="utf-8", newline="\n") as log_stream:
                 def record(line: str) -> None:
                     log_stream.write(line + "\n")
@@ -81,7 +87,7 @@ class MeshValidationWorker(QThread):
                 record(f"=== {label} ===")
                 record("Started (UTC): " + datetime.now(timezone.utc).isoformat())
                 record("Working directory: " + str(working_directory))
-                command_text = subprocess.list2cmdline(list(arguments))
+                command_text = format_command_arguments(arguments)
                 record("Command: " + command_text)
                 try:
                     with subprocess.Popen(
@@ -97,7 +103,14 @@ class MeshValidationWorker(QThread):
                                 for line in process.stdout:
                                     rendered_line = line.rstrip("\r\n")
                                     case_output.append(rendered_line)
-                                    record(rendered_line)
+                                    event = parse_progress_event(rendered_line)
+                                    if event is not None:
+                                        progress_events.append(event)
+                                        log_stream.write(rendered_line + "\n")
+                                        log_stream.flush()
+                                        self.progress_event.emit(event)
+                                    else:
+                                        record(rendered_line)
                                     if self._cancel.is_set():
                                         terminate_process_tree(process)
                                         break
@@ -153,6 +166,7 @@ class MeshValidationWorker(QThread):
                     "working_directory": str(working_directory),
                     "console_log": console_reference,
                     "return_code": return_code,
+                    "progress_events": progress_events,
                 })
                 report.setdefault("artifacts", {})["console_log"] = console_reference
                 if report_path is not None:
@@ -219,9 +233,9 @@ class MeshValidationDialog(QDialog):
             "conversion and OneFLOW ingestion. The CFD stage is a short runtime "
             "smoke test, not a numerical-accuracy claim."
             if self._mesh_file is not None else
-            "Select geometry producers from separate C++ and Python branches. "
-            "Each language lists only the routes it actually implements; selecting "
-            "both branches runs independent Cases. "
+            "Select geometry producers from separate Python, Hybrid, and C++ branches. "
+            "Each branch lists only the routes it actually implements; selecting "
+            "multiple branches runs independent Cases. "
             "Existing Gmsh mesh "
             "produced in the Mesh Generation workbench can also be selected. Cases with an "
             "incremental lifecycle contract show their current verification "
@@ -311,10 +325,14 @@ class MeshValidationDialog(QDialog):
                             producers = []
                             for implementation_id, implementation_label, _ in options:
                                 descriptor = (implementation_id + " " + implementation_label).lower()
-                                if "cpp" in descriptor or "c++" in descriptor or "native" in descriptor:
+                                if implementation_id == "hybrid" or "hybrid" in descriptor:
+                                    language = "Hybrid"
+                                elif implementation_id == "cpp" or implementation_label.strip().lower() == "c++":
                                     language = "C++"
                                 elif "python" in descriptor:
                                     language = "Python"
+                                elif "cpp" in descriptor or "native" in descriptor:
+                                    language = "C++"
                                 else:
                                     raise ValueError(
                                         f"Unsupported geometry implementation label for "
@@ -449,12 +467,15 @@ class MeshValidationDialog(QDialog):
         select_none.clicked.connect(lambda: self._set_all(False))
         cpp_only = QPushButton("C++ only")
         cpp_only.clicked.connect(lambda: self._set_language_selection("C++", True))
+        hybrid_only = QPushButton("Hybrid only")
+        hybrid_only.clicked.connect(lambda: self._set_language_selection("Hybrid", True))
         python_only = QPushButton("Python only")
         python_only.clicked.connect(lambda: self._set_language_selection("Python", True))
-        both_implementations = QPushButton("C++ + Python")
+        both_implementations = QPushButton("All implementations")
         both_implementations.clicked.connect(lambda: self._set_language_selection(None, True))
         for selection_button in (
-            select_all, select_none, cpp_only, python_only, both_implementations
+            select_all, select_none, cpp_only, hybrid_only,
+            python_only, both_implementations
         ):
             selection_button.setFixedHeight(26)
             selection_button.setStyleSheet("padding: 2px 8px;")
@@ -462,12 +483,14 @@ class MeshValidationDialog(QDialog):
         selection_actions.addWidget(select_none)
         selection_actions.addSpacing(12)
         selection_actions.addWidget(cpp_only)
+        selection_actions.addWidget(hybrid_only)
         selection_actions.addWidget(python_only)
         selection_actions.addWidget(both_implementations)
         selection_actions.addStretch(1)
         content_layout.addLayout(selection_actions)
         for selection_button in (
-            select_all, select_none, cpp_only, python_only, both_implementations
+            select_all, select_none, cpp_only, hybrid_only,
+            python_only, both_implementations
         ):
             selection_button.setVisible(self._mesh_file is None)
 
@@ -545,9 +568,51 @@ class MeshValidationDialog(QDialog):
         )
         self.workspace_label = QLabel("Validation output: " + str(workspace))
         self.workspace_label.setWordWrap(True)
+        self.workspace_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         content_layout.addWidget(self.workspace_label)
+        self.case_tree.itemChanged.connect(
+            lambda _item, _column: self._refresh_workspace_label()
+        )
+        self.operating_mode_combo.currentIndexChanged.connect(
+            lambda _index: self._refresh_workspace_label()
+        )
+        self._refresh_workspace_label()
 
         self.result_tabs = QTabWidget()
+        execution_page = QWidget(self)
+        execution_layout = QVBoxLayout(execution_page)
+        execution_layout.setContentsMargins(8, 8, 8, 8)
+        self.execution_summary = QLabel("No execution is running.")
+        self.execution_summary.setWordWrap(True)
+        execution_layout.addWidget(self.execution_summary)
+        self.execution_progress = QProgressBar()
+        self.execution_progress.setRange(0, 100)
+        self.execution_progress.setValue(0)
+        self.execution_progress.setFormat("Completed workflow stages: %p%")
+        execution_layout.addWidget(self.execution_progress)
+        self.execution_substage_label = QLabel("No backend substage details yet.")
+        self.execution_substage_label.setWordWrap(True)
+        execution_layout.addWidget(self.execution_substage_label)
+        self.execution_substage_progress = QProgressBar()
+        self.execution_substage_progress.setRange(0, 100)
+        self.execution_substage_progress.setValue(0)
+        self.execution_substage_progress.setFormat("Current backend stage milestones: %p%")
+        self.execution_substage_progress.setVisible(False)
+        self.execution_substage_label.setVisible(False)
+        execution_layout.addWidget(self.execution_substage_progress)
+        self.execution_current_stage = QLabel("Waiting for execution events.")
+        self.execution_current_stage.setWordWrap(True)
+        execution_layout.addWidget(self.execution_current_stage)
+        self.execution_stage_tree = QTreeWidget()
+        self.execution_stage_tree.setColumnCount(3)
+        self.execution_stage_tree.setHeaderLabels(["Case / stage", "Status", "Message"])
+        self.execution_stage_tree.setAlternatingRowColors(True)
+        self.execution_stage_tree.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
+        self.execution_stage_tree.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        self.execution_stage_tree.header().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        execution_layout.addWidget(self.execution_stage_tree, 1)
+        self.result_tabs.addTab(execution_page, "Execution")
+
         summary_page = QWidget(self)
         summary_layout = QVBoxLayout(summary_page)
         summary_layout.setContentsMargins(4, 4, 4, 4)
@@ -612,7 +677,7 @@ class MeshValidationDialog(QDialog):
         history_layout.addWidget(self.history_tree, 1)
         self.result_tabs.addTab(history_page, "Run History")
         content_layout.addWidget(self.result_tabs, 1)
-        self._history_workspace = workspace
+        self._refresh_workspace_label()
         self._refresh_run_history()
 
         buttons = QHBoxLayout()
@@ -638,6 +703,70 @@ class MeshValidationDialog(QDialog):
         buttons.addWidget(self.stop_button)
         buttons.addWidget(close_button)
         content_layout.addLayout(buttons)
+
+    def _refresh_workspace_label(self) -> None:
+        """Show the same Case workspace paths that the validation runner will use."""
+        if self._stage_root is not None:
+            paths = [self._stage_root]
+        elif self._mesh_file is not None:
+            paths = [
+                self._project_directory / "validation"
+                if self._project_directory is not None
+                else UserDataPaths.discover().mesh_validation
+            ]
+        else:
+            selected = [
+                (str(item.data(0, Qt.ItemDataRole.UserRole)),
+                 item.data(0, Qt.ItemDataRole.UserRole + 1))
+                for items in self._case_items.values()
+                for item in items
+                if item.checkState(0) == Qt.CheckState.Checked
+                and item.data(0, Qt.ItemDataRole.UserRole + 2) is not False
+            ]
+            paths = []
+            operating_mode = self.operating_mode_combo.currentData()
+            for case_id, implementation_id in selected:
+                try:
+                    mode_arguments = mesh_case_runtime_arguments(
+                        self._repository_root, case_id,
+                        {"operating_mode": operating_mode},
+                    )
+                    workspace_mode = operating_mode if mode_arguments else None
+                    paths.append(mesh_validation_workspace(
+                        self._repository_root, case_id, workspace_mode,
+                        implementation_id,
+                    ))
+                except (KeyError, ValueError) as error:
+                    self.workspace_label.setText(
+                        "Validation output: cannot resolve selected Case workspace: "
+                        + str(error)
+                    )
+                    self.workspace_label.setToolTip("")
+                    return
+            if not paths:
+                paths = [UserDataPaths.discover().mesh_validation]
+
+        unique_paths = list(dict.fromkeys(Path(path) for path in paths))
+        if len(unique_paths) == 1:
+            rendered = str(unique_paths[0])
+            self.workspace_label.setText("Validation output: " + rendered)
+            self.workspace_label.setToolTip(rendered)
+            self._history_workspace = unique_paths[0]
+        else:
+            rendered_paths = [str(path) for path in unique_paths]
+            visible_paths = rendered_paths[:5]
+            suffix = (
+                f"\n… and {len(rendered_paths) - len(visible_paths)} more"
+                if len(rendered_paths) > len(visible_paths) else ""
+            )
+            self.workspace_label.setText(
+                f"Validation output ({len(rendered_paths)} Case-specific directories):\n"
+                + "\n".join(visible_paths) + suffix
+            )
+            self.workspace_label.setToolTip("\n".join(rendered_paths))
+            self._history_workspace = UserDataPaths.discover().mesh_validation
+        if hasattr(self, "history_tree"):
+            self._refresh_run_history()
 
     def _set_subtree_state(self, item: QTreeWidgetItem, state: Qt.CheckState) -> None:
         item.setCheckState(0, state)
@@ -670,10 +799,13 @@ class MeshValidationDialog(QDialog):
                     language_item = category.child(language_index)
                     if (
                         language_item.childCount() == 0
-                        or language_item.text(0) not in {"C++", "Python"}
+                        or language_item.text(0) not in {"C++", "Hybrid", "Python"}
                     ):
                         continue
-                    selected = language is None or language_item.text(0) == language
+                    selected = (
+                        language is None
+                        or language_item.text(0) == language
+                    )
                     self._set_subtree_state(
                         language_item,
                         state if selected else Qt.CheckState.Unchecked,
@@ -815,11 +947,71 @@ class MeshValidationDialog(QDialog):
         self.stop_button.setEnabled(True)
         log_directory = UserDataPaths.discover().mesh_validation / "_execution-logs"
         self._worker = MeshValidationWorker(commands, log_directory)
+        self.execution_stage_tree.clear()
+        self.execution_progress.setValue(0)
+        self.execution_summary.setText("Execution started. Waiting for structured stage events.")
+        self.execution_current_stage.setText("Waiting for the first workflow stage.")
         self._worker.output_line.connect(self.log_view.appendPlainText)
+        self._worker.progress_event.connect(self._progress_event_received)
         self._worker.report_ready.connect(self._report_ready)
         self._worker.completed.connect(self._completed)
         self._worker.finished.connect(self._worker_finished)
         self._worker.start()
+
+    def _progress_event_received(self, event: dict) -> None:
+        """Render structured workflow events separately from verbose console output."""
+        case_id = str(event.get("case_id") or "workflow")
+        stage_id = str(event.get("stage_id") or case_id)
+        status = str(event.get("status") or "running")
+        message = str(event.get("message") or "")
+        if event.get("progress_scope") == "substage":
+            completed = event.get("completed_substages")
+            total = event.get("total_substages")
+            percent = event.get("substage_percent")
+            if isinstance(percent, int) and 0 <= percent <= 100:
+                self.execution_substage_progress.setRange(0, 100)
+                self.execution_substage_progress.setValue(percent)
+            else:
+                self.execution_substage_progress.setRange(0, 0)
+            self.execution_substage_label.setText(
+                f"Backend milestones: {completed}/{total} completed"
+                if isinstance(completed, int) and isinstance(total, int)
+                else "Backend stage details"
+            )
+            self.execution_substage_label.setVisible(True)
+            self.execution_substage_progress.setVisible(True)
+        else:
+            percent = event.get("overall_percent")
+            if isinstance(percent, int) and 0 <= percent <= 100:
+                self.execution_progress.setRange(0, 100)
+                self.execution_progress.setValue(percent)
+            else:
+                self.execution_progress.setRange(0, 0)
+            self.execution_substage_label.setVisible(False)
+            self.execution_substage_progress.setVisible(False)
+            self.execution_summary.setText(
+                f"{event.get('workflow', 'Mesh validation')} | "
+                f"{event.get('completed_stages', 0)}/{event.get('total_stages', 0)} "
+                "stages completed"
+            )
+        self.execution_current_stage.setText(
+            f"Current stage: {case_id} — {stage_id}\n{message}"
+        )
+        key = (case_id, stage_id)
+        item = None
+        for index in range(self.execution_stage_tree.topLevelItemCount()):
+            candidate = self.execution_stage_tree.topLevelItem(index)
+            if candidate.data(0, Qt.ItemDataRole.UserRole) == key:
+                item = candidate
+                break
+        if item is None:
+            item = QTreeWidgetItem(self.execution_stage_tree, [stage_id, status, message])
+            item.setData(0, Qt.ItemDataRole.UserRole, key)
+        else:
+            item.setText(1, status)
+            item.setText(2, message)
+        item.setToolTip(2, message)
+        self.execution_stage_tree.scrollToItem(item)
 
     def _stop(self) -> None:
         if self._worker is not None:
@@ -1050,6 +1242,23 @@ class MeshValidationDialog(QDialog):
         root = QTreeWidgetItem(self.result_tree, [label, status, f"Exit code: {exit_code}"])
         for stage_name, stage_status, stage_message in run_report_stage_rows(report):
             QTreeWidgetItem(root, [stage_name, stage_status, stage_message])
+        native_rows = native_mesh_validation_rows(report)
+        if native_rows:
+            native_item = QTreeWidgetItem(
+                root, ["Native mesh validations", "", "Structured evidence from native C++ reports"]
+            )
+            for record in native_rows:
+                path = record.get("path", "")
+                if record["kind"] == "validation":
+                    item = QTreeWidgetItem(
+                        native_item,
+                        [record["validator_id"], record["status"], record["message"]],
+                    )
+                    evidence_item = QTreeWidgetItem(item, ["Evidence", "RECORDED", path])
+                    evidence_item.setText(2, json.dumps(record["evidence"], indent=2, ensure_ascii=False))
+                else:
+                    QTreeWidgetItem(native_item, [path, record["status"], record["message"]])
+            native_item.setExpanded(True)
         lineage_item = QTreeWidgetItem(root, ["Geometry lineage", "", "Source and derived artifact trace"])
         for name, lineage_status, details in geometry_lineage_rows(report):
             QTreeWidgetItem(lineage_item, [name, lineage_status, details])

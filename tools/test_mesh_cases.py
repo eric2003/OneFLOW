@@ -248,7 +248,24 @@ class MeshCaseCatalogTest(unittest.TestCase):
     def test_stl_catalog_uses_language_neutral_case_names_and_python_namespace(self) -> None:
         catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")
         stl_cases = [case for case in catalog["cases"] if case.get("group") == "STL"]
-        self.assertEqual(len(stl_cases), 16)
+        self.assertEqual(len(stl_cases), 24)
+
+        cpp_cases = [
+            case for case in stl_cases
+            if case["directory"].endswith("/cpp")
+        ]
+        hybrid_cases = [
+            case for case in stl_cases
+            if case["directory"].endswith("/hybrid")
+        ]
+        python_cases = [
+            case for case in stl_cases
+            if case["directory"].endswith("/python")
+        ]
+        self.assertEqual(len(cpp_cases), 8)
+        self.assertEqual(len(hybrid_cases), 8)
+        self.assertEqual(len(python_cases), 8)
+
         stl_root = REPOSITORY_ROOT / "grid" / "stl_import"
         for legacy in ("input", "results", "script", "python"):
             self.assertFalse((stl_root / legacy).exists(), legacy)
@@ -256,15 +273,17 @@ class MeshCaseCatalogTest(unittest.TestCase):
         for entry in stl_cases:
             parts = entry["directory"].split("/")
             execution = entry.get("execution")
+            self.assertEqual(parts[:2], ["grid", "stl_import"])
+            self.assertEqual(len(parts), 4)
             if isinstance(execution, dict) and execution.get("kind") == "python":
-                self.assertEqual(parts[:2], ["grid", "stl_import"])
                 self.assertEqual(parts[-1], "python")
-                self.assertEqual(len(parts), 4)
                 self.assertEqual(entry["id"], f"stl_python_{parts[-2]}")
+            elif parts[-1] == "hybrid":
+                self.assertIsNone(execution)
+                self.assertEqual(entry["id"], f"stl_{parts[-2]}_hybrid")
             else:
-                self.assertEqual(parts[:2], ["grid", "stl_import"])
                 self.assertEqual(parts[-1], "cpp")
-                self.assertEqual(len(parts), 4)
+                self.assertIsNone(execution)
                 self.assertEqual(entry["id"], f"stl_{parts[-2]}")
 
     def test_native_stl_binary_cases_have_standard_binary_record_layout(self) -> None:
@@ -796,6 +815,42 @@ class MeshCaseCatalogTest(unittest.TestCase):
             [],
         )
         self.assertEqual(errors, ["sample: case profile root must be an object"])
+
+
+class HybridCaseDirectoryParityTest(unittest.TestCase):
+    def test_every_catalogued_cpp_only_case_has_an_exact_hybrid_directory_copy(self) -> None:
+        catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")
+        cases = catalog["cases"]
+        cpp_only = [
+            entry for entry in cases
+            if str(entry.get("directory", "")).endswith("/cpp")
+            and not (entry.get("execution") or {}).get("implementations")
+        ]
+        self.assertEqual(len(cpp_only), 21)
+
+        by_id = {entry["id"]: entry for entry in cases}
+        for cpp_entry in cpp_only:
+            with self.subTest(case=cpp_entry["id"]):
+                hybrid_entry = by_id.get(f"{cpp_entry['id']}_hybrid")
+                self.assertIsNotNone(hybrid_entry, cpp_entry["id"])
+                expected_directory = cpp_entry["directory"].removesuffix("/cpp") + "/hybrid"
+                self.assertEqual(hybrid_entry["directory"], expected_directory)
+                self.assertTrue(hybrid_entry["title"].endswith("(Hybrid)"))
+
+                cpp_directory = REPOSITORY_ROOT / cpp_entry["directory"]
+                hybrid_directory = REPOSITORY_ROOT / hybrid_entry["directory"]
+                cpp_files = {
+                    path.relative_to(cpp_directory).as_posix(): path.read_bytes()
+                    for path in cpp_directory.rglob("*") if path.is_file()
+                }
+                hybrid_files = {
+                    path.relative_to(hybrid_directory).as_posix(): path.read_bytes()
+                    for path in hybrid_directory.rglob("*") if path.is_file()
+                }
+                self.assertEqual(cpp_files.keys(), hybrid_files.keys())
+                self.assertEqual(cpp_files, hybrid_files)
+
+
 
 
 if __name__ == "__main__":

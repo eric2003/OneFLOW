@@ -33,8 +33,10 @@ from .project_window import ProjectWindow
 from .new_project_dialog import NewProjectDialog
 from .run_history_dialog import RunHistoryDialog
 from .runtime_environment_dialog import RuntimeEnvironmentDialog
+from .runtime_capabilities import RuntimeCapabilityService
 from .background_task_dialog import BackgroundTaskDialog
 from .background_task_registry import BackgroundTaskRegistry
+from .executable_discovery import default_executable_path
 from .background_task_manager import request_background_stop
 from .test_dialog import TestRunnerDialog
 from .user_data_paths import UserDataPaths
@@ -51,7 +53,9 @@ class WorkbenchHomeWindow(QMainWindow):
         super().__init__()
         discovered_root = repository_root or Path(__file__).resolve().parents[2]
         self._default_repository_root = discovered_root.resolve()
-        self._settings = ApplicationSettings.load()
+        self._settings = ApplicationSettings.load(
+            default_repository_root=discovered_root
+        )
         self._repository_root = resolve_repository_root(
             self._settings, discovered_root
         )
@@ -60,16 +64,29 @@ class WorkbenchHomeWindow(QMainWindow):
                 self._repository_root,
                 self._settings.build_configuration,
                 str(
-                    (self._repository_root / "build" / "bin" / self._settings.build_configuration / "OneFLOW.exe").resolve()
+                    default_executable_path(
+                        self._repository_root,
+                        self._settings.build_configuration,
+                    )
                 ),
                 self._settings.run_mode,
+                self._settings.source_editor,
+                self._settings.warnings,
             )
+        self._runtime_capability_service = RuntimeCapabilityService(
+            self._repository_root, executable_provider=self._executable
+        )
         self._case_window = None
         self._test_runner_dialog = None
         self._project_windows = []
         self.setWindowTitle("OneFLOW Workbench")
         self.resize(900, 650)
         self._build_ui()
+        if self._settings.warnings:
+            self.statusBar().showMessage(
+                "Saved settings need attention: " + " | ".join(self._settings.warnings),
+                15000,
+            )
         QTimer.singleShot(0, self._review_active_background_tasks)
 
     def _build_ui(self) -> None:
@@ -169,7 +186,10 @@ class WorkbenchHomeWindow(QMainWindow):
 
     def _open_runtime_environment(self) -> None:
         """Show information queried from the configured OneFLOW executable."""
-        dialog = RuntimeEnvironmentDialog(self._executable(), self)
+        dialog = RuntimeEnvironmentDialog(
+            self._executable(), self,
+            capability_service=self._runtime_capability_service,
+        )
         dialog.exec()
 
     def _open_configuration(self) -> None:
@@ -179,6 +199,8 @@ class WorkbenchHomeWindow(QMainWindow):
                 self._settings.build_configuration,
                 self._settings.executable_path,
                 self._settings.run_mode,
+                self._settings.source_editor,
+                self._settings.warnings,
             ),
             self._default_repository_root,
             self,
@@ -187,6 +209,9 @@ class WorkbenchHomeWindow(QMainWindow):
             return
         self._settings = dialog.settings
         self._repository_root = self._settings.repository_root.resolve()
+        self._runtime_capability_service = RuntimeCapabilityService(
+            self._repository_root, executable_provider=self._executable
+        )
         self.statusBar().showMessage("Configuration saved.", 4000)
 
     def _executable(self) -> str:

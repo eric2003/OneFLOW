@@ -52,6 +52,9 @@ def find_python_test_candidates(
 
     This is diagnostic only: candidates are never written back to a Contract.
     """
+    if reference.startswith("test-id:"):
+        # Stable IDs are scoped to the contract's declared source file.
+        return ()
     root = Path(repository_root).resolve()
     ignored = {".git", ".venv", "venv", "build", "__pycache__", ".pytest_cache"}
     matches: list[str] = []

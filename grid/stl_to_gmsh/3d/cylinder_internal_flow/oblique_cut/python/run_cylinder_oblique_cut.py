@@ -11,9 +11,10 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from grid.stl_import.cut_surface_cli import main as cut_surface_main
 from grid.stl_to_gmsh.generate_volume_mesh import discover_gmsh, generate
+from tools.oneflow_gui.user_data_paths import UserDataPaths
 
 DEFAULT_CASE = Path(__file__).resolve().parent
-DEFAULT_OUTPUT = Path.home() / ".oneflow/mesh-generation/cylinder_oblique_cut"
+DEFAULT_OUTPUT = UserDataPaths.discover().mesh_generation / "cylinder_oblique_cut"
 
 
 def run_case(case_directory: Path, output_directory: Path, gmsh: str) -> dict:

@@ -14,17 +14,19 @@ The initial conversion route is:
    selected STL-to-Gmsh Case -> Gmsh MSH -> Gmsh-to-CGNS Case
        -> CGNS-to-OneFLOW Case -> selected CFD template
 
-The mesh producer can be either the native C++ OneFLOW Grid task or an
-independent Python reference Case. Both implementations publish the same
-Case-specific MSH artifact contract. Native Cases declare the artifact path in
-``script/grid.txt``; Python Cases declare the mesh filename in
-``expected.json``. The language-specific producer is selected from the Case
+The mesh producer can be a Python, Hybrid, or C++ implementation. The
+original C++ route and its Hybrid counterpart are separate, independently
+selectable implementations with isolated workspaces. Both publish the same
+Case-specific MSH artifact contract. Native Cases declare the artifact path
+in ``script/grid.txt``; Python Cases declare the mesh filename in
+``expected.json``. The selected implementation is declared in the Case
 Catalog, while the downstream conversion and validation graph is shared.
 Mesh Case labels use the full geometry, construction route, and volume-mesh
 method (for example, ``90-Degree Pipe Bend OCC Native with Automatic TETRA_4
-Volume Mesh``). When a Case has multiple producers, each producer is listed
-separately and its leaf label ends in ``(Python)`` or ``(C++)``; the languages
-are never combined into one ambiguous suffix.
+Volume Mesh``). When a Case has multiple producers, the GUI lists Python,
+Hybrid, and C++ as separate implementation groups. Original C++ names and
+``cpp/`` directories remain unchanged. Standalone catalogued C++ cases also
+receive a separate ``(Hybrid)`` Case with its own ``hybrid/`` directory.
 
 The first CFD consumer is the existing ``test/cfd/plateuns2dslau2`` Laminar
 Flat Plate Case. Each source Case is copied into a unique directory under
@@ -187,20 +189,26 @@ cuts the three exact terminal planes, retaining the three named port subregions.
 Changing either the route or port assignment therefore cannot silently reuse
 or overwrite another run's generated mesh and CFD evidence.
 
-The circular-duct OCC-to-STL and temporary Manual STL entries also expose
-Native C++ producers in the GUI. C++ generates the OCC source surface through
-the native geometry CLI, then calls the public T-junction surface exporter for
-the checksum-bound closed STL, aggregate regions and three named port
-subregions. The shared region-aware ``reparametrize`` volume mesher is used
-after export. Native C++ Generic Planar Cut uses the same source-generation
-and export contract, then performs the blind-input three-plane operation with
-the native ``cut-three`` service. C++ returns a versioned raw-triangle
-request; the public Python T-junction exporter serializes the final closed STL,
-aggregate regions, named port subregions and checksum-bound region manifest
-before the shared volume mesher runs. The cutter receives only the STL and
-plane definitions; it does not read the source geometry sidecar or source
-region manifest. The Python reference implementations remain independently
-selectable.
+The GUI distinguishes three implementation directories for the OECD/NEA
+circular-duct routes: **Python**, **Hybrid**, and **C++**. Python remains the
+independent Python implementation. The original C++ route is preserved under
+``hybrid/`` without changing its implementation. Its complete route entry
+and expected-artifact manifest are copied into ``cpp/`` as the starting point
+for the new C++ development path. Thus Hybrid and C++ intentionally have the
+same implementation and behavior at this stage; their separate directories,
+catalog entries and validation workspaces make later changes to C++ independent.
+The next migration steps will replace Python dependencies only in ``cpp/``.
+The GUI's **C++ only** and **Hybrid only** shortcuts select these paths
+independently. This first step does not claim that the new C++ directory is
+already a pure native implementation.
+
+The current Hybrid OCC-to-STL and temporary Manual STL entries generate the
+OCC source surface through the native geometry CLI, then use the public
+T-junction surface exporter and shared region-aware volume mesher. Hybrid
+Generic Planar Cut uses the native three-plane cutter, but still relies on
+Python for workflow orchestration, surface validation and volume meshing.
+These paths are retained as a compatibility and comparison baseline, not as
+the target architecture for the new C++ directory.
 
 The square-duct T-junction now exposes the same four-way comparison in
 Mesh-to-CFD Validation: ``occ_native``, ``occ_to_stl``, ``manual_stl``
@@ -471,36 +479,33 @@ Each new validation execution is stored in its own timestamped run directory bel
 The history list is a filesystem view, not a second source of truth. It is rebuilt by scanning run directories, so deleting or corrupting an optional index cannot orphan a run. A completed report determines its recorded status; a directory with metadata or stage logs but no readable report is labelled ``RECOVERABLE`` until opened and reconstructed. Older runs stored directly in the validation workspace remain discoverable. Run directories are retained until the user explicitly removes them outside the application; automatic cleanup is intentionally not performed.
 
 
-Separate C++ and Python producer trees
-----------------------------------------
+Python, Hybrid and C++ producer trees
+---------------------------------------
 
-The Mesh-to-CFD Validation Case tree groups geometry producers by implementation
-language. Under each mesh dimension and geometry category, **C++** and
-**Python** are independent branches. Each leaf is one registered Case and one
-producer implementation; a Case that declares both implementations therefore
-appears once under each language branch, rather than showing two checkboxes in
-a shared row. Cases with only one implementation appear only under that
-language. Legacy single-producer Cases are classified using their catalog
-execution kind and, where needed, their explicit title metadata.
+The Mesh-to-CFD Validation Case tree groups geometry producers into three
+implementation branches: **Python**, **Hybrid**, and **C++**. Each leaf is one
+registered Case and one implementation. The four OECD/NEA–Vattenfall circular
+duct routes appear in all three branches. Python remains the Python
+implementation; Hybrid preserves the original C++ route; C++ starts as an
+independent copy of Hybrid. Their catalog entries and validation workspaces
+are separate, so selecting or running one does not overwrite another
+implementation's evidence.
 
-The **C++ only**, **Python only**, and **C++ + Python** shortcuts select the
-corresponding language branches without changing the independent Case tree
-structure. Multi-implementation Cases remain opt-in until a producer is
-selected; single-implementation Cases retain their normal initial selection.
-Existing Gmsh meshes remain in their own **Existing Gmsh Mesh** category and
-are not mislabeled as a geometry producer language. The two producer branches
-invoke independent geometry-generation workflows and write independent
-validation evidence. MSH4 inspection, Gmsh-to-CGNS conversion,
-CGNS-to-OneFLOW ingestion, and bounded CFD smoke stages continue to use the
-shared downstream validation pipeline.
+The **Python only**, **Hybrid only**, and **C++ only** shortcuts select exactly
+the corresponding branch. **All implementations** selects all available
+branches. Existing Gmsh meshes remain in their own **Existing Gmsh Mesh**
+category and are not mislabeled as geometry producers. All three producer
+branches continue to use the shared downstream MSH4 inspection,
+Gmsh-to-CGNS conversion, CGNS-to-OneFLOW ingestion, and bounded CFD smoke
+stages.
 
-Native C++ producers are launched through thin workflow adapters and reuse the
-shared C++ geometry kernels; Python producers remain independent reference
-implementations. The Case tree uses concise names without redundant category
-prefixes or long mesh-element/milestone annotations. Distinct reference
-geometries retain identifying names: the OECD/NEA–Vattenfall circular-duct
-T-junction remains explicitly distinguishable from general circular-duct
-T-junction cases. Verification milestone scope and lifecycle-stage details
-belong in case documentation and structured run reports, not in the Case
-tree.
-
+At this initial migration stage, Hybrid and C++ intentionally contain the
+same copied route runners and inputs. Future native-C++ work will modify only
+the C++ directory; the Hybrid directory remains the unchanged comparison
+baseline. Python remains independent. The Case tree uses concise names
+without redundant category prefixes or long mesh-element/milestone
+annotations. Distinct reference geometries retain identifying names: the
+OECD/NEA–Vattenfall circular-duct T-junction remains explicitly
+distinguishable from general circular-duct T-junction cases. Verification
+milestone scope and lifecycle-stage details belong in case documentation and
+structured run reports, not in the Case tree.

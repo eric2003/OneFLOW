@@ -12,6 +12,7 @@ import shutil
 import sys
 import uuid
 from pathlib import Path
+from typing import Any
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 if str(REPOSITORY_ROOT) not in sys.path:
@@ -24,7 +25,7 @@ from tools.oneflow_gui.executable_discovery import discover_geometry_executable
 from tools.oneflow_gui.mesh_stage_registry import discover_mesh_stage_cases
 from tools.oneflow_gui.workflow_graph_runner import run_case_graph
 from tools.oneflow_gui.workflow_plan import build_case_graph_plan
-from tools.oneflow_gui.workflow_process import run_process
+from tools.oneflow_gui.workflow_process import ProcessResult, run_process
 from tools.oneflow_gui.workflow_runtime_overrides import apply_runtime_overrides
 from tools.case_lifecycle import validate_lifecycle_contract
 from tools.oneflow_gui.implementation_selection import resolve_case_implementation
@@ -170,13 +171,15 @@ def mesh_case_implementation_language(
     )
     if entry is None:
         raise ValueError(f"Unknown mesh-generation Case: {mesh_case_id!r}")
+    title = str(entry.get("title", "")).lower()
+    if "(hybrid)" in title or "hybrid" in title:
+        return "Hybrid"
     execution = entry.get("execution") or {}
     kind = str(execution.get("kind", "")).lower()
     if kind == "python":
         return "Python"
     if kind in {"oneflow", "cpp", "native_cpp"}:
         return "C++"
-    title = str(entry.get("title", "")).lower()
     if "(python)" in title or "python reference" in title:
         return "Python"
     return "C++"
@@ -1430,6 +1433,18 @@ def _persist_graph_stage_outcomes(result, plan, run_root: Path) -> None:
                 output[-1],
             ):
                 output.pop()
+        if outcome.return_code is not None:
+            output.append(f"Process return code: {outcome.return_code}")
+        if outcome.output_errors:
+            output.append(
+                "Process output errors: "
+                + json.dumps(outcome.output_errors, ensure_ascii=True)
+            )
+        if outcome.cleanup is not None:
+            output.append(
+                "Process cleanup: "
+                + json.dumps(outcome.cleanup.to_dict(), ensure_ascii=True)
+            )
         log_path.parent.mkdir(parents=True, exist_ok=True)
         log_path.write_text(
             _format_mesh_validation_stage_log(
@@ -1439,10 +1454,17 @@ def _persist_graph_stage_outcomes(result, plan, run_root: Path) -> None:
         )
 
 
-def _graph_step_records(result) -> list[dict[str, str]]:
-    """Serialize final graph outcomes, including artifact checks and blocked steps."""
+def _graph_step_records(result) -> list[dict[str, object]]:
+    """Serialize final graph outcomes and their structured process evidence."""
     return [
-        {"case_id": item.case_id, "status": item.status, "message": item.message}
+        {
+            "case_id": item.case_id,
+            "status": item.status,
+            "message": item.message,
+            "return_code": item.return_code,
+            "cleanup": item.cleanup.to_dict() if item.cleanup is not None else None,
+            "output_errors": list(item.output_errors),
+        }
         for item in result.cases
     ]
 
@@ -1461,6 +1483,150 @@ def run_report_stage_rows(report: dict) -> tuple[tuple[str, str, str], ...]:
         for name, result in stages.items()
         if isinstance(result, dict)
     )
+
+
+def native_mesh_validation_rows(report: dict) -> tuple[dict, ...]:
+    """Read native C++ validator evidence referenced by a shared run report."""
+    artifacts = report.get("artifacts") or {}
+    if not isinstance(artifacts, dict):
+        return ()
+    manifest = artifacts.get("files", [])
+    if not isinstance(manifest, list):
+        return ({
+            "kind": "diagnostic", "status": "INVALID",
+            "path": "<artifact manifest>",
+            "message": "Run report artifacts.files must be a list.",
+        },)
+    run_directory = artifacts.get("run_directory") or report.get("run_directory")
+    if not isinstance(run_directory, str) or not run_directory.strip():
+        return ()
+    try:
+        root = Path(run_directory).expanduser().resolve()
+    except (OSError, RuntimeError, ValueError) as error:
+        return ({
+            "kind": "diagnostic", "status": "INVALID",
+            "path": "<run directory>", "message": f"Invalid run directory: {error}",
+        },)
+
+    rows = []
+    candidates = []
+    for entry in manifest:
+        if not isinstance(entry, dict):
+            continue
+        relative_value = entry.get("path")
+        if not isinstance(relative_value, str) or not relative_value:
+            continue
+        relative = Path(relative_value)
+        if relative.suffix.lower() == ".json":
+            candidates.append(relative_value)
+
+    for relative_value in sorted(set(candidates)):
+        relative = Path(relative_value)
+        try:
+            if relative.is_absolute() or not relative.parts or ".." in relative.parts:
+                raise ValueError("Artifact path must be a safe relative path.")
+            candidate = (root / relative).resolve()
+            candidate.relative_to(root)
+            if not candidate.is_file():
+                if relative.name.endswith((".msh.report.json", ".report.json")):
+                    rows.append({
+                        "kind": "diagnostic", "status": "MISSING",
+                        "path": relative.as_posix(),
+                        "message": "Native mesh report is listed in the artifact manifest but is missing.",
+                    })
+                continue
+            try:
+                document = json.loads(candidate.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, json.JSONDecodeError) as error:
+                if relative.name.endswith((".msh.report.json", ".report.json")):
+                    rows.append({
+                        "kind": "diagnostic", "status": "INVALID",
+                        "path": relative.as_posix(),
+                        "message": f"Cannot read native mesh report: {error}",
+                    })
+                continue
+            if not isinstance(document, dict):
+                if relative.name.endswith((".msh.report.json", ".report.json")):
+                    rows.append({
+                        "kind": "diagnostic", "status": "INVALID",
+                        "path": relative.as_posix(),
+                        "message": "Native mesh report must contain a JSON object.",
+                    })
+                continue
+            if document.get("schema") != "oneflow.native-volume-mesh-report":
+                if relative.name.endswith((".msh.report.json", ".report.json")):
+                    rows.append({
+                        "kind": "diagnostic", "status": "INVALID",
+                        "path": relative.as_posix(),
+                        "message": f"Unsupported native mesh report schema: {document.get('schema')!r}.",
+                    })
+                continue
+            if document.get("version") != 1:
+                rows.append({
+                    "kind": "diagnostic", "status": "INVALID",
+                    "path": relative.as_posix(),
+                    "message": f"Unsupported native mesh report version: {document.get('version')!r}.",
+                })
+                continue
+            validations = document.get("validations", [])
+            if not isinstance(validations, list):
+                rows.append({
+                    "kind": "diagnostic", "status": "INVALID",
+                    "path": relative.as_posix(),
+                    "message": "Native mesh report validations must be a list.",
+                })
+                continue
+            if not validations:
+                rows.append({
+                    "kind": "report", "status": "NO_VALIDATIONS",
+                    "path": relative.as_posix(),
+                    "message": (
+                        f"Native pipeline failed before producing validator records: {document.get('error')}"
+                        if str(document.get("status", "")).lower() == "failed" and document.get("error")
+                        else "Native report contains no completed validator records."
+                    ),
+                })
+                continue
+            for index, validation in enumerate(validations):
+                if not isinstance(validation, dict):
+                    rows.append({
+                        "kind": "diagnostic", "status": "INVALID",
+                        "path": relative.as_posix(),
+                        "message": f"Validation record [{index}] must be an object.",
+                    })
+                    continue
+                validator_id = validation.get("validator_id")
+                status = validation.get("status")
+                message = validation.get("message", "")
+                evidence = validation.get("evidence")
+                errors = []
+                if not isinstance(validator_id, str) or not validator_id.strip():
+                    errors.append("validator_id must be a non-empty string")
+                if not isinstance(status, str) or status not in {"PASS", "WARN", "FAIL"}:
+                    errors.append("status must be PASS, WARN, or FAIL")
+                if not isinstance(message, str):
+                    errors.append("message must be a string")
+                if not isinstance(evidence, dict):
+                    errors.append("evidence must be a JSON object")
+                if errors:
+                    rows.append({
+                        "kind": "diagnostic", "status": "INVALID",
+                        "path": relative.as_posix(),
+                        "message": f"Validation record [{index}] is invalid: " + "; ".join(errors),
+                    })
+                    continue
+                rows.append({
+                    "kind": "validation", "status": status,
+                    "path": relative.as_posix(), "validator_id": validator_id,
+                    "message": message, "evidence": evidence,
+                })
+        except (OSError, RuntimeError, ValueError) as error:
+            rows.append({
+                "kind": "diagnostic", "status": "INVALID",
+                "path": relative_value,
+                "message": f"Rejected native report artifact path: {error}",
+            })
+    return tuple(rows)
 
 
 def geometry_lineage_rows(report: dict) -> tuple[tuple[str, str, str], ...]:
@@ -1875,6 +2041,20 @@ def _copy_existing_mesh(source: Path, destination: Path) -> None:
         raise ValueError("Existing mesh source and staged destination must differ.")
     shutil.copy2(source, destination)
 
+    # Native volume-mesh validation is written beside the MSH. Preserve either
+    # the explicit <stem>.report.json name used by geometry runners or the
+    # default <mesh>.report.json sidecar when staging an existing mesh.
+    report_pairs = (
+        (source.with_suffix(".report.json"), destination.with_suffix(".report.json")),
+        (Path(f"{source}.report.json"), Path(f"{destination}.report.json")),
+    )
+    for source_report, destination_report in report_pairs:
+        if not source_report.is_file():
+            continue
+        if source_report.resolve() == destination_report.resolve():
+            continue
+        shutil.copy2(source_report, destination_report)
+
 
 def _downstream_lineage_artifacts(steps: list[dict], run_root: Path) -> list[dict]:
     """Resolve CGNS and native-grid outputs for the final geometry lineage report."""
@@ -2067,10 +2247,35 @@ def run_mesh_validation(
         ],
     })
     mesh_evidence: dict = {}
+    progress_completed_stages = 0
+    progress_total_stages = len(plan.steps)
+
+    def emit_progress(step, status: str, message: str = "") -> None:
+        """Report stage-boundary progress without inventing intra-stage estimates."""
+        percent = (
+            int(progress_completed_stages * 100 / progress_total_stages)
+            if progress_total_stages else 100
+        )
+        event = {
+            "schema": "oneflow.execution-progress",
+            "version": 1,
+            "workflow": "mesh_validation",
+            "case_id": step.case_id,
+            "stage_id": step.case_id,
+            "status": status,
+            "completed_stages": progress_completed_stages,
+            "total_stages": progress_total_stages,
+            "overall_percent": percent,
+            "message": message,
+            "timestamp_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        }
+        print("@@ONEFLOW_PROGRESS " + json.dumps(event, ensure_ascii=False), flush=True)
+
     if gmsh_path.is_file():
         os.environ["PATH"] = str(gmsh_path.parent) + os.pathsep + os.environ.get("PATH", "")
     def execute(step):
-        nonlocal source_stl
+        nonlocal source_stl, progress_completed_stages
+        emit_progress(step, "running", "Stage started.")
         inherited_cgns_lineage = None
         if step.case_id == "oneflow_cfd_solve":
             # Dimension is part of the mesh Case contract. Do not infer it from
@@ -2109,14 +2314,18 @@ def run_mesh_validation(
                 status, message = "failed", f"CGNS geometry lineage verification failed: {error}"
 
         output: list[str] = []
+        process_result = None
         def emit(line: str) -> None:
             output.append(line)
-            print(f"[{step.case_id}] {line}", flush=True)
+            if line.startswith("@@ONEFLOW_PROGRESS "):
+                print(line, flush=True)
+            else:
+                print(f"[{step.case_id}] {line}", flush=True)
         if not status:
             try:
-                result = run_process(command, cwd=step.directory, on_output=emit,
-                                     is_cancelled=lambda: False)
-                status, message = result.status, result.message
+                process_result = run_process(command, cwd=step.directory, on_output=emit,
+                                              is_cancelled=lambda: False)
+                status, message = process_result.status, process_result.message
             except OSError as error:
                 status, message = "failed", str(error)
 
@@ -2214,7 +2423,16 @@ def run_mesh_validation(
                 json.dumps(validation, indent=2, ensure_ascii=False) + "\n",
                 encoding="utf-8", newline="\n",
             )
+        if status == "succeeded":
+            progress_completed_stages += 1
+        emit_progress(step, status, message)
         print(f"[{step.case_id}] {status}: {message}", flush=True)
+        if process_result is not None:
+            return ProcessResult(
+                status, process_result.return_code, message,
+                getattr(process_result, "cleanup", None),
+                getattr(process_result, "output_errors", ()),
+            )
         return status, message
 
     result = run_case_graph(plan, execute, run_root=run_root)

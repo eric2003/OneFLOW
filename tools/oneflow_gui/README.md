@@ -1,6 +1,6 @@
 # OneFLOW Workbench
 
-For the user-manual entry in the main OneFLOW documentation, see [OneFLOW Workbench User Guide](../../docs/source/workbench_user_guide_zh.rst). This README remains the detailed module-level reference for current UI behavior and service tests. The architecture overview is [Workbench Architecture](../../docs/source/workbench_architecture.rst). Case parameter file ownership, runtime database limitations, and the proposed schema-backed editor are documented in [Case Parameter Design](../../docs/source/case_parameter_design.rst).
+For the user-manual entry in the main OneFLOW documentation, see [OneFLOW Workbench User Guide](../../docs/source/workbench_user_guide_zh.rst). This README remains the detailed module-level reference for current UI behavior and service tests. The architecture overview is [Workbench Architecture](../../docs/source/workbench_architecture.rst). Runtime platform-specific implementation boundaries and the CI-enforced exception inventory are documented in [Platform Boundary Policy](platform_boundary.md). Case parameter file ownership, runtime database limitations, and the proposed schema-backed editor are documented in [Case Parameter Design](../../docs/source/case_parameter_design.rst).
 
 **Run Development Cases** runs selected native C++ OneFLOW cases through `OneFLOW.exe r <case-directory>`; **Python reference cases** runs selected catalogued Python reference cases through their declared scripts. When both are checked, the two execution kinds run in one batch. When only one is checked, only that kind runs. Each kind retains its own selection.
 
@@ -146,6 +146,57 @@ and history remain available. Settings, logs, and execution workspaces have
 separate paths under this root. Deleting a definition does not delete its
 history. The GUI displays recent run status and messages.
 
+## Cross-platform test inventory and CI contract
+
+The GUI test command builder keeps an explicit Python unittest registry in
+`tools/oneflow_gui/test_runner.py`. This registry is the shared source of
+commands used by the Workbench Tests action; it is not inferred from whichever
+test files happen to exist in the repository. When adding a Python test module
+that belongs to this suite, add its command to `_PYTHON_UNIT_TESTS` in the
+same change. A test intentionally handled by a dedicated workflow or excluded
+from the portable suite must have a documented entry in
+`_PYTHON_TEST_EXCLUSIONS` and remain covered by its designated validation
+path.
+
+The Change Gate audits Python test-file coverage against the execution
+inventory. A newly added test file that is neither registered nor explicitly
+excluded is a validation failure; do not silence the audit or treat an
+unavailable diff as an empty change. If the selected base revision cannot be
+compared with the checked-out HEAD (for example, because the revisions are
+not in the same fetched history), the gate falls back to the complete
+registered Python suite. This is intentionally conservative: a missing diff
+must not reduce test coverage.
+
+Python GUI/runtime modules are also checked with Ruff during the existing
+Python Tooling workflow. The initial lint contract enables undefined-name
+checks (`F821`, `F822`, and `F823`) across `tools/oneflow_gui`; this catches
+missing imports and unresolved local/global names before the unit-test matrix
+runs. Run the same check locally with:
+
+```bash
+python -m pip install -r tools/requirements-lint.txt
+python -m ruff check tools/oneflow_gui
+```
+
+The lint rules are intentionally introduced narrowly first. Expand the rule
+set only after reviewing existing-code findings, rather than mixing unrelated
+cleanup into Runtime changes.
+
+The portable GUI/runtime contract is checked across Windows and Linux, with a
+macOS GUI contract job checking the platform-independent application boundary.
+Keep filesystem behavior, process argument construction, locking, and
+runtime services behind Qt-independent interfaces where practical. Platform
+specific behavior belongs in narrow adapters and must be covered by focused
+tests; do not add operating-system-specific branches to higher-level workflow
+logic when a shared service can express the behavior.
+
+The platform matrix does not mean every expensive geometry or CFD workflow
+runs on every operating system. Workflow steps may be conditional on the
+available toolchain or supported route. A skipped step is not evidence of a
+pass: report it as not run, and rely only on completed validation steps when
+stating coverage. The full CI result and the per-step result must therefore be
+read separately.
+
 ## Architecture direction
 
 The long-term product direction is documented in both [Chinese](../../docs/ONEFLOW_WORKBENCH_ARCHITECTURE.zh-CN.md) and [English](../../docs/ONEFLOW_WORKBENCH_ARCHITECTURE.en.md). These memos describe the intended engineering-workbench boundaries and roadmap; they do not imply that all listed capabilities are implemented yet.
@@ -286,7 +337,7 @@ root. The source checkout remains separate from this directory.
 - `grid-development/cases/`: fixed grid Development Tests staging directory, refreshed with selected source cases at the start of each run batch; no per-run directory is created and source cases remain untouched. The separate `mesh-validation/` root stores end-to-end Mesh-to-CFD validation runs.
 - `mesh-layout-workspace/`: mesh layout projects, specifications, and outputs.
 - `cfd-regression/`: staged CFD regression inputs.
-- `background-tasks/`: persistent background task records.
+- `background-tasks/`: persistent background task records. Stop requests and terminal-state commits are serialized by the registry lock, so an accepted stop cannot be lost and a terminal task cannot be reopened.
 - `logs/`: application logs.
 - `test-runs/logs/`: captured stdout/stderr from GUI-launched Python unittest commands; append-only verification records remain under `verification/execution-records.jsonl`.
 
@@ -506,6 +557,16 @@ STL inspection/repair, general mesh-quality visualization and additional
 meshing backends remain separate incremental capabilities rather than
 placeholder buttons.
 
+## Portable repository-root defaults
+
+The Workbench does not assume a developer-specific checkout such as
+`D:/github/OneFLOW`. When no repository root has been saved, startup uses the
+checkout containing the GUI package (or the explicitly supplied launch
+checkout). A saved repository root remains the user's explicit preference;
+if that checkout is no longer present, the Workbench falls back to the
+current launch checkout. This keeps defaults portable without overwriting a
+valid user configuration.
+
 ## Cross-platform path handling
 
 Python Workbench code must use the shared helpers in
@@ -543,4 +604,65 @@ cases are skipped only when the operating system or filesystem does not
 support the feature being tested.
 
 
+## Fast local GUI and Runtime preflight
+
+Before committing changes to the Python Workbench or Runtime, run the same
+focused checks used by the Python Tooling CI job:
+
+```powershell
+python -m pip install -r tools/requirements-lint.txt
+python -m tools.oneflow_gui.preflight
+```
+
+The preflight checks undefined Python names with the repository's narrow Ruff
+rules, then runs the existing shared GUI and Runtime contract suite. It stops
+at the first failure and returns a non-zero exit code. It does not replace the
+broader Python Tooling CI checks, cross-platform execution, or integration
+tests.
+
+## Cross-platform process-tree ownership
+
+Both Development Case execution (`runner.py`) and Saved Workflow external
+commands (`workflow_process.py`) use the shared
+`tools.oneflow_gui.process_control` service. Each process starts in an
+isolated process group/session. On Windows, the workflow runner additionally
+attaches a Job Object configured to terminate remaining descendants when its
+handle is closed. The Development Case runner uses the same attachment and
+cleanup contract; process completion closes the Job Object even while output
+is still being drained, so descendants cannot keep inherited output pipes
+open indefinitely.
+
+Cancellation is centralized through terminate_and_reap and waits for the
+direct child to exit. Windows descendant-wide termination uses only an
+explicitly attached Job Object; if attachment is unavailable, Runtime stops
+only the direct child and reports direct-child-only ownership. POSIX uses the
+isolated process group. Runtime never scans later PID/parent-PID snapshots to
+infer Windows process ownership. Keep these operating-system details inside
+process_control.py, and test the shared result contract rather than duplicating
+platform branches in GUI widgets or workflow coordinators.
+
+
 Mesh-to-CFD Validation populates its **Geometry Producer** selector from each focused Case's catalog-declared `execution.implementations`. It is shown only when alternative producers exist, leaves multi-implementation choices unselected until the user chooses an implementation ID, and is not tied to a particular geometry family. The selected implementation changes only the `stl_to_gmsh` producer; MSH4 validation, Gmsh-to-CGNS, CGNS-to-OneFLOW, and CFD smoke stages remain shared. Within the dimension/category tree, Case titles omit the redundant `STL to Gmsh:` prefix because the parent category already supplies that context. Long milestone annotations are kept out of the tree and tooltips; lifecycle details remain in the case documentation and structured run reports. Cases with multiple producers identify them concisely as `Python` and `Native C++`, both in the title suffix and in the producer selector. T-junction Case names use the same family/route pattern as Variable-Section Pipe and Straight Rectangular Duct, with the geometry family first, the route (OCC Native, OCC → STL, or Manual STL) second, and the Automatic TETRA_4 mesh description last. OECD/NEA–Vattenfall remains explicit in those reference-case names to distinguish them from the general circular-duct T-junction.
+
+
+## Process execution and cleanup result contract
+
+The shared process executor returns the direct-child exit code, cancellation
+state, and a structured cleanup result. Each cleanup operation records whether
+it was attempted, whether it succeeded, and diagnostic detail. A zero exit
+code is not evidence that cleanup succeeded.
+
+Runtime reports the ownership boundary established at launch. POSIX uses the
+isolated process group. Windows descendant-wide ownership is available only
+through an explicitly attached kill-on-close Job Object. If attachment is
+unavailable, the result reports direct-child-only supervision; Runtime does
+not scan Toolhelp PID/parent-PID snapshots or terminate processes whose
+identity and ownership cannot be verified.
+
+Cleanup failures become failed outcomes in the GUI case runner and workflow
+process adapter, each using its own public status/message model. Neither caller
+implements platform cleanup. Validation is limited to injected cleanup
+failures, real child-process tests, and the Windows/Linux/macOS CI contract.
+
+
+The result distinguishes operation success from cleanup completeness: a direct-child-only result can have successful attempted operations while explicitly remaining incomplete because descendant ownership was not established.

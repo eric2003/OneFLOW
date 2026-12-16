@@ -8,6 +8,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from .path_utils import HostPathResolver
+
 
 SCHEMA_VERSION = 2
 _WORKSPACE_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -276,14 +278,14 @@ def _validate_dependency_graph(cases: list[WorkspaceCase]) -> None:
 
 def load_workspace(path: str | Path) -> WorkspaceDefinition:
     """Load and validate a workspace definition from a .ofw file."""
-    workspace_path = Path(path).expanduser().resolve()
+    workspace_path = HostPathResolver.resolve(path)
     data = json.loads(workspace_path.read_text(encoding="utf-8"))
     return WorkspaceDefinition.from_dict(data)
 
 
 def save_workspace(path: str | Path, workspace: WorkspaceDefinition) -> Path:
     """Validate and write a workspace definition as readable JSON."""
-    workspace_path = Path(path).expanduser().resolve()
+    workspace_path = HostPathResolver.resolve(path)
     if workspace_path.suffix.lower() != ".ofw":
         raise ValueError("Workspace files must use the .ofw extension.")
     validated = WorkspaceDefinition.from_dict(workspace.to_dict())

@@ -35,13 +35,19 @@ from tools.oneflow_gui.mesh_validation import (
     _geometry_lineage, geometry_lineage_rows, _project_required_physical_groups,
     _geometry_artifact_lineage_path, _write_geometry_artifact_lineage,
     _read_geometry_artifact_lineage, _downstream_lineage_artifacts,
-    _collect_run_artifacts, _artifact_file_state, _sha256_file,
+    _collect_run_artifacts, _artifact_file_state, _sha256_file, native_mesh_validation_rows,
     _persist_graph_stage_outcomes,
     recover_mesh_validation_run, list_mesh_validation_runs,
 )
 from tools.oneflow_gui.case_repository import _case_dimension
+from tools.oneflow_gui.process_execution import (
+    ProcessCleanupOperation, ProcessCleanupResult,
+)
 from tools.oneflow_gui.workflow_graph_runner import (
     CaseExecutionResult, WorkflowGraphRunResult,
+)
+from tools.oneflow_gui.execution_progress import (
+    PROGRESS_EVENT_PREFIX, parse_progress_event,
 )
 
 
@@ -103,7 +109,10 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
                             root, case_id, "main_left_branch_inlets",
                             implementation["id"],
                         )
-                        self.assertEqual(workspace.name, implementation["kind"])
+                        self.assertEqual(
+                            workspace.name,
+                            implementation.get("workspace_component", implementation["kind"]),
+                        )
                         self.assertEqual(workspace.parent.name, "main_left_branch_inlets")
 
                 baseline = mesh_validation_workspace(
@@ -257,7 +266,7 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
             implementations = by_id[case_id]["execution"]["implementations"]
             self.assertEqual(
                 {item["id"] for item in implementations},
-                {"python_reference", "native_cpp_geometry"},
+                {"python_reference", "hybrid", "native_cpp_geometry"},
             )
             cpp = next(item for item in implementations if item["id"] == "native_cpp_geometry")
             self.assertEqual(cpp["kind"], "cpp")
@@ -395,6 +404,65 @@ class RunArtifactInventoryTest(unittest.TestCase):
             )
             self.assertNotIn(str(root), by_path["stl_to_gmsh/input/model.stl"]["path"])
             self.assertNotIn("mesh-validation-report.json", by_path)
+
+    def test_existing_mesh_staging_preserves_native_report_and_gui_evidence(self):
+        validation = {
+            "validator_id": "geometry.circular_t_junction.boolean_union_containment",
+            "status": "PASS",
+            "message": "Native C++ containment validation passed.",
+            "evidence": {"tetrahedra_checked": 1448, "tolerance_m": 1.0e-6},
+        }
+        native_report = {
+            "schema": "oneflow.native-volume-mesh-report",
+            "version": 1,
+            "status": "validated",
+            "validations": [validation],
+        }
+        for report_style in ("stem", "mesh_suffix"):
+            with self.subTest(report_style=report_style), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                source = root / "source/model.msh"
+                source.parent.mkdir(parents=True)
+                source.write_bytes(b"native C++ mesh")
+                source_report = (
+                    source.with_suffix(".report.json")
+                    if report_style == "stem"
+                    else Path(f"{source}.report.json")
+                )
+                source_report.write_text(
+                    json.dumps(native_report), encoding="utf-8"
+                )
+                run_root = root / "run"
+                destination = run_root / "stl_to_gmsh/results/model.msh"
+
+                _copy_existing_mesh(source, destination)
+
+                staged_report = (
+                    destination.with_suffix(".report.json")
+                    if report_style == "stem"
+                    else Path(f"{destination}.report.json")
+                )
+                self.assertTrue(destination.is_file())
+                self.assertEqual(
+                    json.loads(staged_report.read_text(encoding="utf-8")),
+                    native_report,
+                )
+                report_path = run_root / "mesh-validation-report.json"
+                manifest = _collect_run_artifacts(run_root, report_path)
+                shared_report = {
+                    "artifacts": {
+                        "run_directory": str(run_root),
+                        "files": manifest,
+                    }
+                }
+                rows = native_mesh_validation_rows(shared_report)
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(rows[0]["kind"], "validation")
+                self.assertEqual(rows[0]["validator_id"], validation["validator_id"])
+                self.assertEqual(rows[0]["status"], "PASS")
+                self.assertEqual(rows[0]["evidence"], validation["evidence"])
+                self.assertIn(staged_report.relative_to(run_root).as_posix(),
+                              {item["path"] for item in manifest})
 
     def test_artifact_paths_report_available_missing_and_reject_escape_paths(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -1132,6 +1200,14 @@ class MeshValidationCatalogTest(unittest.TestCase):
             mesh_case_implementation_language(repository_root, "stl_to_gmsh_square"),
             "C++",
         )
+        self.assertEqual(
+            mesh_case_implementation_language(repository_root, "stl_to_gmsh_square_hybrid"),
+            "Hybrid",
+        )
+        choices = dict(mesh_case_choices(repository_root))
+        self.assertEqual(
+            choices["stl_to_gmsh_square_hybrid"], "STL to Gmsh: One Square QUAD_4 Cell (Hybrid)"
+        )
 
     def test_repository_catalog_exposes_3d_cylinder_existing_mesh(self):
         repository_root = Path(__file__).resolve().parents[2]
@@ -1558,6 +1634,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             )
             expected = (
                 ("python_reference", "Python Reference", False),
+                ("hybrid", "Hybrid", False),
                 ("native_cpp_geometry", expected_cpp_label, False),
             )
             self.assertEqual(
@@ -1572,6 +1649,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             ),
             (
                 ("python_reference", "Python Reference", False),
+                ("hybrid", "Hybrid (Not Applicable)", False),
                 ("native_cpp_geometry", "Native C++ (Not Applicable)", False),
             ),
         )
@@ -1580,6 +1658,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             [(identifier, label, is_default) for identifier, label, is_default in pipe_bend],
             [
                 ("python_reference", "Python Reference", False),
+                ("hybrid", "Hybrid", False),
                 ("native_cpp_geometry", "Native C++ (Production)", False),
             ],
         )
@@ -1588,17 +1667,17 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         self.assertEqual(
             [item[0] for item in tee],
-            ["python_stl_regions", "native_cpp_stl_regions"],
+            ["python_stl_regions", "hybrid", "cpp"],
         )
         self.assertEqual(
             [item[1] for item in tee],
-            ["Python", "Native C++"],
+            ["Python", "Hybrid", "C++"],
         )
         for route, expected_ids in (
-            ("occ_native", ["python_reference", "native_cpp_geometry"]),
-            ("occ_to_stl", ["python_stl_regions", "native_cpp_stl_regions"]),
-            ("manual_stl", ["python_reference", "native_cpp_stl_alias"]),
-            ("generic_planar_cut", ["python_reference", "native_cpp_geometry"]),
+            ("occ_native", ["python_reference", "hybrid", "cpp"]),
+            ("occ_to_stl", ["python_stl_regions", "hybrid", "cpp"]),
+            ("manual_stl", ["python_reference", "hybrid", "cpp"]),
+            ("generic_planar_cut", ["python_reference", "hybrid", "cpp"]),
         ):
             options = mesh_case_implementation_options(
                 repository_root,
@@ -1607,7 +1686,26 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 else "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
             )
             self.assertEqual([item[0] for item in options], expected_ids, route)
-            self.assertEqual([item[2] for item in options], [False, False], route)
+            self.assertEqual([item[2] for item in options], [False, False, False], route)
+            hybrid = next(item for item in options if item[0] == "hybrid")
+            self.assertEqual(hybrid[1], "Hybrid")
+            cpp = next(item for item in options if item[0] == "cpp")
+            self.assertEqual(cpp[1], "C++")
+            catalog_entry = next(
+                item for item in _catalog(repository_root)["cases"]
+                if item["id"] == (
+                    "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
+                    if route == "occ_native"
+                    else f"stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_{route}"
+                )
+            )
+            cpp_entry = next(
+                item for item in catalog_entry["execution"]["implementations"]
+                if item["id"] == "cpp"
+            )
+            self.assertEqual(cpp_entry["kind"], "cpp")
+            self.assertTrue(cpp_entry["script"])
+            self.assertTrue((repository_root / cpp_entry["script"]).is_file())
         self.assertEqual(
             mesh_case_implementation_options(
                 repository_root, "stl_to_gmsh_cube_single_hex"
@@ -1658,6 +1756,125 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         self.assertEqual(square_generic_entry["execution"]["kind"], "python")
 
+    def test_oecd_tee_gui_separates_python_hybrid_and_pure_cpp(self):
+        from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
+
+        repository_root = Path(__file__).resolve().parents[2]
+        case_ids = {
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut",
+        }
+        dialog = MeshValidationDialog(repository_root)
+        try:
+            pending = [dialog.case_tree.invisibleRootItem()]
+            found = {case_id: {} for case_id in case_ids}
+            while pending:
+                parent = pending.pop()
+                for index in range(parent.childCount()):
+                    child = parent.child(index)
+                    case_id = child.data(0, Qt.ItemDataRole.UserRole)
+                    if case_id in found:
+                        found[case_id][child.parent().text(0)] = child
+                    pending.append(child)
+
+            for case_id, implementations in found.items():
+                self.assertEqual(
+                    set(implementations), {"Python", "Hybrid", "C++"}, case_id
+                )
+                self.assertFalse(implementations["Python"].isDisabled(), case_id)
+                self.assertFalse(implementations["Hybrid"].isDisabled(), case_id)
+                self.assertFalse(implementations["C++"].isDisabled(), case_id)
+                self.assertIn("C++", implementations["C++"].text(0))
+        finally:
+            dialog.close()
+
+    def test_validation_output_label_tracks_selected_case_and_implementation(self):
+        from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
+
+        repository_root = Path(__file__).resolve().parents[2]
+        case_id = "stl_to_gmsh_pipe_tee_circular_duct_occ_native"
+        dialog = MeshValidationDialog(repository_root)
+        try:
+            leaves = [
+                item for items in dialog._case_items.values() for item in items
+            ]
+            dialog.case_tree.blockSignals(True)
+            for item in leaves:
+                item.setCheckState(0, Qt.CheckState.Unchecked)
+            matches = [
+                item for item in leaves
+                if item.data(0, Qt.ItemDataRole.UserRole) == case_id
+            ]
+            self.assertTrue(matches, "Prolate Spheroid must be present in the validation tree")
+            cpp_item = next(
+                item for item in matches
+                if item.data(0, Qt.ItemDataRole.UserRole + 1) == "native_cpp_geometry"
+            )
+            cpp_item.setCheckState(0, Qt.CheckState.Checked)
+            dialog.case_tree.blockSignals(False)
+            dialog._refresh_workspace_label()
+            expected = mesh_validation_workspace(
+                repository_root, case_id,
+                dialog.operating_mode_combo.currentData(),
+                "native_cpp_geometry",
+            )
+            self.assertEqual(
+                dialog.workspace_label.text(), "Validation output: " + str(expected)
+            )
+
+            python_item = next(
+                item for item in matches
+                if item.data(0, Qt.ItemDataRole.UserRole + 1) == "python_reference"
+            )
+            dialog.case_tree.blockSignals(True)
+            cpp_item.setCheckState(0, Qt.CheckState.Unchecked)
+            python_item.setCheckState(0, Qt.CheckState.Checked)
+            dialog.case_tree.blockSignals(False)
+            dialog._refresh_workspace_label()
+            python_expected = mesh_validation_workspace(
+                repository_root, case_id,
+                dialog.operating_mode_combo.currentData(),
+                "python_reference",
+            )
+            self.assertEqual(
+                dialog.workspace_label.text(),
+                "Validation output: " + str(python_expected),
+            )
+            self.assertNotEqual(expected, python_expected)
+        finally:
+            dialog.close()
+            dialog.deleteLater()
+
+    def test_validation_output_label_resolves_prolate_spheroid_with_default_mode_control(self):
+        from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
+
+        repository_root = Path(__file__).resolve().parents[2]
+        case_id = "stl_to_gmsh_prolate_spheroid_automatic_tetrahedra"
+        dialog = MeshValidationDialog(repository_root)
+        try:
+            leaves = [item for items in dialog._case_items.values() for item in items]
+            dialog.case_tree.blockSignals(True)
+            for item in leaves:
+                item.setCheckState(0, Qt.CheckState.Unchecked)
+            selected = next(
+                item for item in leaves
+                if item.data(0, Qt.ItemDataRole.UserRole) == case_id
+            )
+            selected.setCheckState(0, Qt.CheckState.Checked)
+            dialog.case_tree.blockSignals(False)
+
+            dialog._refresh_workspace_label()
+            expected = mesh_validation_workspace(repository_root, case_id)
+            self.assertEqual(
+                dialog.workspace_label.text(), "Validation output: " + str(expected)
+            )
+            self.assertIn("prolate_spheroid", str(expected))
+        finally:
+            dialog.close()
+            dialog.deleteLater()
+
     def test_square_generic_planar_cut_is_present_in_actual_validation_tree(self):
         from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
 
@@ -1682,8 +1899,8 @@ class MeshValidationCatalogTest(unittest.TestCase):
                         matches.append(child)
                     pending.append(child)
 
-            self.assertEqual(len(matches), 2)
-            self.assertEqual({item.parent().text(0) for item in matches}, {"Python", "C++"})
+            self.assertEqual(len(matches), 3)
+            self.assertEqual({item.parent().text(0) for item in matches}, {"Python", "Hybrid", "C++"})
             for item in matches:
                 self.assertIn("Generic Planar Cut", item.text(0))
                 self.assertEqual(item.parent().parent().text(0), "STL to Gmsh")
@@ -1741,6 +1958,18 @@ class MeshValidationCatalogTest(unittest.TestCase):
             Path(command[1]).resolve(),
             (repository_root / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_cpp_case.py").resolve(),
         )
+        hybrid_command = _mesh_case_command(
+            repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
+            Path("stage"), implementation_id="hybrid",
+        )
+        self.assertEqual(
+            Path(hybrid_command[1]).resolve(),
+            (repository_root / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_hybrid_case.py").resolve(),
+        )
+        hybrid_workspace = mesh_validation_workspace(
+            repository_root, case_id, implementation_id="hybrid"
+        )
+        self.assertEqual(hybrid_workspace.name, "hybrid")
         self.assertIn("--case-directory", command)
         self.assertIn("--gmsh", command)
         with self.assertRaisesRegex(
@@ -1776,6 +2005,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             options,
             (
                 ("python_reference", "Python Reference", False),
+                ("hybrid", "Hybrid", False),
                 ("native_cpp_geometry", "Native C++", False),
             ),
         )
@@ -1804,6 +2034,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         expected_options = (
             ("python_reference", "Python", False),
+            ("hybrid", "Hybrid", False),
             ("native_cpp_geometry", "C++", False),
         )
         for route in ("occ_native", "occ_to_stl"):
@@ -1827,6 +2058,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             ):
                 for implementation_id, component in (
                     ("python_reference", "python"),
+                    ("hybrid", "hybrid"),
                     ("native_cpp_geometry", "cpp"),
                 ):
                     with self.subTest(route=route, implementation=implementation_id):
@@ -1858,6 +2090,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             mesh_case_implementation_options(repository_root, entry["id"]),
             (
                 ("python_reference", "Python Reference", False),
+                ("hybrid", "Hybrid", False),
                 ("native_cpp_geometry", "Native C++ (Production)", False),
             ),
         )
@@ -1874,11 +2107,15 @@ class MeshValidationCatalogTest(unittest.TestCase):
             cpp_workspace = mesh_validation_workspace(
                 repository_root, entry["id"], implementation_id="native_cpp_geometry"
             )
+            hybrid_workspace = mesh_validation_workspace(
+                repository_root, entry["id"], implementation_id="hybrid"
+            )
         expected = (
             paths.mesh_validation / "pipe_bend" / "90_degree"
             / "manual_stl" / "automatic_tetrahedra" / "inlet_outlet"
         )
         self.assertEqual(python_workspace, expected / "python")
+        self.assertEqual(hybrid_workspace, expected / "hybrid")
         self.assertEqual(cpp_workspace, expected / "cpp")
         python_command = _mesh_case_command(
             repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
@@ -1887,6 +2124,14 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertEqual(
             Path(python_command[1]).resolve(),
             (repository_root / entry["execution"]["implementations"][0]["script"]).resolve(),
+        )
+        hybrid_command = _mesh_case_command(
+            repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
+            Path("stage"), implementation_id="hybrid",
+        )
+        self.assertEqual(
+            Path(hybrid_command[1]).resolve(),
+            (repository_root / "grid/stl_to_gmsh/run_pipe_geometry_hybrid_case.py").resolve(),
         )
         cpp_command = _mesh_case_command(
             repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
@@ -1915,7 +2160,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         ):
             command = _mesh_case_command(
                 repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
-                Path("stage"), mode, implementation_id="native_cpp_geometry",
+                Path("stage"), mode, implementation_id="cpp",
             )
             self.assertEqual(command[-2:], ["--operating-mode", mode])
             groups = _pipe_tee_required_physical_groups(mode)
@@ -1962,11 +2207,14 @@ class MeshValidationCatalogTest(unittest.TestCase):
             implementations = {
                 item["id"]: item for item in route_entry["execution"]["implementations"]
             }
-            self.assertEqual(set(implementations), {"python_reference", "native_cpp_geometry"})
+            self.assertEqual(set(implementations), {"python_reference", "hybrid", "native_cpp_geometry"})
+            hybrid = implementations["hybrid"]
+            self.assertEqual(hybrid["kind"], "cpp")
+            self.assertTrue((repository_root / hybrid["script"]).is_file(), case_id)
             options = mesh_case_implementation_options(repository_root, case_id)
             self.assertEqual(
                 [item[0] for item in options],
-                ["python_reference", "native_cpp_geometry"],
+                ["python_reference", "hybrid", "native_cpp_geometry"],
                 case_id,
             )
             cpp = implementations["native_cpp_geometry"]
@@ -1988,6 +2236,10 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 repository_root, case_id, implementation_id="native_cpp_geometry",
             )
             self.assertEqual(cpp_route_workspace.parts[-1], "cpp")
+            hybrid_workspace = mesh_validation_workspace(
+                repository_root, case_id, implementation_id="hybrid",
+            )
+            self.assertEqual(hybrid_workspace.parts[-1], "hybrid")
             for shared_script in route_entry["execution"]["shared_runner_scripts"]:
                 self.assertTrue((repository_root / shared_script).is_file(), shared_script)
         ordered_3d_ids = [
@@ -2039,6 +2291,21 @@ class MeshValidationCatalogTest(unittest.TestCase):
             Path(command[1]).resolve(),
             (repository_root / "grid/stl_to_gmsh/run_pipe_geometry_case.py").resolve(),
         )
+        hybrid_command = _mesh_case_command(
+            repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
+            Path("stage"), implementation_id="hybrid",
+        )
+        self.assertEqual(
+            Path(hybrid_command[1]).resolve(),
+            (repository_root / "grid/stl_to_gmsh/run_pipe_geometry_hybrid_case.py").resolve(),
+        )
+        self.assertEqual(
+            hybrid_command[hybrid_command.index("--geometry") + 1], "s-bend"
+        )
+        hybrid_workspace = mesh_validation_workspace(
+            repository_root, entry["id"], implementation_id="hybrid"
+        )
+        self.assertEqual(hybrid_workspace.parts[-1], "hybrid")
         geometry_index = command.index("--geometry")
         self.assertEqual(command[geometry_index + 1], "s-bend")
         cpp_workspace = mesh_validation_workspace(
@@ -2355,14 +2622,36 @@ class MeshValidationCatalogTest(unittest.TestCase):
         ))
         self.assertEqual(_graph_step_records(result), [
             {"case_id": "stl_to_gmsh", "status": "succeeded",
-             "message": "OneFLOW exited successfully."},
+             "message": "OneFLOW exited successfully.", "return_code": None,
+             "cleanup": None, "output_errors": []},
             {"case_id": "gmsh_to_cgns", "status": "failed",
-             "message": "Declared output artifacts were not produced: results/mesh.cgns"},
+             "message": "Declared output artifacts were not produced: results/mesh.cgns",
+             "return_code": None, "cleanup": None, "output_errors": []},
             {"case_id": "cgns_to_oneflow", "status": "skipped",
-             "message": "Blocked by unsuccessful dependencies: gmsh_to_cgns"},
+             "message": "Blocked by unsuccessful dependencies: gmsh_to_cgns",
+             "return_code": None, "cleanup": None, "output_errors": []},
             {"case_id": "oneflow_cfd_solve", "status": "skipped",
-             "message": "Blocked by unsuccessful dependencies: cgns_to_oneflow"},
+             "message": "Blocked by unsuccessful dependencies: cgns_to_oneflow",
+             "return_code": None, "cleanup": None, "output_errors": []},
         ])
+
+    def test_graph_step_records_preserve_process_diagnostics(self):
+        cleanup = ProcessCleanupResult(
+            "posix_process_group",
+            (ProcessCleanupOperation("posix_process_group", True, False, "permission denied"),),
+        )
+        errors = ("stdout read failed: OSError: pipe closed",)
+        result = WorkflowGraphRunResult("failed", (
+            CaseExecutionResult(
+                "stl_to_gmsh", "failed", "Process output stream failed; cleanup failed",
+                return_code=0, cleanup=cleanup, output_errors=errors,
+            ),
+        ))
+
+        record = _graph_step_records(result)[0]
+        self.assertEqual(record["return_code"], 0)
+        self.assertEqual(record["cleanup"]["success"], False)
+        self.assertEqual(record["output_errors"], list(errors))
 
     def test_prolate_spheroid_native_and_python_cases_are_validation_choices(self):
         repository_root = Path(__file__).resolve().parents[2]
@@ -3250,7 +3539,7 @@ class RectangularCBendMeshValidationRegistrationTest(unittest.TestCase):
                         [step["id"] for step in steps],
                         ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
                     )
-                    if implementation_id == "native_cpp_geometry":
+                    if implementation_id in {"native_cpp_geometry", "hybrid"}:
                         with mock.patch(
                             "tools.oneflow_gui.mesh_validation.discover_geometry_executable",
                             return_value=Path("OneFLOW_Geometry_CLI"),
@@ -3264,9 +3553,14 @@ class RectangularCBendMeshValidationRegistrationTest(unittest.TestCase):
                             root, entry, Path("OneFLOW"), Path("gmsh"), Path("case-run"),
                             implementation_id=implementation_id,
                         )
-                    if implementation_id == "native_cpp_geometry":
-                        self.assertEqual(Path(command[1]).resolve(),
-                                         (root / declared[1]["script"]).resolve())
+                    if implementation_id in {"native_cpp_geometry", "hybrid"}:
+                        implementation = next(
+                            item for item in declared if item["id"] == implementation_id
+                        )
+                        self.assertEqual(
+                            Path(command[1]).resolve(),
+                            (root / implementation["script"]).resolve(),
+                        )
                         self.assertIn("--geometry-executable", command)
                     else:
                         script_path = (root / entry["execution"]["script"]).resolve()
@@ -3395,5 +3689,468 @@ class CircularDuctWorkspaceLayoutTest(unittest.TestCase):
             workspace.parts[-4:],
             ("occ_native", "automatic_tetrahedra", "main_left_branch_inlets", "cpp"),
         )
+class OECDNEACircularDuctImplementationLayoutTest(unittest.TestCase):
+    def test_four_routes_have_python_hybrid_and_cpp_directories(self):
+        from tools.oneflow_gui.mesh_validation import _catalog
+        root = Path(__file__).resolve().parents[2]
+        catalog = _catalog(root)
+        routes = {
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall": "occ_native",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl": "occ_to_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl": "manual_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut": "generic_planar_cut",
+        }
+        user_paths = SimpleNamespace(mesh_validation=Path(tempfile.gettempdir()) / "oneflow-oecd-implementation-layout-test")
+        with mock.patch("tools.oneflow_gui.mesh_validation.UserDataPaths.discover", return_value=user_paths):
+            for case_id, route in routes.items():
+                entry = next(item for item in catalog["cases"] if item["id"] == case_id)
+                implementations = entry["execution"]["implementations"]
+                self.assertEqual([item["label"] for item in implementations], ["Python", "Hybrid", "C++"])
+                for implementation, component in zip(implementations, ("python", "hybrid", "cpp")):
+                    script = root / implementation["script"]
+                    self.assertTrue(script.is_file(), script)
+                    self.assertTrue((script.parent / "expected.json").is_file())
+                    if component != "python":
+                        self.assertTrue((script.parent / "benchmark.json").is_file())
+                    workspace = mesh_validation_workspace(root, case_id, "main_left_branch_inlets", implementation["id"])
+                    self.assertEqual(workspace.name, component)
+                    self.assertEqual(workspace.parent.name, "main_left_branch_inlets")
+                for flavor in ("hybrid", "cpp"):
+                    implementation_dir = root / entry["directory"] / flavor
+                    self.assertTrue((implementation_dir / "run_pipe_tee_cpp_case.py").is_file())
+                    if route in {"occ_to_stl", "manual_stl"}:
+                        self.assertTrue((implementation_dir / "run_pipe_tee_cpp_stl_case.py").is_file())
+                if case_id == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut":
+                    hybrid_entry = (root / implementations[1]["script"]).read_text(encoding="utf-8")
+                    cpp_entry = (root / implementations[2]["script"]).read_text(encoding="utf-8")
+                    self.assertIn("generate_volume_mesh", hybrid_entry)
+                    self.assertNotIn("generate_volume_mesh", cpp_entry)
+                    self.assertIn("SHARED_RUNNER", cpp_entry)
+                    shared_runner = root / entry["directory"] / "run_cpp_case.py"
+                    self.assertIn('"mesh-stl-volume"', shared_runner.read_text(encoding="utf-8"))
+                else:
+                    self.assertEqual((root / implementations[1]["script"]).read_bytes(), (root / implementations[2]["script"]).read_bytes())
+                hybrid_runner = root / entry["directory"] / "hybrid" / "run_pipe_tee_cpp_case.py"
+                cpp_runner = root / entry["directory"] / "cpp" / "run_pipe_tee_cpp_case.py"
+                if case_id == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall":
+                    hybrid_source = hybrid_runner.read_text(encoding="utf-8")
+                    cpp_source = cpp_runner.read_text(encoding="utf-8")
+                    self.assertIn("--python", hybrid_source)
+                    self.assertIn("--extractor", hybrid_source)
+                    self.assertNotIn("--python", cpp_source)
+                    self.assertNotIn("--extractor", cpp_source)
+                    self.assertIn("importlib.util.spec_from_file_location", cpp_source)
+                    self.assertIn(
+                        'Path(__file__).resolve().parents[2] / "run_pipe_tee_cpp_case.py"',
+                        cpp_source,
+                    )
+                    self.assertIn("main = MODULE.main", cpp_source)
+                    self.assertIn("run_case = MODULE.run_case", cpp_source)
+                    self.assertNotIn("from run_pipe_tee_cpp_case import", cpp_source)
+                    shared_runner = (
+                        root / Path(entry["directory"]).parent / "run_pipe_tee_cpp_case.py"
+                    )
+                    self.assertIn(
+                        '"oecd-nea-vattenfall-tee"',
+                        shared_runner.read_text(encoding="utf-8"),
+                    )
+                else:
+                    self.assertEqual(hybrid_runner.read_bytes(), cpp_runner.read_bytes())
+
+
+class HybridCppInventoryTest(unittest.TestCase):
+    def test_every_catalogued_cpp_route_has_an_independent_hybrid_counterpart(self):
+        root = Path(__file__).resolve().parents[2]
+        catalog = json.loads(
+            (root / "grid" / "case_catalog.json").read_text(encoding="utf-8")
+        )
+        entries = [*catalog.get("cases", []), *catalog.get("mesh_validation_inputs", [])]
+        checked = 0
+        for entry in entries:
+            implementations = (entry.get("execution") or {}).get("implementations", [])
+            cpp_routes = [
+                item for item in implementations
+                if item.get("kind") == "cpp" and item.get("id") != "hybrid"
+            ]
+            if not cpp_routes:
+                continue
+            hybrid_routes = [
+                item for item in implementations
+                if item.get("id") == "hybrid"
+                or item.get("workspace_component") == "hybrid"
+            ]
+            self.assertEqual(
+                len(hybrid_routes), 1,
+                f"{entry.get('id')}: every original C++ route needs exactly one Hybrid copy",
+            )
+            hybrid = hybrid_routes[0]
+            option_ids = [item[0] for item in mesh_case_implementation_options(root, entry["id"])]
+            self.assertIn("hybrid", option_ids, entry["id"])
+            self.assertEqual(hybrid.get("workspace_component"), "hybrid", entry["id"])
+            self.assertEqual(hybrid.get("kind"), "cpp", entry["id"])
+            self.assertIn("Hybrid", hybrid.get("label", ""), entry["id"])
+            for cpp in cpp_routes:
+                self.assertNotEqual(cpp.get("id"), "hybrid", entry["id"])
+                if cpp.get("status") == "Not Applicable":
+                    self.assertEqual(hybrid.get("status"), "Not Applicable", entry["id"])
+                    self.assertIsNone(hybrid.get("script"), entry["id"])
+                    continue
+                self.assertTrue(cpp.get("script"), entry["id"])
+                self.assertTrue(hybrid.get("script"), entry["id"])
+                cpp_script = root / cpp["script"]
+                hybrid_script = root / hybrid["script"]
+                self.assertTrue(cpp_script.is_file(), f"Missing original C++ runner: {cpp_script}")
+                self.assertTrue(hybrid_script.is_file(), f"Missing frozen Hybrid runner: {hybrid_script}")
+                self.assertNotEqual(cpp_script, hybrid_script, entry["id"])
+                cpp_source = cpp_script.read_text(encoding="utf-8")
+                hybrid_source = hybrid_script.read_text(encoding="utf-8")
+                if entry["id"].startswith("stl_to_gmsh_pipe_tee_square_duct"):
+                    # Square-tee C++ is now being migrated independently. Keep
+                    # the frozen Hybrid runner on its original Python volume
+                    # mesher until its own migration is explicitly requested.
+                    self.assertIn(
+                        "from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh",
+                        hybrid_source,
+                    )
+                    self.assertIn("mesh-stl-volume", cpp_source)
+                    self.assertNotIn("generate_volume_mesh", cpp_source)
+                elif entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut":
+                    # The C++ Generic Planar Cut entry delegates to the shared
+                    # native C++ route; the frozen Hybrid keeps its Python
+                    # volume-meshing implementation.
+                    self.assertIn("generate_volume_mesh", hybrid_source)
+                    self.assertNotIn("generate_volume_mesh", cpp_source)
+                    self.assertIn("SHARED_RUNNER", cpp_source)
+                    shared_runner = cpp_script.parent.parent / "run_cpp_case.py"
+                    shared_source = shared_runner.read_text(encoding="utf-8")
+                    self.assertIn('"mesh-stl-volume"', shared_source)
+                    self.assertIn("native_cpp_stl_volume_mesher", shared_source)
+                else:
+                    expected_hybrid_source = cpp_source
+                    if cpp_script.name == "run_pipe_bend_cpp_case.py":
+                        expected_hybrid_source = cpp_source.replace(
+                            "from grid.stl_to_gmsh.run_pipe_geometry_case import (",
+                            "from grid.stl_to_gmsh.run_pipe_geometry_hybrid_case import (",
+                        )
+                    self.assertEqual(
+                        hybrid_source,
+                        expected_hybrid_source,
+                        f"Hybrid must start as a copy of its C++ route: {entry['id']}",
+                    )
+                self.assertTrue(
+                    "hybrid" in hybrid_script.parts
+                    or "hybrid" in hybrid_script.stem.lower(),
+                    f"Hybrid runner must live in a distinct Hybrid path: {hybrid_script}",
+                )
+                self.assertEqual(cpp.get("kind"), hybrid.get("kind"), entry["id"])
+            checked += 1
+        self.assertGreaterEqual(checked, 40)
+
+    def test_all_standalone_cpp_mesh_cases_have_visible_hybrid_choices(self):
+        root = Path(__file__).resolve().parents[2]
+        catalog = json.loads(
+            (root / "grid" / "case_catalog.json").read_text(encoding="utf-8")
+        )
+        choices = dict(mesh_case_choices(root))
+        for entry in catalog["cases"]:
+            if entry.get("group") != "STL to Gmsh":
+                continue
+            if not str(entry.get("directory", "")).endswith("/cpp"):
+                continue
+            hybrid_id = f"{entry['id']}_hybrid"
+            self.assertIn(hybrid_id, choices, entry["id"])
+            self.assertTrue(choices[hybrid_id].endswith("(Hybrid)"), hybrid_id)
+
+    def test_route_level_cpp_directories_are_copied_to_hybrid(self):
+        root = Path(__file__).resolve().parents[2]
+        catalog = json.loads(
+            (root / "grid" / "case_catalog.json").read_text(encoding="utf-8")
+        )
+        checked = 0
+        for entry in catalog["cases"]:
+            implementations = (entry.get("execution") or {}).get("implementations", [])
+            if not any(item.get("kind") == "cpp" and item.get("id") != "hybrid"
+                       for item in implementations):
+                continue
+            case_directory = root / entry["directory"]
+            if entry["directory"].replace("\\\\", "/").endswith("/cpp"):
+                source_directory = case_directory
+                hybrid_directory = case_directory.parent / "hybrid"
+            else:
+                source_directory = case_directory / "cpp"
+                hybrid_directory = case_directory / "hybrid"
+            if not source_directory.is_dir():
+                continue
+            source_files = {
+                path.relative_to(source_directory).as_posix(): path.read_bytes()
+                for path in source_directory.rglob("*")
+                if path.is_file() and "__pycache__" not in path.parts
+                and path.suffix not in {".pyc", ".pyo"}
+            }
+            if not source_files:
+                continue
+            hybrid_files = {
+                path.relative_to(hybrid_directory).as_posix(): path.read_bytes()
+                for path in hybrid_directory.rglob("*")
+                if path.is_file() and "__pycache__" not in path.parts
+                and path.suffix not in {".pyc", ".pyo"}
+            }
+            self.assertEqual(set(source_files), set(hybrid_files), entry["id"])
+            for relative_path, cpp_content in source_files.items():
+                hybrid_content = hybrid_files[relative_path]
+                if (entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut"
+                        and relative_path == "run_cpp_case.py"):
+                    cpp_text = cpp_content.decode("utf-8")
+                    hybrid_text = hybrid_content.decode("utf-8")
+                    self.assertIn("generate_volume_mesh", hybrid_text, entry["id"])
+                    self.assertNotIn("generate_volume_mesh", cpp_text, entry["id"])
+                    self.assertIn("SHARED_RUNNER", cpp_text, entry["id"])
+                    shared_runner = source_directory.parent / "run_cpp_case.py"
+                    shared_source = shared_runner.read_text(encoding="utf-8")
+                    self.assertIn('"mesh-stl-volume"', shared_source, entry["id"])
+                    self.assertIn("native_cpp_stl_volume_mesher", shared_source, entry["id"])
+                elif (entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
+                        and relative_path == "run_pipe_tee_cpp_case.py"):
+                    # The original Hybrid route remains Python-backed while the
+                    # independent C++ route owns the native geometry command.
+                    cpp_text = cpp_content.decode("utf-8")
+                    hybrid_text = hybrid_content.decode("utf-8")
+                    self.assertIn("--python", hybrid_text, entry["id"])
+                    self.assertIn("--extractor", hybrid_text, entry["id"])
+                    self.assertNotIn("--python", cpp_text, entry["id"])
+                    self.assertNotIn("--extractor", cpp_text, entry["id"])
+                    self.assertIn(
+                        "importlib.util.spec_from_file_location",
+                        cpp_text,
+                        entry["id"],
+                    )
+                    self.assertIn(
+                        'Path(__file__).resolve().parents[2] / "run_pipe_tee_cpp_case.py"',
+                        cpp_text,
+                        entry["id"],
+                    )
+                    self.assertIn("main = MODULE.main", cpp_text, entry["id"])
+                    self.assertIn("run_case = MODULE.run_case", cpp_text, entry["id"])
+                    self.assertNotIn(
+                        "from run_pipe_tee_cpp_case import", cpp_text, entry["id"]
+                    )
+                    shared_runner = (
+                        root / Path(entry["directory"]).parent / "run_pipe_tee_cpp_case.py"
+                    )
+                    self.assertIn(
+                        '"oecd-nea-vattenfall-tee"',
+                        shared_runner.read_text(encoding="utf-8"),
+                        entry["id"],
+                    )
+                else:
+                    self.assertEqual(cpp_content, hybrid_content, f"{entry['id']}: {relative_path}")
+            checked += 1
+        self.assertGreaterEqual(checked, 30)
+
+    def test_hybrid_and_cpp_workspaces_are_independently_resolved(self):
+        root = Path(__file__).resolve().parents[2]
+        catalog = json.loads(
+            (root / "grid" / "case_catalog.json").read_text(encoding="utf-8")
+        )
+        entries = [*catalog.get("cases", []), *catalog.get("mesh_validation_inputs", [])]
+        user_paths = SimpleNamespace(
+            mesh_validation=Path(tempfile.gettempdir()) / "oneflow-hybrid-cpp-inventory-test"
+        )
+        checked = 0
+        with mock.patch(
+            "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
+            return_value=user_paths,
+        ):
+            for entry in entries:
+                implementations = (entry.get("execution") or {}).get("implementations", [])
+                if not any(item.get("id") == "hybrid" for item in implementations):
+                    continue
+                cpp = next(
+                    (item for item in implementations
+                     if item.get("kind") == "cpp" and item.get("id") != "hybrid"),
+                    None,
+                )
+                if cpp is None or cpp.get("status") == "Not Applicable":
+                    continue
+                hybrid = next(item for item in implementations if item.get("id") == "hybrid")
+                cpp_workspace = mesh_validation_workspace(
+                    root, entry["id"], implementation_id=cpp["id"]
+                )
+                hybrid_workspace = mesh_validation_workspace(
+                    root, entry["id"], implementation_id="hybrid"
+                )
+                self.assertNotEqual(cpp_workspace, hybrid_workspace, entry["id"])
+                self.assertEqual(hybrid_workspace.name, "hybrid", entry["id"])
+                checked += 1
+        self.assertGreaterEqual(checked, 40)
+
+
+
+class NativeMeshValidationReportConsumerTest(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.report_dir = self.root / "native"
+        self.report_dir.mkdir()
+        self.run_report = {
+            "schema": "oneflow.run-report", "version": 1,
+            "artifacts": {"run_directory": str(self.root), "files": []},
+        }
+
+    def add_native_report(self, name, validations, *, schema="oneflow.native-volume-mesh-report", version=1):
+        path = self.report_dir / name
+        path.write_text(json.dumps({
+            "schema": schema, "version": version, "validations": validations,
+        }), encoding="utf-8")
+        self.run_report["artifacts"]["files"].append({
+            "path": path.relative_to(self.root).as_posix(),
+        })
+        return path
+
+    def test_reads_pass_warn_fail_and_preserves_structured_evidence(self):
+        evidence = {"checked_entities": 12, "details": {"minimum_gap": 0.25}}
+        self.add_native_report("mesh.msh.report.json", [
+            {"validator_id": "geometry.pass", "status": "PASS", "message": "Passed.", "evidence": {}},
+            {"validator_id": "geometry.warn", "status": "WARN", "message": "Review needed.", "evidence": evidence},
+            {"validator_id": "geometry.fail", "status": "FAIL", "message": "Failed.", "evidence": {}},
+        ])
+        rows = native_mesh_validation_rows(self.run_report)
+        self.assertEqual([row["status"] for row in rows], ["PASS", "WARN", "FAIL"])
+        self.assertEqual(rows[1]["evidence"], evidence)
+        self.assertEqual(rows[1]["validator_id"], "geometry.warn")
+
+    def test_reads_multiple_native_reports_and_records(self):
+        self.add_native_report("first.msh.report.json", [
+            {"validator_id": "first", "status": "PASS", "message": "", "evidence": {}},
+        ])
+        self.add_native_report("second.msh.report.json", [
+            {"validator_id": "second-a", "status": "WARN", "message": "a", "evidence": {}},
+            {"validator_id": "second-b", "status": "PASS", "message": "b", "evidence": {}},
+        ])
+        rows = native_mesh_validation_rows(self.run_report)
+        self.assertEqual([row["validator_id"] for row in rows], ["first", "second-a", "second-b"])
+
+    def test_legacy_report_without_native_artifacts_remains_compatible(self):
+        self.assertEqual(native_mesh_validation_rows(self.run_report), ())
+
+    def test_native_report_without_validator_records_is_not_malformed(self):
+        self.add_native_report("empty.msh.report.json", [])
+        # The native pipeline may have no configured validators; older report
+        # writers may omit the optional array entirely.
+        path = self.report_dir / "empty-legacy.msh.report.json"
+        path.write_text(json.dumps({
+            "schema": "oneflow.native-volume-mesh-report", "version": 1,
+        }), encoding="utf-8")
+        self.run_report["artifacts"]["files"].append({"path": path.relative_to(self.root).as_posix()})
+        rows = native_mesh_validation_rows(self.run_report)
+        self.assertEqual([row["status"] for row in rows], ["NO_VALIDATIONS", "NO_VALIDATIONS"])
+
+    def test_unhashable_status_is_reported_as_invalid(self):
+        self.add_native_report("bad-status.msh.report.json", [
+            {"validator_id": "bad.status", "status": [], "message": "bad", "evidence": {}},
+        ])
+        rows = native_mesh_validation_rows(self.run_report)
+        self.assertEqual(rows[0]["status"], "INVALID")
+
+    def test_missing_native_report_listed_in_manifest_is_visible(self):
+        self.run_report["artifacts"]["files"].append({
+            "path": "native/missing.msh.report.json",
+        })
+        rows = native_mesh_validation_rows(self.run_report)
+        self.assertEqual(rows[0]["status"], "MISSING")
+        self.assertIn("is missing", rows[0]["message"])
+
+    def test_native_pipeline_failure_before_validators_keeps_error_visible(self):
+        path = self.report_dir / "failed.msh.report.json"
+        path.write_text(json.dumps({
+            "schema": "oneflow.native-volume-mesh-report",
+            "version": 1,
+            "status": "failed",
+            "error": "Gmsh generation failed.",
+        }), encoding="utf-8")
+        self.run_report["artifacts"]["files"].append({
+            "path": path.relative_to(self.root).as_posix(),
+        })
+        rows = native_mesh_validation_rows(self.run_report)
+        self.assertEqual(rows[0]["status"], "NO_VALIDATIONS")
+        self.assertIn("Gmsh generation failed", rows[0]["message"])
+
+    def test_malformed_native_json_is_reported_without_raising(self):
+        path = self.report_dir / "broken.msh.report.json"
+        path.write_text("{", encoding="utf-8")
+        self.run_report["artifacts"]["files"].append({"path": path.relative_to(self.root).as_posix()})
+        rows = native_mesh_validation_rows(self.run_report)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["status"], "INVALID")
+
+    def test_unsupported_schema_version_and_validation_shape_are_reported(self):
+        self.add_native_report("schema.msh.report.json", [], schema="wrong.schema")
+        self.add_native_report("version.msh.report.json", [], version=2)
+        self.add_native_report("shape.msh.report.json", {"not": "a list"})
+        rows = native_mesh_validation_rows(self.run_report)
+        self.assertEqual([row["status"] for row in rows], ["INVALID", "INVALID", "INVALID"])
+
+    def test_path_traversal_is_rejected(self):
+        self.run_report["artifacts"]["files"].append({"path": "../outside.msh.report.json"})
+        rows = native_mesh_validation_rows(self.run_report)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["status"], "INVALID")
+        self.assertIn("safe relative path", rows[0]["message"])
+
+
+
+class ExecutionProgressProtocolTest(unittest.TestCase):
+    def test_parse_versioned_progress_event(self):
+        event = {
+            "schema": "oneflow.execution-progress",
+            "version": 1,
+            "case_id": "stl_to_gmsh",
+            "stage_id": "stl_to_gmsh",
+            "status": "running",
+            "completed_stages": 0,
+            "total_stages": 5,
+            "overall_percent": 0,
+            "message": "Stage started.",
+        }
+        self.assertEqual(
+            parse_progress_event(PROGRESS_EVENT_PREFIX + json.dumps(event)),
+            event,
+        )
+
+    def test_parse_backend_substage_progress_without_workflow_percent(self):
+        event = {
+            "schema": "oneflow.execution-progress",
+            "version": 1,
+            "workflow": "mesh_validation",
+            "case_id": "stl_to_gmsh",
+            "stage_id": "native_geometry.gmsh_surface_mesh",
+            "status": "running",
+            "progress_scope": "substage",
+            "completed_substages": 1,
+            "total_substages": 6,
+            "substage_percent": 16,
+            "message": "Gmsh is generating the OCC surface mesh.",
+        }
+        self.assertEqual(
+            parse_progress_event(PROGRESS_EVENT_PREFIX + json.dumps(event)),
+            event,
+        )
+
+    def test_ignore_unstructured_or_unsupported_progress_output(self):
+        self.assertIsNone(parse_progress_event("ordinary Gmsh output"))
+        self.assertIsNone(parse_progress_event(PROGRESS_EVENT_PREFIX + "{"))
+        unsupported = {
+            "schema": "oneflow.execution-progress",
+            "version": 2,
+            "case_id": "stl_to_gmsh",
+            "stage_id": "stl_to_gmsh",
+            "status": "running",
+        }
+        self.assertIsNone(parse_progress_event(
+            PROGRESS_EVENT_PREFIX + json.dumps(unsupported)
+        ))
+
+
 if __name__ == "__main__":
     unittest.main()

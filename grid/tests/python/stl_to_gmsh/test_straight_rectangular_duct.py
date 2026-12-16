@@ -123,7 +123,7 @@ $EndElements
             implementations = entry["execution"]["implementations"]
             self.assertEqual(
                 {item["id"] for item in implementations},
-                {"python_reference", "native_cpp_geometry"},
+                {"python_reference", "hybrid", "native_cpp_geometry"},
             )
             cpp = next(item for item in implementations if item["id"] == "native_cpp_geometry")
             self.assertEqual(cpp["kind"], "cpp")
@@ -145,9 +145,9 @@ $EndElements
         for entry in entries:
             self.assertEqual(
                 {item[0] for item in mesh_case_implementation_options(ROOT, entry["id"])},
-                {"python_reference", "native_cpp_geometry"},
+                {"python_reference", "hybrid", "native_cpp_geometry"},
             )
-            for implementation_id in ("python_reference", "native_cpp_geometry"):
+            for implementation_id in ("python_reference", "hybrid", "native_cpp_geometry"):
                 steps = build_mesh_validation_cases(
                     ROOT, entry["id"], "laminar_flat_plate", implementation_id
                 )
@@ -156,7 +156,8 @@ $EndElements
                 workspaces.add(str(mesh_validation_workspace(
                     ROOT, entry["id"], implementation_id=implementation_id
                 )))
-        self.assertEqual(len(workspaces), 8)
+        # Four routes x three explicit implementations (Python, Hybrid, native C++).
+        self.assertEqual(len(workspaces), 12)
         generic = next(item for item in entries if item["id"].endswith("generic_planar_cut"))
         self.assertEqual(generic["geometry_source"], "generic_planar_cut")
         self.assertNotIn("surface_operation", generic)

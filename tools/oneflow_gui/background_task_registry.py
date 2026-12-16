@@ -6,15 +6,36 @@ import json
 import os
 import tempfile
 import time
-from contextlib import contextmanager
-from typing import Callable, Iterator
+from typing import Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .file_lock import exclusive_file_lock
+
 
 ACTIVE_STATUSES = frozenset({"starting", "running", "stopping"})
 TERMINAL_STATUSES = frozenset({"succeeded", "failed", "stopped", "lost"})
+VALID_STATUSES = ACTIVE_STATUSES | TERMINAL_STATUSES
+ALLOWED_STATUS_TRANSITIONS = {
+    "starting": frozenset({"running", "stopping", "failed", "lost"}),
+    "running": frozenset({"stopping", "succeeded", "failed", "stopped", "lost"}),
+    "stopping": frozenset({"succeeded", "failed", "stopped", "lost"}),
+    "succeeded": frozenset(),
+    "failed": frozenset(),
+    "stopped": frozenset(),
+    "lost": frozenset(),
+}
+
+
+def _validate_status_transition(current: str, updated: str) -> None:
+    """Reject unknown statuses and transitions that violate task lifecycle."""
+    if updated not in VALID_STATUSES:
+        raise ValueError(f"Unknown background task status: {updated!r}.")
+    if updated != current and updated not in ALLOWED_STATUS_TRANSITIONS.get(current, ()):
+        raise ValueError(
+            f"Invalid background task status transition: {current!r} -> {updated!r}."
+        )
 
 
 def utc_now() -> str:
@@ -37,6 +58,8 @@ class BackgroundTask:
     updated_at: str
     log_file: str
     message: str = ""
+    host_identity: str | None = None
+    process_identity: str | None = None
 
     @classmethod
     def create(
@@ -74,39 +97,26 @@ class BackgroundTaskRegistry:
         self.records_directory = root / "background-tasks"
         self.records_directory.mkdir(parents=True, exist_ok=True)
 
+    def stop_file_path(self, task_id: str) -> Path:
+        """Return the validated cooperative-stop signal path for one task."""
+        self._path(task_id)
+        return self.records_directory / f"{task_id}.stop"
+
     def _path(self, task_id: str) -> Path:
         if not task_id or Path(task_id).name != task_id or task_id in {".", ".."}:
             raise ValueError("Invalid background task ID.")
         return self.records_directory / f"{task_id}.json"
 
-    @contextmanager
-    def _exclusive_access(self) -> Iterator[None]:
-        """Serialize registry read-modify-write operations across processes."""
-        lock_path = self.root / ".background-task-registry.lock"
-        with lock_path.open("a+b") as stream:
-            stream.seek(0, os.SEEK_END)
-            if stream.tell() == 0:
-                stream.write(b"\0")
-                stream.flush()
-            stream.seek(0)
-            if os.name == "nt":
-                import msvcrt
-
-                msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
-            else:
-                import fcntl
-
-                fcntl.flock(stream.fileno(), fcntl.LOCK_EX)
-            try:
-                yield
-            finally:
-                if os.name == "nt":
-                    msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
-                else:
-                    fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+    def _exclusive_access(self):
+        """Return the shared lock context for registry operations."""
+        return exclusive_file_lock(
+            self.root / ".background-task-registry.lock"
+        )
 
     def _save_unlocked(self, task: BackgroundTask) -> None:
         """Atomically persist a task record while the caller owns the registry lock."""
+        if task.status not in VALID_STATUSES:
+            raise ValueError(f"Unknown background task status: {task.status!r}.")
         path = self._path(task.task_id)
         payload = {
             "schema_version": self.SCHEMA_VERSION,
@@ -150,6 +160,8 @@ class BackgroundTaskRegistry:
         task = BackgroundTask(**payload["task"])
         if task.task_id != task_id:
             raise ValueError(f"Background task ID does not match {path}.")
+        if task.status not in VALID_STATUSES:
+            raise ValueError(f"Unknown background task status: {task.status!r}.")
         return task
 
     def load(self, task_id: str) -> BackgroundTask:
@@ -168,6 +180,7 @@ class BackgroundTaskRegistry:
             updated = transform(current)
             if updated.task_id != task_id:
                 raise ValueError("A background task update cannot change its ID.")
+            _validate_status_transition(current.status, updated.status)
             self._save_unlocked(updated)
             return updated
 

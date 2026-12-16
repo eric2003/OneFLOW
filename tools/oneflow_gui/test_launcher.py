@@ -50,6 +50,10 @@ class BytecodeCacheRootTest(unittest.TestCase):
             "C:/Users/test/AppData/Local/OneFLOW/pycache",
         )
 
+    def test_unknown_platform_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Unsupported host platform"):
+            _bytecode_cache_root(platform="freebsd", environ={}, home=Path("/home/test"))
+
     def test_macos_uses_library_caches(self):
         root = _bytecode_cache_root(
             platform="darwin",
