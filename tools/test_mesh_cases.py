@@ -817,6 +817,46 @@ class MeshCaseCatalogTest(unittest.TestCase):
         self.assertEqual(errors, ["sample: case profile root must be an object"])
 
 
+    def test_native_cli_runner_is_valid_without_a_python_script(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            case_dir = root / "grid" / "sample"
+            (case_dir / "input").mkdir(parents=True)
+            (case_dir / "expected.json").write_text("{}", encoding="utf-8")
+            entry = {
+                "id": "sample",
+                "directory": "grid/sample",
+                "execution": {
+                    "kind": "python",
+                    "script": "grid/sample/run_case.py",
+                    "generates_input": True,
+                    "implementations": [
+                        {
+                            "id": "cpp_native",
+                            "kind": "cpp",
+                            "runner": "native_cli",
+                            "command": "sample-native",
+                        }
+                    ],
+                },
+            }
+            (root / "grid" / "sample" / "run_case.py").write_text(
+                "pass\\n", encoding="utf-8"
+            )
+
+            self.assertEqual(validate_case(root, entry), [])
+
+            invalid = json.loads(json.dumps(entry))
+            invalid["execution"]["implementations"][0]["runner"] = "unknown"
+            errors = validate_case(root, invalid)
+            self.assertTrue(any("unsupported runner" in error for error in errors), errors)
+
+            invalid = json.loads(json.dumps(entry))
+            invalid["execution"]["implementations"][0]["kind"] = "python"
+            errors = validate_case(root, invalid)
+            self.assertTrue(any("native_cli runner requires kind 'cpp'" in error for error in errors), errors)
+
+
 class HybridCaseDirectoryParityTest(unittest.TestCase):
     def test_every_catalogued_cpp_only_case_has_an_exact_hybrid_directory_copy(self) -> None:
         catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")
