@@ -92,10 +92,14 @@ class PipeTeeGeometryTest(unittest.TestCase):
         for implementation in (
             *native_implementations.values(), *stl_implementations.values()
         ):
-            self.assertTrue(
-                (ROOT / implementation["script"]).is_file(),
-                implementation["script"],
-            )
+            if implementation.get("runner") == "native_cli":
+                self.assertNotIn("script", implementation)
+                self.assertTrue(implementation.get("command"))
+            else:
+                self.assertTrue(
+                    (ROOT / implementation["script"]).is_file(),
+                    implementation["script"],
+                )
         self.assertEqual(native_implementations["hybrid"]["kind"], "cpp")
         self.assertEqual(stl_implementations["hybrid"]["kind"], "cpp")
         self.assertEqual(
@@ -146,7 +150,10 @@ class PipeTeeGeometryTest(unittest.TestCase):
             }
             self.assertIn("python", implementations, case_id)
             self.assertIn("cpp", implementations, case_id)
-            self.assertTrue((ROOT / implementations["cpp"]["script"]).is_file())
+            cpp = implementations["cpp"]
+            self.assertEqual(cpp.get("runner"), "native_cli", case_id)
+            self.assertTrue(cpp.get("command"), case_id)
+            self.assertNotIn("script", cpp, case_id)
         generic = cases[route_ids[-1]]["execution"]
         inset = next(
             item for item in generic["runtime_arguments"]
