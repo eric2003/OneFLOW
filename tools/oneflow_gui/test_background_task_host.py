@@ -8,7 +8,7 @@ import sys
 import tempfile
 import unittest
 from dataclasses import replace
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from pathlib import Path
 
 from tools.oneflow_gui.background_task_host import run_host
