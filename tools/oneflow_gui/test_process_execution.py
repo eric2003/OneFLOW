@@ -200,7 +200,7 @@ class ProcessExecutionTest(unittest.TestCase):
 
     def test_posix_cleanup_retry_retains_prior_termination_failure(self) -> None:
         from tools.oneflow_gui.process_control import ProcessTerminationResult
-        from tools.oneflow_gui.process_execution import _cleanup_process_resources
+        from tools.oneflow_gui.process_execution import cleanup_process_resources
 
         process = Mock()
         process.pid = 12345
@@ -214,7 +214,7 @@ class ProcessExecutionTest(unittest.TestCase):
                 return_value=True,
             ) as terminate_group,
         ):
-            result = _cleanup_process_resources(
+            result = cleanup_process_resources(
                 process, job_attached=False, termination_result=termination
             )
         self.assertTrue(result.success)

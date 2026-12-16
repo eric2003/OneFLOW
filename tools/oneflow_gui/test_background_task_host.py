@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -78,7 +79,10 @@ class BackgroundTaskHostTest(unittest.TestCase):
         self.assertEqual(task.status, "succeeded")
         self.assertIsNotNone(task.host_pid)
         self.assertIsNotNone(task.process_pid)
-        self.assertIn("host-output", self.log_file.read_text(encoding="utf-8"))
+        log_output = self.log_file.read_text(encoding="utf-8")
+        self.assertIn("host-output", log_output)
+        self.assertIn("Process cleanup result:", log_output)
+        self.assertIn('"ownership"', log_output)
 
     def test_host_stops_active_process_when_stop_file_appears(self) -> None:
         def popen_and_request_stop(*args, **kwargs):
@@ -199,12 +203,53 @@ class BackgroundTaskHostTest(unittest.TestCase):
             (self.registry.records_directory / f"{task.task_id}.stop").exists()
         )
 
+    @unittest.skipUnless(os.name == "posix", "Requires POSIX process groups")
+    def test_host_cleans_up_descendants_after_successful_parent_exit(self) -> None:
+        started = self.root / "descendant-started.txt"
+        survived = self.root / "descendant-survived.txt"
+        child_code = (
+            "import pathlib, time; "
+            f"pathlib.Path({str(started)!r}).write_text('ready'); "
+            "time.sleep(1.0); "
+            f"pathlib.Path({str(survived)!r}).write_text('alive')"
+        )
+        parent_code = (
+            "import pathlib, subprocess, sys, time\n"
+            f"subprocess.Popen([sys.executable, '-S', '-c', {child_code!r}])\n"
+            f"started = pathlib.Path({str(started)!r})\n"
+            "deadline = time.monotonic() + 5\n"
+            "while not started.exists() and time.monotonic() < deadline:\n"
+            "    time.sleep(0.01)\n"
+            "print('parent-exit', flush=True)\n"
+        )
+
+        result = run_host(
+            root=self.root,
+            task_id="task-001",
+            command=[sys.executable, "-S", "-c", parent_code],
+            cwd=self.root,
+            poll_interval=0.01,
+        )
+
+        self.assertEqual(result, 0, self.log_file.read_text(encoding="utf-8"))
+        self.assertTrue(started.is_file())
+        time.sleep(1.2)
+        self.assertFalse(survived.exists())
+        log_output = self.log_file.read_text(encoding="utf-8")
+        self.assertIn('"ownership": "posix_process_group"', log_output)
+
     def test_host_finalizes_task_when_job_handle_close_fails(self) -> None:
         from unittest.mock import patch
 
-        with patch(
-            "tools.oneflow_gui.background_task_host.close_process_job",
-            side_effect=OSError("simulated job handle close failure"),
+        with (
+            patch(
+                "tools.oneflow_gui.background_task_host.attach_process_job",
+                return_value=True,
+            ),
+            patch(
+                "tools.oneflow_gui.process_execution.close_process_job",
+                side_effect=OSError("simulated job handle close failure"),
+            ),
         ):
             result = run_host(
                 root=self.root,
@@ -219,6 +264,7 @@ class BackgroundTaskHostTest(unittest.TestCase):
         self.assertEqual(task.status, "succeeded")
         log_output = self.log_file.read_text(encoding="utf-8")
         self.assertIn("job cleanup error", log_output.lower())
+        self.assertIn("CloseHandle failed after retry", log_output)
         self.assertIn("Final status: succeeded", log_output)
 
     def test_host_records_nonzero_exit(self) -> None:

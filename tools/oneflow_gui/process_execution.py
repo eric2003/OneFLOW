@@ -98,28 +98,45 @@ class ProcessExecution:
             return "cancelled"
         return "succeeded" if self.return_code == 0 else "failed"
 
-def _cleanup_process_resources(
+def cleanup_process_resources(
     process: subprocess.Popen[object],
     *,
     job_attached: bool,
     termination_result: ProcessTerminationResult | None = None,
 ) -> ProcessCleanupResult:
-    """Release owned resources and merge any earlier termination evidence."""
+    """Release owned process resources and retain prior termination evidence.
+
+    Shared by streaming execution and detached task hosts so every process
+    entry point applies the same platform ownership and cleanup contract.
+    """
     prior_diagnostics = list(termination_result.diagnostics) if termination_result else []
     if job_attached:
-        closed = close_process_job(process)
-        close_detail = ""
+        close_errors: list[str] = []
+        try:
+            closed = close_process_job(process)
+        except Exception as error:
+            closed = False
+            close_errors.append(
+                f"CloseHandle raised {type(error).__name__}: {error}"
+            )
         if not closed:
-            retried = close_process_job(process)
+            try:
+                retried = close_process_job(process)
+            except Exception as error:
+                retried = False
+                close_errors.append(
+                    f"CloseHandle retry raised {type(error).__name__}: {error}"
+                )
             close_detail = (
                 "CloseHandle failed on the first attempt; retry succeeded."
                 if retried else "CloseHandle failed after retry."
             )
+            close_errors.append(close_detail)
             closed = retried
-        details = prior_diagnostics + ([close_detail] if close_detail else [])
-        if not closed and not close_detail:
-            details.append("CloseHandle failed for the owned Job Object.")
-        operation = ProcessCleanupOperation("windows_job_object", True, closed, "; ".join(details))
+        details = prior_diagnostics + close_errors
+        operation = ProcessCleanupOperation(
+            "windows_job_object", True, closed, "; ".join(details)
+        )
         return ProcessCleanupResult("windows_job_object", (operation,))
 
     if current_platform_key() in {"linux", "darwin"}:
@@ -206,7 +223,7 @@ def execute_process(
 
         while process.poll() is None or not reader_finished:
             if process.poll() is not None and not resources_cleaned:
-                cleanup_result = _cleanup_process_resources(
+                cleanup_result = cleanup_process_resources(
                     process, job_attached=job_attached,
                     termination_result=termination_result,
                 )
@@ -218,7 +235,7 @@ def execute_process(
                     on_cancel()
                 termination_result = terminate_and_reap(process)
                 if not resources_cleaned:
-                    cleanup_result = _cleanup_process_resources(
+                    cleanup_result = cleanup_process_resources(
                         process, job_attached=job_attached,
                     termination_result=termination_result,
                     )
@@ -236,7 +253,7 @@ def execute_process(
                 if process.poll() is None:
                     termination_result = terminate_and_reap(process)
                     if not resources_cleaned:
-                        cleanup_result = _cleanup_process_resources(
+                        cleanup_result = cleanup_process_resources(
                             process, job_attached=job_attached,
                     termination_result=termination_result,
                         )
@@ -245,7 +262,7 @@ def execute_process(
                 on_output(value)
 
         if not resources_cleaned:
-            cleanup_result = _cleanup_process_resources(
+            cleanup_result = cleanup_process_resources(
                 process, job_attached=job_attached,
                     termination_result=termination_result,
             )
@@ -265,7 +282,7 @@ def execute_process(
                 termination_result = terminate_and_reap(process)
         finally:
             if not resources_cleaned:
-                cleanup_result = _cleanup_process_resources(
+                cleanup_result = cleanup_process_resources(
                     process, job_attached=job_attached,
                     termination_result=termination_result,
                 )

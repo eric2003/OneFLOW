@@ -1183,7 +1183,11 @@ The GUI case runner and Qt-independent workflow runner own different business
 semantics, but they must not implement separate subprocess supervision loops.
 Both create the process with their required working directory and platform
 creation options, then delegate output streaming and process lifetime to
-``tools/oneflow_gui/process_execution.py``.
+``tools/oneflow_gui/process_execution.py``. The detached background-task host
+has a different transport (its child writes directly to the task log) and a
+different stop-grace policy, but it delegates the final OS-resource cleanup to
+the same Runtime cleanup contract rather than maintaining a third platform
+cleanup implementation.
 
 ``execute_process()`` owns the common sequence: attach the Windows Job Object,
 drain merged stdout on a reader thread, poll cancellation, terminate and reap
@@ -1281,8 +1285,11 @@ evidence rather than being silently overwritten by a later successful sweep.
 Runtime owns this transport-level evidence. The GUI case runner and workflow
 graph retain the process execution status as observed; cleanup failure is
 reported separately in the case message and makes the overall workflow fail,
-blocking dependent cases. These adapters do not reimplement operating-system
-cleanup. A callback/streaming exception remains
+blocking dependent cases. The detached background-task host records the same
+JSON-safe cleanup result in its task log after normal completion, requested
+stop, or exceptional exit. It preserves its existing task-state semantics while
+making ownership and cleanup failures observable. These adapters do not
+reimplement operating-system cleanup. A callback/streaming exception remains
 the primary exception; if cleanup also fails, Runtime attaches the cleanup
 diagnostic as exception context where supported.
 

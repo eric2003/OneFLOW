@@ -20,11 +20,12 @@ from .background_task_registry import (
 from .process_identity import get_process_identity
 from .process_control import (
     attach_process_job,
-    close_process_job,
     process_group_options,
     terminate_and_reap,
+    ProcessTerminationResult,
     validate_process_command,
 )
+from .process_execution import cleanup_process_resources
 
 
 def _write_log(log_file: Path, message: str) -> None:
@@ -79,6 +80,8 @@ def run_host(
     final_message = "Background host failed."
     return_code = 1
     stop_requested = False
+    job_attached = False
+    termination_result: ProcessTerminationResult | None = None
     try:
         with log_file.open("a", encoding="utf-8", newline="\n") as stream:
             stream.write("Command: " + json.dumps(command, ensure_ascii=True) + "\n")
@@ -92,7 +95,7 @@ def run_host(
                 shell=False,
                 **process_group_options(no_console=True),
             )
-            attach_process_job(process)
+            job_attached = attach_process_job(process)
             task = registry.update(
                 task_id,
                 lambda current: replace(
@@ -132,7 +135,9 @@ def run_host(
                             log_file,
                             "Cooperative stop grace period expired; terminating the host process tree.",
                         )
-                        terminate_and_reap(process, timeout=5.0)
+                        termination_result = terminate_and_reap(
+                            process, timeout=5.0
+                        )
                     break
                 time.sleep(poll_interval)
             return_code = process.wait()
@@ -152,7 +157,7 @@ def run_host(
     except Exception as error:
         _write_log(log_file, f"Background host error: {error}")
         if process is not None and process.poll() is None:
-            terminate_and_reap(process, timeout=5.0)
+            termination_result = terminate_and_reap(process, timeout=5.0)
         if stop_requested and process is not None and process.poll() is not None:
             final_status = "stopped"
             final_message = "Process stopped by request."
@@ -162,12 +167,30 @@ def run_host(
     finally:
         if process is not None:
             try:
-                close_process_job(process)
+                cleanup = cleanup_process_resources(
+                    process,
+                    job_attached=job_attached,
+                    termination_result=termination_result,
+                )
+                _write_log(
+                    log_file,
+                    "Process cleanup result: "
+                    + json.dumps(cleanup.to_dict(), ensure_ascii=True, sort_keys=True),
+                )
+                if not cleanup.success:
+                    _write_log(
+                        log_file,
+                        f"Background process job cleanup error: {cleanup.message}",
+                    )
             except Exception as error:
-                # A cleanup-handle failure must not prevent the task's final
-                # registry state from being persisted.
+                # Cleanup diagnostics must not prevent the task's final state
+                # from being persisted. The shared result is logged whenever
+                # the platform cleanup operation returns normally.
                 try:
-                    _write_log(log_file, f"Background process job cleanup error: {error}")
+                    _write_log(
+                        log_file,
+                        f"Background process cleanup error: {error}",
+                    )
                 except OSError:
                     pass
         def finalize(current):
