@@ -278,7 +278,7 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
                 {"python_reference", "hybrid", "native_cpp_geometry"},
             )
             cpp = next(item for item in implementations if item["id"] == "native_cpp_geometry")
-            self.assertEqual(cpp["kind"], "cpp" if route == "occ_native" else "hybrid")
+            self.assertEqual(cpp["kind"], "cpp")
             self.assertEqual(cpp["status"], "Implemented")
             self.assertTrue((root / cpp["script"]).is_file())
         ordered_3d_ids = [
@@ -3891,6 +3891,17 @@ class HybridCppInventoryTest(unittest.TestCase):
                         )
                         self.assertIn("mesh-stl-volume", cpp_source)
                         self.assertNotIn("generate_volume_mesh", cpp_source)
+                    elif (
+                        entry["id"].startswith("stl_to_gmsh_pipe_tee_circular_duct_")
+                        and cpp_script.name == "run_case.py"
+                    ):
+                        self.assertIn("from run_native_cpp_route import", cpp_source, entry["id"])
+                        self.assertIn("from run_cpp_route import", hybrid_source, entry["id"])
+                        self.assertNotEqual(cpp_source, hybrid_source, entry["id"])
+                        self.assertTrue(
+                            (cpp_script.parents[2] / "run_native_cpp_route.py").is_file(),
+                            entry["id"],
+                        )
                     elif entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut":
                         # The C++ Generic Planar Cut entry delegates to the shared
                         # native C++ route; the frozen Hybrid keeps its Python
@@ -3982,7 +3993,20 @@ class HybridCppInventoryTest(unittest.TestCase):
             self.assertEqual(set(source_files), set(hybrid_files), entry["id"])
             for relative_path, cpp_content in source_files.items():
                 hybrid_content = hybrid_files[relative_path]
-                if (entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut"
+                if (
+                    entry["id"].startswith("stl_to_gmsh_pipe_tee_circular_duct_")
+                    and relative_path == "run_case.py"
+                ):
+                    cpp_text = cpp_content.decode("utf-8")
+                    hybrid_text = hybrid_content.decode("utf-8")
+                    self.assertIn("from run_native_cpp_route import", cpp_text, entry["id"])
+                    self.assertIn("from run_cpp_route import", hybrid_text, entry["id"])
+                    self.assertNotEqual(cpp_text, hybrid_text, entry["id"])
+                    self.assertTrue(
+                        (source_directory.parent.parent / "run_native_cpp_route.py").is_file(),
+                        entry["id"],
+                    )
+                elif (entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut"
                         and relative_path == "run_cpp_case.py"):
                     cpp_text = cpp_content.decode("utf-8")
                     hybrid_text = hybrid_content.decode("utf-8")

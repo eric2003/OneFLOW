@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Native C++ Circular T-junction STL-derived routes with shared export/meshing."""
+"""Hybrid Circular T-junction routes retaining Python surface processing and volume meshing."""
 from __future__ import annotations
 
 import argparse

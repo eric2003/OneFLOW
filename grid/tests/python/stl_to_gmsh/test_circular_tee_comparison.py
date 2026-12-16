@@ -133,6 +133,33 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertIn("Mesh.Algorithm = 6;", geo)
         self.assertIn("Mesh.Algorithm3D = 10;", geo)
 
+    def test_native_cpp_route_is_a_thin_launcher_for_native_cli(self):
+        automatic = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra"
+        runner_path = automatic / "run_native_cpp_route.py"
+        runner = load_module("oneflow_circular_tee_native_cpp_launcher", runner_path)
+        source = runner_path.read_text(encoding="utf-8")
+        self.assertIn('"circular-tee-occ-stl-volume-case"', source)
+        self.assertIn('"circular-tee-generic-planar-cut-volume"', source)
+        self.assertNotIn("from circular_tee_occ import", source)
+        self.assertNotIn("generate_volume_mesh", source)
+        self.assertNotIn("route_validation", source)
+        for route in runner.ROUTES:
+            cpp_wrapper = (automatic / route / "cpp" / "run_case.py").read_text(encoding="utf-8")
+            hybrid_wrapper = (automatic / route / "hybrid" / "run_case.py").read_text(encoding="utf-8")
+            self.assertIn("from run_native_cpp_route import", cpp_wrapper)
+            self.assertIn("from run_cpp_route import", hybrid_wrapper)
+        occ_command = runner.build_command(
+            "occ_to_stl", Path("OneFLOW_Geometry_CLI"), Path("case"), "gmsh", 3.0,
+            "main_left_branch_inlets",
+        )
+        self.assertEqual(occ_command[1], "circular-tee-occ-stl-volume-case")
+        generic_command = runner.build_command(
+            "generic_planar_cut", Path("OneFLOW_Geometry_CLI"), Path("case"), "gmsh", 3.0,
+            "main_left_branch_inlets",
+        )
+        self.assertEqual(generic_command[1], "circular-tee-generic-planar-cut-volume")
+        self.assertIn("--cut-inset-diameter-factor", generic_command)
+
     def test_native_cpp_stl_routes_use_shared_exporter_and_blind_native_cutter(self):
         automatic = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra"
         runner = load_module("oneflow_circular_tee_cpp_route_runner", automatic / "run_cpp_route.py")
