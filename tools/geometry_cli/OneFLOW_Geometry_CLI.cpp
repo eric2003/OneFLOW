@@ -39,6 +39,51 @@
 #include <vector>
 
 namespace {
+namespace fs = std::filesystem;
+
+fs::path find_repository_root_from_executable(const char* executablePath) {
+  auto findRoot = [](fs::path candidate) {
+    while (!candidate.empty() &&
+        !(fs::exists(candidate / "grid") && fs::exists(candidate / "codes"))) {
+      const fs::path parent = candidate.parent_path();
+      if (parent == candidate) break;
+      candidate = parent;
+    }
+    return candidate;
+  };
+  fs::path root = findRoot(fs::absolute(executablePath).parent_path());
+  if (root.empty() || !fs::exists(root / "grid") || !fs::exists(root / "codes"))
+    root = findRoot(fs::current_path());
+  if (root.empty() || !fs::exists(root / "grid") || !fs::exists(root / "codes"))
+    throw std::runtime_error(
+        "Cannot locate the OneFLOW repository root from the CLI executable or working directory");
+  return root;
+}
+
+void require_external_case_directory(const fs::path& caseDirectory, const fs::path& root) {
+  const fs::path relative = caseDirectory.lexically_relative(root);
+  // An empty relative path also means different Windows drive roots.
+  if (caseDirectory == root ||
+      (!relative.empty() && *relative.begin() != fs::path("..")))
+    throw std::invalid_argument("generated T-junction assets must stay outside the source tree");
+}
+
+class ScopedWorkingDirectory {
+public:
+  explicit ScopedWorkingDirectory(const fs::path& target)
+      : original_(fs::current_path()) {
+    fs::current_path(target);
+  }
+  ~ScopedWorkingDirectory() {
+    std::error_code error;
+    fs::current_path(original_, error);
+  }
+  ScopedWorkingDirectory(const ScopedWorkingDirectory&) = delete;
+  ScopedWorkingDirectory& operator=(const ScopedWorkingDirectory&) = delete;
+private:
+  fs::path original_;
+};
+
 constexpr double pi = 3.14159265358979323846;
 using V = std::array<double,3>;
 struct Face { std::array<std::size_t,3> v; std::string patch; };
@@ -1601,35 +1646,11 @@ int run_circular_tee_occ_native_case(int argc, char** argv) {
     throw std::invalid_argument("unsupported T-junction operating mode");
 
   caseDirectory = fs::absolute(caseDirectory).lexically_normal();
-  auto findRoot = [](fs::path candidate) {
-    while (!candidate.empty() &&
-        !(fs::exists(candidate / "grid") && fs::exists(candidate / "codes"))) {
-      const fs::path parent = candidate.parent_path();
-      if (parent == candidate) break;
-      candidate = parent;
-    }
-    return candidate;
-  };
-  fs::path repositoryRoot = findRoot(fs::absolute(argv[0]).parent_path());
-  if (repositoryRoot.empty() ||
-      !(fs::exists(repositoryRoot / "grid") && fs::exists(repositoryRoot / "codes")))
-    repositoryRoot = findRoot(fs::current_path());
-  if (repositoryRoot.empty() ||
-      !(fs::exists(repositoryRoot / "grid") && fs::exists(repositoryRoot / "codes")))
-    throw std::runtime_error("Cannot locate the OneFLOW repository root from the CLI executable or working directory");
-  const fs::path relative = caseDirectory.lexically_relative(repositoryRoot);
-  if (caseDirectory == repositoryRoot ||
-      (!relative.empty() && *relative.begin() != fs::path("..")))
-    throw std::invalid_argument("generated T-junction assets must stay outside the source tree");
-
-  struct WorkingDirectoryRestore {
-    fs::path original;
-    ~WorkingDirectoryRestore() {
-      std::error_code error;
-      fs::current_path(original, error);
-    }
-  } restore{fs::current_path()};
-  fs::current_path(repositoryRoot);
+  const fs::path repositoryRoot = find_repository_root_from_executable(argv[0]);
+  require_external_case_directory(caseDirectory, repositoryRoot);
+  // The GUI starts the process in its Case workspace. Existing route helpers
+  // resolve repository-relative contracts from cwd, so scope the root here.
+  ScopedWorkingDirectory workingDirectory(repositoryRoot);
 
   const fs::path inputDirectory = caseDirectory / "input";
   const fs::path resultsDirectory = caseDirectory / "results";
@@ -1830,41 +1851,11 @@ int run_circular_tee_generic_planar_cut_volume(int argc, char** argv) {
     throw std::invalid_argument("generic planar-cut volume mesh supports MSH 4.1 or 2.2");
 
   caseDirectory = fs::absolute(caseDirectory).lexically_normal();
-  auto findRoot = [](fs::path candidate) {
-    while (!candidate.empty() &&
-        !(fs::exists(candidate / "grid") && fs::exists(candidate / "codes"))) {
-      const fs::path parent = candidate.parent_path();
-      if (parent == candidate) break;
-      candidate = parent;
-    }
-    return candidate;
-  };
-  fs::path repositoryRoot = findRoot(
-      fs::absolute(argv[0]).parent_path());
-  if (repositoryRoot.empty() ||
-      !(fs::exists(repositoryRoot / "grid") && fs::exists(repositoryRoot / "codes")))
-    repositoryRoot = findRoot(fs::current_path());
-  if (repositoryRoot.empty() ||
-      !(fs::exists(repositoryRoot / "grid") && fs::exists(repositoryRoot / "codes")))
-    throw std::runtime_error("Cannot locate the OneFLOW repository root from the CLI executable or working directory");
-
-  // The GUI launches the CLI with the Case workspace as cwd. The generic
-  // cutter's existing source-tree guard resolves the repository from cwd, so
-  // temporarily use the discovered repository root while invoking it.
-  struct WorkingDirectoryRestore {
-    fs::path original;
-    ~WorkingDirectoryRestore() {
-      std::error_code error;
-      fs::current_path(original, error);
-    }
-  } restore{fs::current_path()};
-  fs::current_path(repositoryRoot);
-  const fs::path relative = caseDirectory.lexically_relative(repositoryRoot);
-  // On Windows, lexically_relative is empty across different drive roots.
-  // Such paths are external unless the case directory is the repository itself.
-  if (caseDirectory == repositoryRoot ||
-      (!relative.empty() && *relative.begin() != fs::path("..")))
-    throw std::invalid_argument("generated T-junction assets must stay outside the source tree");
+  const fs::path repositoryRoot = find_repository_root_from_executable(argv[0]);
+  require_external_case_directory(caseDirectory, repositoryRoot);
+  // The GUI starts the process in its Case workspace. Existing route helpers
+  // resolve repository-relative contracts from cwd, so scope the root here.
+  ScopedWorkingDirectory workingDirectory(repositoryRoot);
 
   const fs::path inputDirectory = caseDirectory / "input";
   const fs::path resultsDirectory = caseDirectory / "results";
