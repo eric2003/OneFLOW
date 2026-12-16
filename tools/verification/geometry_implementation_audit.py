@@ -551,6 +551,52 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
             if status not in {"Not Implemented", "Implemented", "Not Verified", "Blocked", "Ready", "Not Applicable"}:
                 structural_issues.append(f"{case_id}/{implementation_id}: unsupported status {status!r}")
                 continue
+            target_kind = implementation.get("target_kind")
+            migration = implementation.get("migration")
+            if target_kind is not None:
+                if target_kind not in {"python", "hybrid", "cpp"}:
+                    structural_issues.append(
+                        f"{case_id}/{implementation_id}: unsupported target_kind {target_kind!r}"
+                    )
+                else:
+                    migration_status = migration.get("status") if isinstance(migration, dict) else None
+                    work_languages = implementation.get("work_languages")
+                    language_set = set(work_languages) if isinstance(work_languages, list) else set()
+                    if target_kind == kind:
+                        if migration_status == "in_progress":
+                            structural_issues.append(
+                                f"{case_id}/{implementation_id}: an in-progress migration must differ from the current kind"
+                            )
+                        elif migration_status not in {None, "completed"}:
+                            structural_issues.append(
+                                f"{case_id}/{implementation_id}: unsupported migration status {migration_status!r}"
+                            )
+                        if migration_status == "completed" and target_kind == "cpp" and language_set != {"cpp"}:
+                            structural_issues.append(
+                                f"{case_id}/{implementation_id}: completed C++ migration must no longer declare Python as an actual work language"
+                            )
+                    else:
+                        if migration_status == "in_progress":
+                            if (kind, target_kind) != ("hybrid", "cpp"):
+                                structural_issues.append(
+                                    f"{case_id}/{implementation_id}: in-progress native C++ migration must remain Hybrid until completion"
+                                )
+                            if language_set != {"cpp", "python"}:
+                                structural_issues.append(
+                                    f"{case_id}/{implementation_id}: in-progress Hybrid-to-C++ migration must declare both actual work languages"
+                                )
+                        elif migration_status == "completed":
+                            structural_issues.append(
+                                f"{case_id}/{implementation_id}: completed migration must have current kind equal to target_kind"
+                            )
+                        else:
+                            structural_issues.append(
+                                f"{case_id}/{implementation_id}: differing current and target kinds require migration.status in_progress or completed"
+                            )
+            elif migration is not None:
+                structural_issues.append(
+                    f"{case_id}/{implementation_id}: migration metadata requires target_kind"
+                )
             if status in {"Not Implemented", "Not Applicable"}:
                 if script or implementation.get("command") is not None:
                     structural_issues.append(f"{case_id}/{implementation_id}: unavailable implementation must not declare an executable")
@@ -679,6 +725,8 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
                     native_build_status = "REGISTERED_SHARED_KERNEL" if kernel["status"] == "CONNECTED" else "SHARED_KERNEL_REGISTRATION_INCOMPLETE"
             implementation_results.append({
                 "id": implementation_id, "kind": kind,
+                "target_kind": target_kind,
+                "migration_status": migration.get("status") if isinstance(migration, dict) else None,
                 "status": "IMPLEMENTED_STATICALLY_CONNECTED" if kind == "python" or native_dispatch == "CONNECTED" else "IMPLEMENTED_RUNNER_ONLY",
                 "classification": "LEGACY" if implementation_is_legacy(compatibility, case_id, implementation) else "STRICT_NEW",
                 "runner": normalized_script, "layout": layout,
@@ -723,6 +771,8 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
         "structural_issues": sorted(set(structural_issues)),
         "interpretation": {
             "formal_omission": "A discovered implementation kind has no catalog declaration.",
+            "implementation_kind": "The implementation kind is its current execution classification; target_kind is a migration destination, not a current implementation declaration.",
+            "migration": "An in-progress Hybrid-to-C++ migration remains Hybrid and must satisfy the full Hybrid contract until substantive Python processing has been replaced.",
             "not_implemented": "The catalog explicitly declares the implementation unavailable; this is not a missing declaration.",
             "implemented_static_connection": "The runner exists and native adapter is statically recognizable; runtime correctness is not implied.",
             "runtime_validation": "Only a successful case execution and its evidence can establish runtime validation.",
