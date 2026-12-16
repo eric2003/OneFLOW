@@ -67,6 +67,8 @@ The native geometry CLI also provides `export-tjunction-msh` to read a named MSH
 circular-duct comparison geometry. It does not change Manual STL behavior for
 other T-junction geometries.
 
+For a complete native C++ OCC-to-STL path, use `circular-tee-occ-stl-volume`. It generates the OCC source surface MSH 4.1, converts the named physical groups to the checksum-bound STL/region-manifest artifacts through the native exporter, then calls the native classified-STL volume-mesh pipeline and MSH validator. It is a separate C++ entry point and does not replace or alter the existing Python/hybrid workflow.
+
 ## Interpretation
 
 All four routes use the same canonical geometry, port identities and CFD

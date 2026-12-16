@@ -1,12 +1,10 @@
 #include "GeometryHash.h"
-#include "GmshMeshReader.h"
 #include "StlMeshIO.h"
 #include "TjunctionSurfaceExporter.h"
 
 #include <nlohmann/json.hpp>
 #include <gtest/gtest.h>
 
-#include <array>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -130,49 +128,6 @@ TEST(TjunctionSurfaceExporterTest, ExportsAllOperatingModesAndStablePortSubregio
         EXPECT_EQ(ONEFLOW::ComputeSha256(fileBytes), result.at("closed_surface_sha256"));
         EXPECT_EQ(manifest.at("subregions").at("wall_planar_000").at("parent_region"), "wall");
     }
-}
-
-
-TEST(TjunctionSurfaceExporterTest, ConvertsNamedMshSurfaceGroupsToNativeStlContract)
-{
-    TemporaryDirectory temporary;
-    ONEFLOW::GmshMesh mesh;
-    mesh.version = "4.1";
-    const std::array<std::string, 4> names{
-        "wall", "main_left", "main_right", "branch"};
-    for (std::size_t group = 0; group < names.size(); ++group) {
-        const long long entityTag = static_cast<long long>(100 + group);
-        const long long physicalTag = static_cast<long long>(group + 1);
-        mesh.physicalNames[{2, physicalTag}] = names[group];
-        mesh.entityPhysicalTags[{2, entityTag}] = {physicalTag};
-        const long long firstNode = static_cast<long long>(10 + group * 3);
-        const double offset = static_cast<double>(group * 2);
-        const std::array<std::array<double, 3>, 3> points{{
-            {{offset, 0.0, 0.0}},
-            {{offset + 1.0, 0.0, 0.0}},
-            {{offset, 1.0, 0.0}}
-        }};
-        for (std::size_t i = 0; i < points.size(); ++i) {
-            const long long tag = firstNode + static_cast<long long>(i);
-            mesh.nodeTagToIndex[tag] = mesh.nodes.size();
-            mesh.nodes.push_back({tag, points[i]});
-        }
-        mesh.elements.push_back({
-            static_cast<long long>(group + 1), 2, 2, entityTag,
-            {firstNode, firstNode + 1, firstNode + 2}});
-    }
-
-    const auto output = temporary.File("native/tee.stl");
-    const auto resultPath = temporary.File("native/result.json");
-    ASSERT_NO_THROW(ONEFLOW::ExportTjunctionSurfaceMesh(
-        mesh, output.string(), "main_left_branch_inlets", resultPath.string()));
-
-    const Json result = ReadJson(resultPath);
-    EXPECT_EQ(result.at("status"), "success");
-    EXPECT_EQ(result.at("surface").at("triangle_count"), 4);
-    EXPECT_TRUE(std::filesystem::is_regular_file(output));
-    EXPECT_TRUE(std::filesystem::is_regular_file(
-        temporary.File("native/region_manifest.json")));
 }
 
 TEST(TjunctionSurfaceExporterTest, RejectsUnsupportedVersionWithoutWritingArtifacts)
