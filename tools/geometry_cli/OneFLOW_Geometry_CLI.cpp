@@ -1568,6 +1568,139 @@ int run_circular_tee_occ_stl_volume(int argc, char** argv) {
 
 
 
+
+int run_circular_tee_occ_native_case(int argc, char** argv) {
+  namespace fs = std::filesystem;
+  fs::path caseDirectory;
+  std::string gmshExecutable;
+  std::string operatingMode = "main_left_branch_inlets";
+  double meshSize = 3.0;
+  for (int i = 2; i < argc; ++i) {
+    const std::string option = argv[i];
+    if (option == "--help") {
+      std::cout << "circular-tee-occ-native-case --case-directory <dir> "
+                   "--gmsh <executable> [--mesh-size <mm>] "
+                   "[--operating-mode <mode>]\\n";
+      return 0;
+    }
+    if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
+    const std::string value = argv[++i];
+    if (option == "--case-directory") caseDirectory = value;
+    else if (option == "--gmsh") gmshExecutable = value;
+    else if (option == "--mesh-size") meshSize = std::stod(value);
+    else if (option == "--operating-mode") operatingMode = value;
+    else throw std::invalid_argument("unknown OCC Native Case option: " + option);
+  }
+  if (caseDirectory.empty() || gmshExecutable.empty())
+    throw std::invalid_argument(
+        "circular-tee-occ-native-case requires --case-directory and --gmsh");
+  if (!std::isfinite(meshSize) || meshSize <= 0.0)
+    throw std::invalid_argument("OCC Native mesh size must be positive and finite");
+  if (operatingMode != "main_left_branch_inlets" &&
+      operatingMode != "main_inlets" && operatingMode != "branch_inlet")
+    throw std::invalid_argument("unsupported T-junction operating mode");
+
+  caseDirectory = fs::absolute(caseDirectory).lexically_normal();
+  auto findRoot = [](fs::path candidate) {
+    while (!candidate.empty() &&
+        !(fs::exists(candidate / "grid") && fs::exists(candidate / "codes"))) {
+      const fs::path parent = candidate.parent_path();
+      if (parent == candidate) break;
+      candidate = parent;
+    }
+    return candidate;
+  };
+  fs::path repositoryRoot = findRoot(fs::absolute(argv[0]).parent_path());
+  if (repositoryRoot.empty() ||
+      !(fs::exists(repositoryRoot / "grid") && fs::exists(repositoryRoot / "codes")))
+    repositoryRoot = findRoot(fs::current_path());
+  if (repositoryRoot.empty() ||
+      !(fs::exists(repositoryRoot / "grid") && fs::exists(repositoryRoot / "codes")))
+    throw std::runtime_error("Cannot locate the OneFLOW repository root from the CLI executable or working directory");
+  const fs::path relative = caseDirectory.lexically_relative(repositoryRoot);
+  if (caseDirectory == repositoryRoot ||
+      (!relative.empty() && *relative.begin() != fs::path("..")))
+    throw std::invalid_argument("generated T-junction assets must stay outside the source tree");
+
+  struct WorkingDirectoryRestore {
+    fs::path original;
+    ~WorkingDirectoryRestore() {
+      std::error_code error;
+      fs::current_path(original, error);
+    }
+  } restore{fs::current_path()};
+  fs::current_path(repositoryRoot);
+
+  const fs::path inputDirectory = caseDirectory / "input";
+  const fs::path resultsDirectory = caseDirectory / "results";
+  fs::create_directories(inputDirectory);
+  fs::create_directories(resultsDirectory);
+  const fs::path geometryFile = inputDirectory / "circular_tee_occ_native.geo";
+  const fs::path meshFile = resultsDirectory / "circular_tee.msh";
+
+  std::vector<std::string> arguments{
+      "OneFLOW_Geometry_CLI", "circular-tee-occ-native",
+      "--geometry-output", geometryFile.string(),
+      "--output", meshFile.string(),
+      "--gmsh", gmshExecutable,
+      "--mesh-size", std::to_string(meshSize),
+      "--operating-mode", operatingMode};
+  std::vector<char*> forwardedArgv;
+  for (std::string& argument : arguments) forwardedArgv.push_back(argument.data());
+  if (RunCircularTeeOccNativeCommand(
+          static_cast<int>(forwardedArgv.size()), forwardedArgv.data()) != 0)
+    throw std::runtime_error("Native C++ OCC BooleanUnion meshing failed");
+
+  std::ifstream meshInput(meshFile, std::ios::binary);
+  if (!meshInput) throw std::runtime_error("Cannot open generated OCC Native MSH4 mesh");
+  const std::string meshContent{
+      std::istreambuf_iterator<char>{meshInput}, std::istreambuf_iterator<char>{}};
+  if (meshInput.bad()) throw std::runtime_error("Failed reading generated OCC Native MSH4 mesh");
+  const ONEFLOW::GmshMesh mesh = ONEFLOW::ReadGmsh41AsciiMesh(meshContent);
+  std::set<std::string> actualGroups;
+  for (const auto& entry : mesh.physicalNames) actualGroups.insert(entry.second);
+  std::set<std::string> expectedGroups{"wall", "fluid_domain"};
+  if (operatingMode == "main_left_branch_inlets") {
+    expectedGroups.insert("main_left_inflow");
+    expectedGroups.insert("branch_inflow");
+    expectedGroups.insert("main_right_outflow");
+  } else if (operatingMode == "main_inlets") {
+    expectedGroups.insert("main_left_inflow");
+    expectedGroups.insert("main_right_inflow");
+    expectedGroups.insert("branch_outflow");
+  } else {
+    expectedGroups.insert("main_left_outflow");
+    expectedGroups.insert("main_right_outflow");
+    expectedGroups.insert("branch_inflow");
+  }
+  if (actualGroups != expectedGroups)
+    throw std::runtime_error("OCC Native MSH4 physical groups do not match the selected T-junction operating mode");
+  std::size_t tetrahedra = 0;
+  for (const auto& element : mesh.elements)
+    if (element.entityDimension == 3 && element.type == 4 &&
+        element.nodeTags.size() == 4) ++tetrahedra;
+  if (tetrahedra == 0)
+    throw std::runtime_error("OCC Native MSH4 output contains no TETRA_4 volume elements");
+
+  std::ofstream report(resultsDirectory / "circular_tee.native-report.json");
+  if (!report) throw std::runtime_error("Cannot write OCC Native route report");
+  report << "{\\n  \\"status\\": \\"success\\",\\n"
+         << "  \\"implementation\\": \\"native_cpp\\",\\n"
+         << "  \\"operating_mode\\": \\"" << operatingMode << "\\",\\n"
+         << "  \\"msh_version\\": \\"4.1\\",\\n"
+         << "  \\"tetrahedron_count\\": " << tetrahedra << ",\\n"
+         << "  \\"physical_groups\\": [";
+  std::size_t groupIndex = 0;
+  for (const auto& name : actualGroups)
+    report << (groupIndex++ ? ", " : "") << "\\"" << name << "\\"";
+  report << "]\\n}\\n";
+  if (!report) throw std::runtime_error("Failed writing OCC Native route report");
+  std::cout << "PASS: native C++ OCC Native route validated " << tetrahedra
+            << " TETRA_4 elements and " << actualGroups.size()
+            << " Physical Groups.\\n";
+  return 0;
+}
+
 int run_circular_tee_occ_stl_volume_case(int argc, char** argv) {
   namespace fs = std::filesystem;
   fs::path caseDirectory;
@@ -1925,6 +2058,7 @@ int main(int argc,char** argv){
   if(argc>1 && std::string(argv[1])=="mesh-volume") return run_mesh_volume(argc,argv);
   if(argc>1 && std::string(argv[1])=="mesh-stl-volume") return run_mesh_stl_volume(argc,argv);
   if(argc>1 && std::string(argv[1])=="circular-tee-occ-stl-volume") return run_circular_tee_occ_stl_volume(argc,argv);
+  if(argc>1 && std::string(argv[1])=="circular-tee-occ-native-case") return run_circular_tee_occ_native_case(argc,argv);
   if(argc>1 && std::string(argv[1])=="circular-tee-occ-stl-volume-case") return run_circular_tee_occ_stl_volume_case(argc,argv);
   if(argc>1 && std::string(argv[1])=="circular-tee-generic-planar-cut-volume") return run_circular_tee_generic_planar_cut_volume(argc,argv);
   if(argc>1 && std::string(argv[1])=="inspect-stl") return run_inspect_stl(argc,argv);
@@ -1970,7 +2104,7 @@ int main(int argc,char** argv){
    if(argc>1 && std::string(argv[1])=="s-bend-occ-geo") return run_occ_geo(argc,argv,"s-bend");
    if(argc>1 && std::string(argv[1])=="occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
   if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\ns-bend\ncircular-pipe\nrectangular-duct\nhexagonal-duct\nrectangular-diffuser\nrectangular-c-bend-diffuser\nvariable-section-pipe\noecd-nea-vattenfall-tee\ncircular-tee-occ-native\ncircular-tee-occ-surface\n";return 0;}
-  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | cut-three [three-port cut options] | validate-square-tee --mesh <file.msh> [--operating-mode <mode>] [--output <report.json>] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, rectangular-c-bend-diffuser, variable-section-pipe\nOperations: circular-tee-occ-stl-volume-case --case-directory <dir> --gmsh <executable> [--mesh-size <mm>], circular-tee-generic-planar-cut-volume --case-directory <dir> --gmsh <executable> [--mesh-size <mm>], mesh-volume --geo <file.geo>, mesh-stl-volume --stl <file.stl> --region-manifest <manifest.json> --msh <file.msh> --gmsh <executable> [--mesh-size-min <m> --mesh-size-max <m>], circular-tee-occ-stl-volume --geometry-output <file.geo> --surface-mesh <file.msh> --stl <file.stl> --msh <file.msh> --gmsh <executable> [--mesh-size <m>], mesh-volume --geo <file.geo> --msh <file.msh> --gmsh <executable> --msh-version 4.1|2.2 --report <report.json> --events <events.jsonl> [--require-group <name>], convert-stl --input <file> --output <file> --format ascii|binary, inspect-stl --input <file> [--output report.json] [--topology-weld-tolerance <value>], export-tjunction --request <json> --result <json>, export-tjunction-msh --mesh <file.msh> --output <file.stl> --result <result.json> [--msh-version 4.1|2.2] [--operating-mode <mode>], oecd-nea-vattenfall-tee, circular-tee-occ-native, circular-tee-occ-surface, square-tee-stl, square-tee-occ-geo, square-tee-export, rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, rectangular-c-bend-diffuser, rectangular-c-bend-diffuser-occ-geo, variable-section-pipe-occ-geo, cut, cut-three, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | cut-three [three-port cut options] | validate-square-tee --mesh <file.msh> [--operating-mode <mode>] [--output <report.json>] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, rectangular-c-bend-diffuser, variable-section-pipe\nOperations: circular-tee-occ-native-case --case-directory <dir> --gmsh <executable> [--mesh-size <mm>], circular-tee-occ-stl-volume-case --case-directory <dir> --gmsh <executable> [--mesh-size <mm>], circular-tee-generic-planar-cut-volume --case-directory <dir> --gmsh <executable> [--mesh-size <mm>], mesh-volume --geo <file.geo>, mesh-stl-volume --stl <file.stl> --region-manifest <manifest.json> --msh <file.msh> --gmsh <executable> [--mesh-size-min <m> --mesh-size-max <m>], circular-tee-occ-stl-volume --geometry-output <file.geo> --surface-mesh <file.msh> --stl <file.stl> --msh <file.msh> --gmsh <executable> [--mesh-size <m>], mesh-volume --geo <file.geo> --msh <file.msh> --gmsh <executable> --msh-version 4.1|2.2 --report <report.json> --events <events.jsonl> [--require-group <name>], convert-stl --input <file> --output <file> --format ascii|binary, inspect-stl --input <file> [--output report.json] [--topology-weld-tolerance <value>], export-tjunction --request <json> --result <json>, export-tjunction-msh --mesh <file.msh> --output <file.stl> --result <result.json> [--msh-version 4.1|2.2] [--operating-mode <mode>], oecd-nea-vattenfall-tee, circular-tee-occ-native, circular-tee-occ-surface, square-tee-stl, square-tee-occ-geo, square-tee-export, rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, rectangular-c-bend-diffuser, rectangular-c-bend-diffuser-occ-geo, variable-section-pipe-occ-geo, cut, cut-three, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
   Config c;
   if(argc>1 && (std::string(argv[1])=="pipe-bend"||std::string(argv[1])=="s-bend"||std::string(argv[1])=="circular-pipe")){
     c.geometry=argv[1];firstOption=2;
