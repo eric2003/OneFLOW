@@ -30,6 +30,7 @@ class CaseImplementation:
     command: str | None = None
     mesh_size: float | None = None
     cut_inset_diameter_factor: float | None = None
+    runner: str = "script"
 
 
 @dataclass(frozen=True, slots=True)

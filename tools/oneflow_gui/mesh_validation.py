@@ -29,6 +29,7 @@ from tools.oneflow_gui.workflow_process import ProcessResult, run_process
 from tools.oneflow_gui.workflow_runtime_overrides import apply_runtime_overrides
 from tools.case_lifecycle import validate_lifecycle_contract
 from tools.oneflow_gui.implementation_selection import resolve_case_implementation
+from tools.oneflow_gui.path_utils import paths_equal
 
 _CFD_TEMPLATES = (
     {"id": "laminar_flat_plate", "title": "Laminar Flat Plate",
@@ -2114,8 +2115,7 @@ def _read_native_cpp_mesh_report(mesh_path: Path) -> tuple[dict, dict, Path]:
     reported_mesh = report.get("mesh_file")
     if (
         not isinstance(reported_mesh, str)
-        or os.path.normcase(os.path.abspath(os.path.expanduser(reported_mesh)))
-        != os.path.normcase(os.path.abspath(mesh_path))
+        or not paths_equal(Path(reported_mesh).expanduser(), mesh_path)
     ):
         raise ValueError(f"Native C++ volume-mesh report does not identify the current MSH: {report_path}")
 

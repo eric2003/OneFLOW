@@ -110,7 +110,7 @@ class PythonCaseCommandTest(unittest.TestCase):
             "python_reference",
         )
 
-    def test_native_cpp_cli_implementation_is_retained_and_invoked_directly(self) -> None:
+    def test_cpp_native_cli_runner_is_retained_and_invoked_directly(self) -> None:
         repository_root = Path(__file__).resolve().parents[2]
         case = next(
             item for item in load_cases(repository_root)
@@ -120,7 +120,8 @@ class PythonCaseCommandTest(unittest.TestCase):
             item for item in case.implementations
             if item.implementation_id == "native_cpp_geometry"
         )
-        self.assertEqual(native.kind, "native_cpp_cli")
+        self.assertEqual(native.kind, "cpp")
+        self.assertEqual(native.runner, "native_cli")
         self.assertIsNone(native.runner_script)
         self.assertEqual(native.command, "circular-tee-occ-native-case")
         executable = (repository_root / "build/bin/Debug/OneFLOW_Geometry_CLI.exe").resolve()

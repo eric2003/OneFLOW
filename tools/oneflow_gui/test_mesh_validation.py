@@ -125,6 +125,17 @@ class NativeCppMshReportTest(unittest.TestCase):
         self.assertIsNotNone(report)
         self.assertEqual(report_path, self.report_path)
 
+    def test_native_report_accepts_equivalent_normalized_mesh_path(self):
+        equivalent_path = self.mesh_path.parent / "unused" / ".." / self.mesh_path.name
+        self.report["mesh_file"] = str(equivalent_path)
+        self.report_path.write_text(json.dumps(self.report), encoding="utf-8")
+        mesh_info, report, report_path = _inspect_mesh_validation_output(
+            self.mesh_path, self.mesh_entry, "cpp",
+        )
+        self.assertEqual(mesh_info["nodes"], 120)
+        self.assertIsNotNone(report)
+        self.assertEqual(report_path, self.report_path)
+
     def test_python_and_hybrid_routes_keep_the_python_msh_reader(self):
         mesh_info = {
             "nodes": 10, "elements": 20, "tetrahedron_elements": 5,

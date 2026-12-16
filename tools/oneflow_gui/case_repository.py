@@ -81,6 +81,7 @@ def load_cases(repository_root: Path) -> list[CaseDefinition]:
                 command=item.get("command"),
                 mesh_size=item.get("mesh_size"),
                 cut_inset_diameter_factor=item.get("cut_inset_diameter_factor"),
+                runner=str(item.get("runner") or "script"),
             )
             for item in raw_implementations
             if isinstance(item, dict)
@@ -89,7 +90,8 @@ def load_cases(repository_root: Path) -> list[CaseDefinition]:
             and (
                 isinstance(item.get("script"), str)
                 or (
-                    item.get("kind") == "native_cpp_cli"
+                    item.get("runner") == "native_cli"
+                    and isinstance(item.get("kind"), str)
                     and isinstance(item.get("command"), str)
                 )
             )
@@ -219,7 +221,7 @@ def build_case_command(
                 f"{case.case_id}: Gmsh is required. Install Gmsh, add it to PATH, "
                 "or set GMSH_EXECUTABLE."
             )
-        if implementation.kind == "native_cpp_cli":
+        if implementation.runner == "native_cli":
             if not implementation.command:
                 raise ValueError(
                     f"{case.case_id}: native C++ CLI command is missing."

@@ -80,8 +80,13 @@ def resolve_case_implementation(
                 f"Case {case_id!r} implementation {selected_id!r} "
                 f"has status {status!r} and cannot be executed."
             )
-        kind = _field(selected, "kind")
-        if kind == "native_cpp_cli":
+        runner = _field(selected, "runner", "script")
+        if runner == "native_cli":
+            if _field(selected, "kind") != "cpp":
+                raise ValueError(
+                    f"Case {case_id!r} implementation {selected_id!r} "
+                    "must use kind='cpp' with runner='native_cli'."
+                )
             command = _field(selected, "command")
             if (
                 not isinstance(command, str)
@@ -91,13 +96,18 @@ def resolve_case_implementation(
             ):
                 raise ValueError(
                     f"Case {case_id!r} implementation {selected_id!r} "
-                    "must declare a valid native C++ CLI command."
+                    "must declare a valid native CLI command."
                 )
-        else:
+        elif runner == "script":
             script = _field(selected, "script", _field(selected, "runner_script"))
             if script is None or not str(script).strip():
                 raise ValueError(
                     f"Case {case_id!r} implementation {selected_id!r} "
                     "must declare an executable script."
                 )
+        else:
+            raise ValueError(
+                f"Case {case_id!r} implementation {selected_id!r} "
+                f"uses unsupported runner {runner!r}."
+            )
     return CaseImplementationSelection(selected_id, selected, explicit)
