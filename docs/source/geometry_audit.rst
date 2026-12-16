@@ -43,7 +43,10 @@ marked `Not Implemented`, `Blocked`, or `Not Applicable` are visible but
 cannot be selected for execution.
 
 A case may declare `required_implementation_kinds`, for example
-`["python", "cpp"]`. The audit verifies that every required language has an
+`["python", "hybrid", "cpp"]`. The implementation kind is one of
+`python`, `hybrid`, or `cpp`; the separate `runner` field is
+`script` or `native_cli`. A native CLI runner is valid only for
+`kind = "cpp"`. The audit verifies that every required implementation kind has an
 explicit implementation entry, including entries that are not implemented
 yet. This distinguishes catalog completeness from implementation readiness:
 a reserved C++ entry can satisfy the form-completeness contract without being

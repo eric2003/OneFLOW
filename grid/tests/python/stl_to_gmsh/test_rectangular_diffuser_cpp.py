@@ -43,7 +43,7 @@ class RectangularDiffuserCppTests(unittest.TestCase):
             implementations = item["execution"]["implementations"]
             hybrid = next(entry for entry in implementations if entry["id"] == "hybrid")
             cpp = next(entry for entry in implementations if entry["id"] == "native_cpp_geometry")
-            self.assertEqual(hybrid["label"], "Hybrid", item["id"])
+            self.assertEqual(hybrid["label"], "C++ & Python", item["id"])
             self.assertEqual(hybrid["kind"], "cpp", item["id"])
             self.assertEqual(cpp["status"], "Implemented", item["id"])
             self.assertEqual(cpp["label"], "Native C++", item["id"])
