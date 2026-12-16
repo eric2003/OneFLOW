@@ -2083,7 +2083,10 @@
             "label": "Python",
             "workspace_component": "python",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_native/run_case.py"
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_native/run_case.py",
+            "work_languages": [
+              "python"
+            ]
           },
           {
             "id": "hybrid",
@@ -2094,7 +2097,11 @@
             "compiler_standard": "c++20",
             "geometry_executable_argument": "--executable",
             "status": "Implemented",
-            "notes": "Native C++ OCC BooleanUnion volume meshing; preserves the mode-specific main_left, main_right and branch Physical Groups."
+            "notes": "Native C++ OCC BooleanUnion volume meshing; preserves the mode-specific main_left, main_right and branch Physical Groups.",
+            "work_languages": [
+              "cpp",
+              "python"
+            ]
           },
           {
             "id": "native_cpp_geometry",
@@ -2103,10 +2110,13 @@
             "workspace_component": "cpp",
             "compiler_standard": "c++20",
             "status": "Implemented",
-            "notes": "Native C++ OCC BooleanUnion volume meshing; preserves the mode-specific main_left, main_right and branch Physical Groups.",
+            "notes": "Independent native C++ OCC BooleanUnion geometry and volume-meshing command; Python GUI/selection adapters are outside this implementation route.",
             "runner": "native_cli",
             "command": "circular-tee-occ-native-case",
-            "mesh_size": 3
+            "mesh_size": 3,
+            "work_languages": [
+              "cpp"
+            ]
           }
         ]
       },
@@ -2187,7 +2197,10 @@
             "workspace_component": "python",
             "kind": "python",
             "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_to_stl/run_case.py",
-            "status": "Implemented"
+            "status": "Implemented",
+            "work_languages": [
+              "python"
+            ]
           },
           {
             "id": "hybrid",
@@ -2198,18 +2211,26 @@
             "geometry_executable_argument": "--executable",
             "compiler_standard": "c++20",
             "status": "Implemented",
-            "notes": "Native C++ OCC source-surface meshing; delegates STL/region serialization to the public T-junction exporter and volume meshing to the shared reparametrize pipeline."
+            "notes": "Native C++ OCC source-surface meshing; delegates STL/region serialization to the public T-junction exporter and volume meshing to the shared reparametrize pipeline.",
+            "work_languages": [
+              "cpp",
+              "python"
+            ]
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++",
+            "label": "C++ migration (currently Hybrid execution)",
             "workspace_component": "cpp",
-            "kind": "cpp",
+            "kind": "hybrid",
             "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_to_stl/cpp/run_case.py",
             "geometry_executable_argument": "--executable",
             "compiler_standard": "c++20",
             "status": "Implemented",
-            "notes": "Native C++ OCC source-surface meshing; delegates STL/region serialization to the public T-junction exporter and volume meshing to the shared reparametrize pipeline."
+            "notes": "C++ OCC source-surface meshing is native, but the current route still uses Python public surface-export orchestration and the shared Python reparametrize volume-meshing pipeline. Keep classified Hybrid until those OneFLOW-owned Python processing steps are replaced by C++.",
+            "work_languages": [
+              "cpp",
+              "python"
+            ]
           }
         ]
       },
@@ -2287,7 +2308,10 @@
             "workspace_component": "python",
             "kind": "python",
             "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/manual_stl/run_case.py",
-            "status": "Implemented"
+            "status": "Implemented",
+            "work_languages": [
+              "python"
+            ]
           },
           {
             "id": "hybrid",
@@ -2298,18 +2322,26 @@
             "geometry_executable_argument": "--executable",
             "compiler_standard": "c++20",
             "status": "Implemented",
-            "notes": "Temporary OCC-to-STL alias in C++; uses the same public exporter and shared region-aware volume mesher. Independent analytic Manual STL generation remains deferred."
+            "notes": "Temporary OCC-to-STL alias in C++; uses the same public exporter and shared region-aware volume mesher. Independent analytic Manual STL generation remains deferred.",
+            "work_languages": [
+              "cpp",
+              "python"
+            ]
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++",
+            "label": "C++ migration (currently Hybrid execution)",
             "workspace_component": "cpp",
-            "kind": "cpp",
+            "kind": "hybrid",
             "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/manual_stl/cpp/run_case.py",
             "geometry_executable_argument": "--executable",
             "compiler_standard": "c++20",
             "status": "Implemented",
-            "notes": "Temporary OCC-to-STL alias in C++; uses the same public exporter and shared region-aware volume mesher. Independent analytic Manual STL generation remains deferred."
+            "notes": "Temporary OCC-to-STL alias: C++ OCC source-surface meshing is native, but Python public surface-export orchestration and the shared Python reparametrize volume-meshing pipeline remain. Independent analytic Manual STL generation is still deferred; keep classified Hybrid until the Python processing steps are replaced by C++.",
+            "work_languages": [
+              "cpp",
+              "python"
+            ]
           }
         ]
       },
@@ -2386,7 +2418,10 @@
             "workspace_component": "python",
             "kind": "python",
             "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/generic_planar_cut/run_case.py",
-            "status": "Implemented"
+            "status": "Implemented",
+            "work_languages": [
+              "python"
+            ]
           },
           {
             "id": "hybrid",
@@ -2397,18 +2432,26 @@
             "geometry_executable_argument": "--executable",
             "compiler_standard": "c++20",
             "status": "Implemented",
-            "notes": "Native C++ OCC source-surface generation and blind-input cut-three operation; uses the public T-junction exporter and shared region-aware volume mesher."
+            "notes": "Native C++ OCC source-surface generation and blind-input cut-three operation; uses the public T-junction exporter and shared region-aware volume mesher.",
+            "work_languages": [
+              "cpp",
+              "python"
+            ]
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++",
+            "label": "C++ migration (currently Hybrid execution)",
             "workspace_component": "cpp",
-            "kind": "cpp",
+            "kind": "hybrid",
             "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/generic_planar_cut/cpp/run_case.py",
             "geometry_executable_argument": "--executable",
             "compiler_standard": "c++20",
             "status": "Implemented",
-            "notes": "Native C++ OCC source-surface generation and blind-input cut-three operation; uses the public T-junction exporter and shared region-aware volume mesher."
+            "notes": "C++ performs OCC source-surface generation and the blind-input three-plane cut, but Python still performs public surface-export orchestration and shared reparametrize volume meshing. Keep classified Hybrid until those OneFLOW-owned Python processing steps are replaced by C++.",
+            "work_languages": [
+              "cpp",
+              "python"
+            ]
           }
         ]
       },

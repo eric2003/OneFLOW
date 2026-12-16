@@ -8,6 +8,17 @@ from pathlib import Path
 from typing import Any
 
 
+def _kind_for_work_languages(languages: list[str]) -> str | None:
+    normalized = set(languages)
+    if normalized == {"python"}:
+        return "python"
+    if normalized == {"cpp"}:
+        return "cpp"
+    if normalized == {"python", "cpp"}:
+        return "hybrid"
+    return None
+
+
 def _catalog_issues(catalog: dict[str, Any]) -> list[str]:
     issues: list[str] = []
     for section in ("cases", "mesh_validation_inputs"):
@@ -19,7 +30,47 @@ def _catalog_issues(catalog: dict[str, Any]) -> list[str]:
             if not isinstance(entry, dict):
                 continue
             implementations = (entry.get("execution") or {}).get("implementations", [])
-            if not isinstance(implementations, list) or len(implementations) < 2:
+            if not isinstance(implementations, list):
+                continue
+            requires_work_languages = str(entry.get("id", "")).startswith(
+                "stl_to_gmsh_pipe_tee_circular_duct_"
+            )
+            for implementation in implementations:
+                if not isinstance(implementation, dict):
+                    continue
+                languages = implementation.get("work_languages")
+                implementation_id = implementation.get("id", "<unknown>")
+                if languages is None:
+                    if requires_work_languages:
+                        issues.append(
+                            f"{entry.get('id', '<unknown>')}/{implementation_id}: "
+                            "work_languages is required to substantiate implementation kind"
+                        )
+                    continue
+                if (
+                    not isinstance(languages, list)
+                    or not languages
+                    or any(language not in {"python", "cpp"} for language in languages)
+                    or len(set(languages)) != len(languages)
+                ):
+                    issues.append(
+                        f"{entry.get('id', '<unknown>')}/{implementation_id}: "
+                        "work_languages must be a non-empty unique list containing only python/cpp"
+                    )
+                    continue
+                expected_kind = _kind_for_work_languages(languages)
+                if expected_kind is None:
+                    issues.append(
+                        f"{entry.get('id', '<unknown>')}/{implementation_id}: "
+                        f"unsupported work_languages combination: {languages}"
+                    )
+                elif implementation.get("kind") != expected_kind:
+                    issues.append(
+                        f"{entry.get('id', '<unknown>')}/{implementation_id}: "
+                        f"kind={implementation.get('kind')!r} conflicts with "
+                        f"work_languages={languages!r}; expected {expected_kind!r}"
+                    )
+            if len(implementations) < 2:
                 continue
             defaults = [
                 item.get("id", "<unknown>")
