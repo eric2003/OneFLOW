@@ -63,7 +63,9 @@ Python route helpers or the Python surface exporter. The cutter reads only the
 source STL and explicit plane parameters, not source geometry metadata or a
 source region manifest.
 
-The native geometry CLI also provides `export-tjunction-msh` to read a named MSH 4.1 (or compatibility MSH 2.2) surface directly in C++, map the `wall`, `main_left`, `main_right`, and `branch` physical groups, and write the public STL/region-manifest contract. This is a native C++ building block; it does not change the existing Python or hybrid route adapters.\n\nThe temporary Manual STL alias policy applies only to this unequal-radius
+The native geometry CLI also provides `export-tjunction-msh` to read a named MSH 4.1 (or compatibility MSH 2.2) surface directly in C++, map the `wall`, `main_left`, `main_right`, and `branch` physical groups, and write the public STL/region-manifest contract. This is a native C++ building block; it does not change the existing Python or hybrid route adapters.
+
+The temporary Manual STL alias policy applies only to this unequal-radius
 circular-duct comparison geometry. It does not change Manual STL behavior for
 other T-junction geometries.
 
