@@ -536,7 +536,14 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
                 })
             continue
         implementations = _implementation_records(case)
-        declared_kinds = {"cpp" if item.get("kind") == "native_cpp_cli" else item.get("kind") for item in implementations}
+        declared_kinds = {
+            "cpp" if item.get("kind") == "native_cpp_cli" else item.get("kind")
+            for item in implementations
+        }
+        declared_kinds.update(
+            item.get("target_kind") for item in implementations
+            if item.get("target_kind") in {"python", "hybrid", "cpp"}
+        )
         expected_kinds = _expected_kinds(case, root)
         missing_kinds = sorted(set(expected_kinds) - declared_kinds)
         for kind in missing_kinds:
