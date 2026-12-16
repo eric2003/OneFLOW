@@ -1566,6 +1566,158 @@ int run_circular_tee_occ_stl_volume(int argc, char** argv) {
   return 0;
 }
 
+
+int run_circular_tee_generic_planar_cut_volume(int argc, char** argv) {
+  namespace fs = std::filesystem;
+  fs::path caseDirectory;
+  std::string gmshExecutable;
+  std::string operatingMode = "main_left_branch_inlets";
+  std::string mshVersion = "4.1";
+  double meshSize = 3.0;
+  double cutInsetDiameterFactor = 0.0;
+
+  for (int i = 2; i < argc; ++i) {
+    const std::string option = argv[i];
+    if (option == "--help") {
+      std::cout << "circular-tee-generic-planar-cut-volume --case-directory <dir> "
+                   "--gmsh <executable> [--mesh-size <mm>] "
+                   "[--operating-mode <mode>] "
+                   "[--cut-inset-diameter-factor <factor>] [--msh-version 4.1|2.2]\\n";
+      return 0;
+    }
+    if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
+    const std::string value = argv[++i];
+    if (option == "--case-directory") caseDirectory = value;
+    else if (option == "--gmsh") gmshExecutable = value;
+    else if (option == "--mesh-size") meshSize = std::stod(value);
+    else if (option == "--operating-mode") operatingMode = value;
+    else if (option == "--cut-inset-diameter-factor") cutInsetDiameterFactor = std::stod(value);
+    else if (option == "--msh-version") mshVersion = value;
+    else throw std::invalid_argument("unknown generic planar-cut volume option: " + option);
+  }
+
+  if (caseDirectory.empty() || gmshExecutable.empty())
+    throw std::invalid_argument(
+        "circular-tee-generic-planar-cut-volume requires --case-directory and --gmsh");
+  if (!std::isfinite(meshSize) || meshSize <= 0.0)
+    throw std::invalid_argument("generic planar-cut mesh size must be positive and finite");
+  if (!std::isfinite(cutInsetDiameterFactor) || cutInsetDiameterFactor < 0.0)
+    throw std::invalid_argument("cut inset diameter factor must be finite and non-negative");
+  if (operatingMode != "main_left_branch_inlets" &&
+      operatingMode != "main_inlets" && operatingMode != "branch_inlet")
+    throw std::invalid_argument("unsupported T-junction operating mode");
+  if (mshVersion != "4.1" && mshVersion != "2.2")
+    throw std::invalid_argument("generic planar-cut volume mesh supports MSH 4.1 or 2.2");
+
+  fs::path repositoryRoot = fs::current_path();
+  while (!repositoryRoot.empty() &&
+      !(fs::exists(repositoryRoot / "grid") && fs::exists(repositoryRoot / "codes"))) {
+    const fs::path parent = repositoryRoot.parent_path();
+    if (parent == repositoryRoot) break;
+    repositoryRoot = parent;
+  }
+  if (repositoryRoot.empty() ||
+      !(fs::exists(repositoryRoot / "grid") && fs::exists(repositoryRoot / "codes")))
+    throw std::runtime_error("Cannot locate the OneFLOW repository root");
+
+  caseDirectory = fs::absolute(caseDirectory).lexically_normal();
+  const fs::path relative = caseDirectory.lexically_relative(repositoryRoot);
+  if (relative.empty() || *relative.begin() != fs::path(".."))
+    throw std::invalid_argument("generated T-junction assets must stay outside the source tree");
+
+  const fs::path inputDirectory = caseDirectory / "input";
+  const fs::path resultsDirectory = caseDirectory / "results";
+  const fs::path cutDirectory = inputDirectory / "generic_planar_cut";
+  fs::create_directories(inputDirectory);
+  fs::create_directories(resultsDirectory);
+
+  const fs::path sourceGeometry = inputDirectory / "generic_planar_cut_source.geo";
+  const fs::path sourceMesh = inputDirectory / "generic_planar_cut_source.surface.msh";
+  const fs::path sourceStl = inputDirectory / "generic_planar_cut_source.stl";
+  const fs::path volumeMesh = resultsDirectory / "circular_tee.msh";
+
+  std::vector<std::string> sourceArguments{
+      "OneFLOW_Geometry_CLI", "circular-tee-occ-surface",
+      "--geometry-output", sourceGeometry.string(),
+      "--output", sourceMesh.string(),
+      "--gmsh", gmshExecutable,
+      "--mesh-size", std::to_string(meshSize),
+      "--operating-mode", operatingMode,
+      "--terminal-extension", "0",
+      "--mesh-size-from-curvature", "false"};
+  std::vector<char*> sourceArgv;
+  for (std::string& argument : sourceArguments) sourceArgv.push_back(argument.data());
+  if (RunCircularTeeOccSurfaceCommand(
+          static_cast<int>(sourceArgv.size()), sourceArgv.data()) != 0)
+    throw std::runtime_error("Native C++ OCC source-surface generation failed");
+
+  std::ifstream sourceInput(sourceMesh, std::ios::binary);
+  if (!sourceInput)
+    throw std::runtime_error("Cannot open native OCC source MSH: " + sourceMesh.string());
+  const std::string sourceContent{
+      std::istreambuf_iterator<char>{sourceInput}, std::istreambuf_iterator<char>{}};
+  if (sourceInput.bad())
+    throw std::runtime_error("Failed reading native OCC source MSH: " + sourceMesh.string());
+  const ONEFLOW::GmshMesh sourceSurface = ONEFLOW::ReadGmsh41AsciiMesh(sourceContent);
+  const fs::path sourceExportResult = inputDirectory / "source_surface_export_result.json";
+  ONEFLOW::ExportTjunctionSurfaceMesh(
+      sourceSurface, sourceStl.string(), operatingMode, sourceExportResult.string());
+
+  std::vector<std::string> cutArguments{
+      "OneFLOW_Geometry_CLI", "cut-three",
+      "--input", sourceStl.string(),
+      "--output-directory", cutDirectory.string(),
+      "--operating-mode", operatingMode,
+      "--tolerance", "1e-8",
+      "--units", "mm",
+      "--main-diameter", "20",
+      "--branch-diameter", "16",
+      "--main-inlet-length", "30",
+      "--main-outlet-length", "30",
+      "--branch-inlet-length", "40",
+      "--cut-inset-diameter-factor", std::to_string(cutInsetDiameterFactor)};
+  std::vector<char*> cutArgv;
+  for (std::string& argument : cutArguments) cutArgv.push_back(argument.data());
+  if (run_cut_three(static_cast<int>(cutArgv.size()), cutArgv.data()) != 0)
+    throw std::runtime_error("Native C++ generic three-plane cut failed");
+
+  ONEFLOW::NativeStlVolumeMeshOptions volumeOptions;
+  volumeOptions.stlFile = (cutDirectory / "closed_surface.stl").string();
+  volumeOptions.regionManifestFile = (cutDirectory / "region_manifest.json").string();
+  volumeOptions.meshSizeMin = meshSize;
+  volumeOptions.meshSizeMax = meshSize;
+  volumeOptions.volumeMesh.gmshExecutable = gmshExecutable;
+  volumeOptions.volumeMesh.mshVersion = mshVersion;
+  volumeOptions.volumeMesh.meshFile = volumeMesh.string();
+  volumeOptions.volumeMesh.workingDirectory = resultsDirectory.string();
+  volumeOptions.volumeMesh.reportFile = (resultsDirectory / "circular_tee.report.json").string();
+  volumeOptions.volumeMesh.eventsFile = (resultsDirectory / "circular_tee.events.jsonl").string();
+
+  ONEFLOW::TjunctionContainmentOptions containment;
+  containment.mainDiameter = 20.0;
+  containment.branchDiameter = 16.0;
+  containment.mainInletLength = 30.0;
+  containment.mainOutletLength = 30.0;
+  containment.branchInletLength = 40.0;
+  containment.geometryId = "circular_duct_t_junction_generic_planar_cut";
+  volumeOptions.volumeMesh.validators.push_back(
+      std::make_shared<ONEFLOW::TjunctionContainmentValidator>(std::move(containment)));
+
+  const ONEFLOW::NativeVolumeMeshResult result =
+      ONEFLOW::GenerateAndValidateNativeStlVolumeMesh(volumeOptions);
+  std::cout << "Native C++ Circular T-junction Generic Planar Cut: "
+            << result.status << "\\n"
+            << "  Source STL: " << sourceStl << "\\n"
+            << "  Cut STL: " << volumeOptions.stlFile << "\\n"
+            << "  MSH: " << result.meshFile << "\\n"
+            << "  Nodes: " << result.nodeCount << "\\n"
+            << "  Elements: " << result.elementCount << "\\n"
+            << "  TETRA_4: " << result.tetrahedronCount << "\\n"
+            << "  Physical groups: " << result.physicalGroupCount << "\\n"
+            << "  Report: " << result.reportFile << "\\n";
+  return 0;
+}
+
 int run_mesh_stl_volume(int argc, char** argv) {
   ONEFLOW::NativeStlVolumeMeshOptions options;
   auto& volume = options.volumeMesh;
@@ -1665,6 +1817,7 @@ int main(int argc,char** argv){
   if(argc>1 && std::string(argv[1])=="mesh-volume") return run_mesh_volume(argc,argv);
   if(argc>1 && std::string(argv[1])=="mesh-stl-volume") return run_mesh_stl_volume(argc,argv);
   if(argc>1 && std::string(argv[1])=="circular-tee-occ-stl-volume") return run_circular_tee_occ_stl_volume(argc,argv);
+  if(argc>1 && std::string(argv[1])=="circular-tee-generic-planar-cut-volume") return run_circular_tee_generic_planar_cut_volume(argc,argv);
   if(argc>1 && std::string(argv[1])=="inspect-stl") return run_inspect_stl(argc,argv);
   if(argc>1 && std::string(argv[1])=="export-tjunction") return run_export_tjunction(argc,argv);
   if(argc>1 && std::string(argv[1])=="export-tjunction-msh") return run_export_tjunction_msh(argc,argv);
@@ -1708,7 +1861,7 @@ int main(int argc,char** argv){
    if(argc>1 && std::string(argv[1])=="s-bend-occ-geo") return run_occ_geo(argc,argv,"s-bend");
    if(argc>1 && std::string(argv[1])=="occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
   if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\ns-bend\ncircular-pipe\nrectangular-duct\nhexagonal-duct\nrectangular-diffuser\nrectangular-c-bend-diffuser\nvariable-section-pipe\noecd-nea-vattenfall-tee\ncircular-tee-occ-native\ncircular-tee-occ-surface\n";return 0;}
-  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | cut-three [three-port cut options] | validate-square-tee --mesh <file.msh> [--operating-mode <mode>] [--output <report.json>] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, rectangular-c-bend-diffuser, variable-section-pipe\nOperations: mesh-volume --geo <file.geo>, mesh-stl-volume --stl <file.stl> --region-manifest <manifest.json> --msh <file.msh> --gmsh <executable> [--mesh-size-min <m> --mesh-size-max <m>], circular-tee-occ-stl-volume --geometry-output <file.geo> --surface-mesh <file.msh> --stl <file.stl> --msh <file.msh> --gmsh <executable> [--mesh-size <m>], mesh-volume --geo <file.geo> --msh <file.msh> --gmsh <executable> --msh-version 4.1|2.2 --report <report.json> --events <events.jsonl> [--require-group <name>], convert-stl --input <file> --output <file> --format ascii|binary, inspect-stl --input <file> [--output report.json] [--topology-weld-tolerance <value>], export-tjunction --request <json> --result <json>, export-tjunction-msh --mesh <file.msh> --output <file.stl> --result <result.json> [--msh-version 4.1|2.2] [--operating-mode <mode>], oecd-nea-vattenfall-tee, circular-tee-occ-native, circular-tee-occ-surface, square-tee-stl, square-tee-occ-geo, square-tee-export, rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, rectangular-c-bend-diffuser, rectangular-c-bend-diffuser-occ-geo, variable-section-pipe-occ-geo, cut, cut-three, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | cut-three [three-port cut options] | validate-square-tee --mesh <file.msh> [--operating-mode <mode>] [--output <report.json>] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, rectangular-c-bend-diffuser, variable-section-pipe\nOperations: circular-tee-generic-planar-cut-volume --case-directory <dir> --gmsh <executable> [--mesh-size <mm>], mesh-volume --geo <file.geo>, mesh-stl-volume --stl <file.stl> --region-manifest <manifest.json> --msh <file.msh> --gmsh <executable> [--mesh-size-min <m> --mesh-size-max <m>], circular-tee-occ-stl-volume --geometry-output <file.geo> --surface-mesh <file.msh> --stl <file.stl> --msh <file.msh> --gmsh <executable> [--mesh-size <m>], mesh-volume --geo <file.geo> --msh <file.msh> --gmsh <executable> --msh-version 4.1|2.2 --report <report.json> --events <events.jsonl> [--require-group <name>], convert-stl --input <file> --output <file> --format ascii|binary, inspect-stl --input <file> [--output report.json] [--topology-weld-tolerance <value>], export-tjunction --request <json> --result <json>, export-tjunction-msh --mesh <file.msh> --output <file.stl> --result <result.json> [--msh-version 4.1|2.2] [--operating-mode <mode>], oecd-nea-vattenfall-tee, circular-tee-occ-native, circular-tee-occ-surface, square-tee-stl, square-tee-occ-geo, square-tee-export, rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, rectangular-c-bend-diffuser, rectangular-c-bend-diffuser-occ-geo, variable-section-pipe-occ-geo, cut, cut-three, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
   Config c;
   if(argc>1 && (std::string(argv[1])=="pipe-bend"||std::string(argv[1])=="s-bend"||std::string(argv[1])=="circular-pipe")){
     c.geometry=argv[1];firstOption=2;
