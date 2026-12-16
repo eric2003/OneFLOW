@@ -83,6 +83,50 @@ class GeometryImplementationAuditTest(unittest.TestCase):
             report["native_kernel"]["public_geometry_builders"],
         )
 
+    def test_in_progress_cpp_migration_remains_hybrid_until_python_processing_is_replaced(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        case = catalog["cases"][0]
+        case["required_implementation_kinds"] = ["python", "hybrid"]
+        cpp = case["execution"]["implementations"][1]
+        cpp.update({
+            "kind": "hybrid",
+            "workspace_component": "cpp",
+            "target_kind": "cpp",
+            "migration": {"status": "in_progress"},
+            "work_languages": ["cpp", "python"],
+        })
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["summary"]["formal_missing_declarations"], 0)
+        self.assertEqual(report["summary"]["status"], "PASS", report["structural_issues"])
+        implementation = next(
+            item for item in report["cases"][0]["implementations"]
+            if item["id"] == "cpp"
+        )
+        self.assertEqual(implementation["kind"], "hybrid")
+        self.assertEqual(implementation["target_kind"], "cpp")
+        self.assertEqual(implementation["migration_status"], "in_progress")
+
+    def test_completed_cpp_migration_cannot_still_declare_python_work(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        cpp = catalog["cases"][0]["execution"]["implementations"][1]
+        cpp.update({
+            "target_kind": "cpp",
+            "migration": {"status": "completed"},
+            "work_languages": ["cpp", "python"],
+        })
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertTrue(any(
+            "completed C++ migration must no longer declare Python" in issue
+            for issue in report["structural_issues"]
+        ))
+        self.assertEqual(report["summary"]["status"], "FAIL")
+
     def test_native_cpp_cli_is_registered_without_a_python_runner(self):
         root = self._repository()
         catalog_path = root / "grid/case_catalog.json"
