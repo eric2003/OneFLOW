@@ -135,7 +135,12 @@ def run_host(
                     break
                 time.sleep(poll_interval)
             return_code = process.wait()
+        # A cooperative child may observe the request and exit before the
+        # host's polling loop notices the stop file. Preserve that request as
+        # the cause of termination instead of classifying its non-zero exit
+        # code as an ordinary task failure.
         if stop_path.exists():
+            stop_requested = True
             stop_path.unlink()
         if stop_requested:
             final_status = "stopped"
