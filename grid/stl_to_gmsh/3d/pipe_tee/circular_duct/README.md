@@ -46,14 +46,16 @@ manifest. Its output region manifest is generated from the cut surface itself.
 
 ## Native C++ implementations
 
-The Case Catalog keeps Python, Hybrid and Native C++ selections separate. Generic Planar Cut is now the first circular-duct route launched directly from the GUI as one native C++ CLI command. The other STL-derived C++ slots still use their existing adapters and are not yet standalone GUI launch paths. The OCC Native route launches `circular-tee-occ-native-case` directly from
-the GUI. The command writes the canonical OCC geometry, invokes Gmsh for the
+The Case Catalog keeps Python, Hybrid and Native C++ selections separate.
+All four circular-duct route slots now launch native C++ CLI commands directly
+from the GUI. The OCC Native route launches `circular-tee-occ-native-case`. The command writes the canonical OCC geometry, invokes Gmsh for the
 MSH4 volume mesh, then parses the result in C++ and checks the mode-specific
 Physical Groups and TETRA_4 elements.
 
-The OCC→STL and temporary Manual STL alias now launch the native CLI command
-`circular-tee-occ-stl-volume-case` directly from the GUI. Generic Planar Cut
-uses a separate native CLI entry point, `circular-tee-generic-planar-cut-volume`, which
+The OCC→STL and temporary Manual STL alias launch `circular-tee-occ-stl-volume-case`.
+The Manual STL slot remains explicitly a temporary OCC→STL alias; an independent
+manual source-surface generator is still outstanding. Generic Planar Cut uses
+its own native CLI entry point, `circular-tee-generic-planar-cut-volume`, which
 runs OCC source generation, native MSH-to-STL export, blind-input `cut-three`,
 native STL region-manifest generation, native classified STL reconstruction,
 Gmsh volume meshing and MSH validation in one C++ process. It does not invoke
