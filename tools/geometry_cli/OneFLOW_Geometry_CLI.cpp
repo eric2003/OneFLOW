@@ -1609,18 +1609,36 @@ int run_circular_tee_generic_planar_cut_volume(int argc, char** argv) {
   if (mshVersion != "4.1" && mshVersion != "2.2")
     throw std::invalid_argument("generic planar-cut volume mesh supports MSH 4.1 or 2.2");
 
-  fs::path repositoryRoot = fs::current_path();
-  while (!repositoryRoot.empty() &&
-      !(fs::exists(repositoryRoot / "grid") && fs::exists(repositoryRoot / "codes"))) {
-    const fs::path parent = repositoryRoot.parent_path();
-    if (parent == repositoryRoot) break;
-    repositoryRoot = parent;
-  }
+  caseDirectory = fs::absolute(caseDirectory).lexically_normal();
+  auto findRoot = [](fs::path candidate) {
+    while (!candidate.empty() &&
+        !(fs::exists(candidate / "grid") && fs::exists(candidate / "codes"))) {
+      const fs::path parent = candidate.parent_path();
+      if (parent == candidate) break;
+      candidate = parent;
+    }
+    return candidate;
+  };
+  fs::path repositoryRoot = findRoot(
+      fs::absolute(argv[0]).parent_path());
   if (repositoryRoot.empty() ||
       !(fs::exists(repositoryRoot / "grid") && fs::exists(repositoryRoot / "codes")))
-    throw std::runtime_error("Cannot locate the OneFLOW repository root");
+    repositoryRoot = findRoot(fs::current_path());
+  if (repositoryRoot.empty() ||
+      !(fs::exists(repositoryRoot / "grid") && fs::exists(repositoryRoot / "codes")))
+    throw std::runtime_error("Cannot locate the OneFLOW repository root from the CLI executable or working directory");
 
-  caseDirectory = fs::absolute(caseDirectory).lexically_normal();
+  // The GUI launches the CLI with the Case workspace as cwd. The generic
+  // cutter's existing source-tree guard resolves the repository from cwd, so
+  // temporarily use the discovered repository root while invoking it.
+  struct WorkingDirectoryRestore {
+    fs::path original;
+    ~WorkingDirectoryRestore() {
+      std::error_code error;
+      fs::current_path(original, error);
+    }
+  } restore{fs::current_path()};
+  fs::current_path(repositoryRoot);
   const fs::path relative = caseDirectory.lexically_relative(repositoryRoot);
   // On Windows, lexically_relative is empty across different drive roots.
   // Such paths are external unless the case directory is the repository itself.
