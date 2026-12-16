@@ -59,6 +59,27 @@ change the declaration to ``kind: cpp`` and ``work_languages: ["cpp"]``.
 This is a classification update, not a Case rename or a change to the frozen
 Hybrid baseline.
 
+Catalog migration fields make the distinction explicit:
+
+* ``kind`` is always the **current** implementation classification. It must
+  describe the actual work performed by the complete route today.
+* ``target_kind`` is an optional migration destination. It is not a current
+  implementation declaration and must never be counted as a required or
+  available implementation kind.
+* When ``kind`` differs from ``target_kind``, the implementation must declare
+  ``migration.status``. During ``in_progress`` Hybrid-to-C++ migration,
+  ``kind`` remains ``hybrid`` and ``work_languages`` remains
+  ``["cpp", "python"]``. The route receives no exemption from the complete
+  Hybrid validation contract.
+* A completed C++ migration is declared only after the current ``kind`` has
+  become ``cpp`` and ``work_languages`` is ``["cpp"]``. The audit rejects a
+  completed declaration that still lists Python as an actual work language.
+
+A ``cpp/`` workspace, C++ geometry kernel, implementation ID, Python launcher,
+or migration target alone cannot promote the current kind to C++. The change
+from Hybrid to C++ is made only when the route's substantive OneFLOW-owned
+algorithm and data-processing responsibilities have actually moved to C++.
+
 Terminology and route identity
 ------------------------------
 
