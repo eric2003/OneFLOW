@@ -9,6 +9,22 @@ from tools.oneflow_gui.models import CaseImplementation
 
 
 class CaseImplementationSelectionTest(unittest.TestCase):
+    def test_native_cpp_cli_implementation_does_not_require_python_script(self):
+        selection = resolve_case_implementation(
+            "generic_planar_cut",
+            [{
+                "id": "cpp",
+                "kind": "native_cpp_cli",
+                "command": "circular-tee-generic-planar-cut-volume",
+            }],
+            "cpp",
+        )
+        self.assertEqual(selection.implementation_id, "cpp")
+        self.assertEqual(
+            selection.implementation["command"],
+            "circular-tee-generic-planar-cut-volume",
+        )
+
     def test_single_implementation_is_selected_automatically(self) -> None:
         implementation = CaseImplementation("python_reference", "python", Path("run.py"))
         selected = resolve_case_implementation("single", (implementation,))
