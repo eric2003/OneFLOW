@@ -76,7 +76,7 @@ jobs:
 
       - name: Verify OECD/NEA native C++ STL and Gmsh surface-to-volume mesh
         if: steps.gmsh_setup.outputs.available == 'true'
-        timeout-minutes: 15
+        timeout-minutes: 45
         env:
           ONEFLOW_HOME: ${{ runner.temp }}/oneflow-oecd-nea-native-cpp-home
         shell: pwsh
@@ -99,6 +99,30 @@ jobs:
           }
           python -c "import json,sys; from pathlib import Path; p=Path(sys.argv[1]); r=json.loads(p.read_text(encoding='utf-8')); assert r.get('validated') is True, r; print('PASS: Gmsh volume-mesh report validated')" $report
           if ($LASTEXITCODE -ne 0) { throw "OECD/NEA Gmsh volume-mesh report did not validate." }
+
+          $occNativeRoot = Join-Path $caseRoot "occ-native"
+          Write-Host "===== OECD/NEA OCC Native: direct native C++ route command ====="
+          & $geometryExecutable oecd-nea-vattenfall-occ-native-case --case-directory $occNativeRoot --gmsh $env:GMSH_EXECUTABLE --mesh-size 0.05 --operating-mode main_left_branch_inlets
+          if ($LASTEXITCODE -ne 0) { throw "OECD/NEA OCC Native C++ route failed." }
+          $occNativeReport = Join-Path $occNativeRoot "results/pipe_tee_oecd_nea_vattenfall.report.json"
+          $occNativeRouteReport = Join-Path $occNativeRoot "results/occ_native.route-report.json"
+          foreach ($artifact in @((Join-Path $occNativeRoot "results/pipe_tee_oecd_nea_vattenfall.msh"), $occNativeReport, $occNativeRouteReport)) {
+              if (-not (Test-Path $artifact) -or (Get-Item $artifact).Length -le 0) { throw "OECD/NEA OCC Native artifact is missing or empty: $artifact" }
+          }
+          python -c "import json,sys; from pathlib import Path; m=json.loads(Path(sys.argv[1]).read_text(encoding='utf-8')); r=json.loads(Path(sys.argv[2]).read_text(encoding='utf-8')); assert m.get('validated') is True and m.get('status') == 'success', m; assert r.get('validated') is True and r.get('route') == 'occ_native' and 'native_cpp_oecd_nea_occ_volume_mesher' in r.get('implementation',''), r; print('PASS: OECD/NEA OCC Native completed through the native C++ volume mesher')" $occNativeReport $occNativeRouteReport
+          if ($LASTEXITCODE -ne 0) { throw "OECD/NEA OCC Native route evidence did not validate." }
+
+          $manualAliasRoot = Join-Path $caseRoot "manual-stl-alias"
+          Write-Host "===== OECD/NEA Manual STL alias: direct native C++ route command ====="
+          & $geometryExecutable oecd-nea-vattenfall-manual-stl-alias-case --case-directory $manualAliasRoot --gmsh $env:GMSH_EXECUTABLE --mesh-size 0.03 --operating-mode main_left_branch_inlets
+          if ($LASTEXITCODE -ne 0) { throw "OECD/NEA Manual STL alias C++ route failed." }
+          $manualAliasReport = Join-Path $manualAliasRoot "results/pipe_tee_oecd_nea_vattenfall.report.json"
+          $manualAliasRouteReport = Join-Path $manualAliasRoot "results/manual_stl.route-report.json"
+          foreach ($artifact in @((Join-Path $manualAliasRoot "input/pipe_tee_oecd_nea_vattenfall.stl"), (Join-Path $manualAliasRoot "input/pipe_tee_oecd_nea_vattenfall.surface.msh"), (Join-Path $manualAliasRoot "results/pipe_tee_oecd_nea_vattenfall.msh"), $manualAliasReport, $manualAliasRouteReport)) {
+              if (-not (Test-Path $artifact) -or (Get-Item $artifact).Length -le 0) { throw "OECD/NEA Manual STL alias artifact is missing or empty: $artifact" }
+          }
+          python -c "import json,sys; from pathlib import Path; m=json.loads(Path(sys.argv[1]).read_text(encoding='utf-8')); r=json.loads(Path(sys.argv[2]).read_text(encoding='utf-8')); assert m.get('validated') is True and m.get('status') == 'success', m; assert r.get('validated') is True and r.get('route') == 'manual_stl' and r.get('temporary_alias') is True and r.get('aliased_route') == 'occ_to_stl', r; print('PASS: OECD/NEA Manual STL alias explicitly reuses the native C++ OCC-to-STL producer')" $manualAliasReport $manualAliasRouteReport
+          if ($LASTEXITCODE -ne 0) { throw "OECD/NEA Manual STL alias route evidence did not validate." }
 
           $genericCaseRoot = Join-Path $caseRoot "generic-planar-cut"
           Write-Host "===== OECD/NEA Generic Planar Cut: direct native C++ route command ====="
