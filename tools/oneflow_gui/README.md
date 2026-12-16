@@ -322,7 +322,7 @@ root. The source checkout remains separate from this directory.
 - `grid-development/cases/`: fixed grid Development Tests staging directory, refreshed with selected source cases at the start of each run batch; no per-run directory is created and source cases remain untouched. The separate `mesh-validation/` root stores end-to-end Mesh-to-CFD validation runs.
 - `mesh-layout-workspace/`: mesh layout projects, specifications, and outputs.
 - `cfd-regression/`: staged CFD regression inputs.
-- `background-tasks/`: persistent background task records.
+- `background-tasks/`: persistent background task records. Stop requests and terminal-state commits are serialized by the registry lock, so an accepted stop cannot be lost and a terminal task cannot be reopened.
 - `logs/`: application logs.
 - `test-runs/logs/`: captured stdout/stderr from GUI-launched Python unittest commands; append-only verification records remain under `verification/execution-records.jsonl`.
 

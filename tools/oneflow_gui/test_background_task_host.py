@@ -139,6 +139,43 @@ class BackgroundTaskHostTest(unittest.TestCase):
         self.assertTrue(observed_file.is_file())
         self.assertNotIn("grace period expired", self.log_file.read_text(encoding="utf-8"))
 
+    def test_stop_request_and_terminal_commit_are_serialized(self) -> None:
+        original_update = BackgroundTaskRegistry.update
+        update_count = 0
+        request_injected = False
+
+        def update_with_stop_before_final_commit(registry, task_id, transform):
+            nonlocal update_count, request_injected
+            update_count += 1
+            # run_host performs its claim, child identity update, then final
+            # state commit. Inject the competing request immediately before
+            # that final commit to exercise the shared registry lock.
+            if registry.root == self.root and update_count == 3 and not request_injected:
+                request_injected = True
+                request_background_stop(self.root, task_id)
+            return original_update(registry, task_id, transform)
+
+        with patch(
+            "tools.oneflow_gui.background_task_registry.BackgroundTaskRegistry.update",
+            new=update_with_stop_before_final_commit,
+        ):
+            result = run_host(
+                root=self.root,
+                task_id="task-001",
+                command=[sys.executable, "-c", "print('completed before final commit')"],
+                cwd=self.root,
+                poll_interval=0.01,
+            )
+
+        task = self.registry.load("task-001")
+        self.assertTrue(request_injected)
+        self.assertEqual(result, 0)
+        self.assertEqual(task.status, "stopped")
+        self.assertIn("stopped by request", task.message.lower())
+        self.assertFalse(
+            self.registry.stop_file_path("task-001").exists()
+        )
+
     def test_stop_request_does_not_reopen_a_terminal_task(self) -> None:
         from dataclasses import replace
 

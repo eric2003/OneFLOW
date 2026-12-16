@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Callable
 
 from .background_task_registry import (
+    ACTIVE_STATUSES,
     BackgroundTaskRegistry,
     utc_now,
 )
@@ -139,9 +140,6 @@ def run_host(
         # host's polling loop notices the stop file. Preserve that request as
         # the cause of termination instead of classifying its non-zero exit
         # code as an ordinary task failure.
-        if stop_path.exists():
-            stop_requested = True
-            stop_path.unlink()
         if stop_requested:
             final_status = "stopped"
             final_message = "Process stopped by request."
@@ -172,15 +170,24 @@ def run_host(
                     _write_log(log_file, f"Background process job cleanup error: {error}")
                 except OSError:
                     pass
-        registry.update(
-            task_id,
-            lambda current: replace(
+        def finalize(current):
+            nonlocal final_status, final_message
+            # Stop requests and terminal commits both run under the registry
+            # lock. Whichever update wins defines the lifecycle outcome:
+            # a request accepted first is preserved; a terminal task cannot
+            # be reopened by a later request.
+            if current.status in ACTIVE_STATUSES and stop_path.exists():
+                stop_path.unlink(missing_ok=True)
+                final_status = "stopped"
+                final_message = "Process stopped by request."
+            return replace(
                 current,
                 status=final_status,
                 updated_at=utc_now(),
                 message=final_message,
-            ),
-        )
+            )
+
+        registry.update(task_id, finalize)
         _write_log(log_file, f"Final status: {final_status} ({final_message})")
     return return_code
 
