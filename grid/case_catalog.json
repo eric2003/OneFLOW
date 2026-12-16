@@ -2100,12 +2100,13 @@
             "id": "native_cpp_geometry",
             "label": "Native C++",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_native/run_cpp_case.py",
             "workspace_component": "cpp",
             "compiler_standard": "c++20",
             "geometry_executable_argument": "--executable",
             "status": "Implemented",
-            "notes": "Native C++ OCC BooleanUnion volume meshing; preserves the mode-specific main_left, main_right and branch Physical Groups."
+            "notes": "Native C++ OCC BooleanUnion volume meshing; preserves the mode-specific main_left, main_right and branch Physical Groups.",
+            "runner": "native_cli",
+            "command": "circular-tee-occ-native-case"
           }
         ]
       },
