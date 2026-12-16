@@ -167,6 +167,21 @@ not in the same fetched history), the gate falls back to the complete
 registered Python suite. This is intentionally conservative: a missing diff
 must not reduce test coverage.
 
+Python GUI/runtime modules are also checked with Ruff during the existing
+Python Tooling workflow. The initial lint contract enables undefined-name
+checks (`F821`, `F822`, and `F823`) across `tools/oneflow_gui`; this catches
+missing imports and unresolved local/global names before the unit-test matrix
+runs. Run the same check locally with:
+
+```bash
+python -m pip install -r tools/requirements-lint.txt
+python -m ruff check tools/oneflow_gui
+```
+
+The lint rules are intentionally introduced narrowly first. Expand the rule
+set only after reviewing existing-code findings, rather than mixing unrelated
+cleanup into Runtime changes.
+
 The portable GUI/runtime contract is checked across Windows and Linux, with a
 macOS GUI contract job checking the platform-independent application boundary.
 Keep filesystem behavior, process argument construction, locking, and
