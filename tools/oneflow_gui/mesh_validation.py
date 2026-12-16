@@ -95,6 +95,11 @@ def mesh_case_implementation_options(
                 f"Mesh Case {mesh_case_id!r} implementation {identifier!r} "
                 f"has unsupported status {status!r}."
             )
+        if implementation_kind not in {"python", "hybrid", "cpp"}:
+            raise ValueError(
+                f"Mesh Case {mesh_case_id!r} implementation {identifier!r} "
+                f"has unsupported kind {implementation_kind!r}."
+            )
         if status in {"Not Implemented", "Not Applicable"}:
             if script is not None or command is not None:
                 raise ValueError(
@@ -198,6 +203,8 @@ def mesh_case_implementation_language(
     kind = str(execution.get("kind", "")).lower()
     if kind == "python":
         return "Python"
+    if kind == "hybrid":
+        return "C++ & Python"
     if kind in {"oneflow", "cpp", "native_cpp"}:
         return "C++"
     if "(python)" in title or "python reference" in title:
@@ -233,8 +240,9 @@ def _resolve_mesh_execution(
         })
         return execution
     script = selected.get("script")
-    # Existing Python and hybrid workflow adapters remain unchanged.
-    execution.update({"kind": "python", "script": script})
+    # Keep the declared implementation kind; runner describes launch method,
+    # not which languages the implementation contains.
+    execution.update({"kind": selected.get("kind", "python"), "script": script})
     if "geometry" in selected:
         execution["geometry"] = selected["geometry"]
     if "implementation" in selected:
@@ -1952,7 +1960,7 @@ def _mesh_case_command(
         return command
     if kind == "oneflow":
         return [str(oneflow_executable), "r", str(case_directory)]
-    if kind != "python":
+    if kind not in {"python", "hybrid", "cpp"}:
         raise ValueError(f"Unsupported mesh producer implementation: {kind!r}")
     script_value = execution.get("script")
     if not isinstance(script_value, str) or not script_value.strip():
@@ -2224,6 +2232,8 @@ def _mesh_implementation_name(
         or mesh_execution.get("runner") == "native_cli"
     ):
         return "cpp"
+    if implementation_id == "hybrid" or mesh_execution.get("kind") == "hybrid":
+        return "hybrid"
     if "python" in implementation_id or mesh_execution.get("kind") == "python":
         return "python"
     return str(mesh_execution.get("kind") or "oneflow")

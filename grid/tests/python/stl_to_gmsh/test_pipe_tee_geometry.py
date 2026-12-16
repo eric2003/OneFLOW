@@ -100,8 +100,8 @@ class PipeTeeGeometryTest(unittest.TestCase):
                     (ROOT / implementation["script"]).is_file(),
                     implementation["script"],
                 )
-        self.assertEqual(native_implementations["hybrid"]["kind"], "cpp")
-        self.assertEqual(stl_implementations["hybrid"]["kind"], "cpp")
+        self.assertEqual(native_implementations["hybrid"]["kind"], "hybrid")
+        self.assertEqual(stl_implementations["hybrid"]["kind"], "hybrid")
         self.assertEqual(
             native_implementations["cpp"]["compiler_standard"],
             "c++17",

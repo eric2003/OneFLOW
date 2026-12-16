@@ -238,7 +238,7 @@ def validate_case(repository_root: Path, entry: dict[str, Any]) -> list[str]:
                         errors.append(f"{case_id}: duplicate implementation id {variant_id}")
                     else:
                         variant_ids.append(variant_id)
-                    if variant_kind not in {"python", "cpp"}:
+                    if variant_kind not in {"python", "hybrid", "cpp"}:
                         errors.append(f"{case_id}: unsupported implementation kind {variant_kind!r}")
                     runner = variant.get("runner", "script")
                     if runner not in {"script", "native_cli"}:

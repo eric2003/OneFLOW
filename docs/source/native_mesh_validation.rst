@@ -175,6 +175,14 @@ artifacts from being displayed. The GUI is a read-only consumer: the native
 JSON report remains authoritative and the GUI does not rerun validation.
 
 
+Implementation identity and execution method are separate catalog dimensions.
+``kind`` is one of ``python``, ``hybrid``, or ``cpp`` and describes the
+implementation composition. ``runner`` is either ``script`` or ``native_cli``
+and describes how that implementation is launched. A ``hybrid`` implementation
+is displayed as ``C++ & Python``; it remains ``hybrid`` in run metadata even
+when its entry point is a Python script. A native CLI runner is valid only for
+``kind = cpp`` and declares ``command`` rather than ``script``.
+
 When an existing MSH is staged for downstream Mesh-to-CFD validation, its
 native report sidecar is staged alongside it. If the Case catalog declares
 multiple producer implementations, the caller must still select the intended

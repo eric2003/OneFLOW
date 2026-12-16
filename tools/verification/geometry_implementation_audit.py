@@ -153,7 +153,7 @@ def _implementation_records(case: dict[str, Any]) -> list[dict[str, Any]]:
     if isinstance(declared, list) and declared:
         return [item for item in declared if isinstance(item, dict)]
     kind, script = execution.get("kind"), execution.get("script")
-    if kind in {"python", "cpp"} and script:
+    if kind in {"python", "hybrid", "cpp"} and script:
         return [{"id": f"legacy_{kind}", "kind": kind, "script": script,
                  "status": "Implemented", "declaration_source": "legacy execution.kind/script"}]
     command = execution.get("command")
@@ -165,21 +165,21 @@ def _implementation_records(case: dict[str, Any]) -> list[dict[str, Any]]:
 def _expected_kinds(case: dict[str, Any], root: Path) -> list[str]:
     required = case.get("required_implementation_kinds")
     if isinstance(required, list) and required:
-        return sorted({"cpp" if kind == "native_cpp_cli" else kind for kind in required if kind in {"python", "cpp", "native_cpp_cli"}})
+        return sorted({"cpp" if kind == "native_cpp_cli" else kind for kind in required if kind in {"python", "hybrid", "cpp", "native_cpp_cli"}})
     directory = case.get("directory")
     if not isinstance(directory, str):
         return []
     normalized = directory.replace("\\", "/").strip("/")
     tail = normalized.rsplit("/", 1)[-1].lower()
-    if tail in {"python", "cpp"}:
+    if tail in {"python", "hybrid", "cpp"}:
         return [tail]
     case_dir = root / normalized
     if case_dir.is_dir():
-        children = [kind for kind in ("python", "cpp") if (case_dir / kind).is_dir()]
+        children = [kind for kind in ("python", "hybrid", "cpp") if (case_dir / kind).is_dir()]
         if children:
             return children
     parts = normalized.lower().split("/")
-    return [kind for kind in ("python", "cpp") if kind in parts]
+    return [kind for kind in ("python", "hybrid", "cpp") if kind in parts]
 
 def _discovered_runner_kinds(case_directory: Path) -> list[str]:
     """Infer producer languages only from actual route runner files.
@@ -198,9 +198,9 @@ def _discovered_runner_kinds(case_directory: Path) -> list[str]:
         ):
             continue
         parts = case_parts | {part.lower() for part in runner.relative_to(case_directory).parts}
-        if "hybrid" in parts or "cpp" in parts:
-            # Hybrid is a frozen route copy of the original C++ workflow;
-            # its implementation kind remains cpp for algorithm ownership audits.
+        if "hybrid" in parts:
+            kinds.add("hybrid")
+        elif "cpp" in parts:
             kinds.add("cpp")
         elif "python" in parts:
             kinds.add("python")
@@ -545,7 +545,7 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
         for implementation in implementations:
             implementation_id = str(implementation.get("id", "<missing-id>"))
             kind, status, script = implementation.get("kind"), implementation.get("status", "Implemented"), implementation.get("script")
-            if kind not in {"python", "cpp", "native_cpp_cli"}:
+            if kind not in {"python", "hybrid", "cpp", "native_cpp_cli"}:
                 structural_issues.append(f"{case_id}/{implementation_id}: unsupported implementation kind {kind!r}")
                 continue
             if status not in {"Not Implemented", "Implemented", "Not Verified", "Blocked", "Ready", "Not Applicable"}:
@@ -569,10 +569,8 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
                                                 "classification": "LEGACY" if implementation_is_legacy(compatibility, case_id, implementation) else "STRICT_NEW",
                                                 "runner": None, "layout": "NOT_APPLICABLE", "native_dispatch": "NOT_APPLICABLE"})
                 continue
-            # A native CLI producer is still a C++ implementation. The catalog
-            # keeps the public implementation kind as "cpp" and uses the explicit
-            # runner="native_cli" marker to distinguish direct CLI execution from
-            # a Python adapter runner.
+            # Native CLI is a runner choice for C++; script-backed hybrid
+            # adapters retain their distinct hybrid implementation kind.
             is_native_cli = kind == "native_cpp_cli" or (
                 kind == "cpp" and implementation.get("runner") == "native_cli"
             )
@@ -658,7 +656,7 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
             source = runner.read_text(encoding="utf-8", errors="replace")
             native_dispatch = "NOT_REQUIRED"
             native_build_status = "NOT_REQUIRED"
-            if kind == "cpp":
+            if kind in {"cpp", "hybrid"}:
                 call_chain = _imported_python_sources(root, runner)
                 runtime_compile = _uses_per_case_compiler(call_chain)
                 native_dispatch = "CONNECTED" if (
@@ -688,7 +686,7 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
             "case_id": case_id, "directory": directory.replace("\\", "/"),
             "classification": case_classification,
             "directory_exists": directory_exists, "expected_kinds": expected_kinds,
-            "declared_kinds": sorted(kind for kind in declared_kinds if kind in {"python", "cpp"}),
+            "declared_kinds": sorted(kind for kind in declared_kinds if kind in {"python", "hybrid", "cpp"}),
             "missing_declarations": missing_kinds, "implementations": implementation_results,
         })
     if kernel["status"] != "CONNECTED":

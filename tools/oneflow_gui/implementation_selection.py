@@ -74,6 +74,12 @@ def resolve_case_implementation(
         selected_id = implementation_id
 
     if require_executable:
+        kind = _field(selected, "kind")
+        if kind not in {"python", "hybrid", "cpp"}:
+            raise ValueError(
+                f"Case {case_id!r} implementation {selected_id!r} "
+                f"uses unsupported kind {kind!r}; expected python, hybrid, or cpp."
+            )
         status = _field(selected, "status", "Implemented")
         if status in {"Not Implemented", "Blocked", "Not Applicable"}:
             raise ValueError(
@@ -82,7 +88,7 @@ def resolve_case_implementation(
             )
         runner = _field(selected, "runner", "script")
         if runner == "native_cli":
-            if _field(selected, "kind") != "cpp":
+            if kind != "cpp":
                 raise ValueError(
                     f"Case {case_id!r} implementation {selected_id!r} "
                     "must use kind='cpp' with runner='native_cli'."

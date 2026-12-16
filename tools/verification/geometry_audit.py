@@ -229,7 +229,7 @@ def _audit_case_catalog(
         python_runner_trees: dict[str, ast.AST] = {}
 
         def check_script_runner(kind: Any, script: Any, label: str) -> str | None:
-            if kind not in ("python", "cpp"):
+            if kind not in ("python", "hybrid", "cpp"):
                 issues.append(f"{case_id}: unsupported {label} implementation kind {kind!r}")
                 return None
             resolved = _repository_file(root, script, f"{case_id} {label} runner", issues)
@@ -263,7 +263,7 @@ def _audit_case_catalog(
             kind = implementation.get("kind", execution.get("kind"))
             status = implementation.get("status", "Implemented")
             implementation_id = str(implementation.get("id", "<unknown>"))
-            if kind in ("python", "cpp"):
+            if kind in ("python", "hybrid", "cpp"):
                 declared_kinds.add(kind)
             if status not in allowed_statuses:
                 issues.append(f"{case_id}: implementation {implementation_id} has unsupported status {status!r}")
@@ -285,7 +285,7 @@ def _audit_case_catalog(
                 reason = implementation.get("reason")
                 if not isinstance(reason, str) or not reason.strip():
                     issues.append(f"{case_id}: {status} implementation {implementation_id} must explain why it is unavailable")
-                if kind not in ("python", "cpp"):
+                if kind not in ("python", "hybrid", "cpp"):
                     issues.append(f"{case_id}: unsupported implementation kind {kind!r}")
                 continue
             if runner == "native_cli":
@@ -311,10 +311,10 @@ def _audit_case_catalog(
             if (
                 not isinstance(required_kinds, list)
                 or not required_kinds
-                or any(kind not in ("python", "cpp") for kind in required_kinds)
+                or any(kind not in ("python", "hybrid", "cpp") for kind in required_kinds)
                 or len(required_kinds) != len(set(required_kinds))
             ):
-                issues.append(f"{case_id}: required_implementation_kinds must be a unique python/cpp list")
+                issues.append(f"{case_id}: required_implementation_kinds must be a unique python/hybrid/cpp list")
             else:
                 missing_kinds = sorted(set(required_kinds) - declared_kinds)
                 if missing_kinds:
