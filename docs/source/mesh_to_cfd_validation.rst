@@ -21,6 +21,13 @@ Case-specific MSH artifact contract. Native Cases declare the artifact path
 in ``script/grid.txt``; Python Cases declare the mesh filename in
 ``expected.json``. The selected implementation is declared in the Case
 Catalog, while the downstream conversion and validation graph is shared.
+
+For the four OECD/NEA–Vattenfall C++ producer routes, the native C++ volume
+mesher also writes a sidecar validation report. The shared workflow consumes
+that report for MSH structure, tetrahedral topology, Physical Group, and
+Boolean-union containment evidence; it does not parse the same MSH again with
+the Python reader. Python and Hybrid routes continue to use the existing
+Python MSH inspection path.
 Mesh Case labels use the full geometry, construction route, and volume-mesh
 method (for example, ``90-Degree Pipe Bend OCC Native with Automatic TETRA_4
 Volume Mesh``). When a Case has multiple producers, the GUI lists Python,

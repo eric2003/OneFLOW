@@ -2085,6 +2085,135 @@ def _validate_required_physical_groups(mesh_info: dict, mesh_entry: dict) -> Non
         )
 
 
+def _read_native_cpp_mesh_report(mesh_path: Path) -> tuple[dict, dict, Path]:
+    """Read the native C++ volume-mesh report without reparsing its MSH in Python."""
+    mesh_path = Path(os.path.abspath(Path(mesh_path).expanduser()))
+    report_path = mesh_path.with_suffix(".report.json")
+    if not report_path.is_file():
+        raise FileNotFoundError(f"Native C++ volume-mesh report is missing: {report_path}")
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    if (
+        not isinstance(report, dict)
+        or report.get("schema") != "oneflow.native-volume-mesh-report"
+        or report.get("version") != 1
+        or report.get("status") != "success"
+        or report.get("validated") is not True
+    ):
+        raise ValueError(f"Native C++ volume-mesh report does not confirm a validated MSH: {report_path}")
+    reported_mesh = report.get("mesh_file")
+    if (
+        not isinstance(reported_mesh, str)
+        or os.path.normcase(os.path.abspath(os.path.expanduser(reported_mesh)))
+        != os.path.normcase(os.path.abspath(mesh_path))
+    ):
+        raise ValueError(f"Native C++ volume-mesh report does not identify the current MSH: {report_path}")
+
+    metrics = report.get("mesh_metrics")
+    topology = report.get("tetrahedral_topology")
+    groups = report.get("physical_groups")
+    geometry_validation = report.get("geometry_validation")
+    if not isinstance(metrics, dict) or not isinstance(topology, dict):
+        raise ValueError("Native C++ volume-mesh report is missing mesh metrics or topology.")
+    if not isinstance(groups, list) or not groups:
+        raise ValueError("Native C++ volume-mesh report contains no Physical Groups.")
+    metric_validation = metrics.get("validation") or {}
+    for check in ("unique_source_tags", "node_references", "finite_coordinates", "connectivity_arity"):
+        if metric_validation.get(check) != "PASS":
+            raise ValueError(
+                f"Native C++ MSH validation did not pass {check}: {metric_validation.get(check)!r}"
+            )
+
+    triangle_geometry = metrics.get("tri_3_geometry") or {}
+    try:
+        nodes = int(metrics.get("node_count", 0))
+        elements = int(metrics.get("element_count", 0))
+        physical_group_count = int(metrics.get("physical_group_count", 0))
+        triangle_count = int(triangle_geometry.get("count", 0))
+        degenerate_triangles = int(triangle_geometry.get("degenerate_count", -1))
+        tetrahedra = int(topology.get("tetrahedron_count", 0))
+        surface_triangles = int(topology.get("surface_triangle_count", 0))
+        checked_tetrahedra = int(
+            geometry_validation.get("checked_tetrahedra", 0)
+            if isinstance(geometry_validation, dict) else 0
+        )
+    except (TypeError, ValueError) as error:
+        raise ValueError("Native C++ volume-mesh report contains invalid mesh counts.") from error
+    if min(nodes, elements, physical_group_count, triangle_count, tetrahedra, surface_triangles) <= 0:
+        raise ValueError("Native C++ volume-mesh report contains an empty mesh or topology.")
+    if degenerate_triangles != 0:
+        raise ValueError(f"Native C++ MSH report contains {degenerate_triangles} degenerate TRI_3 elements.")
+    if physical_group_count != len(groups):
+        raise ValueError("Native C++ volume-mesh report Physical Group count does not match its records.")
+    for group in groups:
+        if not isinstance(group, dict) or not isinstance(group.get("name"), str):
+            raise ValueError("Native C++ volume-mesh report contains an invalid Physical Group.")
+        try:
+            group_elements = int(group.get("element_count", 0))
+        except (TypeError, ValueError) as error:
+            raise ValueError("Native C++ Physical Group has an invalid element count.") from error
+        if group_elements <= 0:
+            raise ValueError(f"Native C++ Physical Group is empty: {group.get('name')!r}")
+
+    if (
+        not isinstance(geometry_validation, dict)
+        or geometry_validation.get("status") != "PASS"
+        or checked_tetrahedra <= 0
+    ):
+        raise ValueError("Native C++ T-junction Boolean-union containment validation did not pass.")
+    validators = report.get("validations") or []
+    if not any(
+        isinstance(item, dict)
+        and item.get("validator_id") == "geometry.circular_t_junction.boolean_union_containment"
+        and item.get("status") == "PASS"
+        for item in validators
+    ):
+        raise ValueError("Native C++ report is missing the passing T-junction containment validator record.")
+
+    mesh_info = {
+        "nodes": nodes,
+        "elements": elements,
+        "tetrahedron_elements": tetrahedra,
+        "tetrahedral_topology": topology,
+        "tetrahedron_quality": report.get("tetrahedron_quality", {}),
+        "physical_groups": groups,
+        "triangle_elements": triangle_count,
+    }
+    return mesh_info, report, report_path
+
+
+def _inspect_mesh_validation_output(
+    mesh_path: Path, mesh_entry: dict, mesh_implementation: str,
+) -> tuple[dict, dict | None, Path | None]:
+    """Use native C++ evidence only for the OECD C++ routes; keep other readers unchanged."""
+    if (
+        mesh_implementation == "cpp"
+        and mesh_entry.get("geometry_variant") == "oecd_nea_vattenfall"
+    ):
+        mesh_info, native_report, report_path = _read_native_cpp_mesh_report(mesh_path)
+    else:
+        mesh_info = inspect_msh4(mesh_path)
+        native_report = None
+        report_path = None
+    _validate_required_physical_groups(mesh_info, mesh_entry)
+    return mesh_info, native_report, report_path
+
+
+def _mesh_implementation_name(
+    mesh_execution: dict, *, existing_mesh: bool = False,
+) -> str:
+    """Preserve the selected Python/Hybrid/C++ identity despite script adapters."""
+    if existing_mesh:
+        return "existing_mesh"
+    implementation_id = str(mesh_execution.get("_resolved_implementation_id") or "")
+    if implementation_id == "hybrid":
+        return "hybrid"
+    if "cpp" in implementation_id or mesh_execution.get("kind") in {"cpp", "native_cpp_cli"}:
+        return "cpp"
+    if "python" in implementation_id or mesh_execution.get("kind") == "python":
+        return "python"
+    return str(mesh_execution.get("kind") or "oneflow")
+
+
 def _copy_existing_mesh(source: Path, destination: Path) -> None:
     """Copy a user-selected MSH file into an isolated workflow stage."""
     source = source.expanduser().resolve()
@@ -2232,9 +2361,8 @@ def run_mesh_validation(
         if not found:
             raise FileNotFoundError(f"Gmsh executable not found: {gmsh}")
         gmsh_path = Path(found).resolve()
-    mesh_implementation = (
-        "existing_mesh" if source_mesh is not None
-        else mesh_execution.get("kind", "oneflow")
+    mesh_implementation = _mesh_implementation_name(
+        mesh_execution, existing_mesh=source_mesh is not None,
     )
     if source_mesh is not None:
         if not source_mesh.is_file():
@@ -2440,8 +2568,10 @@ def run_mesh_validation(
         if status == "succeeded" and step.case_id == "stl_to_gmsh":
             try:
                 rel = step.outputs[0].relative_path.as_posix()
-                mesh_info = inspect_msh4(step.directory / rel)
-                _validate_required_physical_groups(mesh_info, mesh_entry)
+                mesh_path = step.directory / rel
+                mesh_info, native_report, native_report_path = _inspect_mesh_validation_output(
+                    mesh_path, mesh_entry, mesh_implementation,
+                )
                 validation = {
                     "kind": "gmsh_msh4", "path": rel,
                     "implementation": mesh_implementation,
@@ -2451,6 +2581,15 @@ def run_mesh_validation(
                     "tetrahedron_quality": mesh_info.get("tetrahedron_quality", {}),
                     "physical_groups": mesh_info["physical_groups"],
                 }
+                if native_report is not None and native_report_path is not None:
+                    validation["native_cpp_validation_report"] = {
+                        "path": native_report_path.relative_to(step.directory).as_posix(),
+                        "schema": native_report["schema"],
+                        "version": native_report["version"],
+                        "validated": native_report["validated"],
+                        "geometry_validation": native_report["geometry_validation"],
+                        "validations": native_report["validations"],
+                    }
                 mesh_evidence.update(validation)
             except (OSError, ValueError, KeyError, RuntimeError) as error:
                 status, message = "failed", f"Gmsh MSH4 validation failed: {error}"

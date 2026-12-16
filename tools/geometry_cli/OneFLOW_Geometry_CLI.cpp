@@ -1710,7 +1710,7 @@ int run_circular_tee_occ_native_case(int argc, char** argv) {
       {"operating_mode", operatingMode},
       {"msh_version", "4.1"},
       {"tetrahedron_count", tetrahedra},
-      {"physical_groups", Json::array()}};
+      {"physical_groups", nlohmann::json::array()}};
   for (const auto& name : actualGroups)
     nativeReport["physical_groups"].push_back(name);
   std::ofstream report(resultsDirectory / "circular_tee.native-report.json");

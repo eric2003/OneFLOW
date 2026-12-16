@@ -28,7 +28,8 @@ from tools.oneflow_gui.mesh_validation import (
     mesh_validation_workspace, project_mesh_validation_workspace,
     reset_mesh_validation_workspace, create_mesh_validation_run_workspace,
     prepare_mesh_validation_run_workspace,
-    _copy_existing_mesh, _graph_step_records,
+    _copy_existing_mesh, _graph_step_records, _read_native_cpp_mesh_report,
+    _inspect_mesh_validation_output, _mesh_implementation_name,
     _mesh_case_command, _mesh_validation_stage_results, run_report_stage_rows,
     _pipe_tee_required_physical_groups,
     existing_mesh_case_paths, _validate_required_physical_groups, _effective_required_physical_groups,
@@ -49,6 +50,114 @@ from tools.oneflow_gui.workflow_graph_runner import (
 from tools.oneflow_gui.execution_progress import (
     PROGRESS_EVENT_PREFIX, parse_progress_event,
 )
+
+
+class NativeCppMshReportTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.mesh_path = self.root / "results" / "pipe_tee.msh"
+        self.mesh_path.parent.mkdir(parents=True)
+        self.mesh_path.write_text("not parsed by the Python MSH reader", encoding="utf-8")
+        self.report_path = self.mesh_path.with_suffix(".report.json")
+        self.report = {
+            "schema": "oneflow.native-volume-mesh-report",
+            "version": 1,
+            "status": "success",
+            "validated": True,
+            "mesh_file": str(self.mesh_path),
+            "mesh_metrics": {
+                "node_count": 120,
+                "element_count": 480,
+                "physical_group_count": 5,
+                "tri_3_geometry": {"count": 240, "degenerate_count": 0},
+                "validation": {
+                    "unique_source_tags": "PASS",
+                    "node_references": "PASS",
+                    "finite_coordinates": "PASS",
+                    "connectivity_arity": "PASS",
+                },
+            },
+            "tetrahedral_topology": {
+                "tetrahedron_count": 360,
+                "boundary_face_count": 240,
+                "internal_face_count": 600,
+                "surface_triangle_count": 240,
+            },
+            "physical_groups": [
+                {"dimension": 2, "tag": 1, "name": "wall", "element_count": 180},
+                {"dimension": 2, "tag": 2, "name": "main_inflow", "element_count": 20},
+                {"dimension": 2, "tag": 3, "name": "branch_inflow", "element_count": 20},
+                {"dimension": 2, "tag": 4, "name": "outflow", "element_count": 20},
+                {"dimension": 3, "tag": 5, "name": "fluid_domain", "element_count": 360},
+            ],
+            "geometry_validation": {"status": "PASS", "checked_tetrahedra": 360},
+            "validations": [{
+                "validator_id": "geometry.circular_t_junction.boolean_union_containment",
+                "status": "PASS",
+            }],
+        }
+        self.report_path.write_text(json.dumps(self.report), encoding="utf-8")
+        self.mesh_entry = {
+            "geometry_variant": "oecd_nea_vattenfall",
+            "required_physical_groups": [
+                {"name": "wall", "dimension": 2},
+                {"name": "main_inflow", "dimension": 2},
+                {"name": "branch_inflow", "dimension": 2},
+                {"name": "outflow", "dimension": 2},
+                {"name": "fluid_domain", "dimension": 3},
+            ],
+        }
+
+    def test_oecd_cpp_route_consumes_native_report_without_python_msh_parse(self):
+        with mock.patch(
+            "tools.oneflow_gui.mesh_validation.inspect_msh4",
+            side_effect=AssertionError("Python MSH reader must not run for the C++ route"),
+        ) as python_reader:
+            mesh_info, report, report_path = _inspect_mesh_validation_output(
+                self.mesh_path, self.mesh_entry, "cpp",
+            )
+        python_reader.assert_not_called()
+        self.assertEqual(mesh_info["nodes"], 120)
+        self.assertEqual(mesh_info["tetrahedron_elements"], 360)
+        self.assertEqual(len(mesh_info["physical_groups"]), 5)
+        self.assertIsNotNone(report)
+        self.assertEqual(report_path, self.report_path)
+
+    def test_python_and_hybrid_routes_keep_the_python_msh_reader(self):
+        mesh_info = {
+            "nodes": 10, "elements": 20, "tetrahedron_elements": 5,
+            "physical_groups": [],
+        }
+        python_mesh_entry = {"geometry_variant": "oecd_nea_vattenfall"}
+        for implementation in ("python", "hybrid"):
+            with self.subTest(implementation=implementation), mock.patch(
+                "tools.oneflow_gui.mesh_validation.inspect_msh4",
+                return_value=mesh_info,
+            ) as python_reader:
+                result, report, report_path = _inspect_mesh_validation_output(
+                    self.mesh_path, python_mesh_entry, implementation,
+                )
+            python_reader.assert_called_once_with(self.mesh_path)
+            self.assertIsNone(report)
+            self.assertIsNone(report_path)
+            self.assertIs(result, mesh_info)
+
+    def test_selected_implementation_identity_survives_python_runner_adapter(self):
+        self.assertEqual(
+            _mesh_implementation_name({"kind": "python", "_resolved_implementation_id": "cpp"}),
+            "cpp",
+        )
+        self.assertEqual(
+            _mesh_implementation_name({"kind": "python", "_resolved_implementation_id": "hybrid"}),
+            "hybrid",
+        )
+        self.assertEqual(
+            _mesh_implementation_name({"kind": "python", "_resolved_implementation_id": "python_reference"}),
+            "python",
+        )
+        self.assertEqual(_mesh_implementation_name({"kind": "native_cpp_cli"}), "cpp")
 
 
 class TjunctionPhysicalGroupContractTest(unittest.TestCase):

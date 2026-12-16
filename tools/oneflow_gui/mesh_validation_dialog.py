@@ -53,12 +53,15 @@ class MeshValidationWorker(QThread):
 
     def __init__(
         self, commands: list[tuple[str, tuple[str, ...], Path]],
-        log_directory: Path, directory_log_path: Path,
+        log_directory: Path, directory_log_path: Path | None = None,
     ) -> None:
         super().__init__()
         self._commands = commands
         self._log_directory = Path(log_directory)
-        self._directory_log_path = Path(directory_log_path)
+        self._directory_log_path = (
+            Path(directory_log_path) if directory_log_path is not None
+            else self._log_directory.parent / "_validation-output-directories.log"
+        )
         self._recorded_stage_directories: set[str] = set()
         self._cancel = threading.Event()
         self._process: subprocess.Popen[str] | None = None
