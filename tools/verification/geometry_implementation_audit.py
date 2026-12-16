@@ -569,7 +569,15 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
                                                 "classification": "LEGACY" if implementation_is_legacy(compatibility, case_id, implementation) else "STRICT_NEW",
                                                 "runner": None, "layout": "NOT_APPLICABLE", "native_dispatch": "NOT_APPLICABLE"})
                 continue
-            # A native CLI producer is still a C++ implementation. The catalog\n            # keeps the public implementation kind as "cpp" and uses the explicit\n            # runner="native_cli" marker to distinguish direct CLI execution from\n            # a Python adapter runner.\n            is_native_cli = kind == "native_cpp_cli" or (\n                kind == "cpp" and implementation.get("runner") == "native_cli"\n            )\n            if is_native_cli:\n                command = implementation.get("command")
+            # A native CLI producer is still a C++ implementation. The catalog
+            # keeps the public implementation kind as "cpp" and uses the explicit
+            # runner="native_cli" marker to distinguish direct CLI execution from
+            # a Python adapter runner.
+            is_native_cli = kind == "native_cpp_cli" or (
+                kind == "cpp" and implementation.get("runner") == "native_cli"
+            )
+            if is_native_cli:
+                command = implementation.get("command")
                 if script is not None:
                     structural_issues.append(
                         f"{case_id}/{implementation_id}: native C++ CLI must not declare a runner script"
