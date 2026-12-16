@@ -21,6 +21,8 @@ class CaseImplementationSelectionTest(unittest.TestCase):
             "cpp",
         )
         self.assertEqual(selection.implementation_id, "cpp")
+        self.assertEqual(selection.implementation["kind"], "cpp")
+        self.assertEqual(selection.implementation["runner"], "native_cli")
         self.assertEqual(
             selection.implementation["command"],
             "circular-tee-generic-planar-cut-volume",
@@ -75,4 +77,3 @@ class CaseImplementationSelectionTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
