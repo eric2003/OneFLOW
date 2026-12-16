@@ -8,6 +8,10 @@ python -m tools.verification.geometry_implementation_audit --format json
 python -m unittest tools.verification.test_geometry_implementation_audit
 ```
 
+## Native C++ CLI implementations
+
+An implementation with kind `native_cpp_cli` declares a `command` rather than a runner script. Both geometry audits classify it as C++ and verify that the command is dispatched by `tools/geometry_cli/OneFLOW_Geometry_CLI.cpp`. The command is executed directly through the prebuilt geometry CLI; it is not required to have a Python adapter.
+
 ## Report classifications
 
 - **Formal missing declaration**: a case contract or discovered language layout

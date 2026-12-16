@@ -79,7 +79,9 @@ def mesh_case_implementation_options(
         if not isinstance(item, dict):
             raise ValueError(f"Mesh Case {mesh_case_id!r} has an invalid implementation entry.")
         identifier = item.get("id")
+        implementation_kind = item.get("kind", "python")
         script = item.get("script")
+        command = item.get("command")
         status = item.get("status", "Implemented")
         if not isinstance(identifier, str) or not identifier.strip():
             raise ValueError(f"Mesh Case {mesh_case_id!r} has an implementation without an id.")
@@ -92,15 +94,21 @@ def mesh_case_implementation_options(
                 f"has unsupported status {status!r}."
             )
         if status in {"Not Implemented", "Not Applicable"}:
-            if script is not None:
+            if script is not None or command is not None:
                 raise ValueError(
                     f"Mesh Case {mesh_case_id!r} implementation {identifier!r} "
-                    "is Not Implemented but declares an executable script."
+                    "is not executable but declares an executable entry point."
+                )
+        elif implementation_kind == "native_cpp_cli":
+            if not isinstance(command, str) or not command.strip():
+                raise ValueError(
+                    f"Mesh Case {mesh_case_id!r} implementation {identifier!r} "
+                    "must declare a native C++ CLI command."
                 )
         elif not isinstance(script, str) or not script.strip():
             raise ValueError(
                 f"Mesh Case {mesh_case_id!r} implementation {identifier!r} "
-                "must declare a script unless it is Not Implemented or Not Applicable."
+                "must declare a script unless it is a native C++ CLI or not executable."
             )
         label = item.get("label") or identifier.replace("_", " ").title()
         if status not in {"Implemented", "Ready"} and status.lower() not in str(label).lower():
@@ -1892,7 +1900,7 @@ def _mesh_case_command(
     kind = execution.get("kind", "oneflow")
     if kind == "native_cpp_cli":
         root = repository_root.resolve()
-        command_name = execution.get("native_command")
+        command_name = execution.get("command", execution.get("native_command"))
         if (
             not isinstance(command_name, str)
             or not command_name
@@ -1914,14 +1922,14 @@ def _mesh_case_command(
             command.extend(["--operating-mode", selected_mode])
         elif operating_mode is not None:
             raise ValueError("Operating mode selection is only supported by a T-junction Case.")
-        mesh_size = execution.get("native_mesh_size", 3.0)
+        mesh_size = execution.get("mesh_size", execution.get("native_mesh_size", 3.0))
         if (
             isinstance(mesh_size, bool) or not isinstance(mesh_size, (int, float))
             or mesh_size <= 0
         ):
             raise ValueError("Native C++ CLI mesh size must be positive.")
         command.extend(["--mesh-size", str(mesh_size)])
-        cut_inset = execution.get("native_cut_inset_diameter_factor")
+        cut_inset = execution.get("cut_inset_diameter_factor", execution.get("native_cut_inset_diameter_factor"))
         if cut_inset is not None:
             if (
                 isinstance(cut_inset, bool) or not isinstance(cut_inset, (int, float))

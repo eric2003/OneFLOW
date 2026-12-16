@@ -51,6 +51,26 @@ class GeometryAuditTest(unittest.TestCase):
         self.assertEqual(report["summary"]["status"], "PASS")
         self.assertEqual(report["issues"], [])
 
+    def test_native_cpp_cli_is_a_cpp_implementation_without_a_runner_script(self) -> None:
+        root = self._repository(cpp_script="cases/cpp_runner.py")
+        catalog_path = root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["execution"]["implementations"].append({
+            "id": "native_cli",
+            "kind": "native_cpp_cli",
+            "command": "mesh-volume",
+        })
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        cli_directory = root / "tools/geometry_cli"
+        cli_directory.mkdir(parents=True)
+        (cli_directory / "OneFLOW_Geometry_CLI.cpp").write_text(
+            'if (command == "mesh-volume") return run_mesh_volume();\\n',
+            encoding="utf-8",
+        )
+        report = audit_repository(root)
+        self.assertEqual(report["summary"]["status"], "PASS", report["issues"])
+        self.assertEqual(report["issues"], [])
+
     def test_shared_runner_with_explicit_cpp_dispatch_passes(self) -> None:
         root = self._repository()
         (root / "cases/python_runner.py").write_text(

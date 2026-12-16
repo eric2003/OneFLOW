@@ -156,12 +156,16 @@ def _implementation_records(case: dict[str, Any]) -> list[dict[str, Any]]:
     if kind in {"python", "cpp"} and script:
         return [{"id": f"legacy_{kind}", "kind": kind, "script": script,
                  "status": "Implemented", "declaration_source": "legacy execution.kind/script"}]
+    command = execution.get("command")
+    if kind == "native_cpp_cli" and isinstance(command, str) and command:
+        return [{"id": "legacy_native_cpp_cli", "kind": kind, "command": command,
+                 "status": "Implemented", "declaration_source": "legacy execution.kind/command"}]
     return []
 
 def _expected_kinds(case: dict[str, Any], root: Path) -> list[str]:
     required = case.get("required_implementation_kinds")
     if isinstance(required, list) and required:
-        return sorted({kind for kind in required if kind in {"python", "cpp"}})
+        return sorted({"cpp" if kind == "native_cpp_cli" else kind for kind in required if kind in {"python", "cpp", "native_cpp_cli"}})
     directory = case.get("directory")
     if not isinstance(directory, str):
         return []
@@ -531,7 +535,7 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
                 })
             continue
         implementations = _implementation_records(case)
-        declared_kinds = {item.get("kind") for item in implementations}
+        declared_kinds = {"cpp" if item.get("kind") == "native_cpp_cli" else item.get("kind") for item in implementations}
         expected_kinds = _expected_kinds(case, root)
         missing_kinds = sorted(set(expected_kinds) - declared_kinds)
         for kind in missing_kinds:
@@ -541,15 +545,15 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
         for implementation in implementations:
             implementation_id = str(implementation.get("id", "<missing-id>"))
             kind, status, script = implementation.get("kind"), implementation.get("status", "Implemented"), implementation.get("script")
-            if kind not in {"python", "cpp"}:
+            if kind not in {"python", "cpp", "native_cpp_cli"}:
                 structural_issues.append(f"{case_id}/{implementation_id}: unsupported implementation kind {kind!r}")
                 continue
             if status not in {"Not Implemented", "Implemented", "Not Verified", "Blocked", "Ready", "Not Applicable"}:
                 structural_issues.append(f"{case_id}/{implementation_id}: unsupported status {status!r}")
                 continue
             if status in {"Not Implemented", "Not Applicable"}:
-                if script:
-                    structural_issues.append(f"{case_id}/{implementation_id}: unavailable implementation must not declare a runner")
+                if script or implementation.get("command") is not None:
+                    structural_issues.append(f"{case_id}/{implementation_id}: unavailable implementation must not declare an executable")
                 reason = implementation.get("reason")
                 if not isinstance(reason, str) or not reason.strip():
                     structural_issues.append(f"{case_id}/{implementation_id}: unavailable implementation requires a reason")
@@ -564,6 +568,48 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
                 implementation_results.append({"id": implementation_id, "kind": kind, "status": result_status,
                                                 "classification": "LEGACY" if implementation_is_legacy(compatibility, case_id, implementation) else "STRICT_NEW",
                                                 "runner": None, "layout": "NOT_APPLICABLE", "native_dispatch": "NOT_APPLICABLE"})
+                continue
+            if kind == "native_cpp_cli":
+                command = implementation.get("command")
+                if script is not None:
+                    structural_issues.append(
+                        f"{case_id}/{implementation_id}: native C++ CLI must not declare a runner script"
+                    )
+                valid_command = (
+                    isinstance(command, str)
+                    and bool(command)
+                    and all(character.islower() or character.isdigit() or character == "-" for character in command)
+                )
+                cli_source = _repo_file(root, "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp")
+                native_dispatch = "CONNECTED" if (
+                    valid_command and cli_source is not None
+                    and f'"{command}"' in cli_source.read_text(encoding="utf-8", errors="replace")
+                ) else "UNCONFIRMED"
+                if not valid_command:
+                    structural_issues.append(
+                        f"{case_id}/{implementation_id}: native C++ CLI requires a valid command"
+                    )
+                elif native_dispatch != "CONNECTED":
+                    structural_issues.append(
+                        f"{case_id}/{implementation_id}: native C++ CLI command {command!r} "
+                        "is not registered in OneFLOW_Geometry_CLI.cpp"
+                    )
+                native_build_status = (
+                    "REGISTERED_SHARED_KERNEL"
+                    if kernel["status"] == "CONNECTED"
+                    else "SHARED_KERNEL_REGISTRATION_INCOMPLETE"
+                )
+                implementation_results.append({
+                    "id": implementation_id, "kind": kind,
+                    "status": "IMPLEMENTED_STATICALLY_CONNECTED"
+                    if native_dispatch == "CONNECTED" else "IMPLEMENTED_RUNNER_ONLY",
+                    "classification": "LEGACY" if implementation_is_legacy(
+                        compatibility, case_id, implementation
+                    ) else "STRICT_NEW",
+                    "runner": None, "command": command, "layout": "NATIVE_CLI",
+                    "native_dispatch": native_dispatch,
+                    "native_build_status": native_build_status,
+                })
                 continue
             runner = _repo_file(root, script)
             if runner is None:

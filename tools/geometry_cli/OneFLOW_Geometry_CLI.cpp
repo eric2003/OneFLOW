@@ -28,6 +28,7 @@
 #include <fstream>
 #include <iomanip>
 #include <map>
+#include <nlohmann/json.hpp>
 #include <memory>
 #include <limits>
 #include <set>
@@ -1703,22 +1704,22 @@ int run_circular_tee_occ_native_case(int argc, char** argv) {
   if (tetrahedra == 0)
     throw std::runtime_error("OCC Native MSH4 output contains no TETRA_4 volume elements");
 
+  nlohmann::json nativeReport{
+      {"status", "success"},
+      {"implementation", "native_cpp"},
+      {"operating_mode", operatingMode},
+      {"msh_version", "4.1"},
+      {"tetrahedron_count", tetrahedra},
+      {"physical_groups", Json::array()}};
+  for (const auto& name : actualGroups)
+    nativeReport["physical_groups"].push_back(name);
   std::ofstream report(resultsDirectory / "circular_tee.native-report.json");
   if (!report) throw std::runtime_error("Cannot write OCC Native route report");
-  report << "{\\n  \\"status\\": \\"success\\",\\n"
-         << "  \\"implementation\\": \\"native_cpp\\",\\n"
-         << "  \\"operating_mode\\": \\"" << operatingMode << "\\",\\n"
-         << "  \\"msh_version\\": \\"4.1\\",\\n"
-         << "  \\"tetrahedron_count\\": " << tetrahedra << ",\\n"
-         << "  \\"physical_groups\\": [";
-  std::size_t groupIndex = 0;
-  for (const auto& name : actualGroups)
-    report << (groupIndex++ ? ", " : "") << "\\"" << name << "\\"";
-  report << "]\\n}\\n";
+  report << nativeReport.dump(2) << '\n';
   if (!report) throw std::runtime_error("Failed writing OCC Native route report");
   std::cout << "PASS: native C++ OCC Native route validated " << tetrahedra
             << " TETRA_4 elements and " << actualGroups.size()
-            << " Physical Groups.\\n";
+            << " Physical Groups.\n";
   return 0;
 }
 

@@ -269,8 +269,8 @@ def _audit_case_catalog(
             kind = implementation.get("kind", execution.get("kind"))
             status = implementation.get("status", "Implemented")
             implementation_id = str(implementation.get("id", "<unknown>"))
-            if kind in ("python", "cpp"):
-                declared_kinds.add(kind)
+            if kind in ("python", "cpp", "native_cpp_cli"):
+                declared_kinds.add("cpp" if kind == "native_cpp_cli" else kind)
             if status not in allowed_statuses:
                 issues.append(
                     f"{case_id}: implementation {implementation_id} has "
@@ -284,11 +284,17 @@ def _audit_case_catalog(
                     f"declares mode {implementation_mode!r} but kind is {kind!r}"
                 )
             script = implementation.get("script")
+            command = implementation.get("command")
             if status in {"Not Implemented", "Not Applicable"}:
                 if script is not None:
                     issues.append(
                         f"{case_id}: {status} implementation {implementation_id} "
                         "must not declare an executable script"
+                    )
+                if command is not None:
+                    issues.append(
+                        f"{case_id}: {status} implementation {implementation_id} "
+                        "must not declare an executable command"
                     )
                 reason = implementation.get("reason")
                 if not isinstance(reason, str) or not reason.strip():
@@ -296,9 +302,38 @@ def _audit_case_catalog(
                         f"{case_id}: {status} implementation {implementation_id} "
                         "must explain why it is unavailable"
                     )
-                if kind not in ("python", "cpp"):
+                if kind not in ("python", "cpp", "native_cpp_cli"):
                     issues.append(
                         f"{case_id}: unsupported implementation kind {kind!r}"
+                    )
+                continue
+            if kind == "native_cpp_cli":
+                if script is not None:
+                    issues.append(
+                        f"{case_id}: native C++ CLI implementation {implementation_id} "
+                        "must not declare a runner script"
+                    )
+                if (
+                    not isinstance(command, str)
+                    or not command
+                    or any(not (character.islower() or character.isdigit() or character == "-")
+                           for character in command)
+                ):
+                    issues.append(
+                        f"{case_id}: native C++ CLI implementation {implementation_id} "
+                        "must declare a valid command"
+                    )
+                    continue
+                cli_source = _repository_file(
+                    root, "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp",
+                    f"{case_id} native C++ CLI dispatch", issues,
+                )
+                if cli_source is not None and f'"{command}"' not in cli_source.read_text(
+                    encoding="utf-8", errors="replace"
+                ):
+                    issues.append(
+                        f"{case_id}: native C++ CLI command {command!r} "
+                        "is not registered in OneFLOW_Geometry_CLI.cpp"
                     )
                 continue
             normalized = check_runner(kind, script, implementation_id)

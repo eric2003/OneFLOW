@@ -2311,7 +2311,8 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
                 Path("stage"), mode, implementation_id="cpp",
             )
-            self.assertEqual(command[-2:], ["--operating-mode", mode])
+            mode_index = command.index("--operating-mode")
+            self.assertEqual(command[mode_index + 1], mode)
             groups = _pipe_tee_required_physical_groups(mode)
             self.assertEqual(
                 {item["name"] for item in groups if item["dimension"] == 2},
@@ -2367,9 +2368,14 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 case_id,
             )
             cpp = implementations["native_cpp_geometry"]
-            cpp_script = repository_root / cpp["script"]
-            self.assertTrue(cpp_script.is_file(), case_id)
-            self.assertEqual(cpp["kind"], "cpp")
+            self.assertEqual(cpp["kind"], "native_cpp_cli")
+            self.assertEqual(cpp["command"], (
+                "circular-tee-occ-native-case"
+                if route == "occ_native" else
+                "circular-tee-occ-stl-volume-case"
+                if route in {"occ_to_stl", "manual_stl"} else
+                "circular-tee-generic-planar-cut-volume"
+            ))
             with mock.patch(
                 "tools.oneflow_gui.mesh_validation.discover_geometry_executable",
                 return_value=Path("OneFLOW_Geometry_CLI.exe"),
@@ -2378,9 +2384,11 @@ class MeshValidationCatalogTest(unittest.TestCase):
                     repository_root, route_entry, Path("OneFLOW.exe"), Path("gmsh"),
                     Path("stage"), implementation_id="native_cpp_geometry",
                 )
-            self.assertEqual(Path(command[1]).resolve(), cpp_script.resolve())
-            self.assertIn("--executable", command)
-            self.assertEqual(command[-2:], ["--operating-mode", "main_left_branch_inlets"])
+            self.assertEqual(command[0], "OneFLOW_Geometry_CLI.exe")
+            self.assertEqual(command[1], cpp["command"])
+            self.assertIn("--mesh-size", command)
+            mode_index = command.index("--operating-mode")
+            self.assertEqual(command[mode_index + 1], "main_left_branch_inlets")
             cpp_route_workspace = mesh_validation_workspace(
                 repository_root, case_id, implementation_id="native_cpp_geometry",
             )
@@ -3919,7 +3927,8 @@ class HybridCppInventoryTest(unittest.TestCase):
             implementations = (entry.get("execution") or {}).get("implementations", [])
             cpp_routes = [
                 item for item in implementations
-                if item.get("kind") == "cpp" and item.get("id") != "hybrid"
+                if item.get("kind") in {"cpp", "native_cpp_cli"}
+                and item.get("id") != "hybrid"
             ]
             if not cpp_routes:
                 continue
@@ -3944,12 +3953,20 @@ class HybridCppInventoryTest(unittest.TestCase):
                     self.assertEqual(hybrid.get("status"), "Not Applicable", entry["id"])
                     self.assertIsNone(hybrid.get("script"), entry["id"])
                     continue
-                self.assertTrue(cpp.get("script"), entry["id"])
-                self.assertTrue(hybrid.get("script"), entry["id"])
-                cpp_script = root / cpp["script"]
                 hybrid_script = root / hybrid["script"]
-                self.assertTrue(cpp_script.is_file(), f"Missing original C++ runner: {cpp_script}")
                 self.assertTrue(hybrid_script.is_file(), f"Missing frozen Hybrid runner: {hybrid_script}")
+                if cpp.get("kind") == "native_cpp_cli":
+                    self.assertTrue(cpp.get("command"), entry["id"])
+                    self.assertIsNone(cpp.get("script"), entry["id"])
+                    cli_source = (root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(
+                        encoding="utf-8"
+                    )
+                    self.assertIn(f'"{cpp["command"]}"', cli_source, entry["id"])
+                    checked += 1
+                    continue
+                self.assertTrue(cpp.get("script"), entry["id"])
+                cpp_script = root / cpp["script"]
+                self.assertTrue(cpp_script.is_file(), f"Missing original C++ runner: {cpp_script}")
                 self.assertNotEqual(cpp_script, hybrid_script, entry["id"])
                 cpp_source = cpp_script.read_text(encoding="utf-8")
                 hybrid_source = hybrid_script.read_text(encoding="utf-8")
@@ -4018,7 +4035,7 @@ class HybridCppInventoryTest(unittest.TestCase):
         checked = 0
         for entry in catalog["cases"]:
             implementations = (entry.get("execution") or {}).get("implementations", [])
-            if not any(item.get("kind") == "cpp" and item.get("id") != "hybrid"
+            if not any(item.get("kind") in {"cpp", "native_cpp_cli"} and item.get("id") != "hybrid"
                        for item in implementations):
                 continue
             case_directory = root / entry["directory"]
@@ -4116,7 +4133,7 @@ class HybridCppInventoryTest(unittest.TestCase):
                     continue
                 cpp = next(
                     (item for item in implementations
-                     if item.get("kind") == "cpp" and item.get("id") != "hybrid"),
+                     if item.get("kind") in {"cpp", "native_cpp_cli"} and item.get("id") != "hybrid"),
                     None,
                 )
                 if cpp is None or cpp.get("status") == "Not Applicable":

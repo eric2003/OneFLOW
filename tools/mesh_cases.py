@@ -238,7 +238,7 @@ def validate_case(repository_root: Path, entry: dict[str, Any]) -> list[str]:
                         errors.append(f"{case_id}: duplicate implementation id {variant_id}")
                     else:
                         variant_ids.append(variant_id)
-                    if variant_kind not in {"python", "cpp"}:
+                    if variant_kind not in {"python", "cpp", "native_cpp_cli"}:
                         errors.append(f"{case_id}: unsupported implementation kind {variant_kind!r}")
                     status = variant.get("status", "Implemented")
                     supported_statuses = {
@@ -251,16 +251,32 @@ def validate_case(repository_root: Path, entry: dict[str, Any]) -> list[str]:
                             f"unsupported status {status!r}"
                         )
                     if status in {"Not Implemented", "Not Applicable"}:
-                        if variant_script is not None:
+                        if variant_script is not None or variant.get("command") is not None:
                             errors.append(
                                 f"{case_id}: implementation {variant_id!r} "
-                                f"with status {status!r} must not declare a runner script"
+                                f"with status {status!r} must not declare an executable"
                             )
                         reason = variant.get("reason")
                         if not isinstance(reason, str) or not reason.strip():
                             errors.append(
                                 f"{case_id}: implementation {variant_id!r} "
                                 f"with status {status!r} requires a non-empty reason"
+                            )
+                    elif variant_kind == "native_cpp_cli":
+                        command = variant.get("command")
+                        if (
+                            not isinstance(command, str)
+                            or not command
+                            or any(not (character.islower() or character.isdigit() or character == "-")
+                                   for character in command)
+                        ):
+                            errors.append(
+                                f"{case_id}: implementation {variant_id!r} "
+                                "requires a valid native C++ CLI command"
+                            )
+                        if variant_script is not None:
+                            errors.append(
+                                f"{case_id}: native C++ CLI implementation must not declare a runner script"
                             )
                     elif not isinstance(variant_script, str) or not variant_script:
                         errors.append(

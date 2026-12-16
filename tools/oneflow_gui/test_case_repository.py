@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import unittest
+from unittest import mock
 from pathlib import Path, PurePosixPath
 
 from tools.oneflow_gui.case_repository import (
@@ -108,6 +109,36 @@ class PythonCaseCommandTest(unittest.TestCase):
             s_bend.default_implementation,
             "python_reference",
         )
+
+    def test_native_cpp_cli_implementation_is_retained_and_invoked_directly(self) -> None:
+        repository_root = Path(__file__).resolve().parents[2]
+        case = next(
+            item for item in load_cases(repository_root)
+            if item.case_id == "stl_to_gmsh_pipe_tee_circular_duct_occ_native"
+        )
+        native = next(
+            item for item in case.implementations
+            if item.implementation_id == "native_cpp_geometry"
+        )
+        self.assertEqual(native.kind, "native_cpp_cli")
+        self.assertIsNone(native.runner_script)
+        self.assertEqual(native.command, "circular-tee-occ-native-case")
+        executable = (repository_root / "build/bin/Debug/OneFLOW_Geometry_CLI.exe").resolve()
+        with mock.patch(
+            "tools.oneflow_gui.case_repository.discover_geometry_executable",
+            return_value=executable,
+        ):
+            staged_directory = Path(__file__).resolve().parent / "circular-tee"
+            command = build_case_command(
+                case, staged_directory,
+                python_executable="python", gmsh_executable="gmsh",
+                implementation_id="native_cpp_geometry",
+            )
+        self.assertEqual(command, (
+            str(executable), "circular-tee-occ-native-case",
+            "--case-directory", str(staged_directory),
+            "--gmsh", "gmsh", "--mesh-size", "3.0",
+        ))
 
     def test_pipe_bend_catalog_declares_gmsh_requirement(self) -> None:
         repository_root = Path(__file__).resolve().parents[2]

@@ -83,6 +83,25 @@ class GeometryImplementationAuditTest(unittest.TestCase):
             report["native_kernel"]["public_geometry_builders"],
         )
 
+    def test_native_cpp_cli_is_registered_without_a_python_runner(self):
+        root = self._repository()
+        catalog_path = root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["execution"]["implementations"].append({
+            "id": "native_cli",
+            "kind": "native_cpp_cli",
+            "command": "s-bend",
+        })
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        cli = root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
+        cli.write_text(
+            cli.read_text(encoding="utf-8") + 'if (command == "s-bend") return run_s_bend();\\n',
+            encoding="utf-8",
+        )
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["summary"]["status"], "PASS", report["structural_issues"])
+        self.assertEqual(report["structural_issues"], [])
+
     def test_missing_cpp_declaration_is_formal_omission(self):
         root = self._repository()
         path = root / "grid/case_catalog.json"
