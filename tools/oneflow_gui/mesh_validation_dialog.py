@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 
 from .command_line import format_command_arguments
 from .execution_progress import parse_progress_event
+from tools.verification.implementation_detection import scan_implementation_logs
 
 from grid.stl_to_gmsh.run_report import write_run_report
 
@@ -702,9 +703,51 @@ class MeshValidationDialog(QDialog):
         self.history_tree.itemDoubleClicked.connect(self._open_selected_history_run)
         history_layout.addWidget(self.history_tree, 1)
         self.result_tabs.addTab(history_page, "Run History")
+
+        detection_page = QWidget(self)
+        detection_layout = QVBoxLayout(detection_page)
+        detection_actions = QHBoxLayout()
+        detection_actions.addWidget(QLabel("Runtime implementation evidence"))
+        detection_actions.addStretch(1)
+        self.refresh_implementation_detection_button = QPushButton("Scan")
+        self.refresh_implementation_detection_button.clicked.connect(
+            self._refresh_implementation_detection
+        )
+        detection_actions.addWidget(self.refresh_implementation_detection_button)
+        detection_layout.addLayout(detection_actions)
+        self.implementation_detection_summary = QLabel(
+            "Scans existing event logs; folder names are grouping hints only."
+        )
+        self.implementation_detection_summary.setWordWrap(True)
+        detection_layout.addWidget(self.implementation_detection_summary)
+        self.implementation_detection_tree = QTreeWidget()
+        self.implementation_detection_tree.setColumnCount(5)
+        self.implementation_detection_tree.setHeaderLabels(
+            ["Implementation / event log", "Classification", "Evidence status",
+             "Core languages", "Diagnostics"]
+        )
+        self.implementation_detection_tree.setAlternatingRowColors(True)
+        self.implementation_detection_tree.header().setSectionResizeMode(
+            0, QHeaderView.ResizeMode.Interactive
+        )
+        self.implementation_detection_tree.header().setSectionResizeMode(
+            1, QHeaderView.ResizeMode.ResizeToContents
+        )
+        self.implementation_detection_tree.header().setSectionResizeMode(
+            2, QHeaderView.ResizeMode.ResizeToContents
+        )
+        self.implementation_detection_tree.header().setSectionResizeMode(
+            3, QHeaderView.ResizeMode.ResizeToContents
+        )
+        self.implementation_detection_tree.header().setSectionResizeMode(
+            4, QHeaderView.ResizeMode.Stretch
+        )
+        detection_layout.addWidget(self.implementation_detection_tree, 1)
+        self.result_tabs.addTab(detection_page, "Implementation Detection")
         content_layout.addWidget(self.result_tabs, 1)
         self._refresh_workspace_label()
         self._refresh_run_history()
+        self._refresh_implementation_detection()
 
         buttons = QHBoxLayout()
         self.open_run_button = QPushButton("Open Run...")
@@ -1105,6 +1148,46 @@ class MeshValidationDialog(QDialog):
         directory = QFileDialog.getExistingDirectory(self, "Recover Mesh Validation Run", "")
         if directory:
             self._show_run_directory(Path(directory).expanduser().resolve())
+
+
+    def _refresh_implementation_detection(self) -> None:
+        self.implementation_detection_tree.clear()
+        root = Path(self._history_workspace)
+        try:
+            report = scan_implementation_logs(root)
+        except (OSError, ValueError, TypeError) as error:
+            self.implementation_detection_summary.setText(
+                f"Implementation detection failed for {root}: {error}"
+            )
+            return
+        self.implementation_detection_summary.setText(
+            f"Scan root: {report['root']} | Event files: {report.get('event_file_count', 0)}"
+            f" | Result: {report['status']}"
+        )
+        for implementation in report.get("implementations", []):
+            languages = ", ".join(implementation["languages"]) or "No core language evidence"
+            parent = QTreeWidgetItem(self.implementation_detection_tree, [
+                implementation["implementation_directory"],
+                implementation["classification"], implementation["status"],
+                languages, ""
+            ])
+            parent.setToolTip(0, implementation["implementation_directory"])
+            for event_file in implementation["event_files"]:
+                issues = "; ".join(event_file["issues"])
+                child = QTreeWidgetItem(parent, [
+                    event_file["path"], ", ".join(event_file["languages"]) or "—",
+                    event_file["status"], ", ".join(event_file["stages"]) or "—",
+                    issues or f"{event_file['events']} event(s)"
+                ])
+                child.setToolTip(0, event_file["path"])
+                child.setToolTip(4, issues)
+            parent.setExpanded(True)
+        if not report.get("implementations"):
+            QTreeWidgetItem(self.implementation_detection_tree, [
+                "No *.events.jsonl files found", "INCOMPLETE",
+                "LEGACY_NO_TRACE", "—",
+                "No runtime language evidence is available under the scan root."
+            ])
 
     def _refresh_run_history(self) -> None:
         self.history_tree.clear()

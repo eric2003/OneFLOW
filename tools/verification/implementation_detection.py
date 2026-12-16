@@ -1,0 +1,204 @@
+"""Runtime implementation-language detection from execution-stage event logs.
+
+Directory names are used only to group evidence. They never determine language.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from collections import defaultdict
+from pathlib import Path
+from typing import Any
+
+EVENT_SCHEMA = "oneflow.execution-stage-event"
+EVENT_VERSION = 1
+LANGUAGES = {"cpp", "python", "external", "unknown"}
+ROLES = {"core", "orchestration", "dependency"}
+
+
+def inspect_event_file(path: Path) -> dict[str, Any]:
+    """Validate one JSONL event file and summarize trustworthy core evidence."""
+    issues: list[str] = []
+    languages: set[str] = set()
+    identities: set[str] = set()
+    stages: set[str] = set()
+    hard_invalid = False
+    missing_contract = False
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError as error:
+        return {"path": str(path), "status": "INVALID", "languages": [],
+                "issues": [f"cannot read event file: {error}"], "events": 0}
+    if not lines:
+        issues.append("event file is empty")
+        missing_contract = True
+    event_count = 0
+    for line_number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError as error:
+            issues.append(f"line {line_number}: invalid JSON: {error.msg}")
+            hard_invalid = True
+            continue
+        if not isinstance(event, dict):
+            issues.append(f"line {line_number}: event must be a JSON object")
+            hard_invalid = True
+            continue
+        if event.get("schema") != EVENT_SCHEMA or event.get("version") != EVENT_VERSION:
+            issues.append(f"line {line_number}: unsupported event schema/version")
+            hard_invalid = True
+            continue
+        event_count += 1
+        language = event.get("language")
+        role = event.get("role")
+        implementation_id = event.get("implementation_id")
+        stage = event.get("stage_id", event.get("stage"))
+        if not isinstance(language, str) or language not in LANGUAGES:
+            issues.append(f"line {line_number}: missing or invalid language")
+            missing_contract = True
+        if not isinstance(role, str) or role not in ROLES:
+            issues.append(f"line {line_number}: missing or invalid role")
+            missing_contract = True
+        if not isinstance(implementation_id, str) or not implementation_id.strip():
+            issues.append(f"line {line_number}: missing implementation_id")
+            missing_contract = True
+        if not isinstance(stage, str) or not stage.strip():
+            issues.append(f"line {line_number}: missing stage/stage_id")
+            missing_contract = True
+        if not isinstance(event.get("status"), str) or not event["status"].strip():
+            issues.append(f"line {line_number}: missing status")
+            missing_contract = True
+        if language in LANGUAGES and role == "core":
+            languages.add(language)
+        if isinstance(implementation_id, str) and implementation_id.strip():
+            identities.add(implementation_id)
+        if isinstance(stage, str) and stage.strip():
+            stages.add(stage)
+    if len(identities) > 1:
+        issues.append("conflicting implementation_id values in one event file")
+        hard_invalid = True
+    if hard_invalid:
+        status = "INVALID"
+    elif missing_contract or not languages or not event_count:
+        status = "LEGACY_NO_TRACE" if not languages else "INCOMPLETE"
+    else:
+        status = "VALID"
+    return {
+        "path": str(path), "status": status,
+        "languages": sorted(languages), "implementation_ids": sorted(identities),
+        "stages": sorted(stages), "events": event_count, "issues": issues,
+    }
+
+
+def classify_languages(languages: set[str]) -> str:
+    core = languages & {"cpp", "python"}
+    if not core:
+        return "INCOMPLETE"
+    if core == {"cpp"}:
+        return "C++"
+    if core == {"python"}:
+        return "Python"
+    return "Hybrid"
+
+
+def scan_implementation_logs(root: Path) -> dict[str, Any]:
+    """Scan all event logs below root and aggregate by event-file directory."""
+    root = Path(root).expanduser().resolve()
+    if not root.is_dir():
+        return {"root": str(root), "status": "INVALID", "implementations": [],
+                "event_file_count": 0,
+                "diagnostics": [f"scan root does not exist or is not a directory: {root}"]}
+    files = sorted(root.rglob("*.events.jsonl"))
+    grouped: dict[Path, list[dict[str, Any]]] = defaultdict(list)
+    for path in files:
+        relative_parts = path.relative_to(root).parts
+        implementation_parts = {"cpp", "hybrid", "python"}
+        matching = [
+            index for index, part in enumerate(relative_parts[:-1])
+            if part.lower() in implementation_parts
+        ]
+        if matching:
+            directory = root.joinpath(*relative_parts[:matching[-1] + 1])
+        else:
+            directory = path.parent
+        grouped[directory].append(inspect_event_file(path))
+    results = []
+    for directory, reports in sorted(grouped.items(), key=lambda item: str(item[0])):
+        all_languages = {language for report in reports for language in report["languages"]}
+        invalid = [report for report in reports if report["status"] == "INVALID"]
+        incomplete = [report for report in reports
+                      if report["status"] in {"INCOMPLETE", "LEGACY_NO_TRACE"}]
+        implementation_ids = {
+            identifier for report in reports
+            for identifier in report.get("implementation_ids", [])
+        }
+        if len(implementation_ids) > 1:
+            invalid.append({"reason": "conflicting implementation_id values across stage logs"})
+        classification = classify_languages(all_languages)
+        if invalid:
+            status = "INVALID"
+            classification = "UNDETERMINED"
+        elif incomplete:
+            status = "INCOMPLETE" if all_languages else "LEGACY_NO_TRACE"
+        else:
+            status = classification
+        results.append({
+            "implementation_directory": str(directory),
+            "classification": classification,
+            "status": status,
+            "languages": sorted(all_languages),
+            "implementation_ids": sorted(implementation_ids),
+            "event_files": reports,
+        })
+    diagnostics = [
+        f"{item['implementation_directory']}: {item['status']}"
+        for item in results if item["status"] != item["classification"]
+    ]
+    if not files:
+        diagnostics.append(f"No *.events.jsonl files found under {root}")
+    for item in results:
+        if len(item["implementation_ids"]) > 1:
+            diagnostics.append(
+                f"{item['implementation_directory']}: conflicting implementation_id values "
+                + ", ".join(item["implementation_ids"])
+            )
+    return {
+        "root": str(root),
+        "status": "PASS" if results and all(item["status"] not in {
+            "INVALID", "INCOMPLETE", "LEGACY_NO_TRACE"
+        } for item in results) else "DIAGNOSTICS_REQUIRED",
+        "event_file_count": len(files),
+        "implementations": results,
+        "diagnostics": diagnostics,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Diagnose runtime implementation languages from *.events.jsonl logs."
+    )
+    parser.add_argument("root", type=Path, help="Run-output or project directory to scan recursively")
+    parser.add_argument("--json", action="store_true", help="Print machine-readable JSON")
+    args = parser.parse_args(argv)
+    report = scan_implementation_logs(args.root)
+    if args.json:
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+    else:
+        print(f"Implementation detection: {report['status']}")
+        print(f"Root: {report['root']}")
+        print(f"Event files: {report['event_file_count']}")
+        for item in report["implementations"]:
+            print(f"- {item['implementation_directory']}: {item['status']} "
+                  f"(languages={','.join(item['languages']) or 'none'})")
+            for event_file in item["event_files"]:
+                for issue in event_file["issues"]:
+                    print(f"    DIAGNOSTIC {event_file['path']}: {issue}")
+        for diagnostic in report["diagnostics"]:
+            print(f"DIAGNOSTIC {diagnostic}")
+    return 0 if report["status"] == "PASS" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
