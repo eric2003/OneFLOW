@@ -227,6 +227,10 @@ def _resolve_mesh_execution(
     selected = selection.implementation
     execution["_resolved_implementation_id"] = selection.implementation_id
     if selected.get("runner") == "native_cli":
+        # Do not leak the Case's default Python runner into the selected
+        # native process record.
+        execution.pop("script", None)
+        execution.pop("implementation", None)
         execution.update({
             "kind": selected.get("kind", "cpp"),
             "runner": "native_cli",

@@ -4056,6 +4056,30 @@ class HybridCppInventoryTest(unittest.TestCase):
 
 
 class ImplementationKindCatalogSemanticsTest(unittest.TestCase):
+    def test_native_cli_resolution_drops_unselected_python_launcher(self):
+        from tools.oneflow_gui.mesh_validation import _resolve_mesh_execution
+
+        case = {
+            "id": "native_cpp_case",
+            "execution": {
+                "kind": "python",
+                "script": "grid/python_default.py",
+                "implementation": "python",
+                "implementations": [{
+                    "id": "native_cpp_geometry",
+                    "kind": "cpp",
+                    "runner": "native_cli",
+                    "command": "mesh-volume",
+                }],
+            },
+        }
+        resolved = _resolve_mesh_execution(case, "native_cpp_geometry")
+        self.assertEqual(resolved["kind"], "cpp")
+        self.assertEqual(resolved["runner"], "native_cli")
+        self.assertEqual(resolved["native_command"], "mesh-volume")
+        self.assertNotIn("script", resolved)
+        self.assertNotIn("implementation", resolved)
+
     def test_oecd_hybrid_routes_retain_python_workflow_responsibilities(self):
         repository_root = Path(__file__).resolve().parents[2]
         from tools.oneflow_gui.mesh_validation import _catalog
