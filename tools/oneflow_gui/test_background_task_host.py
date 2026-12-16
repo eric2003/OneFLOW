@@ -261,12 +261,41 @@ class BackgroundTaskHostTest(unittest.TestCase):
             )
 
         task = self.registry.load("task-001")
-        self.assertEqual(result, 0)
-        self.assertEqual(task.status, "succeeded")
+        self.assertEqual(result, 1)
+        self.assertEqual(task.status, "failed")
         log_output = self.log_file.read_text(encoding="utf-8")
-        self.assertIn("job cleanup error", log_output.lower())
+        self.assertIn("cleanup failed", log_output.lower())
         self.assertIn("CloseHandle failed after retry", log_output)
-        self.assertIn("Final status: succeeded", log_output)
+        self.assertIn("Final status: failed", log_output)
+
+    def test_host_marks_incomplete_descendant_ownership_failed(self) -> None:
+        from unittest.mock import patch
+
+        with (
+            patch(
+                "tools.oneflow_gui.background_task_host.attach_process_job",
+                return_value=False,
+            ),
+            patch(
+                "tools.oneflow_gui.process_execution.current_platform_key",
+                return_value="freebsd",
+            ),
+        ):
+            result = run_host(
+                root=self.root,
+                task_id="task-001",
+                command=[sys.executable, "-S", "-c", "print('completed')"],
+                cwd=self.root,
+                poll_interval=0.01,
+            )
+
+        task = self.registry.load("task-001")
+        self.assertEqual(result, 1)
+        self.assertEqual(task.status, "failed")
+        log_output = self.log_file.read_text(encoding="utf-8")
+        self.assertIn("cleanup incomplete", log_output.lower())
+        self.assertIn("direct_child_only", log_output)
+        self.assertIn("Final status: failed", log_output)
 
     def test_host_records_nonzero_exit(self) -> None:
         result = run_host(

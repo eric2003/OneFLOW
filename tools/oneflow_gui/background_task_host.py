@@ -177,11 +177,18 @@ def run_host(
                     "Process cleanup result: "
                     + json.dumps(cleanup.to_dict(), ensure_ascii=True, sort_keys=True),
                 )
-                if not cleanup.success:
+                if not cleanup.complete:
+                    cleanup_state = "failed" if not cleanup.success else "incomplete"
                     _write_log(
                         log_file,
-                        f"Background process job cleanup error: {cleanup.message}",
+                        f"Background process cleanup {cleanup_state}: {cleanup.message}",
                     )
+                    final_status = "failed"
+                    final_message = (
+                        f"Process cleanup {cleanup_state}: {cleanup.message}"
+                    )
+                    if return_code == 0:
+                        return_code = 1
             except Exception as error:
                 # Cleanup diagnostics must not prevent the task's final state
                 # from being persisted. The shared result is logged whenever

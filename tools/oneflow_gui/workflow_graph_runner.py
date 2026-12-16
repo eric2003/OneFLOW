@@ -136,8 +136,9 @@ def run_case_graph(
             output_message = "Process output stream failed: " + "; ".join(output_errors)
             if output_message not in message:
                 message = f"{message} {output_message}".strip()
-        if cleanup is not None and not cleanup.success:
-            cleanup_message = f"Process cleanup failed: {cleanup.message}"
+        if cleanup is not None and not cleanup.complete:
+            cleanup_state = "failed" if not cleanup.success else "incomplete"
+            cleanup_message = f"Process cleanup {cleanup_state}: {cleanup.message}"
             message = f"{message} {cleanup_message}".strip()
         if status == "succeeded":
             missing_outputs = [
@@ -152,14 +153,14 @@ def run_case_graph(
             CaseExecutionResult(step.case_id, status, message, return_code, cleanup, output_errors)
         )
         dependency_ready_by_id[step.case_id] = (
-            status == "succeeded" and (cleanup is None or cleanup.success)
+            status == "succeeded" and (cleanup is None or cleanup.complete)
         )
         if status == "cancelled":
             cancellation_requested = True
 
     if any(
         item.status == "failed"
-        or (item.cleanup is not None and not item.cleanup.success)
+        or (item.cleanup is not None and not item.cleanup.complete)
         for item in results
     ):
         overall_status = "failed"

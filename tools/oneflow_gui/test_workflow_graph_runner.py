@@ -108,7 +108,7 @@ class WorkflowGraphRunnerTest(unittest.TestCase):
                 'string gridFileName = "grid/old.ofl";\n',
             )
 
-    def test_preserves_structured_process_cleanup_result(self) -> None:
+    def test_incomplete_descendant_ownership_blocks_dependents(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             plan = self._plan(root)
@@ -128,11 +128,16 @@ class WorkflowGraphRunnerTest(unittest.TestCase):
             result = run_case_graph(plan, run_step, run_root=run_root)
             mesh_result = next(item for item in result.cases if item.case_id == "mesh")
 
-            self.assertEqual(result.status, "succeeded")
+            statuses = {item.case_id: item.status for item in result.cases}
+            self.assertEqual(result.status, "failed")
+            self.assertEqual(statuses["mesh"], "succeeded")
+            self.assertEqual(statuses["solver"], "skipped")
+            self.assertEqual(statuses["independent"], "succeeded")
             self.assertEqual(mesh_result.return_code, 0)
             self.assertIs(mesh_result.cleanup, cleanup)
             self.assertTrue(mesh_result.cleanup.success)
             self.assertFalse(mesh_result.cleanup.complete)
+            self.assertIn("Process cleanup incomplete", mesh_result.message)
 
     def test_output_stream_failure_fails_case_and_blocks_dependents(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

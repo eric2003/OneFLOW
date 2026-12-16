@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tools.oneflow_gui.background_project_runner import run_project
+from tools.oneflow_gui.process_execution import ProcessCleanupResult
 from tools.oneflow_gui.workflow_process import ProcessResult
 
 
@@ -94,6 +95,37 @@ class BackgroundProjectRunnerTest(unittest.TestCase):
                 (
                     user_data / "workflow-data" / "executions"
                     / "run-output-failure" / "run-manifest.json"
+                ).read_text(encoding="utf-8")
+            )
+            self.assertEqual(manifest["status"], "failed")
+            self.assertEqual(manifest["return_code"], 1)
+
+    def test_incomplete_cleanup_fails_plain_project_run(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            project = root / "case"
+            project.mkdir()
+            executable = root / "OneFLOW.exe"
+            executable.touch()
+            repository = root / "repository"
+            repository.mkdir()
+            user_data = root / "user-data"
+            cleanup = ProcessCleanupResult("direct_child_only", ())
+            with patch.dict(os.environ, {"ONEFLOW_HOME": str(user_data)}), patch(
+                "tools.oneflow_gui.background_project_runner.run_process",
+                return_value=ProcessResult(
+                    "succeeded", 0, "completed; descendant ownership unavailable", cleanup
+                ),
+            ):
+                result = run_project(
+                    project, executable, "run-incomplete-cleanup", "source", None, repository
+                )
+
+            self.assertEqual(result, 1)
+            manifest = json.loads(
+                (
+                    user_data / "workflow-data" / "executions"
+                    / "run-incomplete-cleanup" / "run-manifest.json"
                 ).read_text(encoding="utf-8")
             )
             self.assertEqual(manifest["status"], "failed")

@@ -1282,14 +1282,14 @@ while a second failure remains a failed cleanup postcondition. Earlier
 cancellation/output-failure termination attempts are folded into this same
 evidence rather than being silently overwritten by a later successful sweep.
 
-Runtime owns this transport-level evidence. The GUI case runner and workflow
-graph retain the process execution status as observed; cleanup failure is
-reported separately in the case message and makes the overall workflow fail,
-blocking dependent cases. The detached background-task host records the same
-JSON-safe cleanup result in its task log after normal completion, requested
-stop, or exceptional exit. It preserves its existing task-state semantics while
-making ownership and cleanup failures observable. These adapters do not
-reimplement operating-system cleanup. A callback/streaming exception remains
+Runtime owns this transport-level evidence. Adapters retain the direct-child
+execution status as an execution fact, but a task or workflow is not considered
+successful unless cleanup is complete. A failed cleanup or an ownership boundary
+limited to the direct child makes the overall run fail and blocks dependent
+workflow cases. Independent cases may still run. The detached background-task
+host records the same JSON-safe cleanup result in its task log and commits a
+failed task state when the cleanup postcondition is not complete. These adapters
+do not reimplement operating-system cleanup. A callback/streaming exception remains
 the primary exception; if cleanup also fails, Runtime attaches the cleanup
 diagnostic as exception context where supported.
 
