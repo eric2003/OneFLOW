@@ -1704,8 +1704,12 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 if item["id"] == "cpp"
             )
             self.assertEqual(cpp_entry["kind"], "cpp")
-            self.assertTrue(cpp_entry["script"])
-            self.assertTrue((repository_root / cpp_entry["script"]).is_file())
+            if cpp_entry.get("runner") == "native_cli":
+                self.assertTrue(cpp_entry.get("command"))
+                self.assertIsNone(cpp_entry.get("script"))
+            else:
+                self.assertTrue(cpp_entry.get("script"))
+                self.assertTrue((repository_root / cpp_entry["script"]).is_file())
         self.assertEqual(
             mesh_case_implementation_options(
                 repository_root, "stl_to_gmsh_cube_single_hex"
@@ -2158,10 +2162,14 @@ class MeshValidationCatalogTest(unittest.TestCase):
             ("main_inlets", {"main_left_inflow", "main_right_inflow", "branch_outflow"}),
             ("branch_inlet", {"main_left_outflow", "main_right_outflow", "branch_inflow"}),
         ):
-            command = _mesh_case_command(
-                repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
-                Path("stage"), mode, implementation_id="cpp",
-            )
+            with mock.patch(
+                "tools.oneflow_gui.mesh_validation.discover_geometry_executable",
+                return_value=repository_root / "build/bin/Debug/OneFLOW_Geometry_CLI",
+            ):
+                command = _mesh_case_command(
+                    repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
+                    Path("stage"), mode, implementation_id="cpp",
+                )
             self.assertEqual(command[-2:], ["--operating-mode", mode])
             groups = _pipe_tee_required_physical_groups(mode)
             self.assertEqual(
@@ -3821,48 +3829,56 @@ class HybridCppInventoryTest(unittest.TestCase):
                     self.assertEqual(hybrid.get("status"), "Not Applicable", entry["id"])
                     self.assertIsNone(hybrid.get("script"), entry["id"])
                     continue
-                self.assertTrue(cpp.get("script"), entry["id"])
                 self.assertTrue(hybrid.get("script"), entry["id"])
-                cpp_script = root / cpp["script"]
                 hybrid_script = root / hybrid["script"]
-                self.assertTrue(cpp_script.is_file(), f"Missing original C++ runner: {cpp_script}")
                 self.assertTrue(hybrid_script.is_file(), f"Missing frozen Hybrid runner: {hybrid_script}")
-                self.assertNotEqual(cpp_script, hybrid_script, entry["id"])
-                cpp_source = cpp_script.read_text(encoding="utf-8")
                 hybrid_source = hybrid_script.read_text(encoding="utf-8")
-                if entry["id"].startswith("stl_to_gmsh_pipe_tee_square_duct"):
-                    # Square-tee C++ is now being migrated independently. Keep
-                    # the frozen Hybrid runner on its original Python volume
-                    # mesher until its own migration is explicitly requested.
-                    self.assertIn(
-                        "from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh",
-                        hybrid_source,
-                    )
-                    self.assertIn("mesh-stl-volume", cpp_source)
-                    self.assertNotIn("generate_volume_mesh", cpp_source)
-                elif entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut":
-                    # The C++ Generic Planar Cut entry delegates to the shared
-                    # native C++ route; the frozen Hybrid keeps its Python
-                    # volume-meshing implementation.
-                    self.assertIn("generate_volume_mesh", hybrid_source)
-                    self.assertNotIn("generate_volume_mesh", cpp_source)
-                    self.assertIn("SHARED_RUNNER", cpp_source)
-                    shared_runner = cpp_script.parent.parent / "run_cpp_case.py"
-                    shared_source = shared_runner.read_text(encoding="utf-8")
-                    self.assertIn('"mesh-stl-volume"', shared_source)
-                    self.assertIn("native_cpp_stl_volume_mesher", shared_source)
+                if cpp.get("runner") == "native_cli":
+                    # Native CLI implementations are command declarations, not
+                    # Python scripts. Their independent Hybrid counterpart
+                    # remains a script in its own workspace component.
+                    self.assertTrue(cpp.get("command"), entry["id"])
+                    self.assertIsNone(cpp.get("script"), entry["id"])
+                    self.assertEqual(hybrid.get("runner", "script"), "script", entry["id"])
                 else:
-                    expected_hybrid_source = cpp_source
-                    if cpp_script.name == "run_pipe_bend_cpp_case.py":
-                        expected_hybrid_source = cpp_source.replace(
-                            "from grid.stl_to_gmsh.run_pipe_geometry_case import (",
-                            "from grid.stl_to_gmsh.run_pipe_geometry_hybrid_case import (",
+                    self.assertTrue(cpp.get("script"), entry["id"])
+                    cpp_script = root / cpp["script"]
+                    self.assertTrue(cpp_script.is_file(), f"Missing original C++ runner: {cpp_script}")
+                    self.assertNotEqual(cpp_script, hybrid_script, entry["id"])
+                    cpp_source = cpp_script.read_text(encoding="utf-8")
+                    if entry["id"].startswith("stl_to_gmsh_pipe_tee_square_duct"):
+                        # Square-tee C++ is now being migrated independently. Keep
+                        # the frozen Hybrid runner on its original Python volume
+                        # mesher until its own migration is explicitly requested.
+                        self.assertIn(
+                            "from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh",
+                            hybrid_source,
                         )
-                    self.assertEqual(
-                        hybrid_source,
-                        expected_hybrid_source,
-                        f"Hybrid must start as a copy of its C++ route: {entry['id']}",
-                    )
+                        self.assertIn("mesh-stl-volume", cpp_source)
+                        self.assertNotIn("generate_volume_mesh", cpp_source)
+                    elif entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut":
+                        # The C++ Generic Planar Cut entry delegates to the shared
+                        # native C++ route; the frozen Hybrid keeps its Python
+                        # volume-meshing implementation.
+                        self.assertIn("generate_volume_mesh", hybrid_source)
+                        self.assertNotIn("generate_volume_mesh", cpp_source)
+                        self.assertIn("SHARED_RUNNER", cpp_source)
+                        shared_runner = cpp_script.parent.parent / "run_cpp_case.py"
+                        shared_source = shared_runner.read_text(encoding="utf-8")
+                        self.assertIn('"mesh-stl-volume"', shared_source)
+                        self.assertIn("native_cpp_stl_volume_mesher", shared_source)
+                    else:
+                        expected_hybrid_source = cpp_source
+                        if cpp_script.name == "run_pipe_bend_cpp_case.py":
+                            expected_hybrid_source = cpp_source.replace(
+                                "from grid.stl_to_gmsh.run_pipe_geometry_case import (",
+                                "from grid.stl_to_gmsh.run_pipe_geometry_hybrid_case import (",
+                            )
+                        self.assertEqual(
+                            hybrid_source,
+                            expected_hybrid_source,
+                            f"Hybrid must start as a copy of its C++ route: {entry['id']}",
+                        )
                 self.assertTrue(
                     "hybrid" in hybrid_script.parts
                     or "hybrid" in hybrid_script.stem.lower(),
