@@ -98,10 +98,8 @@ implementation inventories branch on ``kind`` and stable ``id``.
 
 Do not infer ``kind`` from an implementation ID, historical lineage,
 directory name, script extension, or runner. IDs remain stable selection and
-reporting keys, including legacy IDs that may no longer describe the actual
-implementation composition. For example, an implementation with a legacy
-``id: hybrid`` may correctly have ``kind: cpp`` when its Python script is
-only a launcher for the C++ implementation.
+reporting keys; the declared kind must reflect the actual Python/C++ work
+performed by the complete execution call chain, including imported modules.
 
 "Pure Python" and "pure C++" describe ownership of OneFLOW algorithms and
 substantive workflow work, not the implementation language of every dependency
@@ -109,6 +107,7 @@ or launch adapter. Using Gmsh, CGNS, HDF5, OCC, or another declared third-party
 library does not make a route Hybrid. Likewise, a Python GUI or thin launcher
 does not make an otherwise independent C++ implementation Hybrid. Hybrid
 requires actual Python and C++ contributions to the route's work.
+
 Architectural layers
 --------------------
 

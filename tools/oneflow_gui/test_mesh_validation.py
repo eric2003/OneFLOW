@@ -1634,7 +1634,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             )
             expected = (
                 ("python_reference", "Python Reference", False),
-                ("hybrid", "Hybrid", False),
+                ("hybrid", "C++ & Python", False),
                 ("native_cpp_geometry", expected_cpp_label, False),
             )
             self.assertEqual(
@@ -1658,7 +1658,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             [(identifier, label, is_default) for identifier, label, is_default in pipe_bend],
             [
                 ("python_reference", "Python Reference", False),
-                ("hybrid", "Hybrid", False),
+                ("hybrid", "C++ & Python", False),
                 ("native_cpp_geometry", "Native C++ (Production)", False),
             ],
         )
@@ -1671,7 +1671,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         self.assertEqual(
             [item[1] for item in tee],
-            ["Python", "Hybrid", "C++"],
+            ["Python", "C++ & Python", "C++"],
         )
         for route, expected_ids in (
             ("occ_native", ["python_reference", "hybrid", "cpp"]),
@@ -1688,7 +1688,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             self.assertEqual([item[0] for item in options], expected_ids, route)
             self.assertEqual([item[2] for item in options], [False, False, False], route)
             hybrid = next(item for item in options if item[0] == "hybrid")
-            self.assertEqual(hybrid[1], "Hybrid")
+            self.assertEqual(hybrid[1], "C++ & Python")
             cpp = next(item for item in options if item[0] == "cpp")
             self.assertEqual(cpp[1], "C++")
             catalog_entry = next(
@@ -2009,7 +2009,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             options,
             (
                 ("python_reference", "Python Reference", False),
-                ("hybrid", "Hybrid", False),
+                ("hybrid", "C++ & Python", False),
                 ("native_cpp_geometry", "Native C++", False),
             ),
         )
@@ -2038,7 +2038,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         expected_options = (
             ("python_reference", "Python", False),
-            ("hybrid", "Hybrid", False),
+            ("hybrid", "C++ & Python", False),
             ("native_cpp_geometry", "C++", False),
         )
         for route in ("occ_native", "occ_to_stl"):
@@ -2094,7 +2094,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             mesh_case_implementation_options(repository_root, entry["id"]),
             (
                 ("python_reference", "Python Reference", False),
-                ("hybrid", "Hybrid", False),
+                ("hybrid", "C++ & Python", False),
                 ("native_cpp_geometry", "Native C++ (Production)", False),
             ),
         )
@@ -4056,7 +4056,7 @@ class HybridCppInventoryTest(unittest.TestCase):
 
 
 class ImplementationKindCatalogSemanticsTest(unittest.TestCase):
-    def test_oecd_cpp_script_launchers_are_not_misclassified_as_hybrid(self):
+    def test_oecd_hybrid_routes_retain_python_workflow_responsibilities(self):
         repository_root = Path(__file__).resolve().parents[2]
         from tools.oneflow_gui.mesh_validation import _catalog
         catalog = _catalog(repository_root)
@@ -4068,14 +4068,15 @@ class ImplementationKindCatalogSemanticsTest(unittest.TestCase):
         )
         for case_id in case_ids:
             entry = next(item for item in catalog["cases"] if item["id"] == case_id)
-            launcher = next(
+            hybrid = next(
                 item for item in entry["execution"]["implementations"]
                 if item["id"] == "hybrid"
             )
-            self.assertEqual(launcher["kind"], "cpp", case_id)
-            self.assertEqual(launcher["label"], "C++ (script launcher)", case_id)
-            self.assertEqual(launcher["workspace_component"], "hybrid", case_id)
-            self.assertEqual(launcher.get("runner", "script"), "script", case_id)
+            self.assertEqual(hybrid["kind"], "hybrid", case_id)
+            self.assertEqual(hybrid["label"], "Hybrid", case_id)
+            self.assertEqual(hybrid["workspace_component"], "hybrid", case_id)
+            self.assertTrue((repository_root / hybrid["script"]).is_file(), case_id)
+
 
 
 class NativeMeshValidationReportConsumerTest(unittest.TestCase):
