@@ -92,13 +92,14 @@ jobs:
           $surfaceMesh = Join-Path $caseRoot "input/pipe_tee_oecd_nea_vattenfall.surface.msh"
           $volumeMesh = Join-Path $caseRoot "results/pipe_tee_oecd_nea_vattenfall.msh"
           $report = Join-Path $caseRoot "results/pipe_tee_oecd_nea_vattenfall.report.json"
-          foreach ($artifact in @($stl, $surfaceMesh, $volumeMesh, $report)) {
+          $routeReport = Join-Path $caseRoot "results/occ_to_stl.route-report.json"
+          foreach ($artifact in @($stl, $surfaceMesh, $volumeMesh, $report, $routeReport)) {
               if (-not (Test-Path $artifact) -or (Get-Item $artifact).Length -le 0) {
                   throw "OECD/NEA native C++ validation artifact is missing or empty: $artifact"
               }
           }
-          python -c "import json,sys; from pathlib import Path; p=Path(sys.argv[1]); r=json.loads(p.read_text(encoding='utf-8')); assert r.get('validated') is True, r; print('PASS: Gmsh volume-mesh report validated')" $report
-          if ($LASTEXITCODE -ne 0) { throw "OECD/NEA Gmsh volume-mesh report did not validate." }
+          python -c "import json,sys; from pathlib import Path; m=json.loads(Path(sys.argv[1]).read_text(encoding='utf-8')); r=json.loads(Path(sys.argv[2]).read_text(encoding='utf-8')); assert m.get('validated') is True and m.get('status') == 'success', m; assert r.get('validated') is True and r.get('route') == 'occ_to_stl' and 'native_cpp_oecd_nea_occ_source_native_cpp_stl_volume_mesher' in r.get('implementation',''), r; print('PASS: OECD/NEA OCC-to-STL native C++ route and route evidence validated')" $report $routeReport
+          if ($LASTEXITCODE -ne 0) { throw "OECD/NEA OCC-to-STL route evidence did not validate." }
 
           $occNativeRoot = Join-Path $caseRoot "occ-native"
           Write-Host "===== OECD/NEA OCC Native: direct native C++ route command ====="
