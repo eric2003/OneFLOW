@@ -125,9 +125,35 @@ class GeometryImplementationAuditTest(unittest.TestCase):
             if item["id"] == "native_cpp_geometry"
         )
         self.assertEqual(native["kind"], "cpp")
-        self.assertIsNone(native["runner"])
+        self.assertEqual(native["runner"], "native_cli")
         self.assertEqual(native["layout"], "NATIVE_CLI")
         self.assertEqual(native["native_dispatch"], "CONNECTED")
+
+    def test_hybrid_implementation_can_use_native_cli_runner(self):
+        root = self._repository()
+        catalog_path = root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["execution"]["implementations"].append({
+            "id": "hybrid_cli",
+            "kind": "hybrid",
+            "runner": "native_cli",
+            "command": "s-bend",
+        })
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        cli = root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
+        cli.write_text(
+            cli.read_text(encoding="utf-8") + 'if (command == "s-bend") return run_s_bend();\\n',
+            encoding="utf-8",
+        )
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["summary"]["status"], "PASS", report["structural_issues"])
+        implementation = next(
+            item for item in report["cases"][0]["implementations"]
+            if item["id"] == "hybrid_cli"
+        )
+        self.assertEqual(implementation["kind"], "hybrid")
+        self.assertEqual(implementation["runner"], "native_cli")
+        self.assertEqual(implementation["layout"], "NATIVE_CLI")
 
     def test_missing_cpp_declaration_is_formal_omission(self):
         root = self._repository()

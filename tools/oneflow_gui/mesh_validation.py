@@ -107,11 +107,6 @@ def mesh_case_implementation_options(
                     "is not executable but declares an executable entry point."
                 )
         elif runner == "native_cli":
-            if implementation_kind != "cpp":
-                raise ValueError(
-                    f"Mesh Case {mesh_case_id!r} implementation {identifier!r} "
-                    "must use kind=cpp with runner=native_cli."
-                )
             if not isinstance(command, str) or not command.strip():
                 raise ValueError(
                     f"Mesh Case {mesh_case_id!r} implementation {identifier!r} "
@@ -233,6 +228,7 @@ def _resolve_mesh_execution(
     execution["_resolved_implementation_id"] = selection.implementation_id
     if selected.get("runner") == "native_cli":
         execution.update({
+            "kind": selected.get("kind", "cpp"),
             "runner": "native_cli",
             "native_command": selected.get("command"),
             "native_mesh_size": selected.get("mesh_size", 3.0),

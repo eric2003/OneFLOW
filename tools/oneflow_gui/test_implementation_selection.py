@@ -28,6 +28,21 @@ class CaseImplementationSelectionTest(unittest.TestCase):
             "circular-tee-generic-planar-cut-volume",
         )
 
+
+    def test_native_cli_runner_preserves_declared_hybrid_kind(self):
+        selection = resolve_case_implementation(
+            "embedded_python_cli",
+            [{
+                "id": "hybrid_cli",
+                "kind": "hybrid",
+                "runner": "native_cli",
+                "command": "mesh-volume",
+            }],
+            "hybrid_cli",
+        )
+        self.assertEqual(selection.implementation["kind"], "hybrid")
+        self.assertEqual(selection.implementation["runner"], "native_cli")
+
     def test_single_implementation_is_selected_automatically(self) -> None:
         implementation = CaseImplementation("python_reference", "python", Path("run.py"))
         selected = resolve_case_implementation("single", (implementation,))

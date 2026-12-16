@@ -83,17 +83,27 @@ class GeometryAuditTest(unittest.TestCase):
         self.assertEqual(report["summary"]["status"], "PASS", report["issues"])
         self.assertEqual(report["issues"], [])
 
-    def test_native_cli_requires_cpp_kind_and_no_script(self) -> None:
+    def test_native_cli_runner_does_not_determine_implementation_kind(self) -> None:
         root = self._repository(cpp_script="cases/cpp_runner.py")
         catalog_path = root / "grid/case_catalog.json"
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
         implementation = catalog["cases"][0]["execution"]["implementations"][1]
-        implementation.update({"runner": "native_cli", "command": "mesh-volume"})
+        implementation.update({
+            "kind": "hybrid",
+            "runner": "native_cli",
+            "command": "mesh-volume",
+        })
         implementation.pop("script")
-        implementation["kind"] = "python"
         catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        cli_directory = root / "tools/geometry_cli"
+        cli_directory.mkdir(parents=True)
+        (cli_directory / "OneFLOW_Geometry_CLI.cpp").write_text(
+            'if (command == "mesh-volume") return run_mesh_volume();\\n',
+            encoding="utf-8",
+        )
         report = audit_repository(root)
-        self.assertTrue(any("requires kind 'cpp'" in issue for issue in report["issues"]))
+        self.assertEqual(report["summary"]["status"], "PASS", report["issues"])
+        self.assertEqual(report["issues"], [])
 
     def test_unknown_runner_is_rejected(self) -> None:
         root = self._repository(cpp_script="cases/cpp_runner.py")

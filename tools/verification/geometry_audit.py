@@ -292,8 +292,8 @@ def _audit_case_catalog(
                     issues.append(f"{case_id}: unsupported implementation kind {kind!r}")
                 continue
             if runner == "native_cli":
-                if kind != "cpp":
-                    issues.append(f"{case_id}: native_cli implementation {implementation_id} requires kind 'cpp'")
+                # Runner and kind are independent; the executable may host
+                # substantive Python work as part of a Hybrid implementation.
                 if script is not None:
                     issues.append(f"{case_id}: native_cli implementation {implementation_id} must not declare a runner script")
                 if not isinstance(command, str) or not command or any(not (character.islower() or character.isdigit() or character == "-") for character in command):

@@ -569,10 +569,12 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
                                                 "classification": "LEGACY" if implementation_is_legacy(compatibility, case_id, implementation) else "STRICT_NEW",
                                                 "runner": None, "layout": "NOT_APPLICABLE", "native_dispatch": "NOT_APPLICABLE"})
                 continue
-            # Native CLI is a runner choice for C++; script-backed hybrid
-            # adapters retain their distinct hybrid implementation kind.
-            is_native_cli = kind == "native_cpp_cli" or (
-                kind == "cpp" and implementation.get("runner") == "native_cli"
+            # Runner and kind are independent. A native CLI can execute
+            # a Hybrid implementation when the process also performs
+            # substantive Python work (for example, via embedded Python).
+            is_native_cli = (
+                kind == "native_cpp_cli"
+                or implementation.get("runner") == "native_cli"
             )
             if is_native_cli:
                 command = implementation.get("command")
@@ -611,7 +613,7 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
                     "classification": "LEGACY" if implementation_is_legacy(
                         compatibility, case_id, implementation
                     ) else "STRICT_NEW",
-                    "runner": None, "command": command, "layout": "NATIVE_CLI",
+                    "runner": "native_cli", "command": command, "layout": "NATIVE_CLI",
                     "native_dispatch": native_dispatch,
                     "native_build_status": native_build_status,
                 })

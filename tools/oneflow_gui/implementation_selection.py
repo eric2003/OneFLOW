@@ -88,11 +88,8 @@ def resolve_case_implementation(
             )
         runner = _field(selected, "runner", "script")
         if runner == "native_cli":
-            if kind != "cpp":
-                raise ValueError(
-                    f"Case {case_id!r} implementation {selected_id!r} "
-                    "must use kind='cpp' with runner='native_cli'."
-                )
+            # Runner describes the launch mechanism, not implementation
+            # composition. A native process may also host Python work.
             command = _field(selected, "command")
             if (
                 not isinstance(command, str)

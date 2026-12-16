@@ -4055,6 +4055,29 @@ class HybridCppInventoryTest(unittest.TestCase):
 
 
 
+class ImplementationKindCatalogSemanticsTest(unittest.TestCase):
+    def test_oecd_cpp_script_launchers_are_not_misclassified_as_hybrid(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        from tools.oneflow_gui.mesh_validation import _catalog
+        catalog = _catalog(repository_root)
+        case_ids = (
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut",
+        )
+        for case_id in case_ids:
+            entry = next(item for item in catalog["cases"] if item["id"] == case_id)
+            launcher = next(
+                item for item in entry["execution"]["implementations"]
+                if item["id"] == "hybrid"
+            )
+            self.assertEqual(launcher["kind"], "cpp", case_id)
+            self.assertEqual(launcher["label"], "C++ (script launcher)", case_id)
+            self.assertEqual(launcher["workspace_component"], "hybrid", case_id)
+            self.assertEqual(launcher.get("runner", "script"), "script", case_id)
+
+
 class NativeMeshValidationReportConsumerTest(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
