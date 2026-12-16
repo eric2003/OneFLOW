@@ -75,7 +75,7 @@ void require_external_output(const std::filesystem::path& path,
                              const char* label) {
   const auto absolute = std::filesystem::absolute(path).lexically_normal();
   const auto relative = absolute.lexically_relative(root);
-  if (!relative.empty() && *relative.begin() != std::filesystem::path(".."))
+  if (relative.empty() || *relative.begin() != std::filesystem::path(".."))
     throw std::invalid_argument(std::string(label) +
                                 " must be outside the OneFLOW source tree");
 }
