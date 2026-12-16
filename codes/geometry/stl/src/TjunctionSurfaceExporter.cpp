@@ -1,6 +1,7 @@
 #include "TjunctionSurfaceExporter.h"
 
 #include "GeometryHash.h"
+#include "GmshMeshReader.h"
 #include "StlMeshIO.h"
 
 #include <nlohmann/json.hpp>
@@ -10,6 +11,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdint>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -290,5 +292,91 @@ void ExportTjunctionSurfaceRequest(
     resultStream << result.dump(2) << '\n';
     if (!resultStream) throw std::runtime_error("Failed writing T-junction export result: " + resultFile);
 }
+
+
+void ExportTjunctionSurfaceMesh(
+    const GmshMesh& mesh,
+    const std::string& outputStl,
+    const std::string& operatingMode,
+    const std::string& resultFile)
+{
+    if (mesh.version != "4.1" && mesh.version != "2.2")
+        throw std::invalid_argument("T-junction surface export requires an ASCII MSH 4.1 or 2.2 mesh");
+    if (outputStl.empty() || resultFile.empty())
+        throw std::invalid_argument("T-junction MSH export requires STL output and result paths");
+
+    const std::array<std::string, 4> requiredGroups{
+        "wall", "main_left", "main_right", "branch"};
+    Json request{
+        {"schema", RequestSchema},
+        {"version", 1},
+        {"output", std::filesystem::absolute(outputStl).lexically_normal().string()},
+        {"operating_mode", operatingMode},
+        {"wall_faces", Json::array()},
+        {"port_faces", {
+            {"main_left", Json::array()},
+            {"main_right", Json::array()},
+            {"branch", Json::array()}
+        }},
+        {"additional_subregions", Json::object()}
+    };
+
+    std::map<std::string, std::size_t> triangleCounts;
+    for (const std::string& name : requiredGroups) triangleCounts[name] = 0;
+    for (const GmshElement& element : mesh.elements) {
+        if (element.entityDimension != 2) continue;
+        if (element.type != 2 || element.nodeTags.size() != 3)
+            throw std::runtime_error("T-junction surface export requires first-order TRI_3 elements");
+
+        const auto physical = mesh.entityPhysicalTags.find({2, element.entityTag});
+        if (physical == mesh.entityPhysicalTags.end() || physical->second.size() != 1)
+            throw std::runtime_error("Every T-junction surface triangle must belong to exactly one named physical group");
+
+        const auto name = mesh.physicalNames.find({2, physical->second.front()});
+        if (name == mesh.physicalNames.end())
+            throw std::runtime_error("T-junction surface triangle references an unnamed physical group");
+        if (!triangleCounts.contains(name->second))
+            throw std::runtime_error("Unexpected T-junction surface physical group: " + name->second);
+
+        Json face = Json::array();
+        for (long long nodeTag : element.nodeTags) {
+            const auto node = mesh.nodeTagToIndex.find(nodeTag);
+            if (node == mesh.nodeTagToIndex.end())
+                throw std::runtime_error("T-junction surface triangle references an unknown node");
+            const auto& point = mesh.nodes[node->second].coordinates;
+            face.push_back(Json::array({point[0], point[1], point[2]}));
+        }
+        if (name->second == "wall")
+            request["wall_faces"].push_back(std::move(face));
+        else
+            request["port_faces"][name->second].push_back(std::move(face));
+        ++triangleCounts[name->second];
+    }
+
+    for (const auto& [name, count] : triangleCounts)
+        if (count == 0)
+            throw std::runtime_error("T-junction source MSH is missing triangles for physical group: " + name);
+
+    const std::filesystem::path outputPath =
+        std::filesystem::absolute(outputStl).lexically_normal();
+    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+    const std::filesystem::path requestPath = outputPath.parent_path() /
+        (outputPath.stem().string() + ".native-export-request-" +
+         std::to_string(stamp) + ".json");
+    struct RequestCleanup {
+        std::filesystem::path path;
+        ~RequestCleanup() { std::error_code error; std::filesystem::remove(path, error); }
+    } cleanup{requestPath};
+
+    std::filesystem::create_directories(requestPath.parent_path());
+    {
+        std::ofstream stream(requestPath);
+        if (!stream) throw std::runtime_error("Cannot create temporary native T-junction export request");
+        stream << request.dump(2) << '\n';
+        if (!stream) throw std::runtime_error("Failed writing temporary native T-junction export request");
+    }
+    ExportTjunctionSurfaceRequest(requestPath.string(), resultFile);
+}
+
 
 } // namespace ONEFLOW
