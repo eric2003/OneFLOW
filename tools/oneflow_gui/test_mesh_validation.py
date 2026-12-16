@@ -1389,6 +1389,50 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertEqual(Path(command[1]).resolve(),
             (self.root / "grid/stl_to_gmsh/route/cpp/run_case.py").resolve())
 
+    def test_generic_tee_native_cpp_cli_is_launched_without_python_adapter(self):
+        entry = {
+            "id": "stl_to_gmsh_pipe_tee_circular_duct_generic_planar_cut",
+            "benchmark_family": "pipe_tee",
+            "geometry_variant": "circular_duct",
+            "geometry_source": "generic_planar_cut",
+            "volume_mesh_method": "automatic_tetrahedra",
+            "execution": {
+                "kind": "python",
+                "implementations": [{
+                    "id": "native_cpp_geometry",
+                    "kind": "native_cpp_cli",
+                    "command": "circular-tee-generic-planar-cut-volume",
+                    "mesh_size": 3.0,
+                    "cut_inset_diameter_factor": 0.0,
+                }],
+            },
+        }
+        expected_executable = (
+            self.root / "build/bin/Debug/OneFLOW_Geometry_CLI.exe"
+        ).resolve()
+        with mock.patch(
+            "tools.oneflow_gui.mesh_validation.discover_geometry_executable",
+            return_value=expected_executable,
+        ) as discover:
+            command = _mesh_case_command(
+                self.root, entry, Path("OneFLOW.exe"), Path("gmsh.exe"),
+                self.root / ".oneflow/staged/generic_planar_cut",
+                operating_mode="main_inlets",
+                implementation_id="native_cpp_geometry",
+            )
+        discover.assert_called_once_with(self.root.resolve())
+        self.assertEqual(command, [
+            str(expected_executable),
+            "circular-tee-generic-planar-cut-volume",
+            "--case-directory",
+            str(self.root / ".oneflow/staged/generic_planar_cut"),
+            "--gmsh", "gmsh.exe",
+            "--operating-mode", "main_inlets",
+            "--mesh-size", "3.0",
+            "--cut-inset-diameter-factor", "0.0",
+        ])
+        self.assertNotIn(sys.executable, command)
+
     def test_python_mesh_producer_script_cannot_escape_repository(self):
         with self.assertRaisesRegex(ValueError, "inside the repository"):
             _mesh_case_command(
