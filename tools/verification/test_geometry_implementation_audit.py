@@ -102,6 +102,33 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         self.assertEqual(report["summary"]["status"], "PASS", report["structural_issues"])
         self.assertEqual(report["structural_issues"], [])
 
+    def test_cpp_implementation_can_use_native_cli_without_python_runner(self):
+        root = self._repository()
+        catalog_path = root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["execution"]["implementations"].append({
+            "id": "native_cpp_geometry",
+            "kind": "cpp",
+            "runner": "native_cli",
+            "command": "s-bend",
+        })
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        cli = root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
+        cli.write_text(
+            cli.read_text(encoding="utf-8") + 'if (command == "s-bend") return run_s_bend();\\n',
+            encoding="utf-8",
+        )
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["summary"]["status"], "PASS", report["structural_issues"])
+        native = next(
+            item for item in report["cases"][0]["implementations"]
+            if item["id"] == "native_cpp_geometry"
+        )
+        self.assertEqual(native["kind"], "cpp")
+        self.assertIsNone(native["runner"])
+        self.assertEqual(native["layout"], "NATIVE_CLI")
+        self.assertEqual(native["native_dispatch"], "CONNECTED")
+
     def test_missing_cpp_declaration_is_formal_omission(self):
         root = self._repository()
         path = root / "grid/case_catalog.json"
