@@ -208,7 +208,7 @@ def _resolve_mesh_execution(
             "native_command": selected.get("command"),
             "native_mesh_size": selected.get("mesh_size", 3.0),
             "native_cut_inset_diameter_factor": selected.get(
-                "cut_inset_diameter_factor", 0.0
+                "cut_inset_diameter_factor"
             ),
         })
         return execution
@@ -1915,21 +1915,20 @@ def _mesh_case_command(
         elif operating_mode is not None:
             raise ValueError("Operating mode selection is only supported by a T-junction Case.")
         mesh_size = execution.get("native_mesh_size", 3.0)
-        cut_inset = execution.get("native_cut_inset_diameter_factor", 0.0)
         if (
             isinstance(mesh_size, bool) or not isinstance(mesh_size, (int, float))
             or mesh_size <= 0
         ):
             raise ValueError("Native C++ CLI mesh size must be positive.")
-        if (
-            isinstance(cut_inset, bool) or not isinstance(cut_inset, (int, float))
-            or cut_inset < 0
-        ):
-            raise ValueError("Native C++ CLI cut inset factor must be non-negative.")
-        command.extend([
-            "--mesh-size", str(mesh_size),
-            "--cut-inset-diameter-factor", str(cut_inset),
-        ])
+        command.extend(["--mesh-size", str(mesh_size)])
+        cut_inset = execution.get("native_cut_inset_diameter_factor")
+        if cut_inset is not None:
+            if (
+                isinstance(cut_inset, bool) or not isinstance(cut_inset, (int, float))
+                or cut_inset < 0
+            ):
+                raise ValueError("Native C++ CLI cut inset factor must be non-negative.")
+            command.extend(["--cut-inset-diameter-factor", str(cut_inset)])
         return command
     if kind == "oneflow":
         return [str(oneflow_executable), "r", str(case_directory)]

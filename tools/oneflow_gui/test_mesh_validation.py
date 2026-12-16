@@ -1433,6 +1433,47 @@ class MeshValidationCatalogTest(unittest.TestCase):
         ])
         self.assertNotIn(sys.executable, command)
 
+    def test_occ_to_stl_native_cpp_cli_uses_direct_volume_command(self):
+        entry = {
+            "id": "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
+            "benchmark_family": "pipe_tee",
+            "geometry_variant": "circular_duct",
+            "geometry_source": "occ_to_stl",
+            "volume_mesh_method": "automatic_tetrahedra",
+            "execution": {
+                "kind": "python",
+                "implementations": [{
+                    "id": "native_cpp_geometry",
+                    "kind": "native_cpp_cli",
+                    "command": "circular-tee-occ-stl-volume-case",
+                    "mesh_size": 3.0,
+                }],
+            },
+        }
+        expected_executable = (
+            self.root / "build/bin/Debug/OneFLOW_Geometry_CLI.exe"
+        ).resolve()
+        with mock.patch(
+            "tools.oneflow_gui.mesh_validation.discover_geometry_executable",
+            return_value=expected_executable,
+        ):
+            command = _mesh_case_command(
+                self.root, entry, Path("OneFLOW.exe"), Path("gmsh.exe"),
+                self.root / ".oneflow/staged/occ_to_stl",
+                operating_mode="branch_inlet",
+                implementation_id="native_cpp_geometry",
+            )
+        self.assertEqual(command, [
+            str(expected_executable),
+            "circular-tee-occ-stl-volume-case",
+            "--case-directory",
+            str(self.root / ".oneflow/staged/occ_to_stl"),
+            "--gmsh", "gmsh.exe",
+            "--operating-mode", "branch_inlet",
+            "--mesh-size", "3.0",
+        ])
+        self.assertNotIn("--cut-inset-diameter-factor", command)
+
     def test_python_mesh_producer_script_cannot_escape_repository(self):
         with self.assertRaisesRegex(ValueError, "inside the repository"):
             _mesh_case_command(

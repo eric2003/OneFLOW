@@ -50,9 +50,9 @@ The Case Catalog keeps Python, Hybrid and Native C++ selections separate. Generi
 `OneFLOW_Geometry_CLI circular-tee-occ-native` to write the canonical OCC
 geometry and invoke Gmsh directly for the MSH4 volume mesh.
 
-The OCC→STL and Manual STL C++ slots still use their existing workflow adapters
-and are not yet standalone C++ GUI entry points. Generic Planar Cut now has a
-separate native CLI entry point, `circular-tee-generic-planar-cut-volume`, which
+The OCC→STL and temporary Manual STL alias now launch the native CLI command
+`circular-tee-occ-stl-volume-case` directly from the GUI. Generic Planar Cut
+uses a separate native CLI entry point, `circular-tee-generic-planar-cut-volume`, which
 runs OCC source generation, native MSH-to-STL export, blind-input `cut-three`,
 native STL region-manifest generation, native classified STL reconstruction,
 Gmsh volume meshing and MSH validation in one C++ process. It does not invoke

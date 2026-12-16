@@ -2194,12 +2194,12 @@
             "id": "native_cpp_geometry",
             "label": "Native C++",
             "workspace_component": "cpp",
-            "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_to_stl/cpp/run_case.py",
-            "geometry_executable_argument": "--executable",
+            "kind": "native_cpp_cli",
+            "command": "circular-tee-occ-stl-volume-case",
+            "mesh_size": 3.0,
             "compiler_standard": "c++20",
             "status": "Implemented",
-            "notes": "Native C++ OCC source-surface meshing; delegates STL/region serialization to the public T-junction exporter and volume meshing to the shared reparametrize pipeline."
+            "notes": "Launches the native C++ OCC-to-STL exporter and classified STL volume-mesh pipeline directly from the GUI."
           }
         ]
       },
@@ -2294,12 +2294,12 @@
             "id": "native_cpp_geometry",
             "label": "Native C++",
             "workspace_component": "cpp",
-            "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/manual_stl/cpp/run_case.py",
-            "geometry_executable_argument": "--executable",
+            "kind": "native_cpp_cli",
+            "command": "circular-tee-occ-stl-volume-case",
+            "mesh_size": 3.0,
             "compiler_standard": "c++20",
             "status": "Implemented",
-            "notes": "Temporary OCC-to-STL alias in C++; uses the same public exporter and shared region-aware volume mesher. Independent analytic Manual STL generation remains deferred."
+            "notes": "Temporary native C++ alias of OCC-to-STL for this circular-duct comparison Case; independent Manual STL generation is not yet implemented."
           }
         ]
       },
