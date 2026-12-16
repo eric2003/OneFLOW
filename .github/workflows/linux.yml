@@ -211,16 +211,20 @@ jobs:
           surface_mesh="$case_root/input/pipe_tee_oecd_nea_vattenfall.surface.msh"
           volume_mesh="$case_root/results/pipe_tee_oecd_nea_vattenfall.msh"
           report="$case_root/results/pipe_tee_oecd_nea_vattenfall.report.json"
-          for artifact in "$stl" "$surface_mesh" "$volume_mesh" "$report"; do
+          route_report="$case_root/results/occ_to_stl.route-report.json"
+          for artifact in "$stl" "$surface_mesh" "$volume_mesh" "$report" "$route_report"; do
             test -s "$artifact" || { echo "Missing or empty OECD/NEA artifact: $artifact"; exit 1; }
           done
-          python - "$report" <<'PY'
+          python - "$report" "$route_report" <<'PY'
           import json
           import sys
           from pathlib import Path
           report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-          assert report.get("validated") is True, report
-          print("PASS: Gmsh volume-mesh report validated")
+          route = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+          assert report.get("validated") is True and report.get("status") == "success", report
+          assert route.get("validated") is True and route.get("route") == "occ_to_stl", route
+          assert "native_cpp_oecd_nea_occ_source_native_cpp_stl_volume_mesher" in route.get("implementation", ""), route
+          print("PASS: OECD/NEA OCC-to-STL native C++ route and route evidence validated")
           PY
 
           occ_native_root="$case_root/occ-native"
