@@ -5,6 +5,8 @@ on:
     branches: [hexin]
     paths:
       - "tools/oneflow_gui/**"
+      - "grid/case_catalog.json"
+      - "grid/tests/python/stl_to_gmsh/**"
       - "tools/requirements-gui.txt"
       - "tools/geometry_cli/**"
       - "codes/geometry/**"
@@ -17,6 +19,8 @@ on:
     branches: [hexin]
     paths:
       - "tools/oneflow_gui/**"
+      - "grid/case_catalog.json"
+      - "grid/tests/python/stl_to_gmsh/**"
       - "tools/requirements-gui.txt"
       - "tools/geometry_cli/**"
       - "codes/geometry/**"
@@ -53,6 +57,8 @@ jobs:
         run: python -m compileall -q tools/oneflow_gui tools/verification
       - name: Test shared GUI and runtime contracts on macOS
         run: python -m tools.oneflow_gui.runtime_contracts
+      - name: Test OECD/NEA route catalog contracts on macOS
+        run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_geometry
       - name: Instantiate the Qt Workbench without probing native tools
         env:
           ONEFLOW_HOME: ${{ runner.temp }}/oneflow-user-data
