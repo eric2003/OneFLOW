@@ -135,11 +135,12 @@ class PythonCaseCommandTest(unittest.TestCase):
                 python_executable="python", gmsh_executable="gmsh",
                 implementation_id="native_cpp_geometry",
             )
-        self.assertEqual(command, (
+        self.assertEqual(command[:-1], (
             str(executable), "circular-tee-occ-native-case",
             "--case-directory", str(staged_directory),
-            "--gmsh", "gmsh", "--mesh-size", "3.0",
+            "--gmsh", "gmsh", "--mesh-size",
         ))
+        self.assertEqual(float(command[-1]), 3.0)
 
     def test_pipe_bend_catalog_declares_gmsh_requirement(self) -> None:
         repository_root = Path(__file__).resolve().parents[2]
