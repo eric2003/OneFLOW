@@ -85,9 +85,9 @@ jobs:
           $geometryExecutable = Get-ChildItem -Path (Join-Path $env:GITHUB_WORKSPACE "build") -Filter "OneFLOW_Geometry_CLI.exe" -Recurse | Select-Object -First 1 -ExpandProperty FullName
           if (-not $geometryExecutable) { throw "CMake-built OneFLOW_Geometry_CLI.exe is required for OECD/NEA native C++ validation." }
           $caseRoot = Join-Path $env:RUNNER_TEMP "oneflow-oecd-nea-native-cpp-stl"
-          # Match the validated Python/Hybrid reference parameters exactly (source 0.03 m, volume 0.05 m).
-          python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py --case-directory $caseRoot --gmsh $env:GMSH_EXECUTABLE --executable $geometryExecutable --meshing-route stl --source-surface-mesh-size 0.03 --volume-mesh-size 0.05
-          if ($LASTEXITCODE -ne 0) { throw "OECD/NEA native C++ STL-to-Gmsh surface/volume mesh validation failed." }
+          # Exercise the benchmark-specific native CLI command selected by Mesh-to-CFD Validation.
+          & $geometryExecutable oecd-nea-vattenfall-occ-to-stl-case --case-directory $caseRoot --gmsh $env:GMSH_EXECUTABLE --mesh-size 0.03 --operating-mode main_left_branch_inlets
+          if ($LASTEXITCODE -ne 0) { throw "OECD/NEA native C++ OCC-to-STL route validation failed." }
           $stl = Join-Path $caseRoot "input/pipe_tee_oecd_nea_vattenfall.stl"
           $surfaceMesh = Join-Path $caseRoot "input/pipe_tee_oecd_nea_vattenfall.surface.msh"
           $volumeMesh = Join-Path $caseRoot "results/pipe_tee_oecd_nea_vattenfall.msh"
@@ -101,8 +101,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "OECD/NEA Gmsh volume-mesh report did not validate." }
 
           $genericCaseRoot = Join-Path $caseRoot "generic-planar-cut"
-          Write-Host "===== OECD/NEA Generic Planar Cut: native C++ source + cutter + volume mesher ====="
-          python -u grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/cpp/run_cpp_case.py --case-directory $genericCaseRoot --gmsh $env:GMSH_EXECUTABLE --executable $geometryExecutable --source-surface-mesh-size 0.03 --volume-mesh-size 0.06
+          Write-Host "===== OECD/NEA Generic Planar Cut: direct native C++ route command ====="
+          & $geometryExecutable oecd-nea-vattenfall-generic-planar-cut-case --case-directory $genericCaseRoot --gmsh $env:GMSH_EXECUTABLE --mesh-size 0.03 --operating-mode main_left_branch_inlets --cut-inset-diameter-factor 0.5
           if ($LASTEXITCODE -ne 0) { throw "OECD/NEA Generic Planar Cut native C++ validation failed." }
           $genericReport = Join-Path $genericCaseRoot "results/pipe_tee_oecd_nea_vattenfall.report.json"
           $genericRouteReport = Join-Path $genericCaseRoot "results/oecd_nea_vattenfall_generic_planar_cut.route-report.json"
