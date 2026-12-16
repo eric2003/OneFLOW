@@ -36,6 +36,7 @@ class RunHistoryEvidenceDialogTest(unittest.TestCase):
                 workflow_id="case-workbench",
                 status="succeeded",
                 started_at="2026-11-08T10:00:00+00:00",
+                note="validated runtime environment",
                 steps=({
                     "type": "case_queue",
                     "environment_report": str(environment_path),
@@ -50,6 +51,7 @@ class RunHistoryEvidenceDialogTest(unittest.TestCase):
             self.addCleanup(dialog.close)
 
             details = dialog.details.toPlainText()
+            self.assertEqual(dialog.note_edit.text(), "validated runtime environment")
             self.assertIn("Runtime Environment Report:", details)
             self.assertIn(str(environment_path), details)
             self.assertIn('"CGNS"', details)
