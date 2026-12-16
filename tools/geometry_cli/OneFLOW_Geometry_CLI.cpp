@@ -2174,6 +2174,7 @@ int run_oecd_nea_vattenfall_case(
       throw std::runtime_error("native C++ OECD/NEA source geometry artifacts are incomplete");
 
     std::vector<std::string> volumeArguments;
+    std::vector<std::string> cutArguments;
     fs::path volumeSurface = sourceStl;
     fs::path volumeManifest = inputDirectory / "region_manifest.json";
     nlohmann::json cutReport;
@@ -2217,7 +2218,7 @@ int run_oecd_nea_vattenfall_case(
       if (genericPlanarCut) {
         const fs::path cutDirectory = inputDirectory / "generic_planar_cut";
         fs::remove_all(cutDirectory);
-        const std::vector<std::string> cutArguments{
+        cutArguments = {
             "OneFLOW_Geometry_CLI", "cut-three",
             "--input", sourceStl.string(),
             "--output-directory", cutDirectory.string(),
@@ -2324,9 +2325,10 @@ int run_oecd_nea_vattenfall_case(
           "--tjunction-main-inlet-length", std::to_string(mainInlet),
           "--tjunction-main-outlet-length", std::to_string(mainOutlet),
           "--tjunction-branch-inlet-length", std::to_string(branchInlet)};
-      if (genericPlanarCut)
-        volumeArguments.emplace_back("--tjunction-containment-tolerance"),
+      if (genericPlanarCut) {
+        volumeArguments.emplace_back("--tjunction-containment-tolerance");
         volumeArguments.emplace_back("1.0e-6");
+      }
       if (invoke_cli_handler(run_mesh_stl_volume, volumeArguments) != 0)
         throw std::runtime_error("native C++ OECD/NEA STL volume meshing failed");
     }
@@ -2345,7 +2347,15 @@ int run_oecd_nea_vattenfall_case(
         {"status", "success"},
         {"validated", true},
         {"route", route},
-        {"implementation", "native_cpp_geometry_cli"},
+        {"implementation",
+            genericPlanarCut
+                ? "native_cpp_occ_source_native_cpp_three_plane_cutter_native_cpp_stl_volume_mesher"
+                : occNative
+                    ? "native_cpp_oecd_nea_occ_volume_mesher"
+                    : "native_cpp_oecd_nea_occ_source_native_cpp_stl_volume_mesher"},
+        {"commands", {
+            {"source_geometry", sourceArguments},
+            {"native_volume_mesh", volumeArguments}}},
         {"geometry_variant", "oecd_nea_vattenfall"},
         {"operating_mode", operatingMode},
         {"geometry_parameters", {
@@ -2362,6 +2372,8 @@ int run_oecd_nea_vattenfall_case(
         {"mesh_file", mesh.string()},
         {"native_volume_mesh_report", meshReportValue}};
     if (genericPlanarCut) {
+      routeReport["commands"]["native_three_plane_cut"] = cutArguments;
+      routeReport["commands"]["native_stl_volume_mesh"] = volumeArguments;
       routeReport["cut_inset_diameter_factor"] = cutInsetDiameterFactor;
       routeReport["cut_surface_stl"] = volumeSurface.string();
       routeReport["cut_report"] = cutReport;
