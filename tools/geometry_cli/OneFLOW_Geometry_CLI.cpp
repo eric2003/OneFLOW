@@ -2057,7 +2057,7 @@ int run_oecd_nea_vattenfall_case(
     const bool manualStlAlias = route == "manual_stl";
     if (!occNative && !genericPlanarCut && !manualStlAlias &&
         route != "occ_to_stl")
-      throw std::invalid_argument("unsupported OECD/NEA–Vattenfall route: " + route);
+      throw std::invalid_argument("unsupported OECD/NEA-Vattenfall route: " + route);
 
     fs::path caseDirectory;
     std::string gmshExecutable;
@@ -2395,14 +2395,14 @@ int run_oecd_nea_vattenfall_case(
     const std::size_t tetrahedra =
         meshReportValue.value("tetrahedral_topology", nlohmann::json::object())
             .value("tetrahedron_count", 0);
-    std::cout << "PASS: native C++ OECD/NEA–Vattenfall " << route
+    std::cout << "PASS: native C++ OECD/NEA-Vattenfall " << route
               << " generated " << mesh << " with " << tetrahedra
               << " TETRA_4 elements.\n"
               << "  Report: " << meshReport << "\n"
               << "  Route evidence: " << routeReportPath << "\n";
     return 0;
   } catch (const std::exception& error) {
-    std::cerr << "Native C++ OECD/NEA–Vattenfall route failed: "
+    std::cerr << "Native C++ OECD/NEA-Vattenfall route failed: "
               << error.what() << '\n';
     return 2;
   }
