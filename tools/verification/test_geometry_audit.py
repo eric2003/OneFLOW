@@ -57,7 +57,8 @@ class GeometryAuditTest(unittest.TestCase):
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
         catalog["cases"][0]["execution"]["implementations"].append({
             "id": "native_cli",
-            "kind": "native_cpp_cli",
+            "kind": "cpp",
+            "runner": "native_cli",
             "command": "mesh-volume",
         })
         catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
@@ -70,6 +71,27 @@ class GeometryAuditTest(unittest.TestCase):
         report = audit_repository(root)
         self.assertEqual(report["summary"]["status"], "PASS", report["issues"])
         self.assertEqual(report["issues"], [])
+
+    def test_native_cli_requires_cpp_kind_and_no_script(self) -> None:
+        root = self._repository(cpp_script="cases/cpp_runner.py")
+        catalog_path = root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        implementation = catalog["cases"][0]["execution"]["implementations"][1]
+        implementation.update({"runner": "native_cli", "command": "mesh-volume"})
+        implementation.pop("script")
+        implementation["kind"] = "python"
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_repository(root)
+        self.assertTrue(any("requires kind 'cpp'" in issue for issue in report["issues"]))
+
+    def test_unknown_runner_is_rejected(self) -> None:
+        root = self._repository(cpp_script="cases/cpp_runner.py")
+        catalog_path = root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["execution"]["implementations"][1]["runner"] = "unknown"
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_repository(root)
+        self.assertTrue(any("unsupported runner 'unknown'" in issue for issue in report["issues"]))
 
     def test_shared_runner_with_explicit_cpp_dispatch_passes(self) -> None:
         root = self._repository()
