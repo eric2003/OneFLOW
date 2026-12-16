@@ -1622,7 +1622,10 @@ int run_circular_tee_generic_planar_cut_volume(int argc, char** argv) {
 
   caseDirectory = fs::absolute(caseDirectory).lexically_normal();
   const fs::path relative = caseDirectory.lexically_relative(repositoryRoot);
-  if (relative.empty() || *relative.begin() != fs::path(".."))
+  // On Windows, lexically_relative is empty across different drive roots.
+  // Such paths are external unless the case directory is the repository itself.
+  if (caseDirectory == repositoryRoot ||
+      (!relative.empty() && *relative.begin() != fs::path("..")))
     throw std::invalid_argument("generated T-junction assets must stay outside the source tree");
 
   const fs::path inputDirectory = caseDirectory / "input";
