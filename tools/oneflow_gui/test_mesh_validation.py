@@ -51,6 +51,15 @@ from tools.oneflow_gui.execution_progress import (
 )
 
 
+def _is_cpp_workspace_implementation(implementation: dict) -> bool:
+    component = implementation.get("workspace_component")
+    return component == "cpp" or (
+        component is None
+        and implementation.get("kind") == "cpp"
+        and implementation.get("id") != "hybrid"
+    )
+
+
 class TjunctionPhysicalGroupContractTest(unittest.TestCase):
     def test_oecd_vattenfall_case_requires_distinct_inlet_physical_groups(self):
         from tools.oneflow_gui.mesh_validation import _catalog
@@ -269,7 +278,7 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
                 {"python_reference", "hybrid", "native_cpp_geometry"},
             )
             cpp = next(item for item in implementations if item["id"] == "native_cpp_geometry")
-            self.assertEqual(cpp["kind"], "cpp")
+            self.assertEqual(cpp["kind"], "cpp" if route == "occ_native" else "hybrid")
             self.assertEqual(cpp["status"], "Implemented")
             self.assertTrue((root / cpp["script"]).is_file())
         ordered_3d_ids = [
@@ -3830,7 +3839,7 @@ class HybridCppInventoryTest(unittest.TestCase):
             implementations = (entry.get("execution") or {}).get("implementations", [])
             cpp_routes = [
                 item for item in implementations
-                if item.get("kind") == "cpp" and item.get("id") != "hybrid"
+                if _is_cpp_workspace_implementation(item) and item.get("id") != "hybrid"
             ]
             if not cpp_routes:
                 continue
@@ -3910,7 +3919,13 @@ class HybridCppInventoryTest(unittest.TestCase):
                     or "hybrid" in hybrid_script.stem.lower(),
                     f"Hybrid runner must live in a distinct Hybrid path: {hybrid_script}",
                 )
-                self.assertEqual(cpp.get("kind"), "cpp", entry["id"])
+                languages = cpp.get("work_languages")
+                if languages is not None:
+                    expected_kind = "hybrid" if set(languages) == {"cpp", "python"} else "cpp"
+                    self.assertEqual(cpp.get("kind"), expected_kind, entry["id"])
+                else:
+                    self.assertIn(cpp.get("kind"), {"cpp", "hybrid"}, entry["id"])
+                self.assertEqual(cpp.get("workspace_component"), "cpp", entry["id"])
                 self.assertEqual(hybrid.get("kind"), "hybrid", entry["id"])
             checked += 1
         self.assertGreaterEqual(checked, 40)
@@ -3938,7 +3953,7 @@ class HybridCppInventoryTest(unittest.TestCase):
         checked = 0
         for entry in catalog["cases"]:
             implementations = (entry.get("execution") or {}).get("implementations", [])
-            if not any(item.get("kind") == "cpp" and item.get("id") != "hybrid"
+            if not any(_is_cpp_workspace_implementation(item) and item.get("id") != "hybrid"
                        for item in implementations):
                 continue
             case_directory = root / entry["directory"]
@@ -4036,7 +4051,7 @@ class HybridCppInventoryTest(unittest.TestCase):
                     continue
                 cpp = next(
                     (item for item in implementations
-                     if item.get("kind") == "cpp" and item.get("id") != "hybrid"),
+                     if _is_cpp_workspace_implementation(item) and item.get("id") != "hybrid"),
                     None,
                 )
                 if cpp is None or cpp.get("status") == "Not Applicable":
