@@ -1753,36 +1753,10 @@ int run_circular_tee_occ_stl_volume_case(int argc, char** argv) {
     throw std::invalid_argument("OCC-to-STL mesh size must be positive and finite");
 
   caseDirectory = fs::absolute(caseDirectory).lexically_normal();
-  auto findRoot = [](fs::path candidate) {
-    while (!candidate.empty() &&
-        !(fs::exists(candidate / "grid") && fs::exists(candidate / "codes"))) {
-      const fs::path parent = candidate.parent_path();
-      if (parent == candidate) break;
-      candidate = parent;
-    }
-    return candidate;
-  };
-  fs::path repositoryRoot = findRoot(fs::absolute(argv[0]).parent_path());
-  if (repositoryRoot.empty() ||
-      !(fs::exists(repositoryRoot / "grid") && fs::exists(repositoryRoot / "codes")))
-    repositoryRoot = findRoot(fs::current_path());
-  if (repositoryRoot.empty() ||
-      !(fs::exists(repositoryRoot / "grid") && fs::exists(repositoryRoot / "codes")))
-    throw std::runtime_error("Cannot locate the OneFLOW repository root from the CLI executable or working directory");
-
-  const fs::path relative = caseDirectory.lexically_relative(repositoryRoot);
-  if (caseDirectory == repositoryRoot ||
-      (!relative.empty() && *relative.begin() != fs::path("..")))
-    throw std::invalid_argument("generated T-junction assets must stay outside the source tree");
-
-  struct WorkingDirectoryRestore {
-    fs::path original;
-    ~WorkingDirectoryRestore() {
-      std::error_code error;
-      fs::current_path(original, error);
-    }
-  } restore{fs::current_path()};
-  fs::current_path(repositoryRoot);
+  const fs::path repositoryRoot = find_repository_root_from_executable(argv[0]);
+  require_external_case_directory(caseDirectory, repositoryRoot);
+  // Reuse repository-relative route helpers while restoring the GUI cwd on exit.
+  ScopedWorkingDirectory workingDirectory(repositoryRoot);
 
   const fs::path inputDirectory = caseDirectory / "input";
   const fs::path resultsDirectory = caseDirectory / "results";
