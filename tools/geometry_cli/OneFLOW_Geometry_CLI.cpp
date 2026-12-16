@@ -64,8 +64,8 @@ fs::path find_repository_root_from_executable(const char* executablePath) {
 void require_external_case_directory(const fs::path& caseDirectory, const fs::path& root) {
   const fs::path relative = caseDirectory.lexically_relative(root);
   // An empty relative path also means different Windows drive roots.
-  if (caseDirectory == root ||
-      (!relative.empty() && *relative.begin() != fs::path("..")))
+  if (caseDirectory == root || relative.empty() ||
+      *relative.begin() != fs::path(".."))
     throw std::invalid_argument("generated T-junction assets must stay outside the source tree");
 }
 
