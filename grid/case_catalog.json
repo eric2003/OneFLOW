@@ -2216,14 +2216,15 @@
             "label": "Native C++",
             "workspace_component": "cpp",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_to_stl/cpp/run_case.py",
-            "geometry_executable_argument": "--executable",
             "compiler_standard": "c++20",
             "status": "Implemented",
             "notes": "Native C++ OCC source-surface generation, T-junction surface export, and native STL volume-mesh pipeline.",
             "work_languages": [
               "cpp"
-            ]
+            ],
+            "runner": "native_cli",
+            "command": "circular-tee-occ-stl-volume-case",
+            "mesh_size": 3
           }
         ]
       },
@@ -2326,14 +2327,15 @@
             "label": "Native C++",
             "workspace_component": "cpp",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/manual_stl/cpp/run_case.py",
-            "geometry_executable_argument": "--executable",
             "compiler_standard": "c++20",
             "status": "Implemented",
             "notes": "Temporary Manual STL alias implemented by the native C++ OCC-to-STL pipeline; the independent analytic Manual STL generator remains deferred.",
             "work_languages": [
               "cpp"
-            ]
+            ],
+            "runner": "native_cli",
+            "command": "circular-tee-occ-stl-volume-case",
+            "mesh_size": 3
           }
         ]
       },
@@ -2435,14 +2437,16 @@
             "label": "Native C++",
             "workspace_component": "cpp",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/generic_planar_cut/cpp/run_case.py",
-            "geometry_executable_argument": "--executable",
             "compiler_standard": "c++20",
             "status": "Implemented",
             "notes": "Native C++ OCC source-surface generation, blind-input three-plane STL cut, T-junction surface export, and native STL volume-mesh pipeline.",
             "work_languages": [
               "cpp"
-            ]
+            ],
+            "runner": "native_cli",
+            "command": "circular-tee-generic-planar-cut-volume",
+            "mesh_size": 3,
+            "cut_inset_diameter_factor": 0
           }
         ]
       },

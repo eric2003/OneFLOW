@@ -310,6 +310,38 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
 
         manual = by_id["stl_to_gmsh_pipe_tee_circular_duct_manual_stl"]
         generic_cut = by_id["stl_to_gmsh_pipe_tee_circular_duct_generic_planar_cut"]
+
+        # Every circular-duct C++ route is launched directly through the native
+        # CLI. Manual STL deliberately shares the OCC-to-STL command for this
+        # case only; its Python and Hybrid references remain separate.
+        expected_native_commands = {
+            "stl_to_gmsh_pipe_tee_circular_duct_occ_native":
+                "circular-tee-occ-native-case",
+            "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl":
+                "circular-tee-occ-stl-volume-case",
+            "stl_to_gmsh_pipe_tee_circular_duct_manual_stl":
+                "circular-tee-occ-stl-volume-case",
+            "stl_to_gmsh_pipe_tee_circular_duct_generic_planar_cut":
+                "circular-tee-generic-planar-cut-volume",
+        }
+        for case_id, expected_command in expected_native_commands.items():
+            native_cpp = next(
+                item for item in by_id[case_id]["execution"]["implementations"]
+                if item["id"] == "native_cpp_geometry"
+            )
+            self.assertEqual(native_cpp["kind"], "cpp")
+            self.assertEqual(native_cpp["runner"], "native_cli")
+            self.assertEqual(native_cpp["command"], expected_command)
+            self.assertEqual(native_cpp["work_languages"], ["cpp"])
+            self.assertNotIn("script", native_cpp)
+        self.assertEqual(
+            expected_native_commands[
+                "stl_to_gmsh_pipe_tee_circular_duct_manual_stl"
+            ],
+            expected_native_commands[
+                "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl"
+            ],
+        )
         self.assertIn("temporary OCC → STL alias", manual["title"])
         self.assertEqual(
             manual["geometry_provenance"]["generator"],
