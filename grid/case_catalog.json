@@ -1240,7 +1240,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/circular_pipe/automatic_tetrahedra/run_circular_pipe_cpp_case.py",
+        "script": "grid/stl_to_gmsh/3d/circular_pipe/automatic_tetrahedra/run_circular_pipe_hybrid_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -1250,12 +1250,6 @@
             "kind": "hybrid",
             "script": "grid/stl_to_gmsh/3d/circular_pipe/automatic_tetrahedra/run_circular_pipe_hybrid_case.py",
             "workspace_component": "hybrid"
-          },
-          {
-            "id": "native_cpp_geometry",
-            "label": "Native C++ (Production)",
-            "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/circular_pipe/automatic_tetrahedra/run_circular_pipe_cpp_case.py"
           }
         ]
       },

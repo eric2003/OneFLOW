@@ -3941,6 +3941,26 @@ class HybridCppInventoryTest(unittest.TestCase):
             checked += 1
         self.assertGreaterEqual(checked, 40)
 
+    def test_circular_pipe_python_launcher_is_not_catalogued_as_cpp(self):
+        root = Path(__file__).resolve().parents[2]
+        catalog = json.loads(
+            (root / "grid" / "case_catalog.json").read_text(encoding="utf-8")
+        )
+        entry = next(item for item in catalog["cases"] if item["id"] == "stl_to_gmsh_circular_pipe")
+        implementations = entry["execution"]["implementations"]
+        self.assertEqual([item["id"] for item in implementations], ["hybrid"])
+        self.assertEqual(implementations[0]["kind"], "hybrid")
+        self.assertEqual(implementations[0]["workspace_component"], "hybrid")
+        self.assertEqual(entry["execution"]["script"], implementations[0]["script"])
+        runner = root / implementations[0]["script"]
+        self.assertTrue(runner.is_file())
+        source = runner.read_text(encoding="utf-8")
+        self.assertIn("run_pipe_bend_cpp_case", source)
+        shared_runner = root / "grid" / "stl_to_gmsh" / "run_pipe_geometry_case.py"
+        shared_source = shared_runner.read_text(encoding="utf-8")
+        self.assertIn("VOLUME_MESHER", shared_source)
+        self.assertIn("sys.executable", shared_source)
+
     def test_all_standalone_cpp_mesh_cases_have_visible_hybrid_choices(self):
         root = Path(__file__).resolve().parents[2]
         catalog = json.loads(
