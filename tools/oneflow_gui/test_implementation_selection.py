@@ -14,7 +14,8 @@ class CaseImplementationSelectionTest(unittest.TestCase):
             "generic_planar_cut",
             [{
                 "id": "cpp",
-                "kind": "native_cpp_cli",
+                "kind": "cpp",
+                "runner": "native_cli",
                 "command": "circular-tee-generic-planar-cut-volume",
             }],
             "cpp",
