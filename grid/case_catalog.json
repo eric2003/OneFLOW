@@ -3410,7 +3410,10 @@
             "kind": "python",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_native/automatic_tetrahedra/run_case.py",
             "workspace_component": "python",
-            "status": "Implemented"
+            "status": "Implemented",
+            "work_languages": [
+              "python"
+            ]
           },
           {
             "id": "hybrid",
@@ -3419,16 +3422,25 @@
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_native/automatic_tetrahedra/hybrid/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "hybrid",
-            "status": "Implemented"
+            "status": "Implemented",
+            "work_languages": [
+              "cpp",
+              "python"
+            ]
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++",
-            "kind": "cpp",
+            "label": "C++ migration (currently Hybrid execution)",
+            "kind": "hybrid",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_native/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
-            "status": "Implemented"
+            "status": "Implemented",
+            "work_languages": [
+              "cpp",
+              "python"
+            ],
+            "notes": "The C++ geometry provider is native, but the current route still performs OneFLOW-owned Python workflow work (mesh validation and, for STL routes, shared volume-mesh generation). Keep classified Hybrid until those Python processing steps are replaced by C++."
           }
         ]
       },
@@ -3484,7 +3496,10 @@
             "kind": "python",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_to_stl/automatic_tetrahedra/run_case.py",
             "workspace_component": "python",
-            "status": "Implemented"
+            "status": "Implemented",
+            "work_languages": [
+              "python"
+            ]
           },
           {
             "id": "hybrid",
@@ -3493,16 +3508,25 @@
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_to_stl/automatic_tetrahedra/hybrid/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "hybrid",
-            "status": "Implemented"
+            "status": "Implemented",
+            "work_languages": [
+              "cpp",
+              "python"
+            ]
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++",
-            "kind": "cpp",
+            "label": "C++ migration (currently Hybrid execution)",
+            "kind": "hybrid",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_to_stl/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
-            "status": "Implemented"
+            "status": "Implemented",
+            "work_languages": [
+              "cpp",
+              "python"
+            ],
+            "notes": "The C++ geometry provider is native, but the current route still performs OneFLOW-owned Python workflow work (mesh validation and, for STL routes, shared volume-mesh generation). Keep classified Hybrid until those Python processing steps are replaced by C++."
           }
         ]
       },
@@ -3558,7 +3582,10 @@
             "kind": "python",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/manual_stl/automatic_tetrahedra/run_case.py",
             "workspace_component": "python",
-            "status": "Implemented"
+            "status": "Implemented",
+            "work_languages": [
+              "python"
+            ]
           },
           {
             "id": "hybrid",
@@ -3567,16 +3594,25 @@
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/manual_stl/automatic_tetrahedra/hybrid/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "hybrid",
-            "status": "Implemented"
+            "status": "Implemented",
+            "work_languages": [
+              "cpp",
+              "python"
+            ]
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++",
-            "kind": "cpp",
+            "label": "C++ migration (currently Hybrid execution)",
+            "kind": "hybrid",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/manual_stl/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
-            "status": "Implemented"
+            "status": "Implemented",
+            "work_languages": [
+              "cpp",
+              "python"
+            ],
+            "notes": "The C++ geometry provider is native, but the current route still performs OneFLOW-owned Python workflow work (mesh validation and, for STL routes, shared volume-mesh generation). Keep classified Hybrid until those Python processing steps are replaced by C++."
           }
         ]
       },
@@ -3632,7 +3668,10 @@
             "kind": "python",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/generic_planar_cut/automatic_tetrahedra/run_case.py",
             "workspace_component": "python",
-            "status": "Implemented"
+            "status": "Implemented",
+            "work_languages": [
+              "python"
+            ]
           },
           {
             "id": "hybrid",
@@ -3641,16 +3680,25 @@
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/generic_planar_cut/automatic_tetrahedra/hybrid/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "hybrid",
-            "status": "Implemented"
+            "status": "Implemented",
+            "work_languages": [
+              "cpp",
+              "python"
+            ]
           },
           {
             "id": "native_cpp_geometry",
-            "label": "Native C++",
-            "kind": "cpp",
+            "label": "C++ migration (currently Hybrid execution)",
+            "kind": "hybrid",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/generic_planar_cut/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
-            "status": "Implemented"
+            "status": "Implemented",
+            "work_languages": [
+              "cpp",
+              "python"
+            ],
+            "notes": "The C++ geometry provider is native, but the current route still performs OneFLOW-owned Python workflow work (mesh validation and, for STL routes, shared volume-mesh generation). Keep classified Hybrid until those Python processing steps are replaced by C++."
           }
         ]
       },

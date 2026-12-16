@@ -32,8 +32,12 @@ def _catalog_issues(catalog: dict[str, Any]) -> list[str]:
             implementations = (entry.get("execution") or {}).get("implementations", [])
             if not isinstance(implementations, list):
                 continue
+            implementation_id_prefixes = (
+                "stl_to_gmsh_pipe_tee_circular_duct_",
+                "stl_to_gmsh_rectangular_straight_diffuser_",
+            )
             requires_work_languages = str(entry.get("id", "")).startswith(
-                "stl_to_gmsh_pipe_tee_circular_duct_"
+                implementation_id_prefixes
             )
             for implementation in implementations:
                 if not isinstance(implementation, dict):
@@ -50,7 +54,10 @@ def _catalog_issues(catalog: dict[str, Any]) -> list[str]:
                 if (
                     not isinstance(languages, list)
                     or not languages
-                    or any(language not in {"python", "cpp"} for language in languages)
+                    or not all(
+                        isinstance(language, str) and language in {"python", "cpp"}
+                        for language in languages
+                    )
                     or len(set(languages)) != len(languages)
                 ):
                     issues.append(
