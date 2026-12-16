@@ -80,6 +80,7 @@ def mesh_case_implementation_options(
             raise ValueError(f"Mesh Case {mesh_case_id!r} has an invalid implementation entry.")
         identifier = item.get("id")
         implementation_kind = item.get("kind", "python")
+        runner = item.get("runner", "script")
         script = item.get("script")
         command = item.get("command")
         status = item.get("status", "Implemented")
@@ -99,16 +100,26 @@ def mesh_case_implementation_options(
                     f"Mesh Case {mesh_case_id!r} implementation {identifier!r} "
                     "is not executable but declares an executable entry point."
                 )
-        elif implementation_kind == "native_cpp_cli":
+        elif runner == "native_cli":
+            if implementation_kind != "cpp":
+                raise ValueError(
+                    f"Mesh Case {mesh_case_id!r} implementation {identifier!r} "
+                    "must use kind=cpp with runner=native_cli."
+                )
             if not isinstance(command, str) or not command.strip():
                 raise ValueError(
                     f"Mesh Case {mesh_case_id!r} implementation {identifier!r} "
-                    "must declare a native C++ CLI command."
+                    "must declare a native CLI command."
                 )
+        elif runner != "script":
+            raise ValueError(
+                f"Mesh Case {mesh_case_id!r} implementation {identifier!r} "
+                f"has unsupported runner {runner!r}."
+            )
         elif not isinstance(script, str) or not script.strip():
             raise ValueError(
                 f"Mesh Case {mesh_case_id!r} implementation {identifier!r} "
-                "must declare a script unless it is a native C++ CLI or not executable."
+                "must declare a script for the script runner."
             )
         label = item.get("label") or identifier.replace("_", " ").title()
         if status not in {"Implemented", "Ready"} and status.lower() not in str(label).lower():
@@ -210,9 +221,9 @@ def _resolve_mesh_execution(
         return execution
     selected = selection.implementation
     execution["_resolved_implementation_id"] = selection.implementation_id
-    if selected.get("kind") == "native_cpp_cli":
+    if selected.get("runner") == "native_cli":
         execution.update({
-            "kind": "native_cpp_cli",
+            "runner": "native_cli",
             "native_command": selected.get("command"),
             "native_mesh_size": selected.get("mesh_size", 3.0),
             "native_cut_inset_diameter_factor": selected.get(
@@ -1898,7 +1909,7 @@ def _mesh_case_command(
     """Build the selected mesh producer command without coupling to its language."""
     execution = _resolve_mesh_execution(mesh_entry, implementation_id)
     kind = execution.get("kind", "oneflow")
-    if kind == "native_cpp_cli":
+    if execution.get("runner") == "native_cli":
         root = repository_root.resolve()
         command_name = execution.get("command", execution.get("native_command"))
         if (
@@ -2207,7 +2218,11 @@ def _mesh_implementation_name(
     implementation_id = str(mesh_execution.get("_resolved_implementation_id") or "")
     if implementation_id == "hybrid":
         return "hybrid"
-    if "cpp" in implementation_id or mesh_execution.get("kind") in {"cpp", "native_cpp_cli"}:
+    if (
+        "cpp" in implementation_id
+        or mesh_execution.get("kind") == "cpp"
+        or mesh_execution.get("runner") == "native_cli"
+    ):
         return "cpp"
     if "python" in implementation_id or mesh_execution.get("kind") == "python":
         return "python"

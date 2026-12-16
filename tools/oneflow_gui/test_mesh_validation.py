@@ -157,7 +157,7 @@ class NativeCppMshReportTest(unittest.TestCase):
             _mesh_implementation_name({"kind": "python", "_resolved_implementation_id": "python_reference"}),
             "python",
         )
-        self.assertEqual(_mesh_implementation_name({"kind": "native_cpp_cli"}), "cpp")
+        self.assertEqual(_mesh_implementation_name({"runner": "native_cli"}), "cpp")
 
 
 class TjunctionPhysicalGroupContractTest(unittest.TestCase):
@@ -1498,7 +1498,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertEqual(Path(command[1]).resolve(),
             (self.root / "grid/stl_to_gmsh/route/cpp/run_case.py").resolve())
 
-    def test_generic_tee_native_cpp_cli_is_launched_without_python_adapter(self):
+    def test_generic_tee_cpp_native_cli_runner_launches_without_python_adapter(self):
         entry = {
             "id": "stl_to_gmsh_pipe_tee_circular_duct_generic_planar_cut",
             "benchmark_family": "pipe_tee",
@@ -1509,7 +1509,8 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 "kind": "python",
                 "implementations": [{
                     "id": "native_cpp_geometry",
-                    "kind": "native_cpp_cli",
+                    "kind": "cpp",
+                    "runner": "native_cli",
                     "command": "circular-tee-generic-planar-cut-volume",
                     "mesh_size": 3.0,
                     "cut_inset_diameter_factor": 0.0,
@@ -1542,7 +1543,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         ])
         self.assertNotIn(sys.executable, command)
 
-    def test_occ_to_stl_native_cpp_cli_uses_direct_volume_command(self):
+    def test_occ_to_stl_cpp_native_cli_runner_uses_direct_volume_command(self):
         entry = {
             "id": "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
             "benchmark_family": "pipe_tee",
@@ -1553,7 +1554,8 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 "kind": "python",
                 "implementations": [{
                     "id": "native_cpp_geometry",
-                    "kind": "native_cpp_cli",
+                    "kind": "cpp",
+                    "runner": "native_cli",
                     "command": "circular-tee-occ-stl-volume-case",
                     "mesh_size": 3.0,
                 }],
@@ -1583,7 +1585,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         ])
         self.assertNotIn("--cut-inset-diameter-factor", command)
 
-    def test_occ_native_cpp_cli_uses_direct_geometry_command(self):
+    def test_occ_native_cpp_runner_uses_direct_geometry_command(self):
         entry = {
             "id": "stl_to_gmsh_pipe_tee_circular_duct_occ_native",
             "benchmark_family": "pipe_tee",
@@ -1594,7 +1596,8 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 "kind": "python",
                 "implementations": [{
                     "id": "native_cpp_geometry",
-                    "kind": "native_cpp_cli",
+                    "kind": "cpp",
+                    "runner": "native_cli",
                     "command": "circular-tee-occ-native-case",
                     "mesh_size": 3.0,
                 }],
@@ -2477,7 +2480,8 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 case_id,
             )
             cpp = implementations["native_cpp_geometry"]
-            self.assertEqual(cpp["kind"], "native_cpp_cli")
+            self.assertEqual(cpp["kind"], "cpp")
+            self.assertEqual(cpp["runner"], "native_cli")
             self.assertEqual(cpp["command"], (
                 "circular-tee-occ-native-case"
                 if route == "occ_native" else
@@ -4036,7 +4040,7 @@ class HybridCppInventoryTest(unittest.TestCase):
             implementations = (entry.get("execution") or {}).get("implementations", [])
             cpp_routes = [
                 item for item in implementations
-                if item.get("kind") in {"cpp", "native_cpp_cli"}
+                if item.get("kind") == "cpp"
                 and item.get("id") != "hybrid"
             ]
             if not cpp_routes:
@@ -4064,7 +4068,7 @@ class HybridCppInventoryTest(unittest.TestCase):
                     continue
                 hybrid_script = root / hybrid["script"]
                 self.assertTrue(hybrid_script.is_file(), f"Missing frozen Hybrid runner: {hybrid_script}")
-                if cpp.get("kind") == "native_cpp_cli":
+                if cpp.get("runner") == "native_cli":
                     self.assertTrue(cpp.get("command"), entry["id"])
                     self.assertIsNone(cpp.get("script"), entry["id"])
                     cli_source = (root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(
@@ -4144,7 +4148,7 @@ class HybridCppInventoryTest(unittest.TestCase):
         checked = 0
         for entry in catalog["cases"]:
             implementations = (entry.get("execution") or {}).get("implementations", [])
-            if not any(item.get("kind") in {"cpp", "native_cpp_cli"} and item.get("id") != "hybrid"
+            if not any(item.get("kind") == "cpp" and item.get("id") != "hybrid"
                        for item in implementations):
                 continue
             case_directory = root / entry["directory"]
@@ -4242,7 +4246,7 @@ class HybridCppInventoryTest(unittest.TestCase):
                     continue
                 cpp = next(
                     (item for item in implementations
-                     if item.get("kind") in {"cpp", "native_cpp_cli"} and item.get("id") != "hybrid"),
+                     if item.get("kind") == "cpp" and item.get("id") != "hybrid"),
                     None,
                 )
                 if cpp is None or cpp.get("status") == "Not Applicable":

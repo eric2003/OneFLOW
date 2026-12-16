@@ -59,6 +59,36 @@ renamed or redirected to Hybrid.
 Terminology and route identity
 ------------------------------
 
+Catalog identity and execution adapters
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Keep implementation identity separate from the mechanism used to launch it.
+For catalogued implementations:
+
+* ``id`` is a stable selection/reporting key. Existing identifiers such as
+  ``native_cpp_geometry`` are compatibility identifiers, not implementation
+  kinds and not directory names. Do not rename them as part of a runner or
+  directory cleanup without an explicit migration of saved selections and
+  persisted reports.
+* ``kind`` identifies the implementation language family and is limited to
+  ``python`` or ``cpp``. A frozen ``hybrid`` route has ``id: hybrid`` and
+  ``kind: cpp`` because it preserves the historical C++ workflow; its route
+  identity remains Hybrid.
+* ``workspace_component`` identifies only the on-disk implementation folder:
+  ``python``, ``hybrid``, or ``cpp``.
+* ``runner`` identifies only the execution adapter. The default
+  ``script`` runner uses a declared script; ``native_cli`` invokes a
+  prebuilt native command. A native CLI implementation is still
+  ``kind: cpp``.
+* ``command`` is the command identifier consumed by the ``native_cli``
+  runner. It does not create a separate implementation route.
+
+Do not use ``native_cpp_cli`` as an implementation ``kind``. That spelling
+combined language and launch mechanism and caused catalog validation,
+workspace selection, and command dispatch to treat unlike concepts as one.
+Runtime command dispatch branches on ``runner`` while GUI selection and
+implementation inventories branch on ``kind`` and stable ``id``.
+
 Use stable route identifiers in catalogs, reports, tests, and GUI metadata:
 
 .. list-table::
