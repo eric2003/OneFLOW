@@ -2820,10 +2820,18 @@
           {
             "id": "native_cpp_geometry",
             "label": "Native C++",
-            "kind": "cpp",
+            "kind": "hybrid",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_native/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
+            "target_kind": "cpp",
+            "migration": {
+              "status": "in_progress"
+            },
+            "work_languages": [
+              "cpp",
+              "python"
+            ],
             "status": "Implemented"
           }
         ]
@@ -2860,7 +2868,7 @@
       },
       "required_implementation_kinds": [
         "python",
-        "cpp"
+        "hybrid"
       ]
     },
     {
@@ -2894,10 +2902,18 @@
           {
             "id": "native_cpp_geometry",
             "label": "Native C++",
-            "kind": "cpp",
+            "kind": "hybrid",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_to_stl/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
+            "target_kind": "cpp",
+            "migration": {
+              "status": "in_progress"
+            },
+            "work_languages": [
+              "cpp",
+              "python"
+            ],
             "status": "Implemented"
           }
         ]
@@ -2934,7 +2950,7 @@
       },
       "required_implementation_kinds": [
         "python",
-        "cpp"
+        "hybrid"
       ]
     },
     {
@@ -2968,10 +2984,18 @@
           {
             "id": "native_cpp_geometry",
             "label": "Native C++",
-            "kind": "cpp",
+            "kind": "hybrid",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/manual_stl/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
+            "target_kind": "cpp",
+            "migration": {
+              "status": "in_progress"
+            },
+            "work_languages": [
+              "cpp",
+              "python"
+            ],
             "status": "Implemented"
           }
         ]
@@ -3008,7 +3032,7 @@
       },
       "required_implementation_kinds": [
         "python",
-        "cpp"
+        "hybrid"
       ]
     },
     {
@@ -3042,10 +3066,18 @@
           {
             "id": "native_cpp_geometry",
             "label": "Native C++",
-            "kind": "cpp",
+            "kind": "hybrid",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/generic_planar_cut/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
+            "target_kind": "cpp",
+            "migration": {
+              "status": "in_progress"
+            },
+            "work_languages": [
+              "cpp",
+              "python"
+            ],
             "status": "Implemented"
           }
         ]
@@ -3082,7 +3114,7 @@
       },
       "required_implementation_kinds": [
         "python",
-        "cpp"
+        "hybrid"
       ]
     },
     {
