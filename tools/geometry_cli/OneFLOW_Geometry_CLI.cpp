@@ -2021,10 +2021,393 @@ int run_mesh_volume(int argc, char** argv) {
             << "  Report: " << result.reportFile << "\n"
             << "  Events: " << result.eventsFile << "\n";
   return 0;
+
+
+int invoke_cli_handler(
+    int (*handler)(int, char**),
+    const std::vector<std::string>& arguments) {
+  std::vector<std::string> storage = arguments;
+  std::vector<char*> forwarded;
+  forwarded.reserve(storage.size());
+  for (std::string& argument : storage) forwarded.push_back(argument.data());
+  return handler(static_cast<int>(forwarded.size()), forwarded.data());
+}
+
+nlohmann::json read_json_file(const fs::path& path) {
+  std::ifstream input(path);
+  if (!input) throw std::runtime_error("cannot open JSON evidence: " + path.string());
+  nlohmann::json value;
+  input >> value;
+  if (input.bad()) throw std::runtime_error("failed reading JSON evidence: " + path.string());
+  return value;
+}
+
+void write_json_file(const fs::path& path, const nlohmann::json& value) {
+  std::ofstream output(path);
+  if (!output) throw std::runtime_error("cannot create JSON evidence: " + path.string());
+  output << value.dump(2) << '\n';
+  if (!output) throw std::runtime_error("failed writing JSON evidence: " + path.string());
+}
+
+int run_oecd_nea_vattenfall_case(
+    int argc, char** argv, const std::string& route) {
+  try {
+    const bool occNative = route == "occ_native";
+    const bool genericPlanarCut = route == "generic_planar_cut";
+    const bool manualStlAlias = route == "manual_stl";
+    if (!occNative && !genericPlanarCut && !manualStlAlias &&
+        route != "occ_to_stl")
+      throw std::invalid_argument("unsupported OECD/NEA–Vattenfall route: " + route);
+
+    fs::path caseDirectory;
+    std::string gmshExecutable;
+    std::string operatingMode = "main_left_branch_inlets";
+    std::string mshVersion = "4.1";
+    double sourceMeshSize = occNative ? 0.05 : 0.03;
+    double volumeMeshSize = genericPlanarCut ? 0.06 : 0.05;
+    double cutInsetDiameterFactor = 0.5;
+
+    for (int i = 2; i < argc; ++i) {
+      const std::string option = argv[i];
+      if (option == "--help") {
+        std::cout
+            << "OneFLOW_Geometry_CLI " << argv[1]
+            << " --case-directory <dir> --gmsh <executable> "
+               "[--operating-mode main_left_branch_inlets|main_inlets|branch_inlet] "
+               "[--mesh-size <m>] [--volume-mesh-size <m>] "
+               "[--cut-inset-diameter-factor <factor>] [--msh-version 4.1|2.2]\n";
+        return 0;
+      }
+      if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
+      const std::string value = argv[++i];
+      if (option == "--case-directory") caseDirectory = value;
+      else if (option == "--gmsh") gmshExecutable = value;
+      else if (option == "--operating-mode") operatingMode = value;
+      else if (option == "--mesh-size") sourceMeshSize = std::stod(value);
+      else if (option == "--volume-mesh-size") volumeMeshSize = std::stod(value);
+      else if (option == "--cut-inset-diameter-factor")
+        cutInsetDiameterFactor = std::stod(value);
+      else if (option == "--msh-version") mshVersion = value;
+      else throw std::invalid_argument("unknown OECD/NEA route option: " + option);
+    }
+
+    if (caseDirectory.empty() || gmshExecutable.empty())
+      throw std::invalid_argument(
+          "OECD/NEA route requires --case-directory and --gmsh");
+    if (operatingMode != "main_left_branch_inlets" &&
+        operatingMode != "main_inlets" && operatingMode != "branch_inlet")
+      throw std::invalid_argument("unsupported OECD/NEA T-junction operating mode");
+    if (!std::isfinite(sourceMeshSize) || sourceMeshSize <= 0.0 ||
+        !std::isfinite(volumeMeshSize) || volumeMeshSize <= 0.0)
+      throw std::invalid_argument("OECD/NEA source and volume mesh sizes must be positive and finite");
+    if (!std::isfinite(cutInsetDiameterFactor) || cutInsetDiameterFactor < 0.0)
+      throw std::invalid_argument("cut inset diameter factor must be finite and non-negative");
+    if (mshVersion != "4.1" && mshVersion != "2.2")
+      throw std::invalid_argument("--msh-version must be 4.1 or 2.2");
+    if (!genericPlanarCut && cutInsetDiameterFactor != 0.5)
+      throw std::invalid_argument(
+          "--cut-inset-diameter-factor is only configurable for Generic Planar Cut");
+
+    caseDirectory = fs::absolute(caseDirectory).lexically_normal();
+    const fs::path repositoryRoot = find_repository_root_from_executable(argv[0]);
+    require_external_case_directory(caseDirectory, repositoryRoot);
+    ScopedWorkingDirectory workingDirectory(repositoryRoot);
+
+    const fs::path benchmarkPath =
+        repositoryRoot /
+        "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/benchmark.json";
+    const nlohmann::json benchmark = read_json_file(benchmarkPath);
+    const auto& geometry = benchmark.at("geometry");
+    const double mainDiameter =
+        geometry.at("main_pipe").at("inner_diameter").get<double>();
+    const double branchDiameter =
+        geometry.at("branch_pipe").at("inner_diameter").get<double>();
+    const double mainInlet =
+        geometry.at("main_pipe").at("inlet_length").get<double>();
+    const double mainOutlet =
+        geometry.at("main_pipe").at("outlet_length").get<double>();
+    const double branchInlet =
+        geometry.at("branch_pipe").at("inlet_length").get<double>();
+
+    const fs::path inputDirectory = caseDirectory / "input";
+    const fs::path resultsDirectory = caseDirectory / "results";
+    fs::remove_all(inputDirectory);
+    fs::remove_all(resultsDirectory);
+    fs::create_directories(inputDirectory);
+    fs::create_directories(resultsDirectory);
+
+    const fs::path sourceStl = inputDirectory / (
+        genericPlanarCut ? "oecd_nea_vattenfall_generic_source.stl"
+                         : "pipe_tee_oecd_nea_vattenfall.stl");
+    fs::path sourceGeo = sourceStl;
+    sourceGeo.replace_extension(".geo");
+    const fs::path sourceSurfaceMesh =
+        inputDirectory / (sourceStl.stem().string() + ".surface.msh");
+    const fs::path mesh =
+        resultsDirectory / "pipe_tee_oecd_nea_vattenfall.msh";
+    fs::path meshReport = mesh;
+    meshReport.replace_extension(".report.json");
+    fs::path meshEvents = mesh;
+    meshEvents.replace_extension(".events.jsonl");
+
+    const fs::path generatorSource =
+        repositoryRoot /
+        "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/geometry/cpp/generate_pipe_tee.cpp";
+    const std::vector<std::string> sourceArguments{
+        "OneFLOW_Geometry_CLI", "oecd-nea-vattenfall-tee",
+        "--output", sourceStl.string(),
+        "--gmsh", gmshExecutable,
+        "--generator-source", generatorSource.string(),
+        "--mesh-size", std::to_string(sourceMeshSize),
+        "--msh-version", mshVersion,
+        "--main-diameter", std::to_string(mainDiameter),
+        "--branch-diameter", std::to_string(branchDiameter),
+        "--main-inlet-length", std::to_string(mainInlet),
+        "--main-outlet-length", std::to_string(mainOutlet),
+        "--branch-inlet-length", std::to_string(branchInlet),
+        "--operating-mode", operatingMode};
+    if (invoke_cli_handler(RunOECDNEAVattenfallTeeCommand, sourceArguments) != 0)
+      throw std::runtime_error("native C++ OECD/NEA OCC source generation failed");
+    if (!fs::is_regular_file(sourceStl) || fs::file_size(sourceStl) == 0 ||
+        !fs::is_regular_file(sourceGeo) ||
+        !fs::is_regular_file(sourceSurfaceMesh))
+      throw std::runtime_error("native C++ OECD/NEA source geometry artifacts are incomplete");
+
+    std::vector<std::string> volumeArguments;
+    fs::path volumeSurface = sourceStl;
+    fs::path volumeManifest = inputDirectory / "region_manifest.json";
+    nlohmann::json cutReport;
+    nlohmann::json cutManifest;
+    nlohmann::json cutInspection;
+
+    if (occNative) {
+      volumeArguments = {
+          "OneFLOW_Geometry_CLI", "mesh-volume",
+          "--geo", sourceGeo.string(),
+          "--msh", mesh.string(),
+          "--gmsh", gmshExecutable,
+          "--msh-version", mshVersion,
+          "--working-directory", caseDirectory.string(),
+          "--report", meshReport.string(),
+          "--events", meshEvents.string(),
+          "--exact-physical-groups",
+          "--tjunction-main-diameter", std::to_string(mainDiameter),
+          "--tjunction-branch-diameter", std::to_string(branchDiameter),
+          "--tjunction-main-inlet-length", std::to_string(mainInlet),
+          "--tjunction-main-outlet-length", std::to_string(mainOutlet),
+          "--tjunction-branch-inlet-length", std::to_string(branchInlet)};
+      std::vector<std::string> portGroups;
+      if (operatingMode == "main_left_branch_inlets")
+        portGroups = {"main_left_inflow", "main_right_outflow", "branch_inflow"};
+      else if (operatingMode == "main_inlets")
+        portGroups = {"main_left_inflow", "main_right_inflow", "branch_outflow"};
+      else
+        portGroups = {"main_left_outflow", "main_right_outflow", "branch_inflow"};
+      volumeArguments.emplace_back("--require-group");
+      volumeArguments.emplace_back("wall:2");
+      for (const auto& group : portGroups) {
+        volumeArguments.emplace_back("--require-group");
+        volumeArguments.emplace_back(group + ":2");
+      }
+      volumeArguments.emplace_back("--require-group");
+      volumeArguments.emplace_back("fluid_domain:3");
+      if (invoke_cli_handler(run_mesh_volume, volumeArguments) != 0)
+        throw std::runtime_error("native C++ OECD/NEA OCC Native volume meshing failed");
+    } else {
+      if (genericPlanarCut) {
+        const fs::path cutDirectory = inputDirectory / "generic_planar_cut";
+        fs::remove_all(cutDirectory);
+        const std::vector<std::string> cutArguments{
+            "OneFLOW_Geometry_CLI", "cut-three",
+            "--input", sourceStl.string(),
+            "--output-directory", cutDirectory.string(),
+            "--operating-mode", operatingMode,
+            "--tolerance", "1.0e-7",
+            "--units", "m",
+            "--main-diameter", std::to_string(mainDiameter),
+            "--branch-diameter", std::to_string(branchDiameter),
+            "--main-inlet-length", std::to_string(mainInlet),
+            "--main-outlet-length", std::to_string(mainOutlet),
+            "--branch-inlet-length", std::to_string(branchInlet),
+            "--cut-inset-diameter-factor", std::to_string(cutInsetDiameterFactor)};
+        if (invoke_cli_handler(run_cut_three, cutArguments) != 0)
+          throw std::runtime_error("native C++ OECD/NEA three-plane STL cut failed");
+
+        volumeSurface = cutDirectory / "closed_surface.stl";
+        volumeManifest = cutDirectory / "region_manifest.json";
+        const fs::path cutReportPath = cutDirectory / "cut_report.json";
+        const fs::path inspectionPath =
+            cutDirectory / "closed_surface.inspection.json";
+        if (!fs::is_regular_file(volumeSurface) ||
+            !fs::is_regular_file(volumeManifest) ||
+            !fs::is_regular_file(cutReportPath))
+          throw std::runtime_error("native C++ OECD/NEA cut artifact set is incomplete");
+
+        cutReport = read_json_file(cutReportPath);
+        cutManifest = read_json_file(volumeManifest);
+        if (cutReport.value("analytic_geometry_metadata_read", true) ||
+            cutReport.value("source_region_manifest_read", true) ||
+            !cutReport.value("closed_surface_is_closed", false))
+          throw std::runtime_error("Generic Planar Cut violated its blind-input closed-shell contract");
+        if (cutManifest.value("closed_surface_sha256", std::string{}) !=
+            sha256(read_bytes(volumeSurface)))
+          throw std::runtime_error("Generic Planar Cut region manifest checksum is stale");
+
+        const auto& regions = cutManifest.at("regions");
+        for (const char* name : {"wall", "inflow", "outflow"}) {
+          if (!regions.contains(name) ||
+              regions.at(name).value("triangle_count", 0) <= 0)
+            throw std::runtime_error(
+                std::string("Generic Planar Cut produced an empty or missing region: ") + name);
+        }
+        const auto& subregions = cutManifest.at("subregions");
+        const std::map<std::string, std::string> expectedParents =
+            operatingMode == "main_left_branch_inlets"
+                ? std::map<std::string, std::string>{
+                      {"main_left", "inflow"}, {"main_right", "outflow"},
+                      {"branch", "inflow"}}
+                : operatingMode == "main_inlets"
+                ? std::map<std::string, std::string>{
+                      {"main_left", "inflow"}, {"main_right", "inflow"},
+                      {"branch", "outflow"}}
+                : std::map<std::string, std::string>{
+                      {"main_left", "outflow"}, {"main_right", "outflow"},
+                      {"branch", "inflow"}};
+        for (const auto& [port, expectedParent] : expectedParents) {
+          bool found = false;
+          for (auto item = subregions.begin(); item != subregions.end(); ++item) {
+            if (item.key().rfind(port + "_", 0) != 0) continue;
+            found = true;
+            if (item.value().value("parent_region", std::string{}) != expectedParent)
+              throw std::runtime_error(
+                  "Generic Planar Cut port subregion has the wrong parent region: " + port);
+          }
+          if (!found)
+            throw std::runtime_error("Generic Planar Cut manifest is missing port subregion: " + port);
+        }
+
+        const std::vector<std::string> inspectArguments{
+            "OneFLOW_Geometry_CLI", "inspect-stl",
+            "--input", volumeSurface.string(),
+            "--output", inspectionPath.string()};
+        if (invoke_cli_handler(run_inspect_stl, inspectArguments) != 0)
+          throw std::runtime_error("native C++ Generic Planar Cut shell inspection failed");
+        cutInspection = read_json_file(inspectionPath);
+        const auto& topology = cutInspection.at("topology");
+        if (cutInspection.value("topology_assessment", std::string{}) != "evaluated" ||
+            cutInspection.value("triangle_count", 0) <= 0 ||
+            cutInspection.value("degenerate_triangle_count", 0) != 0 ||
+            !topology.value("is_closed_two_manifold", false) ||
+            !topology.value("is_closed_genus_zero_shell", false) ||
+            !topology.value("has_consistent_outward_orientation", false) ||
+            topology.value("connected_component_count", 0) != 1)
+          throw std::runtime_error(
+              "Generic Planar Cut failed independent native closed-shell inspection");
+      }
+
+      volumeArguments = {
+          "OneFLOW_Geometry_CLI", "mesh-stl-volume",
+          "--stl", volumeSurface.string(),
+          "--region-manifest", volumeManifest.string(),
+          "--msh", mesh.string(),
+          "--gmsh", gmshExecutable,
+          "--msh-version", mshVersion,
+          "--report", meshReport.string(),
+          "--events", meshEvents.string(),
+          "--working-directory", caseDirectory.string(),
+          "--mesh-size-min", std::to_string(volumeMeshSize),
+          "--mesh-size-max", std::to_string(volumeMeshSize),
+          "--surface-angle-degrees", "40",
+          "--curve-angle-degrees", "180",
+          "--tjunction-main-diameter", std::to_string(mainDiameter),
+          "--tjunction-branch-diameter", std::to_string(branchDiameter),
+          "--tjunction-main-inlet-length", std::to_string(mainInlet),
+          "--tjunction-main-outlet-length", std::to_string(mainOutlet),
+          "--tjunction-branch-inlet-length", std::to_string(branchInlet)};
+      if (genericPlanarCut)
+        volumeArguments.emplace_back("--tjunction-containment-tolerance"),
+        volumeArguments.emplace_back("1.0e-6");
+      if (invoke_cli_handler(run_mesh_stl_volume, volumeArguments) != 0)
+        throw std::runtime_error("native C++ OECD/NEA STL volume meshing failed");
+    }
+
+    if (!fs::is_regular_file(mesh) || fs::file_size(mesh) == 0 ||
+        !fs::is_regular_file(meshReport))
+      throw std::runtime_error("native C++ OECD/NEA volume mesh or report is missing");
+    const nlohmann::json meshReportValue = read_json_file(meshReport);
+    if (!meshReportValue.value("validated", false) ||
+        meshReportValue.value("status", std::string{}) != "success")
+      throw std::runtime_error("native C++ OECD/NEA volume mesh report did not confirm validation");
+
+    nlohmann::json routeReport{
+        {"schema", "oneflow.oecd-nea-vattenfall-tjunction.route-validation"},
+        {"version", 1},
+        {"status", "success"},
+        {"validated", true},
+        {"route", route},
+        {"implementation", "native_cpp_geometry_cli"},
+        {"geometry_variant", "oecd_nea_vattenfall"},
+        {"operating_mode", operatingMode},
+        {"geometry_parameters", {
+            {"main_inner_diameter_m", mainDiameter},
+            {"branch_inner_diameter_m", branchDiameter},
+            {"main_left_terminal_x_m", -mainInlet},
+            {"main_right_terminal_x_m", mainOutlet},
+            {"branch_terminal_z_m", branchInlet}}},
+        {"source_surface_mesh_size_m", sourceMeshSize},
+        {"requested_volume_mesh_size_m", volumeMeshSize},
+        {"source_geometry_file", sourceGeo.string()},
+        {"source_surface_mesh", sourceSurfaceMesh.string()},
+        {"source_surface_stl", sourceStl.string()},
+        {"mesh_file", mesh.string()},
+        {"native_volume_mesh_report", meshReportValue}};
+    if (genericPlanarCut) {
+      routeReport["cut_inset_diameter_factor"] = cutInsetDiameterFactor;
+      routeReport["cut_surface_stl"] = volumeSurface.string();
+      routeReport["cut_report"] = cutReport;
+      routeReport["cut_region_manifest"] = cutManifest;
+      routeReport["cut_surface_inspection"] = cutInspection;
+    }
+    if (manualStlAlias) {
+      routeReport["temporary_alias"] = true;
+      routeReport["aliased_route"] = "occ_to_stl";
+      routeReport["note"] =
+          "This OECD/NEA Manual STL entry temporarily reuses the validated OCC-to-STL producer; it is not an independent Manual STL algorithm.";
+    }
+    const fs::path routeReportPath = resultsDirectory /
+        (genericPlanarCut
+             ? "oecd_nea_vattenfall_generic_planar_cut.route-report.json"
+             : route + ".route-report.json");
+    write_json_file(routeReportPath, routeReport);
+
+    const std::size_t tetrahedra =
+        meshReportValue.value("tetrahedral_topology", nlohmann::json::object())
+            .value("tetrahedron_count", 0);
+    std::cout << "PASS: native C++ OECD/NEA–Vattenfall " << route
+              << " generated " << mesh << " with " << tetrahedra
+              << " TETRA_4 elements.\n"
+              << "  Report: " << meshReport << "\n"
+              << "  Route evidence: " << routeReportPath << "\n";
+    return 0;
+  } catch (const std::exception& error) {
+    std::cerr << "Native C++ OECD/NEA–Vattenfall route failed: "
+              << error.what() << '\n';
+    return 2;
+  }
+}
+
 }
 
 int main(int argc,char** argv){
  try{
+  if(argc>1 && std::string(argv[1])=="oecd-nea-vattenfall-occ-native-case")
+    return run_oecd_nea_vattenfall_case(argc,argv,"occ_native");
+  if(argc>1 && std::string(argv[1])=="oecd-nea-vattenfall-occ-to-stl-case")
+    return run_oecd_nea_vattenfall_case(argc,argv,"occ_to_stl");
+  if(argc>1 && std::string(argv[1])=="oecd-nea-vattenfall-manual-stl-alias-case")
+    return run_oecd_nea_vattenfall_case(argc,argv,"manual_stl");
+  if(argc>1 && std::string(argv[1])=="oecd-nea-vattenfall-generic-planar-cut-case")
+    return run_oecd_nea_vattenfall_case(argc,argv,"generic_planar_cut");
   if(argc>1 && std::string(argv[1])=="convert-stl") return run_convert_stl(argc,argv);
   if(argc>1 && std::string(argv[1])=="mesh-volume") return run_mesh_volume(argc,argv);
   if(argc>1 && std::string(argv[1])=="mesh-stl-volume") return run_mesh_stl_volume(argc,argv);
@@ -2075,7 +2458,7 @@ int main(int argc,char** argv){
    if(argc>1 && std::string(argv[1])=="s-bend-occ-geo") return run_occ_geo(argc,argv,"s-bend");
    if(argc>1 && std::string(argv[1])=="occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
   if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\ns-bend\ncircular-pipe\nrectangular-duct\nhexagonal-duct\nrectangular-diffuser\nrectangular-c-bend-diffuser\nvariable-section-pipe\noecd-nea-vattenfall-tee\ncircular-tee-occ-native\ncircular-tee-occ-surface\n";return 0;}
-  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | cut-three [three-port cut options] | validate-square-tee --mesh <file.msh> [--operating-mode <mode>] [--output <report.json>] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, rectangular-c-bend-diffuser, variable-section-pipe\nOperations: circular-tee-occ-native-case --case-directory <dir> --gmsh <executable> [--mesh-size <mm>], circular-tee-occ-stl-volume-case --case-directory <dir> --gmsh <executable> [--mesh-size <mm>], circular-tee-generic-planar-cut-volume --case-directory <dir> --gmsh <executable> [--mesh-size <mm>], mesh-volume --geo <file.geo>, mesh-stl-volume --stl <file.stl> --region-manifest <manifest.json> --msh <file.msh> --gmsh <executable> [--mesh-size-min <m> --mesh-size-max <m>], circular-tee-occ-stl-volume --geometry-output <file.geo> --surface-mesh <file.msh> --stl <file.stl> --msh <file.msh> --gmsh <executable> [--mesh-size <m>], mesh-volume --geo <file.geo> --msh <file.msh> --gmsh <executable> --msh-version 4.1|2.2 --report <report.json> --events <events.jsonl> [--require-group <name>], convert-stl --input <file> --output <file> --format ascii|binary, inspect-stl --input <file> [--output report.json] [--topology-weld-tolerance <value>], export-tjunction --request <json> --result <json>, export-tjunction-msh --mesh <file.msh> --output <file.stl> --result <result.json> [--msh-version 4.1|2.2] [--operating-mode <mode>], oecd-nea-vattenfall-tee, circular-tee-occ-native, circular-tee-occ-surface, square-tee-stl, square-tee-occ-geo, square-tee-export, rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, rectangular-c-bend-diffuser, rectangular-c-bend-diffuser-occ-geo, variable-section-pipe-occ-geo, cut, cut-three, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | cut-three [three-port cut options] | validate-square-tee --mesh <file.msh> [--operating-mode <mode>] [--output <report.json>] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, rectangular-c-bend-diffuser, variable-section-pipe\nOperations: oecd-nea-vattenfall-occ-native-case, oecd-nea-vattenfall-occ-to-stl-case, oecd-nea-vattenfall-manual-stl-alias-case, oecd-nea-vattenfall-generic-planar-cut-case, circular-tee-occ-native-case --case-directory <dir> --gmsh <executable> [--mesh-size <mm>], circular-tee-occ-stl-volume-case --case-directory <dir> --gmsh <executable> [--mesh-size <mm>], circular-tee-generic-planar-cut-volume --case-directory <dir> --gmsh <executable> [--mesh-size <mm>], mesh-volume --geo <file.geo>, mesh-stl-volume --stl <file.stl> --region-manifest <manifest.json> --msh <file.msh> --gmsh <executable> [--mesh-size-min <m> --mesh-size-max <m>], circular-tee-occ-stl-volume --geometry-output <file.geo> --surface-mesh <file.msh> --stl <file.stl> --msh <file.msh> --gmsh <executable> [--mesh-size <m>], mesh-volume --geo <file.geo> --msh <file.msh> --gmsh <executable> --msh-version 4.1|2.2 --report <report.json> --events <events.jsonl> [--require-group <name>], convert-stl --input <file> --output <file> --format ascii|binary, inspect-stl --input <file> [--output report.json] [--topology-weld-tolerance <value>], export-tjunction --request <json> --result <json>, export-tjunction-msh --mesh <file.msh> --output <file.stl> --result <result.json> [--msh-version 4.1|2.2] [--operating-mode <mode>], oecd-nea-vattenfall-tee, circular-tee-occ-native, circular-tee-occ-surface, square-tee-stl, square-tee-occ-geo, square-tee-export, rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, rectangular-c-bend-diffuser, rectangular-c-bend-diffuser-occ-geo, variable-section-pipe-occ-geo, cut, cut-three, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
   Config c;
   if(argc>1 && (std::string(argv[1])=="pipe-bend"||std::string(argv[1])=="s-bend"||std::string(argv[1])=="circular-pipe")){
     c.geometry=argv[1];firstOption=2;
