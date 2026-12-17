@@ -55,7 +55,7 @@ void append_implementation_event(const fs::path& path,
   const auto now = std::chrono::system_clock::now();
   const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
       now.time_since_epoch()).count();
-  const nlohmann::json event{
+  nlohmann::json event{
       {"schema", "oneflow.execution-stage-event"},
       {"version", executionContext ? 2 : 1},
       {"language", "cpp"}, {"role", "core"},
