@@ -31,6 +31,7 @@
 #include <map>
 #include <nlohmann/json.hpp>
 #include <memory>
+#include <optional>
 #include <limits>
 #include <set>
 #include <iterator>
@@ -47,19 +48,29 @@ void append_implementation_event(const fs::path& path,
                                  const std::string& stageId,
                                  const std::string& eventKind,
                                  const std::string& status,
-                                 const std::string& message) {
+                                 const std::string& message,
+                                 const ONEFLOW::PipelineExecutionContext* executionContext = nullptr) {
   if (path.empty()) return;
   if (!path.parent_path().empty()) fs::create_directories(path.parent_path());
   const auto now = std::chrono::system_clock::now();
   const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
       now.time_since_epoch()).count();
   const nlohmann::json event{
-      {"schema", "oneflow.execution-stage-event"}, {"version", 1},
+      {"schema", "oneflow.execution-stage-event"},
+      {"version", executionContext ? 2 : 1},
       {"language", "cpp"}, {"role", "core"},
       {"implementation_id", "oecd_nea_vattenfall.generic_planar_cut"},
       {"stage_id", stageId}, {"stage", stageId}, {"event", eventKind},
       {"status", status}, {"timestamp_unix_ms", milliseconds},
       {"message", message}};
+  if (executionContext) {
+    executionContext->Validate();
+    event["pipeline_definition_id"] = executionContext->pipelineDefinitionId;
+    event["execution_id"] = executionContext->executionId;
+    event["parent_execution_id"] = executionContext->parentExecutionId;
+    event["root_execution_id"] = executionContext->rootExecutionId;
+    event["component_id"] = executionContext->componentId;
+  }
   std::ofstream stream(path, std::ios::app);
   if (!stream) throw std::runtime_error("cannot append implementation event: " + path.string());
   stream << event.dump() << '\n';
@@ -615,6 +626,8 @@ int run_cut(int argc, char** argv) {
 
 int run_cut_three(int argc, char** argv) {
   std::filesystem::path implementationEvents;
+  std::string pipelineDefinitionId, executionId, parentExecutionId,
+              rootExecutionId, componentId;
   std::filesystem::path input;
   std::filesystem::path outputDirectory;
   bool writeExportRequest = false;
@@ -663,6 +676,11 @@ int run_cut_three(int argc, char** argv) {
     if (option == "--input") input = value();
     else if (option == "--output-directory") outputDirectory = value();
     else if (option == "--events") implementationEvents = value();
+    else if (option == "--pipeline-definition-id") pipelineDefinitionId = value();
+    else if (option == "--execution-id") executionId = value();
+    else if (option == "--parent-execution-id") parentExecutionId = value();
+    else if (option == "--root-execution-id") rootExecutionId = value();
+    else if (option == "--component-id") componentId = value();
     else if (option == "--export-request") writeExportRequest = true;
     else if (option == "--main-left-point") {
       leftPoint = readVector(i, option); haveLeftPoint = true;
@@ -808,9 +826,18 @@ int run_cut_three(int argc, char** argv) {
   if (!relative.empty() && *relative.begin() != std::filesystem::path(".."))
     throw std::invalid_argument("cut output must be outside the current source working tree");
 
+  std::optional<ONEFLOW::PipelineExecutionContext> executionContext;
+  if (!executionId.empty() || !pipelineDefinitionId.empty() ||
+      !parentExecutionId.empty() || !rootExecutionId.empty() || !componentId.empty()) {
+    executionContext = ONEFLOW::PipelineExecutionContext{
+        pipelineDefinitionId, executionId, parentExecutionId,
+        rootExecutionId, componentId};
+    executionContext->Validate();
+  }
   append_implementation_event(implementationEvents, "three_plane_cut",
                               "stage_start", "RUNNING",
-                              "Native C++ three-plane STL cutting started.");
+                              "Native C++ three-plane STL cutting started.",
+                              executionContext ? &*executionContext : nullptr);
   const ONEFLOW::StlMesh source = ONEFLOW::StlMeshReader::Read(input.string());
   const bool toleranceDerived = !haveTolerance;
   double float32Ulp = 0.0;
@@ -1153,7 +1180,8 @@ int run_cut_three(int argc, char** argv) {
   }
   append_implementation_event(implementationEvents, "three_plane_cut",
                               "stage_end", "PASS",
-                              "Native C++ three-plane STL cutting completed.");
+                              "Native C++ three-plane STL cutting completed.",
+                              executionContext ? &*executionContext : nullptr);
   return 0;
 }
 
@@ -1981,6 +2009,8 @@ int run_mesh_stl_volume(int argc, char** argv) {
   auto& volume = options.volumeMesh;
   ONEFLOW::TjunctionContainmentOptions tJunction;
   fs::path implementationEvents;
+  std::string pipelineDefinitionId, executionId, parentExecutionId,
+              rootExecutionId, componentId;
   bool hasTjunctionContract = false;
   for (int i = 2; i < argc; ++i) {
     const std::string option = argv[i];
@@ -1999,6 +2029,11 @@ int run_mesh_stl_volume(int argc, char** argv) {
     else if (option == "--report") volume.reportFile = value;
     else if (option == "--events") volume.eventsFile = value;
     else if (option == "--implementation-events") implementationEvents = value;
+    else if (option == "--pipeline-definition-id") pipelineDefinitionId = value;
+    else if (option == "--execution-id") executionId = value;
+    else if (option == "--parent-execution-id") parentExecutionId = value;
+    else if (option == "--root-execution-id") rootExecutionId = value;
+    else if (option == "--component-id") componentId = value;
     else if (option == "--mesh-size-min") options.meshSizeMin = std::stod(value);
     else if (option == "--mesh-size-max") options.meshSizeMax = std::stod(value);
     else if (option == "--surface-angle-degrees") options.surfaceAngleDegrees = std::stod(value);
@@ -2014,23 +2049,36 @@ int run_mesh_stl_volume(int argc, char** argv) {
     else throw std::invalid_argument("unknown mesh-stl-volume option: " + option);
   }
   if (hasTjunctionContract) volume.validators.push_back(std::make_shared<ONEFLOW::TjunctionContainmentValidator>(std::move(tJunction)));
+  std::optional<ONEFLOW::PipelineExecutionContext> adapterExecutionContext;
+  if (!executionId.empty() || !pipelineDefinitionId.empty() ||
+      !parentExecutionId.empty() || !rootExecutionId.empty() || !componentId.empty()) {
+    adapterExecutionContext = ONEFLOW::PipelineExecutionContext{
+        pipelineDefinitionId, executionId, parentExecutionId,
+        rootExecutionId, componentId};
+    adapterExecutionContext->Validate();
+    volume.executionContext = adapterExecutionContext->CreateChild(
+        "native-volume-mesh-pipeline", "native_volume_mesh");
+  }
   if (!implementationEvents.empty())
     append_implementation_event(implementationEvents, "volume_mesh_generation",
                                 "stage_start", "RUNNING",
-                                "Native C++ STL volume mesh generation started.");
+                                "Native C++ STL volume mesh generation started.",
+                                adapterExecutionContext ? &*adapterExecutionContext : nullptr);
   const ONEFLOW::NativeVolumeMeshResult result = [&]() {
     try {
       auto generated = ONEFLOW::GenerateAndValidateNativeStlVolumeMesh(options);
       if (!implementationEvents.empty())
         append_implementation_event(implementationEvents, "volume_mesh_generation",
                                     "stage_end", "PASS",
-                                    "Native C++ STL volume mesh generation completed.");
+                                    "Native C++ STL volume mesh generation completed.",
+                                    adapterExecutionContext ? &*adapterExecutionContext : nullptr);
       return generated;
     } catch (const std::exception& error) {
       if (!implementationEvents.empty()) {
         try {
           append_implementation_event(implementationEvents, "volume_mesh_generation",
-                                      "stage_end", "FAIL", error.what());
+                                      "stage_end", "FAIL", error.what(),
+                                      adapterExecutionContext ? &*adapterExecutionContext : nullptr);
         } catch (...) {}
       }
       throw;
