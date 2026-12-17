@@ -2316,7 +2316,21 @@ int run_oecd_nea_vattenfall_case(
         "--main-outlet-length", std::to_string(mainOutlet),
         "--branch-inlet-length", std::to_string(branchInlet),
         "--operating-mode", operatingMode};
-    if (invoke_cli_handler(RunOECDNEAVattenfallTeeCommand, sourceArguments) != 0)
+    std::optional<ONEFLOW::PipelineExecutionContext> sourceExecution;
+    if (genericPlanarCut) {
+      sourceExecution = pipelineRoot->CreateChild(
+          "oecd_nea_source_geometry", "source_geometry_producer");
+      append_implementation_event(resultsDirectory / "source_geometry.events.jsonl",
+          "source_geometry_producer", "stage_start", "RUNNING",
+          "Native C++ OECD/NEA source geometry generation started.", &*sourceExecution);
+    }
+    const int sourceStatus = invoke_cli_handler(RunOECDNEAVattenfallTeeCommand, sourceArguments);
+    if (sourceExecution)
+      append_implementation_event(resultsDirectory / "source_geometry.events.jsonl",
+          "source_geometry_producer", "stage_end",
+          sourceStatus == 0 ? "PASS" : "FAIL",
+          "Native C++ OECD/NEA source geometry generation completed.", &*sourceExecution);
+    if (sourceStatus != 0)
       throw std::runtime_error("native C++ OECD/NEA OCC source generation failed");
     if (!fs::is_regular_file(sourceStl) || fs::file_size(sourceStl) == 0 ||
         !fs::is_regular_file(sourceGeo) ||
@@ -2447,10 +2461,21 @@ int run_oecd_nea_vattenfall_case(
             throw std::runtime_error("Generic Planar Cut manifest is missing port subregion: " + port);
         }
 
-        const std::vector<std::string> inspectArguments{
+        std::vector<std::string> inspectArguments{
             "OneFLOW_Geometry_CLI", "inspect-stl",
             "--input", volumeSurface.string(),
             "--output", inspectionPath.string()};
+        const auto inspectionExecution = pipelineRoot->CreateChild(
+            "stl_shell_inspection", "stl_shell_inspection");
+        const fs::path inspectionEvents =
+            cutDirectory / "stl_shell_inspection.events.jsonl";
+        inspectArguments.insert(inspectArguments.end(), {
+            "--events", inspectionEvents.string(),
+            "--pipeline-definition-id", inspectionExecution.pipelineDefinitionId,
+            "--execution-id", inspectionExecution.executionId,
+            "--parent-execution-id", inspectionExecution.parentExecutionId,
+            "--root-execution-id", inspectionExecution.rootExecutionId,
+            "--component-id", inspectionExecution.componentId});
         if (invoke_cli_handler(run_inspect_stl, inspectArguments) != 0)
           throw std::runtime_error("native C++ Generic Planar Cut shell inspection failed");
         cutInspection = read_json_file(inspectionPath);
