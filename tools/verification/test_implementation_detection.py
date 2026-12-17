@@ -214,9 +214,8 @@ class ImplementationDetectionTest(unittest.TestCase):
             report = scan_implementation_logs(root)
             self.assertEqual(len(report["implementations"]), 1)
             item = report["implementations"][0]
-            self.assertEqual(
-                Path(item["implementation_directory"]),
-                implementation_root,
+            self.assertTrue(
+                Path(item["implementation_directory"]).samefile(implementation_root)
             )
             self.assertEqual(item["classification"], "C++")
             self.assertEqual(len(item["event_files"]), 3)
