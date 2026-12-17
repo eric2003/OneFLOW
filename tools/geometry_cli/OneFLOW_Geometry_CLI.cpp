@@ -669,7 +669,7 @@ int run_cut(int argc, char** argv) {
 int run_cut_three(int argc, char** argv) {
   std::filesystem::path implementationEvents;
   std::string pipelineDefinitionId, executionId, parentExecutionId,
-              rootExecutionId, componentId, implementationEventsId;
+              rootExecutionId, componentId;
   std::filesystem::path input;
   std::filesystem::path outputDirectory;
   bool writeExportRequest = false;
@@ -2072,7 +2072,6 @@ int run_mesh_stl_volume(int argc, char** argv) {
   auto& volume = options.volumeMesh;
   ONEFLOW::TjunctionContainmentOptions tJunction;
   fs::path implementationEvents;
-  std::string implementationEventsId;
   std::string pipelineDefinitionId, executionId, parentExecutionId,
               rootExecutionId, componentId;
   bool hasTjunctionContract = false;
@@ -2093,7 +2092,6 @@ int run_mesh_stl_volume(int argc, char** argv) {
     else if (option == "--report") volume.reportFile = value;
     else if (option == "--events") volume.eventsFile = value;
     else if (option == "--implementation-events") implementationEvents = value;
-    else if (option == "--implementation-events-id") implementationEventsId = value;
     else if (option == "--implementation-id") volume.implementationId = value;
     else if (option == "--stage-id") volume.stageId = value;
     else if (option == "--pipeline-definition-id") pipelineDefinitionId = value;
@@ -2124,14 +2122,14 @@ int run_mesh_stl_volume(int argc, char** argv) {
         rootExecutionId, componentId};
     adapterExecutionContext->Validate();
     volume.executionContext = adapterExecutionContext->CreateChild(
-        "native-volume-mesh-pipeline", "native_volume_mesh");
+        "oneflow.mesh.native_volume_mesh", "native_volume_mesh");
   }
   if (!implementationEvents.empty())
     append_implementation_event(implementationEvents, "volume_mesh_generation",
                                 "stage_start", "RUNNING",
                                 "Native C++ STL volume mesh generation started.",
                                 adapterExecutionContext ? &*adapterExecutionContext : nullptr,
-                                implementationEventsId.empty() ? volume.implementationId : implementationEventsId);
+                                volume.implementationId);
   const ONEFLOW::NativeVolumeMeshResult result = [&]() {
     try {
       auto generated = ONEFLOW::GenerateAndValidateNativeStlVolumeMesh(options);
@@ -2140,7 +2138,7 @@ int run_mesh_stl_volume(int argc, char** argv) {
                                     "stage_end", "PASS",
                                     "Native C++ STL volume mesh generation completed.",
                                     adapterExecutionContext ? &*adapterExecutionContext : nullptr,
-                                    implementationEventsId.empty() ? volume.implementationId : implementationEventsId);
+                                    volume.implementationId);
       return generated;
     } catch (const std::exception& error) {
       if (!implementationEvents.empty()) {
@@ -2148,7 +2146,7 @@ int run_mesh_stl_volume(int argc, char** argv) {
           append_implementation_event(implementationEvents, "volume_mesh_generation",
                                       "stage_end", "FAIL", error.what(),
                                       adapterExecutionContext ? &*adapterExecutionContext : nullptr,
-                                      implementationEventsId.empty() ? volume.implementationId : implementationEventsId);
+                                      volume.implementationId);
         } catch (...) {}
       }
       throw;
@@ -2170,6 +2168,8 @@ int run_mesh_volume(int argc, char** argv) {
   ONEFLOW::TjunctionContainmentOptions tJunction;
   bool hasTjunctionContract = false;
   std::vector<std::string> requiredGroups;
+  std::string pipelineDefinitionId, executionId, parentExecutionId,
+              rootExecutionId, componentId;
   for (int i = 2; i < argc; ++i) {
     const std::string option = argv[i];
     if (option == "--exact-physical-groups") {
@@ -2187,6 +2187,11 @@ int run_mesh_volume(int argc, char** argv) {
     else if (option == "--events") options.eventsFile = value;
     else if (option == "--implementation-id") options.implementationId = value;
     else if (option == "--stage-id") options.stageId = value;
+    else if (option == "--pipeline-definition-id") pipelineDefinitionId = value;
+    else if (option == "--execution-id") executionId = value;
+    else if (option == "--parent-execution-id") parentExecutionId = value;
+    else if (option == "--root-execution-id") rootExecutionId = value;
+    else if (option == "--component-id") componentId = value;
     else if (option == "--require-group") requiredGroups.push_back(value);
     else if (option == "--tjunction-main-diameter") { tJunction.mainDiameter = std::stod(value); hasTjunctionContract = true; }
     else if (option == "--tjunction-branch-diameter") { tJunction.branchDiameter = std::stod(value); hasTjunctionContract = true; }
@@ -2197,6 +2202,13 @@ int run_mesh_volume(int argc, char** argv) {
     else throw std::invalid_argument("unknown mesh-volume option: " + option);
   }
   if (hasTjunctionContract) options.validators.push_back(std::make_shared<ONEFLOW::TjunctionContainmentValidator>(std::move(tJunction)));
+  if (!pipelineDefinitionId.empty() || !executionId.empty() ||
+      !parentExecutionId.empty() || !rootExecutionId.empty() || !componentId.empty()) {
+    options.executionContext = ONEFLOW::PipelineExecutionContext{
+        pipelineDefinitionId, executionId, parentExecutionId,
+        rootExecutionId, componentId};
+    options.executionContext->Validate();
+  }
   options.requiredPhysicalGroups = std::move(requiredGroups);
   const ONEFLOW::NativeVolumeMeshResult result =
       ONEFLOW::GenerateAndValidateNativeVolumeMesh(options);
@@ -2326,14 +2338,15 @@ int run_oecd_nea_vattenfall_case(
     fs::create_directories(inputDirectory);
     fs::create_directories(resultsDirectory);
 
-    if (genericPlanarCut) {
-      pipelineRoot = ONEFLOW::PipelineExecutionContext::CreateRoot(
-          "oecd_nea_vattenfall.generic_planar_cut", "generic_planar_cut");
-      pipelineEvents = resultsDirectory / "generic_planar_cut.events.jsonl";
-      append_implementation_event(pipelineEvents, "generic_planar_cut",
-          "stage_start", "RUNNING", "Generic Planar Cut root execution started.",
-          &*pipelineRoot);
-    }
+    const std::string routeImplementationId = "oecd_nea_vattenfall." + route;
+    pipelineRoot = ONEFLOW::PipelineExecutionContext::CreateRoot(
+        "oneflow.mesh_validation.pipe_tee.oecd_nea_vattenfall." + route,
+        route);
+    pipelineEvents = resultsDirectory / (route + ".events.jsonl");
+    append_implementation_event(pipelineEvents, route,
+        "stage_start", "RUNNING",
+        "Native C++ OECD/NEA " + route + " root execution started.",
+        &*pipelineRoot, routeImplementationId);
 
     const fs::path sourceStl = inputDirectory / (
         genericPlanarCut ? "oecd_nea_vattenfall_generic_source.stl"
@@ -2366,12 +2379,10 @@ int run_oecd_nea_vattenfall_case(
         "--branch-inlet-length", std::to_string(branchInlet),
         "--operating-mode", operatingMode};
     std::optional<ONEFLOW::PipelineExecutionContext> sourceExecution;
-    if (genericPlanarCut) {
-      sourceExecution = pipelineRoot->CreateChild(
-          "oecd_nea_source_geometry", "source_geometry_producer");
-    }
+    sourceExecution = pipelineRoot->CreateChild(
+        "oneflow.geometry.oecd_nea_vattenfall.source_geometry",
+        "source_geometry_producer");
     std::optional<ImplementationStageScope> sourceStage;
-    const std::string routeImplementationId = "oecd_nea_vattenfall." + route;
     sourceStage.emplace(resultsDirectory / "source_geometry.events.jsonl",
         "source_geometry_producer",
         "Native C++ OECD/NEA source geometry generation started.",
@@ -2413,6 +2424,14 @@ int run_oecd_nea_vattenfall_case(
           "--tjunction-main-inlet-length", std::to_string(mainInlet),
           "--tjunction-main-outlet-length", std::to_string(mainOutlet),
           "--tjunction-branch-inlet-length", std::to_string(branchInlet)};
+      const auto volumeExecution = pipelineRoot->CreateChild(
+          "oneflow.mesh.occ.native_volume_mesh", "native_volume_mesh");
+      volumeArguments.insert(volumeArguments.end(), {
+          "--pipeline-definition-id", volumeExecution.pipelineDefinitionId,
+          "--execution-id", volumeExecution.executionId,
+          "--parent-execution-id", volumeExecution.parentExecutionId,
+          "--root-execution-id", volumeExecution.rootExecutionId,
+          "--component-id", volumeExecution.componentId});
       std::vector<std::string> portGroups;
       if (operatingMode == "main_left_branch_inlets")
         portGroups = {"main_left_inflow", "main_right_outflow", "branch_inflow"};
@@ -2448,7 +2467,7 @@ int run_oecd_nea_vattenfall_case(
             "--branch-inlet-length", std::to_string(branchInlet),
             "--cut-inset-diameter-factor", std::to_string(cutInsetDiameterFactor)};
         const auto cutExecution = pipelineRoot->CreateChild(
-            "three_plane_cut", "three_plane_cut");
+            "oneflow.mesh.stl.three_plane_cut", "three_plane_cut");
         const fs::path cutEvents = cutDirectory / "three_plane_cut.events.jsonl";
         cutArguments.insert(cutArguments.end(), {
             "--events", cutEvents.string(),
@@ -2518,7 +2537,7 @@ int run_oecd_nea_vattenfall_case(
             "--input", volumeSurface.string(),
             "--output", inspectionPath.string()};
         const auto inspectionExecution = pipelineRoot->CreateChild(
-            "stl_shell_inspection", "stl_shell_inspection");
+            "oneflow.mesh.stl.shell_inspection", "stl_shell_inspection");
         const fs::path inspectionEvents =
             cutDirectory / "stl_shell_inspection.events.jsonl";
         inspectArguments.insert(inspectArguments.end(), {
@@ -2564,9 +2583,10 @@ int run_oecd_nea_vattenfall_case(
           "--tjunction-main-inlet-length", std::to_string(mainInlet),
           "--tjunction-main-outlet-length", std::to_string(mainOutlet),
           "--tjunction-branch-inlet-length", std::to_string(branchInlet)};
-      if (genericPlanarCut) {
+      {
         const auto adapterExecution = pipelineRoot->CreateChild(
-            "native_stl_volume_mesh", "stl_volume_mesh_adapter");
+            "oneflow.mesh.stl.native_volume_mesh_adapter",
+            "stl_volume_mesh_adapter");
         const fs::path adapterEvents =
             resultsDirectory / "stl_volume_mesh_adapter.events.jsonl";
         volumeArguments.insert(volumeArguments.end(), {

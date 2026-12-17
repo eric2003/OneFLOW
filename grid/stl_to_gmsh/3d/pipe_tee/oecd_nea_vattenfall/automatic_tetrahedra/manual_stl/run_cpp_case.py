@@ -16,4 +16,4 @@ for item in (ROOT, PARENT):
 from run_pipe_tee_cpp_stl_case import main
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main("manual_stl"))

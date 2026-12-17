@@ -35,7 +35,8 @@ void append_implementation_event(const std::filesystem::path& path,
                                  const std::string& stageId,
                                  const std::string& eventKind,
                                  const std::string& status,
-                                 const std::string& message) {
+                                 const std::string& message,
+                                 const std::string& implementationId) {
   if (path.empty()) return;
   std::filesystem::create_directories(path.parent_path());
   const auto now = std::chrono::system_clock::now();
@@ -44,7 +45,7 @@ void append_implementation_event(const std::filesystem::path& path,
   const Json event{
       {"schema", "oneflow.execution-stage-event"}, {"version", 1},
       {"language", "cpp"}, {"role", "core"},
-      {"implementation_id", "oecd_nea_vattenfall.generic_planar_cut"},
+      {"implementation_id", implementationId},
       {"stage_id", stageId}, {"stage", stageId}, {"event", eventKind},
       {"status", status}, {"timestamp_unix_ms", milliseconds},
       {"message", message}};
@@ -56,7 +57,7 @@ void append_implementation_event(const std::filesystem::path& path,
   std::cout << "[IMPLEMENTATION][" << (eventKind == "stage_start" ? "START" : "END")
             << "] language=CPP role=CORE stage=" << stageId
             << " status=" << status
-            << " implementation_id=oecd_nea_vattenfall.generic_planar_cut"
+            << " implementation_id=" << implementationId
             << " message=" << message << std::endl;
 }
 
@@ -410,6 +411,8 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
     if (outputExtension != ".stl")
       throw std::invalid_argument("T-junction output must use the .stl extension");
     if (args.count("--events")) implementationEvents = args["--events"];
+    const std::string implementationId = args.count("--implementation-id")
+        ? args["--implementation-id"] : "oecd_nea_vattenfall.generic_planar_cut";
     const auto root = repository_root();
     const auto relativeOutput = output.lexically_relative(root);
     if (output == root || (!relativeOutput.empty() && *relativeOutput.begin() != ".."))
@@ -442,7 +445,8 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
     const double mainRadius = mainDiameter / 2.0;
     append_implementation_event(implementationEvents, "source_stl_generation",
                                 "stage_start", "RUNNING",
-                                "Native C++ OCC source STL generation started.");
+                                "Native C++ OCC source STL generation started.",
+                                implementationId);
     implementationStageStarted = true;
     const double eps = std::max(1.0e-5, meshSize * 1.0e-3);
     beginSubstage("native_geometry.prepare_gmsh_script",
@@ -595,13 +599,14 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
               << stlPath << '\n';
     append_implementation_event(implementationEvents, "source_stl_generation",
                                 "stage_end", "PASS",
-                                "Native C++ OCC source STL generation completed.");
+                                "Native C++ OCC source STL generation completed.",
+                                implementationId);
     implementationStageStarted = false;
   } catch (const std::exception& error) {
     if (implementationStageStarted) {
       try {
         append_implementation_event(implementationEvents, "source_stl_generation",
-                                    "stage_end", "FAIL", error.what());
+                                    "stage_end", "FAIL", error.what(), implementationId);
       } catch (...) {}
     }
     if (!activeSubstage.empty()) {

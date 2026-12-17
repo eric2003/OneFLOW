@@ -108,6 +108,9 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
             identities.add(implementation_id)
         if isinstance(stage, str) and stage.strip():
             stages.add(stage)
+    if len(execution_contexts) > 1:
+        issues.append("event file contains multiple execution identities")
+        hard_invalid = True
     if lifecycle_events:
         starts = lifecycle_events.count("stage_start")
         ends = lifecycle_events.count("stage_end")
@@ -157,12 +160,22 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
                 "diagnostics": [f"scan root does not exist or is not a directory: {root}"]}
     files = sorted(root.rglob("*.events.jsonl"))
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    execution_roots: dict[str, str] = {}
+    cross_root_execution_ids: set[str] = set()
     for path in files:
         report = inspect_event_file(path)
         root_ids = {
             node["root_execution_id"]
             for node in report.get("execution_contexts", [])
         }
+        for node in report.get("execution_contexts", []):
+            execution_id = node["execution_id"]
+            root_id = node["root_execution_id"]
+            previous_root = execution_roots.get(execution_id)
+            if previous_root is not None and previous_root != root_id:
+                cross_root_execution_ids.add(execution_id)
+            else:
+                execution_roots[execution_id] = root_id
         if len(root_ids) == 1:
             group = "execution-root:" + next(iter(root_ids))
         elif len(root_ids) > 1:
@@ -182,6 +195,20 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
                 directory = path.parent
             group = str(directory)
         grouped[group].append(report)
+    for reports in grouped.values():
+        for report in reports:
+            reused = sorted({
+                node["execution_id"]
+                for node in report.get("execution_contexts", [])
+                if node["execution_id"] in cross_root_execution_ids
+            })
+            if reused:
+                report["issues"].append(
+                    "execution_id is reused across different root executions: "
+                    + ", ".join(reused)
+                )
+                report["status"] = "INVALID"
+
     results = []
     for directory, reports in sorted(grouped.items(), key=lambda item: str(item[0])):
         all_languages = {language for report in reports for language in report["languages"]}
@@ -202,8 +229,22 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
                     })
                 else:
                     execution_nodes[execution_id] = node
+        component_slots: dict[tuple[str, str], str] = {}
         for execution_id, node in execution_nodes.items():
             parent_id = node.get("parent_execution_id") or ""
+            component_id = node.get("component_id", "")
+            if parent_id and component_id:
+                slot = (parent_id, component_id)
+                previous_execution = component_slots.get(slot)
+                if previous_execution is not None and previous_execution != execution_id:
+                    invalid.append({
+                        "reason": (
+                            "duplicate component_id under one parent execution: "
+                            f"parent={parent_id}, component_id={component_id}"
+                        )
+                    })
+                else:
+                    component_slots[slot] = execution_id
             root_id = node["root_execution_id"]
             if root_id not in execution_nodes:
                 incomplete.append({

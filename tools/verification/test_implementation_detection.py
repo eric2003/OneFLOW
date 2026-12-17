@@ -397,5 +397,114 @@ class ImplementationDetectionTest(unittest.TestCase):
                 )
 
 
+    def test_v2_same_pipeline_definition_has_distinct_concurrent_root_executions(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for execution_id in ("root-a", "root-b"):
+                path = root / f"{execution_id}.events.jsonl"
+                records = []
+                context = {
+                    "pipeline_definition_id": "oneflow.mesh_validation.generic_planar_cut",
+                    "execution_id": execution_id, "parent_execution_id": "",
+                    "root_execution_id": execution_id, "component_id": "generic_planar_cut",
+                }
+                for event_kind, status in (("stage_start", "RUNNING"), ("stage_end", "PASS")):
+                    record = event("cpp", implementation_id="generic-planar-cut", status=status)
+                    record.update({"version": 2, "event": event_kind, **context})
+                    records.append(record)
+                path.write_text("".join(json.dumps(item) + "\n" for item in records),
+                                encoding="utf-8")
+            report = scan_implementation_logs(root)
+            self.assertEqual(report["status"], "PASS")
+            self.assertEqual(len(report["implementations"]), 2)
+            self.assertEqual(
+                {item["implementation_directory"] for item in report["implementations"]},
+                {"execution-root:root-a", "execution-root:root-b"},
+            )
+
+    def test_v2_duplicate_component_id_under_same_parent_is_invalid(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            contexts = [
+                ("root.events.jsonl", {
+                    "pipeline_definition_id": "oneflow.composite.root",
+                    "execution_id": "root-1", "parent_execution_id": "",
+                    "root_execution_id": "root-1", "component_id": "root",
+                }),
+                ("child-a.events.jsonl", {
+                    "pipeline_definition_id": "oneflow.pipeline.a",
+                    "execution_id": "child-a", "parent_execution_id": "root-1",
+                    "root_execution_id": "root-1", "component_id": "mesh_generation",
+                }),
+                ("child-b.events.jsonl", {
+                    "pipeline_definition_id": "oneflow.pipeline.b",
+                    "execution_id": "child-b", "parent_execution_id": "root-1",
+                    "root_execution_id": "root-1", "component_id": "mesh_generation",
+                }),
+            ]
+            for name, context in contexts:
+                path = root / name
+                records = []
+                for event_kind, status in (("stage_start", "RUNNING"), ("stage_end", "PASS")):
+                    record = event("cpp", implementation_id="composite", status=status)
+                    record.update({"version": 2, "event": event_kind, **context})
+                    records.append(record)
+                path.write_text("".join(json.dumps(item) + "\n" for item in records),
+                                encoding="utf-8")
+            report = scan_implementation_logs(root)
+            self.assertEqual(report["implementations"][0]["status"], "INVALID")
+            self.assertTrue(any(
+                "duplicate component_id under one parent execution" in item
+                for item in report["diagnostics"]
+            ))
+
+
+    def test_v2_execution_id_reused_across_root_workflows_is_invalid(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            contexts = [
+                ("root-a.events.jsonl", {
+                    "pipeline_definition_id": "oneflow.composite.a",
+                    "execution_id": "root-a", "parent_execution_id": "",
+                    "root_execution_id": "root-a", "component_id": "root",
+                }),
+                ("child-a.events.jsonl", {
+                    "pipeline_definition_id": "oneflow.pipeline.shared",
+                    "execution_id": "shared-child", "parent_execution_id": "root-a",
+                    "root_execution_id": "root-a", "component_id": "shared_component",
+                }),
+                ("root-b.events.jsonl", {
+                    "pipeline_definition_id": "oneflow.composite.b",
+                    "execution_id": "root-b", "parent_execution_id": "",
+                    "root_execution_id": "root-b", "component_id": "root",
+                }),
+                ("child-b.events.jsonl", {
+                    "pipeline_definition_id": "oneflow.pipeline.shared",
+                    "execution_id": "shared-child", "parent_execution_id": "root-b",
+                    "root_execution_id": "root-b", "component_id": "shared_component",
+                }),
+            ]
+            for name, context in contexts:
+                path = root / name
+                records = []
+                for event_kind, status in (("stage_start", "RUNNING"), ("stage_end", "PASS")):
+                    record = event("cpp", implementation_id="composite", status=status)
+                    record.update({"version": 2, "event": event_kind, **context})
+                    records.append(record)
+                path.write_text("".join(json.dumps(item) + "\n" for item in records),
+                                encoding="utf-8")
+            report = scan_implementation_logs(root)
+            self.assertEqual(len(report["implementations"]), 2)
+            for item in report["implementations"]:
+                self.assertEqual(item["status"], "INVALID")
+                child_reports = [
+                    evidence for evidence in item["event_files"]
+                    if any("execution_id is reused across different root executions" in issue
+                           for issue in evidence["issues"])
+                ]
+                self.assertEqual(len(child_reports), 1)
+
+
+
 if __name__ == "__main__":
     unittest.main()

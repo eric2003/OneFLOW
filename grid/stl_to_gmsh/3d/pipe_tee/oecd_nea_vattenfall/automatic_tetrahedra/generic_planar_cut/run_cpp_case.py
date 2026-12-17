@@ -223,6 +223,7 @@ def run_case(
         "--branch-inlet-length", str(geometry["branch_pipe"]["inlet_length"]),
         "--operating-mode", operating_mode,
         "--events", str(events_directory / "source_stl_generation.events.jsonl"),
+        "--implementation-id", "oecd_nea_vattenfall.generic_planar_cut",
     ]
     _run(source_command, "Native C++ OCC source generation", ROOT)
     if not source_stl.is_file() or source_stl.stat().st_size == 0:
@@ -353,7 +354,7 @@ def run_case(
         "--report", str(volume_report_path),
         "--events", str(volume_events_path),
         "--implementation-events", str(events_directory / "volume_mesh_generation.events.jsonl"),
-        "--implementation-events-id", "oecd_nea_vattenfall.generic_planar_cut",
+        "--implementation-id", "oecd_nea_vattenfall.generic_planar_cut",
         "--working-directory", str(case_root),
         "--mesh-size-min", str(volume_mesh_size),
         "--mesh-size-max", str(volume_mesh_size),

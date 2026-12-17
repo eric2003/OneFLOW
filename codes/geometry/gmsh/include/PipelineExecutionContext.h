@@ -2,15 +2,17 @@
 
 #include <atomic>
 #include <chrono>
+#include <random>
 #include <stdexcept>
 #include <string>
 #include <utility>
 
 namespace ONEFLOW {
 
-// Identity for one invocation of a pipeline definition or component.
-// A context is copied into a child invocation; each child receives a new
-// executionId while retaining the rootExecutionId.
+// pipelineDefinitionId is a stable, globally qualified workflow-definition ID.
+// executionId identifies one invocation; parentExecutionId and rootExecutionId
+// connect nested invocations. componentId identifies a unique slot in the
+// parent workflow (or the entry point for a root invocation).
 struct PipelineExecutionContext
 {
     std::string pipelineDefinitionId;
@@ -20,9 +22,10 @@ struct PipelineExecutionContext
     std::string componentId;
 
     static PipelineExecutionContext CreateRoot(std::string definitionId,
-                                               std::string component = {})
+                                               std::string component)
     {
         RequireText(definitionId, "pipeline definition ID");
+        RequireText(component, "component ID");
         PipelineExecutionContext context;
         context.pipelineDefinitionId = std::move(definitionId);
         context.executionId = NextExecutionId();
@@ -53,12 +56,16 @@ struct PipelineExecutionContext
         RequireText(pipelineDefinitionId, "pipeline definition ID");
         RequireText(executionId, "execution ID");
         RequireText(rootExecutionId, "root execution ID");
+        RequireText(componentId, "component ID");
         if (IsRoot()) {
             if (rootExecutionId != executionId)
                 throw std::invalid_argument(
                     "root execution context must reference itself as root");
         } else {
             RequireText(parentExecutionId, "parent execution ID");
+            if (parentExecutionId == executionId)
+                throw std::invalid_argument(
+                    "execution context cannot be its own parent");
             if (rootExecutionId == executionId)
                 throw std::invalid_argument(
                     "child execution ID must differ from root execution ID");
@@ -78,8 +85,16 @@ private:
         const auto ticks = std::chrono::steady_clock::now()
             .time_since_epoch().count();
         const auto number = sequence.fetch_add(1, std::memory_order_relaxed) + 1;
+        unsigned long long entropy = 0;
+        try {
+            std::random_device source;
+            entropy = (static_cast<unsigned long long>(source()) << 32) ^
+                      static_cast<unsigned long long>(source());
+        } catch (...) {
+            // The monotonic clock and process-local sequence remain as fallback.
+        }
         return "pipeline-exec-" + std::to_string(ticks) + "-" +
-               std::to_string(number);
+               std::to_string(entropy) + "-" + std::to_string(number);
     }
 };
 

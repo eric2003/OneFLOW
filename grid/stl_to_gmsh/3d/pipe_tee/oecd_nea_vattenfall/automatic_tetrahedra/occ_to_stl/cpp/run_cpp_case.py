@@ -18,4 +18,4 @@ for item in (ROOT, PARENT, Path(__file__).resolve().parent):
 from run_pipe_tee_cpp_stl_case import main
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main("occ_to_stl"))
