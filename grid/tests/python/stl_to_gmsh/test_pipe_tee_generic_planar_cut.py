@@ -67,6 +67,38 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertIn("native_cpp_stl_volume_mesher", shared_source)
         self.assertNotIn("generate_volume_mesh(", shared_source)
 
+    def test_native_oecd_composite_route_events_keep_route_identity(self):
+        source = (
+            ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
+        ).read_text(encoding="utf-8")
+        start = source.index("int run_oecd_nea_vattenfall_case")
+        end = source.index("int main(", start)
+        route = source[start:end]
+
+        self.assertIn(
+            "append_implementation_event(pipelineEvents, route,",
+            route,
+        )
+        self.assertIn('"stage_end", "PASS"', route)
+        self.assertIn('"stage_end", "FAIL"', route)
+        self.assertIn(
+            '&*pipelineRoot, "oecd_nea_vattenfall." + route);',
+            route,
+        )
+        self.assertNotIn(
+            'append_implementation_event(pipelineEvents, "generic_planar_cut"',
+            route,
+        )
+
+        stl_volume_start = route.index(
+            '"OneFLOW_Geometry_CLI", "mesh-stl-volume"'
+        )
+        stl_volume_end = route.index("};", stl_volume_start)
+        stl_volume_arguments = route[stl_volume_start:stl_volume_end]
+        self.assertNotIn('"--events"', stl_volume_arguments)
+        self.assertIn('"--implementation-events"', route)
+        self.assertEqual(route.count('"--events", meshEvents.string()'), 1)
+
     def test_classification_angles_match_reparametrization_reference(self):
         surface_degrees, curve_degrees, surface_radians, curve_radians = _classification_angles({})
         self.assertEqual(surface_degrees, 40.0)

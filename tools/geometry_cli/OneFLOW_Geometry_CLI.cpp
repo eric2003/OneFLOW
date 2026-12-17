@@ -2574,7 +2574,6 @@ int run_oecd_nea_vattenfall_case(
           "--gmsh", gmshExecutable,
           "--msh-version", mshVersion,
           "--report", meshReport.string(),
-          "--events", meshEvents.string(),
           "--implementation-id", routeImplementationId,
           "--stage-id", "native_volume_mesh",
           "--working-directory", caseDirectory.string(),
@@ -2675,15 +2674,17 @@ int run_oecd_nea_vattenfall_case(
               << "  Report: " << meshReport << "\n"
               << "  Route evidence: " << routeReportPath << "\n";
     if (pipelineRoot)
-      append_implementation_event(pipelineEvents, "generic_planar_cut",
-          "stage_end", "PASS", "Generic Planar Cut root execution completed.",
-          &*pipelineRoot);
+      append_implementation_event(pipelineEvents, route,
+          "stage_end", "PASS",
+          "Native C++ OECD/NEA " + route + " root execution completed.",
+          &*pipelineRoot, "oecd_nea_vattenfall." + route);
     return 0;
   } catch (const std::exception& error) {
     if (pipelineRoot) {
       try {
-        append_implementation_event(pipelineEvents, "generic_planar_cut",
-            "stage_end", "FAIL", error.what(), &*pipelineRoot);
+        append_implementation_event(pipelineEvents, route,
+            "stage_end", "FAIL", error.what(), &*pipelineRoot,
+            "oecd_nea_vattenfall." + route);
       } catch (...) {}
     }
     std::cerr << "Native C++ OECD/NEA-Vattenfall route failed: "
