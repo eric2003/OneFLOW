@@ -241,6 +241,10 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
             "languages": sorted(all_languages),
             "implementation_ids": sorted(implementation_ids),
             "event_files": reports,
+            "execution_graph_issues": [
+                item["reason"] for item in invalid + incomplete
+                if isinstance(item, dict) and "reason" in item
+            ],
         })
     diagnostics = [
         f"{item['implementation_directory']}: {item['status']}"
@@ -249,6 +253,10 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
     if not files:
         diagnostics.append(f"No *.events.jsonl files found under {root}")
     for item in results:
+        diagnostics.extend(
+            f"{item['implementation_directory']}: {issue}"
+            for issue in item.get("execution_graph_issues", [])
+        )
         if len(item["implementation_ids"]) > 1:
             diagnostics.append(
                 f"{item['implementation_directory']}: conflicting implementation_id values "
