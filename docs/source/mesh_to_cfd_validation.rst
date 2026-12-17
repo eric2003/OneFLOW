@@ -714,3 +714,51 @@ claim that the four-route C++ delivery is complete. Language classification
 continues to come only from observed CORE execution events. The primary
 deliverable remains the four independently verified native C++ routes and
 their Mesh-to-CFD Validation evidence.
+
+Execution identity implementation status
+-----------------------------------------
+
+The first code increment now carries the execution identity through the
+Generic Planar Cut C++ route. The reusable
+``PipelineExecutionContext`` is defined in
+``codes/geometry/gmsh/include/PipelineExecutionContext.h``. It creates a
+root invocation and distinct child invocation IDs; children retain the root
+ID and record their immediate parent.
+
+For the current Generic Planar Cut execution, the recorded hierarchy is:
+
+.. code-block:: text
+
+   generic_planar_cut (root)
+     +-- source_geometry_producer
+     +-- three_plane_cut
+     +-- stl_shell_inspection
+     +-- stl_volume_mesh_adapter
+           +-- native_volume_mesh
+
+The root, source producer, cutter, shell inspection, and STL adapter write
+their own lifecycle event files. The shared native volume-mesh event writer
+records the nested native volume-mesh invocation. Each v2 event carries
+``pipeline_definition_id``, ``execution_id``,
+``parent_execution_id``, ``root_execution_id``, and
+``component_id``. Component event files remain separate: the native
+volume-mesh writer currently opens its own file with truncation, so it must
+not share a file with the parent or sibling components.
+
+The implementation detector now reads both v1 and v2 events. Legacy v1
+records remain readable and are not assigned invented execution identities.
+For v2 records, the detector groups evidence by root execution ID and checks
+that execution IDs are unique across component files, each child parent
+exists, each root exists and references itself, and parent/root identities
+agree. A missing parent or root is incomplete evidence; conflicting identity
+or duplicate execution IDs are invalid evidence. Component-specific
+``implementation_id`` values are permitted inside a composed execution;
+language classification still uses only observed CORE events.
+
+This is an initial integration, not a declaration that the overall pipeline
+contract is finished. The focused Python tests now cover nested identities,
+missing parents, and duplicate execution IDs. Build and test execution must
+still confirm the C++ changes, and the CI results must be checked before
+treating this increment as verified. The next step is to run the targeted
+verification tests and compile the Geometry CLI, then close any failures
+before extending the same execution contract to other routes.
