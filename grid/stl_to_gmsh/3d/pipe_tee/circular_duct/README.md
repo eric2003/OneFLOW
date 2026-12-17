@@ -46,26 +46,30 @@ manifest. Its output region manifest is generated from the cut surface itself.
 
 ## Native C++ implementations
 
-The Case Catalog exposes Python and Native C++ as independent implementations
-for all four routes. The OCC Native route uses
-`OneFLOW_Geometry_CLI circular-tee-occ-native` to write the canonical OCC
-geometry and invoke Gmsh directly for the MSH4 volume mesh.
+The Case Catalog keeps Python, Hybrid and Native C++ selections separate.
+All four circular-duct route slots now launch native C++ CLI commands directly
+from the GUI. The OCC Native route launches `circular-tee-occ-native-case`. The command writes the canonical OCC geometry, invokes Gmsh for the
+MSH4 volume mesh, then parses the result in C++ and checks the mode-specific
+Physical Groups and TETRA_4 elements.
 
-The three STL-derived C++ routes use
-`OneFLOW_Geometry_CLI circular-tee-occ-surface` to generate the OCC source
-surface as MSH2. Their workflow adapters then call the same public
-T-junction surface exporter and shared region-aware volume mesher as the
-Python reference. Generic Planar Cut additionally invokes the native
-`cut-three` operation, which composes the validated native two-plane cutter
-for the three terminal planes and emits a versioned raw-triangle export request.
-The Python T-junction export contract owns final STL serialization, aggregate
-regions, named port subregions and the checksum-bound region manifest. The C++
-adapters own route orchestration and native geometry/cutting; they do not
-duplicate the shared STL region serializer or volume mesher.
+The OCC→STL and temporary Manual STL alias launch `circular-tee-occ-stl-volume-case`.
+The Manual STL slot remains explicitly a temporary OCC→STL alias; an independent
+manual source-surface generator is still outstanding. Generic Planar Cut uses
+its own native CLI entry point, `circular-tee-generic-planar-cut-volume`, which
+runs OCC source generation, native MSH-to-STL export, blind-input `cut-three`,
+native STL region-manifest generation, native classified STL reconstruction,
+Gmsh volume meshing and MSH validation in one C++ process. It does not invoke
+Python route helpers or the Python surface exporter. The cutter reads only the
+source STL and explicit plane parameters, not source geometry metadata or a
+source region manifest.
+
+The native geometry CLI also provides `export-tjunction-msh` to read a named MSH 4.1 (or compatibility MSH 2.2) surface directly in C++, map the `wall`, `main_left`, `main_right`, and `branch` physical groups, and write the public STL/region-manifest contract. This is a native C++ building block; it does not change the existing Python or hybrid route adapters.
 
 The temporary Manual STL alias policy applies only to this unequal-radius
 circular-duct comparison geometry. It does not change Manual STL behavior for
 other T-junction geometries.
+
+For a complete native C++ OCC-to-STL path, use `circular-tee-occ-stl-volume`. It generates the OCC source surface MSH 4.1, converts the named physical groups to the checksum-bound STL/region-manifest artifacts through the native exporter, then calls the native classified-STL volume-mesh pipeline and MSH validator. It is a separate C++ entry point and does not replace or alter the existing Python/hybrid workflow.
 
 ## Interpretation
 

@@ -8,6 +8,7 @@ import math
 from pathlib import Path
 
 from grid.stl_import.reader import read_stl
+from tools.verification.implementation_events import ImplementationStageEvent
 from grid.stl_import.surface_cut import (
     cut_closed_surface_between_planes, cut_closed_surface_by_planes,
 )
@@ -33,6 +34,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--outlet-keep", choices=("positive", "negative"), default="negative")
     parser.add_argument("--tolerance", type=float, default=None)
     parser.add_argument("--generate-caps", action=argparse.BooleanOptionalAction, default=None)
+    parser.add_argument("--events-file", type=Path)
+    parser.add_argument("--implementation-id", default="oecd_nea_vattenfall.generic_planar_cut")
+    parser.add_argument("--stage-id", default="three_plane_cut")
     return parser
 
 
@@ -209,14 +213,27 @@ def main(argv: list[str] | None = None) -> int:
     if not source_path.is_file():
         raise SystemExit(f"Input STL does not exist: {source_path}")
     output.mkdir(parents=True, exist_ok=True)
-    if args.planes_json is not None:
-        if any(value is not None for value in (
-            args.inlet_point, args.inlet_normal, args.outlet_point, args.outlet_normal,
-        )):
-            raise SystemExit("Do not mix --planes-json with the two-plane inlet/outlet options.")
-        report = _run_multi_plane(args, source_path, output)
+    if args.events_file is None:
+        if args.planes_json is not None:
+            if any(value is not None for value in (
+                args.inlet_point, args.inlet_normal, args.outlet_point, args.outlet_normal,
+            )):
+                raise SystemExit("Do not mix --planes-json with the two-plane inlet/outlet options.")
+            report = _run_multi_plane(args, source_path, output)
+        else:
+            report = _run_two_plane(args, source_path, output)
     else:
-        report = _run_two_plane(args, source_path, output)
+        with ImplementationStageEvent(
+            args.events_file, args.stage_id, implementation_id=args.implementation_id
+        ):
+            if args.planes_json is not None:
+                if any(value is not None for value in (
+                    args.inlet_point, args.inlet_normal, args.outlet_point, args.outlet_normal,
+                )):
+                    raise SystemExit("Do not mix --planes-json with the two-plane inlet/outlet options.")
+                report = _run_multi_plane(args, source_path, output)
+            else:
+                report = _run_two_plane(args, source_path, output)
     _write_report(output, report)
     return 0
 

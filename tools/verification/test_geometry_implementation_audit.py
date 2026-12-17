@@ -83,6 +83,143 @@ class GeometryImplementationAuditTest(unittest.TestCase):
             report["native_kernel"]["public_geometry_builders"],
         )
 
+    def test_in_progress_cpp_migration_uses_only_exact_exemption(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        case = catalog["cases"][0]
+        case["required_implementation_kinds"] = ["python", "cpp"]
+        cpp = case["execution"]["implementations"][1]
+        cpp.update({
+            "kind": "hybrid",
+            "workspace_component": "cpp",
+            "target_kind": "cpp",
+            "migration": {"status": "in_progress"},
+            "work_languages": ["cpp", "python"],
+        })
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        policy = {
+            "schema": "oneflow.geometry-legacy-allowlist",
+            "version": 1,
+            "baseline_ref": None,
+            "baseline_case_ids": [],
+            "baseline_implementations": [],
+            "entries": [],
+            "cpp_migration_exemptions": [{
+                "case_id": "fixture_geometry",
+                "implementation_id": "cpp",
+                "current_kind": "hybrid",
+                "target_kind": "cpp",
+                "reason": "Fixture migration.",
+            }],
+        }
+        policy_path = root / "tools/verification/geometry_legacy_allowlist.json"
+        policy_path.parent.mkdir(parents=True, exist_ok=True)
+        policy_path.write_text(json.dumps(policy), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["summary"]["formal_missing_declarations"], 0)
+        self.assertEqual(report["summary"]["status"], "PASS", report["structural_issues"])
+        implementation = next(
+            item for item in report["cases"][0]["implementations"]
+            if item["id"] == "cpp"
+        )
+        self.assertEqual(implementation["kind"], "hybrid")
+        self.assertEqual(implementation["target_kind"], "cpp")
+        self.assertEqual(implementation["migration_status"], "in_progress")
+
+    def test_cpp_work_language_completes_migration_without_status_flag(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        cpp = catalog["cases"][0]["execution"]["implementations"][1]
+        cpp.update({
+            "kind": "hybrid",
+            "target_kind": "cpp",
+            "migration": {"status": "in_progress"},
+            "work_languages": ["cpp"],
+        })
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["summary"]["status"], "PASS", report["structural_issues"])
+        implementation = next(
+            item for item in report["cases"][0]["implementations"]
+            if item["id"] == "cpp"
+        )
+        self.assertEqual(implementation["kind"], "cpp")
+        self.assertEqual(implementation["target_kind"], "cpp")
+
+    def test_native_cpp_cli_is_registered_without_a_python_runner(self):
+        root = self._repository()
+        catalog_path = root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["execution"]["implementations"].append({
+            "id": "native_cli",
+            "kind": "native_cpp_cli",
+            "command": "s-bend",
+        })
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        cli = root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
+        cli.write_text(
+            cli.read_text(encoding="utf-8") + 'if (command == "s-bend") return run_s_bend();\\n',
+            encoding="utf-8",
+        )
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["summary"]["status"], "PASS", report["structural_issues"])
+        self.assertEqual(report["structural_issues"], [])
+
+    def test_cpp_implementation_can_use_native_cli_without_python_runner(self):
+        root = self._repository()
+        catalog_path = root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["execution"]["implementations"].append({
+            "id": "native_cpp_geometry",
+            "kind": "cpp",
+            "runner": "native_cli",
+            "command": "s-bend",
+        })
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        cli = root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
+        cli.write_text(
+            cli.read_text(encoding="utf-8") + 'if (command == "s-bend") return run_s_bend();\\n',
+            encoding="utf-8",
+        )
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["summary"]["status"], "PASS", report["structural_issues"])
+        native = next(
+            item for item in report["cases"][0]["implementations"]
+            if item["id"] == "native_cpp_geometry"
+        )
+        self.assertEqual(native["kind"], "cpp")
+        self.assertEqual(native["runner"], "native_cli")
+        self.assertEqual(native["layout"], "NATIVE_CLI")
+        self.assertEqual(native["native_dispatch"], "CONNECTED")
+
+    def test_hybrid_implementation_can_use_native_cli_runner(self):
+        root = self._repository()
+        catalog_path = root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["execution"]["implementations"].append({
+            "id": "hybrid_cli",
+            "kind": "hybrid",
+            "runner": "native_cli",
+            "command": "s-bend",
+        })
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        cli = root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
+        cli.write_text(
+            cli.read_text(encoding="utf-8") + 'if (command == "s-bend") return run_s_bend();\\n',
+            encoding="utf-8",
+        )
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["summary"]["status"], "PASS", report["structural_issues"])
+        implementation = next(
+            item for item in report["cases"][0]["implementations"]
+            if item["id"] == "hybrid_cli"
+        )
+        self.assertEqual(implementation["kind"], "hybrid")
+        self.assertEqual(implementation["runner"], "native_cli")
+        self.assertEqual(implementation["layout"], "NATIVE_CLI")
+
     def test_missing_cpp_declaration_is_formal_omission(self):
         root = self._repository()
         path = root / "grid/case_catalog.json"

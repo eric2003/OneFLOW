@@ -49,48 +49,91 @@ implementation: it is a frozen, independently registered snapshot of the
 original C++ workflow at the split point. It starts with the same behavior as
 C++, then remains separate while C++ evolves.
 
-The original C++ route may initially contain the same Python orchestration or
-Python-owned algorithm steps as Hybrid. That does not change its route
-identity: C++ is the evolving implementation track, while Hybrid preserves
-the historical mixed workflow. Remaining Python dependencies in C++ must be
-visible and progressively replaced; they must not cause the C++ Case to be
-renamed or redirected to Hybrid.
+The original C++ route keeps its stable Case ID, ``cpp/`` workspace,
+and migration identity even while Python-owned steps remain. Its ``kind``
+must nevertheless describe the actual execution work: while substantive
+Python processing remains alongside C++, declare ``kind: hybrid`` and
+``work_languages: ["cpp", "python"]``. Once those Python-owned steps have
+been replaced and the complete route performs its OneFLOW-owned work in C++,
+change the declaration to ``kind: cpp`` and ``work_languages: ["cpp"]``.
+This is a classification update, not a Case rename or a change to the frozen
+Hybrid baseline.
+
+Catalog migration fields make the distinction explicit:
+
+* ``kind`` is always the **current** implementation classification. It must
+  describe the actual work performed by the complete route today.
+* ``target_kind`` is an optional migration destination. It is not a current
+  implementation declaration and must never be counted as a required or
+  available implementation kind.
+* When ``kind`` differs from ``target_kind``, the implementation must declare
+  ``migration.status``. During ``in_progress`` Hybrid-to-C++ migration,
+  ``kind`` remains ``hybrid`` and ``work_languages`` remains
+  ``["cpp", "python"]``. The route receives no exemption from the complete
+  Hybrid validation contract.
+* A completed C++ migration is declared only after the current ``kind`` has
+  become ``cpp`` and ``work_languages`` is ``["cpp"]``. The audit rejects a
+  completed declaration that still lists Python as an actual work language.
+
+A ``cpp/`` workspace, C++ geometry kernel, implementation ID, Python launcher,
+or migration target alone cannot promote the current kind to C++. The change
+from Hybrid to C++ is made only when the route's substantive OneFLOW-owned
+algorithm and data-processing responsibilities have actually moved to C++.
 
 Terminology and route identity
 ------------------------------
 
-Use stable route identifiers in catalogs, reports, tests, and GUI metadata:
+Catalog identity and execution adapters
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. list-table::
-   :header-rows: 1
-   :widths: 20 25 55
+Keep implementation identity separate from the mechanism used to launch it.
+For catalogued implementations:
 
-   * - Route ID
-     - Display name
-     - Meaning
-   * - ``python``
-     - Python
-     - The workflow's OneFLOW algorithms execute in Python. Calling external
-       tools such as Gmsh is allowed when declared by the workflow contract.
-   * - ``hybrid``
-     - Hybrid
-     - A separate, frozen copy of the historical C++ workflow at the split
-       point. Its existing Python orchestration, C++ executable calls, and
-       other dependencies are preserved as they were; it does not track later
-       changes to the C++ route.
-   * - ``cpp``
-     - C++
-     - The evolving implementation track. It starts behaviorally equivalent
-       to Hybrid, then progressively replaces Python-owned OneFLOW algorithms
-       with C++. Native completion is reported separately.
+* ``id`` is a stable selection/reporting key. Existing identifiers such as
+  ``native_cpp_geometry`` are compatibility identifiers, not implementation
+  kinds and not directory names. Do not rename them as part of a runner or
+  directory cleanup without an explicit migration of saved selections and
+  persisted reports.
+* ``work_languages`` explicitly lists the languages that perform
+  substantive OneFLOW-owned algorithms or data/workflow processing for this
+  implementation. Third-party tools and libraries (Gmsh, OCC, CGNS, HDF5,
+  etc.) are not included.
+* ``kind`` is derived from ``work_languages``: ``["python"]`` means
+  ``python``; ``["cpp"]`` means ``cpp``; and ``["cpp", "python"]`` means
+  ``hybrid``. The Case implementation audit checks that the declared
+  ``kind`` matches this language ownership.
+* A Python script that only prepares paths/arguments and starts a C++ process,
+  then leaves the work and results to that process, does not make the route
+  Hybrid. It remains ``kind: cpp``. A script that performs Python algorithms,
+  generates or transforms mesh data, validates/processes results, or
+  otherwise shares substantive workflow work with C++ is ``kind: hybrid``.
+* ``workspace_component`` identifies only the on-disk implementation folder.
+  It is not evidence of implementation kind; a compatibility folder named
+  ``hybrid`` may contain a thin launcher for a ``cpp`` implementation.
+* ``runner`` identifies only the execution adapter. The default
+  ``script`` runner uses a declared script; ``native_cli`` invokes a
+  prebuilt native command. Neither runner choice determines ``kind``.
+  A native CLI may be ``cpp``, or ``hybrid`` if it also performs substantive
+  Python work (for example through an embedded Python runtime).
+* ``command`` is the command identifier consumed by the ``native_cli``
+  runner. It does not create a separate implementation route.
+Do not use ``native_cpp_cli`` as an implementation ``kind``. That spelling
+combined language and launch mechanism and caused catalog validation,
+workspace selection, and command dispatch to treat unlike concepts as one.
+Runtime command dispatch branches on ``runner`` while GUI selection and
+implementation inventories branch on ``kind`` and stable ``id``.
 
-"Pure Python" and "pure C++" describe ownership of OneFLOW algorithms, not
-the implementation language of every dependency. For example, using Gmsh,
-CGNS, HDF5, OCC, or another declared third-party library does not make a
-route Hybrid. Hybrid is identified by its historical baseline lineage, not by
-reclassifying its algorithms at runtime. A OneFLOW Python dependency in the
-C++ route marks an unfinished native migration; it does not change the route
-name or cause C++ to follow Hybrid.
+Do not infer ``kind`` from an implementation ID, historical lineage,
+directory name, script extension, or runner. IDs remain stable selection and
+reporting keys; the declared kind must reflect the actual Python/C++ work
+performed by the complete execution call chain, including imported modules.
+
+"Pure Python" and "pure C++" describe ownership of OneFLOW algorithms and
+substantive workflow work, not the implementation language of every dependency
+or launch adapter. Using Gmsh, CGNS, HDF5, OCC, or another declared third-party
+library does not make a route Hybrid. Likewise, a Python GUI or thin launcher
+does not make an otherwise independent C++ implementation Hybrid. Hybrid
+requires actual Python and C++ contributions to the route's work.
 
 Architectural layers
 --------------------

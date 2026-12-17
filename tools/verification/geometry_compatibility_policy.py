@@ -37,12 +37,15 @@ def load_geometry_compatibility_policy(repository_root: Path) -> dict[str, Any]:
     case_ids = policy.get("baseline_case_ids")
     implementations = policy.get("baseline_implementations")
     entries = policy.get("entries")
+    cpp_migrations = policy.get("cpp_migration_exemptions", [])
     if not isinstance(case_ids, list) or not all(isinstance(item, str) and item for item in case_ids):
         raise ValueError(f"{path}: baseline_case_ids must be a list of non-empty IDs")
     if len(case_ids) != len(set(case_ids)):
         raise ValueError(f"{path}: duplicate baseline case ID")
     if not isinstance(implementations, list) or not isinstance(entries, list):
         raise ValueError(f"{path}: baseline_implementations and entries must be arrays")
+    if not isinstance(cpp_migrations, list):
+        raise ValueError(f"{path}: cpp_migration_exemptions must be an array")
     baseline = set()
     for item in implementations:
         if not isinstance(item, dict) or not all(
@@ -82,6 +85,22 @@ def load_geometry_compatibility_policy(repository_root: Path) -> dict[str, Any]:
             raise ValueError(f"{path}: {key} must require periodic review")
         if not isinstance(entry.get("migration_target"), str) or not entry["migration_target"].strip():
             raise ValueError(f"{path}: {key} requires a migration_target")
+
+    cpp_migration_by_identity = {}
+    for item in cpp_migrations:
+        if not isinstance(item, dict) or not all(
+            isinstance(item.get(key), str) and item[key].strip()
+            for key in ("case_id", "implementation_id", "current_kind", "target_kind", "reason")
+        ):
+            raise ValueError(f"{path}: malformed C++ migration exemption")
+        if item["target_kind"] != "cpp" or item["current_kind"] not in {"python", "hybrid"}:
+            raise ValueError(f"{path}: C++ migration exemptions must target cpp from python or hybrid")
+        key = (item["case_id"], item["implementation_id"])
+        if key in cpp_migration_by_identity:
+            raise ValueError(f"{path}: duplicate C++ migration exemption {key}")
+        cpp_migration_by_identity[key] = item
+    policy["_cpp_migration_by_identity"] = cpp_migration_by_identity
+
     policy["_baseline_case_ids"] = set(case_ids)
     policy["_baseline_implementations"] = baseline
     policy["_entries_by_identity"] = {
@@ -118,3 +137,11 @@ def is_exempt(
     specific = policy["_entries_by_identity"].get((case_id, implementation_id), set())
     case_wide = policy["_entries_by_identity"].get((case_id, "*"), set())
     return rule in specific or rule in case_wide
+
+    
+def cpp_migration_is_exempt(policy: dict[str, Any], case_id: str,
+                            implementation_id: str, current_kind: str,
+                            target_kind: str) -> bool:
+    item = policy.get("_cpp_migration_by_identity", {}).get((case_id, implementation_id))
+    return bool(item and item.get("current_kind") == current_kind
+                and item.get("target_kind") == target_kind == "cpp")

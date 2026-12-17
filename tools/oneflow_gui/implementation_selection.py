@@ -74,16 +74,43 @@ def resolve_case_implementation(
         selected_id = implementation_id
 
     if require_executable:
+        kind = _field(selected, "kind")
+        if kind not in {"python", "hybrid", "cpp"}:
+            raise ValueError(
+                f"Case {case_id!r} implementation {selected_id!r} "
+                f"uses unsupported kind {kind!r}; expected python, hybrid, or cpp."
+            )
         status = _field(selected, "status", "Implemented")
         if status in {"Not Implemented", "Blocked", "Not Applicable"}:
             raise ValueError(
                 f"Case {case_id!r} implementation {selected_id!r} "
                 f"has status {status!r} and cannot be executed."
             )
-        script = _field(selected, "script", _field(selected, "runner_script"))
-        if script is None or not str(script).strip():
+        runner = _field(selected, "runner", "script")
+        if runner == "native_cli":
+            # Runner describes the launch mechanism, not implementation
+            # composition. A native process may also host Python work.
+            command = _field(selected, "command")
+            if (
+                not isinstance(command, str)
+                or not command.strip()
+                or any(not (character.islower() or character.isdigit() or character == "-")
+                       for character in command)
+            ):
+                raise ValueError(
+                    f"Case {case_id!r} implementation {selected_id!r} "
+                    "must declare a valid native CLI command."
+                )
+        elif runner == "script":
+            script = _field(selected, "script", _field(selected, "runner_script"))
+            if script is None or not str(script).strip():
+                raise ValueError(
+                    f"Case {case_id!r} implementation {selected_id!r} "
+                    "must declare an executable script."
+                )
+        else:
             raise ValueError(
                 f"Case {case_id!r} implementation {selected_id!r} "
-                "must declare an executable script."
+                f"uses unsupported runner {runner!r}."
             )
     return CaseImplementationSelection(selected_id, selected, explicit)

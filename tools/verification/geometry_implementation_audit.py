@@ -9,11 +9,11 @@ from typing import Any
 
 try:
     from .geometry_compatibility_policy import (
-        implementation_is_legacy, is_exempt, load_geometry_compatibility_policy,
+        implementation_is_legacy, is_exempt, cpp_migration_is_exempt, load_geometry_compatibility_policy,
     )
 except ImportError:  # Direct script execution from tools/verification.
     from geometry_compatibility_policy import (
-        implementation_is_legacy, is_exempt, load_geometry_compatibility_policy,
+        implementation_is_legacy, is_exempt, cpp_migration_is_exempt, load_geometry_compatibility_policy,
     )
 
 GEOMETRY_CASE_PREFIX = "grid/stl_to_gmsh/3d/"
@@ -153,29 +153,33 @@ def _implementation_records(case: dict[str, Any]) -> list[dict[str, Any]]:
     if isinstance(declared, list) and declared:
         return [item for item in declared if isinstance(item, dict)]
     kind, script = execution.get("kind"), execution.get("script")
-    if kind in {"python", "cpp"} and script:
+    if kind in {"python", "hybrid", "cpp"} and script:
         return [{"id": f"legacy_{kind}", "kind": kind, "script": script,
                  "status": "Implemented", "declaration_source": "legacy execution.kind/script"}]
+    command = execution.get("command")
+    if kind == "native_cpp_cli" and isinstance(command, str) and command:
+        return [{"id": "legacy_native_cpp_cli", "kind": kind, "command": command,
+                 "status": "Implemented", "declaration_source": "legacy execution.kind/command"}]
     return []
 
 def _expected_kinds(case: dict[str, Any], root: Path) -> list[str]:
     required = case.get("required_implementation_kinds")
     if isinstance(required, list) and required:
-        return sorted({kind for kind in required if kind in {"python", "cpp"}})
+        return sorted({"cpp" if kind == "native_cpp_cli" else kind for kind in required if kind in {"python", "hybrid", "cpp", "native_cpp_cli"}})
     directory = case.get("directory")
     if not isinstance(directory, str):
         return []
     normalized = directory.replace("\\", "/").strip("/")
     tail = normalized.rsplit("/", 1)[-1].lower()
-    if tail in {"python", "cpp"}:
+    if tail in {"python", "hybrid", "cpp"}:
         return [tail]
     case_dir = root / normalized
     if case_dir.is_dir():
-        children = [kind for kind in ("python", "cpp") if (case_dir / kind).is_dir()]
+        children = [kind for kind in ("python", "hybrid", "cpp") if (case_dir / kind).is_dir()]
         if children:
             return children
     parts = normalized.lower().split("/")
-    return [kind for kind in ("python", "cpp") if kind in parts]
+    return [kind for kind in ("python", "hybrid", "cpp") if kind in parts]
 
 def _discovered_runner_kinds(case_directory: Path) -> list[str]:
     """Infer producer languages only from actual route runner files.
@@ -194,9 +198,9 @@ def _discovered_runner_kinds(case_directory: Path) -> list[str]:
         ):
             continue
         parts = case_parts | {part.lower() for part in runner.relative_to(case_directory).parts}
-        if "hybrid" in parts or "cpp" in parts:
-            # Hybrid is a frozen route copy of the original C++ workflow;
-            # its implementation kind remains cpp for algorithm ownership audits.
+        if "hybrid" in parts:
+            kinds.add("hybrid")
+        elif "cpp" in parts:
             kinds.add("cpp")
         elif "python" in parts:
             kinds.add("python")
@@ -483,6 +487,7 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
     if not isinstance(cases, list):
         raise ValueError("grid/case_catalog.json: 'cases' must be an array")
     inventory, formal_omissions, unimplemented, not_applicable, structural_issues = [], [], [], [], []
+    active_cpp_migration_exemptions: set[tuple[str, str]] = set()
     build_registration_gaps: list[dict[str, str]] = []
     kernel = _native_kernel_status(root)
     unregistered_directories = _discover_geometry_runner_directories(root, catalog)
@@ -531,7 +536,14 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
                 })
             continue
         implementations = _implementation_records(case)
-        declared_kinds = {item.get("kind") for item in implementations}
+        declared_kinds = {
+            "cpp" if item.get("kind") == "native_cpp_cli" else item.get("kind")
+            for item in implementations
+        }
+        declared_kinds.update(
+            item.get("target_kind") for item in implementations
+            if item.get("target_kind") in {"python", "hybrid", "cpp"}
+        )
         expected_kinds = _expected_kinds(case, root)
         missing_kinds = sorted(set(expected_kinds) - declared_kinds)
         for kind in missing_kinds:
@@ -541,15 +553,33 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
         for implementation in implementations:
             implementation_id = str(implementation.get("id", "<missing-id>"))
             kind, status, script = implementation.get("kind"), implementation.get("status", "Implemented"), implementation.get("script")
-            if kind not in {"python", "cpp"}:
+            if kind not in {"python", "hybrid", "cpp", "native_cpp_cli"}:
                 structural_issues.append(f"{case_id}/{implementation_id}: unsupported implementation kind {kind!r}")
                 continue
             if status not in {"Not Implemented", "Implemented", "Not Verified", "Blocked", "Ready", "Not Applicable"}:
                 structural_issues.append(f"{case_id}/{implementation_id}: unsupported status {status!r}")
                 continue
+            target_kind = implementation.get("target_kind")
+            migration = implementation.get("migration")
+            work_languages = implementation.get("work_languages")
+            language_set = set(work_languages) if isinstance(work_languages, list) else set()
+            if target_kind == "cpp" and language_set == {"cpp"}:
+                kind = "cpp"
+            if target_kind is not None:
+                if target_kind not in {"python", "hybrid", "cpp"}:
+                    structural_issues.append(f"{case_id}/{implementation_id}: unsupported target_kind {target_kind!r}")
+                elif target_kind != kind:
+                    if target_kind != "cpp":
+                        structural_issues.append(f"{case_id}/{implementation_id}: only migrations targeting cpp may differ from the current implementation kind")
+                    elif cpp_migration_is_exempt(compatibility, case_id, implementation_id, kind, target_kind):
+                        active_cpp_migration_exemptions.add((case_id, implementation_id))
+                    else:
+                        structural_issues.append(f"{case_id}/{implementation_id}: current kind {kind!r} differs from target_kind cpp without an exact C++ migration exemption")
+            elif migration is not None:
+                structural_issues.append(f"{case_id}/{implementation_id}: migration metadata requires target_kind")
             if status in {"Not Implemented", "Not Applicable"}:
-                if script:
-                    structural_issues.append(f"{case_id}/{implementation_id}: unavailable implementation must not declare a runner")
+                if script or implementation.get("command") is not None:
+                    structural_issues.append(f"{case_id}/{implementation_id}: unavailable implementation must not declare an executable")
                 reason = implementation.get("reason")
                 if not isinstance(reason, str) or not reason.strip():
                     structural_issues.append(f"{case_id}/{implementation_id}: unavailable implementation requires a reason")
@@ -564,6 +594,55 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
                 implementation_results.append({"id": implementation_id, "kind": kind, "status": result_status,
                                                 "classification": "LEGACY" if implementation_is_legacy(compatibility, case_id, implementation) else "STRICT_NEW",
                                                 "runner": None, "layout": "NOT_APPLICABLE", "native_dispatch": "NOT_APPLICABLE"})
+                continue
+            # Runner and kind are independent. A native CLI can execute
+            # a Hybrid implementation when the process also performs
+            # substantive Python work (for example, via embedded Python).
+            is_native_cli = (
+                kind == "native_cpp_cli"
+                or implementation.get("runner") == "native_cli"
+            )
+            if is_native_cli:
+                command = implementation.get("command")
+                if script is not None:
+                    structural_issues.append(
+                        f"{case_id}/{implementation_id}: native C++ CLI must not declare a runner script"
+                    )
+                valid_command = (
+                    isinstance(command, str)
+                    and bool(command)
+                    and all(character.islower() or character.isdigit() or character == "-" for character in command)
+                )
+                cli_source = _repo_file(root, "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp")
+                native_dispatch = "CONNECTED" if (
+                    valid_command and cli_source is not None
+                    and f'"{command}"' in cli_source.read_text(encoding="utf-8", errors="replace")
+                ) else "UNCONFIRMED"
+                if not valid_command:
+                    structural_issues.append(
+                        f"{case_id}/{implementation_id}: native C++ CLI requires a valid command"
+                    )
+                elif native_dispatch != "CONNECTED":
+                    structural_issues.append(
+                        f"{case_id}/{implementation_id}: native C++ CLI command {command!r} "
+                        "is not registered in OneFLOW_Geometry_CLI.cpp"
+                    )
+                native_build_status = (
+                    "REGISTERED_SHARED_KERNEL"
+                    if kernel["status"] == "CONNECTED"
+                    else "SHARED_KERNEL_REGISTRATION_INCOMPLETE"
+                )
+                implementation_results.append({
+                    "id": implementation_id, "kind": kind,
+                    "status": "IMPLEMENTED_STATICALLY_CONNECTED"
+                    if native_dispatch == "CONNECTED" else "IMPLEMENTED_RUNNER_ONLY",
+                    "classification": "LEGACY" if implementation_is_legacy(
+                        compatibility, case_id, implementation
+                    ) else "STRICT_NEW",
+                    "runner": "native_cli", "command": command, "layout": "NATIVE_CLI",
+                    "native_dispatch": native_dispatch,
+                    "native_build_status": native_build_status,
+                })
                 continue
             runner = _repo_file(root, script)
             if runner is None:
@@ -605,7 +684,7 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
             source = runner.read_text(encoding="utf-8", errors="replace")
             native_dispatch = "NOT_REQUIRED"
             native_build_status = "NOT_REQUIRED"
-            if kind == "cpp":
+            if kind in {"cpp", "hybrid"}:
                 call_chain = _imported_python_sources(root, runner)
                 runtime_compile = _uses_per_case_compiler(call_chain)
                 native_dispatch = "CONNECTED" if (
@@ -626,6 +705,8 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
                     native_build_status = "REGISTERED_SHARED_KERNEL" if kernel["status"] == "CONNECTED" else "SHARED_KERNEL_REGISTRATION_INCOMPLETE"
             implementation_results.append({
                 "id": implementation_id, "kind": kind,
+                "target_kind": target_kind,
+                "migration_status": migration.get("status") if isinstance(migration, dict) else None,
                 "status": "IMPLEMENTED_STATICALLY_CONNECTED" if kind == "python" or native_dispatch == "CONNECTED" else "IMPLEMENTED_RUNNER_ONLY",
                 "classification": "LEGACY" if implementation_is_legacy(compatibility, case_id, implementation) else "STRICT_NEW",
                 "runner": normalized_script, "layout": layout,
@@ -635,7 +716,7 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
             "case_id": case_id, "directory": directory.replace("\\", "/"),
             "classification": case_classification,
             "directory_exists": directory_exists, "expected_kinds": expected_kinds,
-            "declared_kinds": sorted(kind for kind in declared_kinds if kind in {"python", "cpp"}),
+            "declared_kinds": sorted(kind for kind in declared_kinds if kind in {"python", "hybrid", "cpp"}),
             "missing_declarations": missing_kinds, "implementations": implementation_results,
         })
     if kernel["status"] != "CONNECTED":
@@ -670,6 +751,8 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
         "structural_issues": sorted(set(structural_issues)),
         "interpretation": {
             "formal_omission": "A discovered implementation kind has no catalog declaration.",
+            "implementation_kind": "The implementation kind is its current execution classification; target_kind is a migration destination, not a current implementation declaration.",
+            "migration": "Only an explicitly listed current-kind to cpp target mismatch is temporarily accepted; Python and Hybrid continue to be audited as their current kinds.",
             "not_implemented": "The catalog explicitly declares the implementation unavailable; this is not a missing declaration.",
             "implemented_static_connection": "The runner exists and native adapter is statically recognizable; runtime correctness is not implied.",
             "runtime_validation": "Only a successful case execution and its evidence can establish runtime validation.",

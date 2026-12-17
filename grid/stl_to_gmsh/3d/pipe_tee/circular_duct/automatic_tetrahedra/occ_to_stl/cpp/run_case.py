@@ -13,7 +13,7 @@ if str(ROOT) not in sys.path:
 if str(AUTO) not in sys.path:
     sys.path.insert(0, str(AUTO))
 
-from run_cpp_route import main
+from run_native_cpp_route import main
 
 if __name__ == "__main__":
     raise SystemExit(main("occ_to_stl"))

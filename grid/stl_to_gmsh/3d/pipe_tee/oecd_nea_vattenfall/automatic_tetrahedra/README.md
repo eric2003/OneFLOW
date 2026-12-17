@@ -183,16 +183,22 @@ Each Mesh-to-CFD implementation workspace uses the language directory name
 stable implementation IDs for selection and reporting, while the explicit
 `workspace_component` controls only the on-disk directory name.
 
-The native C++ OCC implementation is exposed alongside the Python reference
-entry point in `occ_native/run_cpp_case.py`. All OECD C++ routes invoke the
-prebuilt `OneFLOW_Geometry_CLI` command
-`oecd-nea-vattenfall-tee`, compiled as part of the normal CMake build. A case
-run never searches for or invokes a C++ compiler and never creates a
-case-specific executable. The native C++ STL-region producer is also available
-for `occ_to_stl`. The benchmark-specific Manual STL C++ entry point
-deliberately delegates to that same C++ OCC-to-STL producer, matching the
-documented temporary Manual STL alias; it is not an independent hand-built
-STL implementation.
+The standalone native C++ geometry producer is exposed by the
+`oecd-nea-vattenfall-tee` command in the prebuilt
+`OneFLOW_Geometry_CLI`. Mesh-to-CFD Validation selects four
+benchmark-specific C++ commands from the same executable:
+`oecd-nea-vattenfall-occ-native-case`,
+`oecd-nea-vattenfall-occ-to-stl-case`,
+`oecd-nea-vattenfall-manual-stl-alias-case`, and
+`oecd-nea-vattenfall-generic-planar-cut-case`. These commands load the
+geometry dimensions from this benchmark file and orchestrate the existing
+native C++ geometry producer, cutter, and volume-mesh pipeline directly. The
+GUI does not invoke a Python runner or compile a case-specific executable for
+these C++ choices. The Python and Hybrid selections continue to use their
+existing runners. The benchmark-specific Manual STL C++ command deliberately
+delegates to the same C++ OCC-to-STL producer, matching the documented
+temporary Manual STL alias; it is not an independent hand-built STL
+implementation.
 
 The OCC-to-STL C++ entry point uses the prebuilt native C++ geometry
 CLI for both source-surface generation and volume meshing. Its

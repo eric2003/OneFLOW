@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -13,7 +14,8 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from PySide6.QtCore import QThread, Signal, Qt
+from PySide6.QtCore import QThread, Signal, Qt, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QComboBox, QDialog, QFormLayout, QHBoxLayout, QHeaderView, QLabel,
     QFileDialog, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton,
@@ -23,6 +25,7 @@ from PySide6.QtWidgets import (
 
 from .command_line import format_command_arguments
 from .execution_progress import parse_progress_event
+from tools.verification.implementation_detection import scan_implementation_logs
 
 from grid.stl_to_gmsh.run_report import write_run_report
 
@@ -51,11 +54,16 @@ class MeshValidationWorker(QThread):
 
     def __init__(
         self, commands: list[tuple[str, tuple[str, ...], Path]],
-        log_directory: Path,
+        log_directory: Path, directory_log_path: Path | None = None,
     ) -> None:
         super().__init__()
         self._commands = commands
         self._log_directory = Path(log_directory)
+        self._directory_log_path = (
+            Path(directory_log_path) if directory_log_path is not None
+            else self._log_directory.parent / "_validation-output-directories.log"
+        )
+        self._recorded_stage_directories: set[str] = set()
         self._cancel = threading.Event()
         self._process: subprocess.Popen[str] | None = None
         self._lock = threading.Lock()
@@ -71,6 +79,8 @@ class MeshValidationWorker(QThread):
         passed: list[str] = []
         failed: list[str] = []
         self._log_directory.mkdir(parents=True, exist_ok=True)
+        self._directory_log_path.parent.mkdir(parents=True, exist_ok=True)
+        self._directory_log_path.write_text("", encoding="utf-8", newline="\n")
         for label, arguments, working_directory in self._commands:
             if self._cancel.is_set():
                 break
@@ -106,6 +116,15 @@ class MeshValidationWorker(QThread):
                                     event = parse_progress_event(rendered_line)
                                     if event is not None:
                                         progress_events.append(event)
+                                        stage_directory = event.get("stage_directory")
+                                        if isinstance(stage_directory, str) and stage_directory.strip():
+                                            directory = str(Path(stage_directory).expanduser())
+                                            if directory not in self._recorded_stage_directories:
+                                                self._recorded_stage_directories.add(directory)
+                                                with self._directory_log_path.open(
+                                                    "a", encoding="utf-8", newline="\n"
+                                                ) as directory_log:
+                                                    directory_log.write(directory + os.sep + "\n")
                                         log_stream.write(rendered_line + "\n")
                                         log_stream.flush()
                                         self.progress_event.emit(event)
@@ -566,10 +585,18 @@ class MeshValidationDialog(QDialog):
                 else UserDataPaths.discover().mesh_validation
             )
         )
-        self.workspace_label = QLabel("Validation output: " + str(workspace))
+        self.workspace_label = QLabel("Validation output: waiting for an active Stage.")
         self.workspace_label.setWordWrap(True)
         self.workspace_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        content_layout.addWidget(self.workspace_label)
+        workspace_row = QHBoxLayout()
+        workspace_row.addWidget(self.workspace_label, 1)
+        self.view_directories_button = QPushButton("View directories")
+        self.view_directories_button.setToolTip(
+            "Open the plain-text list of Stage working directories from the latest run."
+        )
+        self.view_directories_button.clicked.connect(self._open_directory_log)
+        workspace_row.addWidget(self.view_directories_button)
+        content_layout.addLayout(workspace_row)
         self.case_tree.itemChanged.connect(
             lambda _item, _column: self._refresh_workspace_label()
         )
@@ -676,9 +703,51 @@ class MeshValidationDialog(QDialog):
         self.history_tree.itemDoubleClicked.connect(self._open_selected_history_run)
         history_layout.addWidget(self.history_tree, 1)
         self.result_tabs.addTab(history_page, "Run History")
+
+        detection_page = QWidget(self)
+        detection_layout = QVBoxLayout(detection_page)
+        detection_actions = QHBoxLayout()
+        detection_actions.addWidget(QLabel("Runtime implementation evidence"))
+        detection_actions.addStretch(1)
+        self.refresh_implementation_detection_button = QPushButton("Scan")
+        self.refresh_implementation_detection_button.clicked.connect(
+            self._refresh_implementation_detection
+        )
+        detection_actions.addWidget(self.refresh_implementation_detection_button)
+        detection_layout.addLayout(detection_actions)
+        self.implementation_detection_summary = QLabel(
+            "Scans existing event logs; folder names are grouping hints only."
+        )
+        self.implementation_detection_summary.setWordWrap(True)
+        detection_layout.addWidget(self.implementation_detection_summary)
+        self.implementation_detection_tree = QTreeWidget()
+        self.implementation_detection_tree.setColumnCount(5)
+        self.implementation_detection_tree.setHeaderLabels(
+            ["Implementation / event log", "Classification", "Evidence status",
+             "Core languages", "Diagnostics"]
+        )
+        self.implementation_detection_tree.setAlternatingRowColors(True)
+        self.implementation_detection_tree.header().setSectionResizeMode(
+            0, QHeaderView.ResizeMode.Interactive
+        )
+        self.implementation_detection_tree.header().setSectionResizeMode(
+            1, QHeaderView.ResizeMode.ResizeToContents
+        )
+        self.implementation_detection_tree.header().setSectionResizeMode(
+            2, QHeaderView.ResizeMode.ResizeToContents
+        )
+        self.implementation_detection_tree.header().setSectionResizeMode(
+            3, QHeaderView.ResizeMode.ResizeToContents
+        )
+        self.implementation_detection_tree.header().setSectionResizeMode(
+            4, QHeaderView.ResizeMode.Stretch
+        )
+        detection_layout.addWidget(self.implementation_detection_tree, 1)
+        self.result_tabs.addTab(detection_page, "Implementation Detection")
         content_layout.addWidget(self.result_tabs, 1)
         self._refresh_workspace_label()
         self._refresh_run_history()
+        self._refresh_implementation_detection()
 
         buttons = QHBoxLayout()
         self.open_run_button = QPushButton("Open Run...")
@@ -748,25 +817,29 @@ class MeshValidationDialog(QDialog):
 
         unique_paths = list(dict.fromkeys(Path(path) for path in paths))
         if len(unique_paths) == 1:
-            rendered = str(unique_paths[0])
-            self.workspace_label.setText("Validation output: " + rendered)
-            self.workspace_label.setToolTip(rendered)
             self._history_workspace = unique_paths[0]
+            rendered_directory = str(unique_paths[0])
+            self.workspace_label.setText("Validation output: " + rendered_directory)
+            self.workspace_label.setToolTip(rendered_directory)
         else:
-            rendered_paths = [str(path) for path in unique_paths]
-            visible_paths = rendered_paths[:5]
-            suffix = (
-                f"\n… and {len(rendered_paths) - len(visible_paths)} more"
-                if len(rendered_paths) > len(visible_paths) else ""
-            )
-            self.workspace_label.setText(
-                f"Validation output ({len(rendered_paths)} Case-specific directories):\n"
-                + "\n".join(visible_paths) + suffix
-            )
-            self.workspace_label.setToolTip("\n".join(rendered_paths))
             self._history_workspace = UserDataPaths.discover().mesh_validation
+            self.workspace_label.setText(
+                f"Validation output: {len(unique_paths)} selected Case workspaces"
+            )
+            self.workspace_label.setToolTip("\n".join(str(path) for path in unique_paths))
         if hasattr(self, "history_tree"):
             self._refresh_run_history()
+
+    def _open_directory_log(self) -> None:
+        """Open the latest run's concise Stage-directory inventory."""
+        path = UserDataPaths.discover().mesh_validation / "_validation-output-directories.log"
+        if not path.is_file():
+            QMessageBox.information(
+                self, "Validation directories",
+                "No Stage directory log is available yet. Run validation first.",
+            )
+            return
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
 
     def _set_subtree_state(self, item: QTreeWidgetItem, state: Qt.CheckState) -> None:
         item.setCheckState(0, state)
@@ -946,7 +1019,8 @@ class MeshValidationDialog(QDialog):
         self.run_button.setEnabled(False)
         self.stop_button.setEnabled(True)
         log_directory = UserDataPaths.discover().mesh_validation / "_execution-logs"
-        self._worker = MeshValidationWorker(commands, log_directory)
+        directory_log_path = UserDataPaths.discover().mesh_validation / "_validation-output-directories.log"
+        self._worker = MeshValidationWorker(commands, log_directory, directory_log_path)
         self.execution_stage_tree.clear()
         self.execution_progress.setValue(0)
         self.execution_summary.setText("Execution started. Waiting for structured stage events.")
@@ -964,6 +1038,11 @@ class MeshValidationDialog(QDialog):
         stage_id = str(event.get("stage_id") or case_id)
         status = str(event.get("status") or "running")
         message = str(event.get("message") or "")
+        stage_directory = event.get("stage_directory")
+        if status == "running" and isinstance(stage_directory, str) and stage_directory.strip():
+            rendered_directory = str(Path(stage_directory).expanduser())
+            self.workspace_label.setText("Validation output: " + rendered_directory)
+            self.workspace_label.setToolTip(rendered_directory)
         if event.get("progress_scope") == "substage":
             completed = event.get("completed_substages")
             total = event.get("total_substages")
@@ -1069,6 +1148,46 @@ class MeshValidationDialog(QDialog):
         directory = QFileDialog.getExistingDirectory(self, "Recover Mesh Validation Run", "")
         if directory:
             self._show_run_directory(Path(directory).expanduser().resolve())
+
+
+    def _refresh_implementation_detection(self) -> None:
+        self.implementation_detection_tree.clear()
+        root = Path(self._history_workspace)
+        try:
+            report = scan_implementation_logs(root)
+        except (OSError, ValueError, TypeError) as error:
+            self.implementation_detection_summary.setText(
+                f"Implementation detection failed for {root}: {error}"
+            )
+            return
+        self.implementation_detection_summary.setText(
+            f"Scan root: {report['root']} | Event files: {report.get('event_file_count', 0)}"
+            f" | Result: {report['status']}"
+        )
+        for implementation in report.get("implementations", []):
+            languages = ", ".join(implementation["languages"]) or "No core language evidence"
+            parent = QTreeWidgetItem(self.implementation_detection_tree, [
+                implementation["implementation_directory"],
+                implementation["classification"], implementation["status"],
+                languages, ""
+            ])
+            parent.setToolTip(0, implementation["implementation_directory"])
+            for event_file in implementation["event_files"]:
+                issues = "; ".join(event_file["issues"])
+                child = QTreeWidgetItem(parent, [
+                    event_file["path"], ", ".join(event_file["languages"]) or "—",
+                    event_file["status"], ", ".join(event_file["stages"]) or "—",
+                    issues or f"{event_file['events']} event(s)"
+                ])
+                child.setToolTip(0, event_file["path"])
+                child.setToolTip(4, issues)
+            parent.setExpanded(True)
+        if not report.get("implementations"):
+            QTreeWidgetItem(self.implementation_detection_tree, [
+                "No *.events.jsonl files found", "INCOMPLETE",
+                "LEGACY_NO_TRACE", "—",
+                "No runtime language evidence is available under the scan root."
+            ])
 
     def _refresh_run_history(self) -> None:
         self.history_tree.clear()
@@ -1277,6 +1396,7 @@ class MeshValidationDialog(QDialog):
         self.log_view.appendPlainText("OVERALL: " + verdict)
         self.result_summary.setText("OVERALL: " + verdict)
         self._refresh_run_history()
+        self._refresh_implementation_detection()
 
     def _worker_finished(self) -> None:
         self._worker = None

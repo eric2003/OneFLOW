@@ -228,8 +228,8 @@ def _audit_case_catalog(
         python_scripts: set[str] = set()
         python_runner_trees: dict[str, ast.AST] = {}
 
-        def check_runner(kind: Any, script: Any, label: str) -> str | None:
-            if kind not in ("python", "cpp"):
+        def check_script_runner(kind: Any, script: Any, label: str) -> str | None:
+            if kind not in ("python", "hybrid", "cpp"):
                 issues.append(f"{case_id}: unsupported {label} implementation kind {kind!r}")
                 return None
             resolved = _repository_file(root, script, f"{case_id} {label} runner", issues)
@@ -247,14 +247,8 @@ def _audit_case_catalog(
                     issues.append(f"{case_id}: invalid Python runner {normalized}: {error}")
             return normalized
 
-        # Validate the default entry point as well as each selectable implementation.
-        # With explicit implementations, per-entry kinds are authoritative; the
-        # top-level script is a compatibility/default path and may not be a Python
-        # implementation (for example, a C++-only case).
         if explicit_implementations and execution.get("script"):
-            _repository_file(
-                root, execution.get("script"), f"{case_id} default runner", issues
-            )
+            _repository_file(root, execution.get("script"), f"{case_id} default runner", issues)
 
         cpp_scripts: list[tuple[str, str]] = []
         declared_kinds: set[str] = set()
@@ -269,39 +263,52 @@ def _audit_case_catalog(
             kind = implementation.get("kind", execution.get("kind"))
             status = implementation.get("status", "Implemented")
             implementation_id = str(implementation.get("id", "<unknown>"))
-            if kind in ("python", "cpp"):
+            if kind in ("python", "hybrid", "cpp"):
                 declared_kinds.add(kind)
+            target_kind = implementation.get("target_kind")
+            if target_kind in ("python", "hybrid", "cpp"):
+                declared_kinds.add(target_kind)
             if status not in allowed_statuses:
-                issues.append(
-                    f"{case_id}: implementation {implementation_id} has "
-                    f"unsupported status {status!r}"
-                )
+                issues.append(f"{case_id}: implementation {implementation_id} has unsupported status {status!r}")
                 continue
             implementation_mode = implementation.get("implementation")
-            if implementation_mode and implementation_mode != kind:
+            if implementation_mode is not None and implementation_mode not in {"python", "cpp"}:
                 issues.append(
-                    f"{case_id}: implementation {implementation_id} "
-                    f"declares mode {implementation_mode!r} but kind is {kind!r}"
+                    f"{case_id}: implementation {implementation_id} declares "
+                    f"unsupported script dispatch mode {implementation_mode!r}"
                 )
             script = implementation.get("script")
+            command = implementation.get("command")
+            runner = implementation.get("runner", "script")
+            if runner not in ("script", "native_cli"):
+                issues.append(f"{case_id}: implementation {implementation_id} has unsupported runner {runner!r}")
+                continue
             if status in {"Not Implemented", "Not Applicable"}:
                 if script is not None:
-                    issues.append(
-                        f"{case_id}: {status} implementation {implementation_id} "
-                        "must not declare an executable script"
-                    )
+                    issues.append(f"{case_id}: {status} implementation {implementation_id} must not declare an executable script")
+                if command is not None:
+                    issues.append(f"{case_id}: {status} implementation {implementation_id} must not declare an executable command")
                 reason = implementation.get("reason")
                 if not isinstance(reason, str) or not reason.strip():
-                    issues.append(
-                        f"{case_id}: {status} implementation {implementation_id} "
-                        "must explain why it is unavailable"
-                    )
-                if kind not in ("python", "cpp"):
-                    issues.append(
-                        f"{case_id}: unsupported implementation kind {kind!r}"
-                    )
+                    issues.append(f"{case_id}: {status} implementation {implementation_id} must explain why it is unavailable")
+                if kind not in ("python", "hybrid", "cpp"):
+                    issues.append(f"{case_id}: unsupported implementation kind {kind!r}")
                 continue
-            normalized = check_runner(kind, script, implementation_id)
+            if runner == "native_cli":
+                # Runner and kind are independent; the executable may host
+                # substantive Python work as part of a Hybrid implementation.
+                if script is not None:
+                    issues.append(f"{case_id}: native_cli implementation {implementation_id} must not declare a runner script")
+                if not isinstance(command, str) or not command or any(not (character.islower() or character.isdigit() or character == "-") for character in command):
+                    issues.append(f"{case_id}: native_cli implementation {implementation_id} must declare a valid command")
+                    continue
+                cli_source = _repository_file(root, "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp", f"{case_id} native C++ CLI dispatch", issues)
+                if cli_source is not None and f'"{command}"' not in cli_source.read_text(encoding="utf-8", errors="replace"):
+                    issues.append(f"{case_id}: native C++ CLI command {command!r} is not registered in OneFLOW_Geometry_CLI.cpp")
+                continue
+            if command is not None:
+                issues.append(f"{case_id}: script runner implementation {implementation_id} must not declare a native CLI command")
+            normalized = check_script_runner(kind, script, implementation_id)
             if normalized is not None and kind == "cpp":
                 cpp_scripts.append((implementation_id, normalized))
 
@@ -310,10 +317,10 @@ def _audit_case_catalog(
             if (
                 not isinstance(required_kinds, list)
                 or not required_kinds
-                or any(kind not in ("python", "cpp") for kind in required_kinds)
+                or any(kind not in ("python", "hybrid", "cpp") for kind in required_kinds)
                 or len(required_kinds) != len(set(required_kinds))
             ):
-                issues.append(f"{case_id}: required_implementation_kinds must be a unique python/cpp list")
+                issues.append(f"{case_id}: required_implementation_kinds must be a unique python/hybrid/cpp list")
             else:
                 missing_kinds = sorted(set(required_kinds) - declared_kinds)
                 if missing_kinds:

@@ -49,7 +49,9 @@ void WriteJson(const fs::path& path, const Json& document)
 class EventWriter
 {
 public:
-    explicit EventWriter(const fs::path& path) : path_(path)
+    EventWriter(const fs::path& path, const std::string& implementationId,
+                const std::string& stageId)
+        : path_(path), implementationId_(implementationId), stageId_(stageId)
     {
         if (path_.empty()) return;
         if (!path_.parent_path().empty()) fs::create_directories(path_.parent_path());
@@ -64,9 +66,18 @@ public:
         const auto now = std::chrono::system_clock::now();
         const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
             now.time_since_epoch()).count();
+        const std::string eventKind =
+            name == "volume_mesh_started" ? "stage_start" :
+            (name == "volume_mesh_completed" || name == "volume_mesh_failed")
+                ? "stage_end" : "stage_event";
         Json event{
             {"schema", "oneflow.execution-stage-event"},
             {"version", 1},
+            {"language", "cpp"},
+            {"role", "core"},
+            {"implementation_id", implementationId_},
+            {"stage_id", stageId_},
+            {"event", eventKind},
             {"stage", name},
             {"status", status},
             {"timestamp_unix_ms", milliseconds},
@@ -79,6 +90,8 @@ public:
 
 private:
     fs::path path_;
+    std::string implementationId_;
+    std::string stageId_;
     std::ofstream stream_;
 };
 
@@ -161,7 +174,7 @@ NativeVolumeMeshResult GenerateAndValidateNativeVolumeMesh(
         throw std::invalid_argument("Geometry, MSH, report and event paths must be distinct");
     if (!mesh.parent_path().empty()) fs::create_directories(mesh.parent_path());
 
-    EventWriter eventWriter(events);
+    EventWriter eventWriter(events, options.implementationId, options.stageId);
     NativeVolumeMeshResult result;
     result.meshFile = mesh.string();
     result.reportFile = report.string();

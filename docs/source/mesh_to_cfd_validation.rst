@@ -21,6 +21,27 @@ Case-specific MSH artifact contract. Native Cases declare the artifact path
 in ``script/grid.txt``; Python Cases declare the mesh filename in
 ``expected.json``. The selected implementation is declared in the Case
 Catalog, while the downstream conversion and validation graph is shared.
+
+For the four OECD/NEA–Vattenfall C++ producer routes, the native C++ volume
+mesher also writes a sidecar validation report. The shared workflow consumes
+that report for MSH structure, tetrahedral topology, Physical Group, and
+Boolean-union containment evidence; it does not parse the same MSH again with
+the Python reader. Python and Hybrid routes continue to use the existing
+Python MSH inspection path.
+
+The four OECD/NEA–Vattenfall C++ choices are dispatched directly through
+benchmark-specific commands in the shared ``OneFLOW_Geometry_CLI`` executable:
+``oecd-nea-vattenfall-occ-native-case``,
+``oecd-nea-vattenfall-occ-to-stl-case``,
+``oecd-nea-vattenfall-manual-stl-alias-case``, and
+``oecd-nea-vattenfall-generic-planar-cut-case``. These commands read the
+benchmark geometry parameters from ``benchmark.json`` and orchestrate the
+native C++ geometry producer, STL cutter where applicable, and native volume
+mesher in one process. The GUI does not invoke a Python runner or compile a
+case-specific executable for these C++ choices. Python and Hybrid selections
+retain their existing runner paths and behavior. The Manual STL choice remains
+an explicitly temporary alias of OCC-to-STL, not an independent Manual STL
+algorithm.
 Mesh Case labels use the full geometry, construction route, and volume-mesh
 method (for example, ``90-Degree Pipe Bend OCC Native with Automatic TETRA_4
 Volume Mesh``). When a Case has multiple producers, the GUI lists Python,
@@ -189,26 +210,32 @@ cuts the three exact terminal planes, retaining the three named port subregions.
 Changing either the route or port assignment therefore cannot silently reuse
 or overwrite another run's generated mesh and CFD evidence.
 
-The GUI distinguishes three implementation directories for the OECD/NEA
+The GUI distinguishes three implementation branches for the OECD/NEA
 circular-duct routes: **Python**, **Hybrid**, and **C++**. Python remains the
-independent Python implementation. The original C++ route is preserved under
-``hybrid/`` without changing its implementation. Its complete route entry
-and expected-artifact manifest are copied into ``cpp/`` as the starting point
-for the new C++ development path. Thus Hybrid and C++ intentionally have the
-same implementation and behavior at this stage; their separate directories,
-catalog entries and validation workspaces make later changes to C++ independent.
-The next migration steps will replace Python dependencies only in ``cpp/``.
-The GUI's **C++ only** and **Hybrid only** shortcuts select these paths
-independently. This first step does not claim that the new C++ directory is
-already a pure native implementation.
+independent Python reference. Hybrid preserves the historical mixed workflow
+under its separate ``hybrid/`` runner and workspace; it is not automatically
+updated when C++ changes. The C++ choices are now native CLI implementations:
+the catalog declares ``runner: native_cli`` and a command identifier, and the
+GUI invokes the prebuilt ``OneFLOW_Geometry_CLI`` directly. It does not invoke
+a per-case Python runner or compile a case-specific executable.
 
-The current Hybrid OCC-to-STL and temporary Manual STL entries generate the
-OCC source surface through the native geometry CLI, then use the public
-T-junction surface exporter and shared region-aware volume mesher. Hybrid
-Generic Planar Cut uses the native three-plane cutter, but still relies on
-Python for workflow orchestration, surface validation and volume meshing.
-These paths are retained as a compatibility and comparison baseline, not as
-the target architecture for the new C++ directory.
+The four OECD/NEA C++ commands are
+``oecd-nea-vattenfall-occ-native-case``,
+``oecd-nea-vattenfall-occ-to-stl-case``,
+``oecd-nea-vattenfall-manual-stl-alias-case``, and
+``oecd-nea-vattenfall-generic-planar-cut-case``. The native CLI owns source
+geometry generation, the Generic Planar Cut operation where selected, region
+manifest production, and Gmsh volume meshing. The shared Mesh-to-CFD workflow
+then validates and consumes the generated MSH before the existing
+Gmsh-to-CGNS, CGNS-to-OneFLOW, and bounded CFD smoke stages. Python and Hybrid
+selections retain their existing runner paths and behavior.
+
+The OECD/NEA Manual STL entry is explicitly a temporary alias of OCC-to-STL;
+it reuses that validated native C++ producer and is not an independent
+analytic Manual STL algorithm. This preserves the selected GUI route while
+avoiding a false claim that a separate Manual STL algorithm has been completed.
+The four C++ choices, their Python references, and their frozen Hybrid
+counterparts remain separately selectable and separately evidenced.
 
 The square-duct T-junction now exposes the same four-way comparison in
 Mesh-to-CFD Validation: ``occ_native``, ``occ_to_stl``, ``manual_stl``
@@ -485,11 +512,12 @@ Python, Hybrid and C++ producer trees
 The Mesh-to-CFD Validation Case tree groups geometry producers into three
 implementation branches: **Python**, **Hybrid**, and **C++**. Each leaf is one
 registered Case and one implementation. The four OECD/NEA–Vattenfall circular
-duct routes appear in all three branches. Python remains the Python
-implementation; Hybrid preserves the original C++ route; C++ starts as an
-independent copy of Hybrid. Their catalog entries and validation workspaces
-are separate, so selecting or running one does not overwrite another
-implementation's evidence.
+duct routes appear in all three branches. Python remains the independent
+reference implementation; Hybrid preserves the historical mixed workflow;
+C++ uses the native ``OneFLOW_Geometry_CLI`` commands declared by each
+catalog entry. The C++ choices do not require per-case Python runner scripts.
+Their catalog entries and validation workspaces are separate, so selecting
+or running one does not overwrite another implementation's evidence.
 
 The **Python only**, **Hybrid only**, and **C++ only** shortcuts select exactly
 the corresponding branch. **All implementations** selects all available
@@ -499,13 +527,13 @@ branches continue to use the shared downstream MSH4 inspection,
 Gmsh-to-CGNS conversion, CGNS-to-OneFLOW ingestion, and bounded CFD smoke
 stages.
 
-At this initial migration stage, Hybrid and C++ intentionally contain the
-same copied route runners and inputs. Future native-C++ work will modify only
-the C++ directory; the Hybrid directory remains the unchanged comparison
-baseline. Python remains independent. The Case tree uses concise names
-without redundant category prefixes or long mesh-element/milestone
-annotations. Distinct reference geometries retain identifying names: the
-OECD/NEA–Vattenfall circular-duct T-junction remains explicitly
-distinguishable from general circular-duct T-junction cases. Verification
-milestone scope and lifecycle-stage details belong in case documentation and
-structured run reports, not in the Case tree.
+For the four OECD/NEA routes, the Hybrid runner remains the frozen historical
+baseline while the C++ branch has migrated to native CLI dispatch. The Manual
+STL C++ choice is still a documented OCC-to-STL alias, not a distinct
+algorithm. Python and Hybrid execution paths are unchanged by this migration.
+The Case tree uses concise names without redundant category prefixes or long
+mesh-element/milestone annotations. Distinct reference geometries retain
+identifying names: the OECD/NEA–Vattenfall circular-duct T-junction remains
+explicitly distinguishable from general circular-duct T-junction cases.
+Verification milestone scope and lifecycle-stage details belong in case
+documentation and structured run reports, not in the Case tree.

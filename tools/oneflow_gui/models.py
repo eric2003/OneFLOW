@@ -25,8 +25,12 @@ class CaseImplementation:
 
     implementation_id: str
     kind: str
-    runner_script: Path
+    runner_script: Path | None = None
     compiler_standard: str | None = None
+    command: str | None = None
+    mesh_size: float | None = None
+    cut_inset_diameter_factor: float | None = None
+    runner: str = "script"
 
 
 @dataclass(frozen=True, slots=True)

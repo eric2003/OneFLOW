@@ -51,6 +51,15 @@ from tools.oneflow_gui.execution_progress import (
 )
 
 
+def _is_cpp_workspace_implementation(implementation: dict) -> bool:
+    component = implementation.get("workspace_component")
+    return component == "cpp" or (
+        component is None
+        and implementation.get("kind") == "cpp"
+        and implementation.get("id") != "hybrid"
+    )
+
+
 class TjunctionPhysicalGroupContractTest(unittest.TestCase):
     def test_oecd_vattenfall_case_requires_distinct_inlet_physical_groups(self):
         from tools.oneflow_gui.mesh_validation import _catalog
@@ -301,6 +310,38 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
 
         manual = by_id["stl_to_gmsh_pipe_tee_circular_duct_manual_stl"]
         generic_cut = by_id["stl_to_gmsh_pipe_tee_circular_duct_generic_planar_cut"]
+
+        # Every circular-duct C++ route is launched directly through the native
+        # CLI. Manual STL deliberately shares the OCC-to-STL command for this
+        # case only; its Python and Hybrid references remain separate.
+        expected_native_commands = {
+            "stl_to_gmsh_pipe_tee_circular_duct_occ_native":
+                "circular-tee-occ-native-case",
+            "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl":
+                "circular-tee-occ-stl-volume-case",
+            "stl_to_gmsh_pipe_tee_circular_duct_manual_stl":
+                "circular-tee-occ-stl-volume-case",
+            "stl_to_gmsh_pipe_tee_circular_duct_generic_planar_cut":
+                "circular-tee-generic-planar-cut-volume",
+        }
+        for case_id, expected_command in expected_native_commands.items():
+            native_cpp = next(
+                item for item in by_id[case_id]["execution"]["implementations"]
+                if item["id"] == "native_cpp_geometry"
+            )
+            self.assertEqual(native_cpp["kind"], "cpp")
+            self.assertEqual(native_cpp["runner"], "native_cli")
+            self.assertEqual(native_cpp["command"], expected_command)
+            self.assertEqual(native_cpp["work_languages"], ["cpp"])
+            self.assertNotIn("script", native_cpp)
+        self.assertEqual(
+            expected_native_commands[
+                "stl_to_gmsh_pipe_tee_circular_duct_manual_stl"
+            ],
+            expected_native_commands[
+                "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl"
+            ],
+        )
         self.assertIn("temporary OCC → STL alias", manual["title"])
         self.assertEqual(
             manual["geometry_provenance"]["generator"],
@@ -1634,7 +1675,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             )
             expected = (
                 ("python_reference", "Python Reference", False),
-                ("hybrid", "Hybrid", False),
+                ("hybrid", "C++ & Python", False),
                 ("native_cpp_geometry", expected_cpp_label, False),
             )
             self.assertEqual(
@@ -1658,7 +1699,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             [(identifier, label, is_default) for identifier, label, is_default in pipe_bend],
             [
                 ("python_reference", "Python Reference", False),
-                ("hybrid", "Hybrid", False),
+                ("hybrid", "C++ & Python", False),
                 ("native_cpp_geometry", "Native C++ (Production)", False),
             ],
         )
@@ -1671,7 +1712,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         self.assertEqual(
             [item[1] for item in tee],
-            ["Python", "Hybrid", "C++"],
+            ["Python", "C++ & Python", "C++"],
         )
         for route, expected_ids in (
             ("occ_native", ["python_reference", "hybrid", "cpp"]),
@@ -1688,7 +1729,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             self.assertEqual([item[0] for item in options], expected_ids, route)
             self.assertEqual([item[2] for item in options], [False, False, False], route)
             hybrid = next(item for item in options if item[0] == "hybrid")
-            self.assertEqual(hybrid[1], "Hybrid")
+            self.assertEqual(hybrid[1], "C++ & Python")
             cpp = next(item for item in options if item[0] == "cpp")
             self.assertEqual(cpp[1], "C++")
             catalog_entry = next(
@@ -1704,8 +1745,12 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 if item["id"] == "cpp"
             )
             self.assertEqual(cpp_entry["kind"], "cpp")
-            self.assertTrue(cpp_entry["script"])
-            self.assertTrue((repository_root / cpp_entry["script"]).is_file())
+            if cpp_entry.get("runner") == "native_cli":
+                self.assertTrue(cpp_entry.get("command"))
+                self.assertIsNone(cpp_entry.get("script"))
+            else:
+                self.assertTrue(cpp_entry.get("script"))
+                self.assertTrue((repository_root / cpp_entry["script"]).is_file())
         self.assertEqual(
             mesh_case_implementation_options(
                 repository_root, "stl_to_gmsh_cube_single_hex"
@@ -2005,7 +2050,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             options,
             (
                 ("python_reference", "Python Reference", False),
-                ("hybrid", "Hybrid", False),
+                ("hybrid", "C++ & Python", False),
                 ("native_cpp_geometry", "Native C++", False),
             ),
         )
@@ -2034,7 +2079,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         expected_options = (
             ("python_reference", "Python", False),
-            ("hybrid", "Hybrid", False),
+            ("hybrid", "C++ & Python", False),
             ("native_cpp_geometry", "C++", False),
         )
         for route in ("occ_native", "occ_to_stl"):
@@ -2090,7 +2135,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             mesh_case_implementation_options(repository_root, entry["id"]),
             (
                 ("python_reference", "Python Reference", False),
-                ("hybrid", "Hybrid", False),
+                ("hybrid", "C++ & Python", False),
                 ("native_cpp_geometry", "Native C++ (Production)", False),
             ),
         )
@@ -2144,6 +2189,14 @@ class MeshValidationCatalogTest(unittest.TestCase):
         geometry_index = cpp_command.index("--geometry")
         self.assertEqual(cpp_command[geometry_index + 1], "pipe-bend")
 
+    def test_hybrid_choice_is_presented_as_cpp_and_python(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        options = mesh_case_implementation_options(
+            repository_root, "stl_to_gmsh_pipe_tee_circular_duct_occ_native"
+        )
+        hybrid = next(item for item in options if item[0] == "hybrid")
+        self.assertEqual(hybrid[1], "C++ & Python")
+
     def test_pipe_tee_validation_supports_all_three_operating_modes(self):
         repository_root = Path(__file__).resolve().parents[2]
         catalog = json.loads(
@@ -2158,11 +2211,16 @@ class MeshValidationCatalogTest(unittest.TestCase):
             ("main_inlets", {"main_left_inflow", "main_right_inflow", "branch_outflow"}),
             ("branch_inlet", {"main_left_outflow", "main_right_outflow", "branch_inflow"}),
         ):
-            command = _mesh_case_command(
-                repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
-                Path("stage"), mode, implementation_id="cpp",
-            )
-            self.assertEqual(command[-2:], ["--operating-mode", mode])
+            with mock.patch(
+                "tools.oneflow_gui.mesh_validation.discover_geometry_executable",
+                return_value=repository_root / "build/bin/Debug/OneFLOW_Geometry_CLI",
+            ):
+                command = _mesh_case_command(
+                    repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
+                    Path("stage"), mode, implementation_id="cpp",
+                )
+            mode_index = command.index("--operating-mode")
+            self.assertEqual(command[mode_index + 1], mode)
             groups = _pipe_tee_required_physical_groups(mode)
             self.assertEqual(
                 {item["name"] for item in groups if item["dimension"] == 2},
@@ -2209,7 +2267,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             }
             self.assertEqual(set(implementations), {"python_reference", "hybrid", "native_cpp_geometry"})
             hybrid = implementations["hybrid"]
-            self.assertEqual(hybrid["kind"], "cpp")
+            self.assertEqual(hybrid["kind"], "hybrid")
             self.assertTrue((repository_root / hybrid["script"]).is_file(), case_id)
             options = mesh_case_implementation_options(repository_root, case_id)
             self.assertEqual(
@@ -2217,9 +2275,8 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 ["python_reference", "hybrid", "native_cpp_geometry"],
                 case_id,
             )
+            self.assertEqual(options[1][1], "C++ & Python", case_id)
             cpp = implementations["native_cpp_geometry"]
-            cpp_script = repository_root / cpp["script"]
-            self.assertTrue(cpp_script.is_file(), case_id)
             self.assertEqual(cpp["kind"], "cpp")
             with mock.patch(
                 "tools.oneflow_gui.mesh_validation.discover_geometry_executable",
@@ -2229,9 +2286,23 @@ class MeshValidationCatalogTest(unittest.TestCase):
                     repository_root, route_entry, Path("OneFLOW.exe"), Path("gmsh"),
                     Path("stage"), implementation_id="native_cpp_geometry",
                 )
-            self.assertEqual(Path(command[1]).resolve(), cpp_script.resolve())
-            self.assertIn("--executable", command)
-            self.assertEqual(command[-2:], ["--operating-mode", "main_left_branch_inlets"])
+            if cpp.get("runner") == "native_cli":
+                self.assertTrue(cpp.get("command"), case_id)
+                self.assertNotIn("script", cpp, case_id)
+                self.assertEqual(Path(command[0]), Path("OneFLOW_Geometry_CLI.exe"))
+                self.assertEqual(command[1], cpp["command"])
+                self.assertIn("--case-directory", command)
+                self.assertIn("--gmsh", command)
+                self.assertEqual(
+                    command[command.index("--operating-mode") + 1],
+                    "main_left_branch_inlets",
+                )
+            else:
+                cpp_script = repository_root / cpp["script"]
+                self.assertTrue(cpp_script.is_file(), case_id)
+                self.assertEqual(Path(command[1]).resolve(), cpp_script.resolve())
+                self.assertIn("--executable", command)
+                self.assertEqual(command[-2:], ["--operating-mode", "main_left_branch_inlets"])
             cpp_route_workspace = mesh_validation_workspace(
                 repository_root, case_id, implementation_id="native_cpp_geometry",
             )
@@ -3422,10 +3493,19 @@ class VariableSectionDiffuserMeshValidationRegistrationTest(unittest.TestCase):
                 entry = next(item for item in catalog["cases"] if item["id"] == case_id)
                 self.assertEqual(entry["required_physical_groups"], expected_groups)
                 self.assertEqual(entry["mesh_validation"], "cfd_smoke")
-                implementations = {item["kind"]: item for item in entry["execution"]["implementations"]}
-                self.assertEqual(set(implementations), {"python", "cpp"})
+                implementations = {item["id"]: item for item in entry["execution"]["implementations"]}
+                self.assertEqual(
+                    set(implementations),
+                    {"python_reference", "hybrid", "native_cpp_geometry"},
+                )
+                self.assertEqual(implementations["hybrid"]["kind"], "hybrid")
                 self.assertEqual(entry["required_implementation_kinds"], ["python", "cpp"])
-                cpp_runner = root / implementations["cpp"]["script"]
+                migration = implementations["native_cpp_geometry"]
+                self.assertEqual(migration["kind"], "hybrid")
+                self.assertEqual(migration["target_kind"], "cpp")
+                self.assertEqual(migration["migration"]["status"], "in_progress")
+                self.assertEqual(set(migration["work_languages"]), {"cpp", "python"})
+                cpp_runner = root / migration["script"]
                 self.assertTrue(cpp_runner.is_file(), f"Missing C++ route adapter: {cpp_runner}")
                 cpp_steps = build_mesh_validation_cases(
                     root, case_id, "laminar_flat_plate",
@@ -3690,72 +3770,98 @@ class CircularDuctWorkspaceLayoutTest(unittest.TestCase):
             ("occ_native", "automatic_tetrahedra", "main_left_branch_inlets", "cpp"),
         )
 class OECDNEACircularDuctImplementationLayoutTest(unittest.TestCase):
-    def test_four_routes_have_python_hybrid_and_cpp_directories(self):
+    ROUTES = {
+        "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall": (
+            "occ_native", "oecd-nea-vattenfall-occ-native-case", 0.05,
+        ),
+        "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl": (
+            "occ_to_stl", "oecd-nea-vattenfall-occ-to-stl-case", 0.03,
+        ),
+        "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl": (
+            "manual_stl", "oecd-nea-vattenfall-manual-stl-alias-case", 0.03,
+        ),
+        "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut": (
+            "generic_planar_cut", "oecd-nea-vattenfall-generic-planar-cut-case", 0.03,
+        ),
+    }
+
+    def test_four_routes_keep_python_hybrid_and_cpp_choices_distinct(self):
         from tools.oneflow_gui.mesh_validation import _catalog
         root = Path(__file__).resolve().parents[2]
         catalog = _catalog(root)
-        routes = {
-            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall": "occ_native",
-            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl": "occ_to_stl",
-            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl": "manual_stl",
-            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut": "generic_planar_cut",
-        }
-        user_paths = SimpleNamespace(mesh_validation=Path(tempfile.gettempdir()) / "oneflow-oecd-implementation-layout-test")
+        user_paths = SimpleNamespace(
+            mesh_validation=Path(tempfile.gettempdir()) / "oneflow-oecd-implementation-layout-test"
+        )
         with mock.patch("tools.oneflow_gui.mesh_validation.UserDataPaths.discover", return_value=user_paths):
-            for case_id, route in routes.items():
+            for case_id, (_route, command_name, _mesh_size) in self.ROUTES.items():
                 entry = next(item for item in catalog["cases"] if item["id"] == case_id)
-                implementations = entry["execution"]["implementations"]
-                self.assertEqual([item["label"] for item in implementations], ["Python", "Hybrid", "C++"])
-                for implementation, component in zip(implementations, ("python", "hybrid", "cpp")):
+                python, hybrid, cpp = entry["execution"]["implementations"]
+                self.assertEqual([item["label"] for item in (python, hybrid, cpp)], ["Python", "Hybrid", "C++"])
+
+                for implementation, component in ((python, "python"), (hybrid, "hybrid")):
                     script = root / implementation["script"]
                     self.assertTrue(script.is_file(), script)
                     self.assertTrue((script.parent / "expected.json").is_file())
-                    if component != "python":
+                    if component == "hybrid":
                         self.assertTrue((script.parent / "benchmark.json").is_file())
-                    workspace = mesh_validation_workspace(root, case_id, "main_left_branch_inlets", implementation["id"])
+                    workspace = mesh_validation_workspace(
+                        root, case_id, "main_left_branch_inlets", implementation["id"]
+                    )
                     self.assertEqual(workspace.name, component)
                     self.assertEqual(workspace.parent.name, "main_left_branch_inlets")
-                for flavor in ("hybrid", "cpp"):
-                    implementation_dir = root / entry["directory"] / flavor
-                    self.assertTrue((implementation_dir / "run_pipe_tee_cpp_case.py").is_file())
-                    if route in {"occ_to_stl", "manual_stl"}:
-                        self.assertTrue((implementation_dir / "run_pipe_tee_cpp_stl_case.py").is_file())
-                if case_id == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut":
-                    hybrid_entry = (root / implementations[1]["script"]).read_text(encoding="utf-8")
-                    cpp_entry = (root / implementations[2]["script"]).read_text(encoding="utf-8")
-                    self.assertIn("generate_volume_mesh", hybrid_entry)
-                    self.assertNotIn("generate_volume_mesh", cpp_entry)
-                    self.assertIn("SHARED_RUNNER", cpp_entry)
-                    shared_runner = root / entry["directory"] / "run_cpp_case.py"
-                    self.assertIn('"mesh-stl-volume"', shared_runner.read_text(encoding="utf-8"))
-                else:
-                    self.assertEqual((root / implementations[1]["script"]).read_bytes(), (root / implementations[2]["script"]).read_bytes())
+
+                self.assertEqual(cpp["kind"], "cpp")
+                self.assertEqual(cpp["workspace_component"], "cpp")
+                self.assertEqual(cpp["runner"], "native_cli")
+                self.assertEqual(cpp["command"], command_name)
+                self.assertNotIn("script", cpp)
+                cpp_directory = root / entry["directory"] / "cpp"
+                self.assertTrue(cpp_directory.is_dir())
+                self.assertTrue((cpp_directory / "expected.json").is_file())
+                self.assertTrue((cpp_directory / "benchmark.json").is_file())
+                workspace = mesh_validation_workspace(
+                    root, case_id, "main_left_branch_inlets", cpp["id"]
+                )
+                self.assertEqual(workspace.name, "cpp")
+                self.assertEqual(workspace.parent.name, "main_left_branch_inlets")
+
                 hybrid_runner = root / entry["directory"] / "hybrid" / "run_pipe_tee_cpp_case.py"
-                cpp_runner = root / entry["directory"] / "cpp" / "run_pipe_tee_cpp_case.py"
-                if case_id == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall":
-                    hybrid_source = hybrid_runner.read_text(encoding="utf-8")
-                    cpp_source = cpp_runner.read_text(encoding="utf-8")
-                    self.assertIn("--python", hybrid_source)
-                    self.assertIn("--extractor", hybrid_source)
-                    self.assertNotIn("--python", cpp_source)
-                    self.assertNotIn("--extractor", cpp_source)
-                    self.assertIn("importlib.util.spec_from_file_location", cpp_source)
-                    self.assertIn(
-                        'Path(__file__).resolve().parents[2] / "run_pipe_tee_cpp_case.py"',
-                        cpp_source,
+                self.assertTrue(hybrid_runner.is_file())
+                if _route == "generic_planar_cut":
+                    hybrid_entry = (root / hybrid["script"]).read_text(encoding="utf-8")
+                    self.assertIn("generate_volume_mesh", hybrid_entry)
+
+    def test_cpp_choices_build_benchmark_specific_native_cli_commands(self):
+        from tools.oneflow_gui.mesh_validation import _catalog
+        root = Path(__file__).resolve().parents[2]
+        catalog = _catalog(root)
+        executable = (root / "build/bin/Debug/OneFLOW_Geometry_CLI.exe").resolve()
+        with mock.patch(
+            "tools.oneflow_gui.mesh_validation.discover_geometry_executable",
+            return_value=executable,
+        ) as discover:
+            for case_id, (_route, expected_command, expected_mesh_size) in self.ROUTES.items():
+                entry = next(item for item in catalog["cases"] if item["id"] == case_id)
+                command = _mesh_case_command(
+                    root, entry, Path("OneFLOW.exe"), Path("gmsh.exe"),
+                    root / ".oneflow/staged" / case_id,
+                    operating_mode="main_left_branch_inlets",
+                    implementation_id="cpp",
+                )
+                self.assertEqual(command[0], str(executable))
+                self.assertEqual(command[1], expected_command)
+                self.assertNotIn(sys.executable, command)
+                self.assertEqual(
+                    command[command.index("--mesh-size") + 1],
+                    str(expected_mesh_size),
+                )
+                self.assertIn("--operating-mode", command)
+                if expected_command == "oecd-nea-vattenfall-generic-planar-cut-case":
+                    self.assertEqual(
+                        command[command.index("--cut-inset-diameter-factor") + 1],
+                        "0.5",
                     )
-                    self.assertIn("main = MODULE.main", cpp_source)
-                    self.assertIn("run_case = MODULE.run_case", cpp_source)
-                    self.assertNotIn("from run_pipe_tee_cpp_case import", cpp_source)
-                    shared_runner = (
-                        root / Path(entry["directory"]).parent / "run_pipe_tee_cpp_case.py"
-                    )
-                    self.assertIn(
-                        '"oecd-nea-vattenfall-tee"',
-                        shared_runner.read_text(encoding="utf-8"),
-                    )
-                else:
-                    self.assertEqual(hybrid_runner.read_bytes(), cpp_runner.read_bytes())
+        self.assertEqual(discover.call_count, len(self.ROUTES))
 
 
 class HybridCppInventoryTest(unittest.TestCase):
@@ -3770,7 +3876,7 @@ class HybridCppInventoryTest(unittest.TestCase):
             implementations = (entry.get("execution") or {}).get("implementations", [])
             cpp_routes = [
                 item for item in implementations
-                if item.get("kind") == "cpp" and item.get("id") != "hybrid"
+                if _is_cpp_workspace_implementation(item) and item.get("id") != "hybrid"
             ]
             if not cpp_routes:
                 continue
@@ -3787,7 +3893,7 @@ class HybridCppInventoryTest(unittest.TestCase):
             option_ids = [item[0] for item in mesh_case_implementation_options(root, entry["id"])]
             self.assertIn("hybrid", option_ids, entry["id"])
             self.assertEqual(hybrid.get("workspace_component"), "hybrid", entry["id"])
-            self.assertEqual(hybrid.get("kind"), "cpp", entry["id"])
+            self.assertEqual(hybrid.get("kind"), "hybrid", entry["id"])
             self.assertIn("Hybrid", hybrid.get("label", ""), entry["id"])
             for cpp in cpp_routes:
                 self.assertNotEqual(cpp.get("id"), "hybrid", entry["id"])
@@ -3795,56 +3901,102 @@ class HybridCppInventoryTest(unittest.TestCase):
                     self.assertEqual(hybrid.get("status"), "Not Applicable", entry["id"])
                     self.assertIsNone(hybrid.get("script"), entry["id"])
                     continue
-                self.assertTrue(cpp.get("script"), entry["id"])
                 self.assertTrue(hybrid.get("script"), entry["id"])
-                cpp_script = root / cpp["script"]
                 hybrid_script = root / hybrid["script"]
-                self.assertTrue(cpp_script.is_file(), f"Missing original C++ runner: {cpp_script}")
                 self.assertTrue(hybrid_script.is_file(), f"Missing frozen Hybrid runner: {hybrid_script}")
-                self.assertNotEqual(cpp_script, hybrid_script, entry["id"])
-                cpp_source = cpp_script.read_text(encoding="utf-8")
                 hybrid_source = hybrid_script.read_text(encoding="utf-8")
-                if entry["id"].startswith("stl_to_gmsh_pipe_tee_square_duct"):
-                    # Square-tee C++ is now being migrated independently. Keep
-                    # the frozen Hybrid runner on its original Python volume
-                    # mesher until its own migration is explicitly requested.
-                    self.assertIn(
-                        "from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh",
-                        hybrid_source,
-                    )
-                    self.assertIn("mesh-stl-volume", cpp_source)
-                    self.assertNotIn("generate_volume_mesh", cpp_source)
-                elif entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut":
-                    # The C++ Generic Planar Cut entry delegates to the shared
-                    # native C++ route; the frozen Hybrid keeps its Python
-                    # volume-meshing implementation.
-                    self.assertIn("generate_volume_mesh", hybrid_source)
-                    self.assertNotIn("generate_volume_mesh", cpp_source)
-                    self.assertIn("SHARED_RUNNER", cpp_source)
-                    shared_runner = cpp_script.parent.parent / "run_cpp_case.py"
-                    shared_source = shared_runner.read_text(encoding="utf-8")
-                    self.assertIn('"mesh-stl-volume"', shared_source)
-                    self.assertIn("native_cpp_stl_volume_mesher", shared_source)
+                if cpp.get("runner") == "native_cli":
+                    # Native CLI implementations are command declarations, not
+                    # Python scripts. Their independent Hybrid counterpart
+                    # remains a script in its own workspace component.
+                    self.assertTrue(cpp.get("command"), entry["id"])
+                    self.assertIsNone(cpp.get("script"), entry["id"])
+                    self.assertEqual(hybrid.get("runner", "script"), "script", entry["id"])
                 else:
-                    expected_hybrid_source = cpp_source
-                    if cpp_script.name == "run_pipe_bend_cpp_case.py":
-                        expected_hybrid_source = cpp_source.replace(
-                            "from grid.stl_to_gmsh.run_pipe_geometry_case import (",
-                            "from grid.stl_to_gmsh.run_pipe_geometry_hybrid_case import (",
+                    self.assertTrue(cpp.get("script"), entry["id"])
+                    cpp_script = root / cpp["script"]
+                    self.assertTrue(cpp_script.is_file(), f"Missing original C++ runner: {cpp_script}")
+                    self.assertNotEqual(cpp_script, hybrid_script, entry["id"])
+                    cpp_source = cpp_script.read_text(encoding="utf-8")
+                    if entry["id"].startswith("stl_to_gmsh_pipe_tee_square_duct"):
+                        # Square-tee C++ is now being migrated independently. Keep
+                        # the frozen Hybrid runner on its original Python volume
+                        # mesher until its own migration is explicitly requested.
+                        self.assertIn(
+                            "from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh",
+                            hybrid_source,
                         )
-                    self.assertEqual(
-                        hybrid_source,
-                        expected_hybrid_source,
-                        f"Hybrid must start as a copy of its C++ route: {entry['id']}",
-                    )
+                        self.assertIn("mesh-stl-volume", cpp_source)
+                        self.assertNotIn("generate_volume_mesh", cpp_source)
+                    elif (
+                        entry["id"].startswith("stl_to_gmsh_pipe_tee_circular_duct_")
+                        and cpp_script.name == "run_case.py"
+                    ):
+                        self.assertIn("from run_native_cpp_route import", cpp_source, entry["id"])
+                        self.assertIn("from run_cpp_route import", hybrid_source, entry["id"])
+                        self.assertNotEqual(cpp_source, hybrid_source, entry["id"])
+                        self.assertTrue(
+                            (cpp_script.parents[2] / "run_native_cpp_route.py").is_file(),
+                            entry["id"],
+                        )
+                    elif entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut":
+                        # The C++ Generic Planar Cut entry delegates to the shared
+                        # native C++ route; the frozen Hybrid keeps its Python
+                        # volume-meshing implementation.
+                        self.assertIn("generate_volume_mesh", hybrid_source)
+                        self.assertNotIn("generate_volume_mesh", cpp_source)
+                        self.assertIn("SHARED_RUNNER", cpp_source)
+                        shared_runner = cpp_script.parent.parent / "run_cpp_case.py"
+                        shared_source = shared_runner.read_text(encoding="utf-8")
+                        self.assertIn('"mesh-stl-volume"', shared_source)
+                        self.assertIn("native_cpp_stl_volume_mesher", shared_source)
+                    else:
+                        expected_hybrid_source = cpp_source
+                        if cpp_script.name == "run_pipe_bend_cpp_case.py":
+                            expected_hybrid_source = cpp_source.replace(
+                                "from grid.stl_to_gmsh.run_pipe_geometry_case import (",
+                                "from grid.stl_to_gmsh.run_pipe_geometry_hybrid_case import (",
+                            )
+                        self.assertEqual(
+                            hybrid_source,
+                            expected_hybrid_source,
+                            f"Hybrid must start as a copy of its C++ route: {entry['id']}",
+                        )
                 self.assertTrue(
                     "hybrid" in hybrid_script.parts
                     or "hybrid" in hybrid_script.stem.lower(),
                     f"Hybrid runner must live in a distinct Hybrid path: {hybrid_script}",
                 )
-                self.assertEqual(cpp.get("kind"), hybrid.get("kind"), entry["id"])
+                languages = cpp.get("work_languages")
+                if languages is not None:
+                    expected_kind = "hybrid" if set(languages) == {"cpp", "python"} else "cpp"
+                    self.assertEqual(cpp.get("kind"), expected_kind, entry["id"])
+                else:
+                    self.assertIn(cpp.get("kind"), {"cpp", "hybrid"}, entry["id"])
+                self.assertEqual(cpp.get("workspace_component"), "cpp", entry["id"])
+                self.assertEqual(hybrid.get("kind"), "hybrid", entry["id"])
             checked += 1
         self.assertGreaterEqual(checked, 40)
+
+    def test_circular_pipe_python_launcher_is_not_catalogued_as_cpp(self):
+        root = Path(__file__).resolve().parents[2]
+        catalog = json.loads(
+            (root / "grid" / "case_catalog.json").read_text(encoding="utf-8")
+        )
+        entry = next(item for item in catalog["cases"] if item["id"] == "stl_to_gmsh_circular_pipe")
+        implementations = entry["execution"]["implementations"]
+        self.assertEqual([item["id"] for item in implementations], ["hybrid"])
+        self.assertEqual(implementations[0]["kind"], "hybrid")
+        self.assertEqual(implementations[0]["workspace_component"], "hybrid")
+        self.assertEqual(entry["execution"]["script"], implementations[0]["script"])
+        runner = root / implementations[0]["script"]
+        self.assertTrue(runner.is_file())
+        source = runner.read_text(encoding="utf-8")
+        self.assertIn("run_pipe_bend_cpp_case", source)
+        shared_runner = root / "grid" / "stl_to_gmsh" / "run_pipe_geometry_case.py"
+        shared_source = shared_runner.read_text(encoding="utf-8")
+        self.assertIn("VOLUME_MESHER", shared_source)
+        self.assertIn("sys.executable", shared_source)
 
     def test_all_standalone_cpp_mesh_cases_have_visible_hybrid_choices(self):
         root = Path(__file__).resolve().parents[2]
@@ -3869,7 +4021,7 @@ class HybridCppInventoryTest(unittest.TestCase):
         checked = 0
         for entry in catalog["cases"]:
             implementations = (entry.get("execution") or {}).get("implementations", [])
-            if not any(item.get("kind") == "cpp" and item.get("id") != "hybrid"
+            if not any(_is_cpp_workspace_implementation(item) and item.get("id") != "hybrid"
                        for item in implementations):
                 continue
             case_directory = root / entry["directory"]
@@ -3898,7 +4050,20 @@ class HybridCppInventoryTest(unittest.TestCase):
             self.assertEqual(set(source_files), set(hybrid_files), entry["id"])
             for relative_path, cpp_content in source_files.items():
                 hybrid_content = hybrid_files[relative_path]
-                if (entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut"
+                if (
+                    entry["id"].startswith("stl_to_gmsh_pipe_tee_circular_duct_")
+                    and relative_path == "run_case.py"
+                ):
+                    cpp_text = cpp_content.decode("utf-8")
+                    hybrid_text = hybrid_content.decode("utf-8")
+                    self.assertIn("from run_native_cpp_route import", cpp_text, entry["id"])
+                    self.assertIn("from run_cpp_route import", hybrid_text, entry["id"])
+                    self.assertNotEqual(cpp_text, hybrid_text, entry["id"])
+                    self.assertTrue(
+                        (source_directory.parent.parent / "run_native_cpp_route.py").is_file(),
+                        entry["id"],
+                    )
+                elif (entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut"
                         and relative_path == "run_cpp_case.py"):
                     cpp_text = cpp_content.decode("utf-8")
                     hybrid_text = hybrid_content.decode("utf-8")
@@ -3967,7 +4132,7 @@ class HybridCppInventoryTest(unittest.TestCase):
                     continue
                 cpp = next(
                     (item for item in implementations
-                     if item.get("kind") == "cpp" and item.get("id") != "hybrid"),
+                     if _is_cpp_workspace_implementation(item) and item.get("id") != "hybrid"),
                     None,
                 )
                 if cpp is None or cpp.get("status") == "Not Applicable":
@@ -3983,6 +4148,54 @@ class HybridCppInventoryTest(unittest.TestCase):
                 self.assertEqual(hybrid_workspace.name, "hybrid", entry["id"])
                 checked += 1
         self.assertGreaterEqual(checked, 40)
+
+
+
+class ImplementationKindCatalogSemanticsTest(unittest.TestCase):
+    def test_native_cli_resolution_drops_unselected_python_launcher(self):
+        from tools.oneflow_gui.mesh_validation import _resolve_mesh_execution
+
+        case = {
+            "id": "native_cpp_case",
+            "execution": {
+                "kind": "python",
+                "script": "grid/python_default.py",
+                "implementation": "python",
+                "implementations": [{
+                    "id": "native_cpp_geometry",
+                    "kind": "cpp",
+                    "runner": "native_cli",
+                    "command": "mesh-volume",
+                }],
+            },
+        }
+        resolved = _resolve_mesh_execution(case, "native_cpp_geometry")
+        self.assertEqual(resolved["kind"], "cpp")
+        self.assertEqual(resolved["runner"], "native_cli")
+        self.assertEqual(resolved["native_command"], "mesh-volume")
+        self.assertNotIn("script", resolved)
+        self.assertNotIn("implementation", resolved)
+
+    def test_oecd_hybrid_routes_retain_python_workflow_responsibilities(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        from tools.oneflow_gui.mesh_validation import _catalog
+        catalog = _catalog(repository_root)
+        case_ids = (
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl",
+            "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut",
+        )
+        for case_id in case_ids:
+            entry = next(item for item in catalog["cases"] if item["id"] == case_id)
+            hybrid = next(
+                item for item in entry["execution"]["implementations"]
+                if item["id"] == "hybrid"
+            )
+            self.assertEqual(hybrid["kind"], "hybrid", case_id)
+            self.assertEqual(hybrid["label"], "Hybrid", case_id)
+            self.assertEqual(hybrid["workspace_component"], "hybrid", case_id)
+            self.assertTrue((repository_root / hybrid["script"]).is_file(), case_id)
 
 
 

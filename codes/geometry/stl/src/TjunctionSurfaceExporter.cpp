@@ -1,6 +1,7 @@
 #include "TjunctionSurfaceExporter.h"
 
 #include "GeometryHash.h"
+#include "GmshMeshReader.h"
 #include "StlMeshIO.h"
 
 #include <nlohmann/json.hpp>
@@ -289,6 +290,93 @@ void ExportTjunctionSurfaceRequest(
     if (!resultStream) throw std::runtime_error("Cannot write T-junction export result: " + resultFile);
     resultStream << result.dump(2) << '\n';
     if (!resultStream) throw std::runtime_error("Failed writing T-junction export result: " + resultFile);
+}
+
+
+void ExportTjunctionSurfaceMesh(
+    const GmshMesh& mesh,
+    const std::string& outputStl,
+    const std::string& operatingMode,
+    const std::string& resultFile)
+{
+    if (outputStl.empty() || resultFile.empty())
+        throw std::invalid_argument("T-junction MSH export requires output STL and result paths");
+
+    std::map<std::string, Faces> namedFaces{
+        {"wall", {}}, {"main_left", {}}, {"main_right", {}}, {"branch", {}}};
+
+    for (const auto& element : mesh.elements) {
+        if (element.entityDimension != 2) continue;
+        if (element.type != 2 || element.nodeTags.size() != 3)
+            throw std::invalid_argument(
+                "T-junction MSH export accepts only TRI_3 surface elements");
+
+        const auto entity = std::make_pair(2, element.entityTag);
+        const auto tags = mesh.entityPhysicalTags.find(entity);
+        if (tags == mesh.entityPhysicalTags.end() || tags->second.size() != 1)
+            throw std::invalid_argument(
+                "T-junction surface entity must have exactly one physical group");
+
+        const auto physical = mesh.physicalNames.find({2, tags->second.front()});
+        if (physical == mesh.physicalNames.end() || physical->second.empty())
+            throw std::invalid_argument("T-junction surface physical group has no name");
+        auto region = namedFaces.find(physical->second);
+        if (region == namedFaces.end())
+            throw std::invalid_argument(
+                "Unexpected T-junction surface physical group: " + physical->second);
+
+        Face face{};
+        for (std::size_t corner = 0; corner < 3; ++corner) {
+            const auto node = mesh.nodeTagToIndex.find(element.nodeTags[corner]);
+            if (node == mesh.nodeTagToIndex.end() || node->second >= mesh.nodes.size())
+                throw std::invalid_argument("T-junction surface element references an unknown node");
+            face[corner] = mesh.nodes[node->second].coordinates;
+        }
+        region->second.push_back(face);
+    }
+
+    for (const auto& [name, faces] : namedFaces)
+        ValidateFaces(faces, name);
+
+    Json request{
+        {"schema", RequestSchema},
+        {"version", 1},
+        {"output", std::filesystem::absolute(outputStl).lexically_normal().string()},
+        {"operating_mode", operatingMode},
+        {"wall_faces", Json::array()},
+        {"port_faces", {
+            {"main_left", Json::array()},
+            {"main_right", Json::array()},
+            {"branch", Json::array()}
+        }},
+        {"additional_subregions", Json::object()}
+    };
+    auto appendFaces = [](Json& target, const Faces& faces) {
+        for (const auto& face : faces) {
+            Json triangle = Json::array();
+            for (const auto& point : face)
+                triangle.push_back(Json::array({point[0], point[1], point[2]}));
+            target.push_back(std::move(triangle));
+        }
+    };
+    appendFaces(request["wall_faces"], namedFaces.at("wall"));
+    for (const char* name : {"main_left", "main_right", "branch"})
+        appendFaces(request["port_faces"][name], namedFaces.at(name));
+
+    const std::filesystem::path requestPath =
+        std::filesystem::absolute(outputStl).lexically_normal().string() + ".request.json";
+    std::filesystem::create_directories(requestPath.parent_path());
+    struct RequestCleanup {
+        std::filesystem::path path;
+        ~RequestCleanup() { std::error_code error; std::filesystem::remove(path, error); }
+    } cleanup{requestPath};
+    {
+        std::ofstream stream(requestPath);
+        if (!stream) throw std::runtime_error("Cannot write temporary T-junction export request");
+        stream << request.dump(2) << '\n';
+        if (!stream) throw std::runtime_error("Failed writing temporary T-junction export request");
+    }
+    ExportTjunctionSurfaceRequest(requestPath.string(), resultFile);
 }
 
 } // namespace ONEFLOW

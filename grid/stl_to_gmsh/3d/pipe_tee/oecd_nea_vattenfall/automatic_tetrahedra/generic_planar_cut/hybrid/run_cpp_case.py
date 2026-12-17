@@ -28,6 +28,7 @@ EXTRACTOR = (
     / "geometry/python/generate_pipe_tee.py"
 )
 
+from tools.verification.implementation_events import ImplementationStageEvent
 from grid.stl_import.reader import read_stl
 from grid.stl_import.validation import analyze_surface
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
@@ -72,6 +73,7 @@ def _native_cut_command(
     output_directory: Path,
     planes: list[dict],
     operating_mode: str,
+    events_file: Path | None = None,
 ) -> list[str]:
     by_name = {plane["name"]: plane for plane in planes}
     command = [
@@ -82,6 +84,8 @@ def _native_cut_command(
         "--tolerance", str(CUT_TOLERANCE),
         "--units", "m",
     ]
+    if events_file is not None:
+        command.extend(("--events", str(events_file)))
     for name in ("main_left", "main_right", "branch"):
         plane = by_name[name]
         option = name.replace("_", "-")
@@ -134,6 +138,10 @@ def run_case(
     cut_directory = inputs / "generic_planar_cut"
     mesh = results / "pipe_tee_oecd_nea_vattenfall.msh"
     route_report_path = results / "oecd_nea_vattenfall_generic_planar_cut.route-report.json"
+    events_directory = case_root / "events"
+    if events_directory.exists():
+        shutil.rmtree(events_directory)
+    events_directory.mkdir(parents=True, exist_ok=True)
 
     for stale in (
         source_stl, source_geo, source_msh, source_stl.with_suffix(".geometry.json"),
@@ -175,6 +183,7 @@ def run_case(
         "--main-outlet-length", str(geometry["main_pipe"]["outlet_length"]),
         "--branch-inlet-length", str(geometry["branch_pipe"]["inlet_length"]),
         "--operating-mode", operating_mode,
+        "--events", str(events_directory / "source_stl_generation.events.jsonl"),
     ]
     _run(source_command, "Native C++ OCC source generation", ROOT)
     if not source_stl.is_file() or source_stl.stat().st_size == 0:
@@ -186,6 +195,7 @@ def run_case(
     started = time.perf_counter()
     cut_command = _native_cut_command(
         geometry_cli, source_stl, cut_directory, planes, operating_mode,
+        events_directory / "three_plane_cut.events.jsonl",
     )
     cut_execution = _run(
         cut_command,
@@ -199,60 +209,64 @@ def run_case(
     manifest_path = cut_directory / "region_manifest.json"
     if not cut_stl.is_file() or not manifest_path.is_file() or not cut_report_path.is_file():
         raise RuntimeError("Native C++ three-plane cutter did not create its complete artifact set")
-    cut_report = json.loads(cut_report_path.read_text(encoding="utf-8"))
-    cut_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    cut_surface_validation = analyze_surface(read_stl(cut_stl))
-    if (
-        cut_report.get("analytic_geometry_metadata_read") is not False
-        or cut_report.get("source_region_manifest_read") is not False
-        or cut_report.get("closed_surface_is_closed") is not True
-        or cut_surface_validation.get("status") != "valid"
-        or cut_surface_validation.get("closed") is not True
-        or cut_surface_validation.get("edge_manifold") is not True
-        or cut_surface_validation.get("consistently_oriented") is not True
-        or cut_surface_validation.get("connected_component_count") != 1
-    ):
-        raise RuntimeError(
-            "Native C++ three-plane cut failed its blind-input closed-shell validation"
-        )
-    if set(cut_manifest.get("regions", {})) != {"wall", "inflow", "outflow"}:
-        raise RuntimeError("Native C++ three-plane cutter did not produce wall/inflow/outflow regions")
-    expected_subregions = {
-        plane["subregion"]: plane["parent_region"] for plane in planes
-    }
-    actual_subregions = {
-        name: record.get("parent_region")
-        for name, record in cut_manifest.get("subregions", {}).items()
-    }
-    if actual_subregions != expected_subregions:
-        raise RuntimeError(
-            "Native C++ three-plane cutter port subregions do not match the selected operating mode"
-        )
-    for region_name, record in cut_manifest["regions"].items():
-        if int(record.get("triangle_count", 0)) <= 0:
-            raise RuntimeError(f"Native C++ three-plane cutter produced an empty {region_name} region")
-    if cut_manifest.get("closed_surface_sha256") != _sha256(cut_stl):
-        raise RuntimeError("Native C++ three-plane region manifest has a stale closed-surface checksum")
+    with ImplementationStageEvent(events_directory / "surface_validation.events.jsonl",
+                                   "surface_validation"):
+        cut_report = json.loads(cut_report_path.read_text(encoding="utf-8"))
+        cut_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        cut_surface_validation = analyze_surface(read_stl(cut_stl))
+        if (
+            cut_report.get("analytic_geometry_metadata_read") is not False
+            or cut_report.get("source_region_manifest_read") is not False
+            or cut_report.get("closed_surface_is_closed") is not True
+            or cut_surface_validation.get("status") != "valid"
+            or cut_surface_validation.get("closed") is not True
+            or cut_surface_validation.get("edge_manifold") is not True
+            or cut_surface_validation.get("consistently_oriented") is not True
+            or cut_surface_validation.get("connected_component_count") != 1
+        ):
+            raise RuntimeError(
+                "Native C++ three-plane cut failed its blind-input closed-shell validation"
+            )
+        if set(cut_manifest.get("regions", {})) != {"wall", "inflow", "outflow"}:
+            raise RuntimeError("Native C++ three-plane cutter did not produce wall/inflow/outflow regions")
+        expected_subregions = {
+            plane["subregion"]: plane["parent_region"] for plane in planes
+        }
+        actual_subregions = {
+            name: record.get("parent_region")
+            for name, record in cut_manifest.get("subregions", {}).items()
+        }
+        if actual_subregions != expected_subregions:
+            raise RuntimeError(
+                "Native C++ three-plane cutter port subregions do not match the selected operating mode"
+            )
+        for region_name, record in cut_manifest["regions"].items():
+            if int(record.get("triangle_count", 0)) <= 0:
+                raise RuntimeError(f"Native C++ three-plane cutter produced an empty {region_name} region")
+        if cut_manifest.get("closed_surface_sha256") != _sha256(cut_stl):
+            raise RuntimeError("Native C++ three-plane region manifest has a stale closed-surface checksum")
     stage_timings["native_cpp_cut_validation"] = time.perf_counter() - started
 
     geometry_contract = build_geometry_contract()
     print("Reconstructing and tetrahedralizing the native C++ cut shell...", flush=True)
     started = time.perf_counter()
-    volume_report = generate_volume_mesh(
-        cut_stl,
-        mesh,
-        gmsh_executable,
-        volume_mesh_size,
-        volume_mesh_size,
-        gmsh_algorithm_3d=10,
-        region_surface_topology=VOLUME_TOPOLOGY,
-        gmsh_timeout_seconds=600,
-        geometry_contract=geometry_contract,
-    )
+    with ImplementationStageEvent(events_directory / "volume_mesh_generation.events.jsonl",
+                                   "volume_mesh_generation"):
+        volume_report = generate_volume_mesh(
+            cut_stl,
+            mesh,
+            gmsh_executable,
+            volume_mesh_size,
+            volume_mesh_size,
+            gmsh_algorithm_3d=10,
+            region_surface_topology=VOLUME_TOPOLOGY,
+            gmsh_timeout_seconds=600,
+            geometry_contract=geometry_contract,
+        )
+        if volume_report.get("validated") is not True:
+            raise RuntimeError("Native C++ Generic Planar Cut failed the shared region-aware volume-mesh contract")
+        summary = _validate_mesh(mesh, geometry_contract)
     stage_timings["volume_mesh_generation"] = time.perf_counter() - started
-    if volume_report.get("validated") is not True:
-        raise RuntimeError("Native C++ Generic Planar Cut failed the shared region-aware volume-mesh contract")
-    summary = _validate_mesh(mesh, geometry_contract)
 
     source_geometry_manifest = json.loads(
         source_stl.with_suffix(".geometry.json").read_text(encoding="utf-8")

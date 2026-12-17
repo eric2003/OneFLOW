@@ -9,6 +9,40 @@ from tools.oneflow_gui.models import CaseImplementation
 
 
 class CaseImplementationSelectionTest(unittest.TestCase):
+    def test_native_cpp_cli_implementation_does_not_require_python_script(self):
+        selection = resolve_case_implementation(
+            "generic_planar_cut",
+            [{
+                "id": "cpp",
+                "kind": "cpp",
+                "runner": "native_cli",
+                "command": "circular-tee-generic-planar-cut-volume",
+            }],
+            "cpp",
+        )
+        self.assertEqual(selection.implementation_id, "cpp")
+        self.assertEqual(selection.implementation["kind"], "cpp")
+        self.assertEqual(selection.implementation["runner"], "native_cli")
+        self.assertEqual(
+            selection.implementation["command"],
+            "circular-tee-generic-planar-cut-volume",
+        )
+
+
+    def test_native_cli_runner_preserves_declared_hybrid_kind(self):
+        selection = resolve_case_implementation(
+            "embedded_python_cli",
+            [{
+                "id": "hybrid_cli",
+                "kind": "hybrid",
+                "runner": "native_cli",
+                "command": "mesh-volume",
+            }],
+            "hybrid_cli",
+        )
+        self.assertEqual(selection.implementation["kind"], "hybrid")
+        self.assertEqual(selection.implementation["runner"], "native_cli")
+
     def test_single_implementation_is_selected_automatically(self) -> None:
         implementation = CaseImplementation("python_reference", "python", Path("run.py"))
         selected = resolve_case_implementation("single", (implementation,))
@@ -58,4 +92,3 @@ class CaseImplementationSelectionTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

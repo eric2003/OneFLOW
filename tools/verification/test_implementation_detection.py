@@ -1,0 +1,213 @@
+"""Tests for runtime implementation-language detection and diagnostics."""
+from __future__ import annotations
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.verification.implementation_detection import (
+    classify_languages, inspect_event_file, scan_implementation_logs,
+)
+from tools.verification.implementation_events import ImplementationStageEvent
+
+
+def event(language="cpp", role="core", implementation_id="tee-cpp",
+          stage="stl_to_gmsh", status="PASS"):
+    return {
+        "schema": "oneflow.execution-stage-event", "version": 1,
+        "language": language, "role": role,
+        "implementation_id": implementation_id, "stage_id": stage,
+        "status": status, "timestamp_unix_ms": 1,
+    }
+
+
+class ImplementationDetectionTest(unittest.TestCase):
+
+
+    def test_hybrid_route_is_detected_from_cpp_and_python_core_stage_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            event_dir = root / "generic_planar_cut" / "hybrid" / "events"
+            python_path = event_dir / "surface_validation.events.jsonl"
+            cpp_path = event_dir / "three_plane_cut.events.jsonl"
+            with ImplementationStageEvent(python_path, "surface_validation"):
+                pass
+            cpp_records = [
+                event("cpp", implementation_id="oecd_nea_vattenfall.generic_planar_cut",
+                      stage="three_plane_cut"),
+                event("cpp", implementation_id="oecd_nea_vattenfall.generic_planar_cut",
+                      stage="three_plane_cut"),
+            ]
+            cpp_records[0]["event"] = "stage_start"
+            cpp_records[1]["event"] = "stage_end"
+            cpp_path.write_text("".join(json.dumps(item) + "\n" for item in cpp_records),
+                                encoding="utf-8")
+            report = scan_implementation_logs(root)
+            self.assertEqual(len(report["implementations"]), 1)
+            self.assertEqual(report["implementations"][0]["classification"], "Hybrid")
+            self.assertEqual(report["implementations"][0]["status"], "Hybrid")
+
+    def test_python_stage_event_writer_emits_complete_core_lifecycle(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "python" / "events" / "stage.events.jsonl"
+            with ImplementationStageEvent(path, "surface_validation"):
+                pass
+            result = inspect_event_file(path)
+            self.assertEqual(result["status"], "VALID")
+            self.assertEqual(result["languages"], ["python"])
+            records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual([record["event"] for record in records],
+                             ["stage_start", "stage_end"])
+            self.assertTrue(all(record["role"] == "core" for record in records))
+            self.assertEqual(len({record["implementation_id"] for record in records}), 1)
+
+    def test_python_stage_event_writer_records_failure_as_closed_lifecycle(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "failed.events.jsonl"
+            with self.assertRaisesRegex(RuntimeError, "stage failure"):
+                with ImplementationStageEvent(path, "volume_mesh_generation"):
+                    raise RuntimeError("stage failure")
+            result = inspect_event_file(path)
+            self.assertEqual(result["status"], "VALID")
+            records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(records[-1]["status"], "FAIL")
+
+    def test_stage_lifecycle_missing_end_is_incomplete(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "events.events.jsonl"
+            started = event()
+            started["event"] = "stage_start"
+            path.write_text(json.dumps(started) + "\n", encoding="utf-8")
+            result = inspect_event_file(path)
+            self.assertEqual(result["status"], "INCOMPLETE")
+            self.assertTrue(any("stage lifecycle" in issue for issue in result["issues"]))
+
+    def test_stage_lifecycle_start_and_end_is_valid(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "events.events.jsonl"
+            started = event()
+            started["event"] = "stage_start"
+            ended = event()
+            ended["event"] = "stage_end"
+            ended["status"] = "PASS"
+            path.write_text(
+                json.dumps(started) + "\n" + json.dumps(ended) + "\n",
+                encoding="utf-8",
+            )
+            result = inspect_event_file(path)
+            self.assertEqual(result["status"], "VALID")
+
+    def test_directory_name_does_not_determine_language(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "python" / "stl_to_gmsh.events.jsonl"
+            path.parent.mkdir()
+            path.write_text(json.dumps(event("cpp")) + "\n", encoding="utf-8")
+            report = scan_implementation_logs(Path(temporary))
+            self.assertEqual(report["implementations"][0]["classification"], "C++")
+
+    def test_cpp_and_python_core_events_are_hybrid(self):
+        self.assertEqual(classify_languages({"cpp", "python"}), "Hybrid")
+
+    def test_orchestration_and_dependencies_do_not_change_core_language(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "cpp" / "volume.events.jsonl"
+            path.parent.mkdir()
+            records = [
+                event("cpp", "core"),
+                event("python", "orchestration"),
+                event("external", "dependency", "gmsh"),
+            ]
+            path.write_text("".join(json.dumps(item) + "\n" for item in records),
+                            encoding="utf-8")
+            result = inspect_event_file(path)
+            self.assertEqual(result["languages"], ["cpp"])
+            self.assertEqual(result["status"], "VALID")
+
+    def test_legacy_events_without_language_are_not_guessed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "legacy.events.jsonl"
+            old = {"schema": "oneflow.execution-stage-event", "version": 1,
+                   "stage": "gmsh_started", "status": "RUNNING"}
+            path.write_text(json.dumps(old) + "\n", encoding="utf-8")
+            result = inspect_event_file(path)
+            self.assertEqual(result["status"], "LEGACY_NO_TRACE")
+            self.assertTrue(any("language" in issue for issue in result["issues"]))
+
+    def test_malformed_json_is_reported_with_line_number(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "broken.events.jsonl"
+            path.write_text("{not-json}\n", encoding="utf-8")
+            result = inspect_event_file(path)
+            self.assertEqual(result["status"], "INVALID")
+            self.assertIn("line 1", result["issues"][0])
+
+    def test_conflicting_implementation_identity_is_invalid(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "events.events.jsonl"
+            path.write_text(
+                json.dumps(event(implementation_id="impl-a")) + "\n" +
+                json.dumps(event(implementation_id="impl-b")) + "\n",
+                encoding="utf-8",
+            )
+            result = inspect_event_file(path)
+            self.assertEqual(result["status"], "INVALID")
+            self.assertTrue(any("conflicting implementation_id" in issue
+                                for issue in result["issues"]))
+
+    def test_missing_log_is_reported_as_diagnostics_required(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            result = scan_implementation_logs(Path(temporary))
+            self.assertEqual(result["event_file_count"], 0)
+            self.assertEqual(result["status"], "DIAGNOSTICS_REQUIRED")
+
+    def test_python_only_and_cpp_only_classification(self):
+        self.assertEqual(classify_languages({"python"}), "Python")
+        self.assertEqual(classify_languages({"cpp"}), "C++")
+        self.assertEqual(classify_languages({"external"}), "INCOMPLETE")
+
+
+    def test_stage_logs_are_aggregated_at_implementation_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for stage, language in (("stl_to_gmsh", "cpp"), ("gmsh_to_cgns", "cpp")):
+                path = root / "route" / "cpp" / stage / "mesh.events.jsonl"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(event(language, stage=stage)) + "\n",
+                                encoding="utf-8")
+            report = scan_implementation_logs(root)
+            self.assertEqual(len(report["implementations"]), 1)
+            item = report["implementations"][0]
+            self.assertEqual(Path(item["implementation_directory"]).parts[-2:], ("route", "cpp"))
+            self.assertEqual(item["classification"], "C++")
+            self.assertEqual(len(item["event_files"]), 2)
+
+    def test_python_core_stage_in_a_cpp_named_directory_is_hybrid_only_if_cpp_evidence_exists(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            cpp_path = root / "route" / "cpp" / "stl_to_gmsh" / "mesh.events.jsonl"
+            py_path = root / "route" / "cpp" / "gmsh_to_cgns" / "mesh.events.jsonl"
+            cpp_path.parent.mkdir(parents=True)
+            py_path.parent.mkdir(parents=True)
+            cpp_path.write_text(json.dumps(event("cpp")) + "\n", encoding="utf-8")
+            py_path.write_text(json.dumps(event("python", stage="gmsh_to_cgns")) + "\n",
+                               encoding="utf-8")
+            item = scan_implementation_logs(root)["implementations"][0]
+            self.assertEqual(item["classification"], "Hybrid")
+
+
+    def test_conflicting_implementation_identity_across_stages_is_invalid(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for stage, identity in (("stl_to_gmsh", "route-a"), ("gmsh_to_cgns", "route-b")):
+                path = root / "route" / "cpp" / stage / "mesh.events.jsonl"
+                path.parent.mkdir(parents=True)
+                path.write_text(json.dumps(event(implementation_id=identity, stage=stage)) + "\n",
+                                encoding="utf-8")
+            item = scan_implementation_logs(root)["implementations"][0]
+            self.assertEqual(item["status"], "INVALID")
+            self.assertEqual(item["classification"], "UNDETERMINED")
+
+
+if __name__ == "__main__":
+    unittest.main()
