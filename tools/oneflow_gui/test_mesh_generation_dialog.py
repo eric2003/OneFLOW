@@ -1174,13 +1174,14 @@ class MeshGenerationDialogTest(unittest.TestCase):
                     return_value=(str(report_path), "JSON files (*.json)"),
                 ):
                     dialog._open_run_report()
-                self.assertEqual(dialog.result_tabs.count(), 6)
+                self.assertEqual(dialog.result_tabs.count(), 7)
                 self.assertEqual(dialog.result_tabs.tabText(0), "Execution")
                 self.assertEqual(dialog.result_tabs.tabText(1), "Results")
                 self.assertEqual(dialog.result_tabs.tabText(2), "Artifacts")
                 self.assertEqual(dialog.result_tabs.tabText(3), "Console")
                 self.assertEqual(dialog.result_tabs.tabText(4), "Raw Report")
                 self.assertEqual(dialog.result_tabs.tabText(5), "Run History")
+                self.assertEqual(dialog.result_tabs.tabText(6), "Implementation Detection")
                 self.assertGreaterEqual(dialog.result_tree.topLevelItemCount(), 1)
                 self.assertGreaterEqual(dialog.artifact_tree.topLevelItemCount(), 1)
                 self.assertIn("restored console output", dialog.log_view.toPlainText())
