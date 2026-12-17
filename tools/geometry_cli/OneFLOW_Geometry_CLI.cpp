@@ -669,7 +669,7 @@ int run_cut(int argc, char** argv) {
 int run_cut_three(int argc, char** argv) {
   std::filesystem::path implementationEvents;
   std::string pipelineDefinitionId, executionId, parentExecutionId,
-              rootExecutionId, componentId;
+              rootExecutionId, componentId, implementationEventsId;
   std::filesystem::path input;
   std::filesystem::path outputDirectory;
   bool writeExportRequest = false;
@@ -2092,6 +2092,7 @@ int run_mesh_stl_volume(int argc, char** argv) {
     else if (option == "--report") volume.reportFile = value;
     else if (option == "--events") volume.eventsFile = value;
     else if (option == "--implementation-events") implementationEvents = value;
+    else if (option == "--implementation-events-id") implementationEventsId = value;
     else if (option == "--implementation-id") volume.implementationId = value;
     else if (option == "--stage-id") volume.stageId = value;
     else if (option == "--pipeline-definition-id") pipelineDefinitionId = value;
@@ -2129,7 +2130,7 @@ int run_mesh_stl_volume(int argc, char** argv) {
                                 "stage_start", "RUNNING",
                                 "Native C++ STL volume mesh generation started.",
                                 adapterExecutionContext ? &*adapterExecutionContext : nullptr,
-                                volume.implementationId);
+                                implementationEventsId.empty() ? volume.implementationId : implementationEventsId);
   const ONEFLOW::NativeVolumeMeshResult result = [&]() {
     try {
       auto generated = ONEFLOW::GenerateAndValidateNativeStlVolumeMesh(options);
@@ -2138,7 +2139,7 @@ int run_mesh_stl_volume(int argc, char** argv) {
                                     "stage_end", "PASS",
                                     "Native C++ STL volume mesh generation completed.",
                                     adapterExecutionContext ? &*adapterExecutionContext : nullptr,
-                                    volume.implementationId);
+                                    implementationEventsId.empty() ? volume.implementationId : implementationEventsId);
       return generated;
     } catch (const std::exception& error) {
       if (!implementationEvents.empty()) {
@@ -2146,7 +2147,7 @@ int run_mesh_stl_volume(int argc, char** argv) {
           append_implementation_event(implementationEvents, "volume_mesh_generation",
                                       "stage_end", "FAIL", error.what(),
                                       adapterExecutionContext ? &*adapterExecutionContext : nullptr,
-                                      volume.implementationId);
+                                      implementationEventsId.empty() ? volume.implementationId : implementationEventsId);
         } catch (...) {}
       }
       throw;

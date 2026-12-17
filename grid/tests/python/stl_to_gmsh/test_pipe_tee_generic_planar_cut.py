@@ -51,6 +51,7 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertIn("sys.dont_write_bytecode = True", shared_source)
         self.assertIn('"mesh-stl-volume"', shared_source)
         self.assertIn('"--region-manifest"', shared_source)
+        self.assertIn('"--implementation-events-id", "oecd_nea_vattenfall.generic_planar_cut"', shared_source)
         self.assertIn('"--tjunction-containment-tolerance"', shared_source)
         self.assertIn('"--main-diameter"', shared_source)
         self.assertIn('"--cut-inset-diameter-factor"', shared_source)
