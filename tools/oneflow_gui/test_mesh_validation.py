@@ -3831,6 +3831,35 @@ class OECDNEACircularDuctImplementationLayoutTest(unittest.TestCase):
                     hybrid_entry = (root / hybrid["script"]).read_text(encoding="utf-8")
                     self.assertIn("generate_volume_mesh", hybrid_entry)
 
+    def test_mesh_validation_stages_only_the_selected_oecd_implementation_directory(self):
+        from tools.oneflow_gui.mesh_validation import _catalog
+
+        root = Path(__file__).resolve().parents[2]
+        catalog = _catalog(root)
+        for case_id in self.ROUTES:
+            entry = next(item for item in catalog["cases"] if item["id"] == case_id)
+            for implementation in entry["execution"]["implementations"]:
+                component = implementation["workspace_component"]
+                cases = build_mesh_validation_cases(
+                    root, case_id, "laminar_flat_plate",
+                    implementation_id=implementation["id"],
+                )
+                stage = cases[0]
+                expected_directory = Path(entry["directory"]) / component
+                self.assertEqual(
+                    Path(stage["directory"]), expected_directory,
+                    f"{case_id} [{implementation['id']}] must stage only {component}/",
+                )
+                self.assertTrue(
+                    (root / expected_directory / "expected.json").is_file(),
+                    f"{case_id} [{implementation['id']}] has no selected runtime template",
+                )
+                for sibling in {"cpp", "hybrid", "python"} - {component}:
+                    self.assertFalse(
+                        (root / expected_directory / sibling).exists(),
+                        f"{case_id} [{implementation['id']}] unexpectedly nests {sibling}/",
+                    )
+
     def test_cpp_choices_build_benchmark_specific_native_cli_commands(self):
         from tools.oneflow_gui.mesh_validation import _catalog
         root = Path(__file__).resolve().parents[2]
