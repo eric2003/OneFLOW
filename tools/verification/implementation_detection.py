@@ -179,6 +179,38 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
             identifier for report in reports
             for identifier in report.get("implementation_ids", [])
         }
+        execution_nodes: dict[str, dict[str, str]] = {}
+        execution_sources: dict[str, str] = {}
+        for report in reports:
+            for node in report.get("execution_contexts", []):
+                execution_id = node["execution_id"]
+                if execution_id in execution_nodes:
+                    invalid.append({
+                        "reason": f"execution_id is repeated across event files: {execution_id}"
+                    })
+                else:
+                    execution_nodes[execution_id] = node
+                    execution_sources[execution_id] = report["path"]
+        for execution_id, node in execution_nodes.items():
+            parent_id = node.get("parent_execution_id") or ""
+            root_id = node["root_execution_id"]
+            if root_id not in execution_nodes:
+                incomplete.append({
+                    "reason": f"root execution is absent from scanned evidence: {root_id}"
+                })
+            if parent_id and parent_id not in execution_nodes:
+                incomplete.append({
+                    "reason": f"parent execution is absent from scanned evidence: {parent_id}"
+                })
+            if not parent_id and root_id != execution_id:
+                invalid.append({
+                    "reason": f"root execution must reference itself: {execution_id}"
+                })
+            if parent_id and parent_id in execution_nodes:
+                if execution_nodes[parent_id]["root_execution_id"] != root_id:
+                    invalid.append({
+                        "reason": f"parent/root execution mismatch: {execution_id}"
+                    })
         if len(implementation_ids) > 1:
             invalid.append({"reason": "conflicting implementation_id values across stage logs"})
         classification = classify_languages(all_languages)
