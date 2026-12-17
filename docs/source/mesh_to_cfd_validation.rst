@@ -537,3 +537,101 @@ identifying names: the OECD/NEA–Vattenfall circular-duct T-junction remains
 explicitly distinguishable from general circular-duct T-junction cases.
 Verification milestone scope and lifecycle-stage details belong in case
 documentation and structured run reports, not in the Case tree.
+
+
+Pipeline composition and execution identity
+--------------------------------------------
+
+The Mesh-to-CFD Validation workflow remains the integration path for the
+OECD/NEA--Vattenfall routes. Pipeline composition is an implementation
+mechanism inside that scope, not a second workflow engine or a replacement
+for the four route implementations.
+
+The following seven constraints define the initial Pipeline contract:
+
+* Standard and composite pipelines implement one common Pipeline interface.
+* A composite references component Pipeline definitions; it does not copy
+  their implementation.
+* A composite owns its component declarations, input/output mappings and
+  scheduling decisions. Each referenced component owns its implementation
+  and local execution contract.
+* Definition dependencies form a directed acyclic graph (DAG). Cycles are
+  rejected before execution.
+* Each component invocation creates a distinct execution instance, even when
+  the same definition is invoked more than once. Each instance records its
+  parent execution and root execution.
+* Implementation language is derived from recursively collected runtime
+  CORE evidence, not from the parent language, GUI language, directory name
+  or launcher language.
+* DEVELOPING definitions may have explicitly incomplete components and
+  contracts. COMPLETED definitions must have resolvable components and
+  complete composition contracts. A successful execution additionally
+  requires all required child executions, outputs and validations to pass.
+
+A Pipeline Definition is immutable descriptive configuration for a pipeline;
+a Pipeline Execution is one runtime instance of that definition. Definition
+status (DEVELOPING or COMPLETED) is separate from execution status
+(PENDING, RUNNING, SUCCEEDED or FAILED). A COMPLETED definition is not proof
+that a particular execution succeeded.
+
+Initial Generic Planar Cut composition map
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The existing C++ route is currently orchestrated by
+run_oecd_nea_vattenfall_case(..., "generic_planar_cut") in
+tools/geometry_cli/OneFLOW_Geometry_CLI.cpp. Its conceptual component
+mapping is:
+
+* The route entry owns the composition and overall acceptance checks.
+* The source-geometry producer creates the source STL consumed by the route.
+* run_cut_three performs the three-plane STL cut and produces the closed
+  shell, region manifest and cut report.
+* run_inspect_stl independently inspects the cut shell. Its result is
+  consumed by the parent route's closed-shell acceptance checks.
+* run_mesh_stl_volume adapts the STL and region manifest into a Gmsh
+  geometry and delegates the common volume-mesh work to
+  GenerateAndValidateNativeVolumeMesh.
+* GenerateAndValidateNativeVolumeMesh owns Gmsh execution, MSH parsing,
+  physical-group checks, configured validators and tetrahedral topology
+  validation.
+
+The STL-specific adapter and the common native volume-mesh implementation
+must remain distinct reusable responsibilities. The adapter prepares the
+STL-derived geometry and its region contract; the common volume-mesh
+implementation executes and validates the resulting Gmsh volume mesh.
+Neither is to be copied into the Generic Planar Cut route.
+
+This mapping describes current responsibilities; it does not claim that
+formal Pipeline Definition or Execution objects already exist. In particular,
+the existing direct CLI handler calls are not yet persisted as component
+execution instances.
+
+Execution-event gap found during the initial audit
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The existing oneflow.execution-stage-event version 1 format already
+records language, role, implementation ID, stage ID, lifecycle event and
+status. The native volume-mesh implementation writes these events through
+its own event writer. The three-plane cutter also supports an implementation
+event path through its --events argument.
+
+However, the current Generic Planar Cut route does not pass an event path to
+the cut-three invocation. Consequently, the cut CORE stage is not
+represented in the route's implementation-language event evidence, even
+though the cutter has an event-writing capability. The volume-mesh event
+file records the delegated native volume-mesh CORE stage, but does not by
+itself establish the parent/child composition relationship.
+
+The next event-contract change must add explicit
+pipeline_definition_id, execution_id, parent_execution_id,
+root_execution_id and component_id fields while preserving the existing
+language, role, implementation and stage fields. Root executions have no
+parent and use their own execution ID as the root ID. Child executions
+inherit the root ID and identify the parent component invocation.
+A missing relationship must be reported as incomplete evidence; it must not
+be guessed from file paths or message text.
+
+The first implementation increment is limited to the Generic Planar Cut and
+Volume Mesh composition contract, event evidence and focused tests. It must
+not change the four OECD/NEA route algorithms or alter existing Python and
+Hybrid execution behavior.
