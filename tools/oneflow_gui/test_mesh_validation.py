@@ -3845,23 +3845,20 @@ class OECDNEACircularDuctImplementationLayoutTest(unittest.TestCase):
                     implementation_id=implementation["id"],
                 )
                 stage = cases[0]
-                expected_directory = Path(entry["directory"])
-                if implementation["kind"] in {"cpp", "hybrid"}:
-                    expected_directory /= component
+                expected_directory = Path(entry["directory"]) / component
                 self.assertEqual(
                     Path(stage["directory"]), expected_directory,
-                    f"{case_id} [{implementation['id']}] must stage the correct implementation directory",
+                    f"{case_id} [{implementation['id']}] must stage only its selected implementation directory",
                 )
                 self.assertTrue(
                     (root / expected_directory / "expected.json").is_file(),
                     f"{case_id} [{implementation['id']}] has no selected runtime template",
                 )
-                if implementation["kind"] in {"cpp", "hybrid"}:
-                    for sibling in {"cpp", "hybrid", "python"} - {component}:
-                        self.assertFalse(
-                            (root / expected_directory / sibling).exists(),
-                            f"{case_id} [{implementation['id']}] unexpectedly nests {sibling}/",
-                        )
+                for sibling in {"cpp", "hybrid", "python"} - {component}:
+                    self.assertFalse(
+                        (root / expected_directory / sibling).exists(),
+                        f"{case_id} [{implementation['id']}] unexpectedly nests {sibling}/",
+                    )
 
     def test_cpp_choices_build_benchmark_specific_native_cli_commands(self):
         from tools.oneflow_gui.mesh_validation import _catalog
