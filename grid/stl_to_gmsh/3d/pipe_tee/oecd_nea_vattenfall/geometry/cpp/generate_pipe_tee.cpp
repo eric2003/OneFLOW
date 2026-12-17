@@ -12,6 +12,7 @@
 #include <cctype>
 #include <cstddef>
 #include <cstdlib>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -29,6 +30,31 @@
 
 namespace {
 using Json = nlohmann::json;
+
+void append_implementation_event(const std::filesystem::path& path,
+                                 const std::string& stageId,
+                                 const std::string& eventKind,
+                                 const std::string& status,
+                                 const std::string& message) {
+  if (path.empty()) return;
+  std::filesystem::create_directories(path.parent_path());
+  const auto now = std::chrono::system_clock::now();
+  const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
+      now.time_since_epoch()).count();
+  const Json event{
+      {"schema", "oneflow.execution-stage-event"}, {"version", 1},
+      {"language", "cpp"}, {"role", "core"},
+      {"implementation_id", "oecd_nea_vattenfall.generic_planar_cut"},
+      {"stage_id", stageId}, {"stage", stageId}, {"event", eventKind},
+      {"status", status}, {"timestamp_unix_ms", milliseconds},
+      {"message", message}};
+  std::ofstream stream(path, std::ios::app);
+  if (!stream) throw std::runtime_error("cannot append implementation event: " + path.string());
+  stream << event.dump() << '\n';
+  stream.flush();
+  if (!stream) throw std::runtime_error("failed appending implementation event: " + path.string());
+}
+
 using Point = std::array<double, 3>;
 using Triangle = std::array<Point, 3>;
 using Faces = std::vector<Triangle>;
@@ -348,6 +374,8 @@ Json coordinate_faces(const Faces& faces) {
 } // namespace
 
 int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
+  std::filesystem::path implementationEvents;
+  bool implementationStageStarted = false;
   constexpr std::size_t totalSubstages = 6;
   std::size_t completedSubstages = 0;
   std::string activeSubstage;
@@ -376,6 +404,7 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
         [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
     if (outputExtension != ".stl")
       throw std::invalid_argument("T-junction output must use the .stl extension");
+    if (args.count("--events")) implementationEvents = args["--events"];
     const auto root = repository_root();
     const auto relativeOutput = output.lexically_relative(root);
     if (output == root || (!relativeOutput.empty() && *relativeOutput.begin() != ".."))
@@ -406,6 +435,10 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
         throw std::invalid_argument("all pipe diameters and terminal lengths must be positive and finite");
 
     const double mainRadius = mainDiameter / 2.0;
+    append_implementation_event(implementationEvents, "source_stl_generation",
+                                "stage_start", "RUNNING",
+                                "Native C++ OCC source STL generation started.");
+    implementationStageStarted = true;
     const double eps = std::max(1.0e-5, meshSize * 1.0e-3);
     beginSubstage("native_geometry.prepare_gmsh_script",
                   "Writing the parameterized OpenCASCADE geometry script.");
@@ -555,7 +588,17 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
     finishSubstage("Native geometry manifest is complete.");
     std::cout << "PASS: native C++ geometry, MSH reader, analytic validation and STL exporter generated "
               << stlPath << '\n';
+    append_implementation_event(implementationEvents, "source_stl_generation",
+                                "stage_end", "PASS",
+                                "Native C++ OCC source STL generation completed.");
+    implementationStageStarted = false;
   } catch (const std::exception& error) {
+    if (implementationStageStarted) {
+      try {
+        append_implementation_event(implementationEvents, "source_stl_generation",
+                                    "stage_end", "FAIL", error.what());
+      } catch (...) {}
+    }
     if (!activeSubstage.empty()) {
       emit_substage_progress(activeSubstage, "failed", completedSubstages,
                              totalSubstages, error.what());

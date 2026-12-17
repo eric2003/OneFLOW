@@ -20,6 +20,7 @@
 #include "SquarePipeTeeGeometryCLI.h"
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <sstream>
 #include <cmath>
@@ -39,8 +40,32 @@
 #include <utility>
 #include <vector>
 
-namespace {
 namespace fs = std::filesystem;
+namespace {
+
+void append_implementation_event(const fs::path& path,
+                                 const std::string& stageId,
+                                 const std::string& eventKind,
+                                 const std::string& status,
+                                 const std::string& message) {
+  if (path.empty()) return;
+  if (!path.parent_path().empty()) fs::create_directories(path.parent_path());
+  const auto now = std::chrono::system_clock::now();
+  const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
+      now.time_since_epoch()).count();
+  const nlohmann::json event{
+      {"schema", "oneflow.execution-stage-event"}, {"version", 1},
+      {"language", "cpp"}, {"role", "core"},
+      {"implementation_id", "oecd_nea_vattenfall.generic_planar_cut"},
+      {"stage_id", stageId}, {"stage", stageId}, {"event", eventKind},
+      {"status", status}, {"timestamp_unix_ms", milliseconds},
+      {"message", message}};
+  std::ofstream stream(path, std::ios::app);
+  if (!stream) throw std::runtime_error("cannot append implementation event: " + path.string());
+  stream << event.dump() << '\n';
+  stream.flush();
+  if (!stream) throw std::runtime_error("failed appending implementation event: " + path.string());
+}
 
 fs::path find_repository_root_from_executable(const char* executablePath) {
   auto findRoot = [](fs::path candidate) {
@@ -576,6 +601,7 @@ int run_cut(int argc, char** argv) {
 }
 
 int run_cut_three(int argc, char** argv) {
+  std::filesystem::path implementationEvents;
   std::filesystem::path input;
   std::filesystem::path outputDirectory;
   bool writeExportRequest = false;
@@ -623,6 +649,7 @@ int run_cut_three(int argc, char** argv) {
     };
     if (option == "--input") input = value();
     else if (option == "--output-directory") outputDirectory = value();
+    else if (option == "--events") implementationEvents = value();
     else if (option == "--export-request") writeExportRequest = true;
     else if (option == "--main-left-point") {
       leftPoint = readVector(i, option); haveLeftPoint = true;
@@ -768,6 +795,9 @@ int run_cut_three(int argc, char** argv) {
   if (!relative.empty() && *relative.begin() != std::filesystem::path(".."))
     throw std::invalid_argument("cut output must be outside the current source working tree");
 
+  append_implementation_event(implementationEvents, "three_plane_cut",
+                              "stage_start", "RUNNING",
+                              "Native C++ three-plane STL cutting started.");
   const ONEFLOW::StlMesh source = ONEFLOW::StlMeshReader::Read(input.string());
   const bool toleranceDerived = !haveTolerance;
   double float32Ulp = 0.0;
@@ -1108,6 +1138,9 @@ int run_cut_three(int argc, char** argv) {
     std::cout << "PASS: native C++ three-plane cut wrote " << closedPath
               << " (" << closed.triangles.size() << " triangles)\n";
   }
+  append_implementation_event(implementationEvents, "three_plane_cut",
+                              "stage_end", "PASS",
+                              "Native C++ three-plane STL cutting completed.");
   return 0;
 }
 

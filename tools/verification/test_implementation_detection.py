@@ -9,6 +9,7 @@ from pathlib import Path
 from tools.verification.implementation_detection import (
     classify_languages, inspect_event_file, scan_implementation_logs,
 )
+from tools.verification.implementation_events import ImplementationStageEvent
 
 
 def event(language="cpp", role="core", implementation_id="tee-cpp",
@@ -22,6 +23,56 @@ def event(language="cpp", role="core", implementation_id="tee-cpp",
 
 
 class ImplementationDetectionTest(unittest.TestCase):
+
+
+    def test_hybrid_route_is_detected_from_cpp_and_python_core_stage_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            event_dir = root / "generic_planar_cut" / "hybrid" / "events"
+            python_path = event_dir / "surface_validation.events.jsonl"
+            cpp_path = event_dir / "three_plane_cut.events.jsonl"
+            with ImplementationStageEvent(python_path, "surface_validation"):
+                pass
+            cpp_records = [
+                event("cpp", implementation_id="oecd_nea_vattenfall.generic_planar_cut",
+                      stage="three_plane_cut"),
+                event("cpp", implementation_id="oecd_nea_vattenfall.generic_planar_cut",
+                      stage="three_plane_cut"),
+            ]
+            cpp_records[0]["event"] = "stage_start"
+            cpp_records[1]["event"] = "stage_end"
+            cpp_path.write_text("".join(json.dumps(item) + "\n" for item in cpp_records),
+                                encoding="utf-8")
+            report = scan_implementation_logs(root)
+            self.assertEqual(len(report["implementations"]), 1)
+            self.assertEqual(report["implementations"][0]["classification"], "Hybrid")
+            self.assertEqual(report["implementations"][0]["status"], "Hybrid")
+
+    def test_python_stage_event_writer_emits_complete_core_lifecycle(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "python" / "events" / "stage.events.jsonl"
+            with ImplementationStageEvent(path, "surface_validation"):
+                pass
+            result = inspect_event_file(path)
+            self.assertEqual(result["status"], "VALID")
+            self.assertEqual(result["languages"], ["python"])
+            records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual([record["event"] for record in records],
+                             ["stage_start", "stage_end"])
+            self.assertTrue(all(record["role"] == "core" for record in records))
+            self.assertEqual(len({record["implementation_id"] for record in records}), 1)
+
+    def test_python_stage_event_writer_records_failure_as_closed_lifecycle(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "failed.events.jsonl"
+            with self.assertRaisesRegex(RuntimeError, "stage failure"):
+                with ImplementationStageEvent(path, "volume_mesh_generation"):
+                    raise RuntimeError("stage failure")
+            result = inspect_event_file(path)
+            self.assertEqual(result["status"], "VALID")
+            records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(records[-1]["status"], "FAIL")
+
     def test_stage_lifecycle_missing_end_is_incomplete(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "events.events.jsonl"
