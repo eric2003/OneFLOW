@@ -325,5 +325,40 @@ class ImplementationDetectionTest(unittest.TestCase):
                                 for diagnostic in report["diagnostics"]))
 
 
+    def test_v2_parent_execution_cycle_is_invalid(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            contexts = [
+                ("root.events.jsonl", {
+                    "pipeline_definition_id": "root", "execution_id": "root-1",
+                    "parent_execution_id": "", "root_execution_id": "root-1",
+                    "component_id": "root",
+                }),
+                ("a.events.jsonl", {
+                    "pipeline_definition_id": "a", "execution_id": "a-1",
+                    "parent_execution_id": "b-1", "root_execution_id": "root-1",
+                    "component_id": "a",
+                }),
+                ("b.events.jsonl", {
+                    "pipeline_definition_id": "b", "execution_id": "b-1",
+                    "parent_execution_id": "a-1", "root_execution_id": "root-1",
+                    "component_id": "b",
+                }),
+            ]
+            for name, context in contexts:
+                path = root / name
+                records = []
+                for event_kind, status in (("stage_start", "RUNNING"), ("stage_end", "PASS")):
+                    record = event("cpp", implementation_id="composite", status=status)
+                    record.update({"version": 2, "event": event_kind, **context})
+                    records.append(record)
+                path.write_text("".join(json.dumps(item) + "\\n" for item in records),
+                                encoding="utf-8")
+            report = scan_implementation_logs(root)
+            self.assertEqual(report["implementations"][0]["status"], "INVALID")
+            self.assertTrue(any("cycle detected" in diagnostic
+                                for diagnostic in report["diagnostics"]))
+
+
 if __name__ == "__main__":
     unittest.main()
