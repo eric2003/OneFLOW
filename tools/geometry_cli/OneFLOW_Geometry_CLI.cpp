@@ -2347,17 +2347,20 @@ int run_oecd_nea_vattenfall_case(
         geometry.at("branch_pipe").at("inlet_length").get<double>();
 
     const fs::path inputDirectory = caseDirectory / "input";
+    const fs::path eventsDirectory = caseDirectory / "events";
     const fs::path resultsDirectory = caseDirectory / "results";
     fs::remove_all(inputDirectory);
+    fs::remove_all(eventsDirectory);
     fs::remove_all(resultsDirectory);
     fs::create_directories(inputDirectory);
+    fs::create_directories(eventsDirectory);
     fs::create_directories(resultsDirectory);
 
     const std::string routeImplementationId = "oecd_nea_vattenfall." + route;
     pipelineRoot = ONEFLOW::PipelineExecutionContext::CreateRoot(
         "oneflow.mesh_validation.pipe_tee.oecd_nea_vattenfall." + route,
         route);
-    pipelineEvents = resultsDirectory / (route + ".events.jsonl");
+    pipelineEvents = eventsDirectory / (route + ".events.jsonl");
     append_implementation_event(pipelineEvents, route,
         "stage_start", "RUNNING",
         "Native C++ OECD/NEA " + route + " root execution started.",
@@ -2374,8 +2377,7 @@ int run_oecd_nea_vattenfall_case(
         resultsDirectory / "pipe_tee_oecd_nea_vattenfall.msh";
     fs::path meshReport = mesh;
     meshReport.replace_extension(".report.json");
-    fs::path meshEvents = mesh;
-    meshEvents.replace_extension(".events.jsonl");
+    const fs::path meshEvents = eventsDirectory / "native_volume_mesh.events.jsonl";
 
     const fs::path generatorSource =
         repositoryRoot /
@@ -2398,7 +2400,7 @@ int run_oecd_nea_vattenfall_case(
         "oneflow.geometry.oecd_nea_vattenfall.source_geometry",
         "source_geometry_producer");
     std::optional<ImplementationStageScope> sourceStage;
-    sourceStage.emplace(resultsDirectory / "source_geometry.events.jsonl",
+    sourceStage.emplace(eventsDirectory / "source_geometry_producer.events.jsonl",
         "source_geometry_producer",
         "Native C++ OECD/NEA source geometry generation started.",
         sourceExecution ? &*sourceExecution : nullptr, routeImplementationId);
@@ -2483,7 +2485,7 @@ int run_oecd_nea_vattenfall_case(
             "--cut-inset-diameter-factor", std::to_string(cutInsetDiameterFactor)};
         const auto cutExecution = pipelineRoot->CreateChild(
             "oneflow.mesh.stl.three_plane_cut", "three_plane_cut");
-        const fs::path cutEvents = cutDirectory / "three_plane_cut.events.jsonl";
+        const fs::path cutEvents = eventsDirectory / "three_plane_cut.events.jsonl";
         cutArguments.insert(cutArguments.end(), {
             "--events", cutEvents.string(),
             "--pipeline-definition-id", cutExecution.pipelineDefinitionId,
@@ -2554,7 +2556,7 @@ int run_oecd_nea_vattenfall_case(
         const auto inspectionExecution = pipelineRoot->CreateChild(
             "oneflow.mesh.stl.shell_inspection", "stl_shell_inspection");
         const fs::path inspectionEvents =
-            cutDirectory / "stl_shell_inspection.events.jsonl";
+            eventsDirectory / "stl_shell_inspection.events.jsonl";
         inspectArguments.insert(inspectArguments.end(), {
             "--events", inspectionEvents.string(),
             "--pipeline-definition-id", inspectionExecution.pipelineDefinitionId,
@@ -2602,7 +2604,7 @@ int run_oecd_nea_vattenfall_case(
             "oneflow.mesh.stl.native_volume_mesh_adapter",
             "stl_volume_mesh_adapter");
         const fs::path adapterEvents =
-            resultsDirectory / "stl_volume_mesh_adapter.events.jsonl";
+            eventsDirectory / "stl_volume_mesh_adapter.events.jsonl";
         volumeArguments.insert(volumeArguments.end(), {
             "--implementation-events", adapterEvents.string(),
             "--pipeline-definition-id", adapterExecution.pipelineDefinitionId,

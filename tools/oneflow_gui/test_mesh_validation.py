@@ -3867,6 +3867,26 @@ class OECDNEACircularDuctImplementationLayoutTest(unittest.TestCase):
                         f"{case_id} [{implementation['id']}] unexpectedly nests {sibling}/",
                     )
 
+    def test_cpp_native_cli_routes_write_events_outside_results(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(
+            encoding="utf-8"
+        )
+        route_start = source.index("int run_oecd_nea_vattenfall_case")
+        route_end = source.index("\nint main(", route_start)
+        route_source = source[route_start:route_end]
+        self.assertIn('caseDirectory / "events"', route_source)
+        self.assertIn("fs::create_directories(eventsDirectory)", route_source)
+        self.assertIn('pipelineEvents = eventsDirectory /', route_source)
+        self.assertIn('eventsDirectory / "source_geometry_producer.events.jsonl"', route_source)
+        self.assertIn('eventsDirectory / "native_volume_mesh.events.jsonl"', route_source)
+        self.assertIn('eventsDirectory / "three_plane_cut.events.jsonl"', route_source)
+        self.assertIn('eventsDirectory / "stl_shell_inspection.events.jsonl"', route_source)
+        self.assertIn('eventsDirectory / "stl_volume_mesh_adapter.events.jsonl"', route_source)
+        self.assertNotIn('resultsDirectory / (route + ".events.jsonl")', route_source)
+        self.assertNotIn('resultsDirectory / "source_geometry.events.jsonl"', route_source)
+        self.assertNotIn('resultsDirectory / "stl_volume_mesh_adapter.events.jsonl"', route_source)
+
     def test_cpp_choices_build_benchmark_specific_native_cli_commands(self):
         from tools.oneflow_gui.mesh_validation import _catalog
         root = Path(__file__).resolve().parents[2]
