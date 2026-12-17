@@ -61,7 +61,7 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
             missing = [field for field in fields
                        if field != "parent_execution_id" and
                        (not isinstance(context[field], str) or not context[field].strip())]
-            if context["parent_execution_id"] is not None and not isinstance(context["parent_execution_id"], str):
+            if not isinstance(context["parent_execution_id"], str):
                 missing.append("parent_execution_id")
             if missing:
                 issues.append(f"line {line_number}: incomplete execution identity fields: {', '.join(sorted(set(missing)))}")
@@ -222,6 +222,19 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
                     invalid.append({
                         "reason": f"parent/root execution mismatch: {execution_id}"
                     })
+            visited: set[str] = set()
+            current_id = execution_id
+            while current_id in execution_nodes:
+                if current_id in visited:
+                    invalid.append({
+                        "reason": f"cycle detected in parent execution chain: {execution_id}"
+                    })
+                    break
+                visited.add(current_id)
+                next_parent = execution_nodes[current_id].get("parent_execution_id") or ""
+                if not next_parent:
+                    break
+                current_id = next_parent
         if len(implementation_ids) > 1 and not execution_nodes:
             invalid.append({"reason": "conflicting implementation_id values across legacy stage logs"})
         classification = classify_languages(all_languages)
