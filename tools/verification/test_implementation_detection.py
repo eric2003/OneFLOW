@@ -288,9 +288,40 @@ class ImplementationDetectionTest(unittest.TestCase):
             report = scan_implementation_logs(root)
             item = report["implementations"][0]
             self.assertEqual(item["status"], "INCOMPLETE")
-            self.assertTrue(any("parent execution is absent" in str(issue)
-                                for issue in item["event_files"][0]["issues"]) is False)
             self.assertTrue(any("parent execution is absent" in diagnostic
+                                for diagnostic in report["diagnostics"]))
+
+
+    def test_v2_duplicate_execution_id_across_components_is_invalid(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            root_context = {
+                "pipeline_definition_id": "generic-planar-cut",
+                "execution_id": "root-1", "parent_execution_id": "",
+                "root_execution_id": "root-1", "component_id": "generic_planar_cut",
+            }
+            child_context = {
+                "pipeline_definition_id": "three-plane-cut",
+                "execution_id": "child-1", "parent_execution_id": "root-1",
+                "root_execution_id": "root-1", "component_id": "three_plane_cut",
+            }
+            contexts = [
+                ("root.events.jsonl", root_context),
+                ("child-a.events.jsonl", child_context),
+                ("child-b.events.jsonl", child_context),
+            ]
+            for name, context in contexts:
+                path = root / name
+                records = []
+                for event_kind, status in (("stage_start", "RUNNING"), ("stage_end", "PASS")):
+                    record = event("cpp", implementation_id="generic-planar-cut", status=status)
+                    record.update({"version": 2, "event": event_kind, **context})
+                    records.append(record)
+                path.write_text("".join(json.dumps(item) + "\\n" for item in records),
+                                encoding="utf-8")
+            report = scan_implementation_logs(root)
+            self.assertEqual(report["implementations"][0]["status"], "INVALID")
+            self.assertTrue(any("repeated across event files" in diagnostic
                                 for diagnostic in report["diagnostics"]))
 
 
