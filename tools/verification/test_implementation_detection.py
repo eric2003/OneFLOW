@@ -216,5 +216,83 @@ class ImplementationDetectionTest(unittest.TestCase):
             self.assertEqual(item["classification"], "UNDETERMINED")
 
 
+    def test_v2_execution_graph_aggregates_nested_cpp_components(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            root_context = {
+                "pipeline_definition_id": "generic-planar-cut",
+                "execution_id": "root-1", "parent_execution_id": "",
+                "root_execution_id": "root-1", "component_id": "generic_planar_cut",
+            }
+            cutter_context = {
+                "pipeline_definition_id": "three-plane-cut",
+                "execution_id": "cut-1", "parent_execution_id": "root-1",
+                "root_execution_id": "root-1", "component_id": "three_plane_cut",
+            }
+            adapter_context = {
+                "pipeline_definition_id": "stl-volume-adapter",
+                "execution_id": "adapter-1", "parent_execution_id": "root-1",
+                "root_execution_id": "root-1", "component_id": "stl_volume_mesh_adapter",
+            }
+            native_context = {
+                "pipeline_definition_id": "native-volume-mesh",
+                "execution_id": "native-1", "parent_execution_id": "adapter-1",
+                "root_execution_id": "root-1", "component_id": "native_volume_mesh",
+            }
+
+            def write_events(relative_path, context, stage):
+                path = root / relative_path
+                path.parent.mkdir(parents=True, exist_ok=True)
+                records = []
+                for event_kind, status in (("stage_start", "RUNNING"), ("stage_end", "PASS")):
+                    record = event("cpp", implementation_id="generic-planar-cut", stage=stage, status=status)
+                    record.update({"version": 2, "event": event_kind, **context})
+                    records.append(record)
+                path.write_text("".join(json.dumps(item) + "\\n" for item in records),
+                                encoding="utf-8")
+
+            write_events("results/root.events.jsonl", root_context, "generic_planar_cut")
+            write_events("input/cut/three_plane_cut.events.jsonl", cutter_context, "three_plane_cut")
+            write_events("results/adapter.events.jsonl", adapter_context, "stl_volume_mesh_adapter")
+            write_events("results/native.events.jsonl", native_context, "native_volume_mesh")
+            report = scan_implementation_logs(root)
+            self.assertEqual(len(report["implementations"]), 1)
+            item = report["implementations"][0]
+            self.assertEqual(item["classification"], "C++")
+            self.assertEqual(item["status"], "C++")
+            self.assertEqual(len(item["event_files"]), 4)
+
+    def test_v2_execution_graph_reports_missing_parent(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            root_context = {
+                "pipeline_definition_id": "generic-planar-cut",
+                "execution_id": "root-1", "parent_execution_id": "",
+                "root_execution_id": "root-1", "component_id": "generic_planar_cut",
+            }
+            child_context = {
+                "pipeline_definition_id": "three-plane-cut",
+                "execution_id": "cut-1", "parent_execution_id": "missing-parent",
+                "root_execution_id": "root-1", "component_id": "three_plane_cut",
+            }
+            for name, context in (("root.events.jsonl", root_context),
+                                  ("child.events.jsonl", child_context)):
+                path = root / name
+                records = []
+                for event_kind, status in (("stage_start", "RUNNING"), ("stage_end", "PASS")):
+                    record = event("cpp", implementation_id="generic-planar-cut", status=status)
+                    record.update({"version": 2, "event": event_kind, **context})
+                    records.append(record)
+                path.write_text("".join(json.dumps(item) + "\\n" for item in records),
+                                encoding="utf-8")
+            report = scan_implementation_logs(root)
+            item = report["implementations"][0]
+            self.assertEqual(item["status"], "INCOMPLETE")
+            self.assertTrue(any("parent execution is absent" in str(issue)
+                                for issue in item["event_files"][0]["issues"]) is False)
+            self.assertTrue(any("parent execution is absent" in diagnostic
+                                for diagnostic in report["diagnostics"]))
+
+
 if __name__ == "__main__":
     unittest.main()
