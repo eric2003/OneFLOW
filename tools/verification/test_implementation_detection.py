@@ -248,7 +248,7 @@ class ImplementationDetectionTest(unittest.TestCase):
                     record = event("cpp", implementation_id="generic-planar-cut", stage=stage, status=status)
                     record.update({"version": 2, "event": event_kind, **context})
                     records.append(record)
-                path.write_text("".join(json.dumps(item) + "\\n" for item in records),
+                path.write_text("".join(json.dumps(item) + "\n" for item in records),
                                 encoding="utf-8")
 
             write_events("results/root.events.jsonl", root_context, "generic_planar_cut")
@@ -283,7 +283,7 @@ class ImplementationDetectionTest(unittest.TestCase):
                     record = event("cpp", implementation_id="generic-planar-cut", status=status)
                     record.update({"version": 2, "event": event_kind, **context})
                     records.append(record)
-                path.write_text("".join(json.dumps(item) + "\\n" for item in records),
+                path.write_text("".join(json.dumps(item) + "\n" for item in records),
                                 encoding="utf-8")
             report = scan_implementation_logs(root)
             item = report["implementations"][0]
@@ -317,7 +317,7 @@ class ImplementationDetectionTest(unittest.TestCase):
                     record = event("cpp", implementation_id="generic-planar-cut", status=status)
                     record.update({"version": 2, "event": event_kind, **context})
                     records.append(record)
-                path.write_text("".join(json.dumps(item) + "\\n" for item in records),
+                path.write_text("".join(json.dumps(item) + "\n" for item in records),
                                 encoding="utf-8")
             report = scan_implementation_logs(root)
             self.assertEqual(report["implementations"][0]["status"], "INVALID")
@@ -352,7 +352,7 @@ class ImplementationDetectionTest(unittest.TestCase):
                     record = event("cpp", implementation_id="composite", status=status)
                     record.update({"version": 2, "event": event_kind, **context})
                     records.append(record)
-                path.write_text("".join(json.dumps(item) + "\\n" for item in records),
+                path.write_text("".join(json.dumps(item) + "\n" for item in records),
                                 encoding="utf-8")
             report = scan_implementation_logs(root)
             self.assertEqual(report["implementations"][0]["status"], "INVALID")
