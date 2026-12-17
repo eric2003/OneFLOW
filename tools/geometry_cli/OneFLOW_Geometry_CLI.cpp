@@ -1438,6 +1438,7 @@ int run_convert_stl(int argc, char** argv) {
 int run_inspect_stl(int argc, char** argv) {
   std::string input, output;
   fs::path implementationEvents;
+  std::string implementationEventsId;
   std::string pipelineDefinitionId, executionId, parentExecutionId,
               rootExecutionId, componentId;
   double topologyWeldTolerance = 1.0e-9;
