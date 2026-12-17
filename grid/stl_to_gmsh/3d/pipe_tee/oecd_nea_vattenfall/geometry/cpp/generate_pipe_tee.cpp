@@ -385,6 +385,7 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
   constexpr std::size_t totalSubstages = 6;
   std::size_t completedSubstages = 0;
   std::string activeSubstage;
+  std::string implementationId = "oecd_nea_vattenfall.generic_planar_cut";
   const auto beginSubstage = [&](const std::string& id, const std::string& message) {
     activeSubstage = id;
     emit_substage_progress(activeSubstage, "running", completedSubstages,
@@ -411,7 +412,7 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
     if (outputExtension != ".stl")
       throw std::invalid_argument("T-junction output must use the .stl extension");
     if (args.count("--events")) implementationEvents = args["--events"];
-    const std::string implementationId = args.count("--implementation-id")
+    implementationId = args.count("--implementation-id")
         ? args["--implementation-id"] : "oecd_nea_vattenfall.generic_planar_cut";
     const auto root = repository_root();
     const auto relativeOutput = output.lexically_relative(root);
