@@ -80,7 +80,10 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
             missing_contract = True
         if language in LANGUAGES and role == "core":
             languages.add(language)
-        if isinstance(implementation_id, str) and implementation_id.strip():
+        # Only core implementation stages identify the selected route.
+        # Orchestrators and external dependencies may carry their own IDs
+        # (for example, "gmsh") and must not conflict with the route identity.
+        if role == "core" and isinstance(implementation_id, str) and implementation_id.strip():
             identities.add(implementation_id)
         if isinstance(stage, str) and stage.strip():
             stages.add(stage)
