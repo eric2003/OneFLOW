@@ -67,6 +67,25 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertIn("native_cpp_stl_volume_mesher", shared_source)
         self.assertNotIn("generate_volume_mesh(", shared_source)
 
+    def test_native_oecd_external_workspace_guard_handles_separate_windows_drives(self):
+        source = (
+            ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
+        ).read_text(encoding="utf-8")
+        start = source.index("void require_external_case_directory(")
+        end = source.index("\n}\n", start) + 3
+        guard = source[start:end]
+
+        # Windows GUI workspaces may be on C: while the repository is on D:.
+        # std::filesystem::lexically_relative() returns an empty path for that
+        # valid external location; compare volume roots before containment.
+        self.assertIn("fs::weakly_canonical(caseDirectory)", guard)
+        self.assertIn("fs::weakly_canonical(root)", guard)
+        self.assertIn("fs::equivalent(", guard)
+        self.assertIn("normalizedCase.root_path()", guard)
+        self.assertIn("normalizedRoot.root_path()", guard)
+        self.assertIn("if (!rootError && !sameRoot) return;", guard)
+        self.assertIn("relative.empty()", guard)
+
     def test_native_oecd_composite_route_events_keep_route_identity(self):
         source = (
             ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"

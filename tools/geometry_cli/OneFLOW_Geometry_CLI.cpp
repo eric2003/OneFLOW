@@ -153,10 +153,21 @@ fs::path find_repository_root_from_executable(const char* executablePath) {
 }
 
 void require_external_case_directory(const fs::path& caseDirectory, const fs::path& root) {
-  const fs::path relative = caseDirectory.lexically_relative(root);
-  // An empty relative path also means different Windows drive roots.
-  if (caseDirectory == root || relative.empty() ||
-      *relative.begin() != fs::path(".."))
+  const fs::path normalizedCase = fs::weakly_canonical(caseDirectory);
+  const fs::path normalizedRoot = fs::weakly_canonical(root);
+  if (normalizedCase == normalizedRoot)
+    throw std::invalid_argument("generated T-junction assets must stay outside the source tree");
+
+  // On Windows, lexically_relative() is empty when the paths are on different
+  // drive volumes. That means the case directory is necessarily outside this
+  // repository, not that it is equal to or nested under the repository root.
+  std::error_code rootError;
+  const bool sameRoot = fs::equivalent(
+      normalizedCase.root_path(), normalizedRoot.root_path(), rootError);
+  if (!rootError && !sameRoot) return;
+
+  const fs::path relative = normalizedCase.lexically_relative(normalizedRoot);
+  if (relative.empty() || *relative.begin() != fs::path(".."))
     throw std::invalid_argument("generated T-junction assets must stay outside the source tree");
 }
 
