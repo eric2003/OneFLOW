@@ -61,6 +61,13 @@ class ImplementationDetectionTest(unittest.TestCase):
                              ["stage_start", "stage_end"])
             self.assertTrue(all(record["role"] == "core" for record in records))
             self.assertEqual(len({record["implementation_id"] for record in records}), 1)
+            execution_log = path.parent / "implementation_execution.log"
+            lines = execution_log.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(lines), 2)
+            self.assertIn("[IMPLEMENTATION][START] language=PYTHON role=CORE", lines[0])
+            self.assertIn("stage=surface_validation status=RUNNING", lines[0])
+            self.assertIn("[IMPLEMENTATION][END] language=PYTHON role=CORE", lines[1])
+            self.assertIn("stage=surface_validation status=PASS", lines[1])
 
     def test_python_stage_event_writer_records_failure_as_closed_lifecycle(self):
         with tempfile.TemporaryDirectory() as temporary:

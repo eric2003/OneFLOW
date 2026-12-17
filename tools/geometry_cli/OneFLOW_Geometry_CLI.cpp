@@ -65,16 +65,19 @@ void append_implementation_event(const fs::path& path,
   stream << event.dump() << '\n';
   stream.flush();
   if (!stream) throw std::runtime_error("failed appending implementation event: " + path.string());
-  std::cout << "[IMPLEMENTATION][" << (eventKind == "stage_start" ? "START" : "END")
-            << "] language=CPP role=CORE stage=" << stageId
-            << " status=" << status
-            << " implementation_id=oecd_nea_vattenfall.generic_planar_cut"
-            << " message=" << message << std::endl;
-  std::cout << "[IMPLEMENTATION][" << (eventKind == "stage_start" ? "START" : "END")
-            << "] language=CPP role=CORE stage=" << stageId
-            << " status=" << status
-            << " implementation_id=oecd_nea_vattenfall.generic_planar_cut"
-            << " message=" << message << std::endl;
+  const std::string line =
+      "[IMPLEMENTATION][" + std::string(eventKind == "stage_start" ? "START" : "END") +
+      "] language=CPP role=CORE stage=" + stageId + " status=" + status +
+      " implementation_id=oecd_nea_vattenfall.generic_planar_cut message=" + message;
+  const fs::path executionLog = path.parent_path() / "implementation_execution.log";
+  std::ofstream logStream(executionLog, std::ios::app);
+  if (!logStream) throw std::runtime_error(
+      "cannot append implementation execution log: " + executionLog.string());
+  logStream << line << '\n';
+  logStream.flush();
+  if (!logStream) throw std::runtime_error(
+      "failed appending implementation execution log: " + executionLog.string());
+  std::cout << line << std::endl;
 }
 
 fs::path find_repository_root_from_executable(const char* executablePath) {

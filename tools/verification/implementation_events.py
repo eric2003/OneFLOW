@@ -43,12 +43,16 @@ class ImplementationStageEvent(AbstractContextManager):
             stream.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
             stream.flush()
         label = "START" if event_kind == "stage_start" else "END"
-        print(
+        line = (
             f"[IMPLEMENTATION][{label}] language={self.language.upper()} "
             f"role=CORE stage={self.stage_id} status={status} "
-            f"implementation_id={self.implementation_id} message={message}",
-            flush=True,
+            f"implementation_id={self.implementation_id} message={message}"
         )
+        execution_log = self.path.parent / "implementation_execution.log"
+        with execution_log.open("a", encoding="utf-8", newline="\n") as stream:
+            stream.write(line + "\n")
+            stream.flush()
+        print(line, flush=True)
 
     def __enter__(self) -> "ImplementationStageEvent":
         self.path.parent.mkdir(parents=True, exist_ok=True)
