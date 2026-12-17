@@ -294,6 +294,9 @@ def run_case(
             str(geometry_cli), "inspect-stl",
             "--input", str(cut_stl),
             "--output", str(cut_inspection_path),
+            "--events", str(events_directory / "surface_validation.events.jsonl"),
+            "--implementation-id", "oecd_nea_vattenfall.generic_planar_cut",
+            "--stage-id", "surface_validation",
         ],
         "Native C++ closed-shell inspection",
         ROOT,
@@ -343,7 +346,6 @@ def run_case(
     print("Reconstructing and tetrahedralizing the native C++ cut shell...", flush=True)
     started = time.perf_counter()
     volume_report_path = mesh.with_suffix(".report.json")
-    volume_events_path = mesh.with_suffix(".events.jsonl")
     volume_command = [
         str(geometry_cli), "mesh-stl-volume",
         "--stl", str(cut_stl),
@@ -352,7 +354,6 @@ def run_case(
         "--gmsh", gmsh_executable,
         "--msh-version", "4.1",
         "--report", str(volume_report_path),
-        "--events", str(volume_events_path),
         "--implementation-events", str(events_directory / "volume_mesh_generation.events.jsonl"),
         "--implementation-id", "oecd_nea_vattenfall.generic_planar_cut",
         "--working-directory", str(case_root),

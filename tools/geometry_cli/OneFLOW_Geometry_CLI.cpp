@@ -1438,6 +1438,8 @@ int run_convert_stl(int argc, char** argv) {
 int run_inspect_stl(int argc, char** argv) {
   std::string input, output;
   fs::path implementationEvents;
+  std::string implementationId = "oecd_nea_vattenfall.generic_planar_cut";
+  std::string stageId = "stl_shell_inspection";
   std::string pipelineDefinitionId, executionId, parentExecutionId,
               rootExecutionId, componentId;
   double topologyWeldTolerance = 1.0e-9;
@@ -1448,6 +1450,8 @@ int run_inspect_stl(int argc, char** argv) {
     if (option == "--input") input = value;
     else if (option == "--output") output = value;
     else if (option == "--events") implementationEvents = value;
+    else if (option == "--implementation-id") implementationId = value;
+    else if (option == "--stage-id") stageId = value;
     else if (option == "--pipeline-definition-id") pipelineDefinitionId = value;
     else if (option == "--execution-id") executionId = value;
     else if (option == "--parent-execution-id") parentExecutionId = value;
@@ -1482,9 +1486,9 @@ int run_inspect_stl(int argc, char** argv) {
     executionContext->Validate();
   }
   ImplementationStageScope implementationStage(
-      implementationEvents, "stl_shell_inspection",
+      implementationEvents, stageId,
       "Native C++ STL shell inspection started.",
-      executionContext ? &*executionContext : nullptr);
+      executionContext ? &*executionContext : nullptr, implementationId);
   const ONEFLOW::StlMesh mesh = ONEFLOW::StlMeshReader::Read(input);
   ONEFLOW::StlMeshInspectionOptions inspectionOptions;
   inspectionOptions.topologyWeldTolerance = topologyWeldTolerance;
