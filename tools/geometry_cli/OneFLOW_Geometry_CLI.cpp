@@ -2167,6 +2167,8 @@ void write_json_file(const fs::path& path, const nlohmann::json& value) {
 
 int run_oecd_nea_vattenfall_case(
     int argc, char** argv, const std::string& route) {
+  std::optional<ONEFLOW::PipelineExecutionContext> pipelineRoot;
+  fs::path pipelineEvents;
   try {
     const bool occNative = route == "occ_native";
     const bool genericPlanarCut = route == "generic_planar_cut";
@@ -2252,10 +2254,14 @@ int run_oecd_nea_vattenfall_case(
     fs::create_directories(inputDirectory);
     fs::create_directories(resultsDirectory);
 
-    std::optional<ONEFLOW::PipelineExecutionContext> pipelineRoot;
-    if (genericPlanarCut)
+    if (genericPlanarCut) {
       pipelineRoot = ONEFLOW::PipelineExecutionContext::CreateRoot(
           "oecd_nea_vattenfall.generic_planar_cut", "generic_planar_cut");
+      pipelineEvents = resultsDirectory / "generic_planar_cut.events.jsonl";
+      append_implementation_event(pipelineEvents, "generic_planar_cut",
+          "stage_start", "RUNNING", "Generic Planar Cut root execution started.",
+          &*pipelineRoot);
+    }
 
     const fs::path sourceStl = inputDirectory / (
         genericPlanarCut ? "oecd_nea_vattenfall_generic_source.stl"
@@ -2542,8 +2548,18 @@ int run_oecd_nea_vattenfall_case(
               << " TETRA_4 elements.\n"
               << "  Report: " << meshReport << "\n"
               << "  Route evidence: " << routeReportPath << "\n";
+    if (pipelineRoot)
+      append_implementation_event(pipelineEvents, "generic_planar_cut",
+          "stage_end", "PASS", "Generic Planar Cut root execution completed.",
+          &*pipelineRoot);
     return 0;
   } catch (const std::exception& error) {
+    if (pipelineRoot) {
+      try {
+        append_implementation_event(pipelineEvents, "generic_planar_cut",
+            "stage_end", "FAIL", error.what(), &*pipelineRoot);
+      } catch (...) {}
+    }
     std::cerr << "Native C++ OECD/NEA-Vattenfall route failed: "
               << error.what() << '\n';
     return 2;
