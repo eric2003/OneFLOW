@@ -189,6 +189,38 @@ class ImplementationDetectionTest(unittest.TestCase):
             self.assertEqual(item["classification"], "C++")
             self.assertEqual(len(item["event_files"]), 2)
 
+    def test_nested_implementation_names_do_not_create_nested_implementations(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            implementation_root = (
+                root / "pipe_bend" / "90_degree" / "generic_planar_cut"
+                / "automatic_tetrahedra" / "inlet_outlet" / "cpp"
+            )
+            nested_paths = (
+                implementation_root / "stl_to_gmsh" / "hybrid" / "events"
+                / "three_plane_cut.events.jsonl",
+                implementation_root / "gmsh_to_cgns" / "python" / "events"
+                / "conversion.events.jsonl",
+                implementation_root / "cgns_to_oneflow" / "cpp" / "events"
+                / "ingestion.events.jsonl",
+            )
+            for index, path in enumerate(nested_paths):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(
+                    json.dumps(event("cpp", stage=f"stage_{index}")) + "\n",
+                    encoding="utf-8",
+                )
+
+            report = scan_implementation_logs(root)
+            self.assertEqual(len(report["implementations"]), 1)
+            item = report["implementations"][0]
+            self.assertEqual(
+                Path(item["implementation_directory"]),
+                implementation_root,
+            )
+            self.assertEqual(item["classification"], "C++")
+            self.assertEqual(len(item["event_files"]), 3)
+
     def test_python_core_stage_in_a_cpp_named_directory_is_hybrid_only_if_cpp_evidence_exists(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

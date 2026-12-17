@@ -9,7 +9,12 @@ python -m tools.verification.implementation_detection .oneflow/mesh-validation -
 ```
 
 The detector scans `*.events.jsonl` recursively. Directory names are used only
-to group event files; they are never used as language evidence. Only events with
+to group event files; they are never used as language evidence. For legacy logs
+without execution-graph identities, the first `cpp`, `hybrid`, or `python`
+path component below the scan root defines the implementation directory.
+Later components with those names are nested stage/component folders, not a
+second implementation level (for example, `cpp/stl_to_gmsh/hybrid/events`
+still belongs to the `cpp` implementation). Only events with
 `role: "core"` contribute to the implementation language. Python orchestration
 and external dependencies such as Gmsh do not turn a native C++ route into Hybrid.
 

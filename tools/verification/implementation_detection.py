@@ -190,7 +190,11 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
                 if part.lower() in implementation_parts
             ]
             if matching:
-                directory = root.joinpath(*relative_parts[:matching[-1] + 1])
+                # The first implementation marker establishes the route root.
+                # Later markers may be ordinary nested stage/component folders
+                # (for example cpp/stl_to_gmsh/hybrid) and must not reclassify
+                # a C++ implementation as a nested Hybrid implementation.
+                directory = root.joinpath(*relative_parts[:matching[0] + 1])
             else:
                 directory = path.parent
             group = str(directory)
