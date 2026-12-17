@@ -139,6 +139,36 @@ jobs:
           python -c "import json,sys; from pathlib import Path; m=json.loads(Path(sys.argv[1]).read_text(encoding='utf-8')); r=json.loads(Path(sys.argv[2]).read_text(encoding='utf-8')); assert m.get('validated') is True and m.get('geometry_validation',{}).get('status') == 'PASS', m; assert r.get('validated') is True and 'native_cpp_stl_volume_mesher' in r.get('implementation','') and 'native_stl_volume_mesh' in r.get('commands',{}), r; print('PASS: OECD/NEA Generic Planar Cut completed native C++ source, cut and STL volume meshing')" $genericReport $genericRouteReport
           if ($LASTEXITCODE -ne 0) { throw "OECD/NEA Generic Planar Cut report validation failed." }
 
+          Write-Host "===== Detect implementation language from all four OECD/NEA route event logs ====="
+          $detectorScript = @'
+          import sys
+          from pathlib import Path
+          from tools.verification.implementation_detection import scan_implementation_logs
+
+          root = Path(sys.argv[1])
+          report = scan_implementation_logs(root)
+          expected = {
+              "oecd_nea_vattenfall.occ_native",
+              "oecd_nea_vattenfall.occ_to_stl",
+              "oecd_nea_vattenfall.manual_stl",
+              "oecd_nea_vattenfall.generic_planar_cut",
+          }
+          items = report["implementations"]
+          actual = {tuple(item["implementation_ids"]) for item in items}
+          assert report["status"] == "PASS", report
+          assert len(items) == 4, report
+          assert actual == {(name,) for name in expected}, report
+          assert all(item["classification"] == "C++" and item["status"] == "C++" for item in items), report
+          assert all(event["status"] == "VALID" for item in items for event in item["event_files"]), report
+          generic = next(item for item in items if item["implementation_ids"] == ["oecd_nea_vattenfall.generic_planar_cut"])
+          assert generic["execution_graph"] is True, generic
+          for item in sorted(items, key=lambda entry: entry["implementation_ids"]):
+              print(f"PASS: {item['implementation_ids'][0]} classification={item['classification']} event_files={len(item['event_files'])}")
+          '@
+          $detectorScript | python - $caseRoot
+          if ($LASTEXITCODE -ne 0) { throw "OECD/NEA implementation-language detection did not confirm all four native C++ routes." }
+
+
       - name: Run all four Square T-junction native C++ Gmsh routes
         if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 20

@@ -360,5 +360,42 @@ class ImplementationDetectionTest(unittest.TestCase):
                                 for diagnostic in report["diagnostics"]))
 
 
+    def test_oecd_routes_aggregate_source_and_volume_events_by_route_identity(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            routes = ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut")
+            for route in routes:
+                route_directory = root / route / "results"
+                route_directory.mkdir(parents=True)
+                implementation_id = f"oecd_nea_vattenfall.{route}"
+                for stage in ("source_geometry_producer", "volume_mesh_generation"):
+                    records = []
+                    for event_kind, status in (("stage_start", "RUNNING"),
+                                               ("stage_end", "PASS")):
+                        record = event(
+                            "cpp", implementation_id=implementation_id,
+                            stage=stage, status=status,
+                        )
+                        record["event"] = event_kind
+                        records.append(record)
+                    (route_directory / f"{stage}.events.jsonl").write_text(
+                        "".join(json.dumps(item) + "\n" for item in records),
+                        encoding="utf-8",
+                    )
+
+            report = scan_implementation_logs(root)
+            self.assertEqual(len(report["implementations"]), len(routes))
+            self.assertEqual(report["status"], "PASS")
+            for item in report["implementations"]:
+                self.assertEqual(item["classification"], "C++")
+                self.assertEqual(item["status"], "C++")
+                self.assertEqual(len(item["event_files"]), 2)
+                route_name = Path(item["implementation_directory"]).parent.name
+                self.assertEqual(
+                    item["implementation_ids"],
+                    [f"oecd_nea_vattenfall.{route_name}"],
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -763,3 +763,43 @@ still confirm the C++ changes, and the CI results must be checked before
 treating this increment as verified. The next step is to run the targeted
 verification tests and compile the Geometry CLI, then close any failures
 before extending the same execution contract to other routes.
+
+
+OECD/NEA route-level execution evidence follow-up
+------------------------------------------------
+
+The four benchmark-specific C++ entry points now record the source-geometry
+producer as a CORE stage in ``results/source_geometry.events.jsonl``. The
+route identity is explicit and stable:
+
+* ``oecd_nea_vattenfall.occ_native``
+* ``oecd_nea_vattenfall.occ_to_stl``
+* ``oecd_nea_vattenfall.manual_stl``
+* ``oecd_nea_vattenfall.generic_planar_cut``
+
+The same route identity is passed to the native volume-mesh event writer and,
+for STL routes, to the STL adapter lifecycle. This is important for legacy
+(v1) routes: the detector groups event files by their run-output directory
+and rejects conflicting route-level ``implementation_id`` values. Component
+stage IDs remain distinct and describe the actual work; they are not used as
+route identities. The shared volume-mesh event uses the explicit
+``native_volume_mesh`` stage ID on all four routes, rather than inheriting a
+STL-only default label on the OCC Native path.
+
+Generic Planar Cut additionally retains its v2 root/child execution graph.
+Its three-plane cutter and shell inspection use a C++ scope guard: normal
+completion writes PASS, an ordinary exception unwinding the stage writes FAIL,
+and a process termination that prevents destructors from running remains
+INCOMPLETE. The root route records its own failure independently.
+
+This is execution-evidence coverage, not a claim that the four routes have
+passed fresh end-to-end runtime validation. The current increment must still
+pass C++ CI and real route runs before the language classification is accepted
+as final evidence.
+
+Both Linux and Windows OECD/NEA native-route validation jobs now run the
+implementation detector against the four completed route output directories.
+The CI gate requires exactly the four route identities above, C++ classification
+for each, valid lifecycle evidence in every event file, and a valid v2 execution
+graph for Generic Planar Cut. This makes the detector part of the route acceptance
+rather than a standalone diagnostic that can be forgotten after a successful mesh run.

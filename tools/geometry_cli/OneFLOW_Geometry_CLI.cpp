@@ -49,7 +49,8 @@ void append_implementation_event(const fs::path& path,
                                  const std::string& eventKind,
                                  const std::string& status,
                                  const std::string& message,
-                                 const ONEFLOW::PipelineExecutionContext* executionContext = nullptr) {
+                                 const ONEFLOW::PipelineExecutionContext* executionContext = nullptr,
+                                 const std::string& implementationId = "oecd_nea_vattenfall.generic_planar_cut") {
   if (path.empty()) return;
   if (!path.parent_path().empty()) fs::create_directories(path.parent_path());
   const auto now = std::chrono::system_clock::now();
@@ -59,7 +60,7 @@ void append_implementation_event(const fs::path& path,
       {"schema", "oneflow.execution-stage-event"},
       {"version", executionContext ? 2 : 1},
       {"language", "cpp"}, {"role", "core"},
-      {"implementation_id", "oecd_nea_vattenfall.generic_planar_cut"},
+      {"implementation_id", implementationId},
       {"stage_id", stageId}, {"stage", stageId}, {"event", eventKind},
       {"status", status}, {"timestamp_unix_ms", milliseconds},
       {"message", message}};
@@ -79,7 +80,7 @@ void append_implementation_event(const fs::path& path,
   const std::string line =
       "[IMPLEMENTATION][" + std::string(eventKind == "stage_start" ? "START" : "END") +
       "] language=CPP role=CORE stage=" + stageId + " status=" + status +
-      " implementation_id=oecd_nea_vattenfall.generic_planar_cut message=" + message;
+      " implementation_id=" + implementationId + " message=" + message;
   const fs::path executionLog = path.parent_path() / "implementation_execution.log";
   std::ofstream logStream(executionLog, std::ios::app);
   if (!logStream) throw std::runtime_error(
@@ -90,6 +91,47 @@ void append_implementation_event(const fs::path& path,
       "failed appending implementation execution log: " + executionLog.string());
   std::cout << line << std::endl;
 }
+
+class ImplementationStageScope {
+public:
+  ImplementationStageScope(const fs::path& path, const std::string& stageId,
+                           const std::string& message,
+                           const ONEFLOW::PipelineExecutionContext* executionContext = nullptr,
+                           const std::string& implementationId = "oecd_nea_vattenfall.generic_planar_cut")
+      : path_(path), stageId_(stageId), implementationId_(implementationId) {
+    if (executionContext) executionContext_ = *executionContext;
+    append_implementation_event(path_, stageId_, "stage_start", "RUNNING",
+                                message, executionContext_ ? &*executionContext_ : nullptr,
+                                implementationId_);
+  }
+
+  ImplementationStageScope(const ImplementationStageScope&) = delete;
+  ImplementationStageScope& operator=(const ImplementationStageScope&) = delete;
+
+  ~ImplementationStageScope() noexcept {
+    if (completed_) return;
+    try {
+      append_implementation_event(path_, stageId_, "stage_end", "FAIL",
+          "Stage aborted before normal completion.",
+          executionContext_ ? &*executionContext_ : nullptr, implementationId_);
+    } catch (...) {}
+  }
+
+  void Complete(const std::string& status, const std::string& message) {
+    if (completed_) throw std::logic_error("implementation stage was already completed: " + stageId_);
+    append_implementation_event(path_, stageId_, "stage_end", status, message,
+                                executionContext_ ? &*executionContext_ : nullptr,
+                                implementationId_);
+    completed_ = true;
+  }
+
+private:
+  fs::path path_;
+  std::string stageId_;
+  std::string implementationId_;
+  std::optional<ONEFLOW::PipelineExecutionContext> executionContext_;
+  bool completed_ = false;
+};
 
 fs::path find_repository_root_from_executable(const char* executablePath) {
   auto findRoot = [](fs::path candidate) {
@@ -834,10 +876,10 @@ int run_cut_three(int argc, char** argv) {
         rootExecutionId, componentId};
     executionContext->Validate();
   }
-  append_implementation_event(implementationEvents, "three_plane_cut",
-                              "stage_start", "RUNNING",
-                              "Native C++ three-plane STL cutting started.",
-                              executionContext ? &*executionContext : nullptr);
+  ImplementationStageScope implementationStage(
+      implementationEvents, "three_plane_cut",
+      "Native C++ three-plane STL cutting started.",
+      executionContext ? &*executionContext : nullptr);
   const ONEFLOW::StlMesh source = ONEFLOW::StlMeshReader::Read(input.string());
   const bool toleranceDerived = !haveTolerance;
   double float32Ulp = 0.0;
@@ -1178,10 +1220,8 @@ int run_cut_three(int argc, char** argv) {
     std::cout << "PASS: native C++ three-plane cut wrote " << closedPath
               << " (" << closed.triangles.size() << " triangles)\n";
   }
-  append_implementation_event(implementationEvents, "three_plane_cut",
-                              "stage_end", "PASS",
-                              "Native C++ three-plane STL cutting completed.",
-                              executionContext ? &*executionContext : nullptr);
+  implementationStage.Complete(
+      "PASS", "Native C++ three-plane STL cutting completed.");
   return 0;
 }
 
@@ -1441,8 +1481,9 @@ int run_inspect_stl(int argc, char** argv) {
         rootExecutionId, componentId};
     executionContext->Validate();
   }
-  append_implementation_event(implementationEvents, "stl_shell_inspection",
-      "stage_start", "RUNNING", "Native C++ STL shell inspection started.",
+  ImplementationStageScope implementationStage(
+      implementationEvents, "stl_shell_inspection",
+      "Native C++ STL shell inspection started.",
       executionContext ? &*executionContext : nullptr);
   const ONEFLOW::StlMesh mesh = ONEFLOW::StlMeshReader::Read(input);
   ONEFLOW::StlMeshInspectionOptions inspectionOptions;
@@ -1516,9 +1557,8 @@ int run_inspect_stl(int argc, char** argv) {
     reportFile.close();
     if (!reportFile) throw std::runtime_error("failed writing STL inspection report: " + output);
   }
-  append_implementation_event(implementationEvents, "stl_shell_inspection",
-      "stage_end", "PASS", "Native C++ STL shell inspection completed.",
-      executionContext ? &*executionContext : nullptr);
+  implementationStage.Complete(
+      "PASS", "Native C++ STL shell inspection completed.");
   std::cout << document;
   return 0;
 }
@@ -2052,6 +2092,8 @@ int run_mesh_stl_volume(int argc, char** argv) {
     else if (option == "--report") volume.reportFile = value;
     else if (option == "--events") volume.eventsFile = value;
     else if (option == "--implementation-events") implementationEvents = value;
+    else if (option == "--implementation-id") volume.implementationId = value;
+    else if (option == "--stage-id") volume.stageId = value;
     else if (option == "--pipeline-definition-id") pipelineDefinitionId = value;
     else if (option == "--execution-id") executionId = value;
     else if (option == "--parent-execution-id") parentExecutionId = value;
@@ -2086,7 +2128,8 @@ int run_mesh_stl_volume(int argc, char** argv) {
     append_implementation_event(implementationEvents, "volume_mesh_generation",
                                 "stage_start", "RUNNING",
                                 "Native C++ STL volume mesh generation started.",
-                                adapterExecutionContext ? &*adapterExecutionContext : nullptr);
+                                adapterExecutionContext ? &*adapterExecutionContext : nullptr,
+                                volume.implementationId);
   const ONEFLOW::NativeVolumeMeshResult result = [&]() {
     try {
       auto generated = ONEFLOW::GenerateAndValidateNativeStlVolumeMesh(options);
@@ -2094,14 +2137,16 @@ int run_mesh_stl_volume(int argc, char** argv) {
         append_implementation_event(implementationEvents, "volume_mesh_generation",
                                     "stage_end", "PASS",
                                     "Native C++ STL volume mesh generation completed.",
-                                    adapterExecutionContext ? &*adapterExecutionContext : nullptr);
+                                    adapterExecutionContext ? &*adapterExecutionContext : nullptr,
+                                    volume.implementationId);
       return generated;
     } catch (const std::exception& error) {
       if (!implementationEvents.empty()) {
         try {
           append_implementation_event(implementationEvents, "volume_mesh_generation",
                                       "stage_end", "FAIL", error.what(),
-                                      adapterExecutionContext ? &*adapterExecutionContext : nullptr);
+                                      adapterExecutionContext ? &*adapterExecutionContext : nullptr,
+                                      volume.implementationId);
         } catch (...) {}
       }
       throw;
@@ -2138,6 +2183,8 @@ int run_mesh_volume(int argc, char** argv) {
     else if (option == "--working-directory") options.workingDirectory = value;
     else if (option == "--report") options.reportFile = value;
     else if (option == "--events") options.eventsFile = value;
+    else if (option == "--implementation-id") options.implementationId = value;
+    else if (option == "--stage-id") options.stageId = value;
     else if (option == "--require-group") requiredGroups.push_back(value);
     else if (option == "--tjunction-main-diameter") { tJunction.mainDiameter = std::stod(value); hasTjunctionContract = true; }
     else if (option == "--tjunction-branch-diameter") { tJunction.branchDiameter = std::stod(value); hasTjunctionContract = true; }
@@ -2320,16 +2367,17 @@ int run_oecd_nea_vattenfall_case(
     if (genericPlanarCut) {
       sourceExecution = pipelineRoot->CreateChild(
           "oecd_nea_source_geometry", "source_geometry_producer");
-      append_implementation_event(resultsDirectory / "source_geometry.events.jsonl",
-          "source_geometry_producer", "stage_start", "RUNNING",
-          "Native C++ OECD/NEA source geometry generation started.", &*sourceExecution);
     }
+    std::optional<ImplementationStageScope> sourceStage;
+    const std::string routeImplementationId = "oecd_nea_vattenfall." + route;
+    sourceStage.emplace(resultsDirectory / "source_geometry.events.jsonl",
+        "source_geometry_producer",
+        "Native C++ OECD/NEA source geometry generation started.",
+        sourceExecution ? &*sourceExecution : nullptr, routeImplementationId);
     const int sourceStatus = invoke_cli_handler(RunOECDNEAVattenfallTeeCommand, sourceArguments);
-    if (sourceExecution)
-      append_implementation_event(resultsDirectory / "source_geometry.events.jsonl",
-          "source_geometry_producer", "stage_end",
-          sourceStatus == 0 ? "PASS" : "FAIL",
-          "Native C++ OECD/NEA source geometry generation completed.", &*sourceExecution);
+    if (sourceStage)
+      sourceStage->Complete(sourceStatus == 0 ? "PASS" : "FAIL",
+          "Native C++ OECD/NEA source geometry generation completed.");
     if (sourceStatus != 0)
       throw std::runtime_error("native C++ OECD/NEA OCC source generation failed");
     if (!fs::is_regular_file(sourceStl) || fs::file_size(sourceStl) == 0 ||
@@ -2355,6 +2403,8 @@ int run_oecd_nea_vattenfall_case(
           "--working-directory", caseDirectory.string(),
           "--report", meshReport.string(),
           "--events", meshEvents.string(),
+          "--implementation-id", routeImplementationId,
+          "--stage-id", "native_volume_mesh",
           "--exact-physical-groups",
           "--tjunction-main-diameter", std::to_string(mainDiameter),
           "--tjunction-branch-diameter", std::to_string(branchDiameter),
@@ -2500,6 +2550,8 @@ int run_oecd_nea_vattenfall_case(
           "--msh-version", mshVersion,
           "--report", meshReport.string(),
           "--events", meshEvents.string(),
+          "--implementation-id", routeImplementationId,
+          "--stage-id", "native_volume_mesh",
           "--working-directory", caseDirectory.string(),
           "--mesh-size-min", std::to_string(volumeMeshSize),
           "--mesh-size-max", std::to_string(volumeMeshSize),

@@ -304,6 +304,34 @@ jobs:
           print("PASS: OECD/NEA Generic Planar Cut completed native C++ source, cut and STL volume meshing")
           PY
 
+          echo "===== Detect implementation language from all four OECD/NEA route event logs ====="
+          python - "$case_root" <<'PY'
+          import sys
+          from pathlib import Path
+          from tools.verification.implementation_detection import scan_implementation_logs
+
+          root = Path(sys.argv[1])
+          report = scan_implementation_logs(root)
+          expected = {
+              "oecd_nea_vattenfall.occ_native",
+              "oecd_nea_vattenfall.occ_to_stl",
+              "oecd_nea_vattenfall.manual_stl",
+              "oecd_nea_vattenfall.generic_planar_cut",
+          }
+          items = report["implementations"]
+          actual = {tuple(item["implementation_ids"]) for item in items}
+          assert report["status"] == "PASS", report
+          assert len(items) == 4, report
+          assert actual == {(name,) for name in expected}, report
+          assert all(item["classification"] == "C++" and item["status"] == "C++" for item in items), report
+          assert all(event["status"] == "VALID" for item in items for event in item["event_files"]), report
+          generic = next(item for item in items if item["implementation_ids"] == ["oecd_nea_vattenfall.generic_planar_cut"])
+          assert generic["execution_graph"] is True, generic
+          for item in sorted(items, key=lambda entry: entry["implementation_ids"]):
+              print(f"PASS: {item['implementation_ids'][0]} classification={item['classification']} event_files={len(item['event_files'])}")
+          PY
+
+
       - name: Verify native C++ validator evidence through shared Mesh-to-CFD integration runner
         if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 20
