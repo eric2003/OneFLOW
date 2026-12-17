@@ -2,7 +2,9 @@
 
 #include <cstddef>
 #include "NativeMeshValidation.h"
+#include "PipelineExecutionContext.h"
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -19,6 +21,8 @@ struct NativeVolumeMeshOptions {
     // Runtime evidence identity; defaults identify the shared native meshing stage.
     std::string implementationId{"native-volume-mesh-pipeline"};
     std::string stageId{"stl_to_gmsh"};
+    // Present for nested pipeline execution; absent keeps legacy event v1 output.
+    std::optional<PipelineExecutionContext> executionContext;
     // Optional STL reconstruction policy recorded in the native mesh report.
     std::string regionSurfaceTopology;
     std::vector<std::string> requiredPhysicalGroups; // "name:dimension" entries
