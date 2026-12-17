@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <iostream>
 #include <iterator>
 #include <map>
 #include <set>
@@ -96,6 +97,25 @@ public:
         stream_ << event.dump() << '\n';
         stream_.flush();
         if (!stream_) throw std::runtime_error("Failed writing native execution event: " + name);
+
+        if (eventKind == "stage_start" || eventKind == "stage_end") {
+            const std::string label = eventKind == "stage_start" ? "START" : "END";
+            const std::string line =
+                "[IMPLEMENTATION][" + label + "] language=CPP role=CORE stage=" +
+                stageId_ + " status=" + status +
+                " implementation_id=" + implementationId_ + " message=" + message;
+            const fs::path executionLog = path_.parent_path() / "implementation_execution.log";
+            std::ofstream logStream(executionLog, std::ios::app);
+            if (!logStream)
+                throw std::runtime_error("Cannot append native implementation execution log: " +
+                                         executionLog.string());
+            logStream << line << '\n';
+            logStream.flush();
+            if (!logStream)
+                throw std::runtime_error("Failed appending native implementation execution log: " +
+                                         executionLog.string());
+            std::cout << line << std::endl;
+        }
     }
 
 private:
