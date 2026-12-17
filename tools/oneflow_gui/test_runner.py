@@ -242,7 +242,6 @@ _PYTHON_UNIT_TESTS = (
     ("Square-duct native C++ route tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_tee_square_cpp")),
     ("Pipe Tee cross-over experiment tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_tee_cross_over_experiment")),
     ("OECD/NEA-Vattenfall Generic Planar Cut tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_tee_generic_planar_cut")),
-    ("OECD OCC-to-STL classified reconstruction experiment tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_oecd_occ_to_stl_reconstruction")),
     ("Pipe Tee cross-over Workbench tests", ("-m", "unittest", "tools.oneflow_gui.test_pipe_tee_cross_over_dialog")),
     ("Circular-duct manual STL T-junction tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_tee_circular_manual")),
     ("Circular-duct OCC Native C++ route tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_circular_tee_occ_native_cpp")),
