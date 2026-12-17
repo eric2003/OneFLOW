@@ -239,6 +239,7 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
             "languages": sorted(all_languages),
             "implementation_ids": sorted(implementation_ids),
             "event_files": reports,
+            "execution_graph": bool(execution_nodes),
             "execution_graph_issues": [
                 item["reason"] for item in invalid + incomplete
                 if isinstance(item, dict) and "reason" in item
@@ -255,7 +256,7 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
             f"{item['implementation_directory']}: {issue}"
             for issue in item.get("execution_graph_issues", [])
         )
-        if len(item["implementation_ids"]) > 1 and not item.get("execution_graph_issues"):
+        if len(item["implementation_ids"]) > 1 and not item.get("execution_graph"):
             diagnostics.append(
                 f"{item['implementation_directory']}: conflicting implementation_id values "
                 + ", ".join(item["implementation_ids"])
