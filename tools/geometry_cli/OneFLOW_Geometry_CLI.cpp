@@ -2252,6 +2252,11 @@ int run_oecd_nea_vattenfall_case(
     fs::create_directories(inputDirectory);
     fs::create_directories(resultsDirectory);
 
+    std::optional<ONEFLOW::PipelineExecutionContext> pipelineRoot;
+    if (genericPlanarCut)
+      pipelineRoot = ONEFLOW::PipelineExecutionContext::CreateRoot(
+          "oecd_nea_vattenfall.generic_planar_cut", "generic_planar_cut");
+
     const fs::path sourceStl = inputDirectory / (
         genericPlanarCut ? "oecd_nea_vattenfall_generic_source.stl"
                          : "pipe_tee_oecd_nea_vattenfall.stl");
@@ -2347,6 +2352,16 @@ int run_oecd_nea_vattenfall_case(
             "--main-outlet-length", std::to_string(mainOutlet),
             "--branch-inlet-length", std::to_string(branchInlet),
             "--cut-inset-diameter-factor", std::to_string(cutInsetDiameterFactor)};
+        const auto cutExecution = pipelineRoot->CreateChild(
+            "three_plane_cut", "three_plane_cut");
+        const fs::path cutEvents = cutDirectory / "three_plane_cut.events.jsonl";
+        cutArguments.insert(cutArguments.end(), {
+            "--events", cutEvents.string(),
+            "--pipeline-definition-id", cutExecution.pipelineDefinitionId,
+            "--execution-id", cutExecution.executionId,
+            "--parent-execution-id", cutExecution.parentExecutionId,
+            "--root-execution-id", cutExecution.rootExecutionId,
+            "--component-id", cutExecution.componentId});
         if (invoke_cli_handler(run_cut_three, cutArguments) != 0)
           throw std::runtime_error("native C++ OECD/NEA three-plane STL cut failed");
 
@@ -2442,6 +2457,17 @@ int run_oecd_nea_vattenfall_case(
           "--tjunction-main-outlet-length", std::to_string(mainOutlet),
           "--tjunction-branch-inlet-length", std::to_string(branchInlet)};
       if (genericPlanarCut) {
+        const auto adapterExecution = pipelineRoot->CreateChild(
+            "native_stl_volume_mesh", "stl_volume_mesh_adapter");
+        const fs::path adapterEvents =
+            resultsDirectory / "stl_volume_mesh_adapter.events.jsonl";
+        volumeArguments.insert(volumeArguments.end(), {
+            "--implementation-events", adapterEvents.string(),
+            "--pipeline-definition-id", adapterExecution.pipelineDefinitionId,
+            "--execution-id", adapterExecution.executionId,
+            "--parent-execution-id", adapterExecution.parentExecutionId,
+            "--root-execution-id", adapterExecution.rootExecutionId,
+            "--component-id", adapterExecution.componentId});
         volumeArguments.emplace_back("--tjunction-containment-tolerance");
         volumeArguments.emplace_back("1.0e-6");
       }
