@@ -1397,6 +1397,9 @@ int run_convert_stl(int argc, char** argv) {
 
 int run_inspect_stl(int argc, char** argv) {
   std::string input, output;
+  fs::path implementationEvents;
+  std::string pipelineDefinitionId, executionId, parentExecutionId,
+              rootExecutionId, componentId;
   double topologyWeldTolerance = 1.0e-9;
   for (int i = 2; i < argc; ++i) {
     const std::string option = argv[i];
@@ -1404,6 +1407,12 @@ int run_inspect_stl(int argc, char** argv) {
     const std::string value = argv[++i];
     if (option == "--input") input = value;
     else if (option == "--output") output = value;
+    else if (option == "--events") implementationEvents = value;
+    else if (option == "--pipeline-definition-id") pipelineDefinitionId = value;
+    else if (option == "--execution-id") executionId = value;
+    else if (option == "--parent-execution-id") parentExecutionId = value;
+    else if (option == "--root-execution-id") rootExecutionId = value;
+    else if (option == "--component-id") componentId = value;
     else if (option == "--topology-weld-tolerance")
       topologyWeldTolerance = std::stod(value);
     else throw std::invalid_argument("unknown inspect-stl option: " + option);
@@ -1424,6 +1433,17 @@ int run_inspect_stl(int argc, char** argv) {
           "STL inspection report path must differ from the input STL path");
   }
 
+  std::optional<ONEFLOW::PipelineExecutionContext> executionContext;
+  if (!executionId.empty() || !pipelineDefinitionId.empty() ||
+      !parentExecutionId.empty() || !rootExecutionId.empty() || !componentId.empty()) {
+    executionContext = ONEFLOW::PipelineExecutionContext{
+        pipelineDefinitionId, executionId, parentExecutionId,
+        rootExecutionId, componentId};
+    executionContext->Validate();
+  }
+  append_implementation_event(implementationEvents, "stl_shell_inspection",
+      "stage_start", "RUNNING", "Native C++ STL shell inspection started.",
+      executionContext ? &*executionContext : nullptr);
   const ONEFLOW::StlMesh mesh = ONEFLOW::StlMeshReader::Read(input);
   ONEFLOW::StlMeshInspectionOptions inspectionOptions;
   inspectionOptions.topologyWeldTolerance = topologyWeldTolerance;
@@ -1496,6 +1516,9 @@ int run_inspect_stl(int argc, char** argv) {
     reportFile.close();
     if (!reportFile) throw std::runtime_error("failed writing STL inspection report: " + output);
   }
+  append_implementation_event(implementationEvents, "stl_shell_inspection",
+      "stage_end", "PASS", "Native C++ STL shell inspection completed.",
+      executionContext ? &*executionContext : nullptr);
   std::cout << document;
   return 0;
 }
