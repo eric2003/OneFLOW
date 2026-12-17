@@ -2402,9 +2402,16 @@ class MeshValidationCatalogTest(unittest.TestCase):
             item for item in _catalog(repository_root)["cases"]
             if item["id"] == case_id
         )
-        self.assertEqual(cases[0]["directory"], catalog_entry["directory"])
+        python_implementation = next(
+            item for item in catalog_entry["execution"]["implementations"]
+            if item["id"] == "python_reference"
+        )
+        python_case_directory = (
+            Path(catalog_entry["directory"]) / python_implementation["workspace_component"]
+        ).as_posix()
+        self.assertEqual(cases[0]["directory"], python_case_directory)
         expected_mesh = json.loads(
-            (repository_root / catalog_entry["directory"] / "expected.json").read_text(
+            (repository_root / python_case_directory / "expected.json").read_text(
                 encoding="utf-8"
             )
         )
