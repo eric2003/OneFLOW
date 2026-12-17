@@ -727,7 +727,7 @@ def build_mesh_validation_cases(
     # implementation; copying the shared parent would leak every sibling into
     # the runtime workspace and produce paths such as cpp/stl_to_gmsh/hybrid.
     resolved_implementation_id = execution.get("_resolved_implementation_id")
-    if resolved_implementation_id:
+    if resolved_implementation_id and implementation in {"cpp", "hybrid"}:
         selected_variant = next(
             (
                 item for item in (mesh.get("execution") or {}).get("implementations", [])
