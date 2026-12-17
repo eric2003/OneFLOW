@@ -1438,7 +1438,6 @@ int run_convert_stl(int argc, char** argv) {
 int run_inspect_stl(int argc, char** argv) {
   std::string input, output;
   fs::path implementationEvents;
-  std::string implementationEventsId;
   std::string pipelineDefinitionId, executionId, parentExecutionId,
               rootExecutionId, componentId;
   double topologyWeldTolerance = 1.0e-9;
@@ -2073,6 +2072,7 @@ int run_mesh_stl_volume(int argc, char** argv) {
   auto& volume = options.volumeMesh;
   ONEFLOW::TjunctionContainmentOptions tJunction;
   fs::path implementationEvents;
+  std::string implementationEventsId;
   std::string pipelineDefinitionId, executionId, parentExecutionId,
               rootExecutionId, componentId;
   bool hasTjunctionContract = false;
