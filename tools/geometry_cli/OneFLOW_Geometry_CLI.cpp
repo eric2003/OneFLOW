@@ -65,6 +65,16 @@ void append_implementation_event(const fs::path& path,
   stream << event.dump() << '\n';
   stream.flush();
   if (!stream) throw std::runtime_error("failed appending implementation event: " + path.string());
+  std::cout << "[IMPLEMENTATION][" << (eventKind == "stage_start" ? "START" : "END")
+            << "] language=CPP role=CORE stage=" << stageId
+            << " status=" << status
+            << " implementation_id=oecd_nea_vattenfall.generic_planar_cut"
+            << " message=" << message << std::endl;
+  std::cout << "[IMPLEMENTATION][" << (eventKind == "stage_start" ? "START" : "END")
+            << "] language=CPP role=CORE stage=" << stageId
+            << " status=" << status
+            << " implementation_id=oecd_nea_vattenfall.generic_planar_cut"
+            << " message=" << message << std::endl;
 }
 
 fs::path find_repository_root_from_executable(const char* executablePath) {
@@ -1967,6 +1977,7 @@ int run_mesh_stl_volume(int argc, char** argv) {
   ONEFLOW::NativeStlVolumeMeshOptions options;
   auto& volume = options.volumeMesh;
   ONEFLOW::TjunctionContainmentOptions tJunction;
+  fs::path implementationEvents;
   bool hasTjunctionContract = false;
   for (int i = 2; i < argc; ++i) {
     const std::string option = argv[i];
@@ -1984,6 +1995,7 @@ int run_mesh_stl_volume(int argc, char** argv) {
     else if (option == "--working-directory") volume.workingDirectory = value;
     else if (option == "--report") volume.reportFile = value;
     else if (option == "--events") volume.eventsFile = value;
+    else if (option == "--implementation-events") implementationEvents = value;
     else if (option == "--mesh-size-min") options.meshSizeMin = std::stod(value);
     else if (option == "--mesh-size-max") options.meshSizeMax = std::stod(value);
     else if (option == "--surface-angle-degrees") options.surfaceAngleDegrees = std::stod(value);
@@ -1999,8 +2011,28 @@ int run_mesh_stl_volume(int argc, char** argv) {
     else throw std::invalid_argument("unknown mesh-stl-volume option: " + option);
   }
   if (hasTjunctionContract) volume.validators.push_back(std::make_shared<ONEFLOW::TjunctionContainmentValidator>(std::move(tJunction)));
-  const ONEFLOW::NativeVolumeMeshResult result =
-      ONEFLOW::GenerateAndValidateNativeStlVolumeMesh(options);
+  if (!implementationEvents.empty())
+    append_implementation_event(implementationEvents, "volume_mesh_generation",
+                                "stage_start", "RUNNING",
+                                "Native C++ STL volume mesh generation started.");
+  const ONEFLOW::NativeVolumeMeshResult result = [&]() {
+    try {
+      auto generated = ONEFLOW::GenerateAndValidateNativeStlVolumeMesh(options);
+      if (!implementationEvents.empty())
+        append_implementation_event(implementationEvents, "volume_mesh_generation",
+                                    "stage_end", "PASS",
+                                    "Native C++ STL volume mesh generation completed.");
+      return generated;
+    } catch (const std::exception& error) {
+      if (!implementationEvents.empty()) {
+        try {
+          append_implementation_event(implementationEvents, "volume_mesh_generation",
+                                      "stage_end", "FAIL", error.what());
+        } catch (...) {}
+      }
+      throw;
+    }
+  }();
   std::cout << "Native C++ STL volume mesh: " << result.status << "\\n"
             << "  MSH: " << result.meshFile << "\\n"
             << "  Nodes: " << result.nodeCount << "\\n"

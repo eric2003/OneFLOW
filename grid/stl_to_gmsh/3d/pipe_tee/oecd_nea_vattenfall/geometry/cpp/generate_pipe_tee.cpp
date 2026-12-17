@@ -53,6 +53,16 @@ void append_implementation_event(const std::filesystem::path& path,
   stream << event.dump() << '\n';
   stream.flush();
   if (!stream) throw std::runtime_error("failed appending implementation event: " + path.string());
+  std::cout << "[IMPLEMENTATION][" << (eventKind == "stage_start" ? "START" : "END")
+            << "] language=CPP role=CORE stage=" << stageId
+            << " status=" << status
+            << " implementation_id=oecd_nea_vattenfall.generic_planar_cut"
+            << " message=" << message << std::endl;
+  std::cout << "[IMPLEMENTATION][" << (eventKind == "stage_start" ? "START" : "END")
+            << "] language=CPP role=CORE stage=" << stageId
+            << " status=" << status
+            << " implementation_id=oecd_nea_vattenfall.generic_planar_cut"
+            << " message=" << message << std::endl;
 }
 
 using Point = std::array<double, 3>;

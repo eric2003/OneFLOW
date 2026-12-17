@@ -22,6 +22,7 @@ if str(ROOT) not in sys.path:
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.pipe_tee_square_occ import OPERATING_MODES
+from tools.verification.implementation_events import ImplementationStageEvent
 GENERATOR_PATH = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/geometry/python/generate_pipe_tee.py"
 _GENERATOR_SPEC = importlib.util.spec_from_file_location(
     "oneflow_oecd_pipe_tee_generator", GENERATOR_PATH,
@@ -128,6 +129,10 @@ def _run(command: list[str], label: str, cwd: Path) -> dict:
             or str(error)
         )
         raise RuntimeError(f"{label} failed: {str(detail)[-8000:]}") from error
+    for output_stream in (result.stdout, result.stderr):
+        for output_line in output_stream.splitlines():
+            if "[IMPLEMENTATION]" in output_line:
+                print(output_line, flush=True)
     return {
         "stdout_tail": result.stdout[-4000:],
         "stderr_tail": result.stderr[-4000:],
@@ -220,6 +225,10 @@ def run_case(
         shutil.rmtree(cut_directory)
 
     stage_timings: dict[str, float] = {}
+    events_directory = case_root / "events"
+    if events_directory.exists():
+        shutil.rmtree(events_directory)
+    print("[IMPLEMENTATION] route=generic_planar_cut classification=Python languages=PYTHON", flush=True)
     source_parameters = build_source_parameters(source_surface_mesh_size)
     source_size = source_parameters["source_surface_mesh_size"]
 
@@ -235,9 +244,11 @@ def run_case(
         # Reuse the same unextended OCC-to-STL source generator as the temporary
         # Manual STL alias. The generic cutter consumes only the STL triangles;
         # its geometry sidecars and region manifest are deliberately ignored.
-        exported = _GENERATOR.generate(
-            source_stl, executable, source_size, operating_mode,
-        )
+        with ImplementationStageEvent(events_directory / "source_stl_generation.events.jsonl",
+                                       "source_stl_generation"):
+            exported = _GENERATOR.generate(
+                source_stl, executable, source_size, operating_mode,
+            )
         stage_timings["manual_stl_source_generation"] = time.perf_counter() - started
 
     planes = build_cut_planes(operating_mode, cut_inset_diameter_factor)
@@ -260,6 +271,9 @@ def run_case(
             "--output-directory", str(cut_directory),
             "--planes-json", str(planes_file),
             "--tolerance", str(CUT_TOLERANCE),
+            "--events-file", str(events_directory / "three_plane_cut.events.jsonl"),
+            "--implementation-id", "oecd_nea_vattenfall.generic_planar_cut",
+            "--stage-id", "three_plane_cut",
         ],
         "Generic three-plane STL surface cutting",
         ROOT,
@@ -287,13 +301,15 @@ def run_case(
     cut_stl = cut_directory / "closed_surface.stl"
     geometry_contract = build_geometry_contract()
     started = time.perf_counter()
-    volume_report = generate_volume_mesh(
-        cut_stl, mesh, executable, volume_mesh_size, volume_mesh_size,
-        gmsh_algorithm_3d=10,
-        region_surface_topology=VOLUME_TOPOLOGY,
-        gmsh_timeout_seconds=600,
-        geometry_contract=geometry_contract,
-    )
+    with ImplementationStageEvent(events_directory / "volume_mesh_generation.events.jsonl",
+                                   "volume_mesh_generation"):
+        volume_report = generate_volume_mesh(
+            cut_stl, mesh, executable, volume_mesh_size, volume_mesh_size,
+            gmsh_algorithm_3d=10,
+            region_surface_topology=VOLUME_TOPOLOGY,
+            gmsh_timeout_seconds=600,
+            geometry_contract=geometry_contract,
+        )
     stage_timings["volume_mesh_generation"] = time.perf_counter() - started
     if volume_report.get("validated") is not True:
         raise RuntimeError("Generic Planar Cut failed the shared region-aware volume-mesh contract")

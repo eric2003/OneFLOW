@@ -765,6 +765,10 @@ jobs:
           PYTHONUNBUFFERED: "1"
           PYTHONDONTWRITEBYTECODE: "1"
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_generic_planar_cut_cpp" --gmsh gmsh --volume-mesh-size 0.060 --source-surface-mesh-size 0.03 --operating-mode main_left_branch_inlets
+      - name: Verify OECD/NEA Generic Planar Cut native C++ runtime implementation evidence
+        if: steps.gmsh_setup.outputs.available == 'true'
+        run: |
+          python -c 'import sys; from pathlib import Path; from tools.verification.implementation_detection import scan_implementation_logs; r=scan_implementation_logs(Path(sys.argv[1])); assert r["status"]=="PASS", r; assert len(r["implementations"])==1, r; i=r["implementations"][0]; assert i["classification"]=="C++" and i["languages"]==["cpp"], i; assert {s for f in i["event_files"] for s in f["stages"]}=={"source_stl_generation","three_plane_cut","volume_mesh_generation"}, i; assert len(i["implementation_ids"])==1, i; print("PASS: native C++ route runtime evidence is complete and classified as C++.")' "${{ runner.temp }}/pipe_tee_generic_planar_cut_cpp"
       - name: Verify native OECD cut exact endpoint semantics for all operating modes
         if: steps.gmsh_setup.outputs.available == 'true' && runner.os == 'Linux'
         timeout-minutes: 5

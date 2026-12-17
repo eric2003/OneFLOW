@@ -61,6 +61,10 @@ def _run(command: list[str], label: str, cwd: Path) -> dict:
             or str(error)
         )
         raise RuntimeError(f"{label} failed: {str(detail)[-8000:]}") from error
+    for output_stream in (result.stdout, result.stderr):
+        for output_line in output_stream.splitlines():
+            if "[IMPLEMENTATION]" in output_line:
+                print(output_line, flush=True)
     return {
         "stdout_tail": result.stdout[-4000:],
         "stderr_tail": result.stderr[-4000:],
@@ -139,6 +143,7 @@ def run_case(
     mesh = results / "pipe_tee_oecd_nea_vattenfall.msh"
     route_report_path = results / "oecd_nea_vattenfall_generic_planar_cut.route-report.json"
     events_directory = case_root / "events"
+    print("[IMPLEMENTATION] route=generic_planar_cut classification=Hybrid languages=CPP,PYTHON", flush=True)
     if events_directory.exists():
         shutil.rmtree(events_directory)
     events_directory.mkdir(parents=True, exist_ok=True)

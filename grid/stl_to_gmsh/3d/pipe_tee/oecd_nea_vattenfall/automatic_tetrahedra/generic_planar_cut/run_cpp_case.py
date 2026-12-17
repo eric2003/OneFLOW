@@ -60,6 +60,10 @@ def _run(command: list[str], label: str, cwd: Path) -> dict:
             or str(error)
         )
         raise RuntimeError(f"{label} failed: {str(detail)[-8000:]}") from error
+    for output_stream in (result.stdout, result.stderr):
+        for output_line in output_stream.splitlines():
+            if "[IMPLEMENTATION]" in output_line:
+                print(output_line, flush=True)
     return {
         "stdout_tail": result.stdout[-4000:],
         "stderr_tail": result.stderr[-4000:],
@@ -73,9 +77,10 @@ def _native_cut_command(
     geometry: dict,
     operating_mode: str,
     inset_diameter_factor: float,
+    events_file: Path | None = None,
 ) -> list[str]:
     """Pass design dimensions only; C++ owns all cut-plane mathematics and validation."""
-    return [
+    command = [
         str(geometry_cli), "cut-three",
         "--input", str(source_stl),
         "--output-directory", str(output_directory),
@@ -89,6 +94,9 @@ def _native_cut_command(
         "--branch-inlet-length", str(geometry["branch_pipe"]["inlet_length"]),
         "--cut-inset-diameter-factor", str(inset_diameter_factor),
     ]
+    if events_file is not None:
+        command.extend(("--events", str(events_file)))
+    return command
 
 
 EXPECTED_NATIVE_PHYSICAL_GROUPS = {
@@ -192,6 +200,11 @@ def run_case(
     geometry = benchmark["geometry"]
 
     stage_timings: dict[str, float] = {}
+    events_directory = case_root / "events"
+    if events_directory.exists():
+        shutil.rmtree(events_directory)
+    events_directory.mkdir(parents=True, exist_ok=True)
+    print("[IMPLEMENTATION] route=generic_planar_cut classification=C++ languages=CPP", flush=True)
     print("Generating OECD/NEA-Vattenfall source STL with native C++ OCC...", flush=True)
     started = time.perf_counter()
     source_command = [
@@ -209,6 +222,7 @@ def run_case(
         "--main-outlet-length", str(geometry["main_pipe"]["outlet_length"]),
         "--branch-inlet-length", str(geometry["branch_pipe"]["inlet_length"]),
         "--operating-mode", operating_mode,
+        "--events", str(events_directory / "source_stl_generation.events.jsonl"),
     ]
     _run(source_command, "Native C++ OCC source generation", ROOT)
     if not source_stl.is_file() or source_stl.stat().st_size == 0:
@@ -221,6 +235,7 @@ def run_case(
     cut_command = _native_cut_command(
         geometry_cli, source_stl, cut_directory, geometry,
         operating_mode, cut_inset_diameter_factor,
+        events_directory / "three_plane_cut.events.jsonl",
     )
     cut_execution = _run(
         cut_command,
@@ -337,6 +352,7 @@ def run_case(
         "--msh-version", "4.1",
         "--report", str(volume_report_path),
         "--events", str(volume_events_path),
+        "--implementation-events", str(events_directory / "volume_mesh_generation.events.jsonl"),
         "--working-directory", str(case_root),
         "--mesh-size-min", str(volume_mesh_size),
         "--mesh-size-max", str(volume_mesh_size),
