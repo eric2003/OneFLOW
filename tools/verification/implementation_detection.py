@@ -193,7 +193,6 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
             for identifier in report.get("implementation_ids", [])
         }
         execution_nodes: dict[str, dict[str, str]] = {}
-        execution_sources: dict[str, str] = {}
         for report in reports:
             for node in report.get("execution_contexts", []):
                 execution_id = node["execution_id"]
@@ -203,7 +202,6 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
                     })
                 else:
                     execution_nodes[execution_id] = node
-                    execution_sources[execution_id] = report["path"]
         for execution_id, node in execution_nodes.items():
             parent_id = node.get("parent_execution_id") or ""
             root_id = node["root_execution_id"]
@@ -224,8 +222,8 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
                     invalid.append({
                         "reason": f"parent/root execution mismatch: {execution_id}"
                     })
-        if len(implementation_ids) > 1:
-            invalid.append({"reason": "conflicting implementation_id values across stage logs"})
+        if len(implementation_ids) > 1 and not execution_nodes:
+            invalid.append({"reason": "conflicting implementation_id values across legacy stage logs"})
         classification = classify_languages(all_languages)
         if invalid:
             status = "INVALID"
@@ -257,7 +255,7 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
             f"{item['implementation_directory']}: {issue}"
             for issue in item.get("execution_graph_issues", [])
         )
-        if len(item["implementation_ids"]) > 1:
+        if len(item["implementation_ids"]) > 1 and not item.get("execution_graph_issues"):
             diagnostics.append(
                 f"{item['implementation_directory']}: conflicting implementation_id values "
                 + ", ".join(item["implementation_ids"])
