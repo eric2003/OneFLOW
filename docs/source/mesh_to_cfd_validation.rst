@@ -635,3 +635,82 @@ The first implementation increment is limited to the Generic Planar Cut and
 Volume Mesh composition contract, event evidence and focused tests. It must
 not change the four OECD/NEA route algorithms or alter existing Python and
 Hybrid execution behavior.
+
+Current C++ composition audit: Generic Planar Cut
+-------------------------------------------------
+
+The first implementation of the composition contract is deliberately scoped
+to the OECD/NEA–Vattenfall Generic Planar Cut route and its native volume-mesh
+dependency. The current call graph has been checked against the C++ CLI source:
+
+.. code-block:: text
+
+   Generic Planar Cut route (root orchestrator)
+     +-- OECD/NEA source geometry producer
+     +-- Three-plane STL cutter
+     +-- independent STL shell inspection
+     +-- STL-specific volume-mesh adapter
+           +-- shared native volume-mesh execution and validation
+
+The route orchestrator owns the component order, input/output paths, operating
+mode mapping, and acceptance checks. The cutter owns the cut operation and its
+cut artifacts. STL inspection owns its independent shell assessment.
+``GenerateAndValidateNativeStlVolumeMesh`` owns STL-specific reconstruction
+and region-contract preparation; it delegates Gmsh execution, MSH parsing,
+Physical Group checks, configured validators, and tetrahedral topology
+validation to ``GenerateAndValidateNativeVolumeMesh``. These are separate
+responsibilities and must remain separate components; the Generic Planar Cut
+route must not copy either volume-mesh implementation.
+
+This call graph describes current code responsibilities. It does **not** mean
+that persistent Pipeline Definition or Execution Instance objects already
+exist. Calls made by the route orchestrator in one process are not, by
+themselves, proof of parent/child execution identity.
+
+Execution-event gaps found in the current implementation
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+* The native three-plane cutter accepts an event-file argument and can emit
+  C++ CORE stage events, but the OECD/NEA Generic Planar Cut orchestrator
+  currently does not pass that argument to the cutter.
+* The native volume-mesh execution writes its own event file. The STL adapter
+  delegates to the shared native volume-mesh implementation, but the emitted
+  records do not currently identify the root route invocation or the
+  intermediate component invocation.
+* The current event records do not carry
+  ``pipeline_definition_id``, ``execution_id``,
+  ``parent_execution_id``, ``root_execution_id``, or
+  ``component_id``. The Generic Planar Cut helper also has a
+  route-specific implementation identifier; it is not yet a reusable
+  execution-context service.
+* The native volume-mesh event writer opens its event file with truncation.
+  Parent and child records must therefore not be pointed at the same file
+  until the writer contract is changed to a safe append-only stream or a
+  deliberate per-execution-file aggregation design is implemented.
+
+The implementation must introduce a root execution identity at the route
+boundary and a distinct execution identity for every component invocation.
+The STL adapter and shared native volume-mesh execution must be represented as
+separate nested invocations. A future event schema may add the execution
+identity fields while retaining a reader for existing version-1 records;
+missing identity in a legacy record must be reported as unavailable evidence,
+not guessed from directory names or message text.
+
+The next code increment is limited to this execution/evidence seam:
+
+* define the smallest reusable C++ execution context carrying definition,
+  execution, parent, root, and component identities;
+* propagate that context through the Generic Planar Cut cutter and native
+  volume-mesh calls, without changing geometry or meshing behavior;
+* make event output non-destructive and associate every CORE stage event with
+  its actual invocation;
+* teach the implementation detector to read legacy records and validate the
+  new identity graph, including distinct IDs for repeated component calls;
+* add focused tests for root/child linkage, missing identities, duplicate
+  invocation IDs, and invalid parent references.
+
+This increment does not reclassify the existing OECD/NEA routes and does not
+claim that the four-route C++ delivery is complete. Language classification
+continues to come only from observed CORE execution events. The primary
+deliverable remains the four independently verified native C++ routes and
+their Mesh-to-CFD Validation evidence.
