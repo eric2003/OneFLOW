@@ -749,9 +749,10 @@ The implementation detector now reads both v1 and v2 events. Legacy v1
 records remain readable and are not assigned invented execution identities.
 For v2 records, the detector groups evidence by root execution ID and checks
 that execution IDs are unique across component files, each child parent
-exists, each root exists and references itself, and parent/root identities
-agree. A missing parent or root is incomplete evidence; conflicting identity
-or duplicate execution IDs are invalid evidence. Component-specific
+exists, each root exists and references itself, parent/root identities
+agree, and the parent chain is acyclic. A missing parent or root is incomplete
+evidence; conflicting identity, duplicate execution IDs, or a parent cycle
+are invalid evidence. Component-specific
 ``implementation_id`` values are permitted inside a composed execution;
 language classification still uses only observed CORE events.
 
