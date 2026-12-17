@@ -156,19 +156,32 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
                 "event_file_count": 0,
                 "diagnostics": [f"scan root does not exist or is not a directory: {root}"]}
     files = sorted(root.rglob("*.events.jsonl"))
-    grouped: dict[Path, list[dict[str, Any]]] = defaultdict(list)
+    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for path in files:
-        relative_parts = path.relative_to(root).parts
-        implementation_parts = {"cpp", "hybrid", "python"}
-        matching = [
-            index for index, part in enumerate(relative_parts[:-1])
-            if part.lower() in implementation_parts
-        ]
-        if matching:
-            directory = root.joinpath(*relative_parts[:matching[-1] + 1])
+        report = inspect_event_file(path)
+        root_ids = {
+            node["root_execution_id"]
+            for node in report.get("execution_contexts", [])
+        }
+        if len(root_ids) == 1:
+            group = "execution-root:" + next(iter(root_ids))
+        elif len(root_ids) > 1:
+            group = str(path.parent)
+            report["issues"].append("event file contains multiple root execution identities")
+            report["status"] = "INVALID"
         else:
-            directory = path.parent
-        grouped[directory].append(inspect_event_file(path))
+            relative_parts = path.relative_to(root).parts
+            implementation_parts = {"cpp", "hybrid", "python"}
+            matching = [
+                index for index, part in enumerate(relative_parts[:-1])
+                if part.lower() in implementation_parts
+            ]
+            if matching:
+                directory = root.joinpath(*relative_parts[:matching[-1] + 1])
+            else:
+                directory = path.parent
+            group = str(directory)
+        grouped[group].append(report)
     results = []
     for directory, reports in sorted(grouped.items(), key=lambda item: str(item[0])):
         all_languages = {language for report in reports for language in report["languages"]}
