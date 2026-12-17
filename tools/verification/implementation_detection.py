@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 EVENT_SCHEMA = "oneflow.execution-stage-event"
-EVENT_VERSION = 1
+EVENT_VERSIONS = {1, 2}
 LANGUAGES = {"cpp", "python", "external", "unknown"}
 ROLES = {"core", "orchestration", "dependency"}
 
@@ -23,6 +23,7 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
     identities: set[str] = set()
     stages: set[str] = set()
     lifecycle_events: list[str] = []
+    execution_contexts: dict[str, dict[str, str]] = {}
     hard_invalid = False
     missing_contract = False
     try:
@@ -47,11 +48,31 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
             issues.append(f"line {line_number}: event must be a JSON object")
             hard_invalid = True
             continue
-        if event.get("schema") != EVENT_SCHEMA or event.get("version") != EVENT_VERSION:
+        version = event.get("version")
+        if event.get("schema") != EVENT_SCHEMA or version not in EVENT_VERSIONS:
             issues.append(f"line {line_number}: unsupported event schema/version")
             hard_invalid = True
             continue
         event_count += 1
+        if version == 2:
+            fields = ("pipeline_definition_id", "execution_id",
+                      "parent_execution_id", "root_execution_id", "component_id")
+            context = {field: event.get(field) for field in fields}
+            missing = [field for field in fields
+                       if field != "parent_execution_id" and
+                       (not isinstance(context[field], str) or not context[field].strip())]
+            if context["parent_execution_id"] is not None and not isinstance(context["parent_execution_id"], str):
+                missing.append("parent_execution_id")
+            if missing:
+                issues.append(f"line {line_number}: incomplete execution identity fields: {', '.join(sorted(set(missing)))}")
+                missing_contract = True
+            else:
+                execution_id = context["execution_id"]
+                previous = execution_contexts.get(execution_id)
+                if previous is not None and previous != context:
+                    issues.append(f"line {line_number}: conflicting context for execution_id {execution_id}")
+                    hard_invalid = True
+                execution_contexts[execution_id] = context
         language = event.get("language")
         role = event.get("role")
         implementation_id = event.get("implementation_id")
@@ -112,6 +133,7 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
         "path": str(path), "status": status,
         "languages": sorted(languages), "implementation_ids": sorted(identities),
         "stages": sorted(stages), "events": event_count, "issues": issues,
+        "execution_contexts": list(execution_contexts.values()),
     }
 
 
