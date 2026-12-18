@@ -48,10 +48,13 @@ class PipeBendGenericPlanarCutTest(unittest.TestCase):
 
             report = prepared["cut_report"]
             self.assertTrue(report["closed_surface_is_closed"])
-            self.assertTrue(report["caps"]["inlet"]["reused_from_source"])
-            self.assertTrue(report["caps"]["outlet"]["reused_from_source"])
-            self.assertFalse(report["caps"]["inlet"]["generated"])
-            self.assertFalse(report["caps"]["outlet"]["generated"])
+            # The cutter report names cap artifacts by their output region IDs.
+            # Keep this contract aligned with prepare_cut_surface(), which validates
+            # inlet_port/outlet_port rather than the plane names inlet/outlet.
+            self.assertTrue(report["caps"]["inlet_port"]["reused_from_source"])
+            self.assertTrue(report["caps"]["outlet_port"]["reused_from_source"])
+            self.assertFalse(report["caps"]["inlet_port"]["generated"])
+            self.assertFalse(report["caps"]["outlet_port"]["generated"])
 
             events_directory = case_directory / "events"
             expected_stages = {
