@@ -30,7 +30,7 @@ the shared region-aware Gmsh volume mesher. The route must preserve non-empty
 `wall`, `inflow`, `outflow`, and `fluid_domain` groups.
 
 The Python route uses the shared multi-plane JSON interface. The native C++
-route currently uses its two-port cutter interface with the same case-owned
-plane values; generalizing the native C++ cutter to the same arbitrary-plane
-request remains a separate implementation-alignment task. Both routes retain
-the same source geometry dimensions and output-region contract.
+STL cutting kernel already has a generic multi-plane request/API, but the Pipe
+Bend native CLI route still uses its legacy two-port command. Exposing the
+shared JSON request through that CLI is the remaining alignment task. Both
+routes retain the same source geometry dimensions and output-region contract.
