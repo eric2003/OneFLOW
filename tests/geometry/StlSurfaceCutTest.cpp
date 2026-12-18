@@ -296,6 +296,8 @@ TEST(StlSurfaceCutTest, ReusesCompleteOutwardCoplanarSourceCap)
     const auto result = ONEFLOW::CutStlSurfaceBetweenPlanes(source, options);
     ASSERT_EQ(result.inletCap.triangles.size(), 1u);
     EXPECT_EQ(result.outletCap.triangles.size(), 1u);
+    EXPECT_TRUE(result.inletCapReusedFromSource);
+    EXPECT_FALSE(result.outletCapReusedFromSource);
     EXPECT_EQ(result.inletLoop.size(), 3u);
     EXPECT_EQ(result.outletLoop.size(), 3u);
     EXPECT_TRUE(std::none_of(

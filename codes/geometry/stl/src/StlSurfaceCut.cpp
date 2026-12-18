@@ -441,6 +441,8 @@ StlSurfaceCutResult CutStlSurfaceBetweenPlanes(
     ReuseExistingCap(
         result.wall, result.outletCap, options.outlet, outletNormal,
         outletOutward, options.tolerance, "Outlet");
+    result.inletCapReusedFromSource = !result.inletCap.triangles.empty();
+    result.outletCapReusedFromSource = !result.outletCap.triangles.empty();
 
     // Canonicalize wall and reused caps through one welder so their shared
     // perimeter vertices have identical coordinates. Count wall edges only:

@@ -140,11 +140,6 @@ class PipeBendGeometryTest(unittest.TestCase):
             with self.assertRaisesRegex(Stl2DError, "exact triangle partition"):
                 convert(stl, layout, stl.parent / "invalid.geo")
 
-    @unittest.skipUnless(
-        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
-        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
-        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for this integration test",
-    )
     def test_cpp_generic_cut_cli_writes_cfd_region_contract(self):
         from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
 
@@ -192,8 +187,10 @@ class PipeBendGeometryTest(unittest.TestCase):
             self.assertFalse(report["analytic_geometry_metadata_read"])
             self.assertFalse(report["source_region_manifest_read"])
             self.assertTrue(report["closed_surface_is_closed"])
-            self.assertTrue(report["caps"]["inlet"]["generated"])
-            self.assertTrue(report["caps"]["outlet"]["generated"])
+            self.assertTrue(report["caps"]["inlet_port"]["generated"])
+            self.assertFalse(report["caps"]["inlet_port"]["reused_from_source"])
+            self.assertTrue(report["caps"]["outlet_port"]["generated"])
+            self.assertFalse(report["caps"]["outlet_port"]["reused_from_source"])
             self.assertEqual(set(manifest["regions"]), {"wall", "inflow", "outflow"})
             for region in manifest["regions"].values():
                 artifact = output_directory / region["file"]
@@ -202,6 +199,32 @@ class PipeBendGeometryTest(unittest.TestCase):
                     hashlib.sha256(artifact.read_bytes()).hexdigest(),
                     region["sha256"],
                 )
+
+            # The same native cutter must report source-cap reuse when both
+            # requested planes coincide exactly with the source terminal caps.
+            coplanar_source = source_directory / "pipe_bend_coplanar_source.stl"
+            subprocess.run(
+                [
+                    sys.executable, str(GENERATOR),
+                    "--output", str(coplanar_source),
+                    "--inlet-length", "1.5",
+                    "--outlet-length", "1.5",
+                ],
+                check=True, capture_output=True, text=True,
+            )
+            coplanar_output = temporary / "coplanar_cut"
+            coplanar_command = command.copy()
+            coplanar_command[coplanar_command.index("--input") + 1] = str(coplanar_source)
+            coplanar_command[coplanar_command.index("--output-directory") + 1] = str(coplanar_output)
+            subprocess.run(coplanar_command, check=True, capture_output=True, text=True)
+            coplanar_report = json.loads(
+                (coplanar_output / "cut_report.json").read_text(encoding="utf-8")
+            )
+            for cap_name in ("inlet_port", "outlet_port"):
+                with self.subTest(cap=cap_name):
+                    self.assertFalse(coplanar_report["caps"][cap_name]["generated"])
+                    self.assertTrue(coplanar_report["caps"][cap_name]["reused_from_source"])
+                    self.assertFalse(coplanar_report["caps"][cap_name]["omitted"])
 
     def test_90_degree_occ_routes_are_catalogued_and_build_distinct_geo_profiles(self):
         import importlib.util

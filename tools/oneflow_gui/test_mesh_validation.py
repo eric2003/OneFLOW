@@ -3880,7 +3880,7 @@ class OECDNEACircularDuctImplementationLayoutTest(unittest.TestCase):
         self.assertIn('pipelineEvents = eventsDirectory /', route_source)
         self.assertIn('eventsDirectory / "source_geometry_producer.events.jsonl"', route_source)
         self.assertIn('eventsDirectory / "native_volume_mesh.events.jsonl"', route_source)
-        self.assertIn('eventsDirectory / "three_plane_cut.events.jsonl"', route_source)
+        self.assertIn('eventsDirectory / "surface_cut.events.jsonl"', route_source)
         self.assertIn('eventsDirectory / "stl_shell_inspection.events.jsonl"', route_source)
         self.assertIn('eventsDirectory / "stl_volume_mesh_adapter.events.jsonl"', route_source)
         self.assertNotIn('resultsDirectory / (route + ".events.jsonl")', route_source)

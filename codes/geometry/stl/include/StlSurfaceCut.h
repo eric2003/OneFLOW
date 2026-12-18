@@ -79,6 +79,8 @@ struct StlSurfaceCutResult
     StlMesh wall;
     StlMesh inletCap;
     StlMesh outletCap;
+    bool inletCapReusedFromSource{false};
+    bool outletCapReusedFromSource{false};
     StlMesh closedSurface;
     std::vector<std::array<double, 3>> inletLoop;
     std::vector<std::array<double, 3>> outletLoop;

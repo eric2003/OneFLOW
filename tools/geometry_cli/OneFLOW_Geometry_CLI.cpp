@@ -663,8 +663,16 @@ int run_cut(int argc, char** argv) {
       << ", \"outlet_loop_vertex_count\": " << result.outletLoop.size()
       << ", \"inlet_cap_triangle_count\": " << result.inletCap.triangles.size()
       << ", \"outlet_cap_triangle_count\": " << result.outletCap.triangles.size() << " },\n"
-      << "  \"caps\": { \"inlet\": { \"generated\": true, \"region\": \"inflow\" },"
-      << " \"outlet\": { \"generated\": true, \"region\": \"outflow\" } },\n"
+      << "  \"caps\": { \"inlet_port\": { \"generated\": "
+      << (result.inletCapReusedFromSource ? "false" : "true")
+      << ", \"reused_from_source\": "
+      << (result.inletCapReusedFromSource ? "true" : "false")
+      << ", \"omitted\": false, \"region\": \"inflow\" }, "
+      << "\"outlet_port\": { \"generated\": "
+      << (result.outletCapReusedFromSource ? "false" : "true")
+      << ", \"reused_from_source\": "
+      << (result.outletCapReusedFromSource ? "true" : "false")
+      << ", \"omitted\": false, \"region\": \"outflow\" } },\n"
       << "  \"artifacts\": { \"wall\": \"wall.stl\", \"inlet\": \"inlet.stl\","
       << " \"outlet\": \"outlet.stl\", \"closed_surface\": \"closed_surface.stl\","
       << " \"region_manifest\": \"region_manifest.json\" },\n"
