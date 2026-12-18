@@ -3878,8 +3878,22 @@ class OECDNEACircularDuctImplementationLayoutTest(unittest.TestCase):
         self.assertIn('caseDirectory / "events"', route_source)
         self.assertIn("fs::create_directories(eventsDirectory)", route_source)
         self.assertIn('pipelineEvents = eventsDirectory /', route_source)
-        self.assertIn('eventsDirectory / "source_geometry_producer.events.jsonl"', route_source)
-        self.assertIn('eventsDirectory / "native_volume_mesh.events.jsonl"', route_source)
+        self.assertIn(
+            'genericPlanarCut ? "source_stl_generation" : "source_geometry_producer"',
+            route_source,
+        )
+        self.assertIn(
+            'eventsDirectory / (sourceStageId + ".events.jsonl")',
+            route_source,
+        )
+        self.assertIn(
+            'genericPlanarCut ? "volume_mesh_generation" : "native_volume_mesh"',
+            route_source,
+        )
+        self.assertIn(
+            'eventsDirectory / (volumeStageId + ".events.jsonl")',
+            route_source,
+        )
         self.assertIn('eventsDirectory / "surface_cut.events.jsonl"', route_source)
         self.assertIn('eventsDirectory / "stl_shell_inspection.events.jsonl"', route_source)
         self.assertIn('eventsDirectory / "stl_volume_mesh_adapter.events.jsonl"', route_source)
