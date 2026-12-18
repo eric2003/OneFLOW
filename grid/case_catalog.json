@@ -1225,7 +1225,7 @@
       "geometry_provenance": {
         "kind": "generated",
         "generator": "oneflow_pipe_bend_geometry",
-        "notes": "Generate an independent closed source shell with sacrificial straight extensions, then use the geometry-independent plane cutter to create fresh inlet and outlet caps without reading analytic geometry metadata or source region manifests."
+        "notes": "Generate the closed source shell at its actual terminal faces, then use the geometry-independent plane cutter to reuse coincident terminal caps or generate caps at other configured locations without reading analytic geometry metadata or source region manifests."
       },
       "benchmark_family": "pipe_bend",
       "geometry_variant": "90_degree",
