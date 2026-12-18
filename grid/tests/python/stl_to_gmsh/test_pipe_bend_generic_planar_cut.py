@@ -1,0 +1,78 @@
+"""Contract tests for the 90-degree Pipe Bend Generic Planar Cut route."""
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[4]
+RUNNER = (
+    ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/"
+    "generic_planar_cut/automatic_tetrahedra/python/run_case.py"
+)
+SPEC = importlib.util.spec_from_file_location("pipe_bend_generic_planar_cut", RUNNER)
+assert SPEC and SPEC.loader
+MODULE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(MODULE)
+
+
+class PipeBendGenericPlanarCutTest(unittest.TestCase):
+    def test_python_route_cuts_at_exact_source_terminal_faces_and_records_stages(self):
+        with tempfile.TemporaryDirectory(prefix="oneflow-pipe-bend-generic-cut-") as directory:
+            case_directory = Path(directory) / "case"
+            input_directory = case_directory / "input"
+            input_directory.mkdir(parents=True)
+
+            prepared = MODULE.prepare_cut_surface(input_directory, implementation="python")
+
+            source_manifest = json.loads(
+                prepared["source_stl"].with_suffix(".geometry.json").read_text(encoding="utf-8")
+            )
+            parameters = source_manifest["parameters"]
+            self.assertEqual(parameters["inlet_length"], MODULE.PORT_LENGTH)
+            self.assertEqual(parameters["outlet_length"], MODULE.PORT_LENGTH)
+
+            planes = json.loads(prepared["planes_file"].read_text(encoding="utf-8"))
+            self.assertEqual(planes["schema"], "oneflow.generic-multi-plane-cut-request")
+            self.assertEqual(len(planes["planes"]), 2)
+            self.assertEqual(
+                {plane["name"] for plane in planes["planes"]}, {"inlet", "outlet"}
+            )
+            self.assertEqual(
+                {plane["parent_region"] for plane in planes["planes"]},
+                {"inflow", "outflow"},
+            )
+
+            report = prepared["cut_report"]
+            self.assertTrue(report["closed_surface_is_closed"])
+            self.assertTrue(report["caps"]["inlet"]["reused_from_source"])
+            self.assertTrue(report["caps"]["outlet"]["reused_from_source"])
+            self.assertFalse(report["caps"]["inlet"]["generated"])
+            self.assertFalse(report["caps"]["outlet"]["generated"])
+
+            events_directory = case_directory / "events"
+            expected_stages = {
+                "source_stl_generation": "source_stl_generation.events.jsonl",
+                "surface_cut": "surface_cut.events.jsonl",
+            }
+            for stage_id, filename in expected_stages.items():
+                records = [
+                    json.loads(line)
+                    for line in (events_directory / filename).read_text(encoding="utf-8").splitlines()
+                ]
+                self.assertEqual(
+                    [(item["event"], item["status"]) for item in records],
+                    [("stage_start", "RUNNING"), ("stage_end", "PASS")],
+                )
+                self.assertTrue(all(item["stage_id"] == stage_id for item in records))
+                self.assertTrue(all(item["language"] == "python" for item in records))
+                self.assertTrue(
+                    all(item["implementation_id"] == MODULE.IMPLEMENTATION_ID for item in records)
+                )
+
+
+if __name__ == "__main__":
+    unittest.main()
