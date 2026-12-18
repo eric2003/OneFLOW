@@ -12,6 +12,8 @@ import subprocess
 import time
 from pathlib import Path
 
+from tools.verification.implementation_events import ImplementationStageEvent
+
 ROOT = Path(__file__).resolve().parents[6]
 DEFAULTS = {
     "radius": 0.5,
@@ -245,19 +247,37 @@ def run_case(case_directory: Path, *, gmsh: str, route: str, mesh_size: float = 
     executable = shutil.which(gmsh) or gmsh
     case_root = Path(case_directory).expanduser().resolve()
     input_dir, results_dir = case_root / "input", case_root / "results"
+    events_dir = case_root / "events"
     input_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
+    if events_dir.exists():
+        shutil.rmtree(events_dir)
+    events_dir.mkdir(parents=True, exist_ok=True)
+    implementation_id = f"pipe_bend.90_degree.{route}"
     geo = input_dir / "pipe_bend_90_degree_occ.geo"
     mesh = results_dir / "pipe_bend_90_degree.msh"
     if geometry_executable is None:
-        geo.write_text(build_occ_geo(mesh_size, 4.1 if route == "occ_native" else 2.2), encoding="ascii")
+        with ImplementationStageEvent(
+            events_dir / "source_geometry_generation.events.jsonl",
+            "source_geometry_generation",
+            implementation_id=implementation_id,
+            module="run_pipe_bend_route",
+        ):
+            geo.write_text(build_occ_geo(mesh_size, 4.1 if route == "occ_native" else 2.2), encoding="ascii")
     else:
         command = [
             str(geometry_executable), "pipe-bend-occ-geo", "--output", str(geo),
             "--mesh-size", str(mesh_size),
             "--msh-version", "4.1" if route == "occ_native" else "2.2",
         ]
-        subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True)
+        with ImplementationStageEvent(
+            events_dir / "source_geometry_generation.events.jsonl",
+            "source_geometry_generation",
+            language="cpp",
+            implementation_id=implementation_id,
+            module="OneFLOWGeometry",
+        ):
+            subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True)
         if not geo.is_file() or geo.stat().st_size == 0:
             raise RuntimeError("Native C++ geometry program did not create the OCC GEO description")
     for stale in (mesh, mesh.with_suffix(".report.json"), results_dir / "occ_route.report.json"):
@@ -279,10 +299,22 @@ def run_case(case_directory: Path, *, gmsh: str, route: str, mesh_size: float = 
         for stale in (surface_msh, stl, stl.with_suffix(".geometry.json"), input_dir / "region_manifest.json"):
             stale.unlink(missing_ok=True)
         _run_gmsh(executable, geo, surface_msh, 2, "msh2")
-        geometry = _export_occ_surface(surface_msh, stl)
+        with ImplementationStageEvent(
+            events_dir / "surface_export.events.jsonl",
+            "surface_export",
+            implementation_id=implementation_id,
+            module="run_pipe_bend_route",
+        ):
+            geometry = _export_occ_surface(surface_msh, stl)
         from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 
-        mesh_report = generate_volume_mesh(stl, mesh, executable, mesh_size, mesh_size)
+        with ImplementationStageEvent(
+            events_dir / "volume_mesh_generation.events.jsonl",
+            "volume_mesh_generation",
+            implementation_id=implementation_id,
+            module="grid.stl_to_gmsh.generate_volume_mesh",
+        ):
+            mesh_report = generate_volume_mesh(stl, mesh, executable, mesh_size, mesh_size)
         if mesh_report.get("validated") is not True:
             raise RuntimeError("OCC-to-STL volume mesh did not pass the shared region-aware mesh contract")
         summary = _validate_volume_mesh(mesh)

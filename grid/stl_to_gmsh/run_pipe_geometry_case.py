@@ -8,6 +8,7 @@ No compiler is invoked from this module.
 from __future__ import annotations
 
 import argparse
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -17,6 +18,7 @@ if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
 
 from tools.oneflow_gui.executable_discovery import discover_geometry_executable as _discover_geometry_executable
+from tools.verification.implementation_events import ImplementationStageEvent
 
 VOLUME_MESHER = REPOSITORY_ROOT / "grid/stl_to_gmsh/generate_volume_mesh.py"
 
@@ -54,8 +56,13 @@ def run_case(
     geometry_name = GEOMETRY_ASSETS[geometry]
     input_directory = case_directory / "input"
     results_directory = case_directory / "results"
+    events_directory = case_directory / "events"
     input_directory.mkdir(parents=True, exist_ok=True)
     results_directory.mkdir(parents=True, exist_ok=True)
+    if events_directory.exists():
+        shutil.rmtree(events_directory)
+    events_directory.mkdir(parents=True, exist_ok=True)
+    implementation_id = f"stl_to_gmsh.{geometry.replace('-', '_')}.manual_stl"
 
     executable = (executable or discover_geometry_executable()).expanduser().resolve()
     if not executable.is_file():
@@ -65,7 +72,14 @@ def run_case(
 
     geometry_command = [str(executable), geometry, "--output", str(stl)]
     print("Running native geometry:", subprocess.list2cmdline(geometry_command), flush=True)
-    subprocess.run(geometry_command, cwd=REPOSITORY_ROOT, check=True)
+    with ImplementationStageEvent(
+        events_directory / "source_stl_generation.events.jsonl",
+        "source_stl_generation",
+        language="cpp",
+        implementation_id=implementation_id,
+        module="OneFLOW_Geometry_CLI",
+    ):
+        subprocess.run(geometry_command, cwd=REPOSITORY_ROOT, check=True)
 
     mesh_command = [
         sys.executable, str(VOLUME_MESHER), "--stl", str(stl), "--output", str(mesh),
@@ -73,7 +87,13 @@ def run_case(
         "--boundary-name", "wall", "--volume-name", "fluid_domain",
     ]
     print("Running shared volume mesher:", subprocess.list2cmdline(mesh_command), flush=True)
-    subprocess.run(mesh_command, cwd=REPOSITORY_ROOT, check=True)
+    with ImplementationStageEvent(
+        events_directory / "volume_mesh_generation.events.jsonl",
+        "volume_mesh_generation",
+        implementation_id=implementation_id,
+        module="grid.stl_to_gmsh.generate_volume_mesh",
+    ):
+        subprocess.run(mesh_command, cwd=REPOSITORY_ROOT, check=True)
     return mesh
 
 

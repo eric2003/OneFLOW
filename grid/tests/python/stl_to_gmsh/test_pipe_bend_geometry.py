@@ -277,6 +277,51 @@ class PipeBendGeometryTest(unittest.TestCase):
         and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
         "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for this integration test",
     )
+    def test_shared_native_pipe_geometry_runner_writes_stage_events(self):
+        from grid.stl_to_gmsh import run_pipe_geometry_case as runner
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            executable = root / "OneFLOW_Geometry_CLI.exe"
+            executable.write_text("test executable", encoding="utf-8")
+            original_run = runner.subprocess.run
+
+            def fake_run(command, **kwargs):
+                if command[0] == str(executable):
+                    output = Path(command[command.index("--output") + 1])
+                else:
+                    output = Path(command[command.index("--output") + 1])
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_text("test artifact", encoding="utf-8")
+                return subprocess.CompletedProcess(command, 0)
+
+            runner.subprocess.run = fake_run
+            try:
+                runner.run_case(
+                    root / "cpp" / "stl_to_gmsh",
+                    gmsh="gmsh",
+                    executable=executable,
+                    geometry="pipe-bend",
+                )
+            finally:
+                runner.subprocess.run = original_run
+
+            events = root / "cpp" / "stl_to_gmsh" / "events"
+            self.assertTrue((events / "source_stl_generation.events.jsonl").is_file())
+            self.assertTrue((events / "volume_mesh_generation.events.jsonl").is_file())
+            source_records = [
+                json.loads(line) for line in
+                (events / "source_stl_generation.events.jsonl").read_text(encoding="utf-8").splitlines()
+            ]
+            volume_records = [
+                json.loads(line) for line in
+                (events / "volume_mesh_generation.events.jsonl").read_text(encoding="utf-8").splitlines()
+            ]
+            self.assertEqual({item["language"] for item in source_records}, {"cpp"})
+            self.assertEqual({item["module"] for item in source_records}, {"OneFLOW_Geometry_CLI"})
+            self.assertEqual({item["language"] for item in volume_records}, {"python"})
+            self.assertEqual({item["module"] for item in volume_records}, {"grid.stl_to_gmsh.generate_volume_mesh"})
+
     def test_gmsh_generates_90_degree_occ_native_volume(self):
         import importlib.util
 
@@ -298,6 +343,12 @@ class PipeBendGeometryTest(unittest.TestCase):
             self.assertGreater(summary["tetrahedron_elements"], 0)
             self.assertTrue((Path(temporary) / "input" / "pipe_bend_90_degree_occ.geo").is_file())
             self.assertFalse((Path(temporary) / "input" / "pipe_bend_90_degree_occ.stl").exists())
+            source_events = Path(temporary) / "events" / "source_geometry_generation.events.jsonl"
+            self.assertTrue(source_events.is_file())
+            self.assertEqual(
+                {json.loads(line)["stage_id"] for line in source_events.read_text(encoding="utf-8").splitlines()},
+                {"source_geometry_generation"},
+            )
 
     @unittest.skipUnless(
         os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
@@ -328,6 +379,12 @@ class PipeBendGeometryTest(unittest.TestCase):
             manifest = json.loads((input_dir / "region_manifest.json").read_text(encoding="utf-8"))
             self.assertEqual(set(manifest["regions"]), {"wall", "inflow", "outflow"})
             self.assertTrue((input_dir / "pipe_bend_90_degree_occ.geometry.json").is_file())
+            events = Path(temporary) / "events"
+            self.assertEqual(
+                {path.name for path in events.glob("*.events.jsonl")},
+                {"source_geometry_generation.events.jsonl", "surface_export.events.jsonl",
+                 "volume_mesh_generation.events.jsonl"},
+            )
 
     @unittest.skipUnless(
         os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
@@ -367,6 +424,11 @@ class PipeBendGeometryTest(unittest.TestCase):
                 self.assertIn('Physical Surface("outflow"', geo_text)
                 self.assertIn('Physical Volume("fluid_domain"', geo_text)
                 self.assertTrue(mesh.is_file())
+                source_events = Path(temporary) / "events" / "source_geometry_generation.events.jsonl"
+                self.assertTrue(source_events.is_file())
+                source_records = [json.loads(line) for line in source_events.read_text(encoding="utf-8").splitlines()]
+                self.assertEqual({item["language"] for item in source_records}, {"cpp"})
+                self.assertEqual({item["module"] for item in source_records}, {"OneFLOWGeometry"})
                 summary = module._validate_volume_mesh(mesh)
                 self.assertGreater(summary["tetrahedron_elements"], 0)
                 if route == "occ_native":

@@ -15,7 +15,7 @@ class ImplementationStageEvent(AbstractContextManager):
     """Write one complete stage lifecycle to its own existing-contract JSONL file."""
 
     def __init__(self, path: Path, stage_id: str, language: str = "python",
-                 implementation_id: str = IMPLEMENTATION_ID, module: str = "generic_planar_cut") -> None:
+                 implementation_id: str = IMPLEMENTATION_ID, *, module: str) -> None:
         if language not in {"cpp", "python"}:
             raise ValueError(f"unsupported core implementation language: {language}")
         self.path = Path(path)
