@@ -52,7 +52,7 @@ def prepare_cut_surface(
             "point": [-PORT_LENGTH, 0.0, 0.0],
             "normal": [1.0, 0.0, 0.0],
             "keep_positive": True,
-            "subregion": "inflow",
+            "subregion": "inlet_port",
             "parent_region": "inflow",
         },
         {
@@ -60,7 +60,7 @@ def prepare_cut_surface(
             "point": [1.0, 1.0 + PORT_LENGTH, 0.0],
             "normal": [0.0, 1.0, 0.0],
             "keep_positive": False,
-            "subregion": "outflow",
+            "subregion": "outlet_port",
             "parent_region": "outflow",
         },
     ]
