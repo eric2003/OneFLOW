@@ -888,7 +888,7 @@ int run_cut_three(int argc, char** argv) {
     executionContext->Validate();
   }
   ImplementationStageScope implementationStage(
-      implementationEvents, "three_plane_cut",
+      implementationEvents, "surface_cut",
       "Native C++ three-plane STL cutting started.",
       executionContext ? &*executionContext : nullptr);
   const ONEFLOW::StlMesh source = ONEFLOW::StlMeshReader::Read(input.string());
@@ -2484,7 +2484,7 @@ int run_oecd_nea_vattenfall_case(
             "--branch-inlet-length", std::to_string(branchInlet),
             "--cut-inset-diameter-factor", std::to_string(cutInsetDiameterFactor)};
         const auto cutExecution = pipelineRoot->CreateChild(
-            "oneflow.mesh.stl.three_plane_cut", "three_plane_cut");
+            "oneflow.mesh.stl.surface_cut", "surface_cut");
         const fs::path cutEvents = eventsDirectory / "three_plane_cut.events.jsonl";
         cutArguments.insert(cutArguments.end(), {
             "--events", cutEvents.string(),
