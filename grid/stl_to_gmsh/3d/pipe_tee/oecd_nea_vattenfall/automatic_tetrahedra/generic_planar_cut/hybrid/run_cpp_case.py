@@ -200,14 +200,14 @@ def run_case(
     started = time.perf_counter()
     cut_command = _native_cut_command(
         geometry_cli, source_stl, cut_directory, planes, operating_mode,
-        events_directory / "three_plane_cut.events.jsonl",
+        events_directory / "surface_cut.events.jsonl",
     )
     cut_execution = _run(
         cut_command,
         "Native C++ three-plane STL cut",
         ROOT,
     )
-    stage_timings["native_cpp_three_plane_cut"] = time.perf_counter() - started
+    stage_timings["native_cpp_surface_cut"] = time.perf_counter() - started
 
     cut_stl = cut_directory / "closed_surface.stl"
     cut_report_path = cut_directory / "cut_report.json"
@@ -310,7 +310,7 @@ def run_case(
         "source_surface_export": source_geometry_manifest.get("surface", {}),
         "commands": {
             "source_geometry": source_command,
-            "native_three_plane_cut": cut_command,
+            "native_surface_cut": cut_command,
         },
         "cut_plane_inset": {
             "diameter_factor": cut_inset_diameter_factor,
