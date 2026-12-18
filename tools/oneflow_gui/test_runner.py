@@ -216,6 +216,7 @@ _PYTHON_UNIT_TESTS = (
     ("Gmsh retry policy tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_gmsh_retry")),
     ("STL geometry generator tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_stl_geometry_generation")),
     ("Pipe-bend STL geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry")),
+    ("Pipe-bend Generic Planar Cut contract tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_bend_generic_planar_cut")),
     ("Pipe-bend mesh topology option tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_bend_mesh_options")),
     ("S-bend STL geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_s_bend_geometry")),
     ("Variable-diameter pipe geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_variable_diameter_pipe_geometry")),

@@ -896,7 +896,7 @@ int run_cut_three(int argc, char** argv) {
     executionContext->Validate();
   }
   ImplementationStageScope implementationStage(
-      implementationEvents, "surface_cut",
+      implementationEvents, "three_plane_cut",
       "Native C++ three-plane STL cutting started.",
       executionContext ? &*executionContext : nullptr);
   const ONEFLOW::StlMesh source = ONEFLOW::StlMeshReader::Read(input.string());

@@ -200,7 +200,7 @@ def run_case(
     started = time.perf_counter()
     cut_command = _native_cut_command(
         geometry_cli, source_stl, cut_directory, planes, operating_mode,
-        events_directory / "surface_cut.events.jsonl",
+        events_directory / "three_plane_cut.events.jsonl",
     )
     cut_execution = _run(
         cut_command,
