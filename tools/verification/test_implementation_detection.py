@@ -31,7 +31,7 @@ class ImplementationDetectionTest(unittest.TestCase):
             event_dir = root / "generic_planar_cut" / "hybrid" / "events"
             python_path = event_dir / "surface_validation.events.jsonl"
             cpp_path = event_dir / "surface_cut.events.jsonl"
-            with ImplementationStageEvent(python_path, "surface_validation", module="tools.verification.test_implementation_detection"):
+            with ImplementationStageEvent(python_path, "surface_validation", implementation_id="oecd_nea_vattenfall.generic_planar_cut", module="tools.verification.test_implementation_detection"):
                 pass
             cpp_records = [
                 event("cpp", implementation_id="oecd_nea_vattenfall.generic_planar_cut",
@@ -51,7 +51,7 @@ class ImplementationDetectionTest(unittest.TestCase):
     def test_python_stage_event_writer_emits_complete_core_lifecycle(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "python" / "events" / "stage.events.jsonl"
-            with ImplementationStageEvent(path, "surface_validation", module="tests.fixture_stage"):
+            with ImplementationStageEvent(path, "surface_validation", implementation_id="test.implementation", module="tests.fixture_stage"):
                 pass
             result = inspect_event_file(path)
             self.assertEqual(result["status"], "VALID")
@@ -74,7 +74,7 @@ class ImplementationDetectionTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "failed.events.jsonl"
             with self.assertRaisesRegex(RuntimeError, "stage failure"):
-                with ImplementationStageEvent(path, "volume_mesh_generation", module="tests.fixture_stage"):
+                with ImplementationStageEvent(path, "volume_mesh_generation", implementation_id="test.implementation", module="tests.fixture_stage"):
                     raise RuntimeError("stage failure")
             result = inspect_event_file(path)
             self.assertEqual(result["status"], "VALID")

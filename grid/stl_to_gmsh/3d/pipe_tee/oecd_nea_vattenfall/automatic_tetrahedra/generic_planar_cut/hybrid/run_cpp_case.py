@@ -217,6 +217,7 @@ def run_case(
         events_directory / "surface_validation.events.jsonl",
         "surface_validation",
         language="python",
+        implementation_id="oecd_nea_vattenfall.generic_planar_cut",
         module="generic_planar_cut.hybrid.run_cpp_case",
     ):
         cut_report = json.loads(cut_report_path.read_text(encoding="utf-8"))
@@ -237,6 +238,7 @@ def run_case(
     started = time.perf_counter()
     with ImplementationStageEvent(events_directory / "volume_mesh_generation.events.jsonl",
                                    "volume_mesh_generation",
+                                   implementation_id="oecd_nea_vattenfall.generic_planar_cut",
                                    module="generic_planar_cut.hybrid.run_cpp_case"):
         volume_report = generate_volume_mesh(
             cut_stl,

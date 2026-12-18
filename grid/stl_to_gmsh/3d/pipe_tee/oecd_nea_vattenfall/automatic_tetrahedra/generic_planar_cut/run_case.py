@@ -247,6 +247,7 @@ def run_case(
         with ImplementationStageEvent(
             events_directory / "source_stl_generation.events.jsonl",
             "source_stl_generation",
+            implementation_id="oecd_nea_vattenfall.generic_planar_cut",
             module="generic_planar_cut.run_case",
         ):
             exported = _GENERATOR.generate(
@@ -288,6 +289,7 @@ def run_case(
     with ImplementationStageEvent(
         events_directory / "surface_validation.events.jsonl",
         "surface_validation",
+        implementation_id="oecd_nea_vattenfall.generic_planar_cut",
         module="generic_planar_cut.run_case",
     ):
         cut_report = json.loads(cut_report_path.read_text(encoding="utf-8"))
@@ -312,6 +314,7 @@ def run_case(
     with ImplementationStageEvent(
         events_directory / "volume_mesh_generation.events.jsonl",
         "volume_mesh_generation",
+        implementation_id="oecd_nea_vattenfall.generic_planar_cut",
         module="grid.stl_to_gmsh.generate_volume_mesh",
     ):
         volume_report = generate_volume_mesh(

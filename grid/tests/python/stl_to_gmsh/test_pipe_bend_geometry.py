@@ -428,7 +428,7 @@ class PipeBendGeometryTest(unittest.TestCase):
                 self.assertTrue(source_events.is_file())
                 source_records = [json.loads(line) for line in source_events.read_text(encoding="utf-8").splitlines()]
                 self.assertEqual({item["language"] for item in source_records}, {"cpp"})
-                self.assertEqual({item["module"] for item in source_records}, {"OneFLOWGeometry"})
+                self.assertEqual({item["module"] for item in source_records}, {"OneFLOW_Geometry_CLI"})
                 summary = module._validate_volume_mesh(mesh)
                 self.assertGreater(summary["tetrahedron_elements"], 0)
                 if route == "occ_native":

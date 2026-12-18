@@ -275,7 +275,7 @@ def run_case(case_directory: Path, *, gmsh: str, route: str, mesh_size: float = 
             "source_geometry_generation",
             language="cpp",
             implementation_id=implementation_id,
-            module="OneFLOWGeometry",
+            module="OneFLOW_Geometry_CLI",
         ):
             subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True)
         if not geo.is_file() or geo.stat().st_size == 0:
