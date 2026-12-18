@@ -35,7 +35,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--tolerance", type=float, default=None)
     parser.add_argument("--generate-caps", action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument("--events-file", type=Path)
-    parser.add_argument("--implementation-id", default="oecd_nea_vattenfall.generic_planar_cut")
+    parser.add_argument("--implementation-id", default="generic_planar_cut")
     parser.add_argument("--stage-id", default="surface_cut")
     return parser
 
