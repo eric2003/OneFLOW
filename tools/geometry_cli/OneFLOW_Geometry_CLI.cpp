@@ -2479,6 +2479,11 @@ int run_oecd_nea_vattenfall_case(
       if (genericPlanarCut) {
         const fs::path cutDirectory = inputDirectory / "generic_planar_cut";
         fs::remove_all(cutDirectory);
+        const auto formatDouble = [](double value) {
+          std::ostringstream stream;
+          stream << std::setprecision(17) << value;
+          return stream.str();
+        };
         cutArguments = {
             "OneFLOW_Geometry_CLI", "cut-three",
             "--input", sourceStl.string(),
@@ -2486,12 +2491,12 @@ int run_oecd_nea_vattenfall_case(
             "--operating-mode", operatingMode,
             "--tolerance", "1.0e-7",
             "--units", "m",
-            "--main-diameter", std::to_string(mainDiameter),
-            "--branch-diameter", std::to_string(branchDiameter),
-            "--main-inlet-length", std::to_string(mainInlet),
-            "--main-outlet-length", std::to_string(mainOutlet),
-            "--branch-inlet-length", std::to_string(branchInlet),
-            "--cut-inset-diameter-factor", std::to_string(cutInsetDiameterFactor)};
+            "--main-diameter", formatDouble(mainDiameter),
+            "--branch-diameter", formatDouble(branchDiameter),
+            "--main-inlet-length", formatDouble(mainInlet),
+            "--main-outlet-length", formatDouble(mainOutlet),
+            "--branch-inlet-length", formatDouble(branchInlet),
+            "--cut-inset-diameter-factor", formatDouble(cutInsetDiameterFactor)};
         const auto cutExecution = pipelineRoot->CreateChild(
             "oneflow.mesh.stl.surface_cut", "surface_cut");
         const fs::path cutEvents = eventsDirectory / "surface_cut.events.jsonl";
@@ -2567,6 +2572,38 @@ int run_oecd_nea_vattenfall_case(
             throw std::runtime_error("Generic Planar Cut manifest is missing port subregion: " + port);
         }
 
+        // Independently reconstruct the requested planes from the original
+        // benchmark dimensions. Never derive expected values from cut_report.
+        const double mainInset = cutInsetDiameterFactor * mainDiameter;
+        const double branchInset = cutInsetDiameterFactor * branchDiameter;
+        const std::map<std::string, std::array<double, 3>> expectedPoints{
+            {"main_left", {-mainInlet + mainInset, 0.0, 0.0}},
+            {"main_right", {mainOutlet - mainInset, 0.0, 0.0}},
+            {"branch", {0.0, 0.0, branchInlet - branchInset}}};
+        const std::map<std::string, std::array<double, 3>> expectedNormals{
+            {"main_left", {1.0, 0.0, 0.0}},
+            {"main_right", {1.0, 0.0, 0.0}},
+            {"branch", {0.0, 0.0, 1.0}}};
+        const std::map<std::string, std::string> expectedKeep{
+            {"main_left", "positive"}, {"main_right", "negative"},
+            {"branch", "negative"}};
+        const auto& reportedPlanes = cutReport.at("cutting_planes");
+        if (reportedPlanes.size() != expectedPoints.size())
+          throw std::runtime_error("Generic Planar Cut report has an unexpected number of planes");
+        constexpr double planeTolerance = 1.0e-10;
+        for (const auto& [name, expectedPoint] : expectedPoints) {
+          if (!reportedPlanes.contains(name))
+            throw std::runtime_error("Generic Planar Cut report is missing plane: " + name);
+          const auto& actual = reportedPlanes.at(name);
+          for (std::size_t axis = 0; axis < 3; ++axis) {
+            if (std::abs(actual.at("point").at(axis).get<double>() - expectedPoint[axis]) > planeTolerance ||
+                std::abs(actual.at("normal").at(axis).get<double>() - expectedNormals.at(name)[axis]) > planeTolerance)
+              throw std::runtime_error("Generic Planar Cut report plane differs from original request: " + name);
+          }
+          if (actual.value("keep", std::string{}) != expectedKeep.at(name))
+            throw std::runtime_error("Generic Planar Cut report keep-side differs from original request: " + name);
+        }
+
         std::vector<std::string> inspectArguments{
             "OneFLOW_Geometry_CLI", "inspect-stl",
             "--input", volumeSurface.string(),
@@ -2619,7 +2656,8 @@ int run_oecd_nea_vattenfall_case(
                 {"topology", topology}}},
             {"regions", nlohmann::json::object()},
             {"subregions", nlohmann::json::object()},
-            {"manifest_validation", "PASS"}};
+            {"manifest_validation", "PASS"},
+            {"plane_request_validation", "PASS"}};
         for (const auto& [name, artifact] : validatedManifest.regions)
           surfaceValidationReport["regions"][name] = {
               {"sha256", artifact.sha256},

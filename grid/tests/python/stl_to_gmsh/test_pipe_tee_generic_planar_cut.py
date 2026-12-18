@@ -65,6 +65,8 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertIn("ReadAndValidateStlSurfaceRegionManifest", source)
         self.assertIn('"oneflow.surface-validation-report"', source)
         self.assertIn('"stage_id", "surface_validation"', source)
+        self.assertIn("Independently reconstruct the requested planes", source)
+        self.assertIn('"plane_request_validation", "PASS"', source)
 
     def test_native_cpp_generic_planar_cut_entry_uses_shared_native_volume_mesher(self):
         route_directory = (
