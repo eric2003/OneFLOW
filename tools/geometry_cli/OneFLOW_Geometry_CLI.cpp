@@ -711,6 +711,7 @@ int run_cut_three(int argc, char** argv) {
   double cutInsetDiameterFactor = 0.5;
   bool haveCutInsetDiameterFactor = false;
   std::string operatingMode = "main_left_branch_inlets";
+  std::string stageId = "three_plane_cut";
   std::string units = "m";
 
   auto readVector = [&](int& index, const std::string& option) {
@@ -738,6 +739,7 @@ int run_cut_three(int argc, char** argv) {
     if (option == "--input") input = value();
     else if (option == "--output-directory") outputDirectory = value();
     else if (option == "--events") implementationEvents = value();
+    else if (option == "--stage-id") stageId = value();
     else if (option == "--pipeline-definition-id") pipelineDefinitionId = value();
     else if (option == "--execution-id") executionId = value();
     else if (option == "--parent-execution-id") parentExecutionId = value();
@@ -897,7 +899,7 @@ int run_cut_three(int argc, char** argv) {
     executionContext->Validate();
   }
   ImplementationStageScope implementationStage(
-      implementationEvents, "three_plane_cut",
+      implementationEvents, stageId,
       "Native C++ three-plane STL cutting started.",
       executionContext ? &*executionContext : nullptr);
   const ONEFLOW::StlMesh source = ONEFLOW::StlMeshReader::Read(input.string());
@@ -2303,7 +2305,8 @@ int run_oecd_nea_vattenfall_case(
             << " --case-directory <dir> --gmsh <executable> "
                "[--operating-mode main_left_branch_inlets|main_inlets|branch_inlet] "
                "[--mesh-size <m>] [--volume-mesh-size <m>] "
-               "[--cut-inset-diameter-factor <factor>] [--msh-version 4.1|2.2]\n";
+               "[--cut-inset-diameter-factor <factor>] [--containment-tolerance <m|auto>] "
+               "[--msh-version 4.1|2.2]\n";
         return 0;
       }
       if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
@@ -2396,7 +2399,9 @@ int run_oecd_nea_vattenfall_case(
         resultsDirectory / "pipe_tee_oecd_nea_vattenfall.msh";
     fs::path meshReport = mesh;
     meshReport.replace_extension(".report.json");
-    const fs::path meshEvents = eventsDirectory / "native_volume_mesh.events.jsonl";
+    const std::string volumeStageId =
+        genericPlanarCut ? "volume_mesh_generation" : "native_volume_mesh";
+    const fs::path meshEvents = eventsDirectory / (volumeStageId + ".events.jsonl");
 
     const fs::path generatorSource =
         repositoryRoot /
@@ -2415,12 +2420,14 @@ int run_oecd_nea_vattenfall_case(
         "--branch-inlet-length", std::to_string(branchInlet),
         "--operating-mode", operatingMode};
     std::optional<ONEFLOW::PipelineExecutionContext> sourceExecution;
+    const std::string sourceStageId =
+        genericPlanarCut ? "source_stl_generation" : "source_geometry_producer";
     sourceExecution = pipelineRoot->CreateChild(
         "oneflow.geometry.oecd_nea_vattenfall.source_geometry",
-        "source_geometry_producer");
+        sourceStageId);
     std::optional<ImplementationStageScope> sourceStage;
-    sourceStage.emplace(eventsDirectory / "source_geometry_producer.events.jsonl",
-        "source_geometry_producer",
+    sourceStage.emplace(eventsDirectory / (sourceStageId + ".events.jsonl"),
+        sourceStageId,
         "Native C++ OECD/NEA source geometry generation started.",
         sourceExecution ? &*sourceExecution : nullptr, routeImplementationId);
     const int sourceStatus = invoke_cli_handler(RunOECDNEAVattenfallTeeCommand, sourceArguments);
@@ -2453,7 +2460,7 @@ int run_oecd_nea_vattenfall_case(
           "--report", meshReport.string(),
           "--events", meshEvents.string(),
           "--implementation-id", routeImplementationId,
-          "--stage-id", "native_volume_mesh",
+          "--stage-id", volumeStageId,
           "--exact-physical-groups",
           "--tjunction-main-diameter", std::to_string(mainDiameter),
           "--tjunction-branch-diameter", std::to_string(branchDiameter),
@@ -2498,6 +2505,7 @@ int run_oecd_nea_vattenfall_case(
             "OneFLOW_Geometry_CLI", "cut-three",
             "--input", sourceStl.string(),
             "--output-directory", cutDirectory.string(),
+            "--stage-id", "surface_cut",
             "--operating-mode", operatingMode,
             "--tolerance", "1.0e-7",
             "--units", "m",
@@ -2691,7 +2699,7 @@ int run_oecd_nea_vattenfall_case(
           "--msh-version", mshVersion,
           "--report", meshReport.string(),
           "--implementation-id", routeImplementationId,
-          "--stage-id", "native_volume_mesh",
+          "--stage-id", volumeStageId,
           "--working-directory", caseDirectory.string(),
           "--mesh-size-min", std::to_string(volumeMeshSize),
           "--mesh-size-max", std::to_string(volumeMeshSize),

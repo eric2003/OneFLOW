@@ -124,6 +124,10 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         )
         self.assertIn('"stage_end", "PASS"', route)
         self.assertIn('"stage_end", "FAIL"', route)
+        self.assertIn('genericPlanarCut ? "source_stl_generation"', route)
+        self.assertIn('genericPlanarCut ? "volume_mesh_generation"', route)
+        self.assertIn('"--stage-id", "surface_cut"', route)
+        self.assertIn('implementationEvents, stageId,', source)
         self.assertIn(
             '&*pipelineRoot, "oecd_nea_vattenfall." + route);',
             route,
