@@ -4004,8 +4004,18 @@ class HybridCppInventoryTest(unittest.TestCase):
                         self.assertIn("SHARED_RUNNER", cpp_source)
                         shared_runner = cpp_script.parent.parent / "run_cpp_case.py"
                         shared_source = shared_runner.read_text(encoding="utf-8")
-                        self.assertIn('"mesh-stl-volume"', shared_source)
-                        self.assertIn("native_cpp_stl_volume_mesher", shared_source)
+                        native_cli_source = (
+                            root / "tools" / "geometry_cli" / "OneFLOW_Geometry_CLI.cpp"
+                        ).read_text(encoding="utf-8")
+                        self.assertIn(
+                            "oecd-nea-vattenfall-generic-planar-cut-case",
+                            shared_source,
+                        )
+                        self.assertIn(
+                            '"OneFLOW_Geometry_CLI", "mesh-stl-volume"',
+                            native_cli_source,
+                        )
+                        self.assertIn("native_cpp_stl_volume_mesher", native_cli_source)
                     else:
                         expected_hybrid_source = cpp_source
                         if cpp_script.name == "run_pipe_bend_cpp_case.py":
