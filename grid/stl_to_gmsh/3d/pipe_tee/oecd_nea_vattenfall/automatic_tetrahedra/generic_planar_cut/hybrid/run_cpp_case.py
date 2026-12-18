@@ -29,8 +29,7 @@ EXTRACTOR = (
 )
 
 from tools.verification.implementation_events import ImplementationStageEvent
-from grid.stl_import.reader import read_stl
-from grid.stl_import.validation import analyze_surface
+from grid.stl_import.surface_validation import validate_surface_cut_artifacts
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
 from run_case import (
@@ -218,63 +217,13 @@ def run_case(
         "surface_validation",
         language="python",
     ):
-        for required in (cut_stl, manifest_path, cut_report_path):
-            if not required.is_file() or required.stat().st_size == 0:
-                raise RuntimeError(f"Native C++ cut validation input is missing or empty: {required}")
         cut_report = json.loads(cut_report_path.read_text(encoding="utf-8"))
-        cut_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        cut_surface_validation = analyze_surface(read_stl(cut_stl))
-        if (
-            cut_report.get("analytic_geometry_metadata_read") is not False
-            or cut_report.get("source_region_manifest_read") is not False
-            or cut_report.get("closed_surface_is_closed") is not True
-            or cut_surface_validation.get("status") != "valid"
-            or cut_surface_validation.get("closed") is not True
-            or cut_surface_validation.get("edge_manifold") is not True
-            or cut_surface_validation.get("consistently_oriented") is not True
-            or cut_surface_validation.get("connected_component_count") != 1
-        ):
-            raise RuntimeError(
-                "Native C++ three-plane cut failed its blind-input closed-shell validation"
-            )
-        if set(cut_manifest.get("regions", {})) != {"wall", "inflow", "outflow"}:
-            raise RuntimeError("Native C++ three-plane cutter did not produce wall/inflow/outflow regions")
-        expected_subregions = {
-            plane["subregion"]: plane["parent_region"] for plane in planes
-        }
-        actual_subregions = {
-            name: record.get("parent_region")
-            for name, record in cut_manifest.get("subregions", {}).items()
-        }
-        if actual_subregions != expected_subregions:
-            raise RuntimeError(
-                "Native C++ three-plane cutter port subregions do not match the selected operating mode"
-            )
-        for region_name, record in cut_manifest["regions"].items():
-            if int(record.get("triangle_count", 0)) <= 0:
-                raise RuntimeError(f"Native C++ three-plane cutter produced an empty {region_name} region")
-        if cut_manifest.get("closed_surface_sha256") != _sha256(cut_stl):
-            raise RuntimeError("Native C++ three-plane region manifest has a stale closed-surface checksum")
-        validation_report = {
-            "schema": "oneflow.surface-validation-report",
-            "version": 1,
-            "status": "PASS",
-            "implementation_id": "oecd_nea_vattenfall.generic_planar_cut",
-            "stage_id": "surface_validation",
-            "language": "python",
-            "blind_input": {
-                "analytic_geometry_metadata_read": False,
-                "source_region_manifest_read": False,
-            },
-            "closed_surface": {
-                "file": str(cut_stl),
-                "sha256": _sha256(cut_stl),
-                "topology": cut_surface_validation,
-            },
-            "regions": cut_manifest.get("regions", {}),
-            "subregions": cut_manifest.get("subregions", {}),
-            "manifest_validation": "PASS",
-        }
+        validation_report = validate_surface_cut_artifacts(
+            cut_stl, manifest_path, cut_report_path, planes,
+            implementation_id="oecd_nea_vattenfall.generic_planar_cut",
+            language="python",
+        )
+        cut_surface_validation = validation_report["closed_surface"]["topology"]
         surface_validation_report_path.write_text(
             json.dumps(validation_report, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
