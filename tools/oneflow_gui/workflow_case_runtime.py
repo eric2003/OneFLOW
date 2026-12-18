@@ -64,16 +64,41 @@ def prepare_case_directory(
         raise ValueError("Run directory must be separate from the source case tree.")
     if not source.is_dir():
         raise FileNotFoundError(f"Case directory not found: {source}")
+    # Implementation entry-point directories are source code, not runtime
+    # Case data. Copying the whole template used to reproduce sibling
+    # python/hybrid/cpp implementations inside the selected implementation's
+    # workspace (for example cpp/stl_to_gmsh/hybrid). Keep only the selected
+    # route's outer workspace identity and stage the Case data itself.
+    implementation_sources = {
+        name for name in ("cpp", "hybrid", "python")
+        if (source / name).is_dir()
+    }
+
     if target.exists():
         if not target.is_dir():
             raise FileExistsError(f"Staged case path is not a directory: {target}")
-        # Reuse the stable validation workspace. Overlay the case template so
-        # existing output directories (which may be open in a Windows viewer)
-        # are not recursively deleted.
-        shutil.copytree(source, target, dirs_exist_ok=True)
+        # Remove stale copies from earlier runs before overlaying the template.
+        # Do not clear results/input wholesale: users may have those open.
+        for name in implementation_sources:
+            stale = target / name
+            if stale.is_dir():
+                shutil.rmtree(stale)
+            elif stale.exists():
+                stale.unlink()
     else:
         target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(source, target)
+
+    def ignore_implementation_sources(directory: str, names: list[str]) -> set[str]:
+        if paths_equal(Path(directory), source):
+            return implementation_sources.intersection(names)
+        return set()
+
+    # Reuse the stable validation workspace and preserve existing output
+    # directories while excluding only direct implementation-source folders.
+    shutil.copytree(
+        source, target, dirs_exist_ok=True,
+        ignore=ignore_implementation_sources,
+    )
 
     _stage_shared_grid_configuration(source, target)
     overrides_by_file: dict[Path, dict[str, str]] = {}
