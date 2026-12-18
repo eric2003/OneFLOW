@@ -224,7 +224,8 @@ def main(argv: list[str] | None = None) -> int:
             report = _run_two_plane(args, source_path, output)
     else:
         with ImplementationStageEvent(
-            args.events_file, args.stage_id, implementation_id=args.implementation_id
+            args.events_file, args.stage_id, implementation_id=args.implementation_id,
+            module="grid.stl_import.cut_surface_cli",
         ):
             if args.planes_json is not None:
                 if any(value is not None for value in (

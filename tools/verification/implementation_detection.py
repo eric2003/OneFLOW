@@ -21,6 +21,7 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
     issues: list[str] = []
     languages: set[str] = set()
     identities: set[str] = set()
+    modules: set[str] = set()
     stages: set[str] = set()
     lifecycle_events: list[str] = []
     execution_contexts: dict[str, dict[str, str]] = {}
@@ -74,6 +75,7 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
                     hard_invalid = True
                 execution_contexts[execution_id] = context
         language = event.get("language")
+        module = event.get("module")
         role = event.get("role")
         implementation_id = event.get("implementation_id")
         stage = event.get("stage_id", event.get("stage"))
@@ -87,6 +89,11 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
         if not isinstance(language, str) or language not in LANGUAGES:
             issues.append(f"line {line_number}: missing or invalid language")
             missing_contract = True
+        if not isinstance(module, str) or not module.strip():
+            issues.append(f"line {line_number}: missing or invalid module")
+            missing_contract = True
+        else:
+            modules.add(module)
         if not isinstance(role, str) or role not in ROLES:
             issues.append(f"line {line_number}: missing or invalid role")
             missing_contract = True
@@ -134,7 +141,7 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
         status = "VALID"
     return {
         "path": str(path), "status": status,
-        "languages": sorted(languages), "implementation_ids": sorted(identities),
+        "languages": sorted(languages), "modules": sorted(modules), "implementation_ids": sorted(identities),
         "stages": sorted(stages), "events": event_count, "issues": issues,
         "execution_contexts": list(execution_contexts.values()),
     }
@@ -295,6 +302,7 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
             "classification": classification,
             "status": status,
             "languages": sorted(all_languages),
+            "modules": sorted({module for report in reports for module in report.get("modules", [])}),
             "implementation_ids": sorted(implementation_ids),
             "event_files": reports,
             "execution_graph": bool(execution_nodes),

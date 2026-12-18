@@ -217,6 +217,7 @@ def run_case(
         events_directory / "surface_validation.events.jsonl",
         "surface_validation",
         language="python",
+        module="generic_planar_cut.hybrid.run_cpp_case",
     ):
         cut_report = json.loads(cut_report_path.read_text(encoding="utf-8"))
         validation_report = validate_surface_cut_artifacts(
@@ -235,7 +236,8 @@ def run_case(
     print("Reconstructing and tetrahedralizing the native C++ cut shell...", flush=True)
     started = time.perf_counter()
     with ImplementationStageEvent(events_directory / "volume_mesh_generation.events.jsonl",
-                                   "volume_mesh_generation"):
+                                   "volume_mesh_generation",
+                                   module="generic_planar_cut.hybrid.run_cpp_case"):
         volume_report = generate_volume_mesh(
             cut_stl,
             mesh,

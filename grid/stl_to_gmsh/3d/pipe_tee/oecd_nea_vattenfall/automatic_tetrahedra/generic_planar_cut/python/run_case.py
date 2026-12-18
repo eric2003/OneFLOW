@@ -241,7 +241,7 @@ def run_case(
         # Manual STL alias. The generic cutter consumes only the STL triangles;
         # its geometry sidecars and region manifest are deliberately ignored.
         with ImplementationStageEvent(events_directory / "source_stl_generation.events.jsonl",
-                                       "source_stl_generation"):
+                                       "source_stl_generation", module="generic_planar_cut.python.run_case"):
             exported = _GENERATOR.generate(
                 source_stl, executable, source_size, operating_mode,
             )
@@ -284,6 +284,7 @@ def run_case(
         events_directory / "surface_validation.events.jsonl",
         "surface_validation",
         language="python",
+        module="generic_planar_cut.python.run_case",
     ):
         cut_report = json.loads(cut_report_path.read_text(encoding="utf-8"))
         validation_report = validate_surface_cut_artifacts(
@@ -298,7 +299,8 @@ def run_case(
     geometry_contract = build_geometry_contract()
     started = time.perf_counter()
     with ImplementationStageEvent(events_directory / "volume_mesh_generation.events.jsonl",
-                                   "volume_mesh_generation"):
+                                   "volume_mesh_generation",
+                                   module="generic_planar_cut.python.run_case"):
         volume_report = generate_volume_mesh(
             cut_stl, mesh, executable, volume_mesh_size, volume_mesh_size,
             gmsh_algorithm_3d=10,

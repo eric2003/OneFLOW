@@ -44,7 +44,7 @@ void append_implementation_event(const std::filesystem::path& path,
       now.time_since_epoch()).count();
   const Json event{
       {"schema", "oneflow.execution-stage-event"}, {"version", 1},
-      {"language", "cpp"}, {"role", "core"},
+      {"language", "cpp"}, {"module", "generate_pipe_tee"}, {"role", "core"},
       {"implementation_id", implementationId},
       {"stage_id", stageId}, {"stage", stageId}, {"event", eventKind},
       {"status", status}, {"timestamp_unix_ms", milliseconds},
@@ -58,6 +58,7 @@ void append_implementation_event(const std::filesystem::path& path,
             << "] language=CPP role=CORE stage=" << stageId
             << " status=" << status
             << " implementation_id=" << implementationId
+            << " module=generate_pipe_tee"
             << " message=" << message << std::endl;
 }
 

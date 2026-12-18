@@ -60,7 +60,7 @@ void append_implementation_event(const fs::path& path,
   nlohmann::json event{
       {"schema", "oneflow.execution-stage-event"},
       {"version", executionContext ? 2 : 1},
-      {"language", "cpp"}, {"role", "core"},
+      {"language", "cpp"}, {"module", "OneFLOW_Geometry_CLI"}, {"role", "core"},
       {"implementation_id", implementationId},
       {"stage_id", stageId}, {"stage", stageId}, {"event", eventKind},
       {"status", status}, {"timestamp_unix_ms", milliseconds},
@@ -81,7 +81,7 @@ void append_implementation_event(const fs::path& path,
   const std::string line =
       "[IMPLEMENTATION][" + std::string(eventKind == "stage_start" ? "START" : "END") +
       "] language=CPP role=CORE stage=" + stageId + " status=" + status +
-      " implementation_id=" + implementationId + " message=" + message;
+      " implementation_id=" + implementationId + " module=OneFLOW_Geometry_CLI message=" + message;
   const fs::path executionLog = path.parent_path() / "implementation_execution.log";
   std::ofstream logStream(executionLog, std::ios::app);
   if (!logStream) throw std::runtime_error(

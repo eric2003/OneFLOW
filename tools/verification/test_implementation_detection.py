@@ -16,7 +16,7 @@ def event(language="cpp", role="core", implementation_id="tee-cpp",
           stage="stl_to_gmsh", status="PASS"):
     return {
         "schema": "oneflow.execution-stage-event", "version": 1,
-        "language": language, "role": role,
+        "language": language, "module": "test_module", "role": role,
         "implementation_id": implementation_id, "stage_id": stage,
         "status": status, "timestamp_unix_ms": 1,
     }
@@ -56,6 +56,7 @@ class ImplementationDetectionTest(unittest.TestCase):
             result = inspect_event_file(path)
             self.assertEqual(result["status"], "VALID")
             self.assertEqual(result["languages"], ["python"])
+            self.assertEqual(result["modules"], ["generic_planar_cut"])
             records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
             self.assertEqual([record["event"] for record in records],
                              ["stage_start", "stage_end"])

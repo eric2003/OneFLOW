@@ -15,13 +15,16 @@ class ImplementationStageEvent(AbstractContextManager):
     """Write one complete stage lifecycle to its own existing-contract JSONL file."""
 
     def __init__(self, path: Path, stage_id: str, language: str = "python",
-                 implementation_id: str = IMPLEMENTATION_ID) -> None:
+                 implementation_id: str = IMPLEMENTATION_ID, module: str = "generic_planar_cut") -> None:
         if language not in {"cpp", "python"}:
             raise ValueError(f"unsupported core implementation language: {language}")
         self.path = Path(path)
         self.stage_id = stage_id
         self.language = language
         self.implementation_id = implementation_id
+        if not isinstance(module, str) or not module.strip():
+            raise ValueError("module must be a non-empty Python module name")
+        self.module = module
         self._closed = False
 
     def _emit(self, event_kind: str, status: str, message: str) -> None:
@@ -30,6 +33,7 @@ class ImplementationStageEvent(AbstractContextManager):
             "schema": EVENT_SCHEMA,
             "version": 1,
             "language": self.language,
+            "module": self.module,
             "role": "core",
             "implementation_id": self.implementation_id,
             "stage_id": self.stage_id,
@@ -46,7 +50,7 @@ class ImplementationStageEvent(AbstractContextManager):
         line = (
             f"[IMPLEMENTATION][{label}] language={self.language.upper()} "
             f"role=CORE stage={self.stage_id} status={status} "
-            f"implementation_id={self.implementation_id} message={message}"
+            f"implementation_id={self.implementation_id} module={self.module} message={message}"
         )
         execution_log = self.path.parent / "implementation_execution.log"
         with execution_log.open("a", encoding="utf-8", newline="\n") as stream:
