@@ -4128,8 +4128,23 @@ class HybridCppInventoryTest(unittest.TestCase):
                     self.assertIn("SHARED_RUNNER", cpp_text, entry["id"])
                     shared_runner = source_directory.parent / "run_cpp_case.py"
                     shared_source = shared_runner.read_text(encoding="utf-8")
-                    self.assertIn('"mesh-stl-volume"', shared_source, entry["id"])
-                    self.assertIn("native_cpp_stl_volume_mesher", shared_source, entry["id"])
+                    native_cli_source = (
+                        root / "tools" / "geometry_cli" / "OneFLOW_Geometry_CLI.cpp"
+                    ).read_text(encoding="utf-8")
+                    # The Python launcher delegates to the native composite
+                    # command; the actual cutter/mesher calls live in C++.
+                    self.assertIn(
+                        '"oecd-nea-vattenfall-generic-planar-cut-case"',
+                        shared_source,
+                        entry["id"],
+                    )
+                    self.assertIn(
+                        '"OneFLOW_Geometry_CLI", "mesh-stl-volume"',
+                        native_cli_source,
+                        entry["id"],
+                    )
+                    self.assertIn("native_cpp_stl_volume_mesher", native_cli_source, entry["id"])
+                    self.assertIn("ReadAndValidateStlSurfaceRegionManifest", native_cli_source, entry["id"])
                 elif (entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
                         and relative_path == "run_pipe_tee_cpp_case.py"):
                     # The original Hybrid route remains Python-backed while the
