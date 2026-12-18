@@ -165,6 +165,7 @@ def prepare_cut_surface(
         "planes_file": planes_file,
     }
 
+
 def run_case(
     case_directory: Path,
     *,
@@ -210,23 +211,23 @@ def run_case(
             mesh_size,
             mesh_size,
         )
-    failed_stages = [
-        name for name, stage in mesh_report.get("stages", {}).items()
-        if isinstance(stage, dict)
-        and stage.get("status") in {"FAIL", "FAILED", "ERROR"}
-    ]
-    if failed_stages:
-        raise RuntimeError(f"Generic Planar Cut volume-mesh stages failed: {failed_stages}")
-    groups = {
-        (item["dimension"], item["name"])
-        for item in mesh_report["mesh_summary"]["physical_groups"]
-    }
-    if groups != EXPECTED_GROUPS:
-        raise RuntimeError(
-            f"Generic Planar Cut Physical Groups {sorted(groups)} != {sorted(EXPECTED_GROUPS)}"
-        )
-    if mesh_report["mesh_summary"]["tetrahedron_elements"] <= 0:
-        raise RuntimeError("Generic Planar Cut produced no tetrahedra")
+        failed_stages = [
+            name for name, stage in mesh_report.get("stages", {}).items()
+            if isinstance(stage, dict)
+            and stage.get("status") in {"FAIL", "FAILED", "ERROR"}
+        ]
+        if failed_stages:
+            raise RuntimeError(f"Generic Planar Cut volume-mesh stages failed: {failed_stages}")
+        groups = {
+            (item["dimension"], item["name"])
+            for item in mesh_report["mesh_summary"]["physical_groups"]
+        }
+        if groups != EXPECTED_GROUPS:
+            raise RuntimeError(
+                f"Generic Planar Cut Physical Groups {sorted(groups)} != {sorted(EXPECTED_GROUPS)}"
+            )
+        if mesh_report["mesh_summary"]["tetrahedron_elements"] <= 0:
+            raise RuntimeError("Generic Planar Cut produced no tetrahedra")
 
     route_report = {
         "schema": "oneflow.pipe-bend-route-report",
