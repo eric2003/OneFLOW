@@ -68,33 +68,28 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertIn("Independently reconstruct the requested planes", source)
         self.assertIn('"plane_request_validation", "PASS"', source)
 
-    def test_native_cpp_generic_planar_cut_entry_uses_shared_native_volume_mesher(self):
+    def test_native_cpp_generic_planar_cut_entry_delegates_to_composite_cpp_route(self):
         route_directory = (
             ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
             "automatic_tetrahedra/generic_planar_cut"
         )
         entry_source = (route_directory / "cpp/run_cpp_case.py").read_text(encoding="utf-8")
         shared_source = (route_directory / "run_cpp_case.py").read_text(encoding="utf-8")
+        native_source = (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
         self.assertIn("SHARED_RUNNER", entry_source)
         self.assertIn('parents[1] / "run_cpp_case.py"', entry_source)
-        self.assertIn("sys.dont_write_bytecode = True", shared_source)
-        self.assertIn('"mesh-stl-volume"', shared_source)
-        self.assertIn('"--region-manifest"', shared_source)
-        self.assertIn('"--implementation-id", "oecd_nea_vattenfall.generic_planar_cut"', shared_source)
-        self.assertIn('"--stage-id", "surface_validation"', shared_source)
-        self.assertIn('"surface_validation.events.jsonl"', shared_source)
-        self.assertIn('"--tjunction-containment-tolerance"', shared_source)
-        self.assertIn('"--main-diameter"', shared_source)
-        self.assertIn('"--cut-inset-diameter-factor"', shared_source)
-        self.assertNotIn("build_cut_planes", shared_source)
-        self.assertNotIn("from run_case import", shared_source)
-        self.assertNotIn("generate_volume_mesh", shared_source)
-        self.assertIn("def build_geometry_contract(geometry: dict)", shared_source)
-        self.assertNotIn('"--main-left-point"', shared_source)
-        self.assertIn('cut_report.get("cutting_planes")', shared_source)
-        self.assertIn('"native_cpp_cut_report"', shared_source)
-        self.assertIn("native_cpp_stl_volume_mesher", shared_source)
-        self.assertNotIn("generate_volume_mesh(", shared_source)
+        self.assertIn("oecd-nea-vattenfall-generic-planar-cut-case", shared_source)
+        self.assertIn("--containment-tolerance", shared_source)
+        self.assertIn('containmentTolerance != "auto"', native_source)
+        self.assertIn('"--tjunction-containment-tolerance"', native_source)
+        for forbidden in (
+            '"cut-three"', '"inspect-stl"', '"mesh-stl-volume"',
+            "read_stl(", "analyze_surface(", "generate_volume_mesh(",
+            "_native_mesh_summary",
+        ):
+            self.assertNotIn(forbidden, shared_source)
+        self.assertIn("native_volume_mesh_report", shared_source)
+        self.assertIn("evidence.get(\"validated\") is not True", shared_source)
 
     def test_native_oecd_external_workspace_guard_handles_separate_windows_drives(self):
         source = (
@@ -219,35 +214,30 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertIn("native_tjunction_parameters", source)
         self.assertIn("cut inset collapses or reverses", source)
 
-    def test_native_cpp_route_consumes_native_msh_report_without_python_reader(self):
-        route_directory = (
+    def test_native_cpp_composite_route_owns_mesh_and_surface_validation(self):
+        shared_source = (
             ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
-            "automatic_tetrahedra/generic_planar_cut"
-        )
-        shared_source = (route_directory / "run_cpp_case.py").read_text(encoding="utf-8")
-        self.assertIn("def _native_mesh_summary(report: dict)", shared_source)
-        self.assertIn("_native_mesh_summary(volume_report)", shared_source)
-        self.assertNotIn("_validate_mesh", shared_source)
-        self.assertNotIn("inspect_msh4", shared_source)
-        self.assertNotIn("grid.stl_to_gmsh.converter", shared_source)
-        self.assertIn('"tetrahedral_topology"', shared_source)
-        self.assertIn('"physical_groups"', shared_source)
-        self.assertIn('"geometry_validation"', shared_source)
-
-    def test_native_cpp_route_uses_native_stl_inspector_not_python_mesh_reader(self):
-        route_directory = (
-            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
-            "automatic_tetrahedra/generic_planar_cut"
-        )
-        shared_source = (route_directory / "run_cpp_case.py").read_text(encoding="utf-8")
-        self.assertIn('"inspect-stl"', shared_source)
-        self.assertIn('"--events"', shared_source)
-        self.assertIn('"--stage-id"', (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8"))
-        self.assertIn('"is_closed_genus_zero_shell"', shared_source)
+            "automatic_tetrahedra/generic_planar_cut/run_cpp_case.py"
+        ).read_text(encoding="utf-8")
+        native_source = (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
+        self.assertIn("oecd-nea-vattenfall-generic-planar-cut-case", shared_source)
+        self.assertIn("ReadAndValidateStlSurfaceRegionManifest", native_source)
+        self.assertIn("Independently reconstruct the requested planes", native_source)
+        self.assertIn('"plane_request_validation", "PASS"', native_source)
         self.assertNotIn("grid.stl_import.reader", shared_source)
         self.assertNotIn("grid.stl_import.validation", shared_source)
-        self.assertNotIn("analyze_surface(", shared_source)
-        self.assertNotIn("read_stl(", shared_source)
+
+    def test_native_cpp_route_wrapper_does_not_reimplement_validation_in_python(self):
+        shared_source = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
+            "automatic_tetrahedra/generic_planar_cut/run_cpp_case.py"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("grid.stl_import.reader", shared_source)
+        self.assertNotIn("grid.stl_import.validation", shared_source)
+        self.assertNotIn("inspect-stl", shared_source)
+        self.assertNotIn("cut-three", shared_source)
+        self.assertNotIn("mesh-stl-volume", shared_source)
+        self.assertIn("oecd-nea-vattenfall-generic-planar-cut-case", shared_source)
 
     def test_catalog_registers_python_generic_planar_cut_case(self):
         catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))

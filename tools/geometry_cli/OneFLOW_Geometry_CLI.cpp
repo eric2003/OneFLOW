@@ -1964,7 +1964,8 @@ int run_circular_tee_generic_planar_cut_volume(int argc, char** argv) {
       std::cout << "circular-tee-generic-planar-cut-volume --case-directory <dir> "
                    "--gmsh <executable> [--mesh-size <mm>] "
                    "[--operating-mode <mode>] "
-                   "[--cut-inset-diameter-factor <factor>] [--msh-version 4.1|2.2]\\n";
+                   "[--cut-inset-diameter-factor <factor>] [--containment-tolerance <m|auto>] "
+               "[--msh-version 4.1|2.2]\\n";
       return 0;
     }
     if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
@@ -2292,6 +2293,7 @@ int run_oecd_nea_vattenfall_case(
     double sourceMeshSize = occNative ? 0.05 : 0.03;
     double volumeMeshSize = genericPlanarCut ? 0.06 : 0.05;
     double cutInsetDiameterFactor = 0.5;
+    std::string containmentTolerance = "1.0e-6";
 
     for (int i = 2; i < argc; ++i) {
       const std::string option = argv[i];
@@ -2313,6 +2315,8 @@ int run_oecd_nea_vattenfall_case(
       else if (option == "--volume-mesh-size") volumeMeshSize = std::stod(value);
       else if (option == "--cut-inset-diameter-factor")
         cutInsetDiameterFactor = std::stod(value);
+      else if (option == "--containment-tolerance")
+        containmentTolerance = value;
       else if (option == "--msh-version") mshVersion = value;
       else throw std::invalid_argument("unknown OECD/NEA route option: " + option);
     }
@@ -2328,6 +2332,12 @@ int run_oecd_nea_vattenfall_case(
       throw std::invalid_argument("OECD/NEA source and volume mesh sizes must be positive and finite");
     if (!std::isfinite(cutInsetDiameterFactor) || cutInsetDiameterFactor < 0.0)
       throw std::invalid_argument("cut inset diameter factor must be finite and non-negative");
+    if (containmentTolerance != "auto") {
+      std::size_t parsed = 0;
+      const double value = std::stod(containmentTolerance, &parsed);
+      if (parsed != containmentTolerance.size() || !std::isfinite(value) || value <= 0.0)
+        throw std::invalid_argument("containment tolerance must be positive and finite, or auto");
+    }
     if (mshVersion != "4.1" && mshVersion != "2.2")
       throw std::invalid_argument("--msh-version must be 4.1 or 2.2");
     if (!genericPlanarCut && cutInsetDiameterFactor != 0.5)
@@ -2705,8 +2715,10 @@ int run_oecd_nea_vattenfall_case(
             "--parent-execution-id", adapterExecution.parentExecutionId,
             "--root-execution-id", adapterExecution.rootExecutionId,
             "--component-id", adapterExecution.componentId});
-        volumeArguments.emplace_back("--tjunction-containment-tolerance");
-        volumeArguments.emplace_back("1.0e-6");
+        if (containmentTolerance != "auto") {
+          volumeArguments.emplace_back("--tjunction-containment-tolerance");
+          volumeArguments.emplace_back(containmentTolerance);
+        }
       }
       if (invoke_cli_handler(run_mesh_stl_volume, volumeArguments) != 0)
         throw std::runtime_error("native C++ OECD/NEA STL volume meshing failed");
