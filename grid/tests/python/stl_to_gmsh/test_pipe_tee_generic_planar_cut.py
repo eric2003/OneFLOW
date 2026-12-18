@@ -39,6 +39,31 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertEqual(contract["branch_inlet_length"], 0.693)
         self.assertEqual(contract["containment_tolerance_m"], 1.0e-6)
 
+    def test_python_and_hybrid_surface_validation_are_complete_stage_scopes(self):
+        route_directory = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
+            "automatic_tetrahedra/generic_planar_cut"
+        )
+        python_source = (route_directory / "python/run_case.py").read_text(encoding="utf-8")
+        hybrid_source = (route_directory / "hybrid/run_cpp_case.py").read_text(encoding="utf-8")
+        for source in (python_source, hybrid_source):
+            self.assertIn('"surface_validation"', source)
+            self.assertIn('"oneflow.surface-validation-report"', source)
+            self.assertIn('"stage_id": "surface_validation"', source)
+            self.assertIn('"manifest_validation": "PASS"', source)
+        self.assertIn("analyze_surface(read_stl(cut_stl))", python_source)
+        self.assertIn("cut_manifest.get(\"closed_surface_sha256\")", python_source)
+        self.assertIn("language=\"python\"", python_source)
+        self.assertIn("language=\"python\"", hybrid_source)
+
+    def test_native_cpp_generic_planar_cut_has_native_surface_validation_scope(self):
+        source = (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
+        self.assertIn('"surface_validation.events.jsonl"', source)
+        self.assertIn('"surface_validation"', source)
+        self.assertIn("ReadAndValidateStlSurfaceRegionManifest", source)
+        self.assertIn('"oneflow.surface-validation-report"', source)
+        self.assertIn('"stage_id", "surface_validation"', source)
+
     def test_native_cpp_generic_planar_cut_entry_uses_shared_native_volume_mesher(self):
         route_directory = (
             ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"

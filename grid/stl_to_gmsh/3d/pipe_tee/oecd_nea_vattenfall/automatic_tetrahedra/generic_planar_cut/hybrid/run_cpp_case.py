@@ -212,10 +212,15 @@ def run_case(
     cut_stl = cut_directory / "closed_surface.stl"
     cut_report_path = cut_directory / "cut_report.json"
     manifest_path = cut_directory / "region_manifest.json"
-    if not cut_stl.is_file() or not manifest_path.is_file() or not cut_report_path.is_file():
-        raise RuntimeError("Native C++ three-plane cutter did not create its complete artifact set")
-    with ImplementationStageEvent(events_directory / "surface_validation.events.jsonl",
-                                   "surface_validation"):
+    surface_validation_report_path = cut_directory / "surface_validation.report.json"
+    with ImplementationStageEvent(
+        events_directory / "surface_validation.events.jsonl",
+        "surface_validation",
+        language="python",
+    ):
+        for required in (cut_stl, manifest_path, cut_report_path):
+            if not required.is_file() or required.stat().st_size == 0:
+                raise RuntimeError(f"Native C++ cut validation input is missing or empty: {required}")
         cut_report = json.loads(cut_report_path.read_text(encoding="utf-8"))
         cut_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         cut_surface_validation = analyze_surface(read_stl(cut_stl))
@@ -250,6 +255,30 @@ def run_case(
                 raise RuntimeError(f"Native C++ three-plane cutter produced an empty {region_name} region")
         if cut_manifest.get("closed_surface_sha256") != _sha256(cut_stl):
             raise RuntimeError("Native C++ three-plane region manifest has a stale closed-surface checksum")
+        validation_report = {
+            "schema": "oneflow.surface-validation-report",
+            "version": 1,
+            "status": "PASS",
+            "implementation_id": "oecd_nea_vattenfall.generic_planar_cut",
+            "stage_id": "surface_validation",
+            "language": "python",
+            "blind_input": {
+                "analytic_geometry_metadata_read": False,
+                "source_region_manifest_read": False,
+            },
+            "closed_surface": {
+                "file": str(cut_stl),
+                "sha256": _sha256(cut_stl),
+                "topology": cut_surface_validation,
+            },
+            "regions": cut_manifest.get("regions", {}),
+            "subregions": cut_manifest.get("subregions", {}),
+            "manifest_validation": "PASS",
+        }
+        surface_validation_report_path.write_text(
+            json.dumps(validation_report, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
     stage_timings["native_cpp_cut_validation"] = time.perf_counter() - started
 
     geometry_contract = build_geometry_contract()

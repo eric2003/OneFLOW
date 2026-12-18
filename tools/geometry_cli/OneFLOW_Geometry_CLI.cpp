@@ -3,6 +3,7 @@
 #include "PipeGeometryConstructors.h"
 #include "StlSurfaceCut.h"
 #include "StlMeshInspector.h"
+#include "StlSurfaceRegionManifest.h"
 #include "GeometryHash.h"
 #include "TjunctionSurfaceExporter.h"
 #include "NativeVolumeMeshPipeline.h"
@@ -2509,6 +2510,15 @@ int run_oecd_nea_vattenfall_case(
         const fs::path cutReportPath = cutDirectory / "cut_report.json";
         const fs::path inspectionPath =
             cutDirectory / "closed_surface.inspection.json";
+        const fs::path surfaceValidationReportPath =
+            cutDirectory / "surface_validation.report.json";
+        const auto surfaceValidationExecution = pipelineRoot->CreateChild(
+            "oneflow.mesh.stl.surface_validation", "surface_validation");
+        ImplementationStageScope surfaceValidationStage(
+            eventsDirectory / "surface_validation.events.jsonl",
+            "surface_validation",
+            "Native C++ Generic Planar Cut surface validation started.",
+            &surfaceValidationExecution, routeImplementationId);
         if (!fs::is_regular_file(volumeSurface) ||
             !fs::is_regular_file(volumeManifest) ||
             !fs::is_regular_file(cutReportPath))
@@ -2585,6 +2595,43 @@ int run_oecd_nea_vattenfall_case(
             topology.value("connected_component_count", 0) != 1)
           throw std::runtime_error(
               "Generic Planar Cut failed independent native closed-shell inspection");
+
+        const auto validatedManifest =
+            ONEFLOW::ReadAndValidateStlSurfaceRegionManifest(volumeManifest, volumeSurface);
+        if (validatedManifest.regions.size() != 3 ||
+            validatedManifest.subregions.size() != expectedParents.size())
+          throw std::runtime_error(
+              "Generic Planar Cut region manifest does not match the required region/subregion contract");
+        nlohmann::json surfaceValidationReport{
+            {"schema", "oneflow.surface-validation-report"},
+            {"version", 1},
+            {"status", "PASS"},
+            {"implementation_id", routeImplementationId},
+            {"stage_id", "surface_validation"},
+            {"language", "cpp"},
+            {"blind_input", {
+                {"analytic_geometry_metadata_read", false},
+                {"source_region_manifest_read", false}}},
+            {"closed_surface", {
+                {"file", volumeSurface.string()},
+                {"sha256", validatedManifest.closedSurfaceSha256},
+                {"triangle_count", cutInspection.value("triangle_count", 0)},
+                {"topology", topology}}},
+            {"regions", nlohmann::json::object()},
+            {"subregions", nlohmann::json::object()},
+            {"manifest_validation", "PASS"}};
+        for (const auto& [name, artifact] : validatedManifest.regions)
+          surfaceValidationReport["regions"][name] = {
+              {"sha256", artifact.sha256},
+              {"triangle_count", artifact.triangleCount}};
+        for (const auto& [name, artifact] : validatedManifest.subregions)
+          surfaceValidationReport["subregions"][name] = {
+              {"sha256", artifact.sha256},
+              {"triangle_count", artifact.triangleCount},
+              {"parent_region", artifact.parentRegion}};
+        write_json_file(surfaceValidationReportPath, surfaceValidationReport);
+        surfaceValidationStage.Complete(
+            "PASS", "Blind-input, native topology, and manifest partition validation passed.");
       }
 
       volumeArguments = {

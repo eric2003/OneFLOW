@@ -19,6 +19,8 @@ ROOT = Path(__file__).resolve().parents[8]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from grid.stl_import.reader import read_stl
+from grid.stl_import.validation import analyze_surface
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.pipe_tee_square_occ import OPERATING_MODES
@@ -276,24 +278,79 @@ def run_case(
     stage_timings["multi_plane_cut"] = time.perf_counter() - started
 
     cut_report_path = cut_directory / "cut_report.json"
-    cut_report = json.loads(cut_report_path.read_text(encoding="utf-8"))
-    if cut_report.get("analytic_geometry_metadata_read") is not False:
-        raise RuntimeError("Generic Planar Cut must not read analytic geometry metadata")
-    if cut_report.get("source_region_manifest_read") is not False:
-        raise RuntimeError("Generic Planar Cut must not read source region manifests")
-    if cut_report.get("closed_surface_is_closed") is not True:
-        raise RuntimeError("Generic Planar Cut did not produce a closed surface")
     cut_manifest_path = cut_directory / "region_manifest.json"
-    cut_manifest = json.loads(cut_manifest_path.read_text(encoding="utf-8"))
-    if set(cut_manifest.get("regions", {})) != {"wall", "inflow", "outflow"}:
-        raise RuntimeError("Generic Planar Cut did not preserve wall/inflow/outflow regions")
-    expected_subregions = {plane["subregion"] for plane in planes}
-    if set(cut_manifest.get("subregions", {})) != expected_subregions:
-        raise RuntimeError(
-            "Generic Planar Cut named port subregions do not match the selected operating mode"
-        )
-
     cut_stl = cut_directory / "closed_surface.stl"
+    surface_validation_report_path = cut_directory / "surface_validation.report.json"
+    with ImplementationStageEvent(
+        events_directory / "surface_validation.events.jsonl",
+        "surface_validation",
+        language="python",
+    ):
+        for required in (cut_report_path, cut_manifest_path, cut_stl):
+            if not required.is_file() or required.stat().st_size == 0:
+                raise RuntimeError(f"Generic Planar Cut validation input is missing or empty: {required}")
+        cut_report = json.loads(cut_report_path.read_text(encoding="utf-8"))
+        cut_manifest = json.loads(cut_manifest_path.read_text(encoding="utf-8"))
+        if cut_report.get("analytic_geometry_metadata_read") is not False:
+            raise RuntimeError("Generic Planar Cut must not read analytic geometry metadata")
+        if cut_report.get("source_region_manifest_read") is not False:
+            raise RuntimeError("Generic Planar Cut must not read source region manifests")
+        if cut_report.get("closed_surface_is_closed") is not True:
+            raise RuntimeError("Generic Planar Cut did not produce a closed surface")
+
+        topology = analyze_surface(read_stl(cut_stl))
+        if (
+            topology.get("status") != "valid"
+            or topology.get("closed") is not True
+            or topology.get("edge_manifold") is not True
+            or topology.get("consistently_oriented") is not True
+            or topology.get("connected_component_count") != 1
+            or topology.get("volume_mesh_ready") is not True
+        ):
+            raise RuntimeError("Generic Planar Cut failed independent closed-shell topology validation")
+
+        regions = cut_manifest.get("regions", {})
+        if set(regions) != {"wall", "inflow", "outflow"}:
+            raise RuntimeError("Generic Planar Cut did not preserve wall/inflow/outflow regions")
+        for name, record in regions.items():
+            if int(record.get("triangle_count", 0)) <= 0:
+                raise RuntimeError(f"Generic Planar Cut produced an empty {name} region")
+        expected_subregions = {
+            plane["subregion"]: plane["parent_region"] for plane in planes
+        }
+        actual_subregions = {
+            name: record.get("parent_region")
+            for name, record in cut_manifest.get("subregions", {}).items()
+        }
+        if actual_subregions != expected_subregions:
+            raise RuntimeError("Generic Planar Cut subregion-to-parent mapping is invalid")
+        if cut_manifest.get("closed_surface_sha256") != _sha256(cut_stl):
+            raise RuntimeError("Generic Planar Cut region manifest has a stale closed-surface checksum")
+
+        validation_report = {
+            "schema": "oneflow.surface-validation-report",
+            "version": 1,
+            "status": "PASS",
+            "implementation_id": "oecd_nea_vattenfall.generic_planar_cut",
+            "stage_id": "surface_validation",
+            "language": "python",
+            "blind_input": {
+                "analytic_geometry_metadata_read": False,
+                "source_region_manifest_read": False,
+            },
+            "closed_surface": {
+                "file": str(cut_stl),
+                "sha256": _sha256(cut_stl),
+                "topology": topology,
+            },
+            "regions": regions,
+            "subregions": cut_manifest.get("subregions", {}),
+            "manifest_validation": "PASS",
+        }
+        surface_validation_report_path.write_text(
+            json.dumps(validation_report, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
     geometry_contract = build_geometry_contract()
     started = time.perf_counter()
     with ImplementationStageEvent(events_directory / "volume_mesh_generation.events.jsonl",
