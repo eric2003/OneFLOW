@@ -234,12 +234,17 @@ class PipeTeeGeometryTest(unittest.TestCase):
         self.assertIn("GenerateAndValidateNativeVolumeMesh", native_pipeline)
         self.assertIn("cut_inset_diameter_factor", generic_cpp)
         self.assertIn('"--cut-inset-diameter-factor"', generic_cpp)
-        self.assertIn('str(geometry_cli), "cut-three"', generic_cpp)
-        self.assertIn("native_cpp_surface_cut", generic_cpp)
+        # The adapter now launches the native composite route. The C++ CLI
+        # owns source generation, surface_cut, independent validation, and
+        # volume meshing; the wrapper must not launch the cutter directly.
+        self.assertIn('"oecd-nea-vattenfall-generic-planar-cut-case"', generic_cpp)
+        self.assertIn('"--cut-inset-diameter-factor"', generic_cpp)
+        self.assertIn("Native C++ composite route", generic_cpp)
+        self.assertNotIn('"cut-three"', generic_cpp)
         native_cli = (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
         self.assertIn("int run_cut_three(", native_cli)
         self.assertIn('argv[1])=="cut-three"', native_cli)
-        self.assertIn("cut-three", generic_cpp)
+        self.assertIn('argv[1])=="oecd-nea-vattenfall-generic-planar-cut-case"', native_cli)
         self.assertNotIn("cut_surface_cli", generic_cpp)
         self.assertNotIn("run_generic_planar_cut", generic_cpp)
         self.assertIn("CUT_INSET_DIAMETER_FACTOR = 0.5", generic_python)
