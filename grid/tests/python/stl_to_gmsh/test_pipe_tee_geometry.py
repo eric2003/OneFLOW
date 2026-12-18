@@ -976,5 +976,28 @@ class PipeTeeGeometryTest(unittest.TestCase):
             self.assertEqual(direct_stages["report_written"], "PASS")
 
 
+    def test_generic_planar_cut_uses_one_surface_cut_stage_identity(self):
+        base = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall"
+            / "automatic_tetrahedra/generic_planar_cut"
+        )
+        python_runner = (base / "run_case.py").read_text(encoding="utf-8")
+        hybrid_runner = (base / "hybrid/run_cpp_case.py").read_text(encoding="utf-8")
+        native_cli = (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(
+            encoding="utf-8"
+        )
+
+        self.assertIn('events_directory / "surface_cut.events.jsonl"', python_runner)
+        self.assertIn('"--stage-id", "surface_cut"', python_runner)
+        self.assertNotIn('"--stage-id", "three_plane_cut"', python_runner)
+
+        self.assertIn('events_directory / "surface_cut.events.jsonl"', hybrid_runner)
+        self.assertIn('"--stage-id", "surface_cut"', hybrid_runner)
+        self.assertNotIn('"--stage-id", "three_plane_cut"', hybrid_runner)
+
+        self.assertIn('"--stage-id", "surface_cut"', native_cli)
+        self.assertIn('eventsDirectory / "surface_cut.events.jsonl"', native_cli)
+
+
 if __name__ == "__main__":
     unittest.main()
