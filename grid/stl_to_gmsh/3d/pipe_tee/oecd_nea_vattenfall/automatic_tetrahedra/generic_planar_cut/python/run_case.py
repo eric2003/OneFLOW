@@ -266,11 +266,11 @@ def run_case(
             "--output-directory", str(cut_directory),
             "--planes-json", str(planes_file),
             "--tolerance", str(CUT_TOLERANCE),
-            "--events-file", str(events_directory / "three_plane_cut.events.jsonl"),
+            "--events-file", str(events_directory / "surface_cut.events.jsonl"),
             "--implementation-id", "oecd_nea_vattenfall.generic_planar_cut",
-            "--stage-id", "three_plane_cut",
+            "--stage-id", "surface_cut",
         ],
-        "Generic three-plane STL surface cutting",
+        "Generic multi-plane STL surface cutting",
         ROOT,
     )
     stage_timings["multi_plane_cut"] = time.perf_counter() - started
