@@ -30,14 +30,14 @@ class ImplementationDetectionTest(unittest.TestCase):
             root = Path(temporary)
             event_dir = root / "generic_planar_cut" / "hybrid" / "events"
             python_path = event_dir / "surface_validation.events.jsonl"
-            cpp_path = event_dir / "three_plane_cut.events.jsonl"
+            cpp_path = event_dir / "surface_cut.events.jsonl"
             with ImplementationStageEvent(python_path, "surface_validation"):
                 pass
             cpp_records = [
                 event("cpp", implementation_id="oecd_nea_vattenfall.generic_planar_cut",
-                      stage="three_plane_cut"),
+                      stage="surface_cut"),
                 event("cpp", implementation_id="oecd_nea_vattenfall.generic_planar_cut",
-                      stage="three_plane_cut"),
+                      stage="surface_cut"),
             ]
             cpp_records[0]["event"] = "stage_start"
             cpp_records[1]["event"] = "stage_end"
@@ -198,7 +198,7 @@ class ImplementationDetectionTest(unittest.TestCase):
             )
             nested_paths = (
                 implementation_root / "stl_to_gmsh" / "hybrid" / "events"
-                / "three_plane_cut.events.jsonl",
+                / "surface_cut.events.jsonl",
                 implementation_root / "gmsh_to_cgns" / "python" / "events"
                 / "conversion.events.jsonl",
                 implementation_root / "cgns_to_oneflow" / "cpp" / "events"
@@ -256,9 +256,9 @@ class ImplementationDetectionTest(unittest.TestCase):
                 "root_execution_id": "root-1", "component_id": "generic_planar_cut",
             }
             cutter_context = {
-                "pipeline_definition_id": "three-plane-cut",
+                "pipeline_definition_id": "surface-cut",
                 "execution_id": "cut-1", "parent_execution_id": "root-1",
-                "root_execution_id": "root-1", "component_id": "three_plane_cut",
+                "root_execution_id": "root-1", "component_id": "surface_cut",
             }
             adapter_context = {
                 "pipeline_definition_id": "stl-volume-adapter",
@@ -283,7 +283,7 @@ class ImplementationDetectionTest(unittest.TestCase):
                                 encoding="utf-8")
 
             write_events("results/root.events.jsonl", root_context, "generic_planar_cut")
-            write_events("input/cut/three_plane_cut.events.jsonl", cutter_context, "three_plane_cut")
+            write_events("input/cut/surface_cut.events.jsonl", cutter_context, "surface_cut")
             write_events("results/adapter.events.jsonl", adapter_context, "stl_volume_mesh_adapter")
             write_events("results/native.events.jsonl", native_context, "native_volume_mesh")
             report = scan_implementation_logs(root)
@@ -302,9 +302,9 @@ class ImplementationDetectionTest(unittest.TestCase):
                 "root_execution_id": "root-1", "component_id": "generic_planar_cut",
             }
             child_context = {
-                "pipeline_definition_id": "three-plane-cut",
+                "pipeline_definition_id": "surface-cut",
                 "execution_id": "cut-1", "parent_execution_id": "missing-parent",
-                "root_execution_id": "root-1", "component_id": "three_plane_cut",
+                "root_execution_id": "root-1", "component_id": "surface_cut",
             }
             for name, context in (("root.events.jsonl", root_context),
                                   ("child.events.jsonl", child_context)):
@@ -332,9 +332,9 @@ class ImplementationDetectionTest(unittest.TestCase):
                 "root_execution_id": "root-1", "component_id": "generic_planar_cut",
             }
             child_context = {
-                "pipeline_definition_id": "three-plane-cut",
+                "pipeline_definition_id": "surface-cut",
                 "execution_id": "child-1", "parent_execution_id": "root-1",
-                "root_execution_id": "root-1", "component_id": "three_plane_cut",
+                "root_execution_id": "root-1", "component_id": "surface_cut",
             }
             contexts = [
                 ("root.events.jsonl", root_context),
