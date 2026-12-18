@@ -148,10 +148,13 @@ def prepare_cut_surface(
         raise RuntimeError("Generic Planar Cut consumed the source region manifest")
     if report.get("closed_surface_is_closed") is not True:
         raise RuntimeError("Generic Planar Cut did not produce a closed fluid shell")
-    for name in ("inlet", "outlet"):
-        cap = report.get("caps", {}).get(name, {})
+    for plane_name, cap_name in (("inlet", "inlet_port"), ("outlet", "outlet_port")):
+        cap = report.get("caps", {}).get(cap_name, {})
         if not cap.get("generated") and not cap.get("reused_from_source"):
-            raise RuntimeError(f"Generic Planar Cut did not create or reuse the {name} cap")
+            raise RuntimeError(
+                f"Generic Planar Cut did not create or reuse the {plane_name} cap "
+                f"(report key: {cap_name})"
+            )
     manifest = json.loads(
         (cut_directory / "region_manifest.json").read_text(encoding="utf-8")
     )

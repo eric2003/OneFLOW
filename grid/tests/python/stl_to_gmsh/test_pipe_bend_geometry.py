@@ -357,7 +357,7 @@ class PipeBendGeometryTest(unittest.TestCase):
                     self.assertEqual(set(manifest["regions"]), {"wall", "inflow", "outflow"})
                     self.assertTrue(stl.with_suffix(".geometry.json").is_file())
 
-    def test_90_degree_generic_planar_cut_creates_new_caps_without_metadata(self):
+    def test_90_degree_generic_planar_cut_reuses_coplanar_end_caps_without_metadata(self):
         import importlib.util
 
         runner_path = (
@@ -375,8 +375,12 @@ class PipeBendGeometryTest(unittest.TestCase):
             self.assertFalse(report["analytic_geometry_metadata_read"])
             self.assertFalse(report["source_region_manifest_read"])
             self.assertTrue(report["closed_surface_is_closed"])
-            self.assertTrue(report["caps"]["inlet"]["generated"])
-            self.assertTrue(report["caps"]["outlet"]["generated"])
+            for cap_name in ("inlet_port", "outlet_port"):
+                with self.subTest(cap=cap_name):
+                    cap = report["caps"][cap_name]
+                    self.assertTrue(cap["reused_from_source"])
+                    self.assertFalse(cap["generated"])
+                    self.assertFalse(cap["omitted"])
             self.assertEqual(
                 set(prepared["region_manifest"]["regions"]),
                 {"wall", "inflow", "outflow"},
