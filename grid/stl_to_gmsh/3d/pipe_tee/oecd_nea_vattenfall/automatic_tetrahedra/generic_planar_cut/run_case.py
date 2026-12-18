@@ -244,8 +244,11 @@ def run_case(
         # Reuse the same unextended OCC-to-STL source generator as the temporary
         # Manual STL alias. The generic cutter consumes only the STL triangles;
         # its geometry sidecars and region manifest are deliberately ignored.
-        with ImplementationStageEvent(events_directory / "source_stl_generation.events.jsonl",
-                                       "source_stl_generation"):
+        with ImplementationStageEvent(
+            events_directory / "source_stl_generation.events.jsonl",
+            "source_stl_generation",
+            module="generic_planar_cut.run_case",
+        ):
             exported = _GENERATOR.generate(
                 source_stl, executable, source_size, operating_mode,
             )
@@ -281,28 +284,36 @@ def run_case(
     stage_timings["multi_plane_cut"] = time.perf_counter() - started
 
     cut_report_path = cut_directory / "cut_report.json"
-    cut_report = json.loads(cut_report_path.read_text(encoding="utf-8"))
-    if cut_report.get("analytic_geometry_metadata_read") is not False:
-        raise RuntimeError("Generic Planar Cut must not read analytic geometry metadata")
-    if cut_report.get("source_region_manifest_read") is not False:
-        raise RuntimeError("Generic Planar Cut must not read source region manifests")
-    if cut_report.get("closed_surface_is_closed") is not True:
-        raise RuntimeError("Generic Planar Cut did not produce a closed surface")
     cut_manifest_path = cut_directory / "region_manifest.json"
-    cut_manifest = json.loads(cut_manifest_path.read_text(encoding="utf-8"))
-    if set(cut_manifest.get("regions", {})) != {"wall", "inflow", "outflow"}:
-        raise RuntimeError("Generic Planar Cut did not preserve wall/inflow/outflow regions")
-    expected_subregions = {plane["subregion"] for plane in planes}
-    if set(cut_manifest.get("subregions", {})) != expected_subregions:
-        raise RuntimeError(
-            "Generic Planar Cut named port subregions do not match the selected operating mode"
-        )
+    with ImplementationStageEvent(
+        events_directory / "surface_validation.events.jsonl",
+        "surface_validation",
+        module="generic_planar_cut.run_case",
+    ):
+        cut_report = json.loads(cut_report_path.read_text(encoding="utf-8"))
+        if cut_report.get("analytic_geometry_metadata_read") is not False:
+            raise RuntimeError("Generic Planar Cut must not read analytic geometry metadata")
+        if cut_report.get("source_region_manifest_read") is not False:
+            raise RuntimeError("Generic Planar Cut must not read source region manifests")
+        if cut_report.get("closed_surface_is_closed") is not True:
+            raise RuntimeError("Generic Planar Cut did not produce a closed surface")
+        cut_manifest = json.loads(cut_manifest_path.read_text(encoding="utf-8"))
+        if set(cut_manifest.get("regions", {})) != {"wall", "inflow", "outflow"}:
+            raise RuntimeError("Generic Planar Cut did not preserve wall/inflow/outflow regions")
+        expected_subregions = {plane["subregion"] for plane in planes}
+        if set(cut_manifest.get("subregions", {})) != expected_subregions:
+            raise RuntimeError(
+                "Generic Planar Cut named port subregions do not match the selected operating mode"
+            )
 
     cut_stl = cut_directory / "closed_surface.stl"
     geometry_contract = build_geometry_contract()
     started = time.perf_counter()
-    with ImplementationStageEvent(events_directory / "volume_mesh_generation.events.jsonl",
-                                   "volume_mesh_generation"):
+    with ImplementationStageEvent(
+        events_directory / "volume_mesh_generation.events.jsonl",
+        "volume_mesh_generation",
+        module="grid.stl_to_gmsh.generate_volume_mesh",
+    ):
         volume_report = generate_volume_mesh(
             cut_stl, mesh, executable, volume_mesh_size, volume_mesh_size,
             gmsh_algorithm_3d=10,

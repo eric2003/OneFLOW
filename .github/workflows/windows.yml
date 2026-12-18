@@ -160,6 +160,8 @@ jobs:
           assert actual == {(name,) for name in expected}, report
           assert all(item["classification"] == "C++" and item["status"] == "C++" for item in items), report
           assert all(event["status"] == "VALID" for item in items for event in item["event_files"]), report
+          assert all(event["modules"] for item in items for event in item["event_files"]), report
+          assert all(Path(event["path"]).parent.name == "events" for item in items for event in item["event_files"]), report
           generic = next(item for item in items if item["implementation_ids"] == ["oecd_nea_vattenfall.generic_planar_cut"])
           assert generic["execution_graph"] is True, generic
           for item in sorted(items, key=lambda entry: entry["implementation_ids"]):

@@ -78,6 +78,7 @@ public:
             {"schema", "oneflow.execution-stage-event"},
             {"version", executionContext_ ? 2 : 1},
             {"language", "cpp"},
+            {"module", "NativeVolumeMeshPipeline"},
             {"role", "core"},
             {"implementation_id", implementationId_},
             {"stage_id", stageId_},
@@ -103,7 +104,8 @@ public:
             const std::string line =
                 "[IMPLEMENTATION][" + label + "] language=CPP role=CORE stage=" +
                 stageId_ + " status=" + status +
-                " implementation_id=" + implementationId_ + " message=" + message;
+                " implementation_id=" + implementationId_ +
+                " module=NativeVolumeMeshPipeline message=" + message;
             const fs::path executionLog = path_.parent_path() / "implementation_execution.log";
             std::ofstream logStream(executionLog, std::ios::app);
             if (!logStream)

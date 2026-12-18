@@ -2698,6 +2698,7 @@ int run_oecd_nea_vattenfall_case(
           "--gmsh", gmshExecutable,
           "--msh-version", mshVersion,
           "--report", meshReport.string(),
+          "--events", meshEvents.string(),
           "--implementation-id", routeImplementationId,
           "--stage-id", volumeStageId,
           "--working-directory", caseDirectory.string(),
