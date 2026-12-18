@@ -2485,7 +2485,7 @@ int run_oecd_nea_vattenfall_case(
             "--cut-inset-diameter-factor", std::to_string(cutInsetDiameterFactor)};
         const auto cutExecution = pipelineRoot->CreateChild(
             "oneflow.mesh.stl.surface_cut", "surface_cut");
-        const fs::path cutEvents = eventsDirectory / "three_plane_cut.events.jsonl";
+        const fs::path cutEvents = eventsDirectory / "surface_cut.events.jsonl";
         cutArguments.insert(cutArguments.end(), {
             "--events", cutEvents.string(),
             "--pipeline-definition-id", cutExecution.pipelineDefinitionId,
