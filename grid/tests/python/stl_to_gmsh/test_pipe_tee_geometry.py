@@ -215,6 +215,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
         )
         stl_runner = (base / "run_pipe_tee_cpp_case.py").read_text(encoding="utf-8")
         generic_cpp = (base / "generic_planar_cut/run_cpp_case.py").read_text(encoding="utf-8")
+        generic_hybrid = (base / "generic_planar_cut/hybrid/run_cpp_case.py").read_text(encoding="utf-8")
         generic_python = (base / "generic_planar_cut/run_case.py").read_text(encoding="utf-8")
         self.assertIn('"mesh-stl-volume"', stl_runner)
         self.assertIn('"--surface-angle-degrees", "40"', stl_runner)
@@ -234,18 +235,28 @@ class PipeTeeGeometryTest(unittest.TestCase):
         self.assertIn("GenerateAndValidateNativeVolumeMesh", native_pipeline)
         self.assertIn("cut_inset_diameter_factor", generic_cpp)
         self.assertIn('"--cut-inset-diameter-factor"', generic_cpp)
-        # HYBRID deliberately orchestrates native C++ source generation and
-        # the native C++ cutter as separate components, then performs the
-        # independent surface validation in Python. Keep this contract distinct
-        # from the all-Python reference route and from the C++ composite CLI.
-        self.assertIn('str(geometry_cli), "oecd-nea-vattenfall-tee"', generic_cpp)
-        self.assertIn('str(geometry_cli), "cut-three"', generic_cpp)
-        self.assertIn('"--stage-id", "surface_cut"', generic_cpp)
-        self.assertIn('events_directory / "surface_cut.events.jsonl"', generic_cpp)
-        self.assertIn("Native C++ three-plane STL cut", generic_cpp)
-        self.assertIn("validate_surface_cut_artifacts(", generic_cpp)
-        self.assertNotIn("Native C++ composite route", generic_cpp)
+        # The cpp entry point is an all-native composite route. Its runner
+        # invokes the composite command; it must not be tested as the separate
+        # HYBRID orchestration path.
+        self.assertIn(
+            '"oecd-nea-vattenfall-generic-planar-cut-case"', generic_cpp
+        )
+        self.assertIn("Native C++ composite route", generic_cpp)
+        self.assertIn('"--cut-inset-diameter-factor"', generic_cpp)
+        self.assertNotIn('str(geometry_cli), "oecd-nea-vattenfall-tee"', generic_cpp)
+        self.assertNotIn('str(geometry_cli), "cut-three"', generic_cpp)
+        self.assertNotIn("validate_surface_cut_artifacts(", generic_cpp)
         self.assertNotIn("cut_surface_cli", generic_cpp)
+
+        # HYBRID has a different contract: Python orchestrates native C++
+        # source generation and cutting, then independently validates the
+        # produced surface. These checks belong to the hybrid runner only.
+        self.assertIn('str(geometry_cli), "oecd-nea-vattenfall-tee"', generic_hybrid)
+        self.assertIn('str(geometry_cli), "cut-three"', generic_hybrid)
+        self.assertIn('"--stage-id", "surface_cut"', generic_hybrid)
+        self.assertIn('events_directory / "surface_cut.events.jsonl"', generic_hybrid)
+        self.assertIn("validate_surface_cut_artifacts(", generic_hybrid)
+        self.assertNotIn("cut_surface_cli", generic_hybrid)
         native_cli = (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
         self.assertIn("int run_cut_three(", native_cli)
         self.assertIn('argv[1])=="cut-three"', native_cli)
