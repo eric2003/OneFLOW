@@ -576,10 +576,14 @@ jobs:
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_gmsh_generates_90_degree_occ_to_stl_volume
       - name: Test native C++ OCC GEO generator and both 90-degree Gmsh routes
         if: steps.gmsh_setup.outputs.available == 'true'
-        timeout-minutes: 10
+        timeout-minutes: 15
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
-        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_occ_routes_generate_inspectable_geo_and_tetrahedra
+          ONEFLOW_RUN_GMSH_TESTS: "1"
+        run: |
+          python -u -m unittest \
+            grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_occ_routes_generate_inspectable_geo_and_tetrahedra \
+            grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_occ_to_stl_route_executes_all_core_stages_in_cpp
       - name: Test 90-degree pipe-bend Generic Planar Cut volume mesh
         if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 8
