@@ -587,6 +587,13 @@ int run_cut(int argc, char** argv) {
       << "\", \"triangle_count\": " << result.inletCap.triangles.size() << " },\n"
       << "    \"outflow\": { \"file\": \"outlet.stl\", \"sha256\": \"" << outletHash
       << "\", \"triangle_count\": " << result.outletCap.triangles.size() << " }\n"
+      << "  },\n  \"subregions\": {\n"
+      << "    \"inlet_port\": { \"file\": \"inlet.stl\", \"sha256\": \"" << inletHash
+      << "\", \"triangle_count\": " << result.inletCap.triangles.size()
+      << ", \"parent_region\": \"inflow\" },\n"
+      << "    \"outlet_port\": { \"file\": \"outlet.stl\", \"sha256\": \"" << outletHash
+      << "\", \"triangle_count\": " << result.outletCap.triangles.size()
+      << ", \"parent_region\": \"outflow\" }\n"
       << "  }\n}\n";
   }
 

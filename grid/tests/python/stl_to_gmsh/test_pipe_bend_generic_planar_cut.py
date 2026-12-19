@@ -110,5 +110,17 @@ class PipeBendGenericPlanarCutTest(unittest.TestCase):
         self.assertIn('language="cpp"', source)
 
 
+    def test_native_two_plane_cut_manifest_exposes_volume_mesher_port_subregions(self):
+        source = (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
+        start = source.index("int run_cut(")
+        end = source.index("int run_cut_three(", start)
+        two_plane_cut = source[start:end]
+        self.assertIn('"subregions"', two_plane_cut)
+        self.assertIn('"inlet_port"', two_plane_cut)
+        self.assertIn('"outlet_port"', two_plane_cut)
+        self.assertIn('"parent_region": "inflow"', two_plane_cut)
+        self.assertIn('"parent_region": "outflow"', two_plane_cut)
+
+
 if __name__ == "__main__":
     unittest.main()
