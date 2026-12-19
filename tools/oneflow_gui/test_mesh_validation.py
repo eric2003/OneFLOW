@@ -4009,6 +4009,14 @@ class HybridCppInventoryTest(unittest.TestCase):
                             (cpp_script.parents[2] / "run_native_cpp_route.py").is_file(),
                             entry["id"],
                         )
+                    elif entry["id"] == "stl_to_gmsh_pipe_bend_90_degree_generic_planar_cut":
+                        # The native C++ runner is a new independent implementation;
+                        # the pre-existing Hybrid route deliberately retains its
+                        # Python-backed composite workflow.
+                        self.assertIn("generate_volume_mesh", hybrid_source)
+                        self.assertNotIn("generate_volume_mesh", cpp_source)
+                        self.assertIn("OneFLOW_Geometry_CLI", cpp_source)
+                        self.assertNotEqual(cpp_source, hybrid_source)
                     elif entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut":
                         # The C++ Generic Planar Cut entry delegates to the shared
                         # native C++ route; the frozen Hybrid keeps its Python
@@ -4143,6 +4151,14 @@ class HybridCppInventoryTest(unittest.TestCase):
                         (source_directory.parent.parent / "run_native_cpp_route.py").is_file(),
                         entry["id"],
                     )
+                elif (entry["id"] == "stl_to_gmsh_pipe_bend_90_degree_generic_planar_cut"
+                        and relative_path == "run_case.py"):
+                    cpp_text = cpp_content.decode("utf-8")
+                    hybrid_text = hybrid_content.decode("utf-8")
+                    self.assertIn("OneFLOW_Geometry_CLI", cpp_text, entry["id"])
+                    self.assertIn("generate_volume_mesh", hybrid_text, entry["id"])
+                    self.assertNotIn("generate_volume_mesh", cpp_text, entry["id"])
+                    self.assertNotEqual(cpp_text, hybrid_text, entry["id"])
                 elif (entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut"
                         and relative_path == "run_cpp_case.py"):
                     cpp_text = cpp_content.decode("utf-8")
