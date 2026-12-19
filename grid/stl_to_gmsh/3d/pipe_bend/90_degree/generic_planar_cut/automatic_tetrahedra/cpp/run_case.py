@@ -87,8 +87,6 @@ def run_case(
     input_directory.mkdir(parents=True, exist_ok=True)
     results_directory.mkdir(parents=True, exist_ok=True)
     source_directory.mkdir(parents=True, exist_ok=True)
-    if events_directory.exists():
-        shutil.rmtree(events_directory)
     events_directory.mkdir(parents=True, exist_ok=True)
     if cut_directory.exists():
         shutil.rmtree(cut_directory)

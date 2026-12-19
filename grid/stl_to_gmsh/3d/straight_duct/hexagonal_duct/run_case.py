@@ -210,7 +210,7 @@ def run_case(
     if route == "occ_native":
         with ImplementationStageEvent(
             events_dir / "source_geometry_generation.events.jsonl", "source_geometry_generation",
-            language="cpp" if geometry_executable is not None else "python", implementation_id=implementation_id, module="run_hexagonal_duct_route",
+            language="cpp" if geometry_executable is not None else "python", implementation_id=implementation_id, module="OneFLOW_Geometry_CLI" if geometry_executable is not None else "run_hexagonal_duct_route",
         ):
             if geometry_executable is None:
                 geo.write_text(geo_text(mesh_size), encoding="utf-8")
@@ -287,7 +287,7 @@ def run_case(
             arguments = generic_cut_arguments(stl, cut_dir)
             with ImplementationStageEvent(
                 events_dir / "surface_cut.events.jsonl", "surface_cut",
-                language="cpp" if geometry_executable is not None else "python", implementation_id=implementation_id, module="grid.stl_import.cut_surface_cli",
+                language="cpp" if geometry_executable is not None else "python", implementation_id=implementation_id, module="OneFLOW_Geometry_CLI" if geometry_executable is not None else "grid.stl_import.cut_surface_cli",
             ):
                 if geometry_executable is None:
                     with contextlib.redirect_stdout(io.StringIO()):

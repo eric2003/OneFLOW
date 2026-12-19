@@ -122,5 +122,18 @@ class PipeBendGenericPlanarCutTest(unittest.TestCase):
         self.assertIn('\\\"parent_region\\\": \\\"outflow\\\"', two_plane_cut)
 
 
+    def test_native_cpp_route_event_directories_are_stable_and_complete(self):
+        generic_cpp = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/generic_planar_cut/automatic_tetrahedra/cpp/run_case.py"
+        occ_to_stl_cpp = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_to_stl/automatic_tetrahedra/cpp/run_case.py"
+        generic_source = generic_cpp.read_text(encoding="utf-8")
+        occ_source = occ_to_stl_cpp.read_text(encoding="utf-8")
+        self.assertIn('events_directory.mkdir(parents=True, exist_ok=True)', generic_source)
+        self.assertNotIn('shutil.rmtree(events_directory)', generic_source)
+        for stage in ("source_stl_generation", "surface_cut", "surface_validation", "volume_mesh_generation"):
+            self.assertIn(f'"{stage}.events.jsonl"', generic_source)
+        self.assertIn('events_directory / "native_cpp_route_execution.events.jsonl"', occ_source)
+        self.assertIn('language="cpp"', occ_source)
+
+
 if __name__ == "__main__":
     unittest.main()

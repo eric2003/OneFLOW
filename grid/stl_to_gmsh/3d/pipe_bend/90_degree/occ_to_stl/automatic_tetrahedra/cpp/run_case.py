@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from tools.verification.implementation_events import ImplementationStageEvent
+
 ROOT = Path(__file__).resolve().parents[8]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -42,7 +44,15 @@ def run_case(
         "--mesh-size", str(mesh_size),
         "--msh-version", msh_version,
     ]
-    subprocess.run(command, cwd=ROOT, check=True, timeout=900)
+    events_directory = case_directory / "events"
+    events_directory.mkdir(parents=True, exist_ok=True)
+    implementation_id = "stl_to_gmsh.pipe_bend.90_degree.occ_to_stl"
+    with ImplementationStageEvent(
+        events_directory / "native_cpp_route_execution.events.jsonl", "native_cpp_route_execution",
+        language="cpp", implementation_id=implementation_id,
+        module="OneFLOW_Geometry_CLI",
+    ):
+        subprocess.run(command, cwd=ROOT, check=True, timeout=900)
     mesh = case_directory / "results" / "pipe_bend_90_degree.msh"
     if not mesh.is_file() or mesh.stat().st_size == 0:
         raise RuntimeError(f"Native C++ Pipe Bend pipeline did not create {mesh}")
