@@ -4266,6 +4266,16 @@ class HybridCppInventoryTest(unittest.TestCase):
                         shared_runner.read_text(encoding="utf-8"),
                         entry["id"],
                     )
+                elif (entry["id"] == "stl_to_gmsh_pipe_bend_90_degree_manual_stl"
+                        and relative_path == "README.md"):
+                    # These route-specific documents intentionally describe
+                    # different volume-meshing implementations.
+                    cpp_text = cpp_content.decode("utf-8")
+                    hybrid_text = hybrid_content.decode("utf-8")
+                    self.assertIn("run_pipe_geometry_native_cpp_case.py", cpp_text)
+                    self.assertIn("mesh-stl-volume", cpp_text)
+                    self.assertIn("generate_volume_mesh.py", hybrid_text)
+                    self.assertNotEqual(cpp_text, hybrid_text, entry["id"])
                 else:
                     self.assertEqual(cpp_content, hybrid_content, f"{entry['id']}: {relative_path}")
             checked += 1
