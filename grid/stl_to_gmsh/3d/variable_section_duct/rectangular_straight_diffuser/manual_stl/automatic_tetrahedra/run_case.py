@@ -17,7 +17,7 @@ GEOMETRY = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straigh
 if str(GEOMETRY) not in sys.path:
     sys.path.insert(0, str(GEOMETRY))
 
-from grid.stl_to_gmsh.converter import inspect_msh4
+from grid.stl_to_gmsh.mesh_validation import validate_msh4_mesh
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from rectangular_diffuser import generate_stl, load_config
 
@@ -26,24 +26,7 @@ DEFAULT_CONFIG = GEOMETRY.parent / "configs" / "generic.json"
 
 
 def validate_mesh(path: Path) -> dict:
-    summary = inspect_msh4(path)
-    groups = {(item["dimension"], item["name"]) for item in summary["physical_groups"]}
-    if groups != EXPECTED_GROUPS:
-        raise RuntimeError(f"Physical Groups {sorted(groups)} != {sorted(EXPECTED_GROUPS)}")
-    counts = {
-        (item["dimension"], item["name"]): item.get("element_count", 0)
-        for item in summary["physical_groups"]
-    }
-    empty = sorted(
-        f"{dimension}:{name}" for dimension, name in EXPECTED_GROUPS
-        if counts.get((dimension, name), 0) <= 0
-    )
-    if empty:
-        raise RuntimeError(f"Empty Physical Groups: {empty}")
-    if summary["tetrahedron_elements"] <= 0 or summary["triangle_elements"] <= 0:
-        raise RuntimeError("Volume mesh must contain tetrahedra and boundary triangles")
-    return summary
-
+    return validate_msh4_mesh(path, EXPECTED_GROUPS)
 
 def run_case(
     case_directory: Path,

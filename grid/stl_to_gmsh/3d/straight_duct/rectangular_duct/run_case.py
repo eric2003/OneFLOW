@@ -20,7 +20,7 @@ if str(GEO) not in sys.path:
 
 from generate_rectangular_duct import generate, load_geometry_config
 from grid.stl_import.cut_surface_cli import main as cut_main
-from grid.stl_to_gmsh.converter import inspect_msh4
+from grid.stl_to_gmsh.mesh_validation import validate_msh4_mesh
 from grid.stl_to_gmsh.generate_volume_mesh import generate as mesh_stl
 from grid.stl_to_gmsh.gmsh_msh import GmshMshError, read_surface_triangles
 from grid.stl_to_gmsh.swept_surface import write_binary_stl
@@ -268,18 +268,7 @@ def run_case(
             "feature_angle_degrees": 40.0,
         }
 
-    summary = inspect_msh4(mesh)
-    groups = {(item["dimension"], item["name"]) for item in summary["physical_groups"]}
-    if groups != GROUPS:
-        raise RuntimeError(f"Physical Groups mismatch: {groups}")
-    counts = {
-        (item["dimension"], item["name"]): item.get("element_count", 0)
-        for item in summary["physical_groups"]
-    }
-    if any(counts.get(group, 0) <= 0 for group in GROUPS):
-        raise RuntimeError("One or more required Physical Groups contain no elements")
-    if not summary["tetrahedron_elements"]:
-        raise RuntimeError("volume mesh contains no TETRA_4 elements")
+    summary = validate_msh4_mesh(mesh, GROUPS)
 
     result = {
         "schema": "oneflow.straight-rectangular-duct.route-validation",
