@@ -169,9 +169,9 @@ def export_msh2_surface_regions(
     }
     manifest_path = output_stl.parent / "region_manifest.json"
     manifest_path.write_text(
-        json.dumps(manifest, indent=2, sort_keys=True) + "\\n",
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
-        newline="\\n",
+        newline="\n",
     )
     return {
         "grouped_faces": grouped,
