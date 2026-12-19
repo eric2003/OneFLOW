@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 namespace ONEFLOW { struct GmshMesh; }
 
@@ -19,4 +20,15 @@ void ExportTjunctionSurfaceRequest(
     const std::string& requestFile,
     const std::string& resultFile);
 
+struct NamedSurfaceExportGroup {
+    std::string physicalGroup;
+    std::string region;
+    std::string subregion;
+};
+void ExportNamedSurfaceMesh(
+    const GmshMesh& mesh,
+    const std::string& outputStl,
+    const std::vector<NamedSurfaceExportGroup>& groups);
+
 } // namespace ONEFLOW
+

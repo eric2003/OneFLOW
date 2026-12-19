@@ -2101,6 +2101,230 @@ int run_circular_tee_generic_planar_cut_volume(int argc, char** argv) {
   return 0;
 }
 
+
+int run_pipe_bend_occ_to_stl_case(int argc, char** argv) {
+  fs::path caseDirectory;
+  std::string gmshExecutable;
+  double meshSize = 0.25;
+  std::string mshVersion = "4.1";
+  for (int i = 2; i < argc; ++i) {
+    const std::string option = argv[i];
+    if (option == "--help") {
+      std::cout << "pipe-bend-occ-to-stl-case --case-directory <dir> --gmsh <executable> "
+                   "[--mesh-size <m>] [--msh-version 4.1|2.2]\\n";
+      return 0;
+    }
+    if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
+    const std::string value = argv[++i];
+    if (option == "--case-directory") caseDirectory = value;
+    else if (option == "--gmsh") gmshExecutable = value;
+    else if (option == "--mesh-size") meshSize = std::stod(value);
+    else if (option == "--msh-version") mshVersion = value;
+    else throw std::invalid_argument("unknown Pipe Bend OCC-to-STL option: " + option);
+  }
+  if (caseDirectory.empty() || gmshExecutable.empty())
+    throw std::invalid_argument("pipe-bend-occ-to-stl-case requires --case-directory and --gmsh");
+  if (!std::isfinite(meshSize) || meshSize <= 0.0)
+    throw std::invalid_argument("Pipe Bend mesh size must be positive and finite");
+  if (mshVersion != "4.1" && mshVersion != "2.2")
+    throw std::invalid_argument("Pipe Bend volume MSH version must be 4.1 or 2.2");
+
+  caseDirectory = fs::absolute(caseDirectory).lexically_normal();
+  const fs::path repositoryRoot = find_repository_root_from_executable(argv[0]);
+  require_external_case_directory(caseDirectory, repositoryRoot);
+  const fs::path inputDirectory = caseDirectory / "input";
+  const fs::path resultsDirectory = caseDirectory / "results";
+  const fs::path eventsDirectory = caseDirectory / "events";
+  fs::remove_all(eventsDirectory);
+  fs::create_directories(inputDirectory);
+  fs::create_directories(resultsDirectory);
+  fs::create_directories(eventsDirectory);
+
+  const std::string implementationId = "pipe_bend.90_degree.occ_to_stl";
+  const fs::path implementationEvents = eventsDirectory / "implementation_events.jsonl";
+  const fs::path geometryFile = inputDirectory / "pipe_bend_90_degree_occ.geo";
+  const fs::path surfaceMeshFile = inputDirectory / "pipe_bend_90_degree_occ_surface.msh";
+  const fs::path stlFile = inputDirectory / "pipe_bend_90_degree_occ.stl";
+  const fs::path volumeMeshFile = resultsDirectory / "pipe_bend_90_degree.msh";
+  for (const fs::path& stale : {
+      geometryFile, surfaceMeshFile, stlFile,
+      stlFile.parent_path() / "region_manifest.json",
+      stlFile.parent_path() / (stlFile.stem().string() + ".geometry.json"),
+      resultsDirectory / "pipe_bend_90_degree.geo",
+      volumeMeshFile,
+      resultsDirectory / "pipe_bend_90_degree.report.json",
+      resultsDirectory / "pipe_bend_90_degree.events.jsonl",
+      resultsDirectory / "occ_route.report.json"})
+    fs::remove(stale);
+
+  {
+    ImplementationStageScope stage(
+        implementationEvents, "source_geometry_generation",
+        "Native C++ OCC geometry and source surface mesh generation started.",
+        nullptr, implementationId);
+    const fs::path executable = fs::absolute(argv[0]).lexically_normal();
+    const auto geometryResult = ONEFLOW::RunProcess(
+        executable.string(),
+        {"pipe-bend-occ-geo", "--output", geometryFile.string(),
+         "--mesh-size", std::to_string(meshSize), "--msh-version", "2.2"},
+        repositoryRoot.string());
+    if (!geometryResult.started || geometryResult.exitCode != 0)
+      throw std::runtime_error("Native C++ Pipe Bend OCC geometry generation failed: " +
+          geometryResult.errorMessage + geometryResult.output);
+
+    const auto surfaceResult = ONEFLOW::RunProcess(
+        gmshExecutable,
+        {geometryFile.string(), "-2", "-format", "msh2", "-o", surfaceMeshFile.string()},
+        caseDirectory.string());
+    if (!surfaceResult.started || surfaceResult.exitCode != 0)
+      throw std::runtime_error("Gmsh Pipe Bend OCC surface meshing failed: " +
+          surfaceResult.errorMessage + surfaceResult.output);
+    if (!fs::is_regular_file(surfaceMeshFile) || fs::file_size(surfaceMeshFile) == 0)
+      throw std::runtime_error("Gmsh did not create the Pipe Bend OCC surface MSH");
+    stage.Complete("PASS", "Native C++ OCC geometry and source surface mesh generation completed.");
+  }
+
+  {
+    ImplementationStageScope stage(
+        implementationEvents, "surface_export",
+        "Native C++ named physical surface export started.",
+        nullptr, implementationId);
+    std::ifstream input(surfaceMeshFile, std::ios::binary);
+    if (!input) throw std::runtime_error("Cannot open Pipe Bend OCC surface MSH");
+    const std::string content{
+        std::istreambuf_iterator<char>{input}, std::istreambuf_iterator<char>{}};
+    if (input.bad()) throw std::runtime_error("Failed reading Pipe Bend OCC surface MSH");
+    const ONEFLOW::GmshMesh mesh = ONEFLOW::ReadGmsh22AsciiMesh(content);
+    ONEFLOW::ExportNamedSurfaceMesh(mesh, stlFile.string(), {
+        {"wall", "wall", ""},
+        {"inflow", "inflow", "inlet_port"},
+        {"outflow", "outflow", "outlet_port"}
+    });
+
+    auto hashFile = [](const fs::path& path) {
+      std::ifstream stream(path, std::ios::binary);
+      if (!stream) throw std::runtime_error("Cannot read file for SHA-256: " + path.string());
+      const std::string bytes{
+          std::istreambuf_iterator<char>{stream}, std::istreambuf_iterator<char>{}};
+      if (stream.bad()) throw std::runtime_error("Failed reading file for SHA-256: " + path.string());
+      return ONEFLOW::ComputeSha256(bytes);
+    };
+    nlohmann::json regionManifest;
+    {
+      std::ifstream stream(inputDirectory / "region_manifest.json");
+      if (!stream) throw std::runtime_error("Cannot read exported Pipe Bend region manifest");
+      stream >> regionManifest;
+    }
+    nlohmann::json geometryManifest{
+        {"schema", "oneflow.stl-geometry-manifest"},
+        {"version", 1},
+        {"asset_id", "geometry.pipe_bend.90_degree.occ_to_stl"},
+        {"geometry", "pipe_bend_90_degree"},
+        {"geometry_source", "occ_to_stl"},
+        {"units", "m"},
+        {"parameters", {
+            {"radius", 0.5}, {"bend_radius", 1.0}, {"inlet_length", 1.5},
+            {"outlet_length", 1.5}, {"angle_degrees", 90.0}, {"bend_divisions", 24}
+        }},
+        {"generator", {
+            {"name", "gmsh_opencascade_sweep"}, {"version", "1.0"},
+            {"source", "OneFLOW_Geometry_CLI"}
+        }},
+        {"surface_mesh", {
+            {"file", surfaceMeshFile.filename().string()},
+            {"sha256", hashFile(surfaceMeshFile)}
+        }},
+        {"stl_file", stlFile.filename().string()},
+        {"stl_sha256", hashFile(stlFile)},
+        {"region_manifest", "region_manifest.json"},
+        {"region_triangle_counts", {
+            {"wall", regionManifest["regions"]["wall"]["triangle_count"]},
+            {"inflow", regionManifest["regions"]["inflow"]["triangle_count"]},
+            {"outflow", regionManifest["regions"]["outflow"]["triangle_count"]}
+        }}
+    };
+    std::ofstream geometryStream(stlFile.parent_path() /
+        (stlFile.stem().string() + ".geometry.json"));
+    if (!geometryStream) throw std::runtime_error("Cannot write Pipe Bend geometry manifest");
+    geometryStream << geometryManifest.dump(2) << std::endl;
+    if (!geometryStream) throw std::runtime_error("Failed writing Pipe Bend geometry manifest");
+    stage.Complete("PASS", "Native C++ named physical surface export completed.");
+  }
+
+  {
+    ImplementationStageScope stage(
+        implementationEvents, "surface_validation",
+        "Native C++ closed-shell and region-manifest validation started.",
+        nullptr, implementationId);
+    const ONEFLOW::StlMesh surface = ONEFLOW::StlMeshReader::Read(stlFile.string());
+    ONEFLOW::StlMeshInspectionOptions inspectionOptions;
+    inspectionOptions.topologyWeldTolerance = 1.0e-9;
+    const auto inspection = ONEFLOW::InspectStlMesh(surface, inspectionOptions);
+    if (!inspection.topologyEvaluated ||
+        !inspection.topology.IsClosedGenusZeroShell() ||
+        !inspection.topology.HasConsistentOutwardOrientation())
+      throw std::runtime_error("Exported Pipe Bend STL is not a closed, outward-oriented genus-zero shell");
+    (void)ONEFLOW::ReadAndValidateStlSurfaceRegionManifest(
+        inputDirectory / "region_manifest.json", stlFile, 1.0e-10);
+    stage.Complete("PASS", "Native C++ closed-shell and region-manifest validation completed.");
+  }
+
+  ONEFLOW::NativeStlVolumeMeshOptions volumeOptions;
+  volumeOptions.stlFile = stlFile.string();
+  volumeOptions.regionManifestFile = (inputDirectory / "region_manifest.json").string();
+  volumeOptions.meshSizeMin = meshSize;
+  volumeOptions.meshSizeMax = meshSize;
+  volumeOptions.surfaceAngleDegrees = 40.0;
+  volumeOptions.curveAngleDegrees = 180.0;
+  volumeOptions.volumeMesh.gmshExecutable = gmshExecutable;
+  volumeOptions.volumeMesh.mshVersion = mshVersion;
+  volumeOptions.volumeMesh.meshFile = volumeMeshFile.string();
+  volumeOptions.volumeMesh.workingDirectory = caseDirectory.string();
+  volumeOptions.volumeMesh.reportFile =
+      (resultsDirectory / "pipe_bend_90_degree.report.json").string();
+  volumeOptions.volumeMesh.eventsFile =
+      (resultsDirectory / "pipe_bend_90_degree.events.jsonl").string();
+  volumeOptions.volumeMesh.implementationId = implementationId;
+  volumeOptions.volumeMesh.stageId = "volume_mesh_generation";
+  ONEFLOW::NativeVolumeMeshResult volumeResult;
+  {
+    ImplementationStageScope stage(
+        implementationEvents, "volume_mesh_generation",
+        "Native C++ STL volume mesh generation started.",
+        nullptr, implementationId);
+    volumeResult = ONEFLOW::GenerateAndValidateNativeStlVolumeMesh(volumeOptions);
+    stage.Complete("PASS", "Native C++ STL volume mesh generation completed.");
+  }
+
+  nlohmann::json routeReport{
+      {"schema", "oneflow.pipe-bend-route-report"},
+      {"version", 1},
+      {"geometry_variant", "90_degree"},
+      {"geometry_source", "occ_to_stl"},
+      {"geometry", geometryFile.string()},
+      {"surface_mesh", surfaceMeshFile.string()},
+      {"stl", stlFile.string()},
+      {"mesh", volumeResult.meshFile},
+      {"mesh_report", volumeResult.reportFile},
+      {"validated", true},
+      {"mesh_summary", {
+          {"node_count", volumeResult.nodeCount},
+          {"element_count", volumeResult.elementCount},
+          {"tetrahedron_count", volumeResult.tetrahedronCount},
+          {"physical_group_count", volumeResult.physicalGroupCount}
+      }}
+  };
+  const fs::path routeReport = resultsDirectory / "occ_route.report.json";
+  std::ofstream reportStream(routeReport);
+  if (!reportStream) throw std::runtime_error("Cannot write Pipe Bend OCC-to-STL route report");
+  reportStream << routeReport.dump(2) << std::endl;
+  if (!reportStream) throw std::runtime_error("Failed writing Pipe Bend OCC-to-STL route report");
+
+  std::cout << "PASS: native C++ 90-degree Pipe Bend OCC-to-STL generated "
+            << volumeResult.meshFile << std::endl;
+  return 0;
+}
+
 int run_mesh_stl_volume(int argc, char** argv) {
   ONEFLOW::NativeStlVolumeMeshOptions options;
   auto& volume = options.volumeMesh;
@@ -2839,6 +3063,7 @@ int main(int argc,char** argv){
     return run_oecd_nea_vattenfall_case(argc,argv,"generic_planar_cut");
   if(argc>1 && std::string(argv[1])=="convert-stl") return run_convert_stl(argc,argv);
   if(argc>1 && std::string(argv[1])=="mesh-volume") return run_mesh_volume(argc,argv);
+  if(argc>1 && std::string(argv[1])=="pipe-bend-occ-to-stl-case") return run_pipe_bend_occ_to_stl_case(argc,argv);
   if(argc>1 && std::string(argv[1])=="mesh-stl-volume") return run_mesh_stl_volume(argc,argv);
   if(argc>1 && std::string(argv[1])=="circular-tee-occ-stl-volume") return run_circular_tee_occ_stl_volume(argc,argv);
   if(argc>1 && std::string(argv[1])=="circular-tee-occ-native-case") return run_circular_tee_occ_native_case(argc,argv);

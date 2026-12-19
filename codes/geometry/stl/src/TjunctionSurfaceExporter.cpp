@@ -379,4 +379,95 @@ void ExportTjunctionSurfaceMesh(
     ExportTjunctionSurfaceRequest(requestPath.string(), resultFile);
 }
 
+
+void ExportNamedSurfaceMesh(
+    const GmshMesh& mesh,
+    const std::string& outputStl,
+    const std::vector<NamedSurfaceExportGroup>& groups)
+{
+    if (outputStl.empty() || groups.empty())
+        throw std::invalid_argument("Named surface export requires an output STL and physical-group mapping");
+
+    std::map<std::string, Faces> regions;
+    std::map<std::string, std::pair<std::string, Faces>> subregions;
+    std::map<std::string, NamedSurfaceExportGroup> mappings;
+    for (const auto& group : groups) {
+        if (group.physicalGroup.empty() || group.region.empty())
+            throw std::invalid_argument("Named surface export group and region names must not be empty");
+        if (!mappings.emplace(group.physicalGroup, group).second)
+            throw std::invalid_argument("Duplicate physical group in named surface export: " + group.physicalGroup);
+        regions.try_emplace(group.region);
+        if (!group.subregion.empty() &&
+            !subregions.emplace(group.subregion, std::make_pair(group.region, Faces{})).second)
+            throw std::invalid_argument("Duplicate subregion in named surface export: " + group.subregion);
+    }
+
+    for (const GmshElement& element : mesh.elements) {
+        if (element.entityDimension != 2) continue;
+        if (element.type != 2 || element.nodeTags.size() != 3)
+            throw std::invalid_argument("Named surface export accepts only first-order TRI_3 elements");
+        const auto entity = std::make_pair(2, element.entityTag);
+        const auto tags = mesh.entityPhysicalTags.find(entity);
+        if (tags == mesh.entityPhysicalTags.end() || tags->second.size() != 1)
+            throw std::invalid_argument("Surface entity must belong to exactly one physical group");
+        const auto physical = mesh.physicalNames.find({2, tags->second.front()});
+        if (physical == mesh.physicalNames.end() || physical->second.empty())
+            throw std::invalid_argument("Surface physical group has no name");
+        const auto mapping = mappings.find(physical->second);
+        if (mapping == mappings.end())
+            throw std::invalid_argument("Unexpected surface physical group: " + physical->second);
+
+        Face face{};
+        for (std::size_t corner = 0; corner < 3; ++corner) {
+            const auto node = mesh.nodeTagToIndex.find(element.nodeTags[corner]);
+            if (node == mesh.nodeTagToIndex.end() || node->second >= mesh.nodes.size())
+                throw std::invalid_argument("Surface element references an unknown node");
+            face[corner] = mesh.nodes[node->second].coordinates;
+        }
+        regions.at(mapping->second.region).push_back(face);
+        if (!mapping->second.subregion.empty())
+            subregions.at(mapping->second.subregion).second.push_back(face);
+    }
+
+    for (const auto& [name, faces] : regions) ValidateFaces(faces, name);
+    for (const auto& [name, item] : subregions) ValidateFaces(item.second, name);
+
+    const std::filesystem::path output =
+        std::filesystem::absolute(outputStl).lexically_normal();
+    if (output.extension() != ".stl")
+        throw std::invalid_argument("Named surface export output must use the .stl extension");
+    std::filesystem::create_directories(output.parent_path());
+
+    Faces closedFaces;
+    for (const auto& [name, faces] : regions)
+        closedFaces.insert(closedFaces.end(), faces.begin(), faces.end());
+    const Json closedRecord = WritePatch(output, closedFaces, "closed-fluid-domain");
+
+    Json regionRecords = Json::object();
+    for (const auto& [name, faces] : regions) {
+        const auto path = output.parent_path() /
+            (output.stem().string() + "." + name + ".stl");
+        regionRecords[name] = WritePatch(path, faces, name);
+    }
+    Json subregionRecords = Json::object();
+    for (const auto& [name, item] : subregions) {
+        const auto path = output.parent_path() /
+            (output.stem().string() + "." + name + ".stl");
+        subregionRecords[name] = WritePatch(path, item.second, name, item.first);
+    }
+
+    const auto manifestPath = output.parent_path() / "region_manifest.json";
+    Json manifest{
+        {"schema", ManifestSchema},
+        {"version", 1},
+        {"closed_surface_sha256", closedRecord["sha256"]},
+        {"regions", regionRecords},
+        {"subregions", subregionRecords}
+    };
+    std::ofstream stream(manifestPath);
+    if (!stream) throw std::runtime_error("Cannot write named surface region manifest");
+    stream << manifest.dump(2) << std::endl;
+    if (!stream) throw std::runtime_error("Failed writing named surface region manifest");
+}
+
 } // namespace ONEFLOW

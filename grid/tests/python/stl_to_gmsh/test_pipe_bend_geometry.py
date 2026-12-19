@@ -944,5 +944,88 @@ class PipeBendGeometryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "mesh_size"):
             shared.run_case(Path("unused"), gmsh="gmsh", mesh_size=0)
 
+
+    def test_occ_to_stl_cpp_runner_is_a_thin_native_cli_launcher(self):
+        runner_path = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_to_stl/"
+            "automatic_tetrahedra/cpp/run_case.py"
+        )
+        self.assertTrue(runner_path.is_file())
+        source = runner_path.read_text(encoding="utf-8")
+        self.assertIn('"pipe-bend-occ-to-stl-case"', source)
+        self.assertNotIn("run_pipe_bend_route", source)
+        self.assertNotIn("generate_volume_mesh", source)
+        catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
+        entry = next(
+            item for item in catalog["cases"]
+            if item["id"] == "stl_to_gmsh_pipe_bend_90_degree_occ_to_stl"
+        )
+        cpp = next(
+            item for item in entry["execution"]["implementations"]
+            if item["id"] == "native_cpp_geometry"
+        )
+        self.assertEqual(cpp["kind"], "cpp")
+        self.assertEqual(
+            cpp["script"],
+            str(runner_path.relative_to(ROOT)).replace("\\", "/"),
+        )
+
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1" and _find_gmsh(),
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 and configure GMSH_EXECUTABLE or install Gmsh",
+    )
+    def test_cpp_occ_to_stl_route_executes_all_core_stages_in_cpp(self):
+        runner_path = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_to_stl/"
+            "automatic_tetrahedra/cpp/run_case.py"
+        )
+        spec = importlib.util.spec_from_file_location(
+            "oneflow_pipe_bend_occ_to_stl_cpp_runner", runner_path
+        )
+        runner = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(runner)
+        from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
+        try:
+            executable = discover_geometry_executable()
+        except RuntimeError as error:
+            self.skipTest(str(error))
+        gmsh = _find_gmsh()
+        with tempfile.TemporaryDirectory() as temporary:
+            case_directory = Path(temporary) / "case"
+            mesh = runner.run_case(
+                case_directory, gmsh=gmsh, mesh_size=0.25, executable=executable
+            )
+            self.assertTrue(mesh.is_file())
+            self.assertTrue(json.loads(
+                (case_directory / "results" / "occ_route.report.json").read_text()
+            )["validated"])
+            events_dir = case_directory / "events"
+            records = [
+                json.loads(line)
+                for line in (events_dir / "implementation_events.jsonl").read_text().splitlines()
+            ]
+            expected = [
+                "source_geometry_generation", "surface_export",
+                "surface_validation", "volume_mesh_generation",
+            ]
+            self.assertEqual(
+                [item["stage"] for item in records if item["event"] == "stage_start"],
+                expected,
+            )
+            self.assertEqual(len(records), 8)
+            self.assertTrue(all(item["language"] == "cpp" for item in records))
+            self.assertTrue(all(item["role"] == "core" for item in records))
+            execution_log = (events_dir / "implementation_execution.log").read_text()
+            self.assertEqual(execution_log.count("[IMPLEMENTATION][START]"), 4)
+            self.assertEqual(execution_log.count("[IMPLEMENTATION][END]"), 4)
+            manifest = json.loads(
+                (case_directory / "input" / "region_manifest.json").read_text()
+            )
+            self.assertEqual(set(manifest["regions"]), {"wall", "inflow", "outflow"})
+            self.assertEqual(
+                {name: item["parent_region"] for name, item in manifest["subregions"].items()},
+                {"inlet_port": "inflow", "outlet_port": "outflow"},
+            )
+
 if __name__ == "__main__":
     unittest.main()
