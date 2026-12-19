@@ -322,6 +322,11 @@ class PipeBendGeometryTest(unittest.TestCase):
             self.assertEqual({item["language"] for item in volume_records}, {"python"})
             self.assertEqual({item["module"] for item in volume_records}, {"grid.stl_to_gmsh.generate_volume_mesh"})
 
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
+        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for this integration test",
+    )
     def test_gmsh_generates_90_degree_occ_native_volume(self):
         import importlib.util
 

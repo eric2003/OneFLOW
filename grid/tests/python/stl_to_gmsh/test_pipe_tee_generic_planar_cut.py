@@ -140,10 +140,17 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         stl_volume_start = route.index(
             '"OneFLOW_Geometry_CLI", "mesh-stl-volume"'
         )
-        stl_volume_end = route.index("};", stl_volume_start)
+        stl_volume_end = route.index(
+            "if (invoke_cli_handler(run_mesh_stl_volume, volumeArguments)",
+            stl_volume_start,
+        )
         stl_volume_arguments = route[stl_volume_start:stl_volume_end]
         self.assertIn('"--events", meshEvents.string()', stl_volume_arguments)
+        self.assertIn("volumeArguments.insert(volumeArguments.end()", stl_volume_arguments)
         self.assertIn('"--implementation-events"', stl_volume_arguments)
+        self.assertIn('"--execution-id", adapterExecution.executionId', stl_volume_arguments)
+        self.assertIn('"--parent-execution-id", adapterExecution.parentExecutionId', stl_volume_arguments)
+        self.assertIn('"--root-execution-id", adapterExecution.rootExecutionId', stl_volume_arguments)
         self.assertEqual(route.count('"--events", meshEvents.string()'), 2)
 
     def test_classification_angles_match_reparametrization_reference(self):
