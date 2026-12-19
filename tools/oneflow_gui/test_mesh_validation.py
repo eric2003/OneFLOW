@@ -2184,7 +2184,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         self.assertEqual(
             Path(cpp_command[1]).resolve(),
-            (repository_root / "grid/stl_to_gmsh/run_pipe_geometry_case.py").resolve(),
+            (repository_root / "grid/stl_to_gmsh/run_pipe_geometry_native_cpp_case.py").resolve(),
         )
         geometry_index = cpp_command.index("--geometry")
         self.assertEqual(cpp_command[geometry_index + 1], "pipe-bend")
@@ -4017,6 +4017,19 @@ class HybridCppInventoryTest(unittest.TestCase):
                         self.assertNotIn("generate_volume_mesh", cpp_source)
                         self.assertIn("OneFLOW_Geometry_CLI", cpp_source)
                         self.assertNotEqual(cpp_source, hybrid_source)
+                    elif entry["id"] == "stl_to_gmsh_pipe_bend_90_degree_manual_stl":
+                        # The frozen Hybrid path continues to use Python volume
+                        # meshing; only the independent CPP adapter calls mesh-stl-volume.
+                        self.assertIn("generate_volume_mesh", hybrid_source)
+                        self.assertNotIn("generate_volume_mesh", cpp_source)
+                        self.assertEqual(cpp_script.name, "run_pipe_geometry_native_cpp_case.py")
+                        native_source = (
+                            root / "grid" / "stl_to_gmsh"
+                            / "run_pipe_geometry_native_cpp_case.py"
+                        ).read_text(encoding="utf-8")
+                        self.assertIn('"mesh-stl-volume"', native_source)
+                        self.assertIn('"--region-manifest"', native_source)
+                        self.assertNotIn("sys.executable", native_source)
                     elif entry["id"] == "stl_to_gmsh_pipe_bend_90_degree_occ_to_stl":
                         # The C++ OCC-to-STL route now owns source-surface export,
                         # shell validation and volume meshing. Keep the frozen

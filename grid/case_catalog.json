@@ -991,7 +991,7 @@
             "id": "native_cpp_geometry",
             "label": "Native C++ (Production)",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/run_pipe_geometry_case.py",
+            "script": "grid/stl_to_gmsh/run_pipe_geometry_native_cpp_case.py",
             "geometry": "pipe-bend",
             "compiler_standard": "c++20",
             "workspace_component": "cpp"

@@ -81,7 +81,15 @@ cmake --build build --config Debug --target OneFLOWGeometry
 & ".\\build\\bin\\Debug\\OneFLOWGeometry.exe" pipe-bend --output "$env:USERPROFILE/.oneflow/mesh-generation/generated_stl/pipe_bend_90_degree/pipe_bend_90_degree_cpp.stl"
 ```
 
-The Python Runner only locates and invokes this prebuilt executable. It never invokes a compiler. Set `ONEFLOW_GEOMETRY_EXECUTABLE` when the executable is outside the standard CMake build locations.
+The general-purpose `run_pipe_geometry_case.py` adapter remains Python-backed for
+generic mesh-generation workflows and the existing Hybrid route. The
+90-degree Manual STL native C++ catalog implementation uses the dedicated
+`run_pipe_geometry_native_cpp_case.py` adapter, which passes the generated
+region manifest to the native C++ `mesh-stl-volume` command.
+
+The Python adapters only locate and invoke this prebuilt executable; they
+never invoke a compiler. Set `ONEFLOW_GEOMETRY_EXECUTABLE` when the executable
+is outside the standard CMake build locations.
 
 `OneFLOWGeometry list` reports registered geometry commands (`pipe-bend`, `s-bend` and `circular-pipe`) and `OneFLOWGeometry --help` displays command usage. The S-bend constructor is part of the same shared `OneFLOW_Geometry` kernel; see [`../s_bend/geometry/README.md`](../../s_bend/geometry/README.md).
 
@@ -183,10 +191,10 @@ The shared Mesh-to-CFD Validation GUI exposes both the Python reference and nati
 
 ## Shared native geometry Case runner
 
-The process adapter is shared by all pipe geometries at
-`grid/stl_to_gmsh/run_pipe_geometry_case.py`. It accepts the geometry command
-as configuration and delegates both geometry generation and volume meshing to
-the existing native CLI and generic Gmsh adapter:
+The general-purpose process adapter
+`grid/stl_to_gmsh/run_pipe_geometry_case.py` remains available for Python-
+backed volume-meshing workflows. The native C++ Manual STL route uses the
+separate `grid/stl_to_gmsh/run_pipe_geometry_native_cpp_case.py` adapter:
 
 ```powershell
 python grid/stl_to_gmsh/run_pipe_geometry_case.py --geometry pipe-bend --case-directory "$env:USERPROFILE/.oneflow/mesh-generation/pipe_bend" --gmsh "C:/software/gmsh-4.15.2/gmsh.EXE"

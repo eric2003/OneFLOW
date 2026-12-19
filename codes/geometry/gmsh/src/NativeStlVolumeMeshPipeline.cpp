@@ -167,11 +167,32 @@ fs::path WriteClassifiedGeometry(const NativeStlVolumeMeshOptions& options)
         }
         caps[parent].push_back({entry.first, bounds});
     }
-    for (const std::string parent : {"inflow", "outflow"})
-        if (caps[parent].empty())
-            throw std::runtime_error(
-                "classified whole-shell reconstruction requires named planar " +
-                parent + " subregions");
+    for (const std::string parent : {"inflow", "outflow"}) {
+        if (caps[parent].empty()) {
+            const auto region = regions.regions.find(parent);
+            if (region == regions.regions.end())
+                throw std::runtime_error(
+                    "classified whole-shell reconstruction requires an " + parent + " region");
+            // Simple generated pipe shells expose one aggregate planar cap per
+            // port but no finer subregions. Use that checksum-validated patch
+            // as the cap selector; multi-port junctions continue to use their
+            // explicitly named subregions above.
+            const Bounds bounds = ReadBounds(region->second.file);
+            std::array<double, 3> extents{};
+            for (std::size_t axis = 0; axis < 3; ++axis)
+                extents[axis] = bounds.upper[axis] - bounds.lower[axis];
+            const std::size_t planeAxis = static_cast<std::size_t>(
+                std::distance(extents.begin(), std::min_element(extents.begin(), extents.end())));
+            if (extents[planeAxis] > capTolerance) {
+                std::ostringstream message;
+                message << parent << " aggregate region is not an axis-aligned planar port patch; "
+                        << "smallest extent=" << Number(extents[planeAxis])
+                        << " m, tolerance=" << Number(capTolerance) << " m";
+                throw std::runtime_error(message.str());
+            }
+            caps[parent].push_back({parent, bounds});
+        }
+    }
 
     const std::string sourcePath = stl.generic_string();
     if (sourcePath.find('"') != std::string::npos)

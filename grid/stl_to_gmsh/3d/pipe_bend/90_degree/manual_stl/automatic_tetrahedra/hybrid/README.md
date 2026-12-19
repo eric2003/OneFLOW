@@ -1,10 +1,10 @@
-# Native C++ implementation
+# Hybrid implementation
 
-This route uses the shared `OneFLOWGeometry pipe-bend` command. The geometry
-algorithm is implemented in `codes/geometry/constructors` and linked into
-the single CMake target `OneFLOWGeometry`.
+This route retains the shared C++ geometry producer and the Python-backed
+volume-meshing path. Its process adapter is
+`grid/stl_to_gmsh/run_pipe_geometry_hybrid_case.py`.
 
-The shared Python process adapter is
-`grid/stl_to_gmsh/run_pipe_geometry_case.py`; the Case Catalog selects
-`--geometry pipe-bend`. No route-specific C++ executable or run-time
-compilation is introduced.
+The Hybrid route remains separate from the native C++ implementation:
+`run_pipe_geometry_native_cpp_case.py` owns the native `mesh-stl-volume`
+stage, while this route continues to use
+`grid/stl_to_gmsh/generate_volume_mesh.py`.

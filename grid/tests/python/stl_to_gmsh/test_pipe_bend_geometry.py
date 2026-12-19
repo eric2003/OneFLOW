@@ -292,20 +292,30 @@ class PipeBendGeometryTest(unittest.TestCase):
         and _find_gmsh(),
         "Set ONEFLOW_RUN_GMSH_TESTS=1 and configure GMSH_EXECUTABLE or install Gmsh",
     )
-    def test_shared_native_pipe_geometry_runner_writes_stage_events(self):
-        from grid.stl_to_gmsh import run_pipe_geometry_case as runner
+    def test_native_cpp_pipe_geometry_runner_writes_stage_events(self):
+        from grid.stl_to_gmsh import run_pipe_geometry_native_cpp_case as runner
 
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             executable = root / "OneFLOW_Geometry_CLI.exe"
             executable.write_text("test executable", encoding="utf-8")
             original_run = runner.subprocess.run
+            commands = []
 
             def fake_run(command, **kwargs):
-                if command[0] == str(executable):
-                    output = Path(command[command.index("--output") + 1])
+                commands.append(command)
+                if command[1] == "mesh-stl-volume":
+                    output = Path(command[command.index("--msh") + 1])
+                    event_path = Path(command[command.index("--events") + 1])
+                    event_path.parent.mkdir(parents=True, exist_ok=True)
+                    event_path.write_text(json.dumps({
+                        "language": "cpp",
+                        "module": "NativeVolumeMeshPipeline",
+                        "stage_id": "volume_mesh_generation",
+                    }) + "\n", encoding="utf-8")
                 else:
                     output = Path(command[command.index("--output") + 1])
+                    (output.parent / "region_manifest.json").write_text("{}", encoding="utf-8")
                 output.parent.mkdir(parents=True, exist_ok=True)
                 output.write_text("test artifact", encoding="utf-8")
                 return subprocess.CompletedProcess(command, 0)
@@ -334,8 +344,55 @@ class PipeBendGeometryTest(unittest.TestCase):
             ]
             self.assertEqual({item["language"] for item in source_records}, {"cpp"})
             self.assertEqual({item["module"] for item in source_records}, {"OneFLOW_Geometry_CLI"})
-            self.assertEqual({item["language"] for item in volume_records}, {"python"})
-            self.assertEqual({item["module"] for item in volume_records}, {"grid.stl_to_gmsh.generate_volume_mesh"})
+            self.assertEqual({item["language"] for item in volume_records}, {"cpp"})
+            self.assertEqual({item["module"] for item in volume_records}, {"NativeVolumeMeshPipeline"})
+            self.assertEqual(len(commands), 2)
+            self.assertTrue(all(command[0] == str(executable) for command in commands))
+            self.assertEqual(commands[1][1], "mesh-stl-volume")
+            self.assertIn("--region-manifest", commands[1])
+            self.assertEqual(
+                Path(commands[1][commands[1].index("--region-manifest") + 1]),
+                root / "cpp" / "stl_to_gmsh" / "input" / "region_manifest.json",
+            )
+            self.assertEqual(commands[1][commands[1].index("--stage-id") + 1], "volume_mesh_generation")
+            self.assertNotIn("generate_volume_mesh.py", " ".join(commands[1]))
+
+    @unittest.skipUnless(
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
+        and _find_gmsh(),
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 and configure GMSH_EXECUTABLE or install Gmsh",
+    )
+    def test_native_cpp_manual_stl_generates_region_aware_volume_mesh(self):
+        from grid.stl_to_gmsh import run_pipe_geometry_native_cpp_case as runner
+
+        gmsh = _find_gmsh()
+        executable = runner.discover_geometry_executable()
+        with tempfile.TemporaryDirectory() as temporary:
+            case_directory = Path(temporary)
+            mesh = runner.run_case(
+                case_directory, gmsh=gmsh, mesh_size=0.25,
+                executable=executable, geometry="pipe-bend",
+            )
+            report = json.loads(
+                mesh.with_suffix(".report.json").read_text(encoding="utf-8")
+            )
+            self.assertTrue(report["validated"])
+            self.assertEqual(report["status"], "success")
+            self.assertGreater(report["tetrahedral_topology"]["tetrahedron_count"], 0)
+            self.assertEqual(
+                {(item["name"], item["dimension"]) for item in report["physical_groups"]},
+                {("wall", 2), ("inflow", 2), ("outflow", 2), ("fluid_domain", 3)},
+            )
+            manifest = json.loads(
+                (case_directory / "input" / "region_manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(set(manifest["regions"]), {"wall", "inflow", "outflow"})
+            self.assertFalse(manifest.get("subregions"))
+            event_path = case_directory / "events" / "volume_mesh_generation.events.jsonl"
+            records = [json.loads(line) for line in event_path.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual({item["language"] for item in records}, {"cpp"})
+            self.assertEqual({item["module"] for item in records}, {"NativeVolumeMeshPipeline"})
+            self.assertEqual({item["stage_id"] for item in records}, {"volume_mesh_generation"})
 
     @unittest.skipUnless(
         os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"

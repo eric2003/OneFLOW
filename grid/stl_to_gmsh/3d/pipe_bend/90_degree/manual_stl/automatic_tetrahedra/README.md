@@ -5,13 +5,16 @@ centerline and circular profile. It does not create an OCC solid or pass
 through an OCC-to-STL export.
 
 The Python reference implementation uses the 90-degree pipe-bend geometry
-generator. The native C++ implementation uses the shared
-`OneFLOWGeometry pipe-bend` command and the common
-`grid/stl_to_gmsh/run_pipe_geometry_case.py` adapter. Both then use the same
-region-aware Gmsh volume mesher.
+generator and Python volume mesher. The Hybrid implementation retains its
+existing Python-backed volume-meshing path.
 
-The C++ implementation is not a route-specific executable and the Python
-adapter never compiles it. Build `OneFLOWGeometry` once through CMake.
+The native C++ implementation uses the shared `OneFLOWGeometry pipe-bend`
+command and the dedicated
+`grid/stl_to_gmsh/run_pipe_geometry_native_cpp_case.py` adapter. The adapter
+passes the producer's checksum-bound `region_manifest.json` to the existing
+native `mesh-stl-volume` command. That C++ pipeline validates the closed
+shell, named `wall`/`inflow`/`outflow` regions, MSH 4.1 structure, and
+tetrahedral topology. Build `OneFLOWGeometry` once through CMake.
 
 Workspace layout:
 
