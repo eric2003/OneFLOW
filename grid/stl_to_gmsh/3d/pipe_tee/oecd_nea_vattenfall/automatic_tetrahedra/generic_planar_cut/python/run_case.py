@@ -223,8 +223,7 @@ def run_case(
 
     stage_timings: dict[str, float] = {}
     events_directory = case_root / "events"
-    if events_directory.exists():
-        shutil.rmtree(events_directory)
+    events_directory.mkdir(parents=True, exist_ok=True)
     source_parameters = build_source_parameters(source_surface_mesh_size)
     source_size = source_parameters["source_surface_mesh_size"]
 

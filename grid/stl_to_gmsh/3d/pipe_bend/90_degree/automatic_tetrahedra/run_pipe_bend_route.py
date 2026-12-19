@@ -193,8 +193,6 @@ def run_case(case_directory: Path, *, gmsh: str, route: str, mesh_size: float = 
     events_dir = case_root / "events"
     input_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
-    if events_dir.exists():
-        shutil.rmtree(events_dir)
     events_dir.mkdir(parents=True, exist_ok=True)
     implementation_id = f"pipe_bend.90_degree.{route}"
     geo = input_dir / "pipe_bend_90_degree_occ.geo"

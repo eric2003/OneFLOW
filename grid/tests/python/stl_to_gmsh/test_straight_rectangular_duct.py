@@ -390,5 +390,20 @@ $EndElements
         self.assertEqual(case["stages"][0]["status"], "READY")
 
 
+    def test_shared_route_runner_records_actual_core_stage_languages(self):
+        runner = ROOT / "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/run_case.py"
+        source = runner.read_text(encoding="utf-8")
+        self.assertIn("ImplementationStageEvent", source)
+        self.assertIn('events_dir = case / "events"', source)
+        for stage in (
+            "source_geometry_generation", "source_stl_generation",
+            "surface_stl_export", "surface_cut",
+            "volume_mesh_generation", "mesh_validation",
+        ):
+            self.assertIn(f'events_dir / "{stage}.events.jsonl"', source)
+        self.assertIn('language="python"', source)
+        self.assertIn('language="cpp" if geometry_executable is not None else "python"', source)
+
+
 if __name__ == "__main__":
     unittest.main()

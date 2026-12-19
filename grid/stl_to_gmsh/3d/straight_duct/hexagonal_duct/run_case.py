@@ -26,6 +26,7 @@ from grid.stl_to_gmsh.planar_cut import linear_duct_cut_arguments
 from grid.stl_to_gmsh.generate_volume_mesh import generate as mesh_stl
 from grid.stl_to_gmsh.gmsh_msh import GmshMshError, read_surface_triangles
 from grid.stl_to_gmsh.swept_surface import write_binary_stl
+from tools.verification.implementation_events import ImplementationStageEvent
 from grid.stl_import.surface import _weld_vertices
 
 GROUPS = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")}
@@ -195,6 +196,9 @@ def run_case(
     input_dir, output_dir = case / "input", case / "results"
     input_dir.mkdir(parents=True, exist_ok=True)
     output_dir.mkdir(parents=True, exist_ok=True)
+    events_dir = case / "events"
+    events_dir.mkdir(parents=True, exist_ok=True)
+    implementation_id = f"stl_to_gmsh.straight_duct.hexagonal_duct.{route}"
     mesh = output_dir / "hexagonal_duct.msh"
     geo = input_dir / "hexagonal_duct.geo"
     stl = input_dir / "hexagonal_duct.stl"
@@ -204,17 +208,22 @@ def run_case(
     wall_patch_report = None
 
     if route == "occ_native":
-        if geometry_executable is None:
-            geo.write_text(geo_text(mesh_size), encoding="utf-8")
-        else:
-            subprocess.run(
-                [str(geometry_executable), "hexagonal-duct-occ-geo",
-                 "--config", str(STAGE_CONFIG), "--output", str(geo),
-                 "--mesh-size", str(mesh_size), "--msh-version", "4.1"],
-                cwd=ROOT, check=True, capture_output=True, text=True, timeout=30.0,
-            )
-            if not geo.is_file() or geo.stat().st_size == 0:
-                raise RuntimeError("OneFLOWGeometry did not create hexagonal duct OCC GEO")
+        with ImplementationStageEvent(
+            events_dir / "source_geometry_generation.events.jsonl", "source_geometry_generation",
+            language="cpp" if geometry_executable is not None else "python", implementation_id=implementation_id, module="run_hexagonal_duct_route",
+        ):
+            if geometry_executable is None:
+                geo.write_text(geo_text(mesh_size), encoding="utf-8")
+            else:
+                subprocess.run(
+                    [str(geometry_executable), "hexagonal-duct-occ-geo",
+                     "--config", str(STAGE_CONFIG), "--output", str(geo),
+                     "--mesh-size", str(mesh_size), "--msh-version", "4.1"],
+                    cwd=ROOT, check=True, capture_output=True, text=True, timeout=30.0,
+                )
+                if not geo.is_file() or geo.stat().st_size == 0:
+                    raise RuntimeError("OneFLOWGeometry did not create hexagonal duct OCC GEO")
+
         subprocess.run(
             [
                 executable, str(geo), "-nt", "1",
@@ -228,59 +237,83 @@ def run_case(
         )
     else:
         if route == "occ_to_stl":
-            if geometry_executable is None:
-                geo.write_text(geo_text(mesh_size), encoding="utf-8")
-            else:
-                subprocess.run(
-                    [str(geometry_executable), "hexagonal-duct-occ-geo",
-                     "--config", str(STAGE_CONFIG), "--output", str(geo),
-                     "--mesh-size", str(mesh_size), "--msh-version", "4.1"],
-                    cwd=ROOT, check=True, capture_output=True, text=True, timeout=30.0,
-                )
-                if not geo.is_file() or geo.stat().st_size == 0:
-                    raise RuntimeError("OneFLOWGeometry did not create hexagonal duct OCC GEO")
+            with ImplementationStageEvent(
+                events_dir / "source_geometry_generation.events.jsonl", "source_geometry_generation",
+                language="cpp" if geometry_executable is not None else "python", implementation_id=implementation_id, module="run_hexagonal_duct_route",
+            ):
+                if geometry_executable is None:
+                    geo.write_text(geo_text(mesh_size), encoding="utf-8")
+                else:
+                    subprocess.run(
+                        [str(geometry_executable), "hexagonal-duct-occ-geo",
+                         "--config", str(STAGE_CONFIG), "--output", str(geo),
+                         "--mesh-size", str(mesh_size), "--msh-version", "4.1"],
+                        cwd=ROOT, check=True, capture_output=True, text=True, timeout=30.0,
+                    )
+                    if not geo.is_file() or geo.stat().st_size == 0:
+                        raise RuntimeError("OneFLOWGeometry did not create hexagonal duct OCC GEO")
+
             surface_mesh = input_dir / "occ_surface.msh"
             subprocess.run(
                 [executable, str(geo), "-nt", "1", "-2", "-format", "msh4", "-o", str(surface_mesh)],
                 cwd=ROOT, check=True, capture_output=True, text=True,
                 timeout=120.0,
             )
-            export_msh_surface(surface_mesh, stl)
+            with ImplementationStageEvent(
+                events_dir / "surface_stl_export.events.jsonl", "surface_stl_export",
+                implementation_id=implementation_id, module="run_hexagonal_duct_route.export_msh_surface",
+            ):
+                export_msh_surface(surface_mesh, stl)
         else:
-            if geometry_executable is None:
-                generate(stl, **load_parameters())
-            else:
-                subprocess.run(
-                    [str(geometry_executable), "hexagonal-duct",
-                     "--config", str(STAGE_CONFIG), "--output", str(stl)],
-                    cwd=ROOT, check=True, capture_output=True, text=True, timeout=30.0,
-                )
-                if not stl.is_file() or stl.stat().st_size == 0:
-                    raise RuntimeError("OneFLOWGeometry did not create hexagonal duct STL")
+            with ImplementationStageEvent(
+                events_dir / "source_stl_generation.events.jsonl", "source_stl_generation",
+                language="cpp" if geometry_executable is not None else "python", implementation_id=implementation_id, module="run_hexagonal_duct_route",
+            ):
+                if geometry_executable is None:
+                    generate(stl, **load_parameters())
+                else:
+                    subprocess.run(
+                        [str(geometry_executable), "hexagonal-duct",
+                         "--config", str(STAGE_CONFIG), "--output", str(stl)],
+                        cwd=ROOT, check=True, capture_output=True, text=True, timeout=30.0,
+                    )
+                    if not stl.is_file() or stl.stat().st_size == 0:
+                        raise RuntimeError("OneFLOWGeometry did not create hexagonal duct STL")
+
 
         if route == "generic_planar_cut":
             cut_dir = input_dir / "generic_planar_cut"
             shutil.rmtree(cut_dir, ignore_errors=True)
             arguments = generic_cut_arguments(stl, cut_dir)
-            if geometry_executable is None:
-                with contextlib.redirect_stdout(io.StringIO()):
-                    code = cut_main(arguments)
-                if code:
-                    raise RuntimeError(f"Generic Planar Cut failed: {code}")
-            else:
-                subprocess.run(
-                    [str(geometry_executable), "cut", *arguments],
-                    cwd=ROOT, check=True, capture_output=True, text=True, timeout=30.0,
-                )
+            with ImplementationStageEvent(
+                events_dir / "surface_cut.events.jsonl", "surface_cut",
+                language="cpp" if geometry_executable is not None else "python", implementation_id=implementation_id, module="grid.stl_import.cut_surface_cli",
+            ):
+                if geometry_executable is None:
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        code = cut_main(arguments)
+                    if code:
+                        raise RuntimeError(f"Generic Planar Cut failed: {code}")
+                else:
+                    subprocess.run(
+                        [str(geometry_executable), "cut", *arguments],
+                        cwd=ROOT, check=True, capture_output=True, text=True, timeout=30.0,
+                    )
+
             stl = cut_dir / "closed_surface.stl"
 
-        report = mesh_stl(
-            stl, mesh, executable, mesh_size, mesh_size,
-            gmsh_num_threads=1, gmsh_algorithm_3d=gmsh_algorithm_3d,
-            gmsh_random_factor_3d=0.0, gmsh_random_seed=1,
-            gmsh_timeout_seconds=120.0,
-            region_surface_topology=region_surface_topology,
-        )
+        with ImplementationStageEvent(
+            events_dir / "volume_mesh_generation.events.jsonl", "volume_mesh_generation",
+            language="python", implementation_id=implementation_id, module="grid.stl_to_gmsh.generate_volume_mesh",
+        ):
+            report = mesh_stl(
+                stl, mesh, executable, mesh_size, mesh_size,
+                gmsh_num_threads=1, gmsh_algorithm_3d=gmsh_algorithm_3d,
+                gmsh_random_factor_3d=0.0, gmsh_random_seed=1,
+                gmsh_timeout_seconds=120.0,
+                region_surface_topology=region_surface_topology,
+            )
+
         if report.get("validated") is not True:
             raise RuntimeError("Region-aware STL mesher did not validate")
         generated_wall_patches = report["geometry_validation"].get(
@@ -292,7 +325,12 @@ def run_case(
             "feature_angle_degrees": 40.0,
         }
 
-    summary = validate_msh4_mesh(mesh, GROUPS)
+    with ImplementationStageEvent(
+        events_dir / "mesh_validation.events.jsonl", "mesh_validation",
+        language="python", implementation_id=implementation_id,
+        module="grid.stl_to_gmsh.mesh_validation",
+    ):
+        summary = validate_msh4_mesh(mesh, GROUPS)
 
     result = {
         "schema": "oneflow.straight-hexagonal-duct.route-validation",

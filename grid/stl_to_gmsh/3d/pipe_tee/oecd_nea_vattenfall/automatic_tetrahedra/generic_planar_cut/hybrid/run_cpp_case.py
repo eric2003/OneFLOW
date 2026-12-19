@@ -144,8 +144,6 @@ def run_case(
     route_report_path = results / "oecd_nea_vattenfall_generic_planar_cut.route-report.json"
     events_directory = case_root / "events"
     print("[IMPLEMENTATION] route=generic_planar_cut classification=Hybrid languages=CPP,PYTHON", flush=True)
-    if events_directory.exists():
-        shutil.rmtree(events_directory)
     events_directory.mkdir(parents=True, exist_ok=True)
 
     for stale in (
