@@ -86,6 +86,7 @@ def prepare_cut_surface(
         with ImplementationStageEvent(
             events_directory / "source_stl_generation.events.jsonl",
             "source_stl_generation", implementation_id=IMPLEMENTATION_ID,
+            module="grid.stl_to_gmsh.3d.pipe_bend.90_degree.geometry.python.generate_pipe_bend",
         ):
             subprocess.run(source_command, cwd=REPOSITORY_ROOT, check=True)
         cut_command = [
@@ -115,6 +116,7 @@ def prepare_cut_surface(
             events_directory / "source_stl_generation.events.jsonl",
             "source_stl_generation", language="cpp",
             implementation_id=IMPLEMENTATION_ID,
+            module="OneFLOW_Geometry_CLI",
         ):
             subprocess.run(source_command, cwd=REPOSITORY_ROOT, check=True)
         # The native C++ cutter currently exposes the two-port CLI. Its plane
@@ -135,6 +137,7 @@ def prepare_cut_surface(
             events_directory / "surface_cut.events.jsonl",
             "surface_cut", language="cpp",
             implementation_id=IMPLEMENTATION_ID,
+            module="OneFLOW_Geometry_CLI",
         ):
             subprocess.run(cut_command, cwd=REPOSITORY_ROOT, check=True)
     else:
@@ -206,6 +209,7 @@ def run_case(
         events_directory / "volume_mesh_generation.events.jsonl",
         "volume_mesh_generation", language="python",
         implementation_id=IMPLEMENTATION_ID,
+        module="grid.stl_to_gmsh.generate_volume_mesh",
     ):
         mesh_report = generate_volume_mesh(
             prepared["cut_directory"] / "closed_surface.stl",
