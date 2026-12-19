@@ -21,6 +21,7 @@ if str(GEO) not in sys.path:
 from generate_rectangular_duct import generate, load_geometry_config
 from grid.stl_import.cut_surface_cli import main as cut_main
 from grid.stl_to_gmsh.mesh_validation import validate_msh4_mesh
+from grid.stl_to_gmsh.planar_cut import linear_duct_cut_arguments
 from grid.stl_to_gmsh.generate_volume_mesh import generate as mesh_stl
 from grid.stl_to_gmsh.gmsh_msh import GmshMshError, read_surface_triangles
 from grid.stl_to_gmsh.swept_surface import write_binary_stl
@@ -61,31 +62,10 @@ def geo_text(mesh_size: float) -> str:
 def generic_cut_arguments(
     source_stl: Path, output_directory: Path, stage_config: Path = STAGE_CONFIG,
 ) -> list[str]:
-    """Resolve inlet/outlet cuts from the same stage contract as the geometry."""
-    document = json.loads(stage_config.read_text(encoding="utf-8"))
-    parameters = document.get("generator", {}).get("parameters", {})
-    length = float(parameters["length"])
-    cut = document.get("surface_cut", {})
-    inlet_fraction = float(cut.get("inlet_offset_fraction", 0.0125))
-    outlet_fraction = float(cut.get("outlet_offset_fraction", 0.0125))
-    if (
-        not math.isfinite(length) or length <= 0.0
-        or not 0.0 < inlet_fraction < 0.5
-        or not 0.0 < outlet_fraction < 0.5
-    ):
-        raise ValueError("Rectangular duct planar-cut fractions must lie in (0, 0.5)")
-    inlet_x = length * inlet_fraction
-    outlet_x = length * (1.0 - outlet_fraction)
-    if inlet_x >= outlet_x:
-        raise ValueError("Rectangular duct inlet/outlet cut planes overlap")
-    return [
-        "--input", str(source_stl), "--output-directory", str(output_directory),
-        "--inlet-point", format(inlet_x, ".12g"), "0", "0",
-        "--inlet-normal", "1", "0", "0",
-        "--outlet-point", format(outlet_x, ".12g"), "0", "0",
-        "--outlet-normal", "1", "0", "0",
-        "--inlet-keep", "positive", "--outlet-keep", "negative",
-    ]
+    return linear_duct_cut_arguments(
+        source_stl, output_directory, stage_config,
+        geometry_name="Rectangular duct",
+    )
 
 
 def export_msh_surface(source: Path, stl: Path) -> dict:
