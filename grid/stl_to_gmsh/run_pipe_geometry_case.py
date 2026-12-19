@@ -8,7 +8,6 @@ No compiler is invoked from this module.
 from __future__ import annotations
 
 import argparse
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -59,8 +58,8 @@ def run_case(
     events_directory = case_directory / "events"
     input_directory.mkdir(parents=True, exist_ok=True)
     results_directory.mkdir(parents=True, exist_ok=True)
-    if events_directory.exists():
-        shutil.rmtree(events_directory)
+    # Preserve the stable directory: on Windows a GUI log reader or watcher
+    # may hold it open. Stage writers truncate their own event files.
     events_directory.mkdir(parents=True, exist_ok=True)
     implementation_id = f"stl_to_gmsh.{geometry.replace('-', '_')}.manual_stl"
 
