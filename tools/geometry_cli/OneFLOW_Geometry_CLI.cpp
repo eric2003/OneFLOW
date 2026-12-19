@@ -2314,8 +2314,8 @@ int run_pipe_bend_occ_to_stl_case(int argc, char** argv) {
           {"physical_group_count", volumeResult.physicalGroupCount}
       }}
   };
-  const fs::path routeReport = resultsDirectory / "occ_route.report.json";
-  std::ofstream reportStream(routeReport);
+  const fs::path routeReportPath = resultsDirectory / "occ_route.report.json";
+  std::ofstream reportStream(routeReportPath);
   if (!reportStream) throw std::runtime_error("Cannot write Pipe Bend OCC-to-STL route report");
   reportStream << routeReport.dump(2) << std::endl;
   if (!reportStream) throw std::runtime_error("Failed writing Pipe Bend OCC-to-STL route report");
