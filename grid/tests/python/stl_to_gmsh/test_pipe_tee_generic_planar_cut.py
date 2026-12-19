@@ -142,9 +142,9 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         )
         stl_volume_end = route.index("};", stl_volume_start)
         stl_volume_arguments = route[stl_volume_start:stl_volume_end]
-        self.assertNotIn('"--events"', stl_volume_arguments)
-        self.assertIn('"--implementation-events"', route)
-        self.assertEqual(route.count('"--events", meshEvents.string()'), 1)
+        self.assertIn('"--events", meshEvents.string()', stl_volume_arguments)
+        self.assertIn('"--implementation-events"', stl_volume_arguments)
+        self.assertEqual(route.count('"--events", meshEvents.string()'), 2)
 
     def test_classification_angles_match_reparametrization_reference(self):
         surface_degrees, curve_degrees, surface_radians, curve_radians = _classification_angles({})
