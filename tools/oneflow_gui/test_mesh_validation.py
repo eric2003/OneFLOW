@@ -4021,9 +4021,12 @@ class HybridCppInventoryTest(unittest.TestCase):
                         # The C++ OCC-to-STL route now owns source-surface export,
                         # shell validation and volume meshing. Keep the frozen
                         # Hybrid route on its Python exporter and volume mesher.
-                        self.assertIn("generate_volume_mesh", hybrid_source)
+                        self.assertIn("run_pipe_bend_route", hybrid_source)
+                        self.assertIn("use_cpp_geometry=True", hybrid_source)
                         self.assertNotIn("generate_volume_mesh", cpp_source)
                         self.assertIn("pipe-bend-occ-to-stl-case", cpp_source)
+                        shared_runner = cpp_script.parents[1] / "run_pipe_bend_route.py"
+                        self.assertIn("generate_volume_mesh", shared_runner.read_text(encoding="utf-8"))
                         self.assertNotEqual(cpp_source, hybrid_source)
                     elif entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut":
                         # The C++ Generic Planar Cut entry delegates to the shared
@@ -4173,7 +4176,13 @@ class HybridCppInventoryTest(unittest.TestCase):
                     hybrid_text = hybrid_content.decode("utf-8")
                     self.assertIn("pipe-bend-occ-to-stl-case", cpp_text, entry["id"])
                     self.assertNotIn("generate_volume_mesh", cpp_text, entry["id"])
-                    self.assertIn("generate_volume_mesh", hybrid_text, entry["id"])
+                    self.assertIn("run_pipe_bend_route", hybrid_text, entry["id"])
+                    shared_runner = source_directory.parent / "run_pipe_bend_route.py"
+                    self.assertIn(
+                        "generate_volume_mesh",
+                        shared_runner.read_text(encoding="utf-8"),
+                        entry["id"],
+                    )
                     self.assertNotEqual(cpp_text, hybrid_text, entry["id"])
                 elif (entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut"
                         and relative_path == "run_cpp_case.py"):
