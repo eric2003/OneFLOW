@@ -31,12 +31,15 @@ class LinearDuctPlanarCutTests(unittest.TestCase):
         self.assertEqual(arguments[arguments.index("--outlet-point") + 1:][:3], ["9", "0", "0"])
         self.assertEqual(arguments[-4:], ["--inlet-keep", "positive", "--outlet-keep", "negative"])
 
-    def test_rejects_overlapping_cut_planes(self):
+    def test_accepts_distinct_cut_planes_with_large_end_offsets(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             config = self._config(root, inlet=0.3, outlet=0.3)
-            with self.assertRaisesRegex(ValueError, "overlap"):
-                linear_duct_cut_arguments(root / "source.stl", root / "cut", config, geometry_name="Test duct")
+            arguments = linear_duct_cut_arguments(
+                root / "source.stl", root / "cut", config, geometry_name="Test duct"
+            )
+        self.assertEqual(arguments[arguments.index("--inlet-point") + 1], "3")
+        self.assertEqual(arguments[arguments.index("--outlet-point") + 1], "7")
 
     def test_rejects_non_finite_and_invalid_fractions(self):
         with tempfile.TemporaryDirectory() as temporary:
