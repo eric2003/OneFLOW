@@ -537,7 +537,8 @@ def run_case(
                 executable, geo, mesh_path, 3, "msh4",
                 timeout_seconds=route_timeout_seconds,
             )
-            summary = _validate_native_mesh(mesh_path)
+            with _implementation_stage(events_dir, implementation_id, "mesh_validation", "python", "run_s_bend_route._validate_native_mesh"):
+                summary = _validate_native_mesh(mesh_path)
             report = {
                 "schema": "oneflow.s_bend.route-validation", "version": 1,
                 "route": route, "geometry_source": "occ_native",
