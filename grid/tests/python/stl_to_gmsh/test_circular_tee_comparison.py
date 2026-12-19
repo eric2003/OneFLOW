@@ -580,5 +580,20 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertEqual(benchmark["geometry"]["branch_duct"]["radius"], 8)
 
 
+    def test_circular_tee_route_runners_emit_language_accurate_core_events(self):
+        automatic = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra"
+        hybrid = (automatic / "run_cpp_route.py").read_text(encoding="utf-8")
+        native_cpp = (automatic / "run_native_cpp_route.py").read_text(encoding="utf-8")
+        self.assertIn('"source_surface_export"', hybrid)
+        for stage in (
+            "source_geometry_generation", "surface_cut",
+            "cut_surface_export", "volume_mesh_generation", "mesh_validation",
+        ):
+            self.assertIn(f'events_directory / "{stage}.events.jsonl"', hybrid)
+        self.assertIn('language="cpp"', hybrid)
+        self.assertIn('language="python"', hybrid)
+        self.assertIn('events_directory / "native_cpp_route_execution.events.jsonl"', native_cpp)
+        self.assertIn('language="cpp"', native_cpp)
+
 if __name__ == "__main__":
     unittest.main()
