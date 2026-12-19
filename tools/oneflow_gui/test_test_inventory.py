@@ -131,6 +131,15 @@ class TestInventoryDiscoveryTest(unittest.TestCase):
             "grid/tests/python/stl_to_gmsh/test_stl_to_gmsh_geometry.py",
             sources,
         )
+        registry = audit_python_test_registry(repository_root)
+        self.assertIn(
+            "grid/tests/python/stl_to_gmsh/test_mesh_validation.py",
+            registry["registered"],
+        )
+        self.assertIn(
+            "grid/tests/python/stl_to_gmsh/test_planar_cut.py",
+            registry["registered"],
+        )
 
     def test_discovery_order_is_stable(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
