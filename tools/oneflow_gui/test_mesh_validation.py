@@ -4183,6 +4183,16 @@ class HybridCppInventoryTest(unittest.TestCase):
                     self.assertIn("generate_volume_mesh", hybrid_text, entry["id"])
                     self.assertNotIn("generate_volume_mesh", cpp_text, entry["id"])
                     self.assertNotEqual(cpp_text, hybrid_text, entry["id"])
+                elif (entry["id"] == "stl_to_gmsh_pipe_bend_90_degree_manual_stl"
+                        and relative_path == "README.md"):
+                    # The route-level docs intentionally differ now that CPP
+                    # owns native volume meshing while Hybrid remains Python-backed.
+                    cpp_text = cpp_content.decode("utf-8")
+                    hybrid_text = hybrid_content.decode("utf-8")
+                    self.assertIn("run_pipe_geometry_native_cpp_case.py", cpp_text)
+                    self.assertIn("mesh-stl-volume", cpp_text)
+                    self.assertIn("generate_volume_mesh.py", hybrid_text)
+                    self.assertNotEqual(cpp_text, hybrid_text, entry["id"])
                 elif (entry["id"] == "stl_to_gmsh_pipe_bend_90_degree_occ_to_stl"
                         and relative_path == "run_case.py"):
                     cpp_text = cpp_content.decode("utf-8")
