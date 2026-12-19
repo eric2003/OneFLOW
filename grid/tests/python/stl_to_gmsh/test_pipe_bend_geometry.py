@@ -19,6 +19,21 @@ from grid.stl_import.validation import analyze_surface
 from grid.stl_to_gmsh.converter import convert
 
 ROOT = Path(__file__).resolve().parents[4]
+
+
+def _find_gmsh() -> str | None:
+    """Resolve Gmsh consistently for local PATH and CI-provided absolute paths."""
+    configured = os.environ.get("GMSH_EXECUTABLE")
+    if configured:
+        resolved = shutil.which(configured)
+        if resolved:
+            return resolved
+        candidate = Path(configured).expanduser()
+        if candidate.is_file():
+            return str(candidate.resolve())
+    return shutil.which("gmsh") or shutil.which("gmsh.exe")
+
+
 GENERATOR = (
     ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree"
     / "geometry/python/generate_pipe_bend.py"
@@ -274,8 +289,8 @@ class PipeBendGeometryTest(unittest.TestCase):
 
     @unittest.skipUnless(
         os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
-        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
-        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for this integration test",
+        and _find_gmsh(),
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 and configure GMSH_EXECUTABLE or install Gmsh",
     )
     def test_shared_native_pipe_geometry_runner_writes_stage_events(self):
         from grid.stl_to_gmsh import run_pipe_geometry_case as runner
@@ -324,13 +339,13 @@ class PipeBendGeometryTest(unittest.TestCase):
 
     @unittest.skipUnless(
         os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
-        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
-        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for this integration test",
+        and _find_gmsh(),
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 and configure GMSH_EXECUTABLE or install Gmsh",
     )
     def test_gmsh_generates_90_degree_occ_native_volume(self):
         import importlib.util
 
-        gmsh = (shutil.which("gmsh") or shutil.which("gmsh.exe") or os.environ.get("GMSH_EXECUTABLE"))
+        gmsh = _find_gmsh()
         runner_path = (
             ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/"
             "automatic_tetrahedra/run_pipe_bend_route.py"
@@ -357,13 +372,13 @@ class PipeBendGeometryTest(unittest.TestCase):
 
     @unittest.skipUnless(
         os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
-        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
-        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for this integration test",
+        and _find_gmsh(),
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 and configure GMSH_EXECUTABLE or install Gmsh",
     )
     def test_gmsh_generates_90_degree_occ_to_stl_volume(self):
         import importlib.util
 
-        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        gmsh = _find_gmsh()
         runner_path = (
             ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/"
             "automatic_tetrahedra/run_pipe_bend_route.py"
@@ -393,13 +408,13 @@ class PipeBendGeometryTest(unittest.TestCase):
 
     @unittest.skipUnless(
         os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
-        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
-        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for this integration test",
+        and _find_gmsh(),
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 and configure GMSH_EXECUTABLE or install Gmsh",
     )
     def test_cpp_occ_routes_generate_inspectable_geo_and_tetrahedra(self):
         from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
 
-        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        gmsh = _find_gmsh()
         try:
             executable = discover_geometry_executable()
         except RuntimeError as error:
@@ -477,39 +492,33 @@ class PipeBendGeometryTest(unittest.TestCase):
             )
 
     @unittest.skipUnless(
-        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
-        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
-        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for this integration test",
-    )
-    @unittest.skipUnless(
-        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
-        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
-        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for this integration test",
+        os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1" and _find_gmsh(),
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 and configure GMSH_EXECUTABLE or install Gmsh",
     )
     def test_gmsh_generates_90_degree_generic_planar_cut_cpp_volume(self):
         import importlib.util
         from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
 
-        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        gmsh = _find_gmsh()
         if not gmsh:
-            self.skipTest("Gmsh is not available on PATH in this test process")
+            self.skipTest("Gmsh is not available through GMSH_EXECUTABLE or PATH")
         try:
             executable = discover_geometry_executable()
         except RuntimeError as error:
             self.skipTest(str(error))
         runner_path = (
             ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/"
-            "generic_planar_cut/automatic_tetrahedra/python/run_case.py"
+            "generic_planar_cut/automatic_tetrahedra/cpp/run_case.py"
         )
         spec = importlib.util.spec_from_file_location(
-            "oneflow_pipe_bend_90_generic_cut_cpp_gmsh_test_runner", runner_path
+            "oneflow_pipe_bend_90_generic_cut_native_cpp_test_runner", runner_path
         )
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         with tempfile.TemporaryDirectory() as temporary:
+            case_root = Path(temporary)
             mesh = module.run_case(
-                Path(temporary), gmsh=gmsh, mesh_size=0.25,
-                implementation="cpp", executable=executable,
+                case_root, gmsh=gmsh, mesh_size=0.25, executable=executable,
             )
             from grid.stl_to_gmsh.converter import inspect_msh4
             summary = inspect_msh4(mesh)
@@ -521,6 +530,31 @@ class PipeBendGeometryTest(unittest.TestCase):
                 (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")
             })
             self.assertGreater(summary["tetrahedron_elements"], 0)
+
+            expected_stages = (
+                "source_stl_generation", "surface_cut",
+                "surface_validation", "volume_mesh_generation",
+            )
+            execution_log = (case_root / "events" / "implementation_execution.log").read_text(
+                encoding="utf-8"
+            )
+            for stage in expected_stages:
+                with self.subTest(stage=stage):
+                    event_path = case_root / "events" / f"{stage}.events.jsonl"
+                    records = [
+                        json.loads(line)
+                        for line in event_path.read_text(encoding="utf-8").splitlines()
+                        if line.strip()
+                    ]
+                    self.assertEqual(
+                        [record["event"] for record in records],
+                        ["stage_start", "stage_end"],
+                    )
+                    self.assertTrue(all(record["language"] == "cpp" for record in records))
+                    self.assertTrue(all(record["role"] == "core" for record in records))
+                    self.assertIn(f"stage={stage}", execution_log)
+            self.assertEqual(execution_log.count("[IMPLEMENTATION][START]"), 4)
+            self.assertEqual(execution_log.count("[IMPLEMENTATION][END]"), 4)
 
     def test_gmsh_generates_90_degree_generic_planar_cut_volume(self):
         import importlib.util
@@ -534,7 +568,7 @@ class PipeBendGeometryTest(unittest.TestCase):
         )
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
-        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        gmsh = _find_gmsh()
         if not gmsh:
             self.skipTest("Gmsh is not available on PATH in this test process")
         with tempfile.TemporaryDirectory() as temporary:
@@ -553,7 +587,7 @@ class PipeBendGeometryTest(unittest.TestCase):
     def test_gmsh_generates_pipe_bend_volume_with_named_physical_groups(self):
         from grid.stl_to_gmsh.generate_volume_mesh import generate
 
-        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        gmsh = _find_gmsh()
         if not gmsh:
             self.skipTest("Gmsh is not available on PATH in this test process")
         with tempfile.TemporaryDirectory() as temporary:
@@ -795,8 +829,8 @@ class PipeBendGeometryTest(unittest.TestCase):
 
     @unittest.skipUnless(
         os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
-        and (shutil.which("gmsh") or shutil.which("gmsh.exe")),
-        "Set ONEFLOW_RUN_GMSH_TESTS=1 and install Gmsh for this integration test",
+        and _find_gmsh(),
+        "Set ONEFLOW_RUN_GMSH_TESTS=1 and configure GMSH_EXECUTABLE or install Gmsh",
     )
     def test_cpp_case_runner_generates_msh4_with_shared_physical_groups(self):
         runner_path = (
@@ -814,7 +848,7 @@ class PipeBendGeometryTest(unittest.TestCase):
             executable = runner.discover_geometry_executable()
         except RuntimeError as error:
             self.skipTest(str(error))
-        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        gmsh = _find_gmsh()
         with tempfile.TemporaryDirectory() as temporary:
             mesh = runner.run_case(
                 Path(temporary) / "case",
