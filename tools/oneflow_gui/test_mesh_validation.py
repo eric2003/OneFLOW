@@ -4025,7 +4025,7 @@ class HybridCppInventoryTest(unittest.TestCase):
                         self.assertIn("use_cpp_geometry=True", hybrid_source)
                         self.assertNotIn("generate_volume_mesh", cpp_source)
                         self.assertIn("pipe-bend-occ-to-stl-case", cpp_source)
-                        shared_runner = cpp_script.parents[1] / "run_pipe_bend_route.py"
+                        shared_runner = cpp_script.parents[3] / "automatic_tetrahedra" / "run_pipe_bend_route.py"
                         self.assertIn("generate_volume_mesh", shared_runner.read_text(encoding="utf-8"))
                         self.assertNotEqual(cpp_source, hybrid_source)
                     elif entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut":
@@ -4177,7 +4177,7 @@ class HybridCppInventoryTest(unittest.TestCase):
                     self.assertIn("pipe-bend-occ-to-stl-case", cpp_text, entry["id"])
                     self.assertNotIn("generate_volume_mesh", cpp_text, entry["id"])
                     self.assertIn("run_pipe_bend_route", hybrid_text, entry["id"])
-                    shared_runner = source_directory.parent / "run_pipe_bend_route.py"
+                    shared_runner = source_directory.parents[2] / "automatic_tetrahedra" / "run_pipe_bend_route.py"
                     self.assertIn(
                         "generate_volume_mesh",
                         shared_runner.read_text(encoding="utf-8"),
