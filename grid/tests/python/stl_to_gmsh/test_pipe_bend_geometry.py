@@ -299,6 +299,11 @@ class PipeBendGeometryTest(unittest.TestCase):
             root = Path(temporary)
             executable = root / "OneFLOW_Geometry_CLI.exe"
             executable.write_text("test executable", encoding="utf-8")
+            events_directory = root / "cpp" / "stl_to_gmsh" / "events"
+            events_directory.mkdir(parents=True)
+            (events_directory / "directory_reader_sentinel.txt").write_text(
+                "keep the existing directory", encoding="utf-8"
+            )
             original_run = runner.subprocess.run
             commands = []
 
@@ -332,6 +337,10 @@ class PipeBendGeometryTest(unittest.TestCase):
                 runner.subprocess.run = original_run
 
             events = root / "cpp" / "stl_to_gmsh" / "events"
+            self.assertEqual(
+                (events / "directory_reader_sentinel.txt").read_text(encoding="utf-8"),
+                "keep the existing directory",
+            )
             self.assertTrue((events / "source_stl_generation.events.jsonl").is_file())
             self.assertTrue((events / "volume_mesh_generation.events.jsonl").is_file())
             source_records = [

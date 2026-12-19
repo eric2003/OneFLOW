@@ -7,7 +7,6 @@ Both STL production and region-aware volume meshing are performed by C++.
 from __future__ import annotations
 
 import argparse
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -54,8 +53,11 @@ def run_case(
     events_directory = case_directory / "events"
     input_directory.mkdir(parents=True, exist_ok=True)
     results_directory.mkdir(parents=True, exist_ok=True)
-    if events_directory.exists():
-        shutil.rmtree(events_directory)
+    # Keep the stable events directory in place. On Windows, GUI log readers,
+    # antivirus scanners, or directory watchers can hold a handle that makes
+    # rmtree(events_directory) fail with WinError 32. Each stage writer truncates
+    # its own event file when that stage starts, so removing the directory is
+    # unnecessary and risks failing before any CORE stage can run.
     events_directory.mkdir(parents=True, exist_ok=True)
     implementation_id = f"stl_to_gmsh.{geometry.replace('-', '_')}.manual_stl"
 
