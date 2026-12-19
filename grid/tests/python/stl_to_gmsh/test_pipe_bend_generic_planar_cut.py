@@ -77,5 +77,38 @@ class PipeBendGenericPlanarCutTest(unittest.TestCase):
                 )
 
 
+    def test_cpp_route_uses_dedicated_native_pipeline(self):
+        catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
+        cases = {item["id"]: item for item in catalog["cases"]}
+        case = cases["stl_to_gmsh_pipe_bend_90_degree_generic_planar_cut"]
+        variants = {item["id"]: item for item in case["execution"]["implementations"]}
+        cpp = variants["native_cpp_geometry"]
+        expected_runner = (
+            "grid/stl_to_gmsh/3d/pipe_bend/90_degree/"
+            "generic_planar_cut/automatic_tetrahedra/cpp/run_case.py"
+        )
+        self.assertEqual(cpp["kind"], "cpp")
+        self.assertEqual(cpp["script"], expected_runner)
+        self.assertNotIn("implementation", cpp)
+        self.assertTrue((ROOT / expected_runner).is_file())
+        self.assertEqual(
+            json.loads((ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/"
+                        "generic_planar_cut/automatic_tetrahedra/cpp/expected.json").read_text(encoding="utf-8")),
+            json.loads((ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/"
+                        "generic_planar_cut/automatic_tetrahedra/expected.json").read_text(encoding="utf-8")),
+        )
+
+        source = (ROOT / expected_runner).read_text(encoding="utf-8")
+        self.assertNotIn("generate_volume_mesh", source)
+        for command in ('"pipe-bend"', '"cut"', '"inspect-stl"', '"mesh-stl-volume"'):
+            self.assertIn(command, source)
+        for stage in (
+            "source_stl_generation", "surface_cut",
+            "surface_validation", "volume_mesh_generation",
+        ):
+            self.assertIn(stage, source)
+        self.assertIn('language="cpp"', source)
+
+
 if __name__ == "__main__":
     unittest.main()
