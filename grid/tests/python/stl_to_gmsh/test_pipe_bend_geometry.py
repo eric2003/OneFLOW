@@ -325,7 +325,7 @@ class PipeBendGeometryTest(unittest.TestCase):
     def test_gmsh_generates_90_degree_occ_native_volume(self):
         import importlib.util
 
-        gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")
+        gmsh = (shutil.which("gmsh") or shutil.which("gmsh.exe") or os.environ.get("GMSH_EXECUTABLE"))
         runner_path = (
             ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/"
             "automatic_tetrahedra/run_pipe_bend_route.py"
