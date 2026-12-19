@@ -10,7 +10,6 @@ import importlib.util
 import json
 import math
 import shutil
-import struct
 import subprocess
 import sys
 import time
@@ -24,6 +23,12 @@ if str(GEOMETRY_DIR) not in sys.path:
     sys.path.insert(0, str(GEOMETRY_DIR))
 
 from grid.stl_to_gmsh.converter import inspect_msh4
+from grid.stl_to_gmsh.surface_mesh_export import (
+    export_msh2_surface_regions,
+    read_msh2_surface_regions,
+    sha256_file,
+    write_binary_stl,
+)
 from tools.verification.implementation_events import ImplementationStageEvent
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from generate_s_bend import DEFAULT_PARAMETERS, build_centerline, generate as generate_manual_surface
@@ -66,7 +71,7 @@ def s_bend_gmsh_timeout_seconds(occ_native_elapsed_seconds: float | None) -> flo
 
 
 def _sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return sha256_file(path)
 
 
 def build_occ_geo(mesh_size: float = 0.30, msh_version: float = 4.1) -> str:
@@ -169,91 +174,19 @@ def _run_gmsh(
 
 
 def _parse_msh2_surface(path: Path):
-    lines = path.read_text(encoding="utf-8", errors="strict").splitlines()
-    physical_names = {}
-    nodes = {}
-    elements = []
-    i = 0
-    while i < len(lines):
-        marker = lines[i].strip()
-        if marker == "$PhysicalNames":
-            count = int(lines[i + 1])
-            for line in lines[i + 2:i + 2 + count]:
-                dim, tag, name = line.split(maxsplit=2)
-                physical_names[(int(dim), int(tag))] = name.strip().strip('"')
-            i += count + 3
-        elif marker == "$Nodes":
-            count = int(lines[i + 1])
-            for line in lines[i + 2:i + 2 + count]:
-                fields = line.split()
-                nodes[int(fields[0])] = tuple(map(float, fields[1:4]))
-            i += count + 3
-        elif marker == "$Elements":
-            count = int(lines[i + 1])
-            for line in lines[i + 2:i + 2 + count]:
-                fields = list(map(int, line.split()))
-                if fields[1] != 2 or fields[2] < 1:
-                    continue
-                physical_tag = fields[3]
-                name = physical_names.get((2, physical_tag))
-                if name not in {"wall", "inflow", "outflow"}:
-                    continue
-                node_ids = fields[3 + fields[2]:]
-                if len(node_ids) != 3:
-                    raise ValueError("OCC surface export contains a non-TRI_3 boundary element")
-                elements.append((name, tuple(node_ids)))
-            i += count + 3
-        else:
-            i += 1
-    if not nodes or not elements:
-        raise ValueError("OCC surface MSH2 contains no named TRI_3 boundary elements")
-    return nodes, elements
+    nodes, grouped = read_msh2_surface_regions(path, ("wall", "inflow", "outflow"))
+    return nodes, [(name, face) for name, faces in grouped.items() for face in faces]
 
 
 def _write_stl(path: Path, nodes: dict, faces: list[tuple[int, int, int]], label: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("wb") as stream:
-        header = f"OneFLOW S-bend OCC export: {label}".encode("ascii")[:80]
-        stream.write(header.ljust(80, b"\0"))
-        stream.write(struct.pack("<I", len(faces)))
-        for face in faces:
-            a, b, c = (nodes[index] for index in face)
-            ab = tuple(b[k] - a[k] for k in range(3))
-            ac = tuple(c[k] - a[k] for k in range(3))
-            normal = (
-                ab[1] * ac[2] - ab[2] * ac[1],
-                ab[2] * ac[0] - ab[0] * ac[2],
-                ab[0] * ac[1] - ab[1] * ac[0],
-            )
-            length = math.sqrt(sum(value * value for value in normal))
-            if length:
-                normal = tuple(value / length for value in normal)
-            stream.write(struct.pack("<12fH", *normal, *a, *b, *c, 0))
+    write_binary_stl(path, nodes, faces, label, header_prefix="OneFLOW S-bend OCC export")
 
 
 def export_occ_surface(msh: Path, output_stl: Path) -> dict:
-    nodes, tagged_faces = _parse_msh2_surface(msh)
-    grouped = {
-        name: [face for group, face in tagged_faces if group == name]
-        for name in ("wall", "inflow", "outflow")
-    }
-    if any(not grouped[name] for name in grouped):
-        raise ValueError(f"OCC surface export is missing a named patch: { {k: len(v) for k, v in grouped.items()} }")
-    all_faces = [face for name in ("wall", "inflow", "outflow") for face in grouped[name]]
-    _write_stl(output_stl, nodes, all_faces, "closed-fluid-domain")
-    records = {}
-    for name, faces in grouped.items():
-        patch = output_stl.parent / f"{output_stl.stem}.{name}.stl"
-        _write_stl(patch, nodes, faces, name)
-        records[name] = {
-            "file": patch.name, "sha256": _sha(patch), "triangle_count": len(faces)
-        }
-    manifest = {
-        "schema": "oneflow.stl-surface-regions", "version": 1,
-        "closed_surface_sha256": _sha(output_stl), "regions": records,
-    }
-    manifest_path = output_stl.parent / "region_manifest.json"
-    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    artifacts = export_msh2_surface_regions(
+        msh, output_stl, ("wall", "inflow", "outflow"),
+        header_prefix="OneFLOW S-bend OCC export",
+    )
     geometry = {
         "schema": "oneflow.generated-geometry", "version": 1,
         "geometry": "pipe_bend_s_bend_constant_diameter",
@@ -261,9 +194,9 @@ def export_occ_surface(msh: Path, output_stl: Path) -> dict:
         "parameters": DEFAULT_PARAMETERS,
         "generator": {"kind": "gmsh_opencascade", "method": "ExtrudeUsingWire"},
         "stl_file": output_stl.name, "stl_sha256": _sha(output_stl),
-        "region_manifest": manifest_path.name,
+        "region_manifest": artifacts["region_manifest_path"].name,
         "surface_mesh": {"file": msh.name, "sha256": _sha(msh)},
-        "region_triangle_counts": {name: len(faces) for name, faces in grouped.items()},
+        "region_triangle_counts": artifacts["region_triangle_counts"],
     }
     output_stl.with_suffix(".geometry.json").write_text(
         json.dumps(geometry, indent=2, sort_keys=True) + "\n", encoding="utf-8"

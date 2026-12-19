@@ -211,6 +211,7 @@ _PYTHON_UNIT_TESTS = (
     ("Mesh case catalog tests", ("tools/test_mesh_cases.py",)),
     ("Gmsh to OneFLOW case tests", ("tools/test_gmsh_to_oneflow_case.py",)),
     ("STL-to-Gmsh geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_stl_to_gmsh_geometry")),
+    ("Shared MSH2 surface export tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_surface_mesh_export")),
     ("STL mesh validation tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_mesh_validation")),
     ("STL planar-cut argument tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_planar_cut")),
     ("Generic STL remeshing baseline tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_generic_stl_remeshing")),
