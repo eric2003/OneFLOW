@@ -785,7 +785,7 @@ class PipeBendGeometryTest(unittest.TestCase):
         }
         self.assertEqual(set(implementations), {"python_reference", "hybrid", "native_cpp_geometry"})
         self.assertEqual(implementations["python_reference"]["implementation"], "python")
-        self.assertEqual(implementations["native_cpp_geometry"]["implementation"], "cpp")
+        self.assertEqual(implementations["native_cpp_geometry"]["kind"], "cpp")
         self.assertTrue((ROOT / entry["execution"]["script"]).is_file())
 
     def test_90_degree_manual_stl_route_registers_python_and_cpp(self):
