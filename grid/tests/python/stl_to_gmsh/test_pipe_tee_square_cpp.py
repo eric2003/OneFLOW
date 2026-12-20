@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -71,10 +72,37 @@ HAS_GMSH = bool(shutil.which("gmsh"))
 
 @unittest.skipUnless(HAS_NATIVE_CLI and HAS_GMSH, "Native geometry CLI and Gmsh are required")
 class SquarePipeTeeNativeCppTest(unittest.TestCase):
+    def _assert_surface_export(self, surface: Path, mode: str) -> None:
+        self.assertTrue(surface.is_file(), surface)
+        manifest_path = surface.parent / "region_manifest.json"
+        self.assertTrue(manifest_path.is_file(), manifest_path)
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        self.assertEqual(manifest.get("version"), 1)
+        self.assertEqual(
+            manifest.get("closed_surface_sha256"),
+            hashlib.sha256(surface.read_bytes()).hexdigest(),
+        )
+        self.assertEqual(set(manifest["regions"]), {"wall", "inflow", "outflow"})
+        expected_ports = {
+            MODULE.OPERATING_MODES[mode][name][1]
+            for name in ("main_left", "main_right", "branch")
+        }
+        self.assertTrue(expected_ports.issubset(manifest["subregions"]))
+        for record in (*manifest["regions"].values(), *manifest["subregions"].values()):
+            artifact = surface.parent / record["file"]
+            self.assertTrue(artifact.is_file(), artifact)
+            self.assertGreater(record["triangle_count"], 0)
+            self.assertEqual(
+                hashlib.sha256(artifact.read_bytes()).hexdigest(),
+                record["sha256"],
+                artifact,
+            )
+
     def _run(self, route: str, mode: str) -> Path:
         with tempfile.TemporaryDirectory() as temporary:
+            case_root = Path(temporary)
             mesh = MODULE.run_case(
-                Path(temporary), gmsh=shutil.which("gmsh"), mesh_size=0.75,
+                case_root, gmsh=shutil.which("gmsh"), mesh_size=0.75,
                 operating_mode=mode, route=route, executable=Path(CLI),
             )
             report = json.loads(
@@ -91,6 +119,12 @@ class SquarePipeTeeNativeCppTest(unittest.TestCase):
             self.assertEqual(report["implementation"], "native_cpp_geometry")
             self.assertEqual(report["operating_mode"], mode)
             self.assertEqual(report["boundary_geometry"]["status"], "PASS")
+            if route in {"manual_stl", "occ_to_stl", "generic_planar_cut"}:
+                # All STL-based routes must pass through the same T-junction
+                # exporter and produce checksum-bound region/subregion files.
+                self._assert_surface_export(
+                    case_root / "input" / "square_tee.stl", mode,
+                )
             # Keep all assertions within the temporary-directory lifetime.
             return mesh
 
