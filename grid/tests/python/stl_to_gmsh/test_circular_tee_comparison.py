@@ -203,12 +203,15 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             self.assertTrue(wrapper.is_file(), route)
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "cut-output"
+            events_file = Path(temporary) / "surface_cut.events.jsonl"
             command = runner._native_cut_command(
                 Path("OneFLOW_Geometry_CLI"), Path("source.stl"), output,
-                "main_left_branch_inlets",
+                "main_left_branch_inlets", events_file,
             )
             self.assertIn("--units", command)
             self.assertIn("--request", command)
+            self.assertIn("--events", command)
+            self.assertEqual(command[command.index("--events") + 1], str(events_file))
             self.assertNotIn("--export-request", command)
             self.assertEqual(command[command.index("--units") + 1], "mm")
             self.assertNotIn("--main-left-point", command)
