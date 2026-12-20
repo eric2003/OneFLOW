@@ -186,38 +186,54 @@ StlCutExportSummary ExportStlCutResult(
     summary.cutReportFile = options.outputDirectory / "cut_report.json";
     WriteJson(summary.regionManifestFile, manifest, "STL surface-region manifest");
 
-    Json report{
-        {"operation", options.operation},
-        {"input_stl", options.inputStl.empty() ? Json(nullptr) : Json(options.inputStl.string())},
-        {"request_json", options.requestJson.empty() ? Json(nullptr) : Json(options.requestJson.string())},
-        {"plane_count", request.planes.size()},
-        {"source_triangle_count", source.triangles.size()},
-        {"wall_triangle_count", result.wall.triangles.size()},
-        {"closed_surface_triangle_count", result.closedSurface.triangles.size()},
-        {"generate_caps", request.generateCaps},
-        {"tolerance", request.tolerance},
-        {"region_manifest", summary.regionManifestFile.filename().string()},
-        {"closed_surface", summary.closedSurfaceFile.filename().string()},
-        {"artifacts", Json::object()}};
-    report["artifacts"]["wall"] = options.wallFileName;
-    report["artifacts"]["closed_surface"] = options.closedSurfaceFileName;
-    report["artifacts"]["region_manifest"] = summary.regionManifestFile.filename().string();
-    for (const auto& [name, file] : subregionFiles)
-        report["artifacts"][name] = file;
-    for (const auto& [name, record] : manifest["regions"].items())
-        if (name != "wall") report["artifacts"][name] = record["file"];
-    if (request.generateCaps) {
-        report["topology"] = {
-            {"is_closed_two_manifold", result.topology.IsClosedTwoManifold()},
-            {"is_closed_genus_zero_shell", result.topology.IsClosedGenusZeroShell()},
-            {"has_consistent_outward_orientation", result.topology.HasConsistentOutwardOrientation()},
-            {"euler_characteristic", result.topology.eulerCharacteristic},
-            {"connected_component_count", result.topology.connectedComponentCount},
-            {"boundary_edge_count", result.topology.boundaryEdgeCount},
-            {"non_manifold_edge_count", result.topology.nonManifoldEdgeCount},
-            {"signed_volume", result.topology.signedVolume}};
+    Json report = options.reportMetadata;
+    Json artifacts = Json::object();
+    if (report.contains("artifacts")) {
+        if (!report["artifacts"].is_object())
+            throw std::invalid_argument("STL cut report metadata artifacts must be an object");
+        artifacts = report["artifacts"];
     }
-    report.update(options.reportMetadata);
+
+    // Canonical fields are always authored from the typed request and actual
+    // cutter result. Case metadata can add information, but cannot spoof them.
+    report["schema"] = "oneflow.stl-surface-cut-report";
+    report["version"] = 1;
+    report["operation"] = options.operation;
+    report["input_stl"] = options.inputStl.empty()
+        ? Json(nullptr) : Json(options.inputStl.string());
+    report["request_json"] = options.requestJson.empty()
+        ? Json(nullptr) : Json(options.requestJson.string());
+    report["plane_count"] = request.planes.size();
+    report["source_triangle_count"] = source.triangles.size();
+    report["wall_triangle_count"] = result.wall.triangles.size();
+    report["closed_surface_triangle_count"] = result.closedSurface.triangles.size();
+    report["generate_caps"] = request.generateCaps;
+    report["tolerance"] = request.tolerance;
+    report["region_manifest"] = summary.regionManifestFile.filename().string();
+    report["closed_surface"] = summary.closedSurfaceFile.filename().string();
+    artifacts["wall"] = options.wallFileName;
+    artifacts["closed_surface"] = options.closedSurfaceFileName;
+    artifacts["region_manifest"] = summary.regionManifestFile.filename().string();
+    for (const auto& [name, file] : subregionFiles)
+        artifacts[name] = file;
+    for (const auto& [name, record] : manifest["regions"].items())
+        if (name != "wall") artifacts[name] = record["file"];
+    report["artifacts"] = std::move(artifacts);
+
+    const bool closedTwoManifold = result.topology.IsClosedTwoManifold();
+    const bool closedGenusZeroShell = result.topology.IsClosedGenusZeroShell();
+    report["closed_surface_is_closed"] =
+        closedTwoManifold && closedGenusZeroShell;
+    report["closed_surface_signed_volume"] = result.topology.signedVolume;
+    report["topology"] = {
+        {"is_closed_two_manifold", closedTwoManifold},
+        {"is_closed_genus_zero_shell", closedGenusZeroShell},
+        {"has_consistent_outward_orientation", result.topology.HasConsistentOutwardOrientation()},
+        {"euler_characteristic", result.topology.eulerCharacteristic},
+        {"connected_component_count", result.topology.connectedComponentCount},
+        {"boundary_edge_count", result.topology.boundaryEdgeCount},
+        {"non_manifold_edge_count", result.topology.nonManifoldEdgeCount},
+        {"signed_volume", result.topology.signedVolume}};
     WriteJson(summary.cutReportFile, report, "STL surface-cut report");
     return summary;
 }
