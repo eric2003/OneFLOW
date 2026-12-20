@@ -33,6 +33,30 @@ class SquarePipeTeeGenericPlanarCutTest(unittest.TestCase):
             for name,parent in expected_regions.items():
                 self.assertEqual(assignments[name]["parent_region"],parent)
                 self.assertTrue(assignments[name]["subregion_name"])
+    def test_source_cap_validation_uses_separate_region_assignments(self):
+        request=MODULE.build_cut_request("main_left_branch_inlets",1.0e-8)
+        planes=request["planes"]
+        assignments=request["region_assignments"]
+        self.assertTrue(all("subregion" not in plane and "parent_region" not in plane
+                            for plane in planes))
+        self.assertEqual(
+            {item["plane_name"]:item["subregion_name"] for item in assignments},
+            {"main_left":"main_left_inflow",
+             "main_right":"main_right_outflow",
+             "branch":"branch_inflow"},
+        )
+        caps={
+            item["subregion_name"]:{
+                "reused_from_source":True,"generated":False,"omitted":False,
+            }
+            for item in assignments
+        }
+        MODULE.validate_source_cap_reuse({"caps":caps},planes,assignments)
+        with self.assertRaisesRegex(RuntimeError,"Unexpected source-cap reuse"):
+            broken=dict(caps)
+            broken["branch_inflow"]={"reused_from_source":False}
+            MODULE.validate_source_cap_reuse({"caps":broken},planes,assignments)
+
     def test_cut_tolerance_is_derived_from_float32_precision_and_local_mesh_scale(self):
         triangles = [
             ((0.0,0.0,0.0),(1.0,0.0,0.0),(0.0,1.0,0.0)),

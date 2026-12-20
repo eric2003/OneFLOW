@@ -169,6 +169,26 @@ def build_cut_request(operating_mode: str, tolerance: float) -> dict:
         tolerance,
     )
 
+def validate_source_cap_reuse(
+    cut_report: dict,
+    planes: list[dict],
+    region_assignments: list[dict],
+) -> None:
+    """Validate cap reuse by the canonical plane-to-subregion assignments."""
+    assignments_by_plane = {
+        item["plane_name"]: item for item in region_assignments
+    }
+    plane_names = {plane["name"] for plane in planes}
+    if set(assignments_by_plane) != plane_names:
+        raise RuntimeError("Cut region assignments must cover every geometric plane exactly once")
+    caps = cut_report.get("caps", {})
+    for plane in planes:
+        assignment = assignments_by_plane[plane["name"]]
+        subregion_name = assignment["subregion_name"]
+        cap = caps.get(subregion_name, {})
+        if not cap.get("reused_from_source") or cap.get("generated") or cap.get("omitted"):
+            raise RuntimeError(f"Unexpected source-cap reuse result for {plane['name']}: {cap}")
+
 def _run(command: list[str], label: str, cwd: Path, timeout: float = 600.0) -> dict:
     try:
         result = subprocess.run(command, cwd=cwd, check=True, capture_output=True,
@@ -245,7 +265,7 @@ def run_case(case_directory: Path, gmsh: str, mesh_size: float = DEFAULT_MESH_SI
     tolerance_diagnostics = derive_cut_tolerance(read_stl(source_stl), planes)
     cut_tolerance = tolerance_diagnostics["effective_tolerance"]
     mapping = OPERATING_MODES[operating_mode]
-    write_multi_plane_cut_request(
+    cut_request = write_multi_plane_cut_request(
         planes_file, planes,
         {name: (mapping[name][1], mapping[name][0]) for name in ("main_left", "main_right", "branch")},
         cut_tolerance,
@@ -271,10 +291,9 @@ def run_case(case_directory: Path, gmsh: str, mesh_size: float = DEFAULT_MESH_SI
         raise RuntimeError("Generic Planar Cut must not read the source region manifest")
     if cut_report.get("closed_surface_is_closed") is not True:
         raise RuntimeError("Generic Planar Cut did not produce a closed volume-meshable surface")
-    for plane in planes:
-        cap = cut_report.get("caps", {}).get(plane["subregion"], {})
-        if not cap.get("reused_from_source") or cap.get("generated") or cap.get("omitted"):
-            raise RuntimeError(f"Unexpected source-cap reuse result for {plane['name']}: {cap}")
+    validate_source_cap_reuse(
+        cut_report, planes, cut_request["region_assignments"],
+    )
     cut_surface = Path(cut_report["artifacts"]["closed_surface"])
     if not cut_surface.is_file():
         raise RuntimeError(f"Generic Planar Cut output STL is missing: {cut_surface}")
