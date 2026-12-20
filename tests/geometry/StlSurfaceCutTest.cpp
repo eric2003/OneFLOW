@@ -737,8 +737,29 @@ TEST(StlSurfaceCutTest, SharedExporterWritesManifestAndLegacyArtifactNames)
         {"inflow", "inflow.stl"}, {"outflow", "outflow.stl"}};
     options.subregionFileNames = {
         {"inlet_port", "inlet.stl"}, {"outlet_port", "outlet.stl"}};
+    // Reserved report fields must always come from the cutter result, never
+    // from caller-supplied case metadata.
+    options.reportMetadata = {
+        {"closed_surface_is_closed", false},
+        {"closed_surface_signed_volume", -1.0},
+        {"topology", {{"is_closed_two_manifold", false}}},
+        {"case_metadata_marker", "preserved"}};
     const auto exported = ONEFLOW::ExportStlCutResult(
         source, request, result, options);
+
+    std::ifstream reportInput(exported.cutReportFile);
+    ASSERT_TRUE(reportInput.good());
+    nlohmann::json report;
+    reportInput >> report;
+    EXPECT_EQ(report.at("schema"), "oneflow.stl-surface-cut-report");
+    EXPECT_EQ(report.at("version"), 1);
+    EXPECT_TRUE(report.at("closed_surface_is_closed").get<bool>());
+    EXPECT_GT(report.at("closed_surface_signed_volume").get<double>(), 0.0);
+    EXPECT_TRUE(report.at("topology").at("is_closed_two_manifold").get<bool>());
+    EXPECT_TRUE(report.at("topology").at("is_closed_genus_zero_shell").get<bool>());
+    EXPECT_TRUE(report.at("topology").at("has_consistent_outward_orientation").get<bool>());
+    EXPECT_EQ(report.at("plane_count"), 2u);
+    EXPECT_EQ(report.at("case_metadata_marker"), "preserved");
 
     EXPECT_TRUE(std::filesystem::is_regular_file(output / "wall.stl"));
     EXPECT_TRUE(std::filesystem::is_regular_file(output / "inlet.stl"));
