@@ -246,6 +246,17 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertIn("cutRequest = *configuredRequest;", source)
         self.assertIn("exportOptions.requestJson = configuredRequestPath;", source)
 
+    def test_native_cpp_oecd_composite_builds_canonical_json_cut_request(self):
+        source = (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
+        start = source.index("int run_oecd_nea_vattenfall_case(")
+        end = source.index("int main(", start)
+        route = source[start:end]
+        self.assertIn('"oneflow.generic-multi-plane-cut-request"', route)
+        self.assertIn('"region_assignments"', route)
+        self.assertIn('"generic_plane_request.json"', route)
+        self.assertIn('"--request", cutRequestPath.string()', route)
+        self.assertNotIn('"--main-diameter", formatDouble(mainDiameter)', route)
+
     def test_native_cpp_cut_cli_owns_parameter_validation_and_plane_construction(self):
         source = (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
         self.assertIn('option == "--main-diameter"', source)
