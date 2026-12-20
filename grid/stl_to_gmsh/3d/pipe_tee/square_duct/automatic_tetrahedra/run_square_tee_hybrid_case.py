@@ -74,22 +74,34 @@ def _check_mesh(mesh: Path, mode: str) -> dict:
 
 def _cut_command(geometry_cli: Path, source: Path, output: Path, planes: list[dict],
                  mode: str, tolerance: float) -> list[str]:
-    by_name = {plane["name"]: plane for plane in planes}
-    command = [
+    mapping = OPERATING_MODES[mode]
+    request = {
+        "schema": "oneflow.generic-multi-plane-cut-request",
+        "version": 1,
+        "planes": planes,
+        "region_assignments": [
+            {
+                "plane_name": plane["name"],
+                "subregion_name": mapping[plane["name"]][1],
+                "parent_region": mapping[plane["name"]][0],
+            }
+            for plane in planes
+        ],
+        "tolerance": tolerance,
+        "generate_caps": True,
+    }
+    output.mkdir(parents=True, exist_ok=True)
+    request_path = output / "generic_plane_request.json"
+    request_path.write_text(
+        json.dumps(request, indent=2, sort_keys=True) + "\\n",
+        encoding="utf-8",
+    )
+    return [
         str(geometry_cli), "cut-three",
         "--input", str(source), "--output-directory", str(output),
-        "--operating-mode", mode, "--tolerance", str(tolerance), "--units", "m",
+        "--request", str(request_path),
+        "--operating-mode", mode, "--units", "m",
     ]
-    for name in ("main_left", "main_right", "branch"):
-        plane = by_name[name]
-        option = name.replace("_", "-")
-        command.extend((f"--{option}-point", *(str(value) for value in plane["point"])))
-        command.extend((f"--{option}-normal", *(str(value) for value in plane["normal"])))
-        command.extend((
-            f"--{option}-keep",
-            "positive" if plane["keep_positive"] else "negative",
-        ))
-    return command
 
 
 def run_case(
