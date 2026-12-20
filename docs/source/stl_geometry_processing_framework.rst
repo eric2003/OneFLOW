@@ -80,14 +80,35 @@ C++:
   when their mesh contract requires them. The region-manifest validator
   verifies a complete partition across the configured region set.
 * `GridConversion.cpp` reads the canonical JSON request and invokes
-  `PlaneSetStlCutter` plus the shared exporter. Its legacy integration
-  deliberately remains a two-plane adapter requiring one `inflow` and one
-  `outflow` assignment.
+  `ExecuteStlCutRequest()` plus the shared exporter. It does not call the
+  clipping strategy directly. Its legacy integration deliberately remains a
+  two-plane adapter requiring one `inflow` and one `outflow` assignment.
 * Native tests cover legacy two-plane parity, JSON request parsing,
   shared export, arbitrary parent-region names, source-cap reuse, and
-  multi-plane closed-shell topology. Runtime qualification of the OECD/NEA,
-  Circular Tee, and Square Tee JSON-driven routes remains a CI acceptance
-  task; code migration alone is not evidence that every route has passed.
+  multi-plane closed-shell topology. The production two-plane compatibility
+  API is also checked against `ExecuteStlCutRequest()` so legacy result fields
+  cannot drift from the canonical request path.
+* Runtime qualification is tracked separately from code migration. CI has
+  exercised the OECD/NEA native C++ STL-to-Gmsh surface/volume path and its
+  shared validator evidence; this does not by itself qualify all four OECD/NEA
+  routes, the Circular Tee and Square Tee routes, or the downstream CGNS and
+  CFD stages. Each route must retain its own end-to-end evidence.
+
+Relationship to the Mesh-to-CFD mainline
+-----------------------------------------
+
+This framework is shared geometry infrastructure on the `hexin` development
+mainline, not a separate case-specific project. Its purpose is to make the
+`stl_to_gmsh` stage consistent across cases while leaving the downstream
+`gmsh_to_cgns`, `cgns_to_oneflow`, and `oneflow_cfd_solve` stages on their common
+validation path. Case adapters contribute geometry-derived plane parameters
+and boundary mappings; the shared cutter and exporter own surface processing.
+
+Acceptance therefore has two levels: native unit/contract tests prove the
+shared request and geometry behavior, while each route's Mesh-to-CFD evidence
+proves that its real CORE implementation uses the shared infrastructure and
+produces usable downstream mesh and CFD inputs. A passing library test or a
+single OECD/NEA route is not evidence that every case or route is complete.
 
 Plane-count unification contract
 ---------------------------------

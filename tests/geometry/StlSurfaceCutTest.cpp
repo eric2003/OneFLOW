@@ -491,6 +491,42 @@ TEST(StlSurfaceCutTest, PlaneSetCutterMatchesLegacyTwoPlaneGeometry)
 }
 
 
+TEST(StlSurfaceCutTest, TwoPlaneCompatibilityApiDelegatesToCanonicalRequest)
+{
+    const auto source = MakeOutwardTetrahedron();
+    ONEFLOW::StlSurfaceCutOptions options;
+    options.inlet.name = "upstream";
+    options.inlet.point = {0.2, 0.0, 0.0};
+    options.inlet.normal = {1.0, 0.0, 0.0};
+    options.inlet.keepPositive = true;
+    options.outlet.name = "downstream";
+    options.outlet.point = {0.6, 0.0, 0.0};
+    options.outlet.normal = {1.0, 0.0, 0.0};
+    options.outlet.keepPositive = false;
+    options.tolerance = 1.0e-8;
+
+    ONEFLOW::StlCutRequest request;
+    request.planes = {options.inlet, options.outlet};
+    request.tolerance = options.tolerance;
+    request.generateCaps = options.capBoundaries;
+    const auto canonical = ONEFLOW::ExecuteStlCutRequest(source, request);
+    const auto compatibility = ONEFLOW::CutStlSurfaceBetweenPlanes(source, options);
+
+    EXPECT_EQ(compatibility.wall.triangles.size(), canonical.wall.triangles.size());
+    EXPECT_EQ(compatibility.closedSurface.triangles.size(),
+              canonical.closedSurface.triangles.size());
+    EXPECT_EQ(compatibility.inletLoop,
+              canonical.planeResults.at("upstream").boundaryLoop);
+    EXPECT_EQ(compatibility.outletLoop,
+              canonical.planeResults.at("downstream").boundaryLoop);
+    EXPECT_EQ(compatibility.inletCap.triangles.size(),
+              canonical.planeResults.at("upstream").cap.triangles.size());
+    EXPECT_EQ(compatibility.outletCap.triangles.size(),
+              canonical.planeResults.at("downstream").cap.triangles.size());
+    EXPECT_TRUE(compatibility.topology.IsClosedGenusZeroShell());
+    EXPECT_TRUE(compatibility.topology.HasConsistentOutwardOrientation());
+}
+
 TEST(StlSurfaceCutTest, PlaneSetCutterCutsThreeIndependentPortsOnBlindTeeFixture)
 {
 #ifdef ONEFLOW_SOURCE_DIR
