@@ -78,6 +78,7 @@ set ( SRC_DIRS
     ${CMAKE_SOURCE_DIR}/codes/geometry/stl/src/StlMeshInspector.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/stl/src/StlSurfaceTopology.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/stl/src/StlSurfaceCut.cpp
+    ${CMAKE_SOURCE_DIR}/codes/geometry/stl/src/StlSurfaceCutExport.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/stl/src/StlSurfaceSweep.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridTypes.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridLayout.cpp
