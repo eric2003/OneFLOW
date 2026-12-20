@@ -74,7 +74,8 @@ def _check_mesh(mesh: Path, mode: str) -> dict:
 
 def _cut_command(geometry_cli: Path, source: Path, output: Path, planes: list[dict],
                  mode: str, tolerance: float,
-                 events_file: Path | None = None) -> list[str]:
+                 events_file: Path | None = None,
+                 export_events_file: Path | None = None) -> list[str]:
     mapping = OPERATING_MODES[mode]
     request = {
         "schema": "oneflow.generic-multi-plane-cut-request",
@@ -106,6 +107,8 @@ def _cut_command(geometry_cli: Path, source: Path, output: Path, planes: list[di
     ]
     if events_file is not None:
         command.extend(("--events", str(events_file)))
+    if export_events_file is not None:
+        command.extend(("--export-events", str(export_events_file)))
     return command
 
 
@@ -202,6 +205,7 @@ def run_case(
                     geometry_cli, stl, cut_directory, planes,
                     operating_mode, tolerance,
                     events / "surface_cut.events.jsonl",
+                    events / "cut_surface_export.events.jsonl",
                 ),
                 "Native C++ blind-input three-plane cut", ROOT,
             )

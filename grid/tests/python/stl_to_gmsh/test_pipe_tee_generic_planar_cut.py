@@ -91,6 +91,16 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertIn("Independently reconstruct the requested planes", source)
         self.assertIn('"plane_request_validation", "PASS"', source)
 
+    def test_native_cut_surface_export_has_its_own_cpp_event_scope(self):
+        source = (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
+        start = source.index("int run_cut_three(")
+        end = source.index("int run_cut_request(", start)
+        command = source[start:end]
+        self.assertIn('option == "--export-events"', command)
+        self.assertIn('ImplementationStageScope cutSurfaceExportStage(', command)
+        self.assertIn('"cut_surface_export"', command)
+        self.assertIn("ONEFLOW::ExportStlCutResult(", command)
+
     def test_native_cpp_generic_planar_cut_entry_delegates_to_composite_cpp_route(self):
         route_directory = (
             ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"

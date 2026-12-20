@@ -600,6 +600,7 @@ int run_cut(int argc, char** argv) {
 
 int run_cut_three(int argc, char** argv) {
   std::filesystem::path implementationEvents;
+  std::filesystem::path cutSurfaceExportEvents;
   std::string pipelineDefinitionId, executionId, parentExecutionId,
               rootExecutionId, componentId;
   std::filesystem::path input;
@@ -656,6 +657,7 @@ int run_cut_three(int argc, char** argv) {
     else if (option == "--output-directory") outputDirectory = value();
     else if (option == "--request") configuredRequestPath = value();
     else if (option == "--events") implementationEvents = value();
+    else if (option == "--export-events") cutSurfaceExportEvents = value();
     else if (option == "--stage-id") stageId = value();
     else if (option == "--pipeline-definition-id") pipelineDefinitionId = value();
     else if (option == "--execution-id") executionId = value();
@@ -1123,8 +1125,15 @@ int run_cut_three(int argc, char** argv) {
         {"main_inlet_length", mainInletLength},
         {"main_outlet_length", mainOutletLength},
         {"branch_inlet_length", branchInletLength}};
+  ImplementationStageScope cutSurfaceExportStage(
+      cutSurfaceExportEvents.empty() ? implementationEvents : cutSurfaceExportEvents,
+      "cut_surface_export",
+      "Native C++ cut-surface artifact export started.",
+      executionContext ? &*executionContext : nullptr);
   const auto exported = ONEFLOW::ExportStlCutResult(
       source, cutRequest, cutResult, exportOptions);
+  cutSurfaceExportStage.Complete(
+      "PASS", "Shared native C++ cut-surface artifact export completed.");
 
   if (writeExportRequest) {
     std::cout << "PASS: native C++ three-plane cut produced shared-exporter request "
@@ -2743,8 +2752,11 @@ int run_oecd_nea_vattenfall_case(
         const auto cutExecution = pipelineRoot->CreateChild(
             "oneflow.mesh.stl.surface_cut", "surface_cut");
         const fs::path cutEvents = eventsDirectory / "surface_cut.events.jsonl";
+        const fs::path cutSurfaceExportEvents =
+            eventsDirectory / "cut_surface_export.events.jsonl";
         cutArguments.insert(cutArguments.end(), {
             "--events", cutEvents.string(),
+            "--export-events", cutSurfaceExportEvents.string(),
             "--pipeline-definition-id", cutExecution.pipelineDefinitionId,
             "--execution-id", cutExecution.executionId,
             "--parent-execution-id", cutExecution.parentExecutionId,

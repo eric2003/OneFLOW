@@ -86,6 +86,7 @@ def _export_request_cpp(request: dict, executable: Path, label: str, events_dire
 def _native_cut_command(
     executable: Path, source_stl: Path, output_directory: Path,
     operating_mode: str, events_file: Path | None = None,
+    export_events_file: Path | None = None,
 ) -> list[str]:
     planes = build_circular_tee_cut_planes()
     region_mapping = OPERATING_MODES[operating_mode]
@@ -131,6 +132,8 @@ def _native_cut_command(
     ]
     if events_file is not None:
         command.extend(("--events", str(events_file)))
+    if export_events_file is not None:
+        command.extend(("--export-events", str(export_events_file)))
     return command
 
 
@@ -252,6 +255,7 @@ def run_case(
         cut_command = _native_cut_command(
             geometry_cli, source_stl, cut_directory, operating_mode,
             events_directory / "surface_cut.events.jsonl",
+            events_directory / "cut_surface_export.events.jsonl",
         )
         cut_execution = _run(
             cut_command,

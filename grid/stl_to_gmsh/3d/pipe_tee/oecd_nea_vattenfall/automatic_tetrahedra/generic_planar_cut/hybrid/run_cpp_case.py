@@ -76,6 +76,7 @@ def _native_cut_command(
     request_file: Path,
     operating_mode: str,
     events_file: Path | None = None,
+    export_events_file: Path | None = None,
 ) -> list[str]:
     command = [
         str(geometry_cli), "cut-three",
@@ -88,6 +89,8 @@ def _native_cut_command(
     ]
     if events_file is not None:
         command.extend(("--events", str(events_file)))
+    if export_events_file is not None:
+        command.extend(("--export-events", str(export_events_file)))
     return command
 
 
@@ -192,6 +195,7 @@ def run_case(
     cut_command = _native_cut_command(
         geometry_cli, source_stl, cut_directory, planes_file, operating_mode,
         events_directory / "surface_cut.events.jsonl",
+        events_directory / "cut_surface_export.events.jsonl",
     )
     cut_execution = _run(
         cut_command,

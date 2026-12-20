@@ -50,7 +50,8 @@ def _validate_mesh(geometry_cli: Path, mesh: Path, mode: str) -> dict:
 
 
 def _cut_command(geometry_cli: Path, source: Path, output: Path,
-                 mode: str, events_file: Path | None = None) -> list[str]:
+                 mode: str, events_file: Path | None = None,
+                 export_events_file: Path | None = None) -> list[str]:
     # Plane geometry and physical-region naming are serialized separately.
     # Tolerance is omitted so the native C++ adapter derives it from the
     # measured source-STL edge/altitude scales.
@@ -98,6 +99,8 @@ def _cut_command(geometry_cli: Path, source: Path, output: Path,
     ]
     if events_file is not None:
         command.extend(("--events", str(events_file)))
+    if export_events_file is not None:
+        command.extend(("--export-events", str(export_events_file)))
     return command
 
 
@@ -194,6 +197,7 @@ def run_case(
                 _cut_command(
                     geometry_cli, stl, cut_directory, operating_mode,
                     events / "surface_cut.events.jsonl",
+                    events / "cut_surface_export.events.jsonl",
                 ),
                 "Native C++ blind-input three-plane cut with native plane/tolerance derivation",
                 ROOT,

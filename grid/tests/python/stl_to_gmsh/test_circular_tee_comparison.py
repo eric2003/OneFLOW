@@ -608,12 +608,9 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         hybrid = (automatic / "run_cpp_route.py").read_text(encoding="utf-8")
         native_cpp = (automatic / "run_native_cpp_route.py").read_text(encoding="utf-8")
         self.assertIn('"source_surface_export"', hybrid)
-        # The native PlaneSet command performs cutting and shared export in
-        # one C++ execution scope, so both belong to the surface_cut event.
-        # Source-surface export is a separate operation with a dynamic stage ID.
         self.assertIn('events_directory / f"{stage_id}.events.jsonl"', hybrid)
         for stage in (
-            "source_geometry_generation", "surface_cut",
+            "source_geometry_generation", "surface_cut", "cut_surface_export",
             "volume_mesh_generation", "mesh_validation",
         ):
             self.assertIn(f'events_directory / "{stage}.events.jsonl"', hybrid)
