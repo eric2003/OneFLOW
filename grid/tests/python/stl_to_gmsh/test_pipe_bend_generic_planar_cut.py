@@ -115,11 +115,15 @@ class PipeBendGenericPlanarCutTest(unittest.TestCase):
         start = source.index("int run_cut(")
         end = source.index("int run_cut_three(", start)
         two_plane_cut = source[start:end]
-        self.assertIn('\\\"subregions\\\"', two_plane_cut)
-        self.assertIn('\\\"inlet_port\\\"', two_plane_cut)
-        self.assertIn('\\\"outlet_port\\\"', two_plane_cut)
-        self.assertIn('\\\"parent_region\\\": \\\"inflow\\\"', two_plane_cut)
-        self.assertIn('\\\"parent_region\\\": \\\"outflow\\\"', two_plane_cut)
+        # The two-plane CLI delegates all JSON and STL/manifest writing to the
+        # shared exporter. Assert the request-to-region contract at the adapter
+        # boundary instead of requiring the CLI to hand-write manifest JSON.
+        self.assertIn("ONEFLOW::StlCutRequest request;", two_plane_cut)
+        self.assertIn('{"inlet", "inlet_port", "inflow"}', two_plane_cut)
+        self.assertIn('{"outlet", "outlet_port", "outflow"}', two_plane_cut)
+        self.assertIn("ONEFLOW::StlCutExportOptions exportOptions;", two_plane_cut)
+        self.assertIn("exportOptions.subregionFileNames", two_plane_cut)
+        self.assertIn("ONEFLOW::ExportStlCutResult(", two_plane_cut)
 
 
     def test_native_cpp_route_event_directories_are_stable_and_complete(self):
