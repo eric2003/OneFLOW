@@ -1071,134 +1071,63 @@ int run_cut_three(int argc, char** argv) {
     writeFaces(findPortPatch("branch"));
     request << "\n  }\n}\n";
     if (!request) throw std::runtime_error("failed writing T-junction surface export request");
-  } else {
-    ONEFLOW::StlCutExportOptions exportOptions;
-    exportOptions.outputDirectory = outputDirectory;
-    exportOptions.inputStl = input;
-    exportOptions.requestJson = configuredRequestPath;
-    exportOptions.operation = "native_cpp_generic_three_plane_stl_surface_cut";
-    exportOptions.regionFileNames = {
-        {"inflow", "inflow.stl"}, {"outflow", "outflow.stl"}};
-    for (const auto& assignment : cutRequest.regionAssignments)
-      exportOptions.subregionFileNames[assignment.subregionName] =
-          assignment.subregionName + ".stl";
-    exportOptions.reportMetadata = {
-        {"analytic_geometry_metadata_read", false},
-        {"source_region_manifest_read", false},
-        {"closed_surface_is_closed", true},
-        {"closed_surface_signed_volume", topology.signedVolume},
-        {"operating_mode", operatingMode},
-        {"cut_plane_definition", configuredRequest
-            ? "json_plane_request"
-            : (haveAnyTjunctionGeometry
-                ? "native_tjunction_parameters" : "explicit_point_normal")},
-        {"tolerance_derivation", toleranceDerived
-            ? "binary_stl_float32_ulp_and_source_edge_altitude_guard" : "explicit"},
-        {"float32_coordinate_ulp", float32Ulp},
-        {"coordinate_magnitude", coordinateMagnitude},
-        {"bounding_box_diagonal", boundingBoxDiagonal},
-        {"arithmetic_scale", arithmeticScale},
-        {"representation_error_bound", representationError},
-        {"arithmetic_error_bound", arithmeticError},
-        {"protected_minimum_feature", protectedFeature},
-        {"cutting_planes", {
-            {"main_left", {
-                {"point", leftPoint}, {"normal", leftNormal},
-                {"keep", leftKeepPositive ? "positive" : "negative"}}},
-            {"main_right", {
-                {"point", rightPoint}, {"normal", rightNormal},
-                {"keep", rightKeepPositive ? "positive" : "negative"}}},
-            {"branch", {
-                {"point", branchPoint}, {"normal", branchNormal},
-                {"keep", branchKeepPositive ? "positive" : "negative"}}}}},
-        {"counts", {
-            {"source_triangle_count", source.triangles.size()},
-            {"side_triangle_count", wall.triangles.size()},
-            {"main_left_cap_triangle_count", leftCapTriangleCount},
-            {"closed_surface_triangle_count", closed.triangles.size()}}}};
-    if (configuredCaseMetadata.contains("cut_inset_diameter_factor"))
-      exportOptions.reportMetadata["cut_inset_diameter_factor"] =
-          configuredCaseMetadata.at("cut_inset_diameter_factor");
-    else if (!configuredRequest && haveAnyTjunctionGeometry)
-      exportOptions.reportMetadata["cut_inset_diameter_factor"] = cutInsetDiameterFactor;
-    if (configuredCaseMetadata.contains("geometry_parameters"))
-      exportOptions.reportMetadata["geometry_parameters"] =
-          configuredCaseMetadata.at("geometry_parameters");
-    else if (!configuredRequest && haveAnyTjunctionGeometry)
-      exportOptions.reportMetadata["geometry_parameters"] = {
-          {"main_diameter", mainDiameter},
-          {"branch_diameter", branchDiameter},
-          {"main_inlet_length", mainInletLength},
-          {"main_outlet_length", mainOutletLength},
-          {"branch_inlet_length", branchInletLength}};
-    (void)ONEFLOW::ExportStlCutResult(
-        source, cutRequest, cutResult, exportOptions);
   }
 
-  if (writeExportRequest) {
-  const auto reportPath = outputDirectory / "cut_report.json";
-  {
-    std::ofstream report(reportPath);
-    if (!report) throw std::runtime_error("cannot write native three-plane cut report");
-    report << std::setprecision(17)
-      << "{\n  \"operation\": \"native_cpp_generic_three_plane_stl_surface_cut\",\n"
-      << "  \"input_stl\": \"" << json_escape(input.string()) << "\",\n"
-      << "  \"request_json\": "
-      << (configuredRequestPath.empty() ? "null" :
-          "\"" + json_escape(configuredRequestPath.string()) + "\"") << ",\n"
-      << "  \"analytic_geometry_metadata_read\": false,\n"
-      << "  \"source_region_manifest_read\": false,\n"
-      << "  \"generate_caps\": true,\n"
-      << "  \"closed_surface_is_closed\": true,\n"
-      << "  \"closed_surface_signed_volume\": " << topology.signedVolume << ",\n"
-      << "  \"operating_mode\": \"" << operatingMode << "\",\n"
-      << "  \"cut_plane_definition\": \""
-      << (configuredRequest ? "json_plane_request" :
-          (haveAnyTjunctionGeometry ? "native_tjunction_parameters" : "explicit_point_normal"))
-      << "\",\n"
-      << "  \"cut_inset_diameter_factor\": "
-      << (haveAnyTjunctionGeometry ? cutInsetDiameterFactor : 0.0) << ",\n"
-      << "  \"geometry_parameters\": {"
-      << "\"main_diameter\": " << mainDiameter
-      << ", \"branch_diameter\": " << branchDiameter
-      << ", \"main_inlet_length\": " << mainInletLength
-      << ", \"main_outlet_length\": " << mainOutletLength
-      << ", \"branch_inlet_length\": " << branchInletLength << "},\n"
-      << "  \"tolerance\": " << tolerance << ",\n"
-      << "  \"tolerance_derivation\": \""
-      << (toleranceDerived ? "binary_stl_float32_ulp_and_source_edge_altitude_guard" : "explicit")
-      << "\",\n"
-      << "  \"float32_coordinate_ulp\": " << float32Ulp << ",\n"
-      << "  \"coordinate_magnitude\": " << coordinateMagnitude << ",\n"
-      << "  \"bounding_box_diagonal\": " << boundingBoxDiagonal << ",\n"
-      << "  \"arithmetic_scale\": " << arithmeticScale << ",\n"
-      << "  \"representation_error_bound\": " << representationError << ",\n"
-      << "  \"arithmetic_error_bound\": " << arithmeticError << ",\n"
-      << "  \"protected_minimum_feature\": " << protectedFeature << ",\n"
-      << "  \"cutting_planes\": {\n"
-      << "    \"main_left\": { \"point\": [" << leftPoint[0] << ", " << leftPoint[1] << ", " << leftPoint[2]
-      << "], \"normal\": [" << leftNormal[0] << ", " << leftNormal[1] << ", " << leftNormal[2]
-      << "], \"keep\": \"" << (leftKeepPositive ? "positive" : "negative") << "\" },\n"
-      << "    \"main_right\": { \"point\": [" << rightPoint[0] << ", " << rightPoint[1] << ", " << rightPoint[2]
-      << "], \"normal\": [" << rightNormal[0] << ", " << rightNormal[1] << ", " << rightNormal[2]
-      << "], \"keep\": \"" << (rightKeepPositive ? "positive" : "negative") << "\" },\n"
-      << "    \"branch\": { \"point\": [" << branchPoint[0] << ", " << branchPoint[1] << ", " << branchPoint[2]
-      << "], \"normal\": [" << branchNormal[0] << ", " << branchNormal[1] << ", " << branchNormal[2]
-      << "], \"keep\": \"" << (branchKeepPositive ? "positive" : "negative") << "\" }\n"
-      << "  },\n  \"counts\": { \"source_triangle_count\": " << source.triangles.size()
-      << ", \"side_triangle_count\": " << wall.triangles.size()
-      << ", \"main_left_cap_triangle_count\": " << leftCapTriangleCount
-      << ", \"closed_surface_triangle_count\": " << closed.triangles.size() << " },\n";
-    if (writeExportRequest) {
-      report << "  \"artifacts\": { \"surface_export_request\": \"surface_export_request.json\" }\n";
-    } else {
-      report << "  \"artifacts\": { \"wall\": \"wall.stl\", \"inflow\": \"inflow.stl\","
-        << " \"outflow\": \"outflow.stl\", \"closed_surface\": \"closed_surface.stl\","
-        << " \"region_manifest\": \"region_manifest.json\" }\n";
-    }
-    report << "}\n";
+  ONEFLOW::StlCutExportOptions exportOptions;
+  exportOptions.outputDirectory = outputDirectory;
+  exportOptions.inputStl = input;
+  exportOptions.requestJson = configuredRequestPath;
+  exportOptions.operation = "native_cpp_generic_multi_plane_stl_surface_cut";
+  exportOptions.regionFileNames = {
+      {"inflow", "inflow.stl"}, {"outflow", "outflow.stl"}};
+  for (const auto& assignment : cutRequest.regionAssignments)
+    exportOptions.subregionFileNames[assignment.subregionName] =
+        assignment.subregionName + ".stl";
+  exportOptions.reportMetadata = {
+      {"analytic_geometry_metadata_read", false},
+      {"source_region_manifest_read", false},
+      {"operating_mode", operatingMode},
+      {"cut_plane_definition", configuredRequest
+          ? "json_plane_request"
+          : (haveAnyTjunctionGeometry
+              ? "native_tjunction_parameters" : "explicit_point_normal")},
+      {"tolerance_derivation", toleranceDerived
+          ? "binary_stl_float32_ulp_and_source_edge_altitude_guard" : "explicit"},
+      {"float32_coordinate_ulp", float32Ulp},
+      {"coordinate_magnitude", coordinateMagnitude},
+      {"bounding_box_diagonal", boundingBoxDiagonal},
+      {"arithmetic_scale", arithmeticScale},
+      {"representation_error_bound", representationError},
+      {"arithmetic_error_bound", arithmeticError},
+      {"protected_minimum_feature", protectedFeature}};
+  if (writeExportRequest)
+    exportOptions.reportMetadata["artifacts"]["surface_export_request"] =
+        "surface_export_request.json";
+
+  nlohmann::json cuttingPlanes = nlohmann::json::object();
+  for (const auto& plane : cutRequest.planes) {
+    cuttingPlanes[plane.name] = {
+        {"point", plane.point}, {"normal", plane.normal},
+        {"keep", plane.keepPositive ? "positive" : "negative"}};
   }
-  }
+  exportOptions.reportMetadata["cutting_planes"] = std::move(cuttingPlanes);
+  if (configuredCaseMetadata.contains("cut_inset_diameter_factor"))
+    exportOptions.reportMetadata["cut_inset_diameter_factor"] =
+        configuredCaseMetadata.at("cut_inset_diameter_factor");
+  else if (!configuredRequest && haveAnyTjunctionGeometry)
+    exportOptions.reportMetadata["cut_inset_diameter_factor"] = cutInsetDiameterFactor;
+  if (configuredCaseMetadata.contains("geometry_parameters"))
+    exportOptions.reportMetadata["geometry_parameters"] =
+        configuredCaseMetadata.at("geometry_parameters");
+  else if (!configuredRequest && haveAnyTjunctionGeometry)
+    exportOptions.reportMetadata["geometry_parameters"] = {
+        {"main_diameter", mainDiameter},
+        {"branch_diameter", branchDiameter},
+        {"main_inlet_length", mainInletLength},
+        {"main_outlet_length", mainOutletLength},
+        {"branch_inlet_length", branchInletLength}};
+  const auto exported = ONEFLOW::ExportStlCutResult(
+      source, cutRequest, cutResult, exportOptions);
 
   if (writeExportRequest) {
     std::cout << "PASS: native C++ three-plane cut produced shared-exporter request "
