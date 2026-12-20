@@ -159,24 +159,26 @@ StlSurfaceRegionManifest ReadAndValidateStlSurfaceRegionManifest(
         throw std::runtime_error("Closed STL checksum does not match its region manifest");
 
     const Json& regionRecords = document.at("regions");
-    if (!regionRecords.is_object() || regionRecords.size() != 3 ||
-        !regionRecords.contains("wall") || !regionRecords.contains("inflow") ||
-        !regionRecords.contains("outflow"))
-        throw std::invalid_argument("Region manifest must define exactly wall, inflow and outflow");
+    if (!regionRecords.is_object() || regionRecords.size() < 2 ||
+        !regionRecords.contains("wall"))
+        throw std::invalid_argument(
+            "Region manifest must define wall and at least one assigned parent region");
 
     const TriangleCounts closedTriangles = ReadTriangleCounts(closed, coordinateTolerance);
     TriangleCounts combinedRegions;
     std::map<std::string, TriangleCounts> regionTriangles;
-    for (const std::string name : {"wall", "inflow", "outflow"}) {
+    for (auto item = regionRecords.begin(); item != regionRecords.end(); ++item) {
+        if (item.key().empty())
+            throw std::invalid_argument("Region manifest contains an empty region name");
         StlRegionArtifact artifact = ReadArtifact(
-            manifest, regionRecords.at(name), name, coordinateTolerance);
+            manifest, item.value(), item.key(), coordinateTolerance);
         TriangleCounts triangles = ReadTriangleCounts(artifact.file, coordinateTolerance);
         for (const auto& entry : triangles) combinedRegions[entry.first] += entry.second;
-        regionTriangles.emplace(name, std::move(triangles));
-        result.regions.emplace(name, std::move(artifact));
+        regionTriangles.emplace(item.key(), std::move(triangles));
+        result.regions.emplace(item.key(), std::move(artifact));
     }
-    RequireSamePartition(closedTriangles, combinedRegions,
-        "Wall, inflow and outflow region STL artifacts");
+    RequireSamePartition(
+        closedTriangles, combinedRegions, "Region STL artifacts");
 
     if (document.contains("subregions")) {
         const Json& subregionRecords = document.at("subregions");
