@@ -561,13 +561,7 @@ int run_cut(int argc, char** argv) {
   request.tolerance = options.tolerance;
   request.generateCaps = options.capBoundaries;
   const ONEFLOW::StlCutResult result =
-      ONEFLOW::PlaneSetStlCutter().Execute(source, request);
-  if (!result.topology.IsClosedGenusZeroShell() ||
-      !result.topology.HasConsistentOutwardOrientation()) {
-    throw std::runtime_error(
-        "generic cut did not produce one closed, outward-oriented fluid shell");
-  }
-
+      ONEFLOW::ExecuteStlCutRequest(source, request);
   ONEFLOW::StlCutExportOptions exportOptions;
   exportOptions.outputDirectory = outputDirectory;
   exportOptions.inputStl = input;
@@ -996,7 +990,7 @@ int run_cut_three(int argc, char** argv) {
   }
 
   const ONEFLOW::StlCutResult cutResult =
-      ONEFLOW::PlaneSetStlCutter().Execute(source, cutRequest);
+      ONEFLOW::ExecuteStlCutRequest(source, cutRequest);
   const ONEFLOW::StlMesh& wall = cutResult.wall;
 
   struct NamedPatch {
@@ -1180,14 +1174,7 @@ int run_cut_request(int argc, char** argv) {
       ONEFLOW::ReadStlCutRequestJson(requestPath.string());
   const ONEFLOW::StlMesh source = ONEFLOW::StlMeshReader::Read(inputPath.string());
   const ONEFLOW::StlCutResult result =
-      ONEFLOW::PlaneSetStlCutter().Execute(source, request);
-  if (request.generateCaps &&
-      (!result.topology.IsClosedGenusZeroShell() ||
-       !result.topology.HasConsistentOutwardOrientation())) {
-    throw std::runtime_error(
-        "generic PlaneSet cut did not produce one closed, outward-oriented fluid shell");
-  }
-
+      ONEFLOW::ExecuteStlCutRequest(source, request);
   ONEFLOW::StlCutExportOptions exportOptions;
   exportOptions.outputDirectory = outputDirectory;
   exportOptions.inputStl = inputPath;

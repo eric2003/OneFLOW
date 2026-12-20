@@ -574,3 +574,37 @@ The GUI must show the actual reconstruction strategy and report its input
 region triangle counts alongside output Physical Surface element counts. Do
 not present this experimental route as passed until those diagnostics and
 the downstream smoke test have succeeded.
+
+
+Shared C++ execution boundary
+-----------------------------
+
+All native C++ case adapters must stop at the data boundary: they derive the
+case-specific plane points, normals, retained half-spaces, region assignments,
+and numerically justified tolerance, then construct one `StlCutRequest`.
+They must not implement their own polygon clipping, cap generation, or
+independent closed-shell acceptance logic.
+
+The canonical entry point is `ONEFLOW::ExecuteStlCutRequest` in
+`StlSurfaceCut.h`. It validates the typed request, dispatches to the single
+`PlaneSetStlCutter` implementation, and, when caps are requested, requires a
+closed genus-zero shell with consistent outward orientation. The number of
+planes is request data: two-plane, three-port, and larger requests all follow
+the same execution path. `LegacyTwoPlaneStlCutter`,
+`CutStlSurfaceBetweenPlanes`, and legacy CLI flags are compatibility adapters,
+not alternate algorithms.
+
+Case adapters may retain genuinely different geometry calculations (for
+example, a bend centerline or a tee branch location). Those calculations
+produce plane data only. Physical boundary naming remains in
+`region_assignments`, and artifact naming/report metadata remains in
+`StlCutExportOptions`; neither changes the cutter. The shared
+`ExportStlCutResult` remains the artifact writer. New and migrated C++ routes
+must use the canonical execution entry point before invoking that writer.
+
+The native C++ regression `UsesOnePlaneSetKernelForTwoThreeAndFourDisjointPorts`
+exercises the canonical entry point with increasing plane counts and verifies
+the same closed-shell and orientation contract. A case is not considered
+migrated merely because it links the shared library: its actual C++ execution
+path must call the common entry point and preserve its expected region
+assignments and exported artifacts.

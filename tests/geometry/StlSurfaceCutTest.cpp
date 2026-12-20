@@ -429,7 +429,7 @@ TEST(StlSurfaceCutTest, PlaneSetCutterSupportsOneObliquePlane)
     plane.keepPositive = true;
     request.planes = {plane};
 
-    const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
+    const auto result = ONEFLOW::ExecuteStlCutRequest(source, request);
     ASSERT_EQ(result.planeResults.size(), 1u);
     EXPECT_FALSE(result.planeResults.at("oblique_port").boundaryLoop.empty());
     EXPECT_FALSE(result.planeResults.at("oblique_port").cap.triangles.empty());

@@ -643,6 +643,20 @@ StlCutResult PlaneSetStlCutter::Execute(
     return CutStlSurfaceByPlanes(source, request);
 }
 
+StlCutResult ExecuteStlCutRequest(
+    const StlMesh& source,
+    const StlCutRequest& request)
+{
+    request.Validate();
+    StlCutResult result = PlaneSetStlCutter().Execute(source, request);
+    if (request.generateCaps &&
+        (!result.topology.IsClosedGenusZeroShell() ||
+         !result.topology.HasConsistentOutwardOrientation()))
+        throw std::runtime_error(
+            "multi-plane STL cut did not produce one closed, outward-oriented fluid shell");
+    return result;
+}
+
 void StlCutRequest::Validate() const
 {
     if (planes.empty())
