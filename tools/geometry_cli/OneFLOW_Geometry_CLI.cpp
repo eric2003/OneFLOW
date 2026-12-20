@@ -604,6 +604,8 @@ int run_cut_three(int argc, char** argv) {
               rootExecutionId, componentId;
   std::filesystem::path input;
   std::filesystem::path outputDirectory;
+  std::filesystem::path configuredRequestPath;
+  std::optional<ONEFLOW::StlCutRequest> configuredRequest;
   bool writeExportRequest = false;
   V leftPoint{}, leftNormal{1.0, 0.0, 0.0};
   V rightPoint{}, rightNormal{1.0, 0.0, 0.0};
@@ -650,6 +652,7 @@ int run_cut_three(int argc, char** argv) {
     };
     if (option == "--input") input = value();
     else if (option == "--output-directory") outputDirectory = value();
+    else if (option == "--request") configuredRequestPath = value();
     else if (option == "--events") implementationEvents = value();
     else if (option == "--stage-id") stageId = value();
     else if (option == "--pipeline-definition-id") pipelineDefinitionId = value();
@@ -707,6 +710,41 @@ int run_cut_three(int argc, char** argv) {
 
   if (input.empty() || outputDirectory.empty())
     throw std::invalid_argument("cut-three requires --input and --output-directory");
+  if (!configuredRequestPath.empty()) {
+    if (squareDuctDefaults || haveLeftPoint || haveLeftNormal ||
+        haveRightPoint || haveRightNormal || haveBranchPoint || haveBranchNormal ||
+        haveMainDiameter || haveBranchDiameter || haveMainInletLength ||
+        haveMainOutletLength || haveBranchInletLength) {
+      throw std::invalid_argument(
+          "a JSON cut request cannot be combined with legacy plane or geometry arguments");
+    }
+    configuredRequestPath = fs::absolute(configuredRequestPath);
+    configuredRequest = ONEFLOW::ReadStlCutRequestJson(configuredRequestPath.string());
+    if (configuredRequest->planes.size() != 3)
+      throw std::invalid_argument(
+          "the cut-three compatibility adapter requires exactly three named planes");
+    std::map<std::string, ONEFLOW::StlCutPlane> planesByName;
+    for (const auto& plane : configuredRequest->planes)
+      planesByName.emplace(plane.name, plane);
+    const auto assignPlane = [&](const std::string& name, V& point, V& normal,
+                                 bool& keepPositive, bool& havePoint, bool& haveNormal) {
+      const auto found = planesByName.find(name);
+      if (found == planesByName.end())
+        throw std::invalid_argument("cut-three JSON request is missing plane: " + name);
+      point = found->second.point;
+      normal = found->second.normal;
+      keepPositive = found->second.keepPositive;
+      havePoint = haveNormal = true;
+    };
+    assignPlane("main_left", leftPoint, leftNormal, leftKeepPositive,
+                haveLeftPoint, haveLeftNormal);
+    assignPlane("main_right", rightPoint, rightNormal, rightKeepPositive,
+                haveRightPoint, haveRightNormal);
+    assignPlane("branch", branchPoint, branchNormal, branchKeepPositive,
+                haveBranchPoint, haveBranchNormal);
+    tolerance = configuredRequest->tolerance;
+    haveTolerance = true;
+  }
   if (squareDuctDefaults) {
     if (haveLeftPoint || haveLeftNormal || haveRightPoint || haveRightNormal ||
         haveBranchPoint || haveBranchNormal)
@@ -895,27 +933,31 @@ int run_cut_three(int argc, char** argv) {
   // This T-junction command is a case-specific request adapter only.
   // All clipping and cap construction are performed once by PlaneSetStlCutter.
   ONEFLOW::StlCutRequest cutRequest;
-  cutRequest.tolerance = tolerance;
-  cutRequest.generateCaps = true;
-  cutRequest.planes = {
-      ONEFLOW::StlCutPlane{leftPoint, leftNormal, leftKeepPositive, "main_left"},
-      ONEFLOW::StlCutPlane{rightPoint, rightNormal, rightKeepPositive, "main_right"},
-      ONEFLOW::StlCutPlane{branchPoint, branchNormal, branchKeepPositive, "branch"}};
-  if (operatingMode == "main_left_branch_inlets") {
-    cutRequest.regionAssignments = {
-        {"main_left", "main_left_inflow", "inflow"},
-        {"branch", "branch_inflow", "inflow"},
-        {"main_right", "main_right_outflow", "outflow"}};
-  } else if (operatingMode == "main_inlets") {
-    cutRequest.regionAssignments = {
-        {"main_left", "main_left_inflow", "inflow"},
-        {"main_right", "main_right_inflow", "inflow"},
-        {"branch", "branch_outflow", "outflow"}};
+  if (configuredRequest) {
+    cutRequest = *configuredRequest;
   } else {
-    cutRequest.regionAssignments = {
-        {"main_left", "main_left_outflow", "outflow"},
-        {"main_right", "main_right_outflow", "outflow"},
-        {"branch", "branch_inflow", "inflow"}};
+    cutRequest.tolerance = tolerance;
+    cutRequest.generateCaps = true;
+    cutRequest.planes = {
+        ONEFLOW::StlCutPlane{leftPoint, leftNormal, leftKeepPositive, "main_left"},
+        ONEFLOW::StlCutPlane{rightPoint, rightNormal, rightKeepPositive, "main_right"},
+        ONEFLOW::StlCutPlane{branchPoint, branchNormal, branchKeepPositive, "branch"}};
+    if (operatingMode == "main_left_branch_inlets") {
+      cutRequest.regionAssignments = {
+          {"main_left", "main_left_inflow", "inflow"},
+          {"branch", "branch_inflow", "inflow"},
+          {"main_right", "main_right_outflow", "outflow"}};
+    } else if (operatingMode == "main_inlets") {
+      cutRequest.regionAssignments = {
+          {"main_left", "main_left_inflow", "inflow"},
+          {"main_right", "main_right_inflow", "inflow"},
+          {"branch", "branch_outflow", "outflow"}};
+    } else {
+      cutRequest.regionAssignments = {
+          {"main_left", "main_left_outflow", "outflow"},
+          {"main_right", "main_right_outflow", "outflow"},
+          {"branch", "branch_inflow", "inflow"}};
+    }
   }
 
   const ONEFLOW::StlCutResult cutResult =
@@ -1003,6 +1045,7 @@ int run_cut_three(int argc, char** argv) {
     ONEFLOW::StlCutExportOptions exportOptions;
     exportOptions.outputDirectory = outputDirectory;
     exportOptions.inputStl = input;
+    exportOptions.requestJson = configuredRequestPath;
     exportOptions.operation = "native_cpp_generic_three_plane_stl_surface_cut";
     exportOptions.regionFileNames = {
         {"inflow", "inflow.stl"}, {"outflow", "outflow.stl"}};
@@ -1015,8 +1058,10 @@ int run_cut_three(int argc, char** argv) {
         {"closed_surface_is_closed", true},
         {"closed_surface_signed_volume", topology.signedVolume},
         {"operating_mode", operatingMode},
-        {"cut_plane_definition", haveAnyTjunctionGeometry
-            ? "native_tjunction_parameters" : "explicit_point_normal"},
+        {"cut_plane_definition", configuredRequest
+            ? "json_plane_request"
+            : (haveAnyTjunctionGeometry
+                ? "native_tjunction_parameters" : "explicit_point_normal")},
         {"cut_inset_diameter_factor",
             haveAnyTjunctionGeometry ? cutInsetDiameterFactor : 0.0},
         {"geometry_parameters", {
