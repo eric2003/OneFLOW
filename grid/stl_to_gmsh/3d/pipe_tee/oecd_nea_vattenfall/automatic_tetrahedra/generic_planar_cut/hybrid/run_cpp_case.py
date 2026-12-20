@@ -39,6 +39,7 @@ from run_case import (
     DEFAULT_VOLUME_MESH_SIZE,
     _sha256,
     build_cut_planes,
+    build_cut_request,
     build_geometry_contract,
     _validate_mesh,
 )
@@ -74,31 +75,21 @@ def _native_cut_command(
     geometry_cli: Path,
     source_stl: Path,
     output_directory: Path,
-    planes: list[dict],
+    request_file: Path,
     operating_mode: str,
     events_file: Path | None = None,
 ) -> list[str]:
-    by_name = {plane["name"]: plane for plane in planes}
     command = [
         str(geometry_cli), "cut-three",
         "--input", str(source_stl),
         "--output-directory", str(output_directory),
+        "--request", str(request_file),
         "--stage-id", "surface_cut",
         "--operating-mode", operating_mode,
-        "--tolerance", str(CUT_TOLERANCE),
         "--units", "m",
     ]
     if events_file is not None:
         command.extend(("--events", str(events_file)))
-    for name in ("main_left", "main_right", "branch"):
-        plane = by_name[name]
-        option = name.replace("_", "-")
-        command.extend((f"--{option}-point", *(str(value) for value in plane["point"])))
-        command.extend((f"--{option}-normal", *(str(value) for value in plane["normal"])))
-        command.extend((
-            f"--{option}-keep",
-            "positive" if plane["keep_positive"] else "negative",
-        ))
     return command
 
 
@@ -158,13 +149,8 @@ def run_case(
     benchmark_path = PARENT / "benchmark.json"
     benchmark = json.loads(benchmark_path.read_text(encoding="utf-8"))
     geometry = benchmark["geometry"]
-    planes = build_cut_planes(operating_mode, cut_inset_diameter_factor)
-    planes_document = {
-        "schema": "oneflow.generic-multi-plane-cut-request",
-        "version": 1,
-        "planes": planes,
-        "tolerance": CUT_TOLERANCE,
-    }
+    planes_document = build_cut_request(operating_mode, cut_inset_diameter_factor)
+    planes = planes_document["planes"]
     planes_file.write_text(
         json.dumps(planes_document, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
@@ -197,7 +183,7 @@ def run_case(
     cut_directory.mkdir(parents=True, exist_ok=True)
     started = time.perf_counter()
     cut_command = _native_cut_command(
-        geometry_cli, source_stl, cut_directory, planes, operating_mode,
+        geometry_cli, source_stl, cut_directory, planes_file, operating_mode,
         events_directory / "surface_cut.events.jsonl",
     )
     cut_execution = _run(
