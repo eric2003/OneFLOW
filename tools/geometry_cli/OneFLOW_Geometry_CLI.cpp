@@ -2,6 +2,7 @@
 // The closed STL is a fluid-domain shell; inlet/outlet caps are not solid walls.
 #include "PipeGeometryConstructors.h"
 #include "StlSurfaceCut.h"
+#include "StlSurfaceCutExport.h"
 #include "StlMeshInspector.h"
 #include "StlSurfaceRegionManifest.h"
 #include "GeometryHash.h"
@@ -1250,116 +1251,20 @@ int run_cut_request(int argc, char** argv) {
         "generic PlaneSet cut did not produce one closed, outward-oriented fluid shell");
   }
 
-  fs::create_directories(outputDirectory);
-  const auto safeFileStem = [](const std::string& name) {
-    if (name.empty() || name == "." || name == ".." ||
-        !std::all_of(name.begin(), name.end(), [](unsigned char c) {
-          return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-                 (c >= '0' && c <= '9') || c == '_' || c == '-';
-        })) {
-      throw std::invalid_argument(
-          "Plane and region names used as output files may contain only ASCII "
-          "letters, digits, underscore and hyphen: " + name);
-    }
-    return name;
-  };
-  const auto writeMesh = [&](const fs::path& path, const ONEFLOW::StlMesh& mesh) {
-    ONEFLOW::StlMeshWriter::WriteASCII(path.string(), mesh);
-    return sha256(read_bytes(path));
-  };
-  const fs::path wallPath = outputDirectory / "wall.stl";
-  const fs::path closedPath = outputDirectory / "closed_surface.stl";
-  const std::string wallHash = writeMesh(wallPath, result.wall);
-  const std::string closedHash = writeMesh(closedPath, result.closedSurface);
-
-  nlohmann::json manifest{
-      {"schema", "oneflow.stl-surface-regions"},
-      {"version", 1},
-      {"closed_surface_file", "closed_surface.stl"},
-      {"closed_surface_sha256", closedHash},
-      {"regions", nlohmann::json::object()},
-      {"subregions", nlohmann::json::object()},
-      {"cutting_planes", nlohmann::json::object()}};
-  manifest["regions"]["wall"] = {
-      {"file", "wall.stl"}, {"sha256", wallHash},
-      {"triangle_count", result.wall.triangles.size()}};
-
-  std::map<std::string, ONEFLOW::StlMesh> aggregateRegions;
+  ONEFLOW::StlCutExportOptions exportOptions;
+  exportOptions.outputDirectory = outputDirectory;
+  exportOptions.inputStl = inputPath;
+  exportOptions.requestJson = requestPath;
+  exportOptions.operation = "generic_cpp_plane_set_stl_surface_cut";
+  exportOptions.regionFileNames = {
+      {"inflow", "region_inflow.stl"}, {"outflow", "region_outflow.stl"}};
   for (const auto& assignment : request.regionAssignments) {
-    const auto& planeResult = result.planeResults.at(assignment.planeName);
-    auto& aggregate = aggregateRegions[assignment.parentRegion];
-    aggregate.header = assignment.parentRegion;
-    aggregate.triangles.insert(
-        aggregate.triangles.end(),
-        planeResult.cap.triangles.begin(), planeResult.cap.triangles.end());
+    exportOptions.subregionFileNames[assignment.subregionName] =
+        "plane_" + safeFileStem(assignment.planeName) + ".stl";
   }
-
-  for (const auto& plane : request.planes) {
-    const auto& planeResult = result.planeResults.at(plane.name);
-    const std::string fileName = "plane_" + safeFileStem(plane.name) + ".stl";
-    const fs::path capPath = outputDirectory / fileName;
-    const std::string capHash = writeMesh(capPath, planeResult.cap);
-    manifest["cutting_planes"][plane.name] = {
-        {"point", plane.point}, {"normal", plane.normal},
-        {"keep_positive", plane.keepPositive},
-        {"boundary_loop_vertex_count", planeResult.boundaryLoop.size()},
-        {"cap_file", fileName}, {"cap_sha256", capHash},
-        {"cap_triangle_count", planeResult.cap.triangles.size()},
-        {"cap_reused_from_source", planeResult.capReusedFromSource}};
-    const auto assignment = std::find_if(
-        request.regionAssignments.begin(), request.regionAssignments.end(),
-        [&](const ONEFLOW::StlRegionAssignment& item) {
-          return item.planeName == plane.name;
-        });
-    if (assignment != request.regionAssignments.end()) {
-      manifest["subregions"][assignment->subregionName] = {
-          {"file", fileName}, {"sha256", capHash},
-          {"triangle_count", planeResult.cap.triangles.size()},
-          {"parent_region", assignment->parentRegion},
-          {"plane_name", plane.name}};
-    }
-  }
-
-  for (const auto& [regionName, mesh] : aggregateRegions) {
-    const std::string fileName = "region_" + safeFileStem(regionName) + ".stl";
-    const fs::path regionPath = outputDirectory / fileName;
-    const std::string regionHash = writeMesh(regionPath, mesh);
-    manifest["regions"][regionName] = {
-        {"file", fileName}, {"sha256", regionHash},
-        {"triangle_count", mesh.triangles.size()}};
-  }
-
-  manifest["source_stl"] = inputPath.string();
-  manifest["tolerance"] = request.tolerance;
-  manifest["generate_caps"] = request.generateCaps;
-  {
-    std::ofstream stream(outputDirectory / "region_manifest.json");
-    if (!stream) throw std::runtime_error("cannot write PlaneSet region manifest");
-    stream << manifest.dump(2) << '\n';
-  }
-  nlohmann::json report{
-      {"operation", "generic_cpp_plane_set_stl_surface_cut"},
-      {"input_stl", inputPath.string()},
-      {"request_json", requestPath.string()},
-      {"plane_count", request.planes.size()},
-      {"source_triangle_count", source.triangles.size()},
-      {"wall_triangle_count", result.wall.triangles.size()},
-      {"closed_surface_triangle_count", result.closedSurface.triangles.size()},
-      {"generate_caps", request.generateCaps},
-      {"tolerance", request.tolerance},
-      {"region_manifest", "region_manifest.json"}};
-  if (request.generateCaps) {
-    report["topology"] = {
-        {"is_closed_two_manifold", result.topology.IsClosedTwoManifold()},
-        {"euler_characteristic", result.topology.eulerCharacteristic},
-        {"connected_component_count", result.topology.connectedComponentCount},
-        {"signed_volume", result.topology.signedVolume}};
-  }
-  {
-    std::ofstream stream(outputDirectory / "cut_report.json");
-    if (!stream) throw std::runtime_error("cannot write PlaneSet cut report");
-    stream << report.dump(2) << '\n';
-  }
+  const auto exported = ONEFLOW::ExportStlCutResult(
+      source, request, result, exportOptions);
+  const auto closedPath = exported.closedSurfaceFile;
   std::cout << "PASS: generic C++ PlaneSet cut wrote " << closedPath
             << " using " << request.planes.size() << " configured planes\n";
   return 0;
