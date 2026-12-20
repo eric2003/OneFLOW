@@ -804,6 +804,53 @@ TEST(StlSurfaceCutTest, SharedExporterWritesManifestAndLegacyArtifactNames)
 }
 
 
+TEST(StlSurfaceCutTest, SharedExecutionAndExporterAggregateMultiplePortsByRegion)
+{
+    const auto source = MakeOutwardTetrahedron();
+    ONEFLOW::StlCutRequest request;
+    request.planes = {
+        ONEFLOW::StlCutPlane{{0.8, 0.0, 0.0}, {1.0, 0.0, 0.0}, false, "main_left"},
+        ONEFLOW::StlCutPlane{{0.0, 0.8, 0.0}, {0.0, 1.0, 0.0}, false, "branch"},
+        ONEFLOW::StlCutPlane{{0.0, 0.0, 0.8}, {0.0, 0.0, 1.0}, false, "main_right"}};
+    request.regionAssignments = {
+        {"main_left", "main_left_inflow", "inflow"},
+        {"branch", "branch_inflow", "inflow"},
+        {"main_right", "main_right_outflow", "outflow"}};
+
+    const auto result = ONEFLOW::ExecuteStlCutRequest(source, request);
+    const auto unique = std::to_string(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    const auto output = std::filesystem::temp_directory_path() /
+        ("oneflow_stl_cut_multi_port_" + unique);
+    struct Cleanup {
+        std::filesystem::path path;
+        ~Cleanup() {
+            std::error_code error;
+            std::filesystem::remove_all(path, error);
+        }
+    } cleanup{output};
+
+    ONEFLOW::StlCutExportOptions options;
+    options.outputDirectory = output;
+    options.operation = "multi_port_region_aggregation_test";
+    options.regionFileNames = {
+        {"inflow", "inflow.stl"}, {"outflow", "outflow.stl"}};
+    const auto exported = ONEFLOW::ExportStlCutResult(
+        source, request, result, options);
+    const auto manifest = ONEFLOW::ReadAndValidateStlSurfaceRegionManifest(
+        exported.regionManifestFile, exported.closedSurfaceFile);
+
+    ASSERT_EQ(manifest.subregions.size(), 3u);
+    EXPECT_EQ(manifest.subregions.at("main_left_inflow").parentRegion, "inflow");
+    EXPECT_EQ(manifest.subregions.at("branch_inflow").parentRegion, "inflow");
+    EXPECT_EQ(manifest.subregions.at("main_right_outflow").parentRegion, "outflow");
+    EXPECT_TRUE(manifest.regions.contains("inflow"));
+    EXPECT_TRUE(manifest.regions.contains("outflow"));
+    EXPECT_TRUE(std::filesystem::is_regular_file(output / "inflow.stl"));
+    EXPECT_TRUE(std::filesystem::is_regular_file(output / "outflow.stl"));
+}
+
+
 TEST(StlSurfaceCutTest, UsesOnePlaneSetKernelForTwoThreeAndFourDisjointPorts)
 {
     const auto source = MakeOutwardTetrahedron();
