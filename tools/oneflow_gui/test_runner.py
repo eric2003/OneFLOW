@@ -252,6 +252,7 @@ _PYTHON_UNIT_TESTS = (
     ("Circular-duct route validation tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_circular_tee_route_validation")),
     ("Circular-duct Manual STL remeshing and volume-mesh tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_circular_tee_manual_remeshing")),
     ("STL surface validation tests", ("-m", "unittest", "grid.tests.python.stl_import.test_surface_validation")),
+    ("STL surface validation contract tests", ("-m", "unittest", "grid.tests.python.stl_import.test_surface_validation_contract")),
     ("Analytic cylinder cutting tests", ("-m", "unittest", "grid.tests.python.stl_import.test_analytic_cylinder_cut")),
     ("Generic STL surface cutting tests", ("-m", "unittest", "grid.tests.python.stl_import.test_generic_stl_surface_cut")),
     ("STL surface-cut topology coincidence tests", ("-m", "unittest", "grid.tests.python.stl_import.test_surface_cut_topology_cases")),

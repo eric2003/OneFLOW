@@ -872,12 +872,15 @@ int run_cut_three(int argc, char** argv) {
     throw std::invalid_argument("cut output must be outside the current source working tree");
 
   std::optional<ONEFLOW::PipelineExecutionContext> executionContext;
+  std::optional<ONEFLOW::PipelineExecutionContext> exportExecutionContext;
   if (!executionId.empty() || !pipelineDefinitionId.empty() ||
       !parentExecutionId.empty() || !rootExecutionId.empty() || !componentId.empty()) {
     executionContext = ONEFLOW::PipelineExecutionContext{
         pipelineDefinitionId, executionId, parentExecutionId,
         rootExecutionId, componentId};
     executionContext->Validate();
+    exportExecutionContext = executionContext->CreateChild(
+        "oneflow.mesh.stl.cut_surface_export", "cut_surface_export");
   }
   ImplementationStageScope implementationStage(
       implementationEvents, stageId,
@@ -1129,7 +1132,7 @@ int run_cut_three(int argc, char** argv) {
       cutSurfaceExportEvents.empty() ? implementationEvents : cutSurfaceExportEvents,
       "cut_surface_export",
       "Native C++ cut-surface artifact export started.",
-      executionContext ? &*executionContext : nullptr);
+      exportExecutionContext ? &*exportExecutionContext : nullptr);
   const auto exported = ONEFLOW::ExportStlCutResult(
       source, cutRequest, cutResult, exportOptions);
   cutSurfaceExportStage.Complete(
