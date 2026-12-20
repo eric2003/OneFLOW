@@ -55,13 +55,14 @@ class ProcessCleanupResult:
                 for item in self.failures
             )
         details = tuple(item.detail for item in self.operations if item.detail)
-        if details:
-            return "; ".join(details)
         if self.ownership == "direct_child_only":
-            return (
+            boundary = (
                 "Descendant ownership was not established; only the direct "
                 "child lifecycle was supervised."
             )
+            return "; ".join((boundary, *details)) if details else boundary
+        if details:
+            return "; ".join(details)
         return "Process resources cleaned successfully."
 
     def to_dict(self) -> dict[str, object]:
@@ -271,7 +272,8 @@ def execute_process(
                     if not resources_cleaned:
                         cleanup_result = cleanup_process_resources(
                             process, job_attached=job_attached,
-                    termination_result=termination_result,
+                            termination_result=termination_result,
+                            ownership_result=ownership_result,
                         )
                         resources_cleaned = True
             else:
