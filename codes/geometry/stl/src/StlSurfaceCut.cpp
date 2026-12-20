@@ -400,166 +400,33 @@ void AppendTriangles(StlMesh& target,const StlMesh& source)
 } // namespace
 
 StlSurfaceCutResult CutStlSurfaceBetweenPlanes(
-    const StlMesh& source,const StlSurfaceCutOptions& options)
+    const StlMesh& source,
+    const StlSurfaceCutOptions& options)
 {
-    if(!std::isfinite(options.tolerance)||options.tolerance<=0.0)
-        throw std::invalid_argument("STL cutting tolerance must be positive and finite");
-    const Point inletNormal=Unit(options.inlet.normal,"inlet plane normal");
-    const Point outletNormal=Unit(options.outlet.normal,"outlet plane normal");
-    const auto inputTopology=AnalyzeStlSurface(source,options.tolerance);
-    if(!inputTopology.IsClosedTwoManifold()||inputTopology.connectedComponentCount!=1||
-       inputTopology.signedVolume<=options.tolerance*options.tolerance*options.tolerance)
-        throw std::invalid_argument("STL cutting requires one closed, connected, outward-oriented manifold shell");
+    // Compatibility adapter only. All clipping, cap reuse, loop extraction,
+    // cap generation and topology validation are owned by the PlaneSet kernel.
+    StlCutRequest request;
+    request.planes = {options.inlet, options.outlet};
+    if (request.planes[0].name.empty()) request.planes[0].name = "inlet";
+    if (request.planes[1].name.empty()) request.planes[1].name = "outlet";
+    request.tolerance = options.tolerance;
+    request.generateCaps = options.capBoundaries;
+    request.Validate();
+
+    const StlCutResult generic = PlaneSetStlCutter().Execute(source, request);
+    const auto& inlet = generic.planeResults.at(request.planes[0].name);
+    const auto& outlet = generic.planeResults.at(request.planes[1].name);
 
     StlSurfaceCutResult result;
-    result.wall.header="oneflow_stl_cut_wall";
-    result.inletCap.header="oneflow_stl_cut_inlet";
-    result.outletCap.header="oneflow_stl_cut_outlet";
-    result.closedSurface.header="oneflow_stl_cut_closed_surface";
-    for(const StlTriangle& triangle:source.triangles)
-    {
-        std::vector<Point> polygon(triangle.vertices.begin(),triangle.vertices.end());
-        polygon=ClipPolygon(polygon,options.inlet,inletNormal,options.tolerance);
-        polygon=ClipPolygon(polygon,options.outlet,outletNormal,options.tolerance);
-        AddPolygon(result.wall,polygon,options.tolerance);
-    }
-    if(result.wall.triangles.empty())
-        throw std::runtime_error("Cutting planes removed the complete STL surface");
-
-    const Point inletOutward =
-        Mul(inletNormal, options.inlet.keepPositive ? -1.0 : 1.0);
-    const Point outletOutward =
-        Mul(outletNormal, options.outlet.keepPositive ? -1.0 : 1.0);
-
-    // Reuse complete, correctly oriented source caps when a cut plane
-    // coincides with an existing planar patch. This is deliberately stricter
-    // than a coplanarity test: its entire perimeter must match the retained
-    // wall boundary and its winding must already be outward-facing.
-    ReuseExistingCap(
-        result.wall, result.inletCap, options.inlet, inletNormal,
-        inletOutward, options.tolerance, "Inlet");
-    ReuseExistingCap(
-        result.wall, result.outletCap, options.outlet, outletNormal,
-        outletOutward, options.tolerance, "Outlet");
-    result.inletCapReusedFromSource = !result.inletCap.triangles.empty();
-    result.outletCapReusedFromSource = !result.outletCap.triangles.empty();
-
-    // Canonicalize wall and reused caps through one welder so their shared
-    // perimeter vertices have identical coordinates. Count wall edges only:
-    // reused cap triangles must not hide the newly exposed wall perimeter.
-    StlVertexWelder welded(options.tolerance);
-    std::vector<std::array<std::size_t,3>> canonicalIds;
-    auto canonicalize = [&](StlMesh& mesh, bool recordWallEdges)
-    {
-        std::vector<StlTriangle> canonicalTriangles;
-        canonicalTriangles.reserve(mesh.triangles.size());
-        for (const StlTriangle& triangle : mesh.triangles)
-        {
-            std::array<std::size_t,3> ids{};
-            for (std::size_t i = 0; i < 3; ++i)
-                ids[i] = welded.Insert(triangle.vertices[i]);
-            if (ids[0] == ids[1] || ids[1] == ids[2] || ids[2] == ids[0])
-                continue;
-            const auto& points = welded.Points();
-            const Point normal = Cross(
-                Sub(points[ids[1]], points[ids[0]]),
-                Sub(points[ids[2]], points[ids[0]]));
-            const double areaTwice = Norm(normal);
-            if (!std::isfinite(areaTwice) ||
-                areaTwice <= options.tolerance * options.tolerance)
-                continue;
-            StlTriangle canonical = triangle;
-            canonical.vertices = {points[ids[0]], points[ids[1]], points[ids[2]]};
-            canonical.normal = Mul(normal, 1.0 / areaTwice);
-            canonicalTriangles.push_back(canonical);
-            if (recordWallEdges) canonicalIds.push_back(ids);
-        }
-        mesh.triangles = std::move(canonicalTriangles);
-    };
-    canonicalize(result.wall, true);
-    canonicalize(result.inletCap, false);
-    canonicalize(result.outletCap, false);
-    if (result.wall.triangles.empty())
-        throw std::runtime_error("Cutting planes produced no non-degenerate wall triangles");
-
-    std::map<Edge,std::size_t> edgeUses;
-    for(const auto& ids:canonicalIds)
-    {
-        for(std::size_t i=0;i<3;++i)
-        {
-            const std::size_t a=ids[i],b=ids[(i+1)%3];
-            ++edgeUses[std::minmax(a,b)];
-        }
-    }
-    std::vector<Edge> inletEdges,outletEdges;
-    std::size_t boundaryEdgeCount=0,unclassifiedBoundaryEdgeCount=0;
-    for(const auto& [edge,count]:edgeUses)
-    {
-        if(count==2) continue;
-        if(count!=1)
-            throw std::runtime_error("Clipped STL contains a non-manifold edge");
-        ++boundaryEdgeCount;
-        const Point& a=welded.Points()[edge.first];
-        const Point& b=welded.Points()[edge.second];
-        const auto onPlane=[&](const Point& point,const StlCutPlane& plane,const Point& normal)
-        {
-            return std::abs(SignedDistance(point,plane,normal))<=options.tolerance*2.0;
-        };
-        const bool onInlet=onPlane(a,options.inlet,inletNormal)&&
-                           onPlane(b,options.inlet,inletNormal);
-        const bool onOutlet=onPlane(a,options.outlet,outletNormal)&&
-                            onPlane(b,options.outlet,outletNormal);
-        if(onInlet&&!onOutlet) inletEdges.push_back(edge);
-        else if(onOutlet&&!onInlet) outletEdges.push_back(edge);
-        else ++unclassifiedBoundaryEdgeCount;
-    }
-    if(unclassifiedBoundaryEdgeCount!=0)
-        throw std::runtime_error(
-            "Clipped STL has "+std::to_string(unclassifiedBoundaryEdgeCount)+
-            " open boundary edges not lying on exactly one cutting plane "+
-            "(total boundary edges="+std::to_string(boundaryEdgeCount)+")");
-    result.inletLoop=ExtractLoop(inletEdges,welded.Points(),"Inlet");
-    result.outletLoop=ExtractLoop(outletEdges,welded.Points(),"Outlet");
-
-    if (options.capBoundaries)
-    {
-        if (result.inletCap.triangles.empty())
-        {
-            for (const auto& tri : TriangulateCap(
-                result.inletLoop, inletNormal, inletOutward, options.tolerance))
-            {
-                StlTriangle item;
-                item.vertices = tri;
-                item.normal = Unit(
-                    Cross(Sub(tri[1], tri[0]), Sub(tri[2], tri[0])),
-                    "inlet cap normal");
-                result.inletCap.triangles.push_back(item);
-            }
-        }
-        if (result.outletCap.triangles.empty())
-        {
-            for (const auto& tri : TriangulateCap(
-                result.outletLoop, outletNormal, outletOutward, options.tolerance))
-            {
-                StlTriangle item;
-                item.vertices = tri;
-                item.normal = Unit(
-                    Cross(Sub(tri[1], tri[0]), Sub(tri[2], tri[0])),
-                    "outlet cap normal");
-                result.outletCap.triangles.push_back(item);
-            }
-        }
-    }
-    result.closedSurface=result.wall;
-    AppendTriangles(result.closedSurface,result.inletCap);
-    AppendTriangles(result.closedSurface,result.outletCap);
-    if(options.capBoundaries)
-    {
-        result.topology=AnalyzeStlSurface(result.closedSurface,options.tolerance);
-        if(!result.topology.IsClosedTwoManifold()||result.topology.connectedComponentCount!=1||
-           result.topology.signedVolume<=options.tolerance*options.tolerance*options.tolerance)
-            throw std::runtime_error("Capped STL failed closed-manifold or positive-volume validation");
-    }
+    result.wall = generic.wall;
+    result.inletCap = inlet.cap;
+    result.outletCap = outlet.cap;
+    result.inletCapReusedFromSource = inlet.capReusedFromSource;
+    result.outletCapReusedFromSource = outlet.capReusedFromSource;
+    result.closedSurface = generic.closedSurface;
+    result.inletLoop = inlet.boundaryLoop;
+    result.outletLoop = outlet.boundaryLoop;
+    result.topology = generic.topology;
     return result;
 }
 
@@ -618,6 +485,7 @@ StlCutResult CutStlSurfaceByPlanes(
         ReuseExistingCap(
             result.wall, caps[i], plane, normals[i], outwardNormals[i],
             request.tolerance, plane.name.c_str(), &previouslyReusedCaps);
+        const bool capReusedFromSource = !caps[i].triangles.empty();
         previouslyReusedCaps.triangles.insert(
             previouslyReusedCaps.triangles.end(),
             caps[i].triangles.begin(), caps[i].triangles.end());
@@ -737,6 +605,19 @@ StlCutResult CutStlSurfaceByPlanes(
         }
 
         planeResult.cap = caps[i];
+        planeResult.capReusedFromSource = !caps[i].triangles.empty() &&
+            std::all_of(caps[i].triangles.begin(), caps[i].triangles.end(),
+                [&](const StlTriangle& capTriangle)
+                {
+                    return std::all_of(
+                        capTriangle.vertices.begin(), capTriangle.vertices.end(),
+                        [&](const Point& point)
+                        {
+                            return std::abs(SignedDistance(
+                                point, plane, normals[i])) <=
+                                request.tolerance;
+                        });
+                });
         AppendTriangles(result.closedSurface, planeResult.cap);
         result.planeResults.emplace(plane.name, std::move(planeResult));
     }
