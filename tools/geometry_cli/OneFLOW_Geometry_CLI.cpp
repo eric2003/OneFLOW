@@ -959,7 +959,8 @@ int run_cut_three(int argc, char** argv) {
               << "); minimum protected edge/altitude " << protectedFeature << "\n";
   }
   // This T-junction command is a case-specific request adapter only.
-  // All clipping and cap construction are performed once by PlaneSetStlCutter.
+  // All clipping and cap construction go through ExecuteStlCutRequest();
+  // PlaneSetStlCutter remains the single internal clipping kernel.
   ONEFLOW::StlCutRequest cutRequest;
   if (configuredRequest) {
     cutRequest = *configuredRequest;
