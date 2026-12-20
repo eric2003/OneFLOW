@@ -608,3 +608,15 @@ the same closed-shell and orientation contract. A case is not considered
 migrated merely because it links the shared library: its actual C++ execution
 path must call the common entry point and preserve its expected region
 assignments and exported artifacts.
+
+
+GridConversion uses the same request and execution contract
+-----------------------------------------------------------
+
+The native GridConversion STL-to-volume-mesh adapter accepts the versioned
+multi-plane request without a two-plane limit. It requires one region
+assignment per configured plane and at least one assigned `inflow` and one
+assigned `outflow` cap, because those are the downstream physical groups
+required by this conversion route. Multiple inlet or outlet ports are
+aggregated into their parent region by the shared exporter. The adapter calls
+`ExecuteStlCutRequest`; it does not select a cutter based on the plane count.
