@@ -1213,6 +1213,146 @@ int run_cut_three(int argc, char** argv) {
 }
 
 
+int run_cut_request(int argc, char** argv) {
+  fs::path inputPath, requestPath, outputDirectory;
+  for (int i = 2; i < argc; ++i) {
+    const std::string option = argv[i];
+    if (i + 1 >= argc)
+      throw std::invalid_argument("missing value for " + option);
+    const std::string value = argv[++i];
+    if (option == "--input") inputPath = value;
+    else if (option == "--request") requestPath = value;
+    else if (option == "--output-directory") outputDirectory = value;
+    else throw std::invalid_argument("unknown cut-request option: " + option);
+  }
+  if (inputPath.empty() || requestPath.empty() || outputDirectory.empty())
+    throw std::invalid_argument(
+        "cut-request requires --input, --request and --output-directory");
+
+  inputPath = fs::absolute(inputPath);
+  requestPath = fs::absolute(requestPath);
+  outputDirectory = fs::absolute(outputDirectory);
+  const fs::path root = find_repository_root();
+  const fs::path relative = fs::weakly_canonical(outputDirectory).lexically_relative(root);
+  if (!relative.empty() && *relative.begin() != fs::path(".."))
+    throw std::invalid_argument(
+        "cut-request output must be outside the current source working tree");
+
+  const ONEFLOW::StlCutRequest request =
+      ONEFLOW::ReadStlCutRequestJson(requestPath.string());
+  const ONEFLOW::StlMesh source = ONEFLOW::StlMeshReader::Read(inputPath.string());
+  const ONEFLOW::StlCutResult result =
+      ONEFLOW::PlaneSetStlCutter().Execute(source, request);
+  if (request.generateCaps &&
+      (!result.topology.IsClosedGenusZeroShell() ||
+       !result.topology.HasConsistentOutwardOrientation())) {
+    throw std::runtime_error(
+        "generic PlaneSet cut did not produce one closed, outward-oriented fluid shell");
+  }
+
+  fs::create_directories(outputDirectory);
+  const auto writeMesh = [&](const fs::path& path, const ONEFLOW::StlMesh& mesh) {
+    ONEFLOW::StlMeshWriter::WriteASCII(path.string(), mesh);
+    return sha256(read_bytes(path));
+  };
+  const fs::path wallPath = outputDirectory / "wall.stl";
+  const fs::path closedPath = outputDirectory / "closed_surface.stl";
+  const std::string wallHash = writeMesh(wallPath, result.wall);
+  const std::string closedHash = writeMesh(closedPath, result.closedSurface);
+
+  nlohmann::json manifest{
+      {"schema", "oneflow.stl-surface-regions"},
+      {"version", 1},
+      {"closed_surface_file", "closed_surface.stl"},
+      {"closed_surface_sha256", closedHash},
+      {"regions", nlohmann::json::object()},
+      {"subregions", nlohmann::json::object()},
+      {"cutting_planes", nlohmann::json::object()}};
+  manifest["regions"]["wall"] = {
+      {"file", "wall.stl"}, {"sha256", wallHash},
+      {"triangle_count", result.wall.triangles.size()}};
+
+  std::map<std::string, ONEFLOW::StlMesh> aggregateRegions;
+  for (const auto& assignment : request.regionAssignments) {
+    const auto& planeResult = result.planeResults.at(assignment.planeName);
+    auto& aggregate = aggregateRegions[assignment.parentRegion];
+    aggregate.header = assignment.parentRegion;
+    aggregate.triangles.insert(
+        aggregate.triangles.end(),
+        planeResult.cap.triangles.begin(), planeResult.cap.triangles.end());
+  }
+
+  for (const auto& plane : request.planes) {
+    const auto& planeResult = result.planeResults.at(plane.name);
+    const std::string fileName = plane.name + ".stl";
+    const fs::path capPath = outputDirectory / fileName;
+    const std::string capHash = writeMesh(capPath, planeResult.cap);
+    manifest["cutting_planes"][plane.name] = {
+        {"point", plane.point}, {"normal", plane.normal},
+        {"keep_positive", plane.keepPositive},
+        {"boundary_loop_vertex_count", planeResult.boundaryLoop.size()},
+        {"cap_file", fileName}, {"cap_sha256", capHash},
+        {"cap_triangle_count", planeResult.cap.triangles.size()},
+        {"cap_reused_from_source", planeResult.capReusedFromSource}};
+    const auto assignment = std::find_if(
+        request.regionAssignments.begin(), request.regionAssignments.end(),
+        [&](const ONEFLOW::StlRegionAssignment& item) {
+          return item.planeName == plane.name;
+        });
+    if (assignment != request.regionAssignments.end()) {
+      manifest["subregions"][assignment->subregionName] = {
+          {"file", fileName}, {"sha256", capHash},
+          {"triangle_count", planeResult.cap.triangles.size()},
+          {"parent_region", assignment->parentRegion},
+          {"plane_name", plane.name}};
+    }
+  }
+
+  for (const auto& [regionName, mesh] : aggregateRegions) {
+    const std::string fileName = regionName + ".stl";
+    const fs::path regionPath = outputDirectory / fileName;
+    const std::string regionHash = writeMesh(regionPath, mesh);
+    manifest["regions"][regionName] = {
+        {"file", fileName}, {"sha256", regionHash},
+        {"triangle_count", mesh.triangles.size()}};
+  }
+
+  manifest["source_stl"] = inputPath.string();
+  manifest["tolerance"] = request.tolerance;
+  manifest["generate_caps"] = request.generateCaps;
+  {
+    std::ofstream stream(outputDirectory / "region_manifest.json");
+    if (!stream) throw std::runtime_error("cannot write PlaneSet region manifest");
+    stream << manifest.dump(2) << '\\n';
+  }
+  nlohmann::json report{
+      {"operation", "generic_cpp_plane_set_stl_surface_cut"},
+      {"input_stl", inputPath.string()},
+      {"request_json", requestPath.string()},
+      {"plane_count", request.planes.size()},
+      {"source_triangle_count", source.triangles.size()},
+      {"wall_triangle_count", result.wall.triangles.size()},
+      {"closed_surface_triangle_count", result.closedSurface.triangles.size()},
+      {"generate_caps", request.generateCaps},
+      {"tolerance", request.tolerance},
+      {"region_manifest", "region_manifest.json"}};
+  if (request.generateCaps) {
+    report["topology"] = {
+        {"is_closed_two_manifold", result.topology.IsClosedTwoManifold()},
+        {"euler_characteristic", result.topology.eulerCharacteristic},
+        {"connected_component_count", result.topology.connectedComponentCount},
+        {"signed_volume", result.topology.signedVolume}};
+  }
+  {
+    std::ofstream stream(outputDirectory / "cut_report.json");
+    if (!stream) throw std::runtime_error("cannot write PlaneSet cut report");
+    stream << report.dump(2) << '\\n';
+  }
+  std::cout << "PASS: generic C++ PlaneSet cut wrote " << closedPath
+            << " using " << request.planes.size() << " configured planes\\n";
+  return 0;
+}
+
 int run_validate_square_tee(int argc, char** argv) {
   std::filesystem::path meshPath, outputPath;
   std::string mode = "main_left_branch_inlets";
@@ -3063,7 +3203,7 @@ int main(int argc,char** argv){
     return RunRectangularCBendDiffuserCommand(argc,argv);
   if(argc>1 && std::string(argv[1])=="rectangular-c-bend-diffuser-occ-geo")
     return RunRectangularCBendDiffuserOccGeoCommand(argc,argv);
-  if(argc>1 && std::string(argv[1])=="cut") return run_cut(argc,argv);
+  if(argc>1 && std::string(argv[1])=="cut-request") return run_cut_request(argc,argv);\n   if(argc>1 && std::string(argv[1])=="cut") return run_cut(argc,argv);
   if(argc>1 && std::string(argv[1])=="cut-three") return run_cut_three(argc,argv);
   if(argc>1 && std::string(argv[1])=="validate-square-tee") return run_validate_square_tee(argc,argv);
   if(argc>1 && std::string(argv[1])=="pipe-bend-occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
