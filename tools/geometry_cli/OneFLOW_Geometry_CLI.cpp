@@ -2785,6 +2785,14 @@ int run_oecd_nea_vattenfall_case(
                 {{"plane_name", "branch"},
                  {"subregion_name", regionByPlane.at("branch").second},
                  {"parent_region", regionByPlane.at("branch").first}}})},
+            {"case_metadata", {
+                {"cut_inset_diameter_factor", cutInsetDiameterFactor},
+                {"geometry_parameters", {
+                    {"main_diameter", mainDiameter},
+                    {"branch_diameter", branchDiameter},
+                    {"main_inlet_length", mainInlet},
+                    {"main_outlet_length", mainOutlet},
+                    {"branch_inlet_length", branchInlet}}}}},
             {"tolerance", 1.0e-7},
             {"generate_caps", true}};
         fs::create_directories(cutDirectory);
