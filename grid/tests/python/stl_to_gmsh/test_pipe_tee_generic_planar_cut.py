@@ -244,10 +244,12 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
                         self.assertTrue(all(math.isfinite(value) for value in plane["normal"]))
                     request = MODULE.build_cut_request(mode, factor)
                     self.assertEqual(request["schema"], "oneflow.generic-multi-plane-cut-request")
-                    self.assertEqual(set(request), {"schema", "version", "planes", "region_assignments", "tolerance", "generate_caps"})
+                    self.assertEqual(set(request), {"schema", "version", "planes", "tolerance", "generate_caps"})
                     self.assertEqual(
-                        {item["plane_name"]: (item["subregion_name"], item["parent_region"])
-                         for item in request["region_assignments"]},
+                        {plane["name"]: (
+                            plane["boundary"]["subregion_name"],
+                            plane["boundary"]["parent_region"],
+                        ) for plane in request["planes"]},
                         {name: (mapping[name][1], mapping[name][0]) for name in expected_points},
                     )
 
@@ -274,7 +276,8 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         end = source.index("int main(", start)
         route = source[start:end]
         self.assertIn('"oneflow.generic-multi-plane-cut-request"', route)
-        self.assertIn('"region_assignments"', route)
+        self.assertIn('"boundary"', route)
+        self.assertNotIn('"region_assignments"', route)
         self.assertIn('"generic_plane_request.json"', route)
         self.assertIn('"--request", cutRequestPath.string()', route)
         self.assertNotIn('"--main-diameter", formatDouble(mainDiameter)', route)
