@@ -87,24 +87,38 @@ def _native_cut_command(
     executable: Path, source_stl: Path, output_directory: Path,
     operating_mode: str,
 ) -> list[str]:
-    command = [
+    planes = build_circular_tee_cut_planes()
+    region_mapping = OPERATING_MODES[operating_mode]
+    request = {
+        "schema": "oneflow.generic-multi-plane-cut-request",
+        "version": 1,
+        "planes": planes,
+        "region_assignments": [
+            {
+                "plane_name": plane["name"],
+                "subregion_name": region_mapping[plane["name"]][1],
+                "parent_region": region_mapping[plane["name"]][0],
+            }
+            for plane in planes
+        ],
+        "tolerance": CUT_TOLERANCE,
+        "generate_caps": True,
+    }
+    output_directory.mkdir(parents=True, exist_ok=True)
+    request_path = output_directory / "generic_plane_request.json"
+    request_path.write_text(
+        json.dumps(request, indent=2, sort_keys=True) + "\\n",
+        encoding="utf-8",
+    )
+    return [
         str(executable), "cut-three",
         "--input", str(source_stl),
         "--output-directory", str(output_directory),
+        "--request", str(request_path),
         "--operating-mode", operating_mode,
-        "--tolerance", str(CUT_TOLERANCE),
         "--units", "mm",
         "--export-request",
     ]
-    for plane in build_circular_tee_cut_planes():
-        option = plane["name"].replace("_", "-")
-        command.extend((f"--{option}-point", *(str(value) for value in plane["point"])))
-        command.extend((f"--{option}-normal", *(str(value) for value in plane["normal"])))
-        command.extend((
-            f"--{option}-keep",
-            "positive" if plane["keep_positive"] else "negative",
-        ))
-    return command
 
 
 def run_case(
