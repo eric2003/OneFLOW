@@ -2369,9 +2369,7 @@ void ConvertStlCubeToGmsh(
             request.planes = {
                 readPlane(planes.at("inlet"), true, "inlet"),
                 readPlane(planes.at("outlet"), false, "outlet")};
-            request.regionAssignments = {
-                {"inlet", "inlet_port", "inflow"},
-                {"outlet", "outlet_port", "outflow"}};
+            SetStlCutRegionAssignments(request, {{"inlet", "inlet_port", "inflow"}, {"outlet", "outlet_port", "outflow"}});
             request.tolerance = cutConfig.value(
                 "tolerance", static_cast<double>(config.stlSurfaceCutTolerance));
             request.generateCaps = cutConfig.value("cap_boundaries", true);
@@ -2379,14 +2377,12 @@ void ConvertStlCubeToGmsh(
         if (!request.generateCaps)
             throw std::invalid_argument(
                 "STL-to-volume-mesh cutting requires cap_boundaries=true");
-        if (request.planes.empty() ||
-            request.regionAssignments.size() != request.planes.size())
-            throw std::invalid_argument(
-                "GridConversion STL cutting requires one region assignment per configured plane");
-
+        const auto regionAssignments = GetStlCutRegionAssignments(request);
+        if (request.planes.empty() || regionAssignments.size() != request.planes.size())
+            throw std::invalid_argument("GridConversion STL cutting requires one region assignment per configured plane");
         std::map<std::string, std::vector<StlRegionAssignment>> assignmentsByParent;
         std::map<std::string, StlRegionAssignment> assignmentsByPlane;
-        for (const auto& assignment : request.regionAssignments) {
+        for (const auto& assignment : regionAssignments) {
             if (assignment.parentRegion != "inflow" &&
                 assignment.parentRegion != "outflow")
                 throw std::invalid_argument(
@@ -2414,7 +2410,7 @@ void ConvertStlCubeToGmsh(
         exportOptions.operation = "grid_conversion_stl_surface_cut";
         exportOptions.regionFileNames = {
             {"inflow", "inflow.stl"}, {"outflow", "outflow.stl"}};
-        for (const auto& assignment : request.regionAssignments) {
+        for (const auto& assignment : regionAssignments) {
             const std::string fileName =
                 assignment.subregionName == "inlet_port" ? "inlet.stl" :
                 assignment.subregionName == "outlet_port" ? "outlet.stl" :

@@ -68,7 +68,8 @@ StlCutExportSummary ExportStlCutResult(
     if (!request.generateCaps)
         throw std::invalid_argument(
             "STL cut export requires generate_caps=true for a closed region partition");
-    if (request.regionAssignments.size() != request.planes.size())
+    const auto regionAssignments = GetStlCutRegionAssignments(request);
+    if (regionAssignments.size() != request.planes.size())
         throw std::invalid_argument(
             "STL cut export requires one physical-region assignment for every cut plane");
     if (options.outputDirectory.empty())
@@ -100,7 +101,7 @@ StlCutExportSummary ExportStlCutResult(
     std::map<std::string, StlMesh> aggregateRegions;
     std::map<std::string, StlRegionAssignment> assignmentByPlane;
     std::set<std::string> usedFiles{options.wallFileName, options.closedSurfaceFileName};
-    for (const auto& assignment : request.regionAssignments) {
+    for (const auto& assignment : regionAssignments) {
         if (assignment.parentRegion == "wall")
             throw std::invalid_argument(
                 "Cut-cap parent regions must not collide with the reserved wall region");

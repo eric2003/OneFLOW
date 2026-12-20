@@ -558,10 +558,10 @@ TEST(StlSurfaceCutTest, PlaneSetCutterCutsThreeIndependentPortsOnBlindTeeFixture
     mainRight.normal = {1.0, 0.0, 0.0};
     mainRight.keepPositive = false;
     request.planes = {mainLeft, branch, mainRight};
-    request.regionAssignments = {
+    ONEFLOW::SetStlCutRegionAssignments(request, {
         {"main_left_inflow", "main_left_inflow", "inflow"},
         {"branch_inflow", "branch_inflow", "inflow"},
-        {"main_right_outflow", "main_right_outflow", "outflow"}};
+        {"main_right_outflow", "main_right_outflow", "outflow"}});
 
     const auto result = ONEFLOW::ExecuteStlCutRequest(source, request);
     ASSERT_EQ(result.planeResults.size(), 3u);
@@ -716,11 +716,11 @@ TEST(StlSurfaceCutTest, ReadsVersionedNamedPlaneConfiguration)
     const auto request = ONEFLOW::ReadStlCutRequestJson(configPath.string());
     std::filesystem::remove(configPath);
     EXPECT_EQ(request.planes.size(), 3u);
-    EXPECT_EQ(request.regionAssignments.size(), 3u);
+    EXPECT_EQ(ONEFLOW::GetStlCutRegionAssignments(request).size(), 3u);
     EXPECT_DOUBLE_EQ(request.tolerance, 2.5e-8);
     EXPECT_FALSE(request.generateCaps);
-    EXPECT_EQ(request.regionAssignments[1].subregionName, "branch_inflow");
-    EXPECT_EQ(request.regionAssignments[1].parentRegion, "inflow");
+    EXPECT_EQ(ONEFLOW::GetStlCutRegionAssignments(request)[1].subregionName, "branch_inflow");
+    EXPECT_EQ(ONEFLOW::GetStlCutRegionAssignments(request)[1].parentRegion, "inflow");
     EXPECT_THROW(
         ONEFLOW::LegacyTwoPlaneStlCutter().Execute(MakeOutwardTetrahedron(), request),
         std::invalid_argument);
@@ -764,9 +764,9 @@ TEST(StlSurfaceCutTest, SharedExporterSupportsCaseSpecificParentRegionNames)
     request.planes = {
         ONEFLOW::StlCutPlane{{0.2, 0.0, 0.0}, {1.0, 0.0, 0.0}, true, "supply_plane"},
         ONEFLOW::StlCutPlane{{0.6, 0.0, 0.0}, {1.0, 0.0, 0.0}, false, "exhaust_plane"}};
-    request.regionAssignments = {
+    ONEFLOW::SetStlCutRegionAssignments(request, {
         {"supply_plane", "supply_port", "supply"},
-        {"exhaust_plane", "exhaust_port", "exhaust"}};
+        {"exhaust_plane", "exhaust_port", "exhaust"}});
     const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
 
     const auto unique = std::to_string(
@@ -808,9 +808,9 @@ TEST(StlSurfaceCutTest, SharedExporterWritesManifestAndLegacyArtifactNames)
     request.planes = {
         ONEFLOW::StlCutPlane{{0.2, 0.0, 0.0}, {1.0, 0.0, 0.0}, true, "inlet"},
         ONEFLOW::StlCutPlane{{0.6, 0.0, 0.0}, {1.0, 0.0, 0.0}, false, "outlet"}};
-    request.regionAssignments = {
+    ONEFLOW::SetStlCutRegionAssignments(request, {
         {"inlet", "inlet_port", "inflow"},
-        {"outlet", "outlet_port", "outflow"}};
+        {"outlet", "outlet_port", "outflow"}});
     const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
 
     const auto unique = std::to_string(
@@ -878,10 +878,10 @@ TEST(StlSurfaceCutTest, SharedExecutionAndExporterAggregateMultiplePortsByRegion
         ONEFLOW::StlCutPlane{{0.8, 0.0, 0.0}, {1.0, 0.0, 0.0}, false, "main_left"},
         ONEFLOW::StlCutPlane{{0.0, 0.8, 0.0}, {0.0, 1.0, 0.0}, false, "branch"},
         ONEFLOW::StlCutPlane{{0.0, 0.0, 0.8}, {0.0, 0.0, 1.0}, false, "main_right"}};
-    request.regionAssignments = {
+    ONEFLOW::SetStlCutRegionAssignments(request, {
         {"main_left", "main_left_inflow", "inflow"},
         {"branch", "branch_inflow", "inflow"},
-        {"main_right", "main_right_outflow", "outflow"}};
+        {"main_right", "main_right_outflow", "outflow"}});
 
     const auto result = ONEFLOW::ExecuteStlCutRequest(source, request);
     const auto unique = std::to_string(

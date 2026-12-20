@@ -680,25 +680,38 @@ void StlCutRequest::Validate() const
     }
 
     std::set<std::string> subregionNames;
-    std::set<std::string> assignedPlaneNames;
-    for (const StlRegionAssignment& assignment : regionAssignments)
-    {
-        if (!names.contains(assignment.planeName))
-            throw std::invalid_argument("STL region assignment references an unknown plane");
-        if (!assignedPlaneNames.insert(assignment.planeName).second)
-            throw std::invalid_argument("Each STL cut plane may have only one region assignment");
-        if (assignment.subregionName.empty() || assignment.parentRegion.empty() ||
-            !subregionNames.insert(assignment.subregionName).second)
-            throw std::invalid_argument("STL region assignments require unique non-empty names");
+    std::size_t assigned = 0;
+    for (const StlCutPlane& plane : planes) {
+        if (!plane.boundary) continue;
+        ++assigned;
+        if (plane.boundary->subregionName.empty() || plane.boundary->parentRegion.empty() ||
+            !subregionNames.insert(plane.boundary->subregionName).second)
+            throw std::invalid_argument("STL cut boundaries require unique non-empty region names");
     }
-    // In-memory geometry-only requests may omit region semantics entirely.
-    // Once assignments are supplied, however, they must cover the complete
-    // plane set; partial mappings are ambiguous and cannot be exported.
-    if (!regionAssignments.empty() && assignedPlaneNames.size() != names.size())
-        throw std::invalid_argument(
-            "STL region assignments must cover every cut plane exactly once");
+    if (assigned != 0 && assigned != planes.size())
+        throw std::invalid_argument("STL cut boundaries must be assigned to every plane or to none");
 }
 
+void SetStlCutRegionAssignments(StlCutRequest& request, const std::vector<StlRegionAssignment>& assignments)
+{
+    for (auto& plane : request.planes) plane.boundary.reset();
+    std::map<std::string, StlCutPlane*> byName;
+    for (auto& plane : request.planes) byName.emplace(plane.name, &plane);
+    for (const auto& assignment : assignments) {
+        auto it = byName.find(assignment.planeName);
+        if (it == byName.end()) throw std::invalid_argument("Unknown STL cut plane: " + assignment.planeName);
+        if (it->second->boundary) throw std::invalid_argument("Duplicate STL cut plane region assignment");
+        it->second->boundary = StlCutBoundary{assignment.subregionName, assignment.parentRegion};
+    }
+    request.Validate();
+}
+std::vector<StlRegionAssignment> GetStlCutRegionAssignments(const StlCutRequest& request)
+{
+    std::vector<StlRegionAssignment> result;
+    for (const auto& plane : request.planes)
+        if (plane.boundary) result.push_back({plane.name, plane.boundary->subregionName, plane.boundary->parentRegion});
+    return result;
+}
 StlCutRequest ReadStlCutRequestJson(const std::string& fileName)
 {
     std::ifstream input(fileName);
@@ -746,53 +759,25 @@ StlCutRequest ReadStlCutRequestJson(const std::string& fileName)
         plane.point = readVector(item.at("point"), "point");
         plane.normal = readVector(item.at("normal"), "normal");
         plane.keepPositive = item.value("keep_positive", true);
+        if (item.contains("boundary")) {
+            const auto& boundary = item.at("boundary");
+            plane.boundary = StlCutBoundary{boundary.at("subregion_name").get<std::string>(),
+                                             boundary.at("parent_region").get<std::string>()};
+        }
         request.planes.push_back(plane);
-
     }
-
-    // Canonical v1 keeps physical-region naming independent from plane
-    // geometry. The per-plane fields remain readable as a compatibility
-    // adapter for existing case configurations during migration.
-    if (document.contains("region_assignments"))
-    {
-        if (!document["region_assignments"].is_array())
-            throw std::invalid_argument("region_assignments must be a JSON array");
-        for (const nlohmann::json& item : document["region_assignments"])
-        {
-            if (!item.is_object())
-                throw std::invalid_argument("Every STL region assignment must be a JSON object");
-            request.regionAssignments.push_back({
-                item.at("plane_name").get<std::string>(),
-                item.at("subregion_name").get<std::string>(),
-                item.at("parent_region").get<std::string>()
-            });
-        }
+    if (document.contains("region_assignments")) {
+        if (std::any_of(request.planes.begin(), request.planes.end(),
+                        [](const StlCutPlane& p) { return p.boundary.has_value(); }))
+            throw std::invalid_argument("Do not mix nested boundary and legacy region_assignments");
+        std::vector<StlRegionAssignment> assignments;
+        for (const auto& item : document.at("region_assignments"))
+            assignments.push_back({item.at("plane_name").get<std::string>(),
+                item.at("subregion_name").get<std::string>(), item.at("parent_region").get<std::string>()});
+        SetStlCutRegionAssignments(request, assignments);
     }
-    else
-    {
-        for (const nlohmann::json& item : document["planes"])
-        {
-            const bool hasSubregion = item.contains("subregion");
-            const bool hasParent = item.contains("parent_region");
-            if (hasSubregion != hasParent)
-                throw std::invalid_argument(
-                    "A legacy cut plane must specify both subregion and parent_region, or neither");
-            if (hasSubregion)
-                request.regionAssignments.push_back({
-                    item.at("name").get<std::string>(),
-                    item.at("subregion").get<std::string>(),
-                    item.at("parent_region").get<std::string>()
-                });
-        }
-    }
-
-    // A versioned JSON request is the portable case/export contract, so
-    // unlike an in-memory geometry-only request it must name the physical
-    // region for every generated cut cap.
-    if (request.regionAssignments.size() != request.planes.size())
-        throw std::invalid_argument(
-            "STL cut request JSON requires one region assignment for every plane");
-
+    if (GetStlCutRegionAssignments(request).size() != request.planes.size())
+        throw std::invalid_argument("STL cut request JSON requires one boundary assignment for every plane");
     request.Validate();
     return request;
 }

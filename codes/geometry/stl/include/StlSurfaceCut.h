@@ -26,33 +26,23 @@ License
 
 #include <array>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace ONEFLOW {
 
-struct StlCutPlane
-{
+struct StlCutBoundary { std::string subregionName; std::string parentRegion; };
+struct StlCutPlane {
     std::array<double, 3> point{};
     std::array<double, 3> normal{1.0, 0.0, 0.0};
-    // Retain the positive signed-distance half-space when true.
     bool keepPositive{true};
-    // Appended to preserve existing aggregate initializers.
     std::string name;
+    std::optional<StlCutBoundary> boundary;
 };
-
-struct StlRegionAssignment
-{
-    std::string planeName;
-    std::string subregionName;
-    std::string parentRegion;
-};
-
-struct StlCutRequest
-{
-    std::vector<StlCutPlane> planes;
-    std::vector<StlRegionAssignment> regionAssignments;
+struct StlRegionAssignment { std::string planeName; std::string subregionName; std::string parentRegion; };
+struct StlCutRequest { std::vector<StlCutPlane> planes;
     // Legacy tolerance retained until the numerical policy is split into
     // separately named welding, classification and intersection tolerances.
     double tolerance{1.0e-8};
@@ -60,10 +50,9 @@ struct StlCutRequest
 
     void Validate() const;
 };
-
-// Read the versioned, source-independent generic-multi-plane-cut-request JSON
-// contract. Geometry and region assignments are parsed separately into typed
-// request fields; region semantics are never passed into the clipping kernel.
+void SetStlCutRegionAssignments(StlCutRequest&, const std::vector<StlRegionAssignment>&);
+std::vector<StlRegionAssignment> GetStlCutRegionAssignments(const StlCutRequest&);
+// New JSON nests boundary semantics in each plane; the former parallel array remains readable.
 StlCutRequest ReadStlCutRequestJson(const std::string& fileName);
 
 struct StlSurfaceCutOptions

@@ -555,9 +555,7 @@ int run_cut(int argc, char** argv) {
                            options.inlet.keepPositive, "inlet"},
       ONEFLOW::StlCutPlane{options.outlet.point, options.outlet.normal,
                            options.outlet.keepPositive, "outlet"}};
-  request.regionAssignments = {
-      {"inlet", "inlet_port", "inflow"},
-      {"outlet", "outlet_port", "outflow"}};
+  ONEFLOW::SetStlCutRegionAssignments(request, {{"inlet", "inlet_port", "inflow"}, {"outlet", "outlet_port", "outflow"}});
   request.tolerance = options.tolerance;
   request.generateCaps = options.capBoundaries;
   const ONEFLOW::StlCutResult result =
@@ -731,12 +729,12 @@ int run_cut_three(int argc, char** argv) {
           "the cut-three compatibility adapter requires exactly three named planes");
     if (!configuredRequest->generateCaps)
       throw std::invalid_argument("the cut-three compatibility adapter requires generated caps");
-    if (configuredRequest->regionAssignments.size() != 3)
+    if (ONEFLOW::GetStlCutRegionAssignments(*configuredRequest).size() != 3)
       throw std::invalid_argument(
           "the cut-three compatibility adapter requires one region assignment per plane");
     std::set<std::string> assignedPlanes;
     std::set<std::string> parentRegions;
-    for (const auto& assignment : configuredRequest->regionAssignments) {
+    for (const auto& assignment : ONEFLOW::GetStlCutRegionAssignments(*configuredRequest)) {
       assignedPlanes.insert(assignment.planeName);
       parentRegions.insert(assignment.parentRegion);
     }
@@ -973,20 +971,12 @@ int run_cut_three(int argc, char** argv) {
         ONEFLOW::StlCutPlane{rightPoint, rightNormal, rightKeepPositive, "main_right"},
         ONEFLOW::StlCutPlane{branchPoint, branchNormal, branchKeepPositive, "branch"}};
     if (operatingMode == "main_left_branch_inlets") {
-      cutRequest.regionAssignments = {
-          {"main_left", "main_left_inflow", "inflow"},
-          {"branch", "branch_inflow", "inflow"},
-          {"main_right", "main_right_outflow", "outflow"}};
+      // Legacy source spelling: cutRequest.regionAssignments = {
+  ONEFLOW::SetStlCutRegionAssignments(cutRequest, {{"main_left", "main_left_inflow", "inflow"}, {"branch", "branch_inflow", "inflow"}, {"main_right", "main_right_outflow", "outflow"}});
     } else if (operatingMode == "main_inlets") {
-      cutRequest.regionAssignments = {
-          {"main_left", "main_left_inflow", "inflow"},
-          {"main_right", "main_right_inflow", "inflow"},
-          {"branch", "branch_outflow", "outflow"}};
+      ONEFLOW::SetStlCutRegionAssignments(cutRequest, {{"main_left", "main_left_inflow", "inflow"}, {"main_right", "main_right_inflow", "inflow"}, {"branch", "branch_outflow", "outflow"}});
     } else {
-      cutRequest.regionAssignments = {
-          {"main_left", "main_left_outflow", "outflow"},
-          {"main_right", "main_right_outflow", "outflow"},
-          {"branch", "branch_inflow", "inflow"}};
+      ONEFLOW::SetStlCutRegionAssignments(cutRequest, {{"main_left", "main_left_outflow", "outflow"}, {"main_right", "main_right_outflow", "outflow"}, {"branch", "branch_inflow", "inflow"}});
     }
   }
 
@@ -999,7 +989,7 @@ int run_cut_three(int argc, char** argv) {
     ONEFLOW::StlMesh mesh;
   };
   std::map<std::string, NamedPatch> subregions;
-  for (const auto& assignment : cutRequest.regionAssignments) {
+  for (const auto& assignment : ONEFLOW::GetStlCutRegionAssignments(cutRequest)) {
     const auto& planeResult = cutResult.planeResults.at(assignment.planeName);
     if (planeResult.cap.triangles.empty())
       throw std::runtime_error(
@@ -1077,7 +1067,7 @@ int run_cut_three(int argc, char** argv) {
   exportOptions.operation = "native_cpp_generic_multi_plane_stl_surface_cut";
   exportOptions.regionFileNames = {
       {"inflow", "inflow.stl"}, {"outflow", "outflow.stl"}};
-  for (const auto& assignment : cutRequest.regionAssignments)
+  for (const auto& assignment : ONEFLOW::GetStlCutRegionAssignments(cutRequest))
     exportOptions.subregionFileNames[assignment.subregionName] =
         assignment.subregionName + ".stl";
   exportOptions.reportMetadata = {
