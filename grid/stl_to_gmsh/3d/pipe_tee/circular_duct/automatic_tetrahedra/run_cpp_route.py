@@ -85,7 +85,7 @@ def _export_request_cpp(request: dict, executable: Path, label: str, events_dire
 
 def _native_cut_command(
     executable: Path, source_stl: Path, output_directory: Path,
-    operating_mode: str,
+    operating_mode: str, events_file: Path | None = None,
 ) -> list[str]:
     planes = build_circular_tee_cut_planes()
     region_mapping = OPERATING_MODES[operating_mode]
@@ -110,14 +110,18 @@ def _native_cut_command(
         json.dumps(request, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
-    return [
+    command = [
         str(executable), "cut-three",
         "--input", str(source_stl),
         "--output-directory", str(output_directory),
         "--request", str(request_path),
+        "--stage-id", "surface_cut",
         "--operating-mode", operating_mode,
         "--units", "mm",
     ]
+    if events_file is not None:
+        command.extend(("--events", str(events_file)))
+    return command
 
 
 def run_case(
@@ -237,17 +241,13 @@ def run_case(
         cut_directory.mkdir(parents=True, exist_ok=True)
         cut_command = _native_cut_command(
             geometry_cli, source_stl, cut_directory, operating_mode,
+            events_directory / "surface_cut.events.jsonl",
         )
-        with ImplementationStageEvent(
-            events_directory / "surface_cut.events.jsonl", "surface_cut",
-            language="cpp", implementation_id=implementation_id,
-            module="OneFLOW_Geometry_CLI",
-        ):
-            cut_execution = _run(
-                cut_command,
-                "Native C++ generic three-plane STL cut",
-                ROOT,
-            )
+        cut_execution = _run(
+            cut_command,
+            "Native C++ generic three-plane STL cut",
+            ROOT,
+        )
         timings["native_cpp_plane_set_cut_and_export"] = time.perf_counter() - started
 
         cut_report_path = cut_directory / "cut_report.json"
