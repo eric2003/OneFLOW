@@ -18,9 +18,10 @@ def build_multi_plane_cut_request(
     *,
     generate_caps: bool = True,
 ) -> dict:
-    """Build a validated request; geometric planes and region roles stay separate.
+    """Build a validated request with boundary semantics nested in each plane.
 
-    region_assignments maps plane_name to (subregion_name, parent_region).
+    region_assignments remains a call-compatibility parameter and is serialized
+    into each plane's boundary object, not a parallel JSON array.
     """
     if not math.isfinite(tolerance) or tolerance <= 0.0:
         raise ValueError("cut tolerance must be positive and finite")
@@ -81,17 +82,15 @@ def build_multi_plane_cut_request(
         if subregion in subregions:
             raise ValueError(f"duplicate cut subregion name: {subregion}")
         subregions.add(subregion)
-        assignments.append({
-            "plane_name": plane_name,
+        plane["boundary"] = {
             "subregion_name": subregion,
             "parent_region": parent,
-        })
+        }
 
     return {
         "schema": SCHEMA,
         "version": VERSION,
         "planes": normalized_planes,
-        "region_assignments": assignments,
         "tolerance": float(tolerance),
         "generate_caps": generate_caps,
     }

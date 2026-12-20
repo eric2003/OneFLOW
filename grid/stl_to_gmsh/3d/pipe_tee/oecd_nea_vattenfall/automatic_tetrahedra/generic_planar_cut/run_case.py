@@ -312,8 +312,8 @@ def run_case(
         if set(cut_manifest.get("regions", {})) != {"wall", "inflow", "outflow"}:
             raise RuntimeError("Generic Planar Cut did not preserve wall/inflow/outflow regions")
         expected_subregions = {
-            assignment["subregion_name"]
-            for assignment in cut_request["region_assignments"]
+            plane["boundary"]["subregion_name"]
+            for plane in cut_request["planes"]
         }
         if set(cut_manifest.get("subregions", {})) != expected_subregions:
             raise RuntimeError(
