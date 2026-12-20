@@ -62,6 +62,55 @@ def _compare_planes(cut_report: dict, expected_planes: list[dict], tolerance: fl
             raise RuntimeError(f"Cut report plane {name!r} keep-side differs from the original request")
 
 
+def _expected_subregion_mapping(
+    expected_planes: list[dict],
+    region_assignments: list[dict] | None,
+) -> dict[str, str]:
+    """Resolve region roles independently from geometric plane definitions.
+
+    The legacy fallback is an adapter for callers that still provide the old
+    combined plane records. New requests must pass region_assignments explicitly.
+    """
+    if region_assignments is None:
+        assignments = [
+            {
+                "plane_name": plane.get("name"),
+                "subregion_name": plane.get("subregion"),
+                "parent_region": plane.get("parent_region"),
+            }
+            for plane in expected_planes
+            if "subregion" in plane and "parent_region" in plane
+        ]
+    else:
+        assignments = region_assignments
+
+    plane_names = {plane.get("name") for plane in expected_planes}
+    mapping: dict[str, str] = {}
+    assigned_planes: set[str] = set()
+    for assignment in assignments:
+        if not isinstance(assignment, dict):
+            raise RuntimeError("Region assignments must contain objects")
+        plane_name = assignment.get("plane_name")
+        subregion_name = assignment.get("subregion_name")
+        parent_region = assignment.get("parent_region")
+        if plane_name not in plane_names:
+            raise RuntimeError(f"Region assignment references unknown plane {plane_name!r}")
+        if plane_name in assigned_planes:
+            raise RuntimeError(f"Cut plane {plane_name!r} has multiple region assignments")
+        if not isinstance(subregion_name, str) or not subregion_name:
+            raise RuntimeError(f"Cut plane {plane_name!r} has no subregion assignment")
+        if parent_region not in {"inflow", "outflow"}:
+            raise RuntimeError(f"Cut subregion {subregion_name!r} has an invalid parent region")
+        if subregion_name in mapping:
+            raise RuntimeError(f"Duplicate cut subregion assignment {subregion_name!r}")
+        assigned_planes.add(plane_name)
+        mapping[subregion_name] = parent_region
+    if assigned_planes != plane_names:
+        missing = sorted(str(name) for name in plane_names - assigned_planes)
+        raise RuntimeError(f"Cut plane region assignments are incomplete: {missing}")
+    return mapping
+
+
 def validate_surface_cut_artifacts(
     cut_stl: Path,
     manifest_path: Path,
@@ -70,6 +119,7 @@ def validate_surface_cut_artifacts(
     *,
     implementation_id: str,
     language: str,
+    region_assignments: list[dict] | None = None,
     plane_tolerance: float = 1.0e-10,
 ) -> dict:
     """Validate topology, exact manifest partitions, and report-vs-request planes.
@@ -118,9 +168,7 @@ def validate_surface_cut_artifacts(
     if sum(region_triangles.values(), Counter()) != closed_triangles:
         raise RuntimeError("Region STL artifacts do not form an exact triangle partition of the closed STL")
 
-    expected_subregions = {
-        plane["subregion"]: plane["parent_region"] for plane in expected_planes
-    }
+    expected_subregions = _expected_subregion_mapping(expected_planes, region_assignments)
     subregions = manifest.get("subregions")
     if not isinstance(subregions, dict) or {
         name: record.get("parent_region") for name, record in subregions.items()

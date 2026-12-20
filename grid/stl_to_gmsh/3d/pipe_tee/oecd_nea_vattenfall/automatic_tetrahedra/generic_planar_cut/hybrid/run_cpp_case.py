@@ -224,6 +224,7 @@ def run_case(
             cut_stl, manifest_path, cut_report_path, planes,
             implementation_id="oecd_nea_vattenfall.generic_planar_cut",
             language="python",
+            region_assignments=planes_document["region_assignments"],
         )
         cut_surface_validation = validation_report["closed_surface"]["topology"]
         surface_validation_report_path.write_text(
