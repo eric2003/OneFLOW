@@ -2,6 +2,8 @@
 
 #include "NativeVolumeMeshPipeline.h"
 
+#include <map>
+
 #include <string>
 
 namespace ONEFLOW {
@@ -18,6 +20,8 @@ struct NativeStlVolumeMeshOptions
     // Promote named inflow/outflow subregions to individual Physical Surfaces.
     // Disabled by default to preserve the OECD/NEA physical-group contract.
     bool preservePortSubregions{false};
+    // Optional application-region to CFD-boundary aliases (e.g. supply -> inflow).
+    std::map<std::string, std::string> cfdBoundaryNameMapping;
     NativeVolumeMeshOptions volumeMesh;
 };
 
