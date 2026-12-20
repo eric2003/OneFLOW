@@ -50,7 +50,8 @@ TEST(CfdBoundaryAdapterTest, MapsApplicationNamesToCfdBoundarySemantics)
 TEST(CfdBoundaryAdapterTest, RejectsUnsupportedCfdBoundaryTargets)
 {
     EXPECT_THROW(
-        ONEFLOW::CfdBoundaryAdapter({{"supply", "inlet"}}),
+        ONEFLOW::CfdBoundaryAdapter(
+            std::map<std::string, std::string>{{"supply", "inlet"}}),
         std::invalid_argument);
 }
 
