@@ -50,7 +50,7 @@ def _validate_mesh(geometry_cli: Path, mesh: Path, mode: str) -> dict:
 
 
 def _cut_command(geometry_cli: Path, source: Path, output: Path,
-                 mode: str) -> list[str]:
+                 mode: str, events_file: Path | None = None) -> list[str]:
     # Plane geometry and physical-region naming are serialized separately.
     # Tolerance is omitted so the native C++ adapter derives it from the
     # measured source-STL edge/altitude scales.
@@ -89,12 +89,16 @@ def _cut_command(geometry_cli: Path, source: Path, output: Path,
         json.dumps(request, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
-    return [
+    command = [
         str(geometry_cli), "cut-three",
         "--input", str(source), "--output-directory", str(output),
         "--request", str(request_path),
+        "--stage-id", "surface_cut",
         "--operating-mode", mode, "--units", "m",
     ]
+    if events_file is not None:
+        command.extend(("--events", str(events_file)))
+    return command
 
 
 def run_case(
@@ -116,9 +120,10 @@ def run_case(
     root = Path(case_directory).expanduser().resolve()
     if root == ROOT or ROOT in root.parents:
         raise ValueError("Generated T-junction assets must stay outside the source tree.")
-    inputs, results = root / "input", root / "results"
+    inputs, results, events = root / "input", root / "results", root / "events"
     inputs.mkdir(parents=True, exist_ok=True)
     results.mkdir(parents=True, exist_ok=True)
+    events.mkdir(parents=True, exist_ok=True)
     geometry_cli = (executable or discover_geometry_executable()).expanduser().resolve()
     if not geometry_cli.is_file():
         raise FileNotFoundError(f"OneFLOW_Geometry_CLI executable does not exist: {geometry_cli}")
@@ -186,7 +191,10 @@ def run_case(
             if cut_directory.exists():
                 shutil.rmtree(cut_directory)
             _run(
-                _cut_command(geometry_cli, stl, cut_directory, operating_mode),
+                _cut_command(
+                    geometry_cli, stl, cut_directory, operating_mode,
+                    events / "surface_cut.events.jsonl",
+                ),
                 "Native C++ blind-input three-plane cut with native plane/tolerance derivation",
                 ROOT,
             )
