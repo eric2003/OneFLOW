@@ -220,10 +220,32 @@ def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh
         ]
         _run(cut_command, label="Shared C++ Generic Planar Cut")
         cut_report = json.loads((cut_dir / "cut_report.json").read_text(encoding="utf-8"))
+        if cut_report.get("schema") != "oneflow.stl-surface-cut-report" or cut_report.get("version") != 1:
+            raise RuntimeError("Generic C++ cutter produced an unsupported or incomplete cut-report schema")
         if cut_report.get("analytic_geometry_metadata_read") is not False:
             raise RuntimeError("Generic C++ cutter must remain blind to analytic geometry metadata")
-        if cut_report.get("closed_surface_is_closed") is not True:
-            raise RuntimeError("Generic C++ cutter did not produce a closed surface")
+        topology = cut_report.get("topology")
+        if not isinstance(topology, dict):
+            raise RuntimeError("Generic C++ cutter report is missing its canonical topology record")
+        required_topology = {
+            "is_closed_two_manifold": True,
+            "is_closed_genus_zero_shell": True,
+            "has_consistent_outward_orientation": True,
+        }
+        failed_topology = {
+            key: topology.get(key) for key, expected in required_topology.items()
+            if topology.get(key) is not expected
+        }
+        if cut_report.get("closed_surface_is_closed") is not True or failed_topology:
+            raise RuntimeError(
+                "Generic C++ cutter did not produce a closed outward-oriented shell; "
+                f"topology={topology}, failed={failed_topology}"
+            )
+        if topology.get("boundary_edge_count") != 0 or topology.get("non_manifold_edge_count") != 0:
+            raise RuntimeError(
+                "Generic C++ cutter topology contains boundary or non-manifold edges; "
+                f"topology={topology}"
+            )
         cut_stl = cut_dir / "closed_surface.stl"
         volume_report = generate_volume_mesh(
             cut_stl, mesh, gmsh_executable, mesh_size, mesh_size,
