@@ -65,6 +65,12 @@ StlCutExportSummary ExportStlCutResult(
     const StlCutExportOptions& options)
 {
     request.Validate();
+    if (!request.generateCaps)
+        throw std::invalid_argument(
+            "STL cut export requires generate_caps=true for a closed region partition");
+    if (request.regionAssignments.size() != request.planes.size())
+        throw std::invalid_argument(
+            "STL cut export requires one physical-region assignment for every cut plane");
     if (options.outputDirectory.empty())
         throw std::invalid_argument("STL cut export requires an output directory");
     if (!options.reportMetadata.is_object())
@@ -95,6 +101,9 @@ StlCutExportSummary ExportStlCutResult(
     std::map<std::string, StlRegionAssignment> assignmentByPlane;
     std::set<std::string> usedFiles{options.wallFileName, options.closedSurfaceFileName};
     for (const auto& assignment : request.regionAssignments) {
+        if (assignment.parentRegion == "wall")
+            throw std::invalid_argument(
+                "Cut-cap parent regions must not collide with the reserved wall region");
         if (!assignmentByPlane.emplace(assignment.planeName, assignment).second)
             throw std::invalid_argument("Duplicate region assignment for plane: " + assignment.planeName);
         auto& aggregate = aggregateRegions[assignment.parentRegion];
@@ -156,13 +165,13 @@ StlCutExportSummary ExportStlCutResult(
             {"triangle_count", mesh.triangles.size()}};
     }
 
-    if (manifest["regions"].size() != 3 ||
-        !manifest["regions"].contains("wall") ||
-        !manifest["regions"].contains("inflow") ||
-        !manifest["regions"].contains("outflow")) {
+    if (aggregateRegions.empty())
         throw std::invalid_argument(
-            "STL cut export currently requires wall, inflow and outflow parent regions");
-    }
+            "STL cut export requires at least one assigned parent region");
+    for (const auto& [regionName, mesh] : aggregateRegions)
+        if (mesh.triangles.empty())
+            throw std::invalid_argument(
+                "STL cut export produced an empty parent region: " + regionName);
 
     manifest["source_stl"] = options.inputStl.empty()
         ? Json(nullptr) : Json(options.inputStl.string());
