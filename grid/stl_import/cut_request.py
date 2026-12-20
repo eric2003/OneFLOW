@@ -67,7 +67,6 @@ def build_multi_plane_cut_request(
             f"region assignments must cover every plane exactly once; missing={missing}, unknown={unknown}"
         )
 
-    assignments = []
     subregions = set()
     for plane in normalized_planes:
         plane_name = plane["name"]

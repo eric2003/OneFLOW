@@ -51,6 +51,53 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
         self.assertEqual(topology["euler_characteristic"], 2)
         self.assertGreater(topology["signed_volume"], 0.0)
 
+    def test_nested_plane_boundary_json_drives_multi_region_export(self):
+        planes = [
+            {
+                "name": "left",
+                "point": [-1.5, 0.0, 0.0],
+                "normal": [1.0, 0.0, 0.0],
+                "keep_positive": True,
+                "boundary": {
+                    "subregion_name": "left_port",
+                    "parent_region": "inflow",
+                },
+            },
+            {
+                "name": "right",
+                "point": [1.5, 0.0, 0.0],
+                "normal": [1.0, 0.0, 0.0],
+                "keep_positive": False,
+                "boundary": {
+                    "subregion_name": "right_port",
+                    "parent_region": "outflow",
+                },
+            },
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            request_path = root / "request.json"
+            request_path.write_text(json.dumps({
+                "schema": "oneflow.generic-multi-plane-cut-request",
+                "version": 1,
+                "planes": planes,
+                "tolerance": 1.0e-8,
+                "generate_caps": True,
+            }), encoding="utf-8")
+            output = root / "output"
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(cut_surface_main([
+                    "--input", str(self.stl),
+                    "--output-directory", str(output),
+                    "--planes-json", str(request_path),
+                ]), 0)
+            report = json.loads((output / "cut_report.json").read_text(encoding="utf-8"))
+            self.assertEqual(
+                report["port_parent_regions"],
+                {"left_port": "inflow", "right_port": "outflow"},
+            )
+            self.assertTrue((output / "region_manifest.json").is_file())
+
     def test_cpp_and_python_cut_identical_source_with_matching_geometry(self):
         """Compare both cutters on the exact same STL and plane definitions.
 
