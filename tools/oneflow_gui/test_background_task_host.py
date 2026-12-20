@@ -112,14 +112,19 @@ class BackgroundTaskHostTest(unittest.TestCase):
     def test_host_allows_cooperative_child_to_exit_before_fallback(self) -> None:
         stop_file = self.registry.stop_file_path("task-001")
         observed_file = self.root / "cooperative-stop-observed.txt"
+        attached_file = self.root / "cooperative-stop-host-attached.txt"
         code = (
             "import pathlib, time; "
             f"stop = pathlib.Path({str(stop_file)!r}); "
             f"observed = pathlib.Path({str(observed_file)!r}); "
+            f"attached = pathlib.Path({str(attached_file)!r}); "
             "deadline = time.monotonic() + 5\n"
             "while not stop.exists() and time.monotonic() < deadline:\n"
             "    time.sleep(0.01)\n"
             "observed.write_text('cooperative stop observed')\n"
+            "deadline = time.monotonic() + 5\n"
+            "while not attached.exists() and time.monotonic() < deadline:\n"
+            "    time.sleep(0.01)\n"
             "raise SystemExit(17)\n"
         )
 
@@ -128,20 +133,32 @@ class BackgroundTaskHostTest(unittest.TestCase):
             request_background_stop(self.root, "task-001")
             return process
 
-        result = run_host(
-            root=self.root,
-            task_id="task-001",
-            command=[sys.executable, "-c", code],
-            cwd=self.root,
-            poll_interval=0.01,
-            stop_grace_period=1.0,
-            popen=popen_and_request_stop,
-        )
+        from tools.oneflow_gui.process_control import attach_process_job as attach_job
+
+        def attach_job_then_release(process):
+            attached = attach_job(process)
+            attached_file.write_text("host process-tree ownership initialized")
+            return attached
+
+        with patch(
+            "tools.oneflow_gui.background_task_host.attach_process_job",
+            new=attach_job_then_release,
+        ):
+            result = run_host(
+                root=self.root,
+                task_id="task-001",
+                command=[sys.executable, "-c", code],
+                cwd=self.root,
+                poll_interval=0.01,
+                stop_grace_period=1.0,
+                popen=popen_and_request_stop,
+            )
 
         task = self.registry.load("task-001")
         self.assertEqual(result, 17, self.log_file.read_text(encoding="utf-8"))
         self.assertEqual(task.status, "stopped")
         self.assertTrue(observed_file.is_file())
+        self.assertTrue(attached_file.is_file())
         self.assertNotIn("grace period expired", self.log_file.read_text(encoding="utf-8"))
 
     def test_stop_request_and_terminal_commit_are_serialized(self) -> None:
