@@ -131,8 +131,8 @@ class PipeBendGenericPlanarCutTest(unittest.TestCase):
         self.assertNotIn('shutil.rmtree(events_directory)', generic_source)
         for stage in ("source_stl_generation", "surface_cut", "surface_validation", "volume_mesh_generation"):
             self.assertIn(f'"{stage}.events.jsonl"', generic_source)
-        self.assertIn('events_directory / "native_cpp_route_execution.events.jsonl"', occ_source)
-        self.assertIn('language="cpp"', occ_source)
+        self.assertNotIn("ImplementationStageEvent", occ_source)
+        self.assertIn('subprocess.run(command, cwd=ROOT, check=True, timeout=900)', occ_source)
 
 
 if __name__ == "__main__":
