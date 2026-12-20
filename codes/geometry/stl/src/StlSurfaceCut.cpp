@@ -588,8 +588,16 @@ StlCutResult CutStlSurfaceByPlanes(
     {
         const StlCutPlane& plane = request.planes[i];
         StlCutPlaneResult planeResult;
-        planeResult.boundaryLoop = ExtractLoop(
-            planeEdges[i], welded.Points(), plane.name.c_str());
+        if (!planeEdges[i].empty())
+        {
+            planeResult.boundaryLoop = ExtractLoop(
+                planeEdges[i], welded.Points(), plane.name.c_str());
+        }
+        else if (request.generateCaps)
+        {
+            throw std::runtime_error(
+                plane.name + " cut did not produce a closed boundary loop");
+        }
 
         if (request.generateCaps && caps[i].triangles.empty())
         {
