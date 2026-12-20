@@ -543,6 +543,35 @@ TEST(StlSurfaceCutTest, PlaneSetCutterCutsThreeIndependentPortsOnBlindTeeFixture
     EXPECT_EQ(result.topology.connectedComponentCount, 1u);
     EXPECT_NEAR(result.topology.signedVolume, 12.0, 1.0e-9);
 
+    const auto unique = std::to_string(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    const auto output = std::filesystem::temp_directory_path() /
+        ("oneflow_three_plane_cut_report_" + unique);
+    struct Cleanup {
+        std::filesystem::path path;
+        ~Cleanup() {
+            std::error_code error;
+            std::filesystem::remove_all(path, error);
+        }
+    } cleanup{output};
+    ONEFLOW::StlCutExportOptions exportOptions;
+    exportOptions.outputDirectory = output;
+    exportOptions.operation = "three_plane_cut_report_test";
+    exportOptions.regionFileNames = {
+        {"inflow", "inflow.stl"}, {"outflow", "outflow.stl"}};
+    const auto exported = ONEFLOW::ExportStlCutResult(
+        source, request, result, exportOptions);
+    std::ifstream reportInput(exported.cutReportFile);
+    ASSERT_TRUE(reportInput.good());
+    nlohmann::json report;
+    reportInput >> report;
+    EXPECT_EQ(report.at("schema"), "oneflow.stl-surface-cut-report");
+    EXPECT_EQ(report.at("version"), 1);
+    EXPECT_EQ(report.at("plane_count"), 3u);
+    EXPECT_TRUE(report.at("closed_surface_is_closed").get<bool>());
+    EXPECT_TRUE(report.at("topology").at("is_closed_two_manifold").get<bool>());
+    EXPECT_EQ(report.at("counts").at("cut_plane_cap_triangle_counts").size(), 3u);
+
     // This fixture validates the canonical multi-plane request directly.
     // Legacy two-plane calls are compatibility adapters to the same kernel,
     // so comparing them here would not provide an independent algorithm check.
