@@ -2450,7 +2450,7 @@ void ConvertStlCubeToGmsh(
                 {"boundary_edge_count", result.topology.boundaryEdgeCount},
                 {"non_manifold_edge_count", result.topology.nonManifoldEdgeCount},
                 {"connected_component_count", result.topology.connectedComponentCount},
-                {"signed_volume", result.topology.signedVolume}}};
+                {"signed_volume", result.topology.signedVolume}}}};
         if (assignmentsByParent.at("inflow").size() == 1 &&
             assignmentsByParent.at("outflow").size() == 1) {
             const auto& inletAssignment = assignmentsByParent.at("inflow").front();
