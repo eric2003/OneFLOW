@@ -662,6 +662,50 @@ TEST(StlSurfaceCutTest, ReadsVersionedNamedPlaneConfiguration)
 }
 
 
+TEST(StlSurfaceCutTest, SharedExporterSupportsCaseSpecificParentRegionNames)
+{
+    const auto source = MakeOutwardTetrahedron();
+    ONEFLOW::StlCutRequest request;
+    request.planes = {
+        ONEFLOW::StlCutPlane{{0.2, 0.0, 0.0}, {1.0, 0.0, 0.0}, true, "supply_plane"},
+        ONEFLOW::StlCutPlane{{0.6, 0.0, 0.0}, {1.0, 0.0, 0.0}, false, "exhaust_plane"}};
+    request.regionAssignments = {
+        {"supply_plane", "supply_port", "supply"},
+        {"exhaust_plane", "exhaust_port", "exhaust"}};
+    const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
+
+    const auto unique = std::to_string(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    const auto output = std::filesystem::temp_directory_path() /
+        ("oneflow_stl_cut_named_regions_" + unique);
+    struct Cleanup {
+        std::filesystem::path path;
+        ~Cleanup() {
+            std::error_code error;
+            std::filesystem::remove_all(path, error);
+        }
+    } cleanup{output};
+
+    ONEFLOW::StlCutExportOptions options;
+    options.outputDirectory = output;
+    options.operation = "stl_cut_named_regions_test";
+    options.regionFileNames = {
+        {"supply", "supply.stl"}, {"exhaust", "exhaust.stl"}};
+    const auto exported = ONEFLOW::ExportStlCutResult(
+        source, request, result, options);
+
+    const auto manifest = ONEFLOW::ReadAndValidateStlSurfaceRegionManifest(
+        exported.regionManifestFile, exported.closedSurfaceFile);
+    EXPECT_EQ(manifest.regions.size(), 3u);
+    EXPECT_TRUE(manifest.regions.contains("wall"));
+    EXPECT_TRUE(manifest.regions.contains("supply"));
+    EXPECT_TRUE(manifest.regions.contains("exhaust"));
+    ASSERT_EQ(manifest.subregions.size(), 2u);
+    EXPECT_EQ(manifest.subregions.at("supply_port").parentRegion, "supply");
+    EXPECT_EQ(manifest.subregions.at("exhaust_port").parentRegion, "exhaust");
+}
+
+
 TEST(StlSurfaceCutTest, SharedExporterWritesManifestAndLegacyArtifactNames)
 {
     const auto source = MakeOutwardTetrahedron();
