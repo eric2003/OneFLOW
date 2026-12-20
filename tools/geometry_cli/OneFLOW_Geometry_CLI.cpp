@@ -1296,7 +1296,7 @@ int run_cut_request(int argc, char** argv) {
 
   for (const auto& plane : request.planes) {
     const auto& planeResult = result.planeResults.at(plane.name);
-    const std::string fileName = safeFileStem(plane.name) + ".stl";
+    const std::string fileName = "plane_" + safeFileStem(plane.name) + ".stl";
     const fs::path capPath = outputDirectory / fileName;
     const std::string capHash = writeMesh(capPath, planeResult.cap);
     manifest["cutting_planes"][plane.name] = {
@@ -1321,7 +1321,7 @@ int run_cut_request(int argc, char** argv) {
   }
 
   for (const auto& [regionName, mesh] : aggregateRegions) {
-    const std::string fileName = safeFileStem(regionName) + ".stl";
+    const std::string fileName = "region_" + safeFileStem(regionName) + ".stl";
     const fs::path regionPath = outputDirectory / fileName;
     const std::string regionHash = writeMesh(regionPath, mesh);
     manifest["regions"][regionName] = {
