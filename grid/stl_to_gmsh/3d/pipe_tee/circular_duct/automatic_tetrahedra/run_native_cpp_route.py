@@ -9,6 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from tools.verification.implementation_events import ImplementationStageEvent
+
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[6]
 DEFAULT_MESH_SIZE = 3.0
@@ -86,8 +88,16 @@ def run_case(
     command = build_command(
         route, geometry_cli, root, gmsh_executable, mesh_size, operating_mode,
     )
+    events_directory = root / "events"
+    events_directory.mkdir(parents=True, exist_ok=True)
+    implementation_id = f"stl_to_gmsh.circular_duct.{route}"
     print(f"[Native C++ {route}] starting", flush=True)
-    subprocess.run(command, cwd=ROOT, check=True, timeout=900)
+    with ImplementationStageEvent(
+        events_directory / "native_cpp_route_execution.events.jsonl", "native_cpp_route_execution",
+        language="cpp", implementation_id=implementation_id,
+        module="OneFLOW_Geometry_CLI",
+    ):
+        subprocess.run(command, cwd=ROOT, check=True, timeout=900)
 
     mesh = root / "results" / "circular_tee.msh"
     if not mesh.is_file() or mesh.stat().st_size == 0:

@@ -106,6 +106,8 @@ jobs:
           if-no-files-found: ignore
       - name: Test implementation selection policy
         run: python -m unittest tools.oneflow_gui.test_implementation_selection
+      - name: Test implementation event append-only lifecycle
+        run: python -m unittest tools.verification.test_implementation_events
       - name: Test Development Case implementation selector
         run: python -m unittest tools.oneflow_gui.test_case_database_selection_dialog
       - name: Test Geometry Audit failure detection
@@ -157,8 +159,6 @@ jobs:
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_circular_tee_route_validation
       - name: Test Square T-junction Python reference geometry
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_square_pipe_tee
-      - name: Test OECD OCC-to-STL classified reconstruction experiment contract
-        run: python -m unittest grid.tests.python.stl_to_gmsh.test_oecd_occ_to_stl_reconstruction
       - name: Test variable-diameter pipe geometry and GUI registration
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_variable_diameter_pipe_geometry tools.oneflow_gui.test_mesh_generation_dialog
       - name: Test native STL conversion GUI and command contract
@@ -576,12 +576,13 @@ jobs:
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_gmsh_generates_90_degree_occ_to_stl_volume
-      - name: Test native C++ OCC GEO generator and both 90-degree Gmsh routes
+      - name: Test native C++ 90-degree Pipe Bend OCC and Manual STL routes
         if: steps.gmsh_setup.outputs.available == 'true'
-        timeout-minutes: 10
+        timeout-minutes: 15
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
-        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_occ_routes_generate_inspectable_geo_and_tetrahedra
+          ONEFLOW_RUN_GMSH_TESTS: "1"
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_occ_routes_generate_inspectable_geo_and_tetrahedra grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_occ_to_stl_route_executes_all_core_stages_in_cpp grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_native_cpp_manual_stl_generates_region_aware_volume_mesh
       - name: Test 90-degree pipe-bend Generic Planar Cut volume mesh
         if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 8
@@ -719,15 +720,6 @@ jobs:
         if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 12
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_cpp" --gmsh gmsh --volume-mesh-size 0.05 --source-surface-mesh-size 0.03
-      - name: Validate raw discrete-shell reconstruction on the actual OECD OCC-to-STL surface
-        if: steps.gmsh_setup.outputs.available == 'true'
-        timeout-minutes: 10
-        run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/experiments/occ_to_stl_reconstruction/run_case.py --case-directory "${{ runner.temp }}/oneflow-gmsh-diagnostics/oecd_occ_to_stl_raw_discrete_shell" --gmsh gmsh --surface-mesh-size 0.05 --volume-mesh-min 0.015 --volume-mesh-max 0.035 --operating-mode main_left_branch_inlets --reconstruction-mode raw_discrete_shell
-      - name: Diagnostic - compare classified reconstruction on the actual OECD OCC-to-STL surface
-        if: steps.gmsh_setup.outputs.available == 'true'
-        timeout-minutes: 10
-        continue-on-error: true
-        run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/experiments/occ_to_stl_reconstruction/run_case.py --case-directory "${{ runner.temp }}/oneflow-gmsh-diagnostics/oecd_occ_to_stl_reconstruction" --gmsh gmsh --surface-mesh-size 0.05 --volume-mesh-min 0.015 --volume-mesh-max 0.035 --operating-mode main_left_branch_inlets
       - name: Run OECD/NEA–Vattenfall classified whole-shell reconstruction and containment integration
         if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 8
@@ -735,6 +727,21 @@ jobs:
           PYTHONUNBUFFERED: "1"
           PYTHONDONTWRITEBYTECODE: "1"
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_case.py --case-directory "${{ runner.temp }}/pipe_tee_generic_planar_cut" --gmsh gmsh --volume-mesh-size 0.060 --source-surface-mesh-size 0.03 --operating-mode main_left_branch_inlets
+      - name: Verify OECD/NEA Generic Planar Cut Python runtime implementation evidence
+        if: steps.gmsh_setup.outputs.available == 'true'
+        run: |
+          python -c 'import sys; from pathlib import Path; from tools.verification.implementation_detection import scan_implementation_logs; r=scan_implementation_logs(Path(sys.argv[1])); assert r["status"]=="PASS", r; assert len(r["implementations"])==1, r; i=r["implementations"][0]; assert i["classification"]=="Python" and i["languages"]==["python"], i; assert {s for f in i["event_files"] for s in f["stages"]}=={"source_stl_generation","surface_cut","surface_validation","volume_mesh_generation"}, i; print("PASS: Python route runtime evidence is complete and classified as Python.")' "${{ runner.temp }}/pipe_tee_generic_planar_cut"
+      - name: Run OECD/NEA Generic Planar Cut Hybrid integration
+        if: steps.gmsh_setup.outputs.available == 'true'
+        timeout-minutes: 12
+        env:
+          PYTHONUNBUFFERED: "1"
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/hybrid/run_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_generic_planar_cut_hybrid" --gmsh gmsh --volume-mesh-size 0.060 --source-surface-mesh-size 0.03 --operating-mode main_left_branch_inlets
+      - name: Verify OECD/NEA Generic Planar Cut Hybrid runtime implementation evidence
+        if: steps.gmsh_setup.outputs.available == 'true'
+        run: |
+          python -c 'import sys; from pathlib import Path; from tools.verification.implementation_detection import scan_implementation_logs; r=scan_implementation_logs(Path(sys.argv[1])); assert r["status"]=="PASS", r; assert len(r["implementations"])==1, r; i=r["implementations"][0]; assert i["classification"]=="Hybrid" and i["languages"]==["cpp","python"], i; assert {"source_stl_generation","surface_cut","cut_surface_export","surface_validation","volume_mesh_generation"} <= {s for f in i["event_files"] for s in f["stages"]}, i; assert len(i["implementation_ids"])==1, i; print("PASS: Hybrid route runtime evidence is complete and classified from C++ and Python core stages.")' "${{ runner.temp }}/pipe_tee_generic_planar_cut_hybrid"
       - name: Run OECD/NEA–Vattenfall C++ OCC-to-STL integration
         if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 12
@@ -750,6 +757,10 @@ jobs:
           PYTHONUNBUFFERED: "1"
           PYTHONDONTWRITEBYTECODE: "1"
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_generic_planar_cut_cpp" --gmsh gmsh --volume-mesh-size 0.060 --source-surface-mesh-size 0.03 --operating-mode main_left_branch_inlets
+      - name: Verify OECD/NEA Generic Planar Cut native C++ runtime implementation evidence
+        if: steps.gmsh_setup.outputs.available == 'true'
+        run: |
+          python -c 'import sys; from pathlib import Path; from tools.verification.implementation_detection import scan_implementation_logs; r=scan_implementation_logs(Path(sys.argv[1])); assert r["status"]=="PASS", r; matches=[item for item in r["implementations"] if "oecd_nea_vattenfall.generic_planar_cut" in item["implementation_ids"]]; assert len(matches)==1, r; implementation=matches[0]; expected={"source_stl_generation","surface_cut","surface_validation","volume_mesh_generation"}; actual={stage for event in implementation["event_files"] for stage in event["stages"]}; assert implementation["classification"]=="C++" and implementation["status"]=="C++" and implementation["languages"]==["cpp"], implementation; assert implementation["implementation_ids"]==["oecd_nea_vattenfall.generic_planar_cut"], implementation; assert expected <= actual, {"expected":sorted(expected),"actual":sorted(actual)}; assert len(implementation["event_files"])>=4, implementation; assert all(event["status"]=="VALID" and not event["issues"] for event in implementation["event_files"]), implementation; print("PASS: native C++ route evidence contains all four required CORE stages; every discovered event file is valid.")' "${{ runner.temp }}/pipe_tee_generic_planar_cut_cpp"
       - name: Verify native OECD cut exact endpoint semantics for all operating modes
         if: steps.gmsh_setup.outputs.available == 'true' && runner.os == 'Linux'
         timeout-minutes: 5

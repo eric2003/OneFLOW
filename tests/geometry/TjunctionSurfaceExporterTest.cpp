@@ -194,4 +194,53 @@ TEST(TjunctionSurfaceExporterTest, ExportsNamedGmshSurfaceGroupsThroughNativeBri
     EXPECT_FALSE(std::filesystem::exists(output.string() + ".request.json"));
 }
 
+TEST(TjunctionSurfaceExporterTest, AcceptsOperatingModePhysicalNamesAsWellAsStablePortNames)
+{
+    TemporaryDirectory temporary;
+    const std::map<std::string, std::array<std::string, 3>> modeNames{
+        {"main_left_branch_inlets", {"main_left_inflow", "main_right_outflow", "branch_inflow"}},
+        {"main_inlets", {"main_left_inflow", "main_right_inflow", "branch_outflow"}},
+        {"branch_inlet", {"main_left_outflow", "main_right_outflow", "branch_inflow"}}
+    };
+    const std::array<std::array<std::array<double, 3>, 3>, 4> triangles{{
+        {{{0.0, 0.0, 0.0}, {1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}}},
+        {{{0.0, 0.0, 1.0}, {1.0, 0.0, 1.0}, {0.0, 1.0, 1.0}}},
+        {{{0.0, 0.0, 2.0}, {1.0, 0.0, 2.0}, {0.0, 1.0, 2.0}}},
+        {{{0.0, 0.0, 3.0}, {1.0, 0.0, 3.0}, {0.0, 1.0, 3.0}}}
+    }};
+
+    for (const auto& [mode, portNames] : modeNames) {
+        ONEFLOW::GmshMesh mesh;
+        const std::array<std::string, 4> names{
+            "wall", portNames[0], portNames[1], portNames[2]};
+        long long nextNodeTag = 1;
+        for (std::size_t region = 0; region < names.size(); ++region) {
+            const long long entityTag = static_cast<long long>(region + 1);
+            const long long physicalTag = static_cast<long long>(region + 1);
+            mesh.physicalNames[{2, physicalTag}] = names[region];
+            mesh.entityPhysicalTags[{2, entityTag}] = {physicalTag};
+            std::vector<long long> nodeTags;
+            for (const auto& point : triangles[region]) {
+                const std::size_t index = mesh.nodes.size();
+                mesh.nodes.push_back({nextNodeTag, point, 2, entityTag, {}});
+                mesh.nodeTagToIndex[nextNodeTag] = index;
+                nodeTags.push_back(nextNodeTag++);
+            }
+            mesh.elements.push_back({
+                static_cast<long long>(region + 1), 2, 2, entityTag, nodeTags});
+        }
+
+        const auto output = temporary.File(mode + "/tee.stl");
+        const auto resultPath = temporary.File(mode + "/result.json");
+        ASSERT_NO_THROW(ONEFLOW::ExportTjunctionSurfaceMesh(
+            mesh, output.string(), mode, resultPath.string()));
+        const Json result = ReadJson(resultPath);
+        ASSERT_EQ(result.at("subregions").size(), 3u);
+        for (const auto& name : portNames)
+            EXPECT_TRUE(result.at("subregions").contains(name));
+        EXPECT_EQ(ONEFLOW::StlMeshReader::Read(
+            output.string(), ONEFLOW::StlFormat::Binary).triangles.size(), 4u);
+    }
+}
+
 } // namespace

@@ -13,6 +13,8 @@ for entry in (GEOMETRY, ROUTE_RUNNER):
         sys.path.insert(0, str(entry))
 
 from cut_planes import build_circular_tee_cut_planes
+from circular_tee_occ import OPERATING_MODES
+from grid.stl_import.cut_request import build_multi_plane_cut_request
 from run_routes import (
     DEFAULT_MESH_SIZE, GENERIC_SOURCE_SURFACE_SIZE_CAP,
     GENERIC_SOURCE_TERMINAL_EXTENSION, build_parser,
@@ -46,6 +48,21 @@ class CircularTeeCutPlanePlacementTest(unittest.TestCase):
         self.assertTrue(by_name["main_left"]["keep_positive"])
         self.assertFalse(by_name["main_right"]["keep_positive"])
         self.assertFalse(by_name["branch"]["keep_positive"])
+        for mode, mapping in OPERATING_MODES.items():
+            request = build_multi_plane_cut_request(
+                planes,
+                {name: (mapping[name][1], mapping[name][0])
+                 for name in ("main_left", "main_right", "branch")},
+                1.0e-8,
+            )
+            self.assertEqual(request["schema"], "oneflow.generic-multi-plane-cut-request")
+            self.assertEqual(set(request["planes"][0]), {"name", "point", "normal", "keep_positive"})
+            self.assertEqual(
+                {item["plane_name"]: (item["subregion_name"], item["parent_region"])
+                 for item in request["region_assignments"]},
+                {name: (mapping[name][1], mapping[name][0])
+                 for name in ("main_left", "main_right", "branch")},
+            )
 
 
 if __name__ == "__main__":

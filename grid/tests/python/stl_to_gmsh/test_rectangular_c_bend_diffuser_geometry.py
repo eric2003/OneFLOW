@@ -201,4 +201,18 @@ class RectangularCBendGeometryTest(unittest.TestCase):
             from tools.oneflow_gui.mesh_validation import mesh_case_implementation_options
             self.assertEqual({x[0] for x in mesh_case_implementation_options(ROOT,entry["id"])},{"python_reference","hybrid","native_cpp_geometry"})
 
+
+    def test_route_runner_records_actual_core_stage_languages(self):
+        runner = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/geometry/python/run_routes.py"
+        source = runner.read_text(encoding="utf-8")
+        self.assertIn("ImplementationStageEvent", source)
+        self.assertIn('events_directory=root/"events"', source)
+        for stage in (
+            "source_geometry_generation", "source_stl_generation",
+            "surface_stl_export", "surface_cut", "surface_validation",
+            "volume_mesh_generation", "mesh_validation",
+        ):
+            self.assertIn(f'"{stage}"', source)
+        self.assertIn('"cpp" if geometry_executable is not None else "python"', source)
+
 if __name__=="__main__": unittest.main()

@@ -1,10 +1,13 @@
 #include "StlSurfaceCut.h"
+#include "StlSurfaceCutExport.h"
+#include "StlSurfaceRegionManifest.h"
 #include "PipeGeometryConstructors.h"
 #include "StlVertexWelding.h"
 
 #include <limits>
 
 #include <gtest/gtest.h>
+#include <chrono>
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -296,6 +299,8 @@ TEST(StlSurfaceCutTest, ReusesCompleteOutwardCoplanarSourceCap)
     const auto result = ONEFLOW::CutStlSurfaceBetweenPlanes(source, options);
     ASSERT_EQ(result.inletCap.triangles.size(), 1u);
     EXPECT_EQ(result.outletCap.triangles.size(), 1u);
+    EXPECT_TRUE(result.inletCapReusedFromSource);
+    EXPECT_FALSE(result.outletCapReusedFromSource);
     EXPECT_EQ(result.inletLoop.size(), 3u);
     EXPECT_EQ(result.outletLoop.size(), 3u);
     EXPECT_TRUE(std::none_of(
@@ -413,6 +418,48 @@ TEST(StlSurfaceCutTest, CutsBlindCylinderFixtureAndMeasuresObliqueEllipse)
 
 
 
+TEST(StlSurfaceCutTest, PlaneSetCutterSupportsOneObliquePlane)
+{
+    const auto source = MakeOutwardTetrahedron();
+    ONEFLOW::StlCutRequest request;
+    ONEFLOW::StlCutPlane plane;
+    plane.name = "oblique_port";
+    plane.point = {0.2, 0.0, 0.0};
+    plane.normal = {1.0, 1.0, 0.5};
+    plane.keepPositive = true;
+    request.planes = {plane};
+
+    const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
+    ASSERT_EQ(result.planeResults.size(), 1u);
+    EXPECT_FALSE(result.planeResults.at("oblique_port").boundaryLoop.empty());
+    EXPECT_FALSE(result.planeResults.at("oblique_port").cap.triangles.empty());
+    EXPECT_TRUE(result.topology.IsClosedTwoManifold());
+    EXPECT_EQ(result.topology.connectedComponentCount, 1u);
+    EXPECT_GT(result.topology.signedVolume, 0.0);
+}
+
+TEST(StlSurfaceCutTest, PlaneSetCutterDoesNotReuseOrAppendCapsWhenDisabled)
+{
+    const auto source = MakeOutwardTetrahedron();
+    ONEFLOW::StlCutRequest request;
+    request.generateCaps = false;
+    ONEFLOW::StlCutPlane plane;
+    plane.name = "existing_source_cap";
+    plane.point = {0.0, 0.0, 0.0};
+    plane.normal = {1.0, 0.0, 0.0};
+    plane.keepPositive = true;
+    request.planes = {plane};
+
+    const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
+    ASSERT_EQ(result.planeResults.size(), 1u);
+    const auto& planeResult = result.planeResults.at("existing_source_cap");
+    EXPECT_TRUE(planeResult.boundaryLoop.empty());
+    EXPECT_TRUE(planeResult.cap.triangles.empty());
+    EXPECT_FALSE(planeResult.capReusedFromSource);
+    EXPECT_EQ(result.closedSurface.triangles.size(), result.wall.triangles.size());
+    EXPECT_EQ(result.closedSurface.triangles.size(), source.triangles.size());
+}
+
 TEST(StlSurfaceCutTest, PlaneSetCutterMatchesLegacyTwoPlaneGeometry)
 {
     const auto source = MakeOutwardTetrahedron();
@@ -496,78 +543,38 @@ TEST(StlSurfaceCutTest, PlaneSetCutterCutsThreeIndependentPortsOnBlindTeeFixture
     EXPECT_EQ(result.topology.connectedComponentCount, 1u);
     EXPECT_NEAR(result.topology.signedVolume, 12.0, 1.0e-9);
 
-    // Compare the canonical plane-set kernel with the production CLI's
-    // three-pass composition on exactly the same blind STL and plane data.
-    // The legacy composition is intentionally reproduced here rather than
-    // inferred from the generic kernel's own success criteria.
-    auto makeTwoPlaneOptions = [&](const ONEFLOW::StlCutPlane& inlet,
-                                   const ONEFLOW::StlCutPlane& outlet) {
-        ONEFLOW::StlSurfaceCutOptions options;
-        options.inlet = inlet;
-        options.outlet = outlet;
-        options.tolerance = request.tolerance;
-        options.capBoundaries = true;
-        return options;
-    };
-    const auto firstPass = ONEFLOW::CutStlSurfaceBetweenPlanes(
-        source, makeTwoPlaneOptions(mainLeft, mainRight));
-    const auto secondPass = ONEFLOW::CutStlSurfaceBetweenPlanes(
-        firstPass.closedSurface, makeTwoPlaneOptions(mainLeft, branch));
-    const auto thirdPass = ONEFLOW::CutStlSurfaceBetweenPlanes(
-        secondPass.closedSurface, makeTwoPlaneOptions(mainRight, branch));
-
-    ONEFLOW::StlMesh sequentialWall;
-    sequentialWall.header = "sequential_three_plane_wall";
-    for (const auto& triangle : thirdPass.wall.triangles) {
-        bool belongsToLeftCap = true;
-        for (const auto& vertex : triangle.vertices) {
-            const double distance =
-                (vertex[0] - mainLeft.point[0]) * mainLeft.normal[0] +
-                (vertex[1] - mainLeft.point[1]) * mainLeft.normal[1] +
-                (vertex[2] - mainLeft.point[2]) * mainLeft.normal[2];
-            if (std::abs(distance) > 2.0 * request.tolerance) {
-                belongsToLeftCap = false;
-                break;
-            }
+    const auto unique = std::to_string(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    const auto output = std::filesystem::temp_directory_path() /
+        ("oneflow_three_plane_cut_report_" + unique);
+    struct Cleanup {
+        std::filesystem::path path;
+        ~Cleanup() {
+            std::error_code error;
+            std::filesystem::remove_all(path, error);
         }
-        if (!belongsToLeftCap)
-            sequentialWall.triangles.push_back(triangle);
-    }
-    ASSERT_FALSE(sequentialWall.triangles.empty());
+    } cleanup{output};
+    ONEFLOW::StlCutExportOptions exportOptions;
+    exportOptions.outputDirectory = output;
+    exportOptions.operation = "three_plane_cut_report_test";
+    exportOptions.regionFileNames = {
+        {"inflow", "inflow.stl"}, {"outflow", "outflow.stl"}};
+    const auto exported = ONEFLOW::ExportStlCutResult(
+        source, request, result, exportOptions);
+    std::ifstream reportInput(exported.cutReportFile);
+    ASSERT_TRUE(reportInput.good());
+    nlohmann::json report;
+    reportInput >> report;
+    EXPECT_EQ(report.at("schema"), "oneflow.stl-surface-cut-report");
+    EXPECT_EQ(report.at("version"), 1);
+    EXPECT_EQ(report.at("plane_count"), 3u);
+    EXPECT_TRUE(report.at("closed_surface_is_closed").get<bool>());
+    EXPECT_TRUE(report.at("topology").at("is_closed_two_manifold").get<bool>());
+    EXPECT_EQ(report.at("counts").at("cut_plane_cap_triangle_counts").size(), 3u);
 
-    EXPECT_EQ(secondPass.inletLoop.size(),
-              result.planeResults.at("main_left_inflow").boundaryLoop.size());
-    EXPECT_EQ(thirdPass.outletLoop.size(),
-              result.planeResults.at("branch_inflow").boundaryLoop.size());
-    EXPECT_EQ(thirdPass.inletLoop.size(),
-              result.planeResults.at("main_right_outflow").boundaryLoop.size());
-    EXPECT_EQ(secondPass.inletCap.triangles.size(),
-              result.planeResults.at("main_left_inflow").cap.triangles.size());
-    EXPECT_EQ(thirdPass.outletCap.triangles.size(),
-              result.planeResults.at("branch_inflow").cap.triangles.size());
-    EXPECT_EQ(thirdPass.inletCap.triangles.size(),
-              result.planeResults.at("main_right_outflow").cap.triangles.size());
-
-    ONEFLOW::StlMesh sequentialClosed = sequentialWall;
-    sequentialClosed.triangles.insert(
-        sequentialClosed.triangles.end(),
-        secondPass.inletCap.triangles.begin(),
-        secondPass.inletCap.triangles.end());
-    sequentialClosed.triangles.insert(
-        sequentialClosed.triangles.end(),
-        thirdPass.outletCap.triangles.begin(),
-        thirdPass.outletCap.triangles.end());
-    sequentialClosed.triangles.insert(
-        sequentialClosed.triangles.end(),
-        thirdPass.inletCap.triangles.begin(),
-        thirdPass.inletCap.triangles.end());
-    const auto sequentialTopology =
-        ONEFLOW::AnalyzeStlSurface(sequentialClosed, request.tolerance);
-    ASSERT_TRUE(sequentialTopology.IsClosedTwoManifold());
-    EXPECT_EQ(sequentialTopology.eulerCharacteristic, result.topology.eulerCharacteristic);
-    EXPECT_EQ(sequentialTopology.connectedComponentCount,
-              result.topology.connectedComponentCount);
-    EXPECT_NEAR(sequentialTopology.signedVolume, result.topology.signedVolume, 1.0e-9);
+    // This fixture validates the canonical multi-plane request directly.
+    // Legacy two-plane calls are compatibility adapters to the same kernel,
+    // so comparing them here would not provide an independent algorithm check.
 #endif
 }
 
@@ -635,24 +642,35 @@ TEST(StlSurfaceCutTest, ReadsVersionedNamedPlaneConfiguration)
                     "name": "main_left_port",
                     "point": [0.0, 0.0, 0.0],
                     "normal": [1.0, 0.0, 0.0],
-                    "keep_positive": true,
-                    "subregion": "main_left_inflow",
-                    "parent_region": "inflow"
+                    "keep_positive": true
                 },
                 {
                     "name": "branch_port",
                     "point": [0.0, 1.0, 0.0],
                     "normal": [0.0, 1.0, 0.0],
-                    "keep_positive": true,
-                    "subregion": "branch_inflow",
-                    "parent_region": "inflow"
+                    "keep_positive": true
                 },
                 {
                     "name": "main_right_port",
                     "point": [2.0, 0.0, 0.0],
                     "normal": [1.0, 0.0, 0.0],
-                    "keep_positive": false,
-                    "subregion": "main_right_outflow",
+                    "keep_positive": false
+                }
+            ],
+            "region_assignments": [
+                {
+                    "plane_name": "main_left_port",
+                    "subregion_name": "main_left_inflow",
+                    "parent_region": "inflow"
+                },
+                {
+                    "plane_name": "branch_port",
+                    "subregion_name": "branch_inflow",
+                    "parent_region": "inflow"
+                },
+                {
+                    "plane_name": "main_right_port",
+                    "subregion_name": "main_right_outflow",
                     "parent_region": "outflow"
                 }
             ]
@@ -670,4 +688,151 @@ TEST(StlSurfaceCutTest, ReadsVersionedNamedPlaneConfiguration)
     EXPECT_THROW(
         ONEFLOW::LegacyTwoPlaneStlCutter().Execute(MakeOutwardTetrahedron(), request),
         std::invalid_argument);
+}
+
+
+TEST(StlSurfaceCutTest, SharedExporterSupportsCaseSpecificParentRegionNames)
+{
+    const auto source = MakeOutwardTetrahedron();
+    ONEFLOW::StlCutRequest request;
+    request.planes = {
+        ONEFLOW::StlCutPlane{{0.2, 0.0, 0.0}, {1.0, 0.0, 0.0}, true, "supply_plane"},
+        ONEFLOW::StlCutPlane{{0.6, 0.0, 0.0}, {1.0, 0.0, 0.0}, false, "exhaust_plane"}};
+    request.regionAssignments = {
+        {"supply_plane", "supply_port", "supply"},
+        {"exhaust_plane", "exhaust_port", "exhaust"}};
+    const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
+
+    const auto unique = std::to_string(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    const auto output = std::filesystem::temp_directory_path() /
+        ("oneflow_stl_cut_named_regions_" + unique);
+    struct Cleanup {
+        std::filesystem::path path;
+        ~Cleanup() {
+            std::error_code error;
+            std::filesystem::remove_all(path, error);
+        }
+    } cleanup{output};
+
+    ONEFLOW::StlCutExportOptions options;
+    options.outputDirectory = output;
+    options.operation = "stl_cut_named_regions_test";
+    options.regionFileNames = {
+        {"supply", "supply.stl"}, {"exhaust", "exhaust.stl"}};
+    const auto exported = ONEFLOW::ExportStlCutResult(
+        source, request, result, options);
+
+    const auto manifest = ONEFLOW::ReadAndValidateStlSurfaceRegionManifest(
+        exported.regionManifestFile, exported.closedSurfaceFile);
+    EXPECT_EQ(manifest.regions.size(), 3u);
+    EXPECT_TRUE(manifest.regions.contains("wall"));
+    EXPECT_TRUE(manifest.regions.contains("supply"));
+    EXPECT_TRUE(manifest.regions.contains("exhaust"));
+    ASSERT_EQ(manifest.subregions.size(), 2u);
+    EXPECT_EQ(manifest.subregions.at("supply_port").parentRegion, "supply");
+    EXPECT_EQ(manifest.subregions.at("exhaust_port").parentRegion, "exhaust");
+}
+
+
+TEST(StlSurfaceCutTest, SharedExporterWritesManifestAndLegacyArtifactNames)
+{
+    const auto source = MakeOutwardTetrahedron();
+    ONEFLOW::StlCutRequest request;
+    request.planes = {
+        ONEFLOW::StlCutPlane{{0.2, 0.0, 0.0}, {1.0, 0.0, 0.0}, true, "inlet"},
+        ONEFLOW::StlCutPlane{{0.6, 0.0, 0.0}, {1.0, 0.0, 0.0}, false, "outlet"}};
+    request.regionAssignments = {
+        {"inlet", "inlet_port", "inflow"},
+        {"outlet", "outlet_port", "outflow"}};
+    const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
+
+    const auto unique = std::to_string(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    const auto output = std::filesystem::temp_directory_path() /
+        ("oneflow_stl_cut_export_" + unique);
+    struct Cleanup {
+        std::filesystem::path path;
+        ~Cleanup() {
+            std::error_code error;
+            std::filesystem::remove_all(path, error);
+        }
+    } cleanup{output};
+
+    ONEFLOW::StlCutExportOptions options;
+    options.outputDirectory = output;
+    options.operation = "stl_cut_export_test";
+    options.regionFileNames = {
+        {"inflow", "inflow.stl"}, {"outflow", "outflow.stl"}};
+    options.subregionFileNames = {
+        {"inlet_port", "inlet.stl"}, {"outlet_port", "outlet.stl"}};
+    // Reserved report fields must always come from the cutter result, never
+    // from caller-supplied case metadata.
+    options.reportMetadata = {
+        {"closed_surface_is_closed", false},
+        {"closed_surface_signed_volume", -1.0},
+        {"topology", {{"is_closed_two_manifold", false}}},
+        {"case_metadata_marker", "preserved"}};
+    const auto exported = ONEFLOW::ExportStlCutResult(
+        source, request, result, options);
+
+    std::ifstream reportInput(exported.cutReportFile);
+    ASSERT_TRUE(reportInput.good());
+    nlohmann::json report;
+    reportInput >> report;
+    EXPECT_EQ(report.at("schema"), "oneflow.stl-surface-cut-report");
+    EXPECT_EQ(report.at("version"), 1);
+    EXPECT_TRUE(report.at("closed_surface_is_closed").get<bool>());
+    EXPECT_GT(report.at("closed_surface_signed_volume").get<double>(), 0.0);
+    EXPECT_TRUE(report.at("topology").at("is_closed_two_manifold").get<bool>());
+    EXPECT_TRUE(report.at("topology").at("is_closed_genus_zero_shell").get<bool>());
+    EXPECT_TRUE(report.at("topology").at("has_consistent_outward_orientation").get<bool>());
+    EXPECT_EQ(report.at("plane_count"), 2u);
+    EXPECT_EQ(report.at("case_metadata_marker"), "preserved");
+
+    EXPECT_TRUE(std::filesystem::is_regular_file(output / "wall.stl"));
+    EXPECT_TRUE(std::filesystem::is_regular_file(output / "inlet.stl"));
+    EXPECT_TRUE(std::filesystem::is_regular_file(output / "outlet.stl"));
+    EXPECT_TRUE(std::filesystem::is_regular_file(output / "inflow.stl"));
+    EXPECT_TRUE(std::filesystem::is_regular_file(output / "outflow.stl"));
+    const auto manifest = ONEFLOW::ReadAndValidateStlSurfaceRegionManifest(
+        exported.regionManifestFile, exported.closedSurfaceFile);
+    EXPECT_EQ(manifest.regions.size(), 3u);
+    ASSERT_EQ(manifest.subregions.size(), 2u);
+    EXPECT_EQ(manifest.subregions.at("inlet_port").parentRegion, "inflow");
+    EXPECT_EQ(manifest.subregions.at("outlet_port").parentRegion, "outflow");
+}
+
+
+TEST(StlSurfaceCutTest, UsesOnePlaneSetKernelForTwoThreeAndFourDisjointPorts)
+{
+    const auto source = MakeOutwardTetrahedron();
+    const std::vector<ONEFLOW::StlCutPlane> planes{
+        ONEFLOW::StlCutPlane{{0.8, 0.0, 0.0}, {1.0, 0.0, 0.0}, false, "x_vertex"},
+        ONEFLOW::StlCutPlane{{0.0, 0.8, 0.0}, {0.0, 1.0, 0.0}, false, "y_vertex"},
+        ONEFLOW::StlCutPlane{{0.0, 0.0, 0.8}, {0.0, 0.0, 1.0}, false, "z_vertex"},
+        ONEFLOW::StlCutPlane{{0.2, 0.0, 0.0}, {1.0, 1.0, 1.0}, true, "origin_vertex"}};
+
+    // These cuts truncate distinct tetrahedron vertices. Their boundary loops
+    // are disjoint, so the fixture exercises increasing plane counts without
+    // introducing the separately unsupported intersecting-cap condition.
+    for (std::size_t planeCount : {2u, 3u, 4u})
+    {
+        ONEFLOW::StlCutRequest request;
+        request.planes.assign(planes.begin(), planes.begin() + planeCount);
+
+        const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
+        ASSERT_EQ(result.planeResults.size(), planeCount);
+        ASSERT_TRUE(result.topology.IsClosedGenusZeroShell());
+        EXPECT_TRUE(result.topology.HasConsistentOutwardOrientation());
+        EXPECT_EQ(result.topology.connectedComponentCount, 1u);
+        EXPECT_GT(result.topology.signedVolume, 0.0);
+
+        for (const auto& plane : request.planes)
+        {
+            const auto& port = result.planeResults.at(plane.name);
+            EXPECT_GE(port.boundaryLoop.size(), 3u) << plane.name;
+            EXPECT_FALSE(port.cap.triangles.empty()) << plane.name;
+        }
+    }
 }

@@ -10,7 +10,6 @@ import importlib.util
 import json
 import math
 import shutil
-import struct
 import subprocess
 import sys
 import time
@@ -24,6 +23,13 @@ if str(GEOMETRY_DIR) not in sys.path:
     sys.path.insert(0, str(GEOMETRY_DIR))
 
 from grid.stl_to_gmsh.converter import inspect_msh4
+from grid.stl_to_gmsh.surface_mesh_export import (
+    export_msh2_surface_regions,
+    read_msh2_surface_regions,
+    sha256_file,
+    write_binary_stl,
+)
+from tools.verification.implementation_events import ImplementationStageEvent
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from generate_s_bend import DEFAULT_PARAMETERS, build_centerline, generate as generate_manual_surface
 
@@ -65,7 +71,7 @@ def s_bend_gmsh_timeout_seconds(occ_native_elapsed_seconds: float | None) -> flo
 
 
 def _sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return sha256_file(path)
 
 
 def build_occ_geo(mesh_size: float = 0.30, msh_version: float = 4.1) -> str:
@@ -168,91 +174,19 @@ def _run_gmsh(
 
 
 def _parse_msh2_surface(path: Path):
-    lines = path.read_text(encoding="utf-8", errors="strict").splitlines()
-    physical_names = {}
-    nodes = {}
-    elements = []
-    i = 0
-    while i < len(lines):
-        marker = lines[i].strip()
-        if marker == "$PhysicalNames":
-            count = int(lines[i + 1])
-            for line in lines[i + 2:i + 2 + count]:
-                dim, tag, name = line.split(maxsplit=2)
-                physical_names[(int(dim), int(tag))] = name.strip().strip('"')
-            i += count + 3
-        elif marker == "$Nodes":
-            count = int(lines[i + 1])
-            for line in lines[i + 2:i + 2 + count]:
-                fields = line.split()
-                nodes[int(fields[0])] = tuple(map(float, fields[1:4]))
-            i += count + 3
-        elif marker == "$Elements":
-            count = int(lines[i + 1])
-            for line in lines[i + 2:i + 2 + count]:
-                fields = list(map(int, line.split()))
-                if fields[1] != 2 or fields[2] < 1:
-                    continue
-                physical_tag = fields[3]
-                name = physical_names.get((2, physical_tag))
-                if name not in {"wall", "inflow", "outflow"}:
-                    continue
-                node_ids = fields[3 + fields[2]:]
-                if len(node_ids) != 3:
-                    raise ValueError("OCC surface export contains a non-TRI_3 boundary element")
-                elements.append((name, tuple(node_ids)))
-            i += count + 3
-        else:
-            i += 1
-    if not nodes or not elements:
-        raise ValueError("OCC surface MSH2 contains no named TRI_3 boundary elements")
-    return nodes, elements
+    nodes, grouped = read_msh2_surface_regions(path, ("wall", "inflow", "outflow"))
+    return nodes, [(name, face) for name, faces in grouped.items() for face in faces]
 
 
 def _write_stl(path: Path, nodes: dict, faces: list[tuple[int, int, int]], label: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("wb") as stream:
-        header = f"OneFLOW S-bend OCC export: {label}".encode("ascii")[:80]
-        stream.write(header.ljust(80, b"\0"))
-        stream.write(struct.pack("<I", len(faces)))
-        for face in faces:
-            a, b, c = (nodes[index] for index in face)
-            ab = tuple(b[k] - a[k] for k in range(3))
-            ac = tuple(c[k] - a[k] for k in range(3))
-            normal = (
-                ab[1] * ac[2] - ab[2] * ac[1],
-                ab[2] * ac[0] - ab[0] * ac[2],
-                ab[0] * ac[1] - ab[1] * ac[0],
-            )
-            length = math.sqrt(sum(value * value for value in normal))
-            if length:
-                normal = tuple(value / length for value in normal)
-            stream.write(struct.pack("<12fH", *normal, *a, *b, *c, 0))
+    write_binary_stl(path, nodes, faces, label, header_prefix="OneFLOW S-bend OCC export")
 
 
 def export_occ_surface(msh: Path, output_stl: Path) -> dict:
-    nodes, tagged_faces = _parse_msh2_surface(msh)
-    grouped = {
-        name: [face for group, face in tagged_faces if group == name]
-        for name in ("wall", "inflow", "outflow")
-    }
-    if any(not grouped[name] for name in grouped):
-        raise ValueError(f"OCC surface export is missing a named patch: { {k: len(v) for k, v in grouped.items()} }")
-    all_faces = [face for name in ("wall", "inflow", "outflow") for face in grouped[name]]
-    _write_stl(output_stl, nodes, all_faces, "closed-fluid-domain")
-    records = {}
-    for name, faces in grouped.items():
-        patch = output_stl.parent / f"{output_stl.stem}.{name}.stl"
-        _write_stl(patch, nodes, faces, name)
-        records[name] = {
-            "file": patch.name, "sha256": _sha(patch), "triangle_count": len(faces)
-        }
-    manifest = {
-        "schema": "oneflow.stl-surface-regions", "version": 1,
-        "closed_surface_sha256": _sha(output_stl), "regions": records,
-    }
-    manifest_path = output_stl.parent / "region_manifest.json"
-    manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    artifacts = export_msh2_surface_regions(
+        msh, output_stl, ("wall", "inflow", "outflow"),
+        header_prefix="OneFLOW S-bend OCC export",
+    )
     geometry = {
         "schema": "oneflow.generated-geometry", "version": 1,
         "geometry": "pipe_bend_s_bend_constant_diameter",
@@ -260,9 +194,9 @@ def export_occ_surface(msh: Path, output_stl: Path) -> dict:
         "parameters": DEFAULT_PARAMETERS,
         "generator": {"kind": "gmsh_opencascade", "method": "ExtrudeUsingWire"},
         "stl_file": output_stl.name, "stl_sha256": _sha(output_stl),
-        "region_manifest": manifest_path.name,
+        "region_manifest": artifacts["region_manifest_path"].name,
         "surface_mesh": {"file": msh.name, "sha256": _sha(msh)},
-        "region_triangle_counts": {name: len(faces) for name, faces in grouped.items()},
+        "region_triangle_counts": artifacts["region_triangle_counts"],
     }
     output_stl.with_suffix(".geometry.json").write_text(
         json.dumps(geometry, indent=2, sort_keys=True) + "\n", encoding="utf-8"
@@ -461,6 +395,13 @@ def _generate_classified_patch_mesh(
     return report
 
 
+def _implementation_stage(events_directory: Path, implementation_id: str, stage_id: str, language: str, module: str):
+    return ImplementationStageEvent(
+        events_directory / f"{stage_id}.events.jsonl", stage_id,
+        language=language, implementation_id=implementation_id, module=module,
+    )
+
+
 def _run_cpp_s_bend(executable: Path, output: Path) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     output.with_suffix(".geometry.json").unlink(missing_ok=True)
@@ -486,6 +427,9 @@ def run_case(
     results_dir = case_root / "results"
     input_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
+    events_dir = case_root / "events"
+    events_dir.mkdir(parents=True, exist_ok=True)
+    implementation_id = f"stl_to_gmsh.s_bend.{route}"
     mesh_path = results_dir / "s_bend.msh"
     route_timeout_seconds = s_bend_gmsh_timeout_seconds(occ_native_elapsed_seconds)
     measured_occ_native_seconds = occ_native_elapsed_seconds
@@ -500,28 +444,34 @@ def run_case(
     if route in {"occ_native", "occ_to_stl"}:
         geo = input_dir / "s_bend_occ.geo"
         msh_version = 2.2 if route == "occ_to_stl" else 4.1
-        if geometry_executable is None:
-            geo.write_text(
-                build_occ_geo(mesh_size, msh_version=msh_version),
-                encoding="ascii",
-            )
-        else:
-            subprocess.run(
-                [
-                    str(geometry_executable), "occ-geo", "--geometry", "s-bend",
-                    "--output", str(geo), "--mesh-size", str(mesh_size),
-                    "--msh-version", str(msh_version),
-                ],
-                cwd=ROOT, check=True, capture_output=True, text=True,
-            )
-            if not geo.is_file() or geo.stat().st_size == 0:
-                raise RuntimeError("Native OneFLOW_Geometry_CLI did not create the S-bend OCC GEO description")
+        with _implementation_stage(
+            events_dir, implementation_id, "source_geometry_generation",
+            "cpp" if geometry_executable is not None else "python",
+            "OneFLOW_Geometry_CLI" if geometry_executable is not None else "run_s_bend_route.build_occ_geo",
+        ):
+            if geometry_executable is None:
+                geo.write_text(
+                    build_occ_geo(mesh_size, msh_version=msh_version),
+                    encoding="ascii",
+                )
+            else:
+                subprocess.run(
+                    [
+                        str(geometry_executable), "occ-geo", "--geometry", "s-bend",
+                        "--output", str(geo), "--mesh-size", str(mesh_size),
+                        "--msh-version", str(msh_version),
+                    ],
+                    cwd=ROOT, check=True, capture_output=True, text=True,
+                )
+                if not geo.is_file() or geo.stat().st_size == 0:
+                    raise RuntimeError("Native OneFLOW_Geometry_CLI did not create the S-bend OCC GEO description")
         if route == "occ_native":
             measured_occ_native_seconds = _run_gmsh(
                 executable, geo, mesh_path, 3, "msh4",
                 timeout_seconds=route_timeout_seconds,
             )
-            summary = _validate_native_mesh(mesh_path)
+            with _implementation_stage(events_dir, implementation_id, "mesh_validation", "python", "run_s_bend_route._validate_native_mesh"):
+                summary = _validate_native_mesh(mesh_path)
             report = {
                 "schema": "oneflow.s_bend.route-validation", "version": 1,
                 "route": route, "geometry_source": "occ_native",
@@ -541,41 +491,61 @@ def run_case(
                 executable, geo, surface_msh, 2, "msh2",
                 timeout_seconds=route_timeout_seconds,
             )
-            export_occ_surface(surface_msh, stl)
-            report = generate_volume_mesh(
-                stl, mesh_path, executable, mesh_size, mesh_size,
-                gmsh_timeout_seconds=route_timeout_seconds,
-            )
+            with _implementation_stage(events_dir, implementation_id, "surface_stl_export", "python", "run_s_bend_route.export_occ_surface"):
+                export_occ_surface(surface_msh, stl)
+            with _implementation_stage(events_dir, implementation_id, "volume_mesh_generation", "python", "grid.stl_to_gmsh.generate_volume_mesh"):
+                report = generate_volume_mesh(
+                    stl, mesh_path, executable, mesh_size, mesh_size,
+                    gmsh_timeout_seconds=route_timeout_seconds,
+                )
             if report.get("validated") is not True:
                 raise RuntimeError("OCC-to-STL volume meshing did not pass the shared mesh contract")
     elif route == "manual_stl":
         stl = input_dir / "s_bend_manual.stl"
-        if geometry_executable is None:
-            generate_manual_surface(stl)
-        else:
-            _run_cpp_s_bend(geometry_executable, stl)
-        report = generate_volume_mesh(
-            stl, mesh_path, executable, mesh_size, mesh_size,
-            gmsh_timeout_seconds=route_timeout_seconds,
-        )
+        with _implementation_stage(
+            events_dir, implementation_id, "source_stl_generation",
+            "cpp" if geometry_executable is not None else "python",
+            "OneFLOW_Geometry_CLI" if geometry_executable is not None else "generate_s_bend",
+        ):
+            if geometry_executable is None:
+                generate_manual_surface(stl)
+            else:
+                _run_cpp_s_bend(geometry_executable, stl)
+        with _implementation_stage(events_dir, implementation_id, "volume_mesh_generation", "python", "grid.stl_to_gmsh.generate_volume_mesh"):
+            report = generate_volume_mesh(
+                stl, mesh_path, executable, mesh_size, mesh_size,
+                gmsh_timeout_seconds=route_timeout_seconds,
+            )
         if report.get("validated") is not True:
             raise RuntimeError("Manual STL volume meshing did not pass the shared mesh contract")
     else:
         source = input_dir / "s_bend_manual_source.stl"
-        if geometry_executable is None:
-            generate_manual_surface(source)
-        else:
-            _run_cpp_s_bend(geometry_executable, source)
+        with _implementation_stage(
+            events_dir, implementation_id, "source_stl_generation",
+            "cpp" if geometry_executable is not None else "python",
+            "OneFLOW_Geometry_CLI" if geometry_executable is not None else "generate_s_bend",
+        ):
+            if geometry_executable is None:
+                generate_manual_surface(source)
+            else:
+                _run_cpp_s_bend(geometry_executable, source)
         cut_dir = input_dir / "generic_planar_cut"
         if cut_dir.exists():
             shutil.rmtree(cut_dir)
-        _cut_planes(cut_dir, source, geometry_executable)
+        with _implementation_stage(
+            events_dir, implementation_id, "surface_cut",
+            "cpp" if geometry_executable is not None else "python",
+            "OneFLOW_Geometry_CLI" if geometry_executable is not None else "grid.stl_import.cut_surface_cli",
+        ):
+            _cut_planes(cut_dir, source, geometry_executable)
         stl = cut_dir / "closed_surface.stl"
-        unified_manifest = _write_unified_cut_manifest(cut_dir)
-        report = _generate_classified_patch_mesh(
-            stl, unified_manifest, mesh_path, mesh_size,
-            route_timeout_seconds,
-        )
+        with _implementation_stage(events_dir, implementation_id, "surface_validation", "python", "run_s_bend_route._write_unified_cut_manifest"):
+            unified_manifest = _write_unified_cut_manifest(cut_dir)
+        with _implementation_stage(events_dir, implementation_id, "volume_mesh_generation", "python", "run_s_bend_route._generate_classified_patch_mesh"):
+            report = _generate_classified_patch_mesh(
+                stl, unified_manifest, mesh_path, mesh_size,
+                route_timeout_seconds,
+            )
         patch_counts = report.get("patch_entity_counts", {})
         if patch_counts.get("wall", 0) < 1:
             raise RuntimeError("Gmsh classified-patch route produced no wall patches")
@@ -585,7 +555,9 @@ def run_case(
                 f"got {patch_counts}"
             )
 
-    summary = _validate_native_mesh(mesh_path)
+    if route != "occ_native":
+        with _implementation_stage(events_dir, implementation_id, "mesh_validation", "python", "run_s_bend_route._validate_native_mesh"):
+            summary = _validate_native_mesh(mesh_path)
     route_report = {
         "schema": "oneflow.s_bend.route-validation", "version": 1,
         "route": route, "geometry_source": route,

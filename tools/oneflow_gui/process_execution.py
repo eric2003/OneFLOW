@@ -11,6 +11,7 @@ from typing import Callable
 from .runtime_platform import current_platform_key
 from .process_control import (
     attach_process_job,
+    ProcessOwnershipResult,
     close_process_job,
     terminate_and_reap,
     ProcessTerminationResult,
@@ -54,13 +55,14 @@ class ProcessCleanupResult:
                 for item in self.failures
             )
         details = tuple(item.detail for item in self.operations if item.detail)
-        if details:
-            return "; ".join(details)
         if self.ownership == "direct_child_only":
-            return (
+            boundary = (
                 "Descendant ownership was not established; only the direct "
                 "child lifecycle was supervised."
             )
+            return "; ".join((boundary, *details)) if details else boundary
+        if details:
+            return "; ".join(details)
         return "Process resources cleaned successfully."
 
     def to_dict(self) -> dict[str, object]:
@@ -103,6 +105,7 @@ def cleanup_process_resources(
     *,
     job_attached: bool,
     termination_result: ProcessTerminationResult | None = None,
+    ownership_result: ProcessOwnershipResult | None = None,
 ) -> ProcessCleanupResult:
     """Release owned process resources and retain prior termination evidence.
 
@@ -110,6 +113,14 @@ def cleanup_process_resources(
     entry point applies the same platform ownership and cleanup contract.
     """
     prior_diagnostics = list(termination_result.diagnostics) if termination_result else []
+    ownership_operations = ()
+    if ownership_result is not None:
+        detail = ownership_result.stage + (": " + ownership_result.diagnostic if ownership_result.diagnostic else "")
+        if ownership_result.error_code is not None:
+            detail += "; Win32 error " + str(ownership_result.error_code)
+        if ownership_result.handle_close_succeeded is False:
+            detail += "; temporary handle close failed; Win32 error " + str(ownership_result.handle_close_error_code)
+        ownership_operations = (ProcessCleanupOperation("job_object_attach", ownership_result.attempted, ownership_result.succeeded, detail),)
     if job_attached:
         close_errors: list[str] = []
         try:
@@ -137,13 +148,13 @@ def cleanup_process_resources(
         operation = ProcessCleanupOperation(
             "windows_job_object", True, closed, "; ".join(details)
         )
-        return ProcessCleanupResult("windows_job_object", (operation,))
+        return ProcessCleanupResult("windows_job_object", ownership_operations + (operation,))
 
     if current_platform_key() in {"linux", "darwin"}:
         if termination_result is not None and termination_result.tree_termination_succeeded is True:
             details = prior_diagnostics or ["Process group terminated during direct-child reaping."]
             operation = ProcessCleanupOperation("posix_process_group", True, True, "; ".join(details))
-            return ProcessCleanupResult("posix_process_group", (operation,))
+            return ProcessCleanupResult("posix_process_group", ownership_operations + (operation,))
 
         if prior_diagnostics:
             first_detail = "; ".join(prior_diagnostics)
@@ -153,7 +164,7 @@ def cleanup_process_resources(
                 if terminate_process_group(process.pid):
                     return ProcessCleanupResult(
                         "posix_process_group",
-                        (ProcessCleanupOperation("posix_process_group", True, True),),
+                        ownership_operations + (ProcessCleanupOperation("posix_process_group", True, True),),
                     )
                 first_detail = "Process-group termination was not confirmed."
             except OSError as error:
@@ -171,8 +182,8 @@ def cleanup_process_resources(
             "posix_process_group", True, retried,
             f"First attempt failed: {first_detail}; {retry_detail}",
         )
-        return ProcessCleanupResult("posix_process_group", (operation,))
-    return ProcessCleanupResult("direct_child_only", ())
+        return ProcessCleanupResult("posix_process_group", ownership_operations + (operation,))
+    return ProcessCleanupResult("direct_child_only", ownership_operations)
 
 def execute_process(
     process: subprocess.Popen[object],
@@ -188,6 +199,7 @@ def execute_process(
     process-group cleanup, output draining, cancellation, and reader lifetime.
     It never discovers or terminates unrelated processes by scanning PIDs.
     """
+    ownership_result: ProcessOwnershipResult | None = None
     job_attached = False
     cleanup_result: ProcessCleanupResult | None = None
     output_queue: queue.Queue[tuple[str, str]] = queue.Queue()
@@ -214,6 +226,12 @@ def execute_process(
 
     try:
         job_attached = attach_process_job(process)
+        ownership_result = vars(process).get("_oneflow_ownership_result")
+        if ownership_result is None and job_attached:
+            ownership_result = ProcessOwnershipResult(
+                "windows_job_object", True, True, "legacy_attach_result",
+                diagnostic="Compatibility attach result; detailed evidence unavailable.",
+            )
         reader = threading.Thread(
             target=read_output, name=f"oneflow-output-{process.pid}", daemon=True
         )
@@ -226,6 +244,7 @@ def execute_process(
                 cleanup_result = cleanup_process_resources(
                     process, job_attached=job_attached,
                     termination_result=termination_result,
+                    ownership_result=ownership_result,
                 )
                 resources_cleaned = True
 
@@ -238,6 +257,7 @@ def execute_process(
                     cleanup_result = cleanup_process_resources(
                         process, job_attached=job_attached,
                     termination_result=termination_result,
+                        ownership_result=ownership_result,
                     )
                     resources_cleaned = True
 
@@ -255,7 +275,8 @@ def execute_process(
                     if not resources_cleaned:
                         cleanup_result = cleanup_process_resources(
                             process, job_attached=job_attached,
-                    termination_result=termination_result,
+                            termination_result=termination_result,
+                            ownership_result=ownership_result,
                         )
                         resources_cleaned = True
             else:
@@ -265,6 +286,7 @@ def execute_process(
             cleanup_result = cleanup_process_resources(
                 process, job_attached=job_attached,
                     termination_result=termination_result,
+                ownership_result=ownership_result,
             )
             resources_cleaned = True
 
@@ -285,6 +307,7 @@ def execute_process(
                 cleanup_result = cleanup_process_resources(
                     process, job_attached=job_attached,
                     termination_result=termination_result,
+                    ownership_result=ownership_result,
                 )
                 resources_cleaned = True
             if cleanup_result is not None and not cleanup_result.success:

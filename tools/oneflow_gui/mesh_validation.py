@@ -722,6 +722,37 @@ def build_mesh_validation_cases(
 
     mesh_directory = str(mesh["directory"])
     mesh_dir = root / mesh_directory
+    # Multi-implementation Cases keep their executable templates in sibling
+    # language directories (cpp/, hybrid/, python/). Stage only the selected
+    # implementation; copying the shared parent would leak every sibling into
+    # the runtime workspace and produce paths such as cpp/stl_to_gmsh/hybrid.
+    resolved_implementation_id = execution.get("_resolved_implementation_id")
+    implementation_variants = (mesh.get("execution") or {}).get("implementations", [])
+    # Multi-implementation Cases keep each language's runtime template in a
+    # sibling directory. Stage only the selected variant for Python as well as
+    # Hybrid/C++; single-implementation Python Cases retain their legacy layout.
+    if resolved_implementation_id and len(implementation_variants) > 1:
+        selected_variant = next(
+            (
+                item for item in implementation_variants
+                if item.get("id") == resolved_implementation_id
+            ),
+            None,
+        )
+        workspace_component = (
+            selected_variant.get("workspace_component", resolved_implementation_id)
+            if selected_variant is not None else None
+        )
+        if isinstance(workspace_component, str) and workspace_component:
+            # Some legacy single-implementation entries already point directly
+            # at their language directory. Do not append the same component twice.
+            if mesh_dir.name != workspace_component:
+                variant_directory = mesh_dir / workspace_component
+            else:
+                variant_directory = mesh_dir
+            if variant_directory.is_dir() and (variant_directory / "expected.json").is_file():
+                mesh_dir = variant_directory
+                mesh_directory = mesh_dir.relative_to(root).as_posix()
     if implementation == "oneflow":
         msh = _setting(mesh_dir / "script/grid.txt", "targetGridFileName")
     else:

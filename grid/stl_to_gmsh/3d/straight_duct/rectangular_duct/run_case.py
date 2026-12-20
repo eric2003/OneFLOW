@@ -20,10 +20,12 @@ if str(GEO) not in sys.path:
 
 from generate_rectangular_duct import generate, load_geometry_config
 from grid.stl_import.cut_surface_cli import main as cut_main
-from grid.stl_to_gmsh.converter import inspect_msh4
+from grid.stl_to_gmsh.mesh_validation import validate_msh4_mesh
+from grid.stl_to_gmsh.planar_cut import linear_duct_cut_arguments
 from grid.stl_to_gmsh.generate_volume_mesh import generate as mesh_stl
 from grid.stl_to_gmsh.gmsh_msh import GmshMshError, read_surface_triangles
 from grid.stl_to_gmsh.swept_surface import write_binary_stl
+from tools.verification.implementation_events import ImplementationStageEvent
 
 GROUPS = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")}
 SURFACE_GROUPS = ("wall", "inflow", "outflow")
@@ -61,31 +63,10 @@ def geo_text(mesh_size: float) -> str:
 def generic_cut_arguments(
     source_stl: Path, output_directory: Path, stage_config: Path = STAGE_CONFIG,
 ) -> list[str]:
-    """Resolve inlet/outlet cuts from the same stage contract as the geometry."""
-    document = json.loads(stage_config.read_text(encoding="utf-8"))
-    parameters = document.get("generator", {}).get("parameters", {})
-    length = float(parameters["length"])
-    cut = document.get("surface_cut", {})
-    inlet_fraction = float(cut.get("inlet_offset_fraction", 0.0125))
-    outlet_fraction = float(cut.get("outlet_offset_fraction", 0.0125))
-    if (
-        not math.isfinite(length) or length <= 0.0
-        or not 0.0 < inlet_fraction < 0.5
-        or not 0.0 < outlet_fraction < 0.5
-    ):
-        raise ValueError("Rectangular duct planar-cut fractions must lie in (0, 0.5)")
-    inlet_x = length * inlet_fraction
-    outlet_x = length * (1.0 - outlet_fraction)
-    if inlet_x >= outlet_x:
-        raise ValueError("Rectangular duct inlet/outlet cut planes overlap")
-    return [
-        "--input", str(source_stl), "--output-directory", str(output_directory),
-        "--inlet-point", format(inlet_x, ".12g"), "0", "0",
-        "--inlet-normal", "1", "0", "0",
-        "--outlet-point", format(outlet_x, ".12g"), "0", "0",
-        "--outlet-normal", "1", "0", "0",
-        "--inlet-keep", "positive", "--outlet-keep", "negative",
-    ]
+    return linear_duct_cut_arguments(
+        source_stl, output_directory, stage_config,
+        geometry_name="Rectangular duct",
+    )
 
 
 def export_msh_surface(source: Path, stl: Path) -> dict:
@@ -161,6 +142,9 @@ def run_case(
     input_dir, output_dir = case / "input", case / "results"
     input_dir.mkdir(parents=True, exist_ok=True)
     output_dir.mkdir(parents=True, exist_ok=True)
+    events_dir = case / "events"
+    events_dir.mkdir(parents=True, exist_ok=True)
+    implementation_id = f"stl_to_gmsh.straight_duct.rectangular_duct.{route}"
     mesh = output_dir / "rectangular_duct.msh"
     geo = input_dir / "rectangular_duct.geo"
     stl = input_dir / "rectangular_duct.stl"
@@ -170,33 +154,10 @@ def run_case(
     wall_patch_report = None
 
     if route == "occ_native":
-        if geometry_executable is None:
-            geo.write_text(geo_text(mesh_size), encoding="utf-8")
-        else:
-            subprocess.run(
-                [
-                    str(geometry_executable), "rectangular-duct-occ-geo",
-                    "--config", str(STAGE_CONFIG), "--output", str(geo),
-                    "--mesh-size", str(mesh_size), "--msh-version", "4.1",
-                ],
-                cwd=ROOT, check=True, capture_output=True, text=True,
-                timeout=30.0,
-            )
-            if not geo.is_file() or geo.stat().st_size == 0:
-                raise RuntimeError("Native OneFLOWGeometry did not create rectangular duct OCC GEO")
-        subprocess.run(
-            [
-                executable, str(geo), "-nt", "1",
-                "-setnumber", "Mesh.Algorithm3D", str(gmsh_algorithm_3d),
-                "-setnumber", "Mesh.RandomFactor3D", "0.0",
-                "-setnumber", "Mesh.RandomSeed", "1",
-                "-3", "-format", "msh4", "-o", str(mesh),
-            ],
-            cwd=ROOT, check=True, capture_output=True, text=True,
-            timeout=120.0,
-        )
-    else:
-        if route == "occ_to_stl":
+        with ImplementationStageEvent(
+            events_dir / "source_geometry_generation.events.jsonl", "source_geometry_generation",
+            language="cpp" if geometry_executable is not None else "python", implementation_id=implementation_id, module="OneFLOW_Geometry_CLI" if geometry_executable is not None else "run_rectangular_duct_route",
+        ):
             if geometry_executable is None:
                 geo.write_text(geo_text(mesh_size), encoding="utf-8")
             else:
@@ -211,52 +172,104 @@ def run_case(
                 )
                 if not geo.is_file() or geo.stat().st_size == 0:
                     raise RuntimeError("Native OneFLOWGeometry did not create rectangular duct OCC GEO")
+
+        subprocess.run(
+            [
+                executable, str(geo), "-nt", "1",
+                "-setnumber", "Mesh.Algorithm3D", str(gmsh_algorithm_3d),
+                "-setnumber", "Mesh.RandomFactor3D", "0.0",
+                "-setnumber", "Mesh.RandomSeed", "1",
+                "-3", "-format", "msh4", "-o", str(mesh),
+            ],
+            cwd=ROOT, check=True, capture_output=True, text=True,
+            timeout=120.0,
+        )
+    else:
+        if route == "occ_to_stl":
+            with ImplementationStageEvent(
+                events_dir / "source_geometry_generation.events.jsonl", "source_geometry_generation",
+                language="cpp" if geometry_executable is not None else "python", implementation_id=implementation_id, module="run_rectangular_duct_route",
+            ):
+                if geometry_executable is None:
+                    geo.write_text(geo_text(mesh_size), encoding="utf-8")
+                else:
+                    subprocess.run(
+                        [
+                            str(geometry_executable), "rectangular-duct-occ-geo",
+                            "--config", str(STAGE_CONFIG), "--output", str(geo),
+                            "--mesh-size", str(mesh_size), "--msh-version", "4.1",
+                        ],
+                        cwd=ROOT, check=True, capture_output=True, text=True,
+                        timeout=30.0,
+                    )
+                    if not geo.is_file() or geo.stat().st_size == 0:
+                        raise RuntimeError("Native OneFLOWGeometry did not create rectangular duct OCC GEO")
+
             surface_mesh = input_dir / "occ_surface.msh"
             subprocess.run(
                 [executable, str(geo), "-nt", "1", "-2", "-format", "msh4", "-o", str(surface_mesh)],
                 cwd=ROOT, check=True, capture_output=True, text=True,
                 timeout=120.0,
             )
-            export_msh_surface(surface_mesh, stl)
+            with ImplementationStageEvent(
+                events_dir / "surface_stl_export.events.jsonl", "surface_stl_export",
+                implementation_id=implementation_id, module="run_rectangular_duct_route.export_msh_surface",
+            ):
+                export_msh_surface(surface_mesh, stl)
         else:
-            if geometry_executable is None:
-                generate(stl)
-            else:
-                subprocess.run(
-                    [
-                        str(geometry_executable), "rectangular-duct",
-                        "--config", str(STAGE_CONFIG), "--output", str(stl),
-                    ],
-                    cwd=ROOT, check=True, capture_output=True, text=True,
-                    timeout=30.0,
-                )
-                if not stl.is_file() or stl.stat().st_size == 0:
-                    raise RuntimeError("Native OneFLOWGeometry did not create rectangular duct STL")
+            with ImplementationStageEvent(
+                events_dir / "source_stl_generation.events.jsonl", "source_stl_generation",
+                language="cpp" if geometry_executable is not None else "python", implementation_id=implementation_id, module="run_rectangular_duct_route",
+            ):
+                if geometry_executable is None:
+                    generate(stl)
+                else:
+                    subprocess.run(
+                        [
+                            str(geometry_executable), "rectangular-duct",
+                            "--config", str(STAGE_CONFIG), "--output", str(stl),
+                        ],
+                        cwd=ROOT, check=True, capture_output=True, text=True,
+                        timeout=30.0,
+                    )
+                    if not stl.is_file() or stl.stat().st_size == 0:
+                        raise RuntimeError("Native OneFLOWGeometry did not create rectangular duct STL")
+
 
         if route == "generic_planar_cut":
             cut_dir = input_dir / "generic_planar_cut"
             shutil.rmtree(cut_dir, ignore_errors=True)
             arguments = generic_cut_arguments(stl, cut_dir)
-            if geometry_executable is None:
-                with contextlib.redirect_stdout(io.StringIO()):
-                    code = cut_main(arguments)
-                if code:
-                    raise RuntimeError(f"Generic Planar Cut failed: {code}")
-            else:
-                subprocess.run(
-                    [str(geometry_executable), "cut", *arguments],
-                    cwd=ROOT, check=True, capture_output=True, text=True,
-                    timeout=30.0,
-                )
+            with ImplementationStageEvent(
+                events_dir / "surface_cut.events.jsonl", "surface_cut",
+                language="cpp" if geometry_executable is not None else "python", implementation_id=implementation_id, module="OneFLOW_Geometry_CLI" if geometry_executable is not None else "grid.stl_import.cut_surface_cli",
+            ):
+                if geometry_executable is None:
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        code = cut_main(arguments)
+                    if code:
+                        raise RuntimeError(f"Generic Planar Cut failed: {code}")
+                else:
+                    subprocess.run(
+                        [str(geometry_executable), "cut", *arguments],
+                        cwd=ROOT, check=True, capture_output=True, text=True,
+                        timeout=30.0,
+                    )
+
             stl = cut_dir / "closed_surface.stl"
 
-        report = mesh_stl(
-            stl, mesh, executable, mesh_size, mesh_size,
-            gmsh_num_threads=1, gmsh_algorithm_3d=gmsh_algorithm_3d,
-            gmsh_random_factor_3d=0.0, gmsh_random_seed=1,
-            gmsh_timeout_seconds=120.0,
-            region_surface_topology=region_surface_topology,
-        )
+        with ImplementationStageEvent(
+            events_dir / "volume_mesh_generation.events.jsonl", "volume_mesh_generation",
+            language="python", implementation_id=implementation_id, module="grid.stl_to_gmsh.generate_volume_mesh",
+        ):
+            report = mesh_stl(
+                stl, mesh, executable, mesh_size, mesh_size,
+                gmsh_num_threads=1, gmsh_algorithm_3d=gmsh_algorithm_3d,
+                gmsh_random_factor_3d=0.0, gmsh_random_seed=1,
+                gmsh_timeout_seconds=120.0,
+                region_surface_topology=region_surface_topology,
+            )
+
         if report.get("validated") is not True:
             raise RuntimeError("Region-aware STL mesher did not validate")
         generated_wall_patches = report["geometry_validation"].get(
@@ -268,18 +281,12 @@ def run_case(
             "feature_angle_degrees": 40.0,
         }
 
-    summary = inspect_msh4(mesh)
-    groups = {(item["dimension"], item["name"]) for item in summary["physical_groups"]}
-    if groups != GROUPS:
-        raise RuntimeError(f"Physical Groups mismatch: {groups}")
-    counts = {
-        (item["dimension"], item["name"]): item.get("element_count", 0)
-        for item in summary["physical_groups"]
-    }
-    if any(counts.get(group, 0) <= 0 for group in GROUPS):
-        raise RuntimeError("One or more required Physical Groups contain no elements")
-    if not summary["tetrahedron_elements"]:
-        raise RuntimeError("volume mesh contains no TETRA_4 elements")
+    with ImplementationStageEvent(
+        events_dir / "mesh_validation.events.jsonl", "mesh_validation",
+        language="python", implementation_id=implementation_id,
+        module="grid.stl_to_gmsh.mesh_validation",
+    ):
+        summary = validate_msh4_mesh(mesh, GROUPS)
 
     result = {
         "schema": "oneflow.straight-rectangular-duct.route-validation",

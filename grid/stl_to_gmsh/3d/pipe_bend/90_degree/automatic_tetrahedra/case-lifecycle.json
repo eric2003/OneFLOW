@@ -162,11 +162,11 @@
           "entrypoint": "grid/stl_to_gmsh/generate_volume_mesh.py"
         },
         {
-          "id": "native_cpp_geometry_shared_gmsh_runner",
+          "id": "native_cpp_volume_mesher",
           "kind": "cpp",
           "status": "implemented",
-          "entrypoint": "grid/stl_to_gmsh/run_pipe_geometry_case.py",
-          "notes": "C++20 generates geometry and named regions; the Python adapter invokes the shared Gmsh volume mesher. This is not a native OneFLOW solver."
+          "entrypoint": "grid/stl_to_gmsh/run_pipe_geometry_native_cpp_case.py",
+          "notes": "C++20 generates geometry and named regions; the native C++ mesh-stl-volume pipeline validates the region manifest and generates the MSH 4.1 volume mesh. This is not a native OneFLOW solver."
         }
       ],
       "inputs": [

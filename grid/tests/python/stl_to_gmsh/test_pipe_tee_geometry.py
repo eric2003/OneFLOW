@@ -215,6 +215,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
         )
         stl_runner = (base / "run_pipe_tee_cpp_case.py").read_text(encoding="utf-8")
         generic_cpp = (base / "generic_planar_cut/run_cpp_case.py").read_text(encoding="utf-8")
+        generic_hybrid = (base / "generic_planar_cut/hybrid/run_cpp_case.py").read_text(encoding="utf-8")
         generic_python = (base / "generic_planar_cut/run_case.py").read_text(encoding="utf-8")
         self.assertIn('"mesh-stl-volume"', stl_runner)
         self.assertIn('"--surface-angle-degrees", "40"', stl_runner)
@@ -234,13 +235,34 @@ class PipeTeeGeometryTest(unittest.TestCase):
         self.assertIn("GenerateAndValidateNativeVolumeMesh", native_pipeline)
         self.assertIn("cut_inset_diameter_factor", generic_cpp)
         self.assertIn('"--cut-inset-diameter-factor"', generic_cpp)
-        self.assertIn('str(geometry_cli), "cut-three"', generic_cpp)
-        self.assertIn("native_cpp_three_plane_cut", generic_cpp)
+        # The cpp entry point is an all-native composite route. Its runner
+        # invokes the composite command; it must not be tested as the separate
+        # HYBRID orchestration path.
+        self.assertIn(
+            '"oecd-nea-vattenfall-generic-planar-cut-case"', generic_cpp
+        )
+        self.assertIn("Native C++ composite route", generic_cpp)
+        self.assertIn('"--cut-inset-diameter-factor"', generic_cpp)
+        self.assertNotIn('str(geometry_cli), "oecd-nea-vattenfall-tee"', generic_cpp)
+        self.assertNotIn('str(geometry_cli), "cut-three"', generic_cpp)
+        self.assertNotIn("validate_surface_cut_artifacts(", generic_cpp)
+        self.assertNotIn("cut_surface_cli", generic_cpp)
+
+        # HYBRID has a different contract: Python orchestrates native C++
+        # source generation and cutting, then independently validates the
+        # produced surface. These checks belong to the hybrid runner only.
+        self.assertIn('str(geometry_cli), "oecd-nea-vattenfall-tee"', generic_hybrid)
+        self.assertIn('str(geometry_cli), "cut-three"', generic_hybrid)
+        self.assertIn('"--stage-id", "surface_cut"', generic_hybrid)
+        self.assertIn('events_directory / "surface_cut.events.jsonl"', generic_hybrid)
+        self.assertIn("validate_surface_cut_artifacts(", generic_hybrid)
+        self.assertNotIn("cut_surface_cli", generic_hybrid)
         native_cli = (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
         self.assertIn("int run_cut_three(", native_cli)
         self.assertIn('argv[1])=="cut-three"', native_cli)
-        self.assertIn("cut-three", generic_cpp)
-        self.assertNotIn("cut_surface_cli", generic_cpp)
+        self.assertIn('argv[1])=="oecd-nea-vattenfall-generic-planar-cut-case"', native_cli)
+        self.assertIn('sys.executable, "-B", "-m", "grid.stl_import.cut_surface_cli"', generic_python)
+        self.assertIn('"--stage-id", "surface_cut"', generic_python)
         self.assertNotIn("run_generic_planar_cut", generic_cpp)
         self.assertIn("CUT_INSET_DIAMETER_FACTOR = 0.5", generic_python)
         self.assertIn("main_inset = inset_diameter_factor * DEFAULTS[\"main_diameter\"]", generic_python)
@@ -974,6 +996,29 @@ class PipeTeeGeometryTest(unittest.TestCase):
             self.assertEqual(direct_stages["geometry_containment_validated"], "PASS")
             self.assertEqual(direct_stages["msh_validated"], "PASS")
             self.assertEqual(direct_stages["report_written"], "PASS")
+
+
+    def test_generic_planar_cut_uses_one_surface_cut_stage_identity(self):
+        base = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall"
+            / "automatic_tetrahedra/generic_planar_cut"
+        )
+        python_runner = (base / "run_case.py").read_text(encoding="utf-8")
+        hybrid_runner = (base / "hybrid/run_cpp_case.py").read_text(encoding="utf-8")
+        native_cli = (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(
+            encoding="utf-8"
+        )
+
+        self.assertIn('events_directory / "surface_cut.events.jsonl"', python_runner)
+        self.assertIn('"--stage-id", "surface_cut"', python_runner)
+        self.assertNotIn('"--stage-id", "three_plane_cut"', python_runner)
+
+        self.assertIn('events_directory / "surface_cut.events.jsonl"', hybrid_runner)
+        self.assertIn('"--stage-id", "surface_cut"', hybrid_runner)
+        self.assertNotIn('"--stage-id", "three_plane_cut"', hybrid_runner)
+
+        self.assertIn('"--stage-id", "surface_cut"', native_cli)
+        self.assertIn('eventsDirectory / "surface_cut.events.jsonl"', native_cli)
 
 
 if __name__ == "__main__":

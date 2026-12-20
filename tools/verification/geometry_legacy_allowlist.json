@@ -118,7 +118,7 @@
       "case_id": "stl_to_gmsh_pipe_bend_90_degree_manual_stl",
       "implementation_id": "native_cpp_geometry",
       "kind": "cpp",
-      "script": "grid/stl_to_gmsh/run_pipe_geometry_case.py"
+      "script": "grid/stl_to_gmsh/run_pipe_geometry_native_cpp_case.py"
     },
     {
       "case_id": "stl_to_gmsh_pipe_bend_90_degree_manual_stl",

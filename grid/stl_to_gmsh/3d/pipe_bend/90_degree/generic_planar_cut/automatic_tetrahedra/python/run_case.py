@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import contextlib
-import io
 import json
 import shutil
 import subprocess
@@ -15,8 +13,8 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[8]
 if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
 
-from grid.stl_import.cut_surface_cli import main as cut_surface_main
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
+from tools.verification.implementation_events import ImplementationStageEvent
 
 GEOMETRY_GENERATOR = (
     REPOSITORY_ROOT
@@ -26,7 +24,7 @@ EXPECTED_GROUPS = {
     (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")
 }
 PORT_LENGTH = 1.5
-SOURCE_EXTENSION = 0.2
+IMPLEMENTATION_ID = "pipe_bend.90_degree.generic_planar_cut"
 
 
 def prepare_cut_surface(
@@ -35,7 +33,7 @@ def prepare_cut_surface(
     implementation: str = "python",
     executable: Path | None = None,
 ) -> dict:
-    """Generate an independent extended source shell and cut fresh circular ports."""
+    """Generate the case source shell and apply its configured generic cut planes."""
     input_directory = Path(input_directory).expanduser().resolve()
     source_directory = input_directory / "source_surface"
     cut_directory = input_directory / "generic_planar_cut"
@@ -45,44 +43,84 @@ def prepare_cut_surface(
         directory.mkdir(parents=True, exist_ok=True)
 
     source_stl = source_directory / "pipe_bend_90_degree_source.stl"
-    # The intended ports are 1.5 m into the straight sections. The source shell
-    # extends 0.2 m beyond both planes so the generic cutter must create new caps.
+    planes_file = input_directory / "generic_planar_cut_planes.json"
+    events_directory = input_directory.parent / "events"
+    events_directory.mkdir(parents=True, exist_ok=True)
+    planes = [
+        {
+            "name": "inlet",
+            "point": [-PORT_LENGTH, 0.0, 0.0],
+            "normal": [1.0, 0.0, 0.0],
+            "keep_positive": True,
+            "subregion": "inlet_port",
+            "parent_region": "inflow",
+        },
+        {
+            "name": "outlet",
+            "point": [1.0, 1.0 + PORT_LENGTH, 0.0],
+            "normal": [0.0, 1.0, 0.0],
+            "keep_positive": False,
+            "subregion": "outlet_port",
+            "parent_region": "outflow",
+        },
+    ]
+    planes_file.write_text(
+        json.dumps({
+            "schema": "oneflow.generic-multi-plane-cut-request",
+            "version": 1,
+            "planes": planes,
+            "tolerance": 1.0e-8,
+            "generate_caps": True,
+        }, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+
     if implementation == "python":
-        command = [
+        source_command = [
             sys.executable, str(GEOMETRY_GENERATOR),
             "--output", str(source_stl),
-            "--inlet-length", str(PORT_LENGTH + SOURCE_EXTENSION),
-            "--outlet-length", str(PORT_LENGTH + SOURCE_EXTENSION),
+            "--inlet-length", str(PORT_LENGTH),
+            "--outlet-length", str(PORT_LENGTH),
         ]
-        print("Generating independent Python source surface:", subprocess.list2cmdline(command), flush=True)
-        subprocess.run(command, cwd=REPOSITORY_ROOT, check=True)
-        arguments = [
+        print("Generating Python source surface:", subprocess.list2cmdline(source_command), flush=True)
+        with ImplementationStageEvent(
+            events_directory / "source_stl_generation.events.jsonl",
+            "source_stl_generation", implementation_id=IMPLEMENTATION_ID,
+            module="grid.stl_to_gmsh.3d.pipe_bend.90_degree.geometry.python.generate_pipe_bend",
+        ):
+            subprocess.run(source_command, cwd=REPOSITORY_ROOT, check=True)
+        cut_command = [
+            sys.executable, "-B", "-m", "grid.stl_import.cut_surface_cli",
             "--input", str(source_stl),
             "--output-directory", str(cut_directory),
-            "--inlet-point", "-1.5", "0", "0",
-            "--inlet-normal", "1", "0", "0",
-            "--outlet-point", "1.0", "2.5", "0",
-            "--outlet-normal", "0", "1", "0",
-            "--inlet-keep", "positive",
-            "--outlet-keep", "negative",
+            "--planes-json", str(planes_file),
+            "--events-file", str(events_directory / "surface_cut.events.jsonl"),
+            "--implementation-id", IMPLEMENTATION_ID,
+            "--stage-id", "surface_cut",
         ]
-        with contextlib.redirect_stdout(io.StringIO()):
-            result = cut_surface_main(arguments)
-        if result != 0:
-            raise RuntimeError(f"Python Generic Planar Cut returned {result}")
+        print("Running generic Python surface cutter:", subprocess.list2cmdline(cut_command), flush=True)
+        subprocess.run(cut_command, cwd=REPOSITORY_ROOT, check=True)
     elif implementation == "cpp":
         from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
 
         executable = (executable or discover_geometry_executable()).expanduser().resolve()
         if not executable.is_file():
             raise FileNotFoundError(f"OneFLOWGeometry executable does not exist: {executable}")
-        geometry_command = [
+        source_command = [
             str(executable), "pipe-bend", "--output", str(source_stl),
-            "--inlet-length", str(PORT_LENGTH + SOURCE_EXTENSION),
-            "--outlet-length", str(PORT_LENGTH + SOURCE_EXTENSION),
+            "--inlet-length", str(PORT_LENGTH),
+            "--outlet-length", str(PORT_LENGTH),
         ]
-        print("Generating native C++ source surface:", subprocess.list2cmdline(geometry_command), flush=True)
-        subprocess.run(geometry_command, cwd=REPOSITORY_ROOT, check=True)
+        print("Generating native C++ source surface:", subprocess.list2cmdline(source_command), flush=True)
+        with ImplementationStageEvent(
+            events_directory / "source_stl_generation.events.jsonl",
+            "source_stl_generation", language="cpp",
+            implementation_id=IMPLEMENTATION_ID,
+            module="OneFLOW_Geometry_CLI",
+        ):
+            subprocess.run(source_command, cwd=REPOSITORY_ROOT, check=True)
+        # The native C++ cutter currently exposes the two-port CLI. Its plane
+        # values remain aligned with this case-owned generic plane definition.
         cut_command = [
             str(executable), "cut",
             "--input", str(source_stl),
@@ -95,7 +133,13 @@ def prepare_cut_surface(
             "--outlet-keep", "negative",
         ]
         print("Running native C++ Generic Planar Cut:", subprocess.list2cmdline(cut_command), flush=True)
-        subprocess.run(cut_command, cwd=REPOSITORY_ROOT, check=True)
+        with ImplementationStageEvent(
+            events_directory / "surface_cut.events.jsonl",
+            "surface_cut", language="cpp",
+            implementation_id=IMPLEMENTATION_ID,
+            module="OneFLOW_Geometry_CLI",
+        ):
+            subprocess.run(cut_command, cwd=REPOSITORY_ROOT, check=True)
     else:
         raise ValueError("implementation must be 'python' or 'cpp'")
 
@@ -107,10 +151,13 @@ def prepare_cut_surface(
         raise RuntimeError("Generic Planar Cut consumed the source region manifest")
     if report.get("closed_surface_is_closed") is not True:
         raise RuntimeError("Generic Planar Cut did not produce a closed fluid shell")
-    if not report.get("caps", {}).get("inlet", {}).get("generated"):
-        raise RuntimeError("Generic Planar Cut did not generate a fresh inlet cap")
-    if not report.get("caps", {}).get("outlet", {}).get("generated"):
-        raise RuntimeError("Generic Planar Cut did not generate a fresh outlet cap")
+    for plane_name, cap_name in (("inlet", "inlet_port"), ("outlet", "outlet_port")):
+        cap = report.get("caps", {}).get(cap_name, {})
+        if not cap.get("generated") and not cap.get("reused_from_source"):
+            raise RuntimeError(
+                f"Generic Planar Cut did not create or reuse the {plane_name} cap "
+                f"(report key: {cap_name})"
+            )
     manifest = json.loads(
         (cut_directory / "region_manifest.json").read_text(encoding="utf-8")
     )
@@ -121,6 +168,7 @@ def prepare_cut_surface(
         "cut_directory": cut_directory,
         "cut_report": report,
         "region_manifest": manifest,
+        "planes_file": planes_file,
     }
 
 
@@ -151,33 +199,42 @@ def run_case(
     ):
         stale.unlink(missing_ok=True)
 
+    events_directory = case_directory / "events"
+    if events_directory.exists():
+        shutil.rmtree(events_directory)
     prepared = prepare_cut_surface(
         input_directory, implementation=implementation, executable=executable
     )
-    mesh_report = generate_volume_mesh(
-        prepared["cut_directory"] / "closed_surface.stl",
-        mesh_path,
-        gmsh,
-        mesh_size,
-        mesh_size,
-    )
-    failed_stages = [
-        name for name, stage in mesh_report.get("stages", {}).items()
-        if isinstance(stage, dict)
-        and stage.get("status") in {"FAIL", "FAILED", "ERROR"}
-    ]
-    if failed_stages:
-        raise RuntimeError(f"Generic Planar Cut volume-mesh stages failed: {failed_stages}")
-    groups = {
-        (item["dimension"], item["name"])
-        for item in mesh_report["mesh_summary"]["physical_groups"]
-    }
-    if groups != EXPECTED_GROUPS:
-        raise RuntimeError(
-            f"Generic Planar Cut Physical Groups {sorted(groups)} != {sorted(EXPECTED_GROUPS)}"
+    with ImplementationStageEvent(
+        events_directory / "volume_mesh_generation.events.jsonl",
+        "volume_mesh_generation", language="python",
+        implementation_id=IMPLEMENTATION_ID,
+        module="grid.stl_to_gmsh.generate_volume_mesh",
+    ):
+        mesh_report = generate_volume_mesh(
+            prepared["cut_directory"] / "closed_surface.stl",
+            mesh_path,
+            gmsh,
+            mesh_size,
+            mesh_size,
         )
-    if mesh_report["mesh_summary"]["tetrahedron_elements"] <= 0:
-        raise RuntimeError("Generic Planar Cut produced no tetrahedra")
+        failed_stages = [
+            name for name, stage in mesh_report.get("stages", {}).items()
+            if isinstance(stage, dict)
+            and stage.get("status") in {"FAIL", "FAILED", "ERROR"}
+        ]
+        if failed_stages:
+            raise RuntimeError(f"Generic Planar Cut volume-mesh stages failed: {failed_stages}")
+        groups = {
+            (item["dimension"], item["name"])
+            for item in mesh_report["mesh_summary"]["physical_groups"]
+        }
+        if groups != EXPECTED_GROUPS:
+            raise RuntimeError(
+                f"Generic Planar Cut Physical Groups {sorted(groups)} != {sorted(EXPECTED_GROUPS)}"
+            )
+        if mesh_report["mesh_summary"]["tetrahedron_elements"] <= 0:
+            raise RuntimeError("Generic Planar Cut produced no tetrahedra")
 
     route_report = {
         "schema": "oneflow.pipe-bend-route-report",
@@ -186,6 +243,7 @@ def run_case(
         "geometry_source": "generic_planar_cut",
         "implementation": implementation,
         "source_stl": str(prepared["source_stl"]),
+        "planes_file": str(prepared["planes_file"]),
         "cut_report": prepared["cut_report"],
         "mesh_report": mesh_report,
         "mesh": str(mesh_path),

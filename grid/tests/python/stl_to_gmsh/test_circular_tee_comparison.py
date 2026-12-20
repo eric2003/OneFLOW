@@ -173,9 +173,15 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertIn('"-2", "-format", "msh4"', cpp_source)
         self.assertIn("Mesh.MshFileVersion = 4.1;", cpp_source)
         self.assertIn('"circular-tee-occ-surface"', dispatcher)
-        self.assertIn('wall.header = "oneflow_oecd_nea_vattenfall_wall";', dispatcher)
+        # Plane geometry and physical-region mapping are now independent.
+        # Verify the native adapter supplies explicit assignments instead of
+        # encoding case-specific region semantics in the wall STL header.
+        self.assertIn("cutRequest.regionAssignments = {", dispatcher)
+        self.assertIn('{"main_left", "main_left_inflow", "inflow"}', dispatcher)
+        self.assertIn('{"branch", "branch_inflow", "inflow"}', dispatcher)
+        self.assertIn('{"main_right", "main_right_outflow", "outflow"}', dispatcher)
         self.assertIn("oneflow.tjunction-surface-export-request", dispatcher)
-        self.assertIn('native_cpp_generic_three_plane_stl_surface_cut', dispatcher)
+        self.assertIn('native_cpp_generic_multi_plane_stl_surface_cut', dispatcher)
         cpp_runner_source = (automatic / "run_cpp_route.py").read_text(encoding="utf-8")
         self.assertIn("from circular_tee_occ import OPERATING_MODES, export_surface", cpp_runner_source)
         # The Python provider builds the language-neutral request; the native
@@ -195,26 +201,43 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         for route in runner.ROUTES:
             wrapper = automatic / route / "cpp" / "run_case.py"
             self.assertTrue(wrapper.is_file(), route)
-        command = runner._native_cut_command(
-            Path("OneFLOW_Geometry_CLI"), Path("source.stl"), Path("cut-output"),
-            "main_left_branch_inlets",
-        )
-        self.assertIn("--units", command)
-        self.assertIn("--export-request", command)
-        self.assertEqual(command[command.index("--units") + 1], "mm")
-        self.assertIn("--main-left-point", command)
-        self.assertEqual(
-            command[command.index("--main-left-point") + 1:command.index("--main-left-point") + 4],
-            ["-30.0", "0.0", "0.0"],
-        )
-        self.assertEqual(
-            command[command.index("--main-right-point") + 1:command.index("--main-right-point") + 4],
-            ["30.0", "0.0", "0.0"],
-        )
-        self.assertEqual(
-            command[command.index("--branch-point") + 1:command.index("--branch-point") + 4],
-            ["0.0", "0.0", "40.0"],
-        )
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "cut-output"
+            events_file = Path(temporary) / "surface_cut.events.jsonl"
+            command = runner._native_cut_command(
+                Path("OneFLOW_Geometry_CLI"), Path("source.stl"), output,
+                "main_left_branch_inlets", events_file,
+            )
+            self.assertIn("--units", command)
+            self.assertIn("--request", command)
+            self.assertIn("--events", command)
+            self.assertEqual(command[command.index("--events") + 1], str(events_file))
+            self.assertNotIn("--export-request", command)
+            self.assertEqual(command[command.index("--units") + 1], "mm")
+            self.assertNotIn("--main-left-point", command)
+            self.assertIn("native_cpp_plane_set_cut_and_export", cpp_runner_source)
+            self.assertIn('cut_directory / "closed_surface.stl"', cpp_runner_source)
+            self.assertNotIn('str(geometry_cli), "export-tjunction"', cpp_runner_source)
+            request_path = Path(command[command.index("--request") + 1])
+            request = json.loads(request_path.read_text(encoding="utf-8"))
+            self.assertEqual(request["schema"], "oneflow.generic-multi-plane-cut-request")
+            self.assertEqual(
+                {item["plane_name"]: (item["subregion_name"], item["parent_region"])
+                 for item in request["region_assignments"]},
+                {
+                    "main_left": ("main_left_inflow", "inflow"),
+                    "main_right": ("main_right_outflow", "outflow"),
+                    "branch": ("branch_inflow", "inflow"),
+                },
+            )
+            self.assertEqual(
+                {plane["name"]: plane["point"] for plane in request["planes"]},
+                {
+                    "main_left": [-30.0, 0.0, 0.0],
+                    "main_right": [30.0, 0.0, 0.0],
+                    "branch": [0.0, 0.0, 40.0],
+                },
+            )
 
     def test_manual_stl_coarse_wall_is_open_and_ready_for_gmsh_reparametrization(self):
         generator = load_module(
@@ -579,6 +602,22 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         )
         self.assertEqual(benchmark["geometry"]["branch_duct"]["radius"], 8)
 
+
+    def test_circular_tee_route_runners_emit_language_accurate_core_events(self):
+        automatic = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra"
+        hybrid = (automatic / "run_cpp_route.py").read_text(encoding="utf-8")
+        native_cpp = (automatic / "run_native_cpp_route.py").read_text(encoding="utf-8")
+        self.assertIn('"source_surface_export"', hybrid)
+        self.assertIn('events_directory / f"{stage_id}.events.jsonl"', hybrid)
+        for stage in (
+            "source_geometry_generation", "surface_cut", "cut_surface_export",
+            "volume_mesh_generation", "mesh_validation",
+        ):
+            self.assertIn(f'events_directory / "{stage}.events.jsonl"', hybrid)
+        self.assertIn('language="cpp"', hybrid)
+        self.assertIn('language="python"', hybrid)
+        self.assertIn('events_directory / "native_cpp_route_execution.events.jsonl"', native_cpp)
+        self.assertIn('language="cpp"', native_cpp)
 
 if __name__ == "__main__":
     unittest.main()

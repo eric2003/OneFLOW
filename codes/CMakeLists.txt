@@ -433,12 +433,14 @@ set ( ONEFLOW_GEOMETRY_KERNEL_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/src/NativeVolumeMeshPipeline.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/src/TjunctionContainmentValidator.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/src/NativeStlVolumeMeshPipeline.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/src/CfdBoundaryAdapter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/GeometryHash.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlMeshIO.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlMeshInspector.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceRegionManifest.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/TjunctionSurfaceExporter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceCut.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceCutExport.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceSweep.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceTopology.cpp
 )
@@ -448,12 +450,14 @@ set ( ONEFLOW_GEOMETRY_KERNEL_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/include/NativeMeshValidation.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/include/TjunctionContainmentValidator.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/include/NativeStlVolumeMeshPipeline.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/include/CfdBoundaryAdapter.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/GeometryHash.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlMeshIO.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlMeshInspector.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceRegionManifest.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/TjunctionSurfaceExporter.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceCut.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceCutExport.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceSweep.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceTopology.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlVertexWelding.h

@@ -30,6 +30,7 @@ def run_case(
     meshing_route: str = "direct_occ",
     executable: Path | None = None,
     msh_version: str = "4.1",
+    implementation_id: str | None = None,
 ) -> Path:
     """Generate with the CMake-built shared CLI, then run the selected mesh route."""
     case_directory = case_directory.expanduser().resolve()
@@ -51,6 +52,15 @@ def run_case(
         raise FileNotFoundError(f"OneFLOW_Geometry_CLI executable does not exist: {geometry_cli}")
 
     gmsh_executable = shutil.which(gmsh) or gmsh
+    if implementation_id is None:
+        implementation_id = (
+            "oecd_nea_vattenfall.occ_to_stl" if meshing_route == "stl"
+            else "oecd_nea_vattenfall.occ_native"
+        )
+    if not implementation_id.strip():
+        raise ValueError("implementation_id must not be empty")
+    source_events_path = results_dir / "source_geometry.events.jsonl"
+    source_events_path.unlink(missing_ok=True)
     benchmark_path = CASE_DIRECTORY / "benchmark.json"
     geometry = json.loads(benchmark_path.read_text(encoding="utf-8"))["geometry"]
     stl = input_dir / "pipe_tee_oecd_nea_vattenfall.stl"
@@ -67,6 +77,8 @@ def run_case(
         "--main-outlet-length", str(geometry["main_pipe"]["outlet_length"]),
         "--branch-inlet-length", str(geometry["branch_pipe"]["inlet_length"]),
         "--operating-mode", operating_mode,
+        "--events", str(source_events_path),
+        "--implementation-id", implementation_id,
     ]
     subprocess.run(command, cwd=ROOT, check=True, timeout=600)
 
@@ -83,6 +95,7 @@ def run_case(
             "--msh-version", msh_version,
             "--report", str(report_path),
             "--events", str(events_path),
+            "--implementation-id", implementation_id,
             "--working-directory", str(case_directory),
             "--mesh-size-min", str(volume_mesh_size),
             "--mesh-size-max", str(volume_mesh_size),
@@ -124,6 +137,7 @@ def run_case(
             "--msh-version", msh_version,
             "--report", str(report_path),
             "--events", str(events_path),
+            "--implementation-id", implementation_id,
             "--working-directory", str(case_directory),
             "--exact-physical-groups",
             "--tjunction-main-diameter", str(geometry["main_pipe"]["inner_diameter"]),

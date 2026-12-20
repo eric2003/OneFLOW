@@ -35,8 +35,8 @@ The geometry-source routes have distinct meanings:
 
 - **OCC Native**: construct the fluid volume with OpenCASCADE and mesh it directly.
 - **OCC → STL**: construct the geometry with OCC, export a closed faceted surface, then re-import it through the region-aware STL mesher.
-- **Manual STL**: independently construct the analytic cylinder-wall surface without OCC. For the circular case, Gmsh explicitly creates parametrizable wall patches and remeshes the wall before the original named port caps are reattached.
-- **Generic Planar Cut**: start from an OCC-generated source shell extended slightly beyond its terminals, cut the three ports at their exact nominal end planes with the shared geometry-agnostic multi-plane cutter, then use the region-aware STL mesher. The circular comparison route uses its canonical millimetre geometry; the OECD/NEA–Vattenfall route uses the benchmark's 140/100 mm bores and 1.220/1.220/0.693 m terminal locations.
+- **Manual STL**: the Python reference may construct an independent analytic surface. Native C++ route policy is case-specific: Square retains its named analytic triangle construction, while Circular and OECD/NEA–Vattenfall explicitly reuse their native OCC → STL source route as a Manual STL alias. The alias must be reported as such; it is not evidence of an independent manual geometry implementation.
+- **Generic Planar Cut**: generate a source shell, then cut the requested terminal planes with the shared geometry-agnostic multi-plane cutter and remesh the resulting closed surface. Plane count and plane definitions are request data; two-, three-, and multi-plane cases use the same cutting implementation. No fixed terminal-extension method is required. The circular comparison route uses its canonical millimetre geometry; the OECD/NEA–Vattenfall route uses the benchmark's 140/100 mm bores and 1.220/1.220/0.693 m terminal locations.
 
 ## Geometry families
 
@@ -89,6 +89,61 @@ and validation roadmap:
 Do not scale, overwrite, or rename this geometry to make it resemble the
 canonical circular comparison case. Experimental validation remains a
 separate future task.
+
+## Current native C++ T-junction refactoring stage
+
+The active stage is to keep all three T-junction geometry families on one
+native C++ surface-export contract before broadening the work to unrelated
+geometries. The common C++ writer owns operating-mode role mapping, closed
+STL serialization, aggregate wall/inflow/outflow regions, named port
+subregions, checksums, and `region_manifest.json`.
+
+The provider adapters are intentionally different only at the geometry/data
+boundary:
+
+- **Square Manual STL** constructs its named analytic triangle patches,
+  performs Square-specific shell checks, and builds Request v1 directly.
+- **Square OCC → STL** reads and validates the source MSH, then uses
+  `ExportTjunctionSurfaceMesh()`. That function adapts Physical Surface groups
+  into Request v1 and delegates to `ExportTjunctionSurfaceRequest()`.
+- **OECD/NEA–Vattenfall native C++** performs its benchmark-specific OCC/MSH
+  and analytic validation, constructs Request v1, and calls the same native
+  request processor.
+- **Circular native C++ OCC → STL** uses the MSH adapter, which normalizes
+  mode-specific Physical Surface names to the stable port identities before
+  invoking the common request processor.
+- **Circular and OECD/NEA–Vattenfall native C++ Manual STL** are explicit
+  OCC → STL aliases at this stage. They must not be described as independent
+  analytic Manual STL implementations.
+- **Generic Planar Cut** first obtains its source surface through the shared
+  T-junction exporter, then uses the separate
+  `oneflow.generic-multi-plane-cut-request` contract. The common cutter
+  accepts a parameterized plane set; the geometry must not fork into separate
+  two-plane and three-plane algorithms.
+
+The Python implementations remain independent reference routes. OCC Native
+routes mesh the volume directly and do not need the STL surface exporter.
+The exporter integration therefore does not collapse distinct geometry
+construction algorithms or force every route through STL.
+
+The Windows CI suite includes a native C++ Square four-route Gmsh test, and
+the native C++ exporter has focused request, MSH-adapter, operating-mode,
+and artifact tests. These tests establish code-level and route-level evidence
+only. The remaining acceptance record must separately verify the generated
+STL and checksum-bound manifest, MSH Physical Groups, CGNS handoff, OneFLOW
+mesh ingestion, and bounded CFD smoke result. Do not infer downstream
+acceptance from a successful exporter test or compile.
+
+The current priority remains completion of the Square route evidence and
+downstream handoff, followed by checking the corresponding Circular and
+OECD/NEA–Vattenfall route evidence. Keep geometry parameters, source
+generation, and case-specific validation at their provider boundaries. Do
+not broaden this refactor to unrelated geometry families until the three
+T-junction families have consistent evidence.
+
+Acceptance is evidence-based: a successful compile/unit test is necessary
+but not sufficient. A CFD smoke run checks execution and data handoff; it is
+not proof of physical accuracy.
 
 ## Shared operating modes
 

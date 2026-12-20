@@ -991,7 +991,7 @@
             "id": "native_cpp_geometry",
             "label": "Native C++ (Production)",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/run_pipe_geometry_case.py",
+            "script": "grid/stl_to_gmsh/run_pipe_geometry_native_cpp_case.py",
             "geometry": "pipe-bend",
             "compiler_standard": "c++20",
             "workspace_component": "cpp"
@@ -1195,8 +1195,7 @@
             "id": "native_cpp_geometry",
             "label": "Native C++ (Production)",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/generic_planar_cut/automatic_tetrahedra/python/run_case.py",
-            "implementation": "cpp",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/generic_planar_cut/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp"
           }
@@ -1225,7 +1224,7 @@
       "geometry_provenance": {
         "kind": "generated",
         "generator": "oneflow_pipe_bend_geometry",
-        "notes": "Generate an independent closed source shell with sacrificial straight extensions, then use the geometry-independent plane cutter to create fresh inlet and outlet caps without reading analytic geometry metadata or source region manifests."
+        "notes": "Generate the closed source shell at its actual terminal faces, then use the geometry-independent plane cutter to reuse coincident terminal caps or generate caps at other configured locations without reading analytic geometry metadata or source region manifests."
       },
       "benchmark_family": "pipe_bend",
       "geometry_variant": "90_degree",
@@ -1332,8 +1331,7 @@
           "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_case.py",
           "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py",
           "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_manual_stl_case.py",
-          "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_stl_case.py",
-          "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/experiments/occ_to_stl_reconstruction/run_case.py"
+          "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_stl_case.py"
         ]
       },
       "dimension": 3,

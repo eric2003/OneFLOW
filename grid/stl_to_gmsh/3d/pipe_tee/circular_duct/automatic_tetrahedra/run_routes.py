@@ -13,6 +13,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
+from grid.stl_import.cut_request import write_multi_plane_cut_request
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 
 from circular_tee_occ import OPERATING_MODES, export_surface, geo_text
@@ -564,21 +565,13 @@ def _run_generic_planar_cut(
     stage_timings["source_stl_export"] = time.perf_counter() - stage_started
 
     mapping = OPERATING_MODES[mode]
-    planes = []
-    for plane in build_circular_tee_cut_planes():
-        parent_region, subregion = mapping[plane["name"]]
-        planes.append({
-            **plane,
-            "subregion": subregion,
-            "parent_region": parent_region,
-        })
+    planes = build_circular_tee_cut_planes()
     planes_file = inputs / "generic_planar_cut_planes.json"
-    planes_file.write_text(json.dumps({
-        "schema": "oneflow.generic-multi-plane-cut-request",
-        "version": 1,
-        "planes": planes,
-        "tolerance": 1.0e-8,
-    }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    write_multi_plane_cut_request(
+        planes_file, planes,
+        {name: (mapping[name][1], mapping[name][0]) for name in ("main_left", "main_right", "branch")},
+        1.0e-8,
+    )
 
     cut_directory = inputs / "generic_planar_cut"
     if cut_directory.exists():

@@ -559,6 +559,44 @@ class SBendGeometryTest(unittest.TestCase):
                     (2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")
                 })
                 self.assertTrue(all(value > 0 for value in groups.values()))
+                events_directory = root / route / "events"
+                self.assertTrue(events_directory.is_dir(), route)
+                expected_events = {
+                    "occ_native": {
+                        "source_geometry_generation": "cpp",
+                        "mesh_validation": "python",
+                    },
+                    "occ_to_stl": {
+                        "source_geometry_generation": "cpp",
+                        "surface_stl_export": "python",
+                        "volume_mesh_generation": "python",
+                        "mesh_validation": "python",
+                    },
+                    "manual_stl": {
+                        "source_stl_generation": "cpp",
+                        "volume_mesh_generation": "python",
+                        "mesh_validation": "python",
+                    },
+                    "generic_planar_cut": {
+                        "source_stl_generation": "cpp",
+                        "surface_cut": "cpp",
+                        "surface_validation": "python",
+                        "volume_mesh_generation": "python",
+                        "mesh_validation": "python",
+                    },
+                }[route]
+                for stage_id, expected_language in expected_events.items():
+                    event_path = events_directory / f"{stage_id}.events.jsonl"
+                    self.assertTrue(event_path.is_file(), f"{route}: missing {event_path.name}")
+                    records = [
+                        json.loads(line)
+                        for line in event_path.read_text(encoding="utf-8").splitlines()
+                        if line.strip()
+                    ]
+                    self.assertEqual([record["language"] for record in records], [expected_language, expected_language])
+                    self.assertEqual([record["event"] for record in records], ["stage_start", "stage_end"])
+                    self.assertTrue(all(record["implementation_id"] == f"stl_to_gmsh.s_bend.{route}" for record in records))
+
                 if route == "generic_planar_cut":
                     cut_report = json.loads(
                         (root / route / "input/generic_planar_cut/cut_report.json").read_text(

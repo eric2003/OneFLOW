@@ -897,7 +897,9 @@ class ContractWorkbenchDialogTest(unittest.TestCase):
                 for index in range(dialog.implementation_file_list.count())
             ]
             self.assertIn("tools/oneflow_gui/process_control.py", implementation_paths)
-            self.assertIn("tools/oneflow_gui/test_dialog.py", implementation_paths)
+            self.assertIn("tools/oneflow_gui/process_execution.py", implementation_paths)
+            self.assertIn("tools/oneflow_gui/background_task_host.py", implementation_paths)
+            self.assertIn("tools/oneflow_gui/test_process_execution.py", implementation_paths)
             self.assertFalse(dialog.open_source_button.isHidden())
             self.assertEqual(
                 dialog.open_actions_layout.indexOf(dialog.open_source_button), 0

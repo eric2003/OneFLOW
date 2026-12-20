@@ -2,7 +2,9 @@
 // The closed STL is a fluid-domain shell; inlet/outlet caps are not solid walls.
 #include "PipeGeometryConstructors.h"
 #include "StlSurfaceCut.h"
+#include "StlSurfaceCutExport.h"
 #include "StlMeshInspector.h"
+#include "StlSurfaceRegionManifest.h"
 #include "GeometryHash.h"
 #include "TjunctionSurfaceExporter.h"
 #include "NativeVolumeMeshPipeline.h"
@@ -31,6 +33,7 @@
 #include <map>
 #include <nlohmann/json.hpp>
 #include <memory>
+#include <optional>
 #include <limits>
 #include <set>
 #include <iterator>
@@ -47,25 +50,90 @@ void append_implementation_event(const fs::path& path,
                                  const std::string& stageId,
                                  const std::string& eventKind,
                                  const std::string& status,
-                                 const std::string& message) {
+                                 const std::string& message,
+                                 const ONEFLOW::PipelineExecutionContext* executionContext = nullptr,
+                                 const std::string& implementationId = "oecd_nea_vattenfall.generic_planar_cut") {
   if (path.empty()) return;
   if (!path.parent_path().empty()) fs::create_directories(path.parent_path());
   const auto now = std::chrono::system_clock::now();
   const auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
       now.time_since_epoch()).count();
-  const nlohmann::json event{
-      {"schema", "oneflow.execution-stage-event"}, {"version", 1},
-      {"language", "cpp"}, {"role", "core"},
-      {"implementation_id", "oecd_nea_vattenfall.generic_planar_cut"},
+  nlohmann::json event{
+      {"schema", "oneflow.execution-stage-event"},
+      {"version", executionContext ? 2 : 1},
+      {"language", "cpp"}, {"module", "OneFLOW_Geometry_CLI"}, {"role", "core"},
+      {"implementation_id", implementationId},
       {"stage_id", stageId}, {"stage", stageId}, {"event", eventKind},
       {"status", status}, {"timestamp_unix_ms", milliseconds},
       {"message", message}};
+  if (executionContext) {
+    executionContext->Validate();
+    event["pipeline_definition_id"] = executionContext->pipelineDefinitionId;
+    event["execution_id"] = executionContext->executionId;
+    event["parent_execution_id"] = executionContext->parentExecutionId;
+    event["root_execution_id"] = executionContext->rootExecutionId;
+    event["component_id"] = executionContext->componentId;
+  }
   std::ofstream stream(path, std::ios::app);
   if (!stream) throw std::runtime_error("cannot append implementation event: " + path.string());
   stream << event.dump() << '\n';
   stream.flush();
   if (!stream) throw std::runtime_error("failed appending implementation event: " + path.string());
+  const std::string line =
+      "[IMPLEMENTATION][" + std::string(eventKind == "stage_start" ? "START" : "END") +
+      "] language=CPP role=CORE stage=" + stageId + " status=" + status +
+      " implementation_id=" + implementationId + " module=OneFLOW_Geometry_CLI message=" + message;
+  const fs::path executionLog = path.parent_path() / "implementation_execution.log";
+  std::ofstream logStream(executionLog, std::ios::app);
+  if (!logStream) throw std::runtime_error(
+      "cannot append implementation execution log: " + executionLog.string());
+  logStream << line << '\n';
+  logStream.flush();
+  if (!logStream) throw std::runtime_error(
+      "failed appending implementation execution log: " + executionLog.string());
+  std::cout << line << std::endl;
 }
+
+class ImplementationStageScope {
+public:
+  ImplementationStageScope(const fs::path& path, const std::string& stageId,
+                           const std::string& message,
+                           const ONEFLOW::PipelineExecutionContext* executionContext = nullptr,
+                           const std::string& implementationId = "oecd_nea_vattenfall.generic_planar_cut")
+      : path_(path), stageId_(stageId), implementationId_(implementationId) {
+    if (executionContext) executionContext_ = *executionContext;
+    append_implementation_event(path_, stageId_, "stage_start", "RUNNING",
+                                message, executionContext_ ? &*executionContext_ : nullptr,
+                                implementationId_);
+  }
+
+  ImplementationStageScope(const ImplementationStageScope&) = delete;
+  ImplementationStageScope& operator=(const ImplementationStageScope&) = delete;
+
+  ~ImplementationStageScope() noexcept {
+    if (completed_) return;
+    try {
+      append_implementation_event(path_, stageId_, "stage_end", "FAIL",
+          "Stage aborted before normal completion.",
+          executionContext_ ? &*executionContext_ : nullptr, implementationId_);
+    } catch (...) {}
+  }
+
+  void Complete(const std::string& status, const std::string& message) {
+    if (completed_) throw std::logic_error("implementation stage was already completed: " + stageId_);
+    append_implementation_event(path_, stageId_, "stage_end", status, message,
+                                executionContext_ ? &*executionContext_ : nullptr,
+                                implementationId_);
+    completed_ = true;
+  }
+
+private:
+  fs::path path_;
+  std::string stageId_;
+  std::string implementationId_;
+  std::optional<ONEFLOW::PipelineExecutionContext> executionContext_;
+  bool completed_ = false;
+};
 
 fs::path find_repository_root_from_executable(const char* executablePath) {
   auto findRoot = [](fs::path candidate) {
@@ -87,10 +155,21 @@ fs::path find_repository_root_from_executable(const char* executablePath) {
 }
 
 void require_external_case_directory(const fs::path& caseDirectory, const fs::path& root) {
-  const fs::path relative = caseDirectory.lexically_relative(root);
-  // An empty relative path also means different Windows drive roots.
-  if (caseDirectory == root || relative.empty() ||
-      *relative.begin() != fs::path(".."))
+  const fs::path normalizedCase = fs::weakly_canonical(caseDirectory);
+  const fs::path normalizedRoot = fs::weakly_canonical(root);
+  if (normalizedCase == normalizedRoot)
+    throw std::invalid_argument("generated T-junction assets must stay outside the source tree");
+
+  // On Windows, lexically_relative() is empty when the paths are on different
+  // drive volumes. That means the case directory is necessarily outside this
+  // repository, not that it is equal to or nested under the repository root.
+  std::error_code rootError;
+  const bool sameRoot = fs::equivalent(
+      normalizedCase.root_path(), normalizedRoot.root_path(), rootError);
+  if (!rootError && !sameRoot) return;
+
+  const fs::path relative = normalizedCase.lexically_relative(normalizedRoot);
+  if (relative.empty() || *relative.begin() != fs::path(".."))
     throw std::invalid_argument("generated T-junction assets must stay outside the source tree");
 }
 
@@ -401,7 +480,6 @@ int run_occ_geo(int argc, char** argv, std::string geometry) {
 int run_cut(int argc, char** argv) {
   std::filesystem::path input;
   std::filesystem::path outputDirectory;
-  bool writeExportRequest = false;
   ONEFLOW::StlSurfaceCutOptions options;
   std::string units = "m";
   bool haveInletPoint = false, haveInletNormal = false;
@@ -425,7 +503,7 @@ int run_cut(int argc, char** argv) {
     };
     if (option == "--input") input = value();
     else if (option == "--output-directory") outputDirectory = value();
-    else if (option == "--export-request") writeExportRequest = true;
+    else if (option == "--export-request") { /* retained legacy no-op flag */ }
     else if (option == "--inlet-point") {
       options.inlet.point = readVector(i, option); haveInletPoint = true;
     } else if (option == "--inlet-normal") {
@@ -471,139 +549,66 @@ int run_cut(int argc, char** argv) {
     throw std::invalid_argument("cut output must be outside the current source working tree");
 
   const ONEFLOW::StlMesh source = ONEFLOW::StlMeshReader::Read(input.string());
-  const auto result = ONEFLOW::CutStlSurfaceBetweenPlanes(source, options);
+  ONEFLOW::StlCutRequest request;
+  request.planes = {
+      ONEFLOW::StlCutPlane{options.inlet.point, options.inlet.normal,
+                           options.inlet.keepPositive, "inlet"},
+      ONEFLOW::StlCutPlane{options.outlet.point, options.outlet.normal,
+                           options.outlet.keepPositive, "outlet"}};
+  request.regionAssignments = {
+      {"inlet", "inlet_port", "inflow"},
+      {"outlet", "outlet_port", "outflow"}};
+  request.tolerance = options.tolerance;
+  request.generateCaps = options.capBoundaries;
+  const ONEFLOW::StlCutResult result =
+      ONEFLOW::PlaneSetStlCutter().Execute(source, request);
   if (!result.topology.IsClosedGenusZeroShell() ||
       !result.topology.HasConsistentOutwardOrientation()) {
     throw std::runtime_error(
         "generic cut did not produce one closed, outward-oriented fluid shell");
   }
 
-  std::filesystem::create_directories(outputDirectory);
-  const auto wallPath = outputDirectory / "wall.stl";
-  const auto inletPath = outputDirectory / "inlet.stl";
-  const auto outletPath = outputDirectory / "outlet.stl";
-  const auto closedPath = outputDirectory / "closed_surface.stl";
-  ONEFLOW::StlMeshWriter::WriteASCII(wallPath.string(), result.wall);
-  ONEFLOW::StlMeshWriter::WriteASCII(inletPath.string(), result.inletCap);
-  ONEFLOW::StlMeshWriter::WriteASCII(outletPath.string(), result.outletCap);
-  ONEFLOW::StlMeshWriter::WriteASCII(closedPath.string(), result.closedSurface);
-
-  const auto hashFile = [&](const std::filesystem::path& file) {
-    return sha256(read_bytes(file));
-  };
-  const std::string closedHash = hashFile(closedPath);
-  const std::string wallHash = hashFile(wallPath);
-  const std::string inletHash = hashFile(inletPath);
-  const std::string outletHash = hashFile(outletPath);
-  const auto manifestPath = outputDirectory / "region_manifest.json";
-  {
-    std::ofstream manifest(manifestPath);
-    if (!manifest) throw std::runtime_error("cannot write generic-cut region manifest");
-    manifest << "{\n  \"schema\": \"oneflow.stl-surface-regions\",\n"
-      << "  \"version\": 1,\n  \"closed_surface_file\": \"closed_surface.stl\",\n"
-      << "  \"closed_surface_sha256\": \"" << closedHash << "\",\n"
-      << "  \"regions\": {\n"
-      << "    \"wall\": { \"file\": \"wall.stl\", \"sha256\": \"" << wallHash
-      << "\", \"triangle_count\": " << result.wall.triangles.size() << " },\n"
-      << "    \"inflow\": { \"file\": \"inlet.stl\", \"sha256\": \"" << inletHash
-      << "\", \"triangle_count\": " << result.inletCap.triangles.size() << " },\n"
-      << "    \"outflow\": { \"file\": \"outlet.stl\", \"sha256\": \"" << outletHash
-      << "\", \"triangle_count\": " << result.outletCap.triangles.size() << " }\n"
-      << "  }\n}\n";
-  }
-
-  std::filesystem::path sourcePath(__FILE__);
-  std::string sourceHash;
-  if (std::filesystem::is_regular_file(sourcePath))
-    sourceHash = sha256(read_bytes(sourcePath));
-  const auto geometryManifestPath = outputDirectory / "closed_surface.geometry.json";
-  {
-    std::ofstream geometry(geometryManifestPath);
-    if (!geometry) throw std::runtime_error("cannot write generic-cut geometry manifest");
-    geometry << std::setprecision(17)
-      << "{\n  \"schema\": \"oneflow.stl-geometry-manifest\",\n"
-      << "  \"version\": 1,\n"
-      << "  \"asset_id\": \"geometry.generic_stl_cut\",\n"
-      << "  \"geometry\": \"generic_stl_cut\",\n"
-      << "  \"geometry_source\": \"generic_circular_cut\",\n"
-      << "  \"units\": \"" << units << "\",\n"
-      << "  \"generator\": { \"name\": \"oneflow_generic_stl_surface_cut\","
-      << " \"version\": \"1.0\", \"source\": \"OneFLOWGeometry.cpp\","
-      << " \"source_sha256\": \"" << sourceHash << "\" },\n"
-      << "  \"source_surface\": { \"file\": \"" << json_escape(input.filename().string())
-      << "\", \"sha256\": \"" << hashFile(input) << "\" },\n"
-      << "  \"cutting_planes\": {\n"
-      << "    \"inlet\": { \"point\": [" << options.inlet.point[0] << ", "
-      << options.inlet.point[1] << ", " << options.inlet.point[2] << "], \"normal\": ["
-      << options.inlet.normal[0] << ", " << options.inlet.normal[1] << ", "
-      << options.inlet.normal[2] << "], \"keep\": \""
-      << (options.inlet.keepPositive ? "positive" : "negative") << "\" },\n"
-      << "    \"outlet\": { \"point\": [" << options.outlet.point[0] << ", "
-      << options.outlet.point[1] << ", " << options.outlet.point[2] << "], \"normal\": ["
-      << options.outlet.normal[0] << ", " << options.outlet.normal[1] << ", "
-      << options.outlet.normal[2] << "], \"keep\": \""
-      << (options.outlet.keepPositive ? "positive" : "negative") << "\" }\n"
-      << "  },\n"
-      << "  \"surface\": { \"triangle_count\": " << result.closedSurface.triangles.size()
-      << ", \"signed_volume\": " << result.topology.signedVolume
-      << ", \"boundary_edge_count\": " << result.topology.boundaryEdgeCount
-      << ", \"non_manifold_edge_count\": " << result.topology.nonManifoldEdgeCount << " },\n"
-      << "  \"region_manifest\": \"region_manifest.json\",\n"
-      << "  \"region_triangle_counts\": { \"wall\": " << result.wall.triangles.size()
-      << ", \"inflow\": " << result.inletCap.triangles.size()
-      << ", \"outflow\": " << result.outletCap.triangles.size() << " },\n"
-      << "  \"stl_file\": \"closed_surface.stl\", \"stl_sha256\": \"" << closedHash << "\"\n"
-      << "}\n";
-  }
-
-  const auto reportPath = outputDirectory / "cut_report.json";
-  {
-    std::ofstream report(reportPath);
-    if (!report) throw std::runtime_error("cannot write generic-cut report");
-    report << std::setprecision(17)
-      << "{\n  \"operation\": \"generic_stl_surface_cut\",\n"
-      << "  \"input_stl\": \"" << json_escape(input.string()) << "\",\n"
-      << "  \"analytic_geometry_metadata_read\": false,\n"
-      << "  \"source_region_manifest_read\": false,\n"
-      << "  \"generate_caps\": true,\n"
-      << "  \"closed_surface_is_closed\": true,\n"
-      << "  \"open_boundary_edge_count\": " << result.topology.boundaryEdgeCount << ",\n"
-      << "  \"cutting_planes\": {\n"
-      << "    \"inlet\": { \"point\": [" << options.inlet.point[0] << ", "
-      << options.inlet.point[1] << ", " << options.inlet.point[2] << "], \"normal\": ["
-      << options.inlet.normal[0] << ", " << options.inlet.normal[1] << ", "
-      << options.inlet.normal[2] << "], \"keep\": \""
-      << (options.inlet.keepPositive ? "positive" : "negative") << "\" },\n"
-      << "    \"outlet\": { \"point\": [" << options.outlet.point[0] << ", "
-      << options.outlet.point[1] << ", " << options.outlet.point[2] << "], \"normal\": ["
-      << options.outlet.normal[0] << ", " << options.outlet.normal[1] << ", "
-      << options.outlet.normal[2] << "], \"keep\": \""
-      << (options.outlet.keepPositive ? "positive" : "negative") << "\" }\n"
-      << "  },\n  \"tolerance\": " << options.tolerance << ",\n"
-      << "  \"counts\": { \"source_triangle_count\": " << source.triangles.size()
-      << ", \"side_triangle_count\": " << result.wall.triangles.size()
-      << ", \"inlet_loop_vertex_count\": " << result.inletLoop.size()
-      << ", \"outlet_loop_vertex_count\": " << result.outletLoop.size()
-      << ", \"inlet_cap_triangle_count\": " << result.inletCap.triangles.size()
-      << ", \"outlet_cap_triangle_count\": " << result.outletCap.triangles.size() << " },\n"
-      << "  \"caps\": { \"inlet\": { \"generated\": true, \"region\": \"inflow\" },"
-      << " \"outlet\": { \"generated\": true, \"region\": \"outflow\" } },\n"
-      << "  \"artifacts\": { \"wall\": \"wall.stl\", \"inlet\": \"inlet.stl\","
-      << " \"outlet\": \"outlet.stl\", \"closed_surface\": \"closed_surface.stl\","
-      << " \"region_manifest\": \"region_manifest.json\" },\n"
-      << "  \"next_step\": \"Use closed_surface.stl and region_manifest.json with the shared region-aware Gmsh volume mesher.\"\n"
-      << "}\n";
-  }
-
-  std::cout << "PASS: generic circular cut wrote " << closedPath << " ("
-            << result.closedSurface.triangles.size() << " triangles)\n";
+  ONEFLOW::StlCutExportOptions exportOptions;
+  exportOptions.outputDirectory = outputDirectory;
+  exportOptions.inputStl = input;
+  exportOptions.operation = "generic_stl_surface_cut";
+  exportOptions.regionFileNames = {
+      {"inflow", "inflow.stl"}, {"outflow", "outflow.stl"}};
+  exportOptions.subregionFileNames = {
+      {"inlet_port", "inlet.stl"}, {"outlet_port", "outlet.stl"}};
+  exportOptions.reportMetadata = {
+      {"analytic_geometry_metadata_read", false},
+      {"source_region_manifest_read", false},
+      {"units", units},
+      {"inlet_loop_vertex_count", result.planeResults.at("inlet").boundaryLoop.size()},
+      {"outlet_loop_vertex_count", result.planeResults.at("outlet").boundaryLoop.size()},
+      {"caps", {
+          {"inlet_port", {
+              {"generated", !result.planeResults.at("inlet").capReusedFromSource},
+              {"reused_from_source", result.planeResults.at("inlet").capReusedFromSource},
+              {"omitted", false}, {"region", "inflow"}}},
+          {"outlet_port", {
+              {"generated", !result.planeResults.at("outlet").capReusedFromSource},
+              {"reused_from_source", result.planeResults.at("outlet").capReusedFromSource},
+              {"omitted", false}, {"region", "outflow"}}}}}};
+  const auto exported = ONEFLOW::ExportStlCutResult(
+      source, request, result, exportOptions);
+  std::cout << "PASS: generic circular cut wrote " << exported.closedSurfaceFile
+            << " (" << result.closedSurface.triangles.size() << " triangles)\n";
   return 0;
 }
 
 int run_cut_three(int argc, char** argv) {
   std::filesystem::path implementationEvents;
+  std::filesystem::path cutSurfaceExportEvents;
+  std::string pipelineDefinitionId, executionId, parentExecutionId,
+              rootExecutionId, componentId;
   std::filesystem::path input;
   std::filesystem::path outputDirectory;
+  std::filesystem::path configuredRequestPath;
+  std::optional<ONEFLOW::StlCutRequest> configuredRequest;
+  bool configuredRequestHasTolerance = false;
+  nlohmann::json configuredCaseMetadata = nlohmann::json::object();
   bool writeExportRequest = false;
   V leftPoint{}, leftNormal{1.0, 0.0, 0.0};
   V rightPoint{}, rightNormal{1.0, 0.0, 0.0};
@@ -623,6 +628,7 @@ int run_cut_three(int argc, char** argv) {
   double cutInsetDiameterFactor = 0.5;
   bool haveCutInsetDiameterFactor = false;
   std::string operatingMode = "main_left_branch_inlets";
+  std::string stageId = "three_plane_cut";
   std::string units = "m";
 
   auto readVector = [&](int& index, const std::string& option) {
@@ -649,7 +655,15 @@ int run_cut_three(int argc, char** argv) {
     };
     if (option == "--input") input = value();
     else if (option == "--output-directory") outputDirectory = value();
+    else if (option == "--request") configuredRequestPath = value();
     else if (option == "--events") implementationEvents = value();
+    else if (option == "--export-events") cutSurfaceExportEvents = value();
+    else if (option == "--stage-id") stageId = value();
+    else if (option == "--pipeline-definition-id") pipelineDefinitionId = value();
+    else if (option == "--execution-id") executionId = value();
+    else if (option == "--parent-execution-id") parentExecutionId = value();
+    else if (option == "--root-execution-id") rootExecutionId = value();
+    else if (option == "--component-id") componentId = value();
     else if (option == "--export-request") writeExportRequest = true;
     else if (option == "--main-left-point") {
       leftPoint = readVector(i, option); haveLeftPoint = true;
@@ -700,6 +714,68 @@ int run_cut_three(int argc, char** argv) {
 
   if (input.empty() || outputDirectory.empty())
     throw std::invalid_argument("cut-three requires --input and --output-directory");
+  if (!configuredRequestPath.empty()) {
+    if (squareDuctDefaults || haveLeftPoint || haveLeftNormal ||
+        haveRightPoint || haveRightNormal || haveBranchPoint || haveBranchNormal ||
+        haveMainDiameter || haveBranchDiameter || haveMainInletLength ||
+        haveMainOutletLength || haveBranchInletLength) {
+      throw std::invalid_argument(
+          "a JSON cut request cannot be combined with legacy plane or geometry arguments");
+    }
+    configuredRequestPath = fs::absolute(configuredRequestPath);
+    configuredRequest = ONEFLOW::ReadStlCutRequestJson(configuredRequestPath.string());
+    const nlohmann::json requestDocument =
+        nlohmann::json::parse(read_bytes(configuredRequestPath));
+    configuredRequestHasTolerance = requestDocument.contains("tolerance");
+    if (requestDocument.contains("case_metadata")) {
+      if (!requestDocument.at("case_metadata").is_object())
+        throw std::invalid_argument("cut request case_metadata must be a JSON object");
+      configuredCaseMetadata = requestDocument.at("case_metadata");
+    }
+    if (configuredRequest->planes.size() != 3)
+      throw std::invalid_argument(
+          "the cut-three compatibility adapter requires exactly three named planes");
+    if (!configuredRequest->generateCaps)
+      throw std::invalid_argument("the cut-three compatibility adapter requires generated caps");
+    if (configuredRequest->regionAssignments.size() != 3)
+      throw std::invalid_argument(
+          "the cut-three compatibility adapter requires one region assignment per plane");
+    std::set<std::string> assignedPlanes;
+    std::set<std::string> parentRegions;
+    for (const auto& assignment : configuredRequest->regionAssignments) {
+      assignedPlanes.insert(assignment.planeName);
+      parentRegions.insert(assignment.parentRegion);
+    }
+    if (assignedPlanes.size() != 3 ||
+        !assignedPlanes.contains("main_left") ||
+        !assignedPlanes.contains("main_right") ||
+        !assignedPlanes.contains("branch") ||
+        parentRegions != std::set<std::string>{"inflow", "outflow"}) {
+      throw std::invalid_argument(
+          "cut-three JSON requests must map all three named ports to inflow/outflow regions");
+    }
+    std::map<std::string, ONEFLOW::StlCutPlane> planesByName;
+    for (const auto& plane : configuredRequest->planes)
+      planesByName.emplace(plane.name, plane);
+    const auto assignPlane = [&](const std::string& name, V& point, V& normal,
+                                 bool& keepPositive, bool& havePoint, bool& haveNormal) {
+      const auto found = planesByName.find(name);
+      if (found == planesByName.end())
+        throw std::invalid_argument("cut-three JSON request is missing plane: " + name);
+      point = found->second.point;
+      normal = found->second.normal;
+      keepPositive = found->second.keepPositive;
+      havePoint = haveNormal = true;
+    };
+    assignPlane("main_left", leftPoint, leftNormal, leftKeepPositive,
+                haveLeftPoint, haveLeftNormal);
+    assignPlane("main_right", rightPoint, rightNormal, rightKeepPositive,
+                haveRightPoint, haveRightNormal);
+    assignPlane("branch", branchPoint, branchNormal, branchKeepPositive,
+                haveBranchPoint, haveBranchNormal);
+    tolerance = configuredRequest->tolerance;
+    haveTolerance = configuredRequestHasTolerance;
+  }
   if (squareDuctDefaults) {
     if (haveLeftPoint || haveLeftNormal || haveRightPoint || haveRightNormal ||
         haveBranchPoint || haveBranchNormal)
@@ -795,9 +871,21 @@ int run_cut_three(int argc, char** argv) {
   if (!relative.empty() && *relative.begin() != std::filesystem::path(".."))
     throw std::invalid_argument("cut output must be outside the current source working tree");
 
-  append_implementation_event(implementationEvents, "three_plane_cut",
-                              "stage_start", "RUNNING",
-                              "Native C++ three-plane STL cutting started.");
+  std::optional<ONEFLOW::PipelineExecutionContext> executionContext;
+  std::optional<ONEFLOW::PipelineExecutionContext> exportExecutionContext;
+  if (!executionId.empty() || !pipelineDefinitionId.empty() ||
+      !parentExecutionId.empty() || !rootExecutionId.empty() || !componentId.empty()) {
+    executionContext = ONEFLOW::PipelineExecutionContext{
+        pipelineDefinitionId, executionId, parentExecutionId,
+        rootExecutionId, componentId};
+    executionContext->Validate();
+    exportExecutionContext = executionContext->CreateChild(
+        "oneflow.mesh.stl.cut_surface_export", "cut_surface_export");
+  }
+  ImplementationStageScope implementationStage(
+      implementationEvents, stageId,
+      "Native C++ three-plane STL cutting started.",
+      executionContext ? &*executionContext : nullptr);
   const ONEFLOW::StlMesh source = ONEFLOW::StlMeshReader::Read(input.string());
   const bool toleranceDerived = !haveTolerance;
   double float32Ulp = 0.0;
@@ -876,85 +964,56 @@ int run_cut_three(int argc, char** argv) {
               << ", double arithmetic bound " << arithmeticError
               << "); minimum protected edge/altitude " << protectedFeature << "\n";
   }
-  auto makeOptions = [&](const V& inletPoint, const V& inletNormal, bool inletKeep,
-                         const V& outletPoint, const V& outletNormal, bool outletKeep) {
-    ONEFLOW::StlSurfaceCutOptions options;
-    options.inlet = {inletPoint, inletNormal, inletKeep};
-    options.outlet = {outletPoint, outletNormal, outletKeep};
-    options.tolerance = tolerance;
-    options.capBoundaries = true;
-    return options;
-  };
-
-  // Compose the reusable native two-plane cutter. The second and third
-  // passes deliberately reuse already validated coincident caps, so the
-  // final result is equivalent to the intersection of all three retained
-  // half-spaces while keeping each port cap as a separate native STL patch.
-  const auto first = ONEFLOW::CutStlSurfaceBetweenPlanes(
-      source, makeOptions(leftPoint, leftNormal, leftKeepPositive,
-                          rightPoint, rightNormal, rightKeepPositive));
-  const auto second = ONEFLOW::CutStlSurfaceBetweenPlanes(
-      first.closedSurface,
-      makeOptions(leftPoint, leftNormal, leftKeepPositive,
-                  branchPoint, branchNormal, branchKeepPositive));
-  const auto third = ONEFLOW::CutStlSurfaceBetweenPlanes(
-      second.closedSurface,
-      makeOptions(rightPoint, rightNormal, rightKeepPositive,
-                  branchPoint, branchNormal, branchKeepPositive));
-
-  auto onPlane = [&](const ONEFLOW::StlTriangle& triangle,
-                     const V& point, const V& normal) {
-    for (const V& vertex : triangle.vertices) {
-      const double distance =
-          (vertex[0] - point[0]) * normal[0] +
-          (vertex[1] - point[1]) * normal[1] +
-          (vertex[2] - point[2]) * normal[2];
-      if (std::abs(distance) > 2.0 * tolerance) return false;
+  // This T-junction command is a case-specific request adapter only.
+  // All clipping and cap construction are performed once by PlaneSetStlCutter.
+  ONEFLOW::StlCutRequest cutRequest;
+  if (configuredRequest) {
+    cutRequest = *configuredRequest;
+    cutRequest.tolerance = tolerance;
+  } else {
+    cutRequest.tolerance = tolerance;
+    cutRequest.generateCaps = true;
+    cutRequest.planes = {
+        ONEFLOW::StlCutPlane{leftPoint, leftNormal, leftKeepPositive, "main_left"},
+        ONEFLOW::StlCutPlane{rightPoint, rightNormal, rightKeepPositive, "main_right"},
+        ONEFLOW::StlCutPlane{branchPoint, branchNormal, branchKeepPositive, "branch"}};
+    if (operatingMode == "main_left_branch_inlets") {
+      cutRequest.regionAssignments = {
+          {"main_left", "main_left_inflow", "inflow"},
+          {"branch", "branch_inflow", "inflow"},
+          {"main_right", "main_right_outflow", "outflow"}};
+    } else if (operatingMode == "main_inlets") {
+      cutRequest.regionAssignments = {
+          {"main_left", "main_left_inflow", "inflow"},
+          {"main_right", "main_right_inflow", "inflow"},
+          {"branch", "branch_outflow", "outflow"}};
+    } else {
+      cutRequest.regionAssignments = {
+          {"main_left", "main_left_outflow", "outflow"},
+          {"main_right", "main_right_outflow", "outflow"},
+          {"branch", "branch_inflow", "inflow"}};
     }
-    return true;
-  };
-
-  const std::size_t leftCapTriangleCount = second.inletCap.triangles.size();
-  ONEFLOW::StlMesh wall;
-  wall.header = "oneflow_oecd_nea_vattenfall_wall";
-  for (const auto& triangle : third.wall.triangles) {
-    // The left cap is not one of the last pass's two active planes and is
-    // therefore retained in third.wall. Remove that cap from the wall patch;
-    // it is restored below as the named main-left subregion.
-    if (!onPlane(triangle, leftPoint, leftNormal))
-      wall.triangles.push_back(triangle);
   }
-  if (wall.triangles.empty())
-    throw std::runtime_error("native three-plane cut produced an empty wall patch");
+
+  const ONEFLOW::StlCutResult cutResult =
+      ONEFLOW::PlaneSetStlCutter().Execute(source, cutRequest);
+  const ONEFLOW::StlMesh& wall = cutResult.wall;
 
   struct NamedPatch {
     std::string parent;
     ONEFLOW::StlMesh mesh;
   };
   std::map<std::string, NamedPatch> subregions;
-  auto addPatch = [&](const std::string& name, const std::string& parent,
-                      const ONEFLOW::StlMesh& mesh) {
-    if (mesh.triangles.empty())
-      throw std::runtime_error("native three-plane cut produced an empty cap: " + name);
+  for (const auto& assignment : cutRequest.regionAssignments) {
+    const auto& planeResult = cutResult.planeResults.at(assignment.planeName);
+    if (planeResult.cap.triangles.empty())
+      throw std::runtime_error(
+          "native PlaneSet cut produced an empty cap: " + assignment.subregionName);
     NamedPatch patch;
-    patch.parent = parent;
-    patch.mesh = mesh;
-    patch.mesh.header = name;
-    subregions.emplace(name, std::move(patch));
-  };
-
-  if (operatingMode == "main_left_branch_inlets") {
-    addPatch("main_left_inflow", "inflow", second.inletCap);
-    addPatch("branch_inflow", "inflow", third.outletCap);
-    addPatch("main_right_outflow", "outflow", third.inletCap);
-  } else if (operatingMode == "main_inlets") {
-    addPatch("main_left_inflow", "inflow", second.inletCap);
-    addPatch("main_right_inflow", "inflow", third.inletCap);
-    addPatch("branch_outflow", "outflow", third.outletCap);
-  } else {
-    addPatch("main_left_outflow", "outflow", second.inletCap);
-    addPatch("main_right_outflow", "outflow", third.inletCap);
-    addPatch("branch_inflow", "inflow", third.outletCap);
+    patch.parent = assignment.parentRegion;
+    patch.mesh = planeResult.cap;
+    patch.mesh.header = assignment.subregionName;
+    subregions.emplace(assignment.subregionName, std::move(patch));
   }
 
   ONEFLOW::StlMesh inflow;
@@ -968,25 +1027,11 @@ int run_cut_three(int argc, char** argv) {
         patch.mesh.triangles.begin(), patch.mesh.triangles.end());
   }
   if (inflow.triangles.empty() || outflow.triangles.empty())
-    throw std::runtime_error("native three-plane cut must produce inflow and outflow patches");
+    throw std::runtime_error("native PlaneSet cut must produce inflow and outflow patches");
 
-  ONEFLOW::StlMesh closed;
-  closed.header = "oneflow_oecd_nea_vattenfall_closed_surface";
-  closed.triangles = wall.triangles;
-  closed.triangles.insert(closed.triangles.end(), inflow.triangles.begin(), inflow.triangles.end());
-  closed.triangles.insert(closed.triangles.end(), outflow.triangles.begin(), outflow.triangles.end());
-  const auto topology = ONEFLOW::AnalyzeStlSurface(closed, tolerance);
-  if (!topology.IsClosedGenusZeroShell() ||
-      !topology.HasConsistentOutwardOrientation() ||
-      topology.connectedComponentCount != 1 ||
-      topology.signedVolume <= tolerance * tolerance * tolerance) {
-    throw std::runtime_error("native three-plane cap assembly failed closed genus-zero shell validation");
-  }
+  const ONEFLOW::StlMesh& closed = cutResult.closedSurface;
 
   std::filesystem::create_directories(outputDirectory);
-  const auto wallPath = outputDirectory / "wall.stl";
-  const auto inflowPath = outputDirectory / "inflow.stl";
-  const auto outflowPath = outputDirectory / "outflow.stl";
   const auto closedPath = outputDirectory / "closed_surface.stl";
   const auto requestPath = outputDirectory / "surface_export_request.json";
 
@@ -1028,108 +1073,70 @@ int run_cut_three(int argc, char** argv) {
     writeFaces(findPortPatch("branch"));
     request << "\n  }\n}\n";
     if (!request) throw std::runtime_error("failed writing T-junction surface export request");
-  } else {
-    ONEFLOW::StlMeshWriter::WriteASCII(wallPath.string(), wall);
-    ONEFLOW::StlMeshWriter::WriteASCII(inflowPath.string(), inflow);
-    ONEFLOW::StlMeshWriter::WriteASCII(outflowPath.string(), outflow);
-    ONEFLOW::StlMeshWriter::WriteASCII(closedPath.string(), closed);
-
-    const auto hashFile = [&](const std::filesystem::path& file) {
-      return sha256(read_bytes(file));
-    };
-    const std::string closedHash = hashFile(closedPath);
-    const std::string wallHash = hashFile(wallPath);
-    const std::string inflowHash = hashFile(inflowPath);
-    const std::string outflowHash = hashFile(outflowPath);
-
-    const auto manifestPath = outputDirectory / "region_manifest.json";
-    {
-      std::ofstream manifest(manifestPath);
-      if (!manifest) throw std::runtime_error("cannot write native three-plane region manifest");
-      manifest << "{\n  \"schema\": \"oneflow.stl-surface-regions\",\n"
-        << "  \"version\": 1,\n  \"closed_surface_file\": \"closed_surface.stl\",\n"
-        << "  \"closed_surface_sha256\": \"" << closedHash << "\",\n"
-        << "  \"regions\": {\n"
-        << "    \"wall\": { \"file\": \"wall.stl\", \"sha256\": \"" << wallHash
-        << "\", \"triangle_count\": " << wall.triangles.size() << " },\n"
-        << "    \"inflow\": { \"file\": \"inflow.stl\", \"sha256\": \"" << inflowHash
-        << "\", \"triangle_count\": " << inflow.triangles.size() << " },\n"
-        << "    \"outflow\": { \"file\": \"outflow.stl\", \"sha256\": \"" << outflowHash
-        << "\", \"triangle_count\": " << outflow.triangles.size() << " }\n"
-        << "  },\n  \"subregions\": {\n";
-      std::size_t patchIndex = 0;
-      for (const auto& [name, patch] : subregions) {
-        const auto patchPath = outputDirectory / (name + ".stl");
-        ONEFLOW::StlMeshWriter::WriteASCII(patchPath.string(), patch.mesh);
-        const std::string patchHash = hashFile(patchPath);
-        manifest << "    \"" << name << "\": { \"file\": \"" << name
-          << ".stl\", \"sha256\": \"" << patchHash
-          << "\", \"triangle_count\": " << patch.mesh.triangles.size()
-          << ", \"parent_region\": \"" << patch.parent << "\" }"
-          << (++patchIndex < subregions.size() ? ",\n" : "\n");
-      }
-      manifest << "  }\n}\n";
-    }
   }
 
-  const auto reportPath = outputDirectory / "cut_report.json";
-  {
-    std::ofstream report(reportPath);
-    if (!report) throw std::runtime_error("cannot write native three-plane cut report");
-    report << std::setprecision(17)
-      << "{\n  \"operation\": \"native_cpp_generic_three_plane_stl_surface_cut\",\n"
-      << "  \"input_stl\": \"" << json_escape(input.string()) << "\",\n"
-      << "  \"analytic_geometry_metadata_read\": false,\n"
-      << "  \"source_region_manifest_read\": false,\n"
-      << "  \"generate_caps\": true,\n"
-      << "  \"closed_surface_is_closed\": true,\n"
-      << "  \"closed_surface_signed_volume\": " << topology.signedVolume << ",\n"
-      << "  \"operating_mode\": \"" << operatingMode << "\",\n"
-      << "  \"cut_plane_definition\": \""
-      << (haveAnyTjunctionGeometry ? "native_tjunction_parameters" : "explicit_point_normal")
-      << "\",\n"
-      << "  \"cut_inset_diameter_factor\": "
-      << (haveAnyTjunctionGeometry ? cutInsetDiameterFactor : 0.0) << ",\n"
-      << "  \"geometry_parameters\": {"
-      << "\"main_diameter\": " << mainDiameter
-      << ", \"branch_diameter\": " << branchDiameter
-      << ", \"main_inlet_length\": " << mainInletLength
-      << ", \"main_outlet_length\": " << mainOutletLength
-      << ", \"branch_inlet_length\": " << branchInletLength << "},\n"
-      << "  \"tolerance\": " << tolerance << ",\n"
-      << "  \"tolerance_derivation\": \""
-      << (toleranceDerived ? "binary_stl_float32_ulp_and_source_edge_altitude_guard" : "explicit")
-      << "\",\n"
-      << "  \"float32_coordinate_ulp\": " << float32Ulp << ",\n"
-      << "  \"coordinate_magnitude\": " << coordinateMagnitude << ",\n"
-      << "  \"bounding_box_diagonal\": " << boundingBoxDiagonal << ",\n"
-      << "  \"arithmetic_scale\": " << arithmeticScale << ",\n"
-      << "  \"representation_error_bound\": " << representationError << ",\n"
-      << "  \"arithmetic_error_bound\": " << arithmeticError << ",\n"
-      << "  \"protected_minimum_feature\": " << protectedFeature << ",\n"
-      << "  \"cutting_planes\": {\n"
-      << "    \"main_left\": { \"point\": [" << leftPoint[0] << ", " << leftPoint[1] << ", " << leftPoint[2]
-      << "], \"normal\": [" << leftNormal[0] << ", " << leftNormal[1] << ", " << leftNormal[2]
-      << "], \"keep\": \"" << (leftKeepPositive ? "positive" : "negative") << "\" },\n"
-      << "    \"main_right\": { \"point\": [" << rightPoint[0] << ", " << rightPoint[1] << ", " << rightPoint[2]
-      << "], \"normal\": [" << rightNormal[0] << ", " << rightNormal[1] << ", " << rightNormal[2]
-      << "], \"keep\": \"" << (rightKeepPositive ? "positive" : "negative") << "\" },\n"
-      << "    \"branch\": { \"point\": [" << branchPoint[0] << ", " << branchPoint[1] << ", " << branchPoint[2]
-      << "], \"normal\": [" << branchNormal[0] << ", " << branchNormal[1] << ", " << branchNormal[2]
-      << "], \"keep\": \"" << (branchKeepPositive ? "positive" : "negative") << "\" }\n"
-      << "  },\n  \"counts\": { \"source_triangle_count\": " << source.triangles.size()
-      << ", \"side_triangle_count\": " << wall.triangles.size()
-      << ", \"main_left_cap_triangle_count\": " << leftCapTriangleCount
-      << ", \"closed_surface_triangle_count\": " << closed.triangles.size() << " },\n";
-    if (writeExportRequest) {
-      report << "  \"artifacts\": { \"surface_export_request\": \"surface_export_request.json\" }\n";
-    } else {
-      report << "  \"artifacts\": { \"wall\": \"wall.stl\", \"inflow\": \"inflow.stl\","
-        << " \"outflow\": \"outflow.stl\", \"closed_surface\": \"closed_surface.stl\","
-        << " \"region_manifest\": \"region_manifest.json\" }\n";
-    }
-    report << "}\n";
+  ONEFLOW::StlCutExportOptions exportOptions;
+  exportOptions.outputDirectory = outputDirectory;
+  exportOptions.inputStl = input;
+  exportOptions.requestJson = configuredRequestPath;
+  exportOptions.operation = "native_cpp_generic_multi_plane_stl_surface_cut";
+  exportOptions.regionFileNames = {
+      {"inflow", "inflow.stl"}, {"outflow", "outflow.stl"}};
+  for (const auto& assignment : cutRequest.regionAssignments)
+    exportOptions.subregionFileNames[assignment.subregionName] =
+        assignment.subregionName + ".stl";
+  exportOptions.reportMetadata = {
+      {"analytic_geometry_metadata_read", false},
+      {"source_region_manifest_read", false},
+      {"operating_mode", operatingMode},
+      {"cut_plane_definition", configuredRequest
+          ? "json_plane_request"
+          : (haveAnyTjunctionGeometry
+              ? "native_tjunction_parameters" : "explicit_point_normal")},
+      {"tolerance_derivation", toleranceDerived
+          ? "binary_stl_float32_ulp_and_source_edge_altitude_guard" : "explicit"},
+      {"float32_coordinate_ulp", float32Ulp},
+      {"coordinate_magnitude", coordinateMagnitude},
+      {"bounding_box_diagonal", boundingBoxDiagonal},
+      {"arithmetic_scale", arithmeticScale},
+      {"representation_error_bound", representationError},
+      {"arithmetic_error_bound", arithmeticError},
+      {"protected_minimum_feature", protectedFeature}};
+  if (writeExportRequest)
+    exportOptions.reportMetadata["artifacts"]["surface_export_request"] =
+        "surface_export_request.json";
+
+  nlohmann::json cuttingPlanes = nlohmann::json::object();
+  for (const auto& plane : cutRequest.planes) {
+    cuttingPlanes[plane.name] = {
+        {"point", plane.point}, {"normal", plane.normal},
+        {"keep", plane.keepPositive ? "positive" : "negative"}};
   }
+  exportOptions.reportMetadata["cutting_planes"] = std::move(cuttingPlanes);
+  if (configuredCaseMetadata.contains("cut_inset_diameter_factor"))
+    exportOptions.reportMetadata["cut_inset_diameter_factor"] =
+        configuredCaseMetadata.at("cut_inset_diameter_factor");
+  else if (!configuredRequest && haveAnyTjunctionGeometry)
+    exportOptions.reportMetadata["cut_inset_diameter_factor"] = cutInsetDiameterFactor;
+  if (configuredCaseMetadata.contains("geometry_parameters"))
+    exportOptions.reportMetadata["geometry_parameters"] =
+        configuredCaseMetadata.at("geometry_parameters");
+  else if (!configuredRequest && haveAnyTjunctionGeometry)
+    exportOptions.reportMetadata["geometry_parameters"] = {
+        {"main_diameter", mainDiameter},
+        {"branch_diameter", branchDiameter},
+        {"main_inlet_length", mainInletLength},
+        {"main_outlet_length", mainOutletLength},
+        {"branch_inlet_length", branchInletLength}};
+  ImplementationStageScope cutSurfaceExportStage(
+      cutSurfaceExportEvents.empty() ? implementationEvents : cutSurfaceExportEvents,
+      "cut_surface_export",
+      "Native C++ cut-surface artifact export started.",
+      exportExecutionContext ? &*exportExecutionContext : nullptr);
+  const auto exported = ONEFLOW::ExportStlCutResult(
+      source, cutRequest, cutResult, exportOptions);
+  cutSurfaceExportStage.Complete(
+      "PASS", "Shared native C++ cut-surface artifact export completed.");
 
   if (writeExportRequest) {
     std::cout << "PASS: native C++ three-plane cut produced shared-exporter request "
@@ -1138,12 +1145,63 @@ int run_cut_three(int argc, char** argv) {
     std::cout << "PASS: native C++ three-plane cut wrote " << closedPath
               << " (" << closed.triangles.size() << " triangles)\n";
   }
-  append_implementation_event(implementationEvents, "three_plane_cut",
-                              "stage_end", "PASS",
-                              "Native C++ three-plane STL cutting completed.");
+  implementationStage.Complete(
+      "PASS", "Native C++ three-plane STL cutting completed.");
   return 0;
 }
 
+
+int run_cut_request(int argc, char** argv) {
+  fs::path inputPath, requestPath, outputDirectory;
+  for (int i = 2; i < argc; ++i) {
+    const std::string option = argv[i];
+    if (i + 1 >= argc)
+      throw std::invalid_argument("missing value for " + option);
+    const std::string value = argv[++i];
+    if (option == "--input") inputPath = value;
+    else if (option == "--request") requestPath = value;
+    else if (option == "--output-directory") outputDirectory = value;
+    else throw std::invalid_argument("unknown cut-request option: " + option);
+  }
+  if (inputPath.empty() || requestPath.empty() || outputDirectory.empty())
+    throw std::invalid_argument(
+        "cut-request requires --input, --request and --output-directory");
+
+  inputPath = fs::absolute(inputPath);
+  requestPath = fs::absolute(requestPath);
+  outputDirectory = fs::absolute(outputDirectory);
+  const fs::path root = find_repository_root();
+  const fs::path relative = fs::weakly_canonical(outputDirectory).lexically_relative(root);
+  if (!relative.empty() && *relative.begin() != fs::path(".."))
+    throw std::invalid_argument(
+        "cut-request output must be outside the current source working tree");
+
+  const ONEFLOW::StlCutRequest request =
+      ONEFLOW::ReadStlCutRequestJson(requestPath.string());
+  const ONEFLOW::StlMesh source = ONEFLOW::StlMeshReader::Read(inputPath.string());
+  const ONEFLOW::StlCutResult result =
+      ONEFLOW::PlaneSetStlCutter().Execute(source, request);
+  if (request.generateCaps &&
+      (!result.topology.IsClosedGenusZeroShell() ||
+       !result.topology.HasConsistentOutwardOrientation())) {
+    throw std::runtime_error(
+        "generic PlaneSet cut did not produce one closed, outward-oriented fluid shell");
+  }
+
+  ONEFLOW::StlCutExportOptions exportOptions;
+  exportOptions.outputDirectory = outputDirectory;
+  exportOptions.inputStl = inputPath;
+  exportOptions.requestJson = requestPath;
+  exportOptions.operation = "generic_cpp_plane_set_stl_surface_cut";
+  exportOptions.regionFileNames = {
+      {"inflow", "region_inflow.stl"}, {"outflow", "region_outflow.stl"}};
+  const auto exported = ONEFLOW::ExportStlCutResult(
+      source, request, result, exportOptions);
+  const auto closedPath = exported.closedSurfaceFile;
+  std::cout << "PASS: generic C++ PlaneSet cut wrote " << closedPath
+            << " using " << request.planes.size() << " configured planes\n";
+  return 0;
+}
 
 int run_validate_square_tee(int argc, char** argv) {
   std::filesystem::path meshPath, outputPath;
@@ -1356,6 +1414,11 @@ int run_convert_stl(int argc, char** argv) {
 
 int run_inspect_stl(int argc, char** argv) {
   std::string input, output;
+  fs::path implementationEvents;
+  std::string implementationId = "oecd_nea_vattenfall.generic_planar_cut";
+  std::string stageId = "stl_shell_inspection";
+  std::string pipelineDefinitionId, executionId, parentExecutionId,
+              rootExecutionId, componentId;
   double topologyWeldTolerance = 1.0e-9;
   for (int i = 2; i < argc; ++i) {
     const std::string option = argv[i];
@@ -1363,6 +1426,14 @@ int run_inspect_stl(int argc, char** argv) {
     const std::string value = argv[++i];
     if (option == "--input") input = value;
     else if (option == "--output") output = value;
+    else if (option == "--events") implementationEvents = value;
+    else if (option == "--implementation-id") implementationId = value;
+    else if (option == "--stage-id") stageId = value;
+    else if (option == "--pipeline-definition-id") pipelineDefinitionId = value;
+    else if (option == "--execution-id") executionId = value;
+    else if (option == "--parent-execution-id") parentExecutionId = value;
+    else if (option == "--root-execution-id") rootExecutionId = value;
+    else if (option == "--component-id") componentId = value;
     else if (option == "--topology-weld-tolerance")
       topologyWeldTolerance = std::stod(value);
     else throw std::invalid_argument("unknown inspect-stl option: " + option);
@@ -1383,6 +1454,18 @@ int run_inspect_stl(int argc, char** argv) {
           "STL inspection report path must differ from the input STL path");
   }
 
+  std::optional<ONEFLOW::PipelineExecutionContext> executionContext;
+  if (!executionId.empty() || !pipelineDefinitionId.empty() ||
+      !parentExecutionId.empty() || !rootExecutionId.empty() || !componentId.empty()) {
+    executionContext = ONEFLOW::PipelineExecutionContext{
+        pipelineDefinitionId, executionId, parentExecutionId,
+        rootExecutionId, componentId};
+    executionContext->Validate();
+  }
+  ImplementationStageScope implementationStage(
+      implementationEvents, stageId,
+      "Native C++ STL shell inspection started.",
+      executionContext ? &*executionContext : nullptr, implementationId);
   const ONEFLOW::StlMesh mesh = ONEFLOW::StlMeshReader::Read(input);
   ONEFLOW::StlMeshInspectionOptions inspectionOptions;
   inspectionOptions.topologyWeldTolerance = topologyWeldTolerance;
@@ -1455,6 +1538,8 @@ int run_inspect_stl(int argc, char** argv) {
     reportFile.close();
     if (!reportFile) throw std::runtime_error("failed writing STL inspection report: " + output);
   }
+  implementationStage.Complete(
+      "PASS", "Native C++ STL shell inspection completed.");
   std::cout << document;
   return 0;
 }
@@ -1836,7 +1921,8 @@ int run_circular_tee_generic_planar_cut_volume(int argc, char** argv) {
       std::cout << "circular-tee-generic-planar-cut-volume --case-directory <dir> "
                    "--gmsh <executable> [--mesh-size <mm>] "
                    "[--operating-mode <mode>] "
-                   "[--cut-inset-diameter-factor <factor>] [--msh-version 4.1|2.2]\\n";
+                   "[--cut-inset-diameter-factor <factor>] [--containment-tolerance <m|auto>] "
+               "[--msh-version 4.1|2.2]\\n";
       return 0;
     }
     if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
@@ -1963,10 +2049,237 @@ int run_circular_tee_generic_planar_cut_volume(int argc, char** argv) {
   return 0;
 }
 
+
+int run_pipe_bend_occ_to_stl_case(int argc, char** argv) {
+  fs::path caseDirectory;
+  std::string gmshExecutable;
+  double meshSize = 0.25;
+  std::string mshVersion = "4.1";
+  for (int i = 2; i < argc; ++i) {
+    const std::string option = argv[i];
+    if (option == "--help") {
+      std::cout << "pipe-bend-occ-to-stl-case --case-directory <dir> --gmsh <executable> "
+                   "[--mesh-size <m>] [--msh-version 4.1|2.2]\\n";
+      return 0;
+    }
+    if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
+    const std::string value = argv[++i];
+    if (option == "--case-directory") caseDirectory = value;
+    else if (option == "--gmsh") gmshExecutable = value;
+    else if (option == "--mesh-size") meshSize = std::stod(value);
+    else if (option == "--msh-version") mshVersion = value;
+    else throw std::invalid_argument("unknown Pipe Bend OCC-to-STL option: " + option);
+  }
+  if (caseDirectory.empty() || gmshExecutable.empty())
+    throw std::invalid_argument("pipe-bend-occ-to-stl-case requires --case-directory and --gmsh");
+  if (!std::isfinite(meshSize) || meshSize <= 0.0)
+    throw std::invalid_argument("Pipe Bend mesh size must be positive and finite");
+  if (mshVersion != "4.1" && mshVersion != "2.2")
+    throw std::invalid_argument("Pipe Bend volume MSH version must be 4.1 or 2.2");
+
+  caseDirectory = fs::absolute(caseDirectory).lexically_normal();
+  const fs::path repositoryRoot = find_repository_root_from_executable(argv[0]);
+  require_external_case_directory(caseDirectory, repositoryRoot);
+  const fs::path inputDirectory = caseDirectory / "input";
+  const fs::path resultsDirectory = caseDirectory / "results";
+  const fs::path eventsDirectory = caseDirectory / "events";
+  fs::remove_all(eventsDirectory);
+  fs::create_directories(inputDirectory);
+  fs::create_directories(resultsDirectory);
+  fs::create_directories(eventsDirectory);
+
+  const std::string implementationId = "pipe_bend.90_degree.occ_to_stl";
+  const fs::path implementationEvents = eventsDirectory / "implementation_events.jsonl";
+  const fs::path geometryFile = inputDirectory / "pipe_bend_90_degree_occ.geo";
+  const fs::path surfaceMeshFile = inputDirectory / "pipe_bend_90_degree_occ_surface.msh";
+  const fs::path stlFile = inputDirectory / "pipe_bend_90_degree_occ.stl";
+  const fs::path volumeMeshFile = resultsDirectory / "pipe_bend_90_degree.msh";
+  for (const fs::path& stale : {
+      geometryFile, surfaceMeshFile, stlFile,
+      stlFile.parent_path() / "region_manifest.json",
+      stlFile.parent_path() / (stlFile.stem().string() + ".geometry.json"),
+      resultsDirectory / "pipe_bend_90_degree.geo",
+      volumeMeshFile,
+      resultsDirectory / "pipe_bend_90_degree.report.json",
+      resultsDirectory / "pipe_bend_90_degree.events.jsonl",
+      resultsDirectory / "occ_route.report.json"})
+    fs::remove(stale);
+
+  {
+    ImplementationStageScope stage(
+        implementationEvents, "source_geometry_generation",
+        "Native C++ OCC geometry and source surface mesh generation started.",
+        nullptr, implementationId);
+    const fs::path executable = fs::absolute(argv[0]).lexically_normal();
+    const auto geometryResult = ONEFLOW::RunProcess(
+        executable.string(),
+        {"pipe-bend-occ-geo", "--output", geometryFile.string(),
+         "--mesh-size", std::to_string(meshSize), "--msh-version", "2.2"},
+        repositoryRoot.string());
+    if (!geometryResult.started || geometryResult.exitCode != 0)
+      throw std::runtime_error("Native C++ Pipe Bend OCC geometry generation failed: " +
+          geometryResult.errorMessage + geometryResult.output);
+
+    const auto surfaceResult = ONEFLOW::RunProcess(
+        gmshExecutable,
+        {geometryFile.string(), "-2", "-format", "msh2", "-o", surfaceMeshFile.string()},
+        caseDirectory.string());
+    if (!surfaceResult.started || surfaceResult.exitCode != 0)
+      throw std::runtime_error("Gmsh Pipe Bend OCC surface meshing failed: " +
+          surfaceResult.errorMessage + surfaceResult.output);
+    if (!fs::is_regular_file(surfaceMeshFile) || fs::file_size(surfaceMeshFile) == 0)
+      throw std::runtime_error("Gmsh did not create the Pipe Bend OCC surface MSH");
+    stage.Complete("PASS", "Native C++ OCC geometry and source surface mesh generation completed.");
+  }
+
+  {
+    ImplementationStageScope stage(
+        implementationEvents, "surface_export",
+        "Native C++ named physical surface export started.",
+        nullptr, implementationId);
+    std::ifstream input(surfaceMeshFile, std::ios::binary);
+    if (!input) throw std::runtime_error("Cannot open Pipe Bend OCC surface MSH");
+    const std::string content{
+        std::istreambuf_iterator<char>{input}, std::istreambuf_iterator<char>{}};
+    if (input.bad()) throw std::runtime_error("Failed reading Pipe Bend OCC surface MSH");
+    const ONEFLOW::GmshMesh mesh = ONEFLOW::ReadGmsh22AsciiMesh(content);
+    ONEFLOW::ExportNamedSurfaceMesh(mesh, stlFile.string(), {
+        {"wall", "wall", ""},
+        {"inflow", "inflow", "inlet_port"},
+        {"outflow", "outflow", "outlet_port"}
+    });
+
+    auto hashFile = [](const fs::path& path) {
+      std::ifstream stream(path, std::ios::binary);
+      if (!stream) throw std::runtime_error("Cannot read file for SHA-256: " + path.string());
+      const std::string bytes{
+          std::istreambuf_iterator<char>{stream}, std::istreambuf_iterator<char>{}};
+      if (stream.bad()) throw std::runtime_error("Failed reading file for SHA-256: " + path.string());
+      return ONEFLOW::ComputeSha256(bytes);
+    };
+    nlohmann::json regionManifest;
+    {
+      std::ifstream stream(inputDirectory / "region_manifest.json");
+      if (!stream) throw std::runtime_error("Cannot read exported Pipe Bend region manifest");
+      stream >> regionManifest;
+    }
+    nlohmann::json geometryManifest{
+        {"schema", "oneflow.stl-geometry-manifest"},
+        {"version", 1},
+        {"asset_id", "geometry.pipe_bend.90_degree.occ_to_stl"},
+        {"geometry", "pipe_bend_90_degree"},
+        {"geometry_source", "occ_to_stl"},
+        {"units", "m"},
+        {"parameters", {
+            {"radius", 0.5}, {"bend_radius", 1.0}, {"inlet_length", 1.5},
+            {"outlet_length", 1.5}, {"angle_degrees", 90.0}, {"bend_divisions", 24}
+        }},
+        {"generator", {
+            {"name", "gmsh_opencascade_sweep"}, {"version", "1.0"},
+            {"source", "OneFLOW_Geometry_CLI"}
+        }},
+        {"surface_mesh", {
+            {"file", surfaceMeshFile.filename().string()},
+            {"sha256", hashFile(surfaceMeshFile)}
+        }},
+        {"stl_file", stlFile.filename().string()},
+        {"stl_sha256", hashFile(stlFile)},
+        {"region_manifest", "region_manifest.json"},
+        {"region_triangle_counts", {
+            {"wall", regionManifest["regions"]["wall"]["triangle_count"]},
+            {"inflow", regionManifest["regions"]["inflow"]["triangle_count"]},
+            {"outflow", regionManifest["regions"]["outflow"]["triangle_count"]}
+        }}
+    };
+    std::ofstream geometryStream(stlFile.parent_path() /
+        (stlFile.stem().string() + ".geometry.json"));
+    if (!geometryStream) throw std::runtime_error("Cannot write Pipe Bend geometry manifest");
+    geometryStream << geometryManifest.dump(2) << std::endl;
+    if (!geometryStream) throw std::runtime_error("Failed writing Pipe Bend geometry manifest");
+    stage.Complete("PASS", "Native C++ named physical surface export completed.");
+  }
+
+  {
+    ImplementationStageScope stage(
+        implementationEvents, "surface_validation",
+        "Native C++ closed-shell and region-manifest validation started.",
+        nullptr, implementationId);
+    const ONEFLOW::StlMesh surface = ONEFLOW::StlMeshReader::Read(stlFile.string());
+    ONEFLOW::StlMeshInspectionOptions inspectionOptions;
+    inspectionOptions.topologyWeldTolerance = 1.0e-9;
+    const auto inspection = ONEFLOW::InspectStlMesh(surface, inspectionOptions);
+    if (!inspection.topologyEvaluated ||
+        !inspection.topology.IsClosedGenusZeroShell() ||
+        !inspection.topology.HasConsistentOutwardOrientation())
+      throw std::runtime_error("Exported Pipe Bend STL is not a closed, outward-oriented genus-zero shell");
+    (void)ONEFLOW::ReadAndValidateStlSurfaceRegionManifest(
+        inputDirectory / "region_manifest.json", stlFile, 1.0e-10);
+    stage.Complete("PASS", "Native C++ closed-shell and region-manifest validation completed.");
+  }
+
+  ONEFLOW::NativeStlVolumeMeshOptions volumeOptions;
+  volumeOptions.stlFile = stlFile.string();
+  volumeOptions.regionManifestFile = (inputDirectory / "region_manifest.json").string();
+  volumeOptions.meshSizeMin = meshSize;
+  volumeOptions.meshSizeMax = meshSize;
+  volumeOptions.surfaceAngleDegrees = 40.0;
+  volumeOptions.curveAngleDegrees = 180.0;
+  volumeOptions.volumeMesh.gmshExecutable = gmshExecutable;
+  volumeOptions.volumeMesh.mshVersion = mshVersion;
+  volumeOptions.volumeMesh.meshFile = volumeMeshFile.string();
+  volumeOptions.volumeMesh.workingDirectory = caseDirectory.string();
+  volumeOptions.volumeMesh.reportFile =
+      (resultsDirectory / "pipe_bend_90_degree.report.json").string();
+  volumeOptions.volumeMesh.eventsFile =
+      (resultsDirectory / "pipe_bend_90_degree.events.jsonl").string();
+  volumeOptions.volumeMesh.implementationId = implementationId;
+  volumeOptions.volumeMesh.stageId = "volume_mesh_generation";
+  ONEFLOW::NativeVolumeMeshResult volumeResult;
+  {
+    ImplementationStageScope stage(
+        implementationEvents, "volume_mesh_generation",
+        "Native C++ STL volume mesh generation started.",
+        nullptr, implementationId);
+    volumeResult = ONEFLOW::GenerateAndValidateNativeStlVolumeMesh(volumeOptions);
+    stage.Complete("PASS", "Native C++ STL volume mesh generation completed.");
+  }
+
+  nlohmann::json routeReport{
+      {"schema", "oneflow.pipe-bend-route-report"},
+      {"version", 1},
+      {"geometry_variant", "90_degree"},
+      {"geometry_source", "occ_to_stl"},
+      {"geometry", geometryFile.string()},
+      {"surface_mesh", surfaceMeshFile.string()},
+      {"stl", stlFile.string()},
+      {"mesh", volumeResult.meshFile},
+      {"mesh_report", volumeResult.reportFile},
+      {"validated", true},
+      {"mesh_summary", {
+          {"node_count", volumeResult.nodeCount},
+          {"element_count", volumeResult.elementCount},
+          {"tetrahedron_count", volumeResult.tetrahedronCount},
+          {"physical_group_count", volumeResult.physicalGroupCount}
+      }}
+  };
+  const fs::path routeReportPath = resultsDirectory / "occ_route.report.json";
+  std::ofstream reportStream(routeReportPath);
+  if (!reportStream) throw std::runtime_error("Cannot write Pipe Bend OCC-to-STL route report");
+  reportStream << routeReport.dump(2) << std::endl;
+  if (!reportStream) throw std::runtime_error("Failed writing Pipe Bend OCC-to-STL route report");
+
+  std::cout << "PASS: native C++ 90-degree Pipe Bend OCC-to-STL generated "
+            << volumeResult.meshFile << std::endl;
+  return 0;
+}
+
 int run_mesh_stl_volume(int argc, char** argv) {
   ONEFLOW::NativeStlVolumeMeshOptions options;
   auto& volume = options.volumeMesh;
   ONEFLOW::TjunctionContainmentOptions tJunction;
+  fs::path implementationEvents;
+  std::string pipelineDefinitionId, executionId, parentExecutionId,
+              rootExecutionId, componentId;
   bool hasTjunctionContract = false;
   for (int i = 2; i < argc; ++i) {
     const std::string option = argv[i];
@@ -1984,6 +2297,14 @@ int run_mesh_stl_volume(int argc, char** argv) {
     else if (option == "--working-directory") volume.workingDirectory = value;
     else if (option == "--report") volume.reportFile = value;
     else if (option == "--events") volume.eventsFile = value;
+    else if (option == "--implementation-events") implementationEvents = value;
+    else if (option == "--implementation-id") volume.implementationId = value;
+    else if (option == "--stage-id") volume.stageId = value;
+    else if (option == "--pipeline-definition-id") pipelineDefinitionId = value;
+    else if (option == "--execution-id") executionId = value;
+    else if (option == "--parent-execution-id") parentExecutionId = value;
+    else if (option == "--root-execution-id") rootExecutionId = value;
+    else if (option == "--component-id") componentId = value;
     else if (option == "--mesh-size-min") options.meshSizeMin = std::stod(value);
     else if (option == "--mesh-size-max") options.meshSizeMax = std::stod(value);
     else if (option == "--surface-angle-degrees") options.surfaceAngleDegrees = std::stod(value);
@@ -1999,8 +2320,44 @@ int run_mesh_stl_volume(int argc, char** argv) {
     else throw std::invalid_argument("unknown mesh-stl-volume option: " + option);
   }
   if (hasTjunctionContract) volume.validators.push_back(std::make_shared<ONEFLOW::TjunctionContainmentValidator>(std::move(tJunction)));
-  const ONEFLOW::NativeVolumeMeshResult result =
-      ONEFLOW::GenerateAndValidateNativeStlVolumeMesh(options);
+  std::optional<ONEFLOW::PipelineExecutionContext> adapterExecutionContext;
+  if (!executionId.empty() || !pipelineDefinitionId.empty() ||
+      !parentExecutionId.empty() || !rootExecutionId.empty() || !componentId.empty()) {
+    adapterExecutionContext = ONEFLOW::PipelineExecutionContext{
+        pipelineDefinitionId, executionId, parentExecutionId,
+        rootExecutionId, componentId};
+    adapterExecutionContext->Validate();
+    volume.executionContext = adapterExecutionContext->CreateChild(
+        "oneflow.mesh.native_volume_mesh", "native_volume_mesh");
+  }
+  if (!implementationEvents.empty())
+    append_implementation_event(implementationEvents, "volume_mesh_generation",
+                                "stage_start", "RUNNING",
+                                "Native C++ STL volume mesh generation started.",
+                                adapterExecutionContext ? &*adapterExecutionContext : nullptr,
+                                volume.implementationId);
+  const ONEFLOW::NativeVolumeMeshResult result = [&]() {
+    try {
+      auto generated = ONEFLOW::GenerateAndValidateNativeStlVolumeMesh(options);
+      if (!implementationEvents.empty())
+        append_implementation_event(implementationEvents, "volume_mesh_generation",
+                                    "stage_end", "PASS",
+                                    "Native C++ STL volume mesh generation completed.",
+                                    adapterExecutionContext ? &*adapterExecutionContext : nullptr,
+                                    volume.implementationId);
+      return generated;
+    } catch (const std::exception& error) {
+      if (!implementationEvents.empty()) {
+        try {
+          append_implementation_event(implementationEvents, "volume_mesh_generation",
+                                      "stage_end", "FAIL", error.what(),
+                                      adapterExecutionContext ? &*adapterExecutionContext : nullptr,
+                                      volume.implementationId);
+        } catch (...) {}
+      }
+      throw;
+    }
+  }();
   std::cout << "Native C++ STL volume mesh: " << result.status << "\\n"
             << "  MSH: " << result.meshFile << "\\n"
             << "  Nodes: " << result.nodeCount << "\\n"
@@ -2017,6 +2374,8 @@ int run_mesh_volume(int argc, char** argv) {
   ONEFLOW::TjunctionContainmentOptions tJunction;
   bool hasTjunctionContract = false;
   std::vector<std::string> requiredGroups;
+  std::string pipelineDefinitionId, executionId, parentExecutionId,
+              rootExecutionId, componentId;
   for (int i = 2; i < argc; ++i) {
     const std::string option = argv[i];
     if (option == "--exact-physical-groups") {
@@ -2032,6 +2391,13 @@ int run_mesh_volume(int argc, char** argv) {
     else if (option == "--working-directory") options.workingDirectory = value;
     else if (option == "--report") options.reportFile = value;
     else if (option == "--events") options.eventsFile = value;
+    else if (option == "--implementation-id") options.implementationId = value;
+    else if (option == "--stage-id") options.stageId = value;
+    else if (option == "--pipeline-definition-id") pipelineDefinitionId = value;
+    else if (option == "--execution-id") executionId = value;
+    else if (option == "--parent-execution-id") parentExecutionId = value;
+    else if (option == "--root-execution-id") rootExecutionId = value;
+    else if (option == "--component-id") componentId = value;
     else if (option == "--require-group") requiredGroups.push_back(value);
     else if (option == "--tjunction-main-diameter") { tJunction.mainDiameter = std::stod(value); hasTjunctionContract = true; }
     else if (option == "--tjunction-branch-diameter") { tJunction.branchDiameter = std::stod(value); hasTjunctionContract = true; }
@@ -2042,6 +2408,13 @@ int run_mesh_volume(int argc, char** argv) {
     else throw std::invalid_argument("unknown mesh-volume option: " + option);
   }
   if (hasTjunctionContract) options.validators.push_back(std::make_shared<ONEFLOW::TjunctionContainmentValidator>(std::move(tJunction)));
+  if (!pipelineDefinitionId.empty() || !executionId.empty() ||
+      !parentExecutionId.empty() || !rootExecutionId.empty() || !componentId.empty()) {
+    options.executionContext = ONEFLOW::PipelineExecutionContext{
+        pipelineDefinitionId, executionId, parentExecutionId,
+        rootExecutionId, componentId};
+    options.executionContext->Validate();
+  }
   options.requiredPhysicalGroups = std::move(requiredGroups);
   const ONEFLOW::NativeVolumeMeshResult result =
       ONEFLOW::GenerateAndValidateNativeVolumeMesh(options);
@@ -2084,6 +2457,8 @@ void write_json_file(const fs::path& path, const nlohmann::json& value) {
 
 int run_oecd_nea_vattenfall_case(
     int argc, char** argv, const std::string& route) {
+  std::optional<ONEFLOW::PipelineExecutionContext> pipelineRoot;
+  fs::path pipelineEvents;
   try {
     const bool occNative = route == "occ_native";
     const bool genericPlanarCut = route == "generic_planar_cut";
@@ -2099,6 +2474,7 @@ int run_oecd_nea_vattenfall_case(
     double sourceMeshSize = occNative ? 0.05 : 0.03;
     double volumeMeshSize = genericPlanarCut ? 0.06 : 0.05;
     double cutInsetDiameterFactor = 0.5;
+    std::string containmentTolerance = "1.0e-6";
 
     for (int i = 2; i < argc; ++i) {
       const std::string option = argv[i];
@@ -2108,7 +2484,8 @@ int run_oecd_nea_vattenfall_case(
             << " --case-directory <dir> --gmsh <executable> "
                "[--operating-mode main_left_branch_inlets|main_inlets|branch_inlet] "
                "[--mesh-size <m>] [--volume-mesh-size <m>] "
-               "[--cut-inset-diameter-factor <factor>] [--msh-version 4.1|2.2]\n";
+               "[--cut-inset-diameter-factor <factor>] [--containment-tolerance <m|auto>] "
+               "[--msh-version 4.1|2.2]\n";
         return 0;
       }
       if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
@@ -2120,6 +2497,8 @@ int run_oecd_nea_vattenfall_case(
       else if (option == "--volume-mesh-size") volumeMeshSize = std::stod(value);
       else if (option == "--cut-inset-diameter-factor")
         cutInsetDiameterFactor = std::stod(value);
+      else if (option == "--containment-tolerance")
+        containmentTolerance = value;
       else if (option == "--msh-version") mshVersion = value;
       else throw std::invalid_argument("unknown OECD/NEA route option: " + option);
     }
@@ -2135,6 +2514,12 @@ int run_oecd_nea_vattenfall_case(
       throw std::invalid_argument("OECD/NEA source and volume mesh sizes must be positive and finite");
     if (!std::isfinite(cutInsetDiameterFactor) || cutInsetDiameterFactor < 0.0)
       throw std::invalid_argument("cut inset diameter factor must be finite and non-negative");
+    if (containmentTolerance != "auto") {
+      std::size_t parsed = 0;
+      const double value = std::stod(containmentTolerance, &parsed);
+      if (parsed != containmentTolerance.size() || !std::isfinite(value) || value <= 0.0)
+        throw std::invalid_argument("containment tolerance must be positive and finite, or auto");
+    }
     if (mshVersion != "4.1" && mshVersion != "2.2")
       throw std::invalid_argument("--msh-version must be 4.1 or 2.2");
     if (!genericPlanarCut && cutInsetDiameterFactor != 0.5)
@@ -2163,11 +2548,24 @@ int run_oecd_nea_vattenfall_case(
         geometry.at("branch_pipe").at("inlet_length").get<double>();
 
     const fs::path inputDirectory = caseDirectory / "input";
+    const fs::path eventsDirectory = caseDirectory / "events";
     const fs::path resultsDirectory = caseDirectory / "results";
     fs::remove_all(inputDirectory);
+    fs::remove_all(eventsDirectory);
     fs::remove_all(resultsDirectory);
     fs::create_directories(inputDirectory);
+    fs::create_directories(eventsDirectory);
     fs::create_directories(resultsDirectory);
+
+    const std::string routeImplementationId = "oecd_nea_vattenfall." + route;
+    pipelineRoot = ONEFLOW::PipelineExecutionContext::CreateRoot(
+        "oneflow.mesh_validation.pipe_tee.oecd_nea_vattenfall." + route,
+        route);
+    pipelineEvents = eventsDirectory / (route + ".events.jsonl");
+    append_implementation_event(pipelineEvents, route,
+        "stage_start", "RUNNING",
+        "Native C++ OECD/NEA " + route + " root execution started.",
+        &*pipelineRoot, routeImplementationId);
 
     const fs::path sourceStl = inputDirectory / (
         genericPlanarCut ? "oecd_nea_vattenfall_generic_source.stl"
@@ -2180,8 +2578,9 @@ int run_oecd_nea_vattenfall_case(
         resultsDirectory / "pipe_tee_oecd_nea_vattenfall.msh";
     fs::path meshReport = mesh;
     meshReport.replace_extension(".report.json");
-    fs::path meshEvents = mesh;
-    meshEvents.replace_extension(".events.jsonl");
+    const std::string volumeStageId =
+        genericPlanarCut ? "volume_mesh_generation" : "native_volume_mesh";
+    const fs::path meshEvents = eventsDirectory / (volumeStageId + ".events.jsonl");
 
     const fs::path generatorSource =
         repositoryRoot /
@@ -2199,7 +2598,22 @@ int run_oecd_nea_vattenfall_case(
         "--main-outlet-length", std::to_string(mainOutlet),
         "--branch-inlet-length", std::to_string(branchInlet),
         "--operating-mode", operatingMode};
-    if (invoke_cli_handler(RunOECDNEAVattenfallTeeCommand, sourceArguments) != 0)
+    std::optional<ONEFLOW::PipelineExecutionContext> sourceExecution;
+    const std::string sourceStageId =
+        genericPlanarCut ? "source_stl_generation" : "source_geometry_producer";
+    sourceExecution = pipelineRoot->CreateChild(
+        "oneflow.geometry.oecd_nea_vattenfall.source_geometry",
+        sourceStageId);
+    std::optional<ImplementationStageScope> sourceStage;
+    sourceStage.emplace(eventsDirectory / (sourceStageId + ".events.jsonl"),
+        sourceStageId,
+        "Native C++ OECD/NEA source geometry generation started.",
+        sourceExecution ? &*sourceExecution : nullptr, routeImplementationId);
+    const int sourceStatus = invoke_cli_handler(RunOECDNEAVattenfallTeeCommand, sourceArguments);
+    if (sourceStage)
+      sourceStage->Complete(sourceStatus == 0 ? "PASS" : "FAIL",
+          "Native C++ OECD/NEA source geometry generation completed.");
+    if (sourceStatus != 0)
       throw std::runtime_error("native C++ OECD/NEA OCC source generation failed");
     if (!fs::is_regular_file(sourceStl) || fs::file_size(sourceStl) == 0 ||
         !fs::is_regular_file(sourceGeo) ||
@@ -2224,12 +2638,22 @@ int run_oecd_nea_vattenfall_case(
           "--working-directory", caseDirectory.string(),
           "--report", meshReport.string(),
           "--events", meshEvents.string(),
+          "--implementation-id", routeImplementationId,
+          "--stage-id", volumeStageId,
           "--exact-physical-groups",
           "--tjunction-main-diameter", std::to_string(mainDiameter),
           "--tjunction-branch-diameter", std::to_string(branchDiameter),
           "--tjunction-main-inlet-length", std::to_string(mainInlet),
           "--tjunction-main-outlet-length", std::to_string(mainOutlet),
           "--tjunction-branch-inlet-length", std::to_string(branchInlet)};
+      const auto volumeExecution = pipelineRoot->CreateChild(
+          "oneflow.mesh.occ.native_volume_mesh", "native_volume_mesh");
+      volumeArguments.insert(volumeArguments.end(), {
+          "--pipeline-definition-id", volumeExecution.pipelineDefinitionId,
+          "--execution-id", volumeExecution.executionId,
+          "--parent-execution-id", volumeExecution.parentExecutionId,
+          "--root-execution-id", volumeExecution.rootExecutionId,
+          "--component-id", volumeExecution.componentId});
       std::vector<std::string> portGroups;
       if (operatingMode == "main_left_branch_inlets")
         portGroups = {"main_left_inflow", "main_right_outflow", "branch_inflow"};
@@ -2251,19 +2675,96 @@ int run_oecd_nea_vattenfall_case(
       if (genericPlanarCut) {
         const fs::path cutDirectory = inputDirectory / "generic_planar_cut";
         fs::remove_all(cutDirectory);
+        const double mainInset = cutInsetDiameterFactor * mainDiameter;
+        const double branchInset = cutInsetDiameterFactor * branchDiameter;
+        const std::array<double, 3> mainLeftPoint{
+            -mainInlet + mainInset, 0.0, 0.0};
+        const std::array<double, 3> mainRightPoint{
+            mainOutlet - mainInset, 0.0, 0.0};
+        const std::array<double, 3> branchPoint{
+            0.0, 0.0, branchInlet - branchInset};
+        if (!(mainLeftPoint[0] < mainRightPoint[0]) || branchPoint[2] <= 0.0)
+          throw std::invalid_argument(
+              "OECD/NEA Generic Planar Cut inset collapses or reverses a port");
+        std::map<std::string, std::pair<std::string, std::string>> regionByPlane;
+        if (operatingMode == "main_left_branch_inlets") {
+          regionByPlane = {
+              {"main_left", {"inflow", "main_left_inflow"}},
+              {"main_right", {"outflow", "main_right_outflow"}},
+              {"branch", {"inflow", "branch_inflow"}}};
+        } else if (operatingMode == "main_inlets") {
+          regionByPlane = {
+              {"main_left", {"inflow", "main_left_inflow"}},
+              {"main_right", {"inflow", "main_right_inflow"}},
+              {"branch", {"outflow", "branch_outflow"}}};
+        } else {
+          regionByPlane = {
+              {"main_left", {"outflow", "main_left_outflow"}},
+              {"main_right", {"outflow", "main_right_outflow"}},
+              {"branch", {"inflow", "branch_inflow"}}};
+        }
+        const nlohmann::json cutRequestDocument{
+            {"schema", "oneflow.generic-multi-plane-cut-request"},
+            {"version", 1},
+            {"planes", nlohmann::json::array({
+                {{"name", "main_left"}, {"point", mainLeftPoint},
+                 {"normal", {1.0, 0.0, 0.0}}, {"keep_positive", true}},
+                {{"name", "main_right"}, {"point", mainRightPoint},
+                 {"normal", {1.0, 0.0, 0.0}}, {"keep_positive", false}},
+                {{"name", "branch"}, {"point", branchPoint},
+                 {"normal", {0.0, 0.0, 1.0}}, {"keep_positive", false}}})},
+            {"region_assignments", nlohmann::json::array({
+                {{"plane_name", "main_left"},
+                 {"subregion_name", regionByPlane.at("main_left").second},
+                 {"parent_region", regionByPlane.at("main_left").first}},
+                {{"plane_name", "main_right"},
+                 {"subregion_name", regionByPlane.at("main_right").second},
+                 {"parent_region", regionByPlane.at("main_right").first}},
+                {{"plane_name", "branch"},
+                 {"subregion_name", regionByPlane.at("branch").second},
+                 {"parent_region", regionByPlane.at("branch").first}}})},
+            {"case_metadata", {
+                {"cut_inset_diameter_factor", cutInsetDiameterFactor},
+                {"geometry_parameters", {
+                    {"main_diameter", mainDiameter},
+                    {"branch_diameter", branchDiameter},
+                    {"main_inlet_length", mainInlet},
+                    {"main_outlet_length", mainOutlet},
+                    {"branch_inlet_length", branchInlet}}}}},
+            {"tolerance", 1.0e-7},
+            {"generate_caps", true}};
+        fs::create_directories(cutDirectory);
+        const fs::path cutRequestPath =
+            cutDirectory / "generic_plane_request.json";
+        {
+          std::ofstream requestFile(cutRequestPath);
+          if (!requestFile)
+            throw std::runtime_error("cannot write OECD/NEA generic plane request JSON");
+          requestFile << cutRequestDocument.dump(2) << '\n';
+          if (!requestFile)
+            throw std::runtime_error("failed writing OECD/NEA generic plane request JSON");
+        }
         cutArguments = {
             "OneFLOW_Geometry_CLI", "cut-three",
             "--input", sourceStl.string(),
             "--output-directory", cutDirectory.string(),
+            "--request", cutRequestPath.string(),
+            "--stage-id", "surface_cut",
             "--operating-mode", operatingMode,
-            "--tolerance", "1.0e-7",
-            "--units", "m",
-            "--main-diameter", std::to_string(mainDiameter),
-            "--branch-diameter", std::to_string(branchDiameter),
-            "--main-inlet-length", std::to_string(mainInlet),
-            "--main-outlet-length", std::to_string(mainOutlet),
-            "--branch-inlet-length", std::to_string(branchInlet),
-            "--cut-inset-diameter-factor", std::to_string(cutInsetDiameterFactor)};
+            "--units", "m"};
+        const auto cutExecution = pipelineRoot->CreateChild(
+            "oneflow.mesh.stl.surface_cut", "surface_cut");
+        const fs::path cutEvents = eventsDirectory / "surface_cut.events.jsonl";
+        const fs::path cutSurfaceExportEvents =
+            eventsDirectory / "cut_surface_export.events.jsonl";
+        cutArguments.insert(cutArguments.end(), {
+            "--events", cutEvents.string(),
+            "--export-events", cutSurfaceExportEvents.string(),
+            "--pipeline-definition-id", cutExecution.pipelineDefinitionId,
+            "--execution-id", cutExecution.executionId,
+            "--parent-execution-id", cutExecution.parentExecutionId,
+            "--root-execution-id", cutExecution.rootExecutionId,
+            "--component-id", cutExecution.componentId});
         if (invoke_cli_handler(run_cut_three, cutArguments) != 0)
           throw std::runtime_error("native C++ OECD/NEA three-plane STL cut failed");
 
@@ -2272,6 +2773,15 @@ int run_oecd_nea_vattenfall_case(
         const fs::path cutReportPath = cutDirectory / "cut_report.json";
         const fs::path inspectionPath =
             cutDirectory / "closed_surface.inspection.json";
+        const fs::path surfaceValidationReportPath =
+            cutDirectory / "surface_validation.report.json";
+        const auto surfaceValidationExecution = pipelineRoot->CreateChild(
+            "oneflow.mesh.stl.surface_validation", "surface_validation");
+        ImplementationStageScope surfaceValidationStage(
+            eventsDirectory / "surface_validation.events.jsonl",
+            "surface_validation",
+            "Native C++ Generic Planar Cut surface validation started.",
+            &surfaceValidationExecution, routeImplementationId);
         if (!fs::is_regular_file(volumeSurface) ||
             !fs::is_regular_file(volumeManifest) ||
             !fs::is_regular_file(cutReportPath))
@@ -2320,10 +2830,51 @@ int run_oecd_nea_vattenfall_case(
             throw std::runtime_error("Generic Planar Cut manifest is missing port subregion: " + port);
         }
 
-        const std::vector<std::string> inspectArguments{
+        // Independently reconstruct the requested planes from the original
+        // benchmark dimensions. Never derive expected values from cut_report.
+        const std::map<std::string, std::array<double, 3>> expectedPoints{
+            {"main_left", {-mainInlet + mainInset, 0.0, 0.0}},
+            {"main_right", {mainOutlet - mainInset, 0.0, 0.0}},
+            {"branch", {0.0, 0.0, branchInlet - branchInset}}};
+        const std::map<std::string, std::array<double, 3>> expectedNormals{
+            {"main_left", {1.0, 0.0, 0.0}},
+            {"main_right", {1.0, 0.0, 0.0}},
+            {"branch", {0.0, 0.0, 1.0}}};
+        const std::map<std::string, std::string> expectedKeep{
+            {"main_left", "positive"}, {"main_right", "negative"},
+            {"branch", "negative"}};
+        const auto& reportedPlanes = cutReport.at("cutting_planes");
+        if (reportedPlanes.size() != expectedPoints.size())
+          throw std::runtime_error("Generic Planar Cut report has an unexpected number of planes");
+        constexpr double planeTolerance = 1.0e-10;
+        for (const auto& [name, expectedPoint] : expectedPoints) {
+          if (!reportedPlanes.contains(name))
+            throw std::runtime_error("Generic Planar Cut report is missing plane: " + name);
+          const auto& actual = reportedPlanes.at(name);
+          for (std::size_t axis = 0; axis < 3; ++axis) {
+            if (std::abs(actual.at("point").at(axis).get<double>() - expectedPoint[axis]) > planeTolerance ||
+                std::abs(actual.at("normal").at(axis).get<double>() - expectedNormals.at(name)[axis]) > planeTolerance)
+              throw std::runtime_error("Generic Planar Cut report plane differs from original request: " + name);
+          }
+          if (actual.value("keep", std::string{}) != expectedKeep.at(name))
+            throw std::runtime_error("Generic Planar Cut report keep-side differs from original request: " + name);
+        }
+
+        std::vector<std::string> inspectArguments{
             "OneFLOW_Geometry_CLI", "inspect-stl",
             "--input", volumeSurface.string(),
             "--output", inspectionPath.string()};
+        const auto inspectionExecution = pipelineRoot->CreateChild(
+            "oneflow.mesh.stl.shell_inspection", "stl_shell_inspection");
+        const fs::path inspectionEvents =
+            eventsDirectory / "stl_shell_inspection.events.jsonl";
+        inspectArguments.insert(inspectArguments.end(), {
+            "--events", inspectionEvents.string(),
+            "--pipeline-definition-id", inspectionExecution.pipelineDefinitionId,
+            "--execution-id", inspectionExecution.executionId,
+            "--parent-execution-id", inspectionExecution.parentExecutionId,
+            "--root-execution-id", inspectionExecution.rootExecutionId,
+            "--component-id", inspectionExecution.componentId});
         if (invoke_cli_handler(run_inspect_stl, inspectArguments) != 0)
           throw std::runtime_error("native C++ Generic Planar Cut shell inspection failed");
         cutInspection = read_json_file(inspectionPath);
@@ -2337,6 +2888,44 @@ int run_oecd_nea_vattenfall_case(
             topology.value("connected_component_count", 0) != 1)
           throw std::runtime_error(
               "Generic Planar Cut failed independent native closed-shell inspection");
+
+        const auto validatedManifest =
+            ONEFLOW::ReadAndValidateStlSurfaceRegionManifest(volumeManifest, volumeSurface);
+        if (validatedManifest.regions.size() != 3 ||
+            validatedManifest.subregions.size() != expectedParents.size())
+          throw std::runtime_error(
+              "Generic Planar Cut region manifest does not match the required region/subregion contract");
+        nlohmann::json surfaceValidationReport{
+            {"schema", "oneflow.surface-validation-report"},
+            {"version", 1},
+            {"status", "PASS"},
+            {"implementation_id", routeImplementationId},
+            {"stage_id", "surface_validation"},
+            {"language", "cpp"},
+            {"blind_input", {
+                {"analytic_geometry_metadata_read", false},
+                {"source_region_manifest_read", false}}},
+            {"closed_surface", {
+                {"file", volumeSurface.string()},
+                {"sha256", validatedManifest.closedSurfaceSha256},
+                {"triangle_count", cutInspection.value("triangle_count", 0)},
+                {"topology", topology}}},
+            {"regions", nlohmann::json::object()},
+            {"subregions", nlohmann::json::object()},
+            {"manifest_validation", "PASS"},
+            {"plane_request_validation", "PASS"}};
+        for (const auto& [name, artifact] : validatedManifest.regions)
+          surfaceValidationReport["regions"][name] = {
+              {"sha256", artifact.sha256},
+              {"triangle_count", artifact.triangleCount}};
+        for (const auto& [name, artifact] : validatedManifest.subregions)
+          surfaceValidationReport["subregions"][name] = {
+              {"sha256", artifact.sha256},
+              {"triangle_count", artifact.triangleCount},
+              {"parent_region", artifact.parentRegion}};
+        write_json_file(surfaceValidationReportPath, surfaceValidationReport);
+        surfaceValidationStage.Complete(
+            "PASS", "Blind-input, native topology, and manifest partition validation passed.");
       }
 
       volumeArguments = {
@@ -2348,6 +2937,8 @@ int run_oecd_nea_vattenfall_case(
           "--msh-version", mshVersion,
           "--report", meshReport.string(),
           "--events", meshEvents.string(),
+          "--implementation-id", routeImplementationId,
+          "--stage-id", volumeStageId,
           "--working-directory", caseDirectory.string(),
           "--mesh-size-min", std::to_string(volumeMeshSize),
           "--mesh-size-max", std::to_string(volumeMeshSize),
@@ -2358,9 +2949,23 @@ int run_oecd_nea_vattenfall_case(
           "--tjunction-main-inlet-length", std::to_string(mainInlet),
           "--tjunction-main-outlet-length", std::to_string(mainOutlet),
           "--tjunction-branch-inlet-length", std::to_string(branchInlet)};
-      if (genericPlanarCut) {
-        volumeArguments.emplace_back("--tjunction-containment-tolerance");
-        volumeArguments.emplace_back("1.0e-6");
+      {
+        const auto adapterExecution = pipelineRoot->CreateChild(
+            "oneflow.mesh.stl.native_volume_mesh_adapter",
+            "stl_volume_mesh_adapter");
+        const fs::path adapterEvents =
+            eventsDirectory / "stl_volume_mesh_adapter.events.jsonl";
+        volumeArguments.insert(volumeArguments.end(), {
+            "--implementation-events", adapterEvents.string(),
+            "--pipeline-definition-id", adapterExecution.pipelineDefinitionId,
+            "--execution-id", adapterExecution.executionId,
+            "--parent-execution-id", adapterExecution.parentExecutionId,
+            "--root-execution-id", adapterExecution.rootExecutionId,
+            "--component-id", adapterExecution.componentId});
+        if (containmentTolerance != "auto") {
+          volumeArguments.emplace_back("--tjunction-containment-tolerance");
+          volumeArguments.emplace_back(containmentTolerance);
+        }
       }
       if (invoke_cli_handler(run_mesh_stl_volume, volumeArguments) != 0)
         throw std::runtime_error("native C++ OECD/NEA STL volume meshing failed");
@@ -2433,8 +3038,20 @@ int run_oecd_nea_vattenfall_case(
               << " TETRA_4 elements.\n"
               << "  Report: " << meshReport << "\n"
               << "  Route evidence: " << routeReportPath << "\n";
+    if (pipelineRoot)
+      append_implementation_event(pipelineEvents, route,
+          "stage_end", "PASS",
+          "Native C++ OECD/NEA " + route + " root execution completed.",
+          &*pipelineRoot, "oecd_nea_vattenfall." + route);
     return 0;
   } catch (const std::exception& error) {
+    if (pipelineRoot) {
+      try {
+        append_implementation_event(pipelineEvents, route,
+            "stage_end", "FAIL", error.what(), &*pipelineRoot,
+            "oecd_nea_vattenfall." + route);
+      } catch (...) {}
+    }
     std::cerr << "Native C++ OECD/NEA-Vattenfall route failed: "
               << error.what() << '\n';
     return 2;
@@ -2453,6 +3070,7 @@ int main(int argc,char** argv){
     return run_oecd_nea_vattenfall_case(argc,argv,"generic_planar_cut");
   if(argc>1 && std::string(argv[1])=="convert-stl") return run_convert_stl(argc,argv);
   if(argc>1 && std::string(argv[1])=="mesh-volume") return run_mesh_volume(argc,argv);
+  if(argc>1 && std::string(argv[1])=="pipe-bend-occ-to-stl-case") return run_pipe_bend_occ_to_stl_case(argc,argv);
   if(argc>1 && std::string(argv[1])=="mesh-stl-volume") return run_mesh_stl_volume(argc,argv);
   if(argc>1 && std::string(argv[1])=="circular-tee-occ-stl-volume") return run_circular_tee_occ_stl_volume(argc,argv);
   if(argc>1 && std::string(argv[1])=="circular-tee-occ-native-case") return run_circular_tee_occ_native_case(argc,argv);
@@ -2494,14 +3112,15 @@ int main(int argc,char** argv){
     return RunRectangularCBendDiffuserCommand(argc,argv);
   if(argc>1 && std::string(argv[1])=="rectangular-c-bend-diffuser-occ-geo")
     return RunRectangularCBendDiffuserOccGeoCommand(argc,argv);
-  if(argc>1 && std::string(argv[1])=="cut") return run_cut(argc,argv);
+  if(argc>1 && std::string(argv[1])=="cut-request") return run_cut_request(argc,argv);
+   if(argc>1 && std::string(argv[1])=="cut") return run_cut(argc,argv);
   if(argc>1 && std::string(argv[1])=="cut-three") return run_cut_three(argc,argv);
   if(argc>1 && std::string(argv[1])=="validate-square-tee") return run_validate_square_tee(argc,argv);
   if(argc>1 && std::string(argv[1])=="pipe-bend-occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
    if(argc>1 && std::string(argv[1])=="s-bend-occ-geo") return run_occ_geo(argc,argv,"s-bend");
    if(argc>1 && std::string(argv[1])=="occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
   if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\ns-bend\ncircular-pipe\nrectangular-duct\nhexagonal-duct\nrectangular-diffuser\nrectangular-c-bend-diffuser\nvariable-section-pipe\noecd-nea-vattenfall-tee\ncircular-tee-occ-native\ncircular-tee-occ-surface\n";return 0;}
-  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut [cut options] | cut-three [three-port cut options] | validate-square-tee --mesh <file.msh> [--operating-mode <mode>] [--output <report.json>] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, rectangular-c-bend-diffuser, variable-section-pipe\nOperations: oecd-nea-vattenfall-occ-native-case, oecd-nea-vattenfall-occ-to-stl-case, oecd-nea-vattenfall-manual-stl-alias-case, oecd-nea-vattenfall-generic-planar-cut-case, circular-tee-occ-native-case --case-directory <dir> --gmsh <executable> [--mesh-size <mm>], circular-tee-occ-stl-volume-case --case-directory <dir> --gmsh <executable> [--mesh-size <mm>], circular-tee-generic-planar-cut-volume --case-directory <dir> --gmsh <executable> [--mesh-size <mm>], mesh-volume --geo <file.geo>, mesh-stl-volume --stl <file.stl> --region-manifest <manifest.json> --msh <file.msh> --gmsh <executable> [--mesh-size-min <m> --mesh-size-max <m>], circular-tee-occ-stl-volume --geometry-output <file.geo> --surface-mesh <file.msh> --stl <file.stl> --msh <file.msh> --gmsh <executable> [--mesh-size <m>], mesh-volume --geo <file.geo> --msh <file.msh> --gmsh <executable> --msh-version 4.1|2.2 --report <report.json> --events <events.jsonl> [--require-group <name>], convert-stl --input <file> --output <file> --format ascii|binary, inspect-stl --input <file> [--output report.json] [--topology-weld-tolerance <value>], export-tjunction --request <json> --result <json>, export-tjunction-msh --mesh <file.msh> --output <file.stl> --result <result.json> [--msh-version 4.1|2.2] [--operating-mode <mode>], oecd-nea-vattenfall-tee, circular-tee-occ-native, circular-tee-occ-surface, square-tee-stl, square-tee-occ-geo, square-tee-export, rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, rectangular-c-bend-diffuser, rectangular-c-bend-diffuser-occ-geo, variable-section-pipe-occ-geo, cut, cut-three, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut-request --input <file.stl> --request <planes.json> --output-directory <dir> | cut [legacy two-plane options] | cut-three [T-junction adapter options] | validate-square-tee --mesh <file.msh> [--operating-mode <mode>] [--output <report.json>] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, rectangular-c-bend-diffuser, variable-section-pipe\nOperations: oecd-nea-vattenfall-occ-native-case, oecd-nea-vattenfall-occ-to-stl-case, oecd-nea-vattenfall-manual-stl-alias-case, oecd-nea-vattenfall-generic-planar-cut-case, circular-tee-occ-native-case --case-directory <dir> --gmsh <executable> [--mesh-size <mm>], circular-tee-occ-stl-volume-case --case-directory <dir> --gmsh <executable> [--mesh-size <mm>], circular-tee-generic-planar-cut-volume --case-directory <dir> --gmsh <executable> [--mesh-size <mm>], mesh-volume --geo <file.geo>, mesh-stl-volume --stl <file.stl> --region-manifest <manifest.json> --msh <file.msh> --gmsh <executable> [--mesh-size-min <m> --mesh-size-max <m>], circular-tee-occ-stl-volume --geometry-output <file.geo> --surface-mesh <file.msh> --stl <file.stl> --msh <file.msh> --gmsh <executable> [--mesh-size <m>], mesh-volume --geo <file.geo> --msh <file.msh> --gmsh <executable> --msh-version 4.1|2.2 --report <report.json> --events <events.jsonl> [--require-group <name>], convert-stl --input <file> --output <file> --format ascii|binary, inspect-stl --input <file> [--output report.json] [--topology-weld-tolerance <value>], export-tjunction --request <json> --result <json>, export-tjunction-msh --mesh <file.msh> --output <file.stl> --result <result.json> [--msh-version 4.1|2.2] [--operating-mode <mode>], oecd-nea-vattenfall-tee, circular-tee-occ-native, circular-tee-occ-surface, square-tee-stl, square-tee-occ-geo, square-tee-export, rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, rectangular-c-bend-diffuser, rectangular-c-bend-diffuser-occ-geo, variable-section-pipe-occ-geo, cut, cut-three, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
   Config c;
   if(argc>1 && (std::string(argv[1])=="pipe-bend"||std::string(argv[1])=="s-bend"||std::string(argv[1])=="circular-pipe")){
     c.geometry=argv[1];firstOption=2;

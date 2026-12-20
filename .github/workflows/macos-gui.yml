@@ -6,6 +6,7 @@ on:
     paths:
       - "tools/oneflow_gui/**"
       - "grid/case_catalog.json"
+      - "grid/stl_to_gmsh/**"
       - "grid/tests/python/stl_to_gmsh/**"
       - "tools/requirements-gui.txt"
       - "tools/geometry_cli/**"
@@ -20,6 +21,7 @@ on:
     paths:
       - "tools/oneflow_gui/**"
       - "grid/case_catalog.json"
+      - "grid/stl_to_gmsh/**"
       - "grid/tests/python/stl_to_gmsh/**"
       - "tools/requirements-gui.txt"
       - "tools/geometry_cli/**"

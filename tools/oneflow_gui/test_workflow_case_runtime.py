@@ -126,6 +126,51 @@ class WorkflowCaseRuntimeTest(unittest.TestCase):
                 '{"shared": true}\n',
             )
 
+    def test_staging_excludes_sibling_implementation_source_directories(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "generic_planar_cut"
+            for implementation in ("python", "hybrid", "cpp"):
+                entry = source / implementation / "run_case.py"
+                entry.parent.mkdir(parents=True)
+                entry.write_text("# source entry point\\n", encoding="utf-8")
+            (source / "script").mkdir()
+            (source / "script" / "grid.txt").write_text(
+                'string targetGridFileName = "results/mesh.msh";\\n',
+                encoding="utf-8",
+            )
+            (source / "input" / "python").mkdir(parents=True)
+            (source / "input" / "python" / "fixture.dat").write_text(
+                "runtime data\\n", encoding="utf-8"
+            )
+
+            plan = build_case_graph_plan([
+                {
+                    "id": "stl_to_gmsh",
+                    "directory": "generic_planar_cut",
+                    "runtime_directory": "stl_to_gmsh",
+                    "outputs": [{"id": "mesh", "path": "results/mesh.msh"}],
+                },
+            ], root)
+            run_root = root / "validation"
+            staged_root = run_root / "stl_to_gmsh"
+            # Simulate a workspace created by the previous copy-all behavior.
+            for implementation in ("python", "hybrid", "cpp"):
+                stale = staged_root / implementation
+                stale.mkdir(parents=True)
+                (stale / "stale.py").write_text("stale\\n", encoding="utf-8")
+
+            staged = prepare_case_directory(plan.steps[0], run_root, {})
+
+            for implementation in ("python", "hybrid", "cpp"):
+                self.assertFalse((staged / implementation).exists())
+            self.assertTrue((staged / "script" / "grid.txt").is_file())
+            self.assertEqual(
+                (staged / "input" / "python" / "fixture.dat").read_text(encoding="utf-8"),
+                "runtime data\\n",
+            )
+            self.assertTrue((staged / "results").is_dir())
+
     def test_rejects_parameter_file_traversal(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

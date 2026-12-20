@@ -23,6 +23,7 @@ from .process_control import (
     process_group_options,
     terminate_and_reap,
     ProcessTerminationResult,
+    ProcessOwnershipResult,
     validate_process_command,
 )
 from .process_execution import cleanup_process_resources
@@ -80,6 +81,7 @@ def run_host(
     final_message = "Background host failed."
     return_code = 1
     stop_requested = False
+    ownership_result: ProcessOwnershipResult | None = None
     job_attached = False
     termination_result: ProcessTerminationResult | None = None
     cleanup_complete = True
@@ -97,6 +99,9 @@ def run_host(
                 **process_group_options(no_console=True),
             )
             job_attached = attach_process_job(process)
+            ownership_result = vars(process).get("_oneflow_ownership_result")
+            if ownership_result is None:
+                ownership_result = ProcessOwnershipResult("windows_job_object" if job_attached else "not_applicable", True if job_attached else False, True if job_attached else None, "legacy_attach_result", diagnostic="Compatibility attach result; detailed evidence unavailable.")
             task = registry.update(
                 task_id,
                 lambda current: replace(
@@ -172,6 +177,7 @@ def run_host(
                     process,
                     job_attached=job_attached,
                     termination_result=termination_result,
+                    ownership_result=ownership_result,
                 )
                 _write_log(
                     log_file,

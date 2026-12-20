@@ -1,7 +1,8 @@
 #include "SquarePipeTeeGeometryCLI.h"
 
-#include "GeometryHash.h"
+#include "GmshMeshReader.h"
 #include "StlMeshIO.h"
+#include "TjunctionSurfaceExporter.h"
 #include "StlSurfaceTopology.h"
 
 #include <nlohmann/json.hpp>
@@ -98,103 +99,37 @@ std::vector<NamedTriangle> BuildManualSurface() {
     return faces;
 }
 
-std::string TrimLine(std::string line) {
-    const auto first=line.find_first_not_of(" \t\r\n");
-    if(first==std::string::npos) return {};
-    const auto last=line.find_last_not_of(" \t\r\n");
-    return line.substr(first,last-first+1);
-}
-
 std::string ReadBytes(const std::filesystem::path& path) {
     std::ifstream in(path,std::ios::binary);
     if(!in) throw std::runtime_error("cannot read generated STL: "+path.string());
     return std::string(std::istreambuf_iterator<char>(in),{});
 }
-std::string HashFile(const std::filesystem::path& path) {
-    return ONEFLOW::ComputeSha256(ReadBytes(path));
-}
-void WriteMesh(const std::filesystem::path& path, const std::vector<ONEFLOW::StlTriangle>& triangles,
-               const std::string& header) {
-    ONEFLOW::StlMesh mesh; mesh.header=header; mesh.triangles=triangles;
-    ONEFLOW::StlMeshWriter::WriteBinary(path.string(),mesh);
-}
 
-void WriteRegionArtifacts(const std::filesystem::path& output,
-                          const std::vector<NamedTriangle>& source,
-                          const std::string& mode,
-                          const std::string& sourceKind) {
-    std::map<std::string,std::vector<ONEFLOW::StlTriangle>> regions{
-        {"wall",{}},{"inflow",{}},{"outflow",{}}};
-    std::map<std::string,std::vector<ONEFLOW::StlTriangle>> ports;
-    std::map<std::string,std::string> portParents;
-    for (const auto& [port,name] : PortMap(mode)) {
-        ports[name]={}; portParents[name]=name.ends_with("_inflow")?"inflow":"outflow";
-    }
-    std::map<std::string,std::string> rawToName;
-    for (const auto& [port,name] : PortMap(mode)) rawToName[port]=name;
-    std::vector<ONEFLOW::StlTriangle> closed;
-    closed.reserve(source.size());
-    for (const auto& item : source) {
-        closed.push_back(item.triangle);
-        if (item.patch=="wall") regions["wall"].push_back(item.triangle);
-        else {
-            const auto found=rawToName.find(item.patch);
-            if(found==rawToName.end()) throw std::runtime_error("unexpected source surface patch: "+item.patch);
-            const std::string& name=found->second;
-            const std::string& parent=portParents.at(name);
-            ports[name].push_back(item.triangle);
-            regions[parent].push_back(item.triangle);
-        }
-    }
-    if(regions["wall"].empty()||regions["inflow"].empty()||regions["outflow"].empty())
-        throw std::runtime_error("square T-junction surface must contain wall, inflow and outflow");
-    for(const auto& [name,triangles]:ports)
-        if(triangles.empty()) throw std::runtime_error("square T-junction port is empty: "+name);
-
-    WriteMesh(output,closed,"oneflow_square_duct_pipe_tee");
-    Json manifest={
-        {"schema","oneflow.stl-surface-regions"},{"version",1},
-        {"closed_surface_sha256",HashFile(output)},
-        {"regions",Json::object()},{"subregions",Json::object()}
-    };
-    for(const std::string parent:{"wall","inflow","outflow"}) {
-        const auto path=output.parent_path()/(output.stem().string()+"."+parent+".stl");
-        WriteMesh(path,regions[parent],"square_tee_"+parent);
-        manifest["regions"][parent]={
-            {"file",path.filename().string()},{"sha256",HashFile(path)},
-            {"triangle_count",regions[parent].size()}
-        };
-    }
-    for(const auto& [name,triangles]:ports) {
-        const auto path=output.parent_path()/(output.stem().string()+"."+name+".stl");
-        WriteMesh(path,triangles,"square_tee_"+name);
-        manifest["subregions"][name]={
-            {"file",path.filename().string()},{"sha256",HashFile(path)},
-            {"triangle_count",triangles.size()},{"parent_region",portParents.at(name)}
-        };
-    }
+void WriteGeometryMetadata(
+    const std::filesystem::path& output,
+    const std::string& sourceKind,
+    const std::string& mode,
+    const Json& exportResult) {
+    if(exportResult.value("status",std::string{})!="success")
+        throw std::runtime_error("shared T-junction exporter returned a non-success result");
     const auto manifestPath=output.parent_path()/"region_manifest.json";
-    std::ofstream mf(manifestPath);
-    if(!mf) throw std::runtime_error("cannot write square T-junction region manifest");
-    mf<<manifest.dump(2)<<'\n';
-
     const auto geometryPath=output.parent_path()/(output.stem().string()+".geometry.json");
     Json geometry={
         {"schema","oneflow.generated-geometry"},{"version",1},
         {"geometry","square_duct_pipe_tee"},{"geometry_source",sourceKind},
         {"operating_mode",mode},{"units","m"},
-        {"parameters",{{"main_length",4.0},{"branch_length",2.0},{"cross_section",{1.0,1.0}},
+        {"parameters",{{"main_length",4.0},{"branch_length",2.0},
+                       {"cross_section",{1.0,1.0}},
                        {"main_axis","+X"},{"branch_axis","+Z"}}},
         {"region_manifest",manifestPath.filename().string()},
-        {"stl_file",output.filename().string()},{"stl_sha256",HashFile(output)},
-        {"surface",{{"triangle_count",closed.size()},
-                    {"region_triangle_counts",{{"wall",regions["wall"].size()},
-                                                {"inflow",regions["inflow"].size()},
-                                                {"outflow",regions["outflow"].size()}}}}}
+        {"stl_file",output.filename().string()},
+        {"stl_sha256",exportResult.at("closed_surface_sha256")},
+        {"surface",exportResult.at("surface")}
     };
-    std::ofstream gf(geometryPath);
-    if(!gf) throw std::runtime_error("cannot write square T-junction geometry manifest");
-    gf<<geometry.dump(2)<<'\n';
+    std::ofstream geometryStream(geometryPath);
+    if(!geometryStream) throw std::runtime_error("cannot write square T-junction geometry manifest");
+    geometryStream<<geometry.dump(2)<<'\n';
+    if(!geometryStream) throw std::runtime_error("failed writing square T-junction geometry manifest");
 }
 
 void ValidateMode(const std::string& mode) { (void)PortMap(mode); }
@@ -269,8 +204,10 @@ int RunManualStl(int argc,char** argv) {
     }
     ValidateMode(mode);
     if(output.empty()) throw std::invalid_argument("square-tee-stl requires --output");
-    auto named=BuildManualSurface();
-    ONEFLOW::StlMesh closed; closed.header="oneflow_square_duct_pipe_tee";
+
+    const auto named=BuildManualSurface();
+    ONEFLOW::StlMesh closed;
+    closed.header="oneflow_square_duct_pipe_tee";
     for(const auto& item:named) closed.triangles.push_back(item.triangle);
     const auto topology=ONEFLOW::AnalyzeStlSurface(closed,1.0e-9);
     if(!topology.IsClosedGenusZeroShell()||!topology.HasConsistentOutwardOrientation())
@@ -282,11 +219,114 @@ int RunManualStl(int argc,char** argv) {
             ", duplicate_triangles="+std::to_string(topology.duplicateTriangleCount)+
             ", euler="+std::to_string(topology.eulerCharacteristic)+
             ", signed_volume="+std::to_string(topology.signedVolume));
-    std::filesystem::create_directories(output.parent_path());
-    WriteRegionArtifacts(output,named,mode,"manual_stl_cpp");
-    std::cout<<"PASS: native C++ Manual STL square T-junction "<<output
-             <<" ("<<closed.triangles.size()<<" triangles)\n";
+
+    Json request={
+        {"schema","oneflow.tjunction-surface-export-request"},
+        {"version",1},
+        {"output",std::filesystem::absolute(output).lexically_normal().string()},
+        {"operating_mode",mode},
+        {"wall_faces",Json::array()},
+        {"port_faces",{
+            {"main_left",Json::array()},
+            {"main_right",Json::array()},
+            {"branch",Json::array()}
+        }},
+        {"additional_subregions",Json::object()}
+    };
+    for(const auto& item:named) {
+        Json face=Json::array();
+        for(const auto& point:item.triangle.vertices)
+            face.push_back(Json::array({point[0],point[1],point[2]}));
+        if(item.patch=="wall") request["wall_faces"].push_back(std::move(face));
+        else if(request["port_faces"].contains(item.patch))
+            request["port_faces"][item.patch].push_back(std::move(face));
+        else throw std::runtime_error("unexpected manual square surface patch: "+item.patch);
+    }
+    for(const char* port:{"main_left","main_right","branch"})
+        if(request["port_faces"][port].empty())
+            throw std::runtime_error(std::string("manual square T-junction port is empty: ")+port);
+    if(request["wall_faces"].empty())
+        throw std::runtime_error("manual square T-junction wall is empty");
+
+    const auto normalizedOutput=std::filesystem::absolute(output).lexically_normal();
+    std::filesystem::create_directories(normalizedOutput.parent_path());
+    const auto requestPath=normalizedOutput.string()+".request.json";
+    const auto resultPath=normalizedOutput.parent_path()/
+        (normalizedOutput.stem().string()+".export-result.json");
+    {
+        std::ofstream requestStream(requestPath);
+        if(!requestStream) throw std::runtime_error("cannot write square T-junction export request");
+        requestStream<<request.dump(2)<<'\n';
+        if(!requestStream) throw std::runtime_error("failed writing square T-junction export request");
+    }
+    try {
+        ONEFLOW::ExportTjunctionSurfaceRequest(requestPath,resultPath.string());
+    } catch(...) {
+        std::error_code ignored;
+        std::filesystem::remove(requestPath,ignored);
+        throw;
+    }
+    std::error_code cleanupError;
+    std::filesystem::remove(requestPath,cleanupError);
+
+    std::ifstream resultStream(resultPath);
+    if(!resultStream) throw std::runtime_error("shared T-junction exporter did not write its result document");
+    Json exportResult;
+    resultStream>>exportResult;
+    WriteGeometryMetadata(normalizedOutput,"manual_stl_cpp",mode,exportResult);
+    std::filesystem::remove(resultPath,cleanupError);
+
+    std::cout<<"PASS: native C++ Manual STL square T-junction "<<normalizedOutput
+             <<" ("<<exportResult.at("surface").at("triangle_count")<<" triangles)\n";
     return 0;
+}
+
+void OrientAndValidateSurfaceMesh(ONEFLOW::GmshMesh& mesh) {
+    double signedVolume=0.0;
+    for(const auto& element:mesh.elements) {
+        if(element.entityDimension!=2) continue;
+        if(element.type!=2||element.nodeTags.size()!=3)
+            throw std::invalid_argument("Square T-junction OCC export accepts only TRI_3 surface elements");
+        V points[3]{};
+        for(std::size_t corner=0;corner<3;++corner) {
+            const auto node=mesh.nodeTagToIndex.find(element.nodeTags[corner]);
+            if(node==mesh.nodeTagToIndex.end()||node->second>=mesh.nodes.size())
+                throw std::runtime_error("Square T-junction surface element references an unknown node");
+            points[corner]=mesh.nodes[node->second].coordinates;
+        }
+        signedVolume+=Dot(points[0],Cross(points[1],points[2]))/6.0;
+    }
+    if(!std::isfinite(signedVolume)||std::abs(signedVolume)<=1.0e-18)
+        throw std::runtime_error("Square T-junction OCC surface has zero or non-finite signed volume");
+    if(signedVolume<0.0) {
+        for(auto& element:mesh.elements)
+            if(element.entityDimension==2&&element.type==2)
+                std::swap(element.nodeTags[1],element.nodeTags[2]);
+    }
+
+    ONEFLOW::StlMesh closed;
+    closed.header="oneflow_square_duct_pipe_tee";
+    for(const auto& element:mesh.elements) {
+        if(element.entityDimension!=2) continue;
+        ONEFLOW::StlTriangle triangle;
+        for(std::size_t corner=0;corner<3;++corner) {
+            const auto node=mesh.nodeTagToIndex.find(element.nodeTags[corner]);
+            if(node==mesh.nodeTagToIndex.end()||node->second>=mesh.nodes.size())
+                throw std::runtime_error("Square T-junction surface element references an unknown node");
+            triangle.vertices[corner]=mesh.nodes[node->second].coordinates;
+        }
+        triangle.normal=Normal(triangle);
+        closed.triangles.push_back(triangle);
+    }
+    const auto topology=ONEFLOW::AnalyzeStlSurface(closed,1.0e-8);
+    if(!topology.IsClosedGenusZeroShell()||!topology.HasConsistentOutwardOrientation())
+        throw std::runtime_error(
+            "native C++ OCC surface export failed closed-shell validation: triangles="+
+            std::to_string(closed.triangles.size())+", boundary_edges="+
+            std::to_string(topology.boundaryEdgeCount)+", non_manifold_edges="+
+            std::to_string(topology.nonManifoldEdgeCount)+", components="+
+            std::to_string(topology.connectedComponentCount)+
+            ", duplicate_triangles="+std::to_string(topology.duplicateTriangleCount));
 }
 
 int RunOccExport(int argc,char** argv) {
@@ -302,234 +342,52 @@ int RunOccExport(int argc,char** argv) {
         else throw std::invalid_argument("unknown square tee OCC export option: "+option);
     }
     ValidateMode(mode);
-    if(input.empty()||output.empty()) throw std::invalid_argument("square-tee-export requires --input and --output");
-    std::ifstream file(input,std::ios::binary);
-    if(!file) throw std::runtime_error("cannot open Gmsh surface mesh: "+input.string());
-    const std::string meshText(std::istreambuf_iterator<char>(file),{});
-    std::istringstream lines(meshText);
-    std::string line;
-    std::vector<std::string> records;
-    while(std::getline(lines,line)) records.push_back(TrimLine(line));
+    if(input.empty()||output.empty())
+        throw std::invalid_argument("square-tee-export requires --input and --output");
 
-    double meshVersion=0.0;
-    bool binary=false, sawMeshFormat=false, sawNodes=false, sawElements=false;
-    for(std::size_t i=0;i<records.size();++i) {
-        if(records[i]=="$MeshFormat") {
-            sawMeshFormat=true;
-            if(i+1>=records.size()) throw std::runtime_error("truncated $MeshFormat section");
-            std::istringstream format(records[i+1]);
-            int fileType=0, dataSize=0;
-            if(!(format>>meshVersion>>fileType>>dataSize))
-                throw std::runtime_error("invalid Gmsh $MeshFormat record");
-            binary=(fileType!=0);
-            if(dataSize!=4&&dataSize!=8) throw std::runtime_error("unsupported Gmsh floating-point data size");
-            if(binary) throw std::runtime_error("binary Gmsh MSH files are not supported; use ASCII MSH 4.1");
-        }
-    }
-    if(!sawMeshFormat) throw std::runtime_error("Gmsh surface file has no $MeshFormat section");
-    if(meshVersion<2.0 || meshVersion>=5.0)
-        throw std::runtime_error("unsupported Gmsh MSH version: "+std::to_string(meshVersion));
+    const std::string meshText=ReadBytes(input);
+    const auto formatMarker=meshText.find("$MeshFormat");
+    if(formatMarker==std::string::npos)
+        throw std::runtime_error("Gmsh surface file has no $MeshFormat section");
+    std::istringstream format(meshText.substr(formatMarker+std::string("$MeshFormat").size()));
+    double version=0.0;
+    int fileType=0,dataSize=0;
+    if(!(format>>version>>fileType>>dataSize))
+        throw std::runtime_error("invalid Gmsh $MeshFormat record");
+    if(fileType!=0)
+        throw std::runtime_error("binary Gmsh MSH files are not supported; use ASCII MSH 4.1 or 2.2");
+    if(dataSize!=4&&dataSize!=8)
+        throw std::runtime_error("unsupported Gmsh floating-point data size");
 
-    std::map<long long,V> nodes;
-    std::vector<NamedTriangle> named;
-    std::size_t nodeCount=0, elementCount=0, triangleCount=0, skippedElementCount=0;
-    auto sectionBody=[&](const std::string& begin,const std::string& finish)->std::string {
-        const auto first=std::find(records.begin(),records.end(),begin);
-        if(first==records.end()) return {};
-        const auto last=std::find(first+1,records.end(),finish);
-        if(last==records.end()) throw std::runtime_error("unterminated Gmsh section "+begin);
-        std::ostringstream body;
-        for(auto it=first+1;it!=last;++it) body<<*it<<'\n';
-        return body.str();
-    };
-    const std::string nodeBody=sectionBody("$Nodes","$EndNodes");
-    const std::string elementBody=sectionBody("$Elements","$EndElements");
-    sawNodes=!nodeBody.empty(); sawElements=!elementBody.empty();
-    if(!sawNodes||!sawElements)
-        throw std::runtime_error("Gmsh surface file is missing $Nodes or $Elements");
+    ONEFLOW::GmshMesh mesh;
+    if(version>=4.0&&version<5.0)
+        mesh=ONEFLOW::ReadGmsh41AsciiMesh(meshText);
+    else if(version>=2.0&&version<4.0)
+        mesh=ONEFLOW::ReadGmsh22AsciiMesh(meshText);
+    else
+        throw std::runtime_error("unsupported Gmsh MSH version: "+std::to_string(version));
 
-    if(meshVersion<4.0) {
-        std::istringstream nodeRows(nodeBody);
-        long long count=0;
-        if(!(nodeRows>>count)||count<0) throw std::runtime_error("invalid MSH2 node count");
-        nodeCount=static_cast<std::size_t>(count);
-        for(long long k=0;k<count;++k) {
-            long long tag=0; V point{};
-            if(!(nodeRows>>tag>>point[0]>>point[1]>>point[2])||tag<=0||
-               !std::all_of(point.begin(),point.end(),[](double x){return std::isfinite(x);}))
-                throw std::runtime_error("invalid MSH2 node record at index "+std::to_string(k));
-            if(!nodes.emplace(tag,point).second)
-                throw std::runtime_error("duplicate MSH2 node tag "+std::to_string(tag));
-        }
-        std::istringstream elementRows(elementBody);
-        long long countElements=0;
-        if(!(elementRows>>countElements)||countElements<0)
-            throw std::runtime_error("invalid MSH2 element count");
-        elementCount=static_cast<std::size_t>(countElements);
-        for(long long k=0;k<countElements;++k) {
-            long long element=0; int type=0,tagCount=0;
-            if(!(elementRows>>element>>type>>tagCount)||element<=0||tagCount<0)
-                throw std::runtime_error("invalid MSH2 element record at index "+std::to_string(k));
-            std::vector<long long> tags(static_cast<std::size_t>(tagCount));
-            for(auto& tag:tags) if(!(elementRows>>tag))
-                throw std::runtime_error("truncated MSH2 element tags");
-            if(type!=2) { ++skippedElementCount; continue; }
-            long long ids[3]{};
-            if(!(elementRows>>ids[0]>>ids[1]>>ids[2]))
-                throw std::runtime_error("truncated MSH2 TRI_3 connectivity");
-            ONEFLOW::StlTriangle triangle;
-            for(int q=0;q<3;++q) {
-                const auto found=nodes.find(ids[q]);
-                if(found==nodes.end()) throw std::runtime_error("MSH2 triangle references missing node "+std::to_string(ids[q]));
-                triangle.vertices[q]=found->second;
-            }
-            const auto allOn=[&](int axis,double value) {
-                return std::all_of(triangle.vertices.begin(),triangle.vertices.end(),
-                    [&](const V& point){return std::abs(point[axis]-value)<=1.0e-7;});
-            };
-            std::string patch=allOn(0,-2.0)?"main_left":
-                allOn(0,2.0)?"main_right":allOn(2,2.5)?"branch":"wall";
-            const V cross=Cross(Sub(triangle.vertices[1],triangle.vertices[0]),
-                                Sub(triangle.vertices[2],triangle.vertices[0]));
-            const double area2=Norm(cross);
-            if(!std::isfinite(area2)||!(area2>0.0))
-                throw std::runtime_error("degenerate MSH2 OCC surface triangle "+std::to_string(element));
-            triangle.normal={cross[0]/area2,cross[1]/area2,cross[2]/area2};
-            named.push_back({triangle,patch}); ++triangleCount;
-        }
-    } else {
-        std::istringstream nodeRows(nodeBody);
-        long long blocks=0,total=0,minTag=0,maxTag=0;
-        if(!(nodeRows>>blocks>>total>>minTag>>maxTag)||blocks<0||total<0)
-            throw std::runtime_error("invalid MSH4 $Nodes header");
-        nodeCount=static_cast<std::size_t>(total);
-        for(long long b=0;b<blocks;++b) {
-            int entityDim=0,entityTag=0,parametric=0; long long inBlock=0;
-            if(!(nodeRows>>entityDim>>entityTag>>parametric>>inBlock)||
-               entityDim<0||entityDim>3||(parametric!=0&&parametric!=1)||inBlock<0)
-                throw std::runtime_error("invalid MSH4 node block header "+std::to_string(b));
-            (void)entityTag;
-            std::vector<long long> tags(static_cast<std::size_t>(inBlock));
-            for(auto& tag:tags) if(!(nodeRows>>tag)||tag<=0)
-                throw std::runtime_error("truncated/invalid MSH4 node tags in block "+std::to_string(b));
-            for(long long tag:tags) {
-                V point{};
-                if(!(nodeRows>>point[0]>>point[1]>>point[2])||
-                   !std::all_of(point.begin(),point.end(),[](double x){return std::isfinite(x);}))
-                    throw std::runtime_error("invalid MSH4 node coordinates for tag "+std::to_string(tag));
-                if(parametric) {
-                    double parameter=0.0;
-                    for(int d=0;d<entityDim;++d)
-                        if(!(nodeRows>>parameter)||!std::isfinite(parameter))
-                            throw std::runtime_error("invalid MSH4 parametric coordinate for node "+std::to_string(tag));
-                }
-                if(!nodes.emplace(tag,point).second)
-                    throw std::runtime_error("duplicate MSH4 node tag "+std::to_string(tag));
-            }
-        }
-        if(nodes.size()!=nodeCount)
-            throw std::runtime_error("MSH4 node count mismatch: header="+std::to_string(nodeCount)+
-                                     ", parsed="+std::to_string(nodes.size()));
-        if(!nodes.empty()&&(nodes.begin()->first<minTag||nodes.rbegin()->first>maxTag))
-            throw std::runtime_error("MSH4 node tags fall outside the declared min/max range");
-
-        std::istringstream elementRows(elementBody);
-        long long elementBlocks=0,totalElements=0,minElement=0,maxElement=0;
-        if(!(elementRows>>elementBlocks>>totalElements>>minElement>>maxElement)||
-           elementBlocks<0||totalElements<0)
-            throw std::runtime_error("invalid MSH4 $Elements header");
-        elementCount=static_cast<std::size_t>(totalElements);
-        long long parsedElements=0;
-        auto nodesPerElement=[](int type)->int {
-            switch(type) {
-                case 1: return 2;   // 2-node line
-                case 2: return 3;   // 3-node triangle
-                case 3: return 4;   // 4-node quadrangle
-                case 15: return 1;  // point
-                default: return -1;
-            }
-        };
-        for(long long b=0;b<elementBlocks;++b) {
-            int entityDim=0,entityTag=0,type=0; long long inBlock=0;
-            if(!(elementRows>>entityDim>>entityTag>>type>>inBlock)||inBlock<0)
-                throw std::runtime_error("invalid MSH4 element block header "+std::to_string(b));
-            (void)entityTag;
-            const int width=nodesPerElement(type);
-            if(width<0)
-                throw std::runtime_error("unsupported Gmsh element type "+std::to_string(type)+
-                                         " in MSH4 block; expected linear point/line/triangle/quadrangle");
-            const int expectedDimension=type==15?0:(type==1?1:2);
-            if(entityDim!=expectedDimension)
-                throw std::runtime_error("MSH4 element block dimension does not match element type "+std::to_string(type));
-            for(long long k=0;k<inBlock;++k) {
-                long long element=0;
-                if(!(elementRows>>element)||element<=0)
-                    throw std::runtime_error("invalid MSH4 element tag in block "+std::to_string(b));
-                std::vector<long long> ids(static_cast<std::size_t>(width));
-                for(auto& id:ids) if(!(elementRows>>id))
-                    throw std::runtime_error("truncated MSH4 element connectivity for element "+std::to_string(element));
-                ++parsedElements;
-                if(type!=2) { ++skippedElementCount; continue; }
-                ONEFLOW::StlTriangle triangle;
-                for(int q=0;q<3;++q) {
-                    const auto found=nodes.find(ids[q]);
-                    if(found==nodes.end())
-                        throw std::runtime_error("MSH4 triangle "+std::to_string(element)+
-                                                 " references missing node "+std::to_string(ids[q]));
-                    triangle.vertices[q]=found->second;
-                }
-                const auto allOn=[&](int axis,double value) {
-                    return std::all_of(triangle.vertices.begin(),triangle.vertices.end(),
-                        [&](const V& point){return std::abs(point[axis]-value)<=1.0e-7;});
-                };
-                std::string patch=allOn(0,-2.0)?"main_left":
-                    allOn(0,2.0)?"main_right":allOn(2,2.5)?"branch":"wall";
-                const V cross=Cross(Sub(triangle.vertices[1],triangle.vertices[0]),
-                                    Sub(triangle.vertices[2],triangle.vertices[0]));
-                const double area2=Norm(cross);
-                if(!std::isfinite(area2)||!(area2>0.0))
-                    throw std::runtime_error("degenerate MSH4 OCC surface triangle "+std::to_string(element));
-                triangle.normal={cross[0]/area2,cross[1]/area2,cross[2]/area2};
-                named.push_back({triangle,patch}); ++triangleCount;
-            }
-        }
-        if(parsedElements!=totalElements)
-            throw std::runtime_error("MSH4 element count mismatch: header="+
-                std::to_string(totalElements)+", parsed="+std::to_string(parsedElements));
-        (void)minElement; (void)maxElement;
-    }
-    if(named.empty()) {
-        throw std::runtime_error(
-            "Gmsh file contains no TRI_3 surface elements: nodes="+std::to_string(nodeCount)+
-            ", elements="+std::to_string(elementCount)+
-            ", triangles="+std::to_string(triangleCount)+
-            ", skipped_elements="+std::to_string(skippedElementCount)+
-            ", parsed_nodes="+std::to_string(nodes.size()));
-    }
-    double signedVolume=0.0;
-    for(const auto& item:named) {
-        const auto& p=item.triangle.vertices;
-        signedVolume+=Dot(p[0],Cross(p[1],p[2]))/6.0;
-    }
-    if(signedVolume<0.0) for(auto& item:named) {
-        std::swap(item.triangle.vertices[1],item.triangle.vertices[2]);
-        item.triangle.normal=Normal(item.triangle);
-    }
-    ONEFLOW::StlMesh closed; for(const auto& item:named) closed.triangles.push_back(item.triangle);
-    const auto topology=ONEFLOW::AnalyzeStlSurface(closed,1.0e-8);
-    if(!topology.IsClosedGenusZeroShell()||!topology.HasConsistentOutwardOrientation())
-        throw std::runtime_error(
-            "native C++ OCC surface export failed closed-shell validation: triangles="+
-            std::to_string(named.size())+", boundary_edges="+
-            std::to_string(topology.boundaryEdgeCount)+", non_manifold_edges="+
-            std::to_string(topology.nonManifoldEdgeCount)+", components="+
-            std::to_string(topology.connectedComponentCount)+
-            ", duplicate_triangles="+std::to_string(topology.duplicateTriangleCount));
+    OrientAndValidateSurfaceMesh(mesh);
     std::filesystem::create_directories(output.parent_path());
-    WriteRegionArtifacts(output,named,mode,"occ_to_stl_cpp");
+    const auto resultPath=output.parent_path()/(output.stem().string()+".export-result.json");
+    ONEFLOW::ExportTjunctionSurfaceMesh(
+        mesh,output.string(),mode,resultPath.string());
+
+    std::ifstream resultStream(resultPath);
+    if(!resultStream) throw std::runtime_error("shared T-junction exporter did not write its result document");
+    Json exportResult;
+    resultStream>>exportResult;
+    if(exportResult.value("status",std::string{})!="success")
+        throw std::runtime_error("shared T-junction exporter returned a non-success result");
+
+    WriteGeometryMetadata(output,"occ_to_stl_cpp",mode,exportResult);
+
+    std::error_code cleanupError;
+    std::filesystem::remove(resultPath,cleanupError);
     std::cout<<"PASS: native C++ OCC-to-STL export "<<output
-             <<" ("<<named.size()<<" triangles; parsed "<<nodes.size()
-             <<" nodes and "<<elementCount<<" elements)\n";
+             <<" ("<<exportResult.at("surface").at("triangle_count")
+             <<" triangles; parsed "<<mesh.nodes.size()
+             <<" nodes and "<<mesh.elements.size()<<" elements)\n";
     return 0;
 }
 } // namespace

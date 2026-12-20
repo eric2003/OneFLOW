@@ -40,6 +40,72 @@ surface in the current CFD export convention. Boundary roles are explicit
 configuration; they are not inferred from STL shape or triangle winding.
 The cutter itself must not restrict the number or names of boundary roles.
 
+Canonical request format
+------------------------
+
+The version-1 JSON request keeps geometric plane definitions separate from
+physical-region assignments. A minimal three-port request has this shape:
+
+.. code-block:: json
+
+   {
+     "schema": "oneflow.generic-multi-plane-cut-request",
+     "version": 1,
+     "planes": [
+       {
+         "name": "main_left",
+         "point": [-1.15, 0.0, 0.0],
+         "normal": [1.0, 0.0, 0.0],
+         "keep_positive": true
+       },
+       {
+         "name": "main_right",
+         "point": [1.15, 0.0, 0.0],
+         "normal": [1.0, 0.0, 0.0],
+         "keep_positive": false
+       },
+       {
+         "name": "branch",
+         "point": [0.0, 0.0, 0.643],
+         "normal": [0.0, 0.0, 1.0],
+         "keep_positive": false
+       }
+     ],
+     "region_assignments": [
+       {
+         "plane_name": "main_left",
+         "subregion_name": "main_left_inflow",
+         "parent_region": "inflow"
+       },
+       {
+         "plane_name": "main_right",
+         "subregion_name": "main_right_outflow",
+         "parent_region": "outflow"
+       },
+       {
+         "plane_name": "branch",
+         "subregion_name": "branch_inflow",
+         "parent_region": "inflow"
+       }
+     ],
+     "tolerance": 1.0e-7,
+     "generate_caps": true
+   }
+
+A plane record contains only geometry and retention information. A
+`region_assignments` record maps the resulting cap to an application-defined
+subregion and parent region. One request can therefore use different parent
+region names without changing its plane definitions or the cutter.
+
+The C++ `cut-request` command reads this format directly.
+`cut-three` is a T-junction compatibility adapter that accepts the same
+request format while retaining its case-specific three-port checks.
+The old two-plane `cut` flags and old three-plane point/normal flags remain
+adapters; they do not define separate cutting algorithms. The shared C++
+exporter writes arbitrary configured parent-region groups. A downstream
+volume-meshing or CFD contract may still require particular names such as
+`wall`, `inflow`, and `outflow`.
+
 Separate numerical policies are required for global vertex identity, plane
 classification, edge-intersection consistency and post-cut quality checks.
 These are not one interchangeable tolerance. End-cap generation is enabled

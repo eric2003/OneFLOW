@@ -457,6 +457,52 @@ class SurfaceCutTopologyCoincidenceTest(unittest.TestCase):
              for name, report in reference["planes"].items()},
         )
 
+    def test_legacy_two_plane_api_delegates_to_multi_plane_kernel(self):
+        inlet_point = (0.5, 0.0, 0.0)
+        inlet_normal = (1.0, 0.0, 0.0)
+        outlet_point = (2.5, 0.0, 0.0)
+        outlet_normal = (1.0, 0.0, 0.0)
+        records = [
+            {
+                "name": "inlet",
+                "point": inlet_point,
+                "normal": inlet_normal,
+                "keep_positive": True,
+            },
+            {
+                "name": "outlet",
+                "point": outlet_point,
+                "normal": outlet_normal,
+                "keep_positive": False,
+            },
+        ]
+        shared = cut_closed_surface_by_planes(
+            self.source, records, tolerance=TOLERANCE, generate_caps=True
+        )
+        compatibility = cut_closed_surface_between_planes(
+            self.source,
+            inlet_point,
+            inlet_normal,
+            outlet_point,
+            outlet_normal,
+            tolerance=TOLERANCE,
+        )
+
+        self.assertEqual(compatibility["side_triangles"], shared["side_triangles"])
+        self.assertEqual(compatibility["closed_triangles"], shared["closed_triangles"])
+        self.assertEqual(compatibility["inlet_loop"], shared["boundary_loops"]["inlet"])
+        self.assertEqual(compatibility["outlet_loop"], shared["boundary_loops"]["outlet"])
+        self.assertEqual(
+            compatibility["inlet_cap_triangles"], shared["cap_triangles"]["inlet"]
+        )
+        self.assertEqual(
+            compatibility["outlet_cap_triangles"], shared["cap_triangles"]["outlet"]
+        )
+        self.assertEqual(
+            compatibility["closed_surface_is_closed"],
+            shared["closed_surface_is_closed"],
+        )
+
     def test_typed_plane_set_cutter_matches_multi_plane_kernel(self):
         records = [
             {

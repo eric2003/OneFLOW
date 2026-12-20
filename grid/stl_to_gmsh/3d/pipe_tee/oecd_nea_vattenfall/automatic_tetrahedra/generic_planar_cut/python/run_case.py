@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[8]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from grid.stl_import.surface_validation import validate_surface_cut_artifacts
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.pipe_tee_square_occ import OPERATING_MODES
@@ -222,8 +223,7 @@ def run_case(
 
     stage_timings: dict[str, float] = {}
     events_directory = case_root / "events"
-    if events_directory.exists():
-        shutil.rmtree(events_directory)
+    events_directory.mkdir(parents=True, exist_ok=True)
     source_parameters = build_source_parameters(source_surface_mesh_size)
     source_size = source_parameters["source_surface_mesh_size"]
 
@@ -240,7 +240,7 @@ def run_case(
         # Manual STL alias. The generic cutter consumes only the STL triangles;
         # its geometry sidecars and region manifest are deliberately ignored.
         with ImplementationStageEvent(events_directory / "source_stl_generation.events.jsonl",
-                                       "source_stl_generation"):
+                                       "source_stl_generation", implementation_id="oecd_nea_vattenfall.generic_planar_cut", module="generic_planar_cut.python.run_case"):
             exported = _GENERATOR.generate(
                 source_stl, executable, source_size, operating_mode,
             )
@@ -266,38 +266,42 @@ def run_case(
             "--output-directory", str(cut_directory),
             "--planes-json", str(planes_file),
             "--tolerance", str(CUT_TOLERANCE),
-            "--events-file", str(events_directory / "three_plane_cut.events.jsonl"),
+            "--events-file", str(events_directory / "surface_cut.events.jsonl"),
             "--implementation-id", "oecd_nea_vattenfall.generic_planar_cut",
-            "--stage-id", "three_plane_cut",
+            "--stage-id", "surface_cut",
         ],
-        "Generic three-plane STL surface cutting",
+        "Generic multi-plane STL surface cutting",
         ROOT,
     )
     stage_timings["multi_plane_cut"] = time.perf_counter() - started
 
     cut_report_path = cut_directory / "cut_report.json"
-    cut_report = json.loads(cut_report_path.read_text(encoding="utf-8"))
-    if cut_report.get("analytic_geometry_metadata_read") is not False:
-        raise RuntimeError("Generic Planar Cut must not read analytic geometry metadata")
-    if cut_report.get("source_region_manifest_read") is not False:
-        raise RuntimeError("Generic Planar Cut must not read source region manifests")
-    if cut_report.get("closed_surface_is_closed") is not True:
-        raise RuntimeError("Generic Planar Cut did not produce a closed surface")
     cut_manifest_path = cut_directory / "region_manifest.json"
-    cut_manifest = json.loads(cut_manifest_path.read_text(encoding="utf-8"))
-    if set(cut_manifest.get("regions", {})) != {"wall", "inflow", "outflow"}:
-        raise RuntimeError("Generic Planar Cut did not preserve wall/inflow/outflow regions")
-    expected_subregions = {plane["subregion"] for plane in planes}
-    if set(cut_manifest.get("subregions", {})) != expected_subregions:
-        raise RuntimeError(
-            "Generic Planar Cut named port subregions do not match the selected operating mode"
-        )
-
     cut_stl = cut_directory / "closed_surface.stl"
+    surface_validation_report_path = cut_directory / "surface_validation.report.json"
+    with ImplementationStageEvent(
+        events_directory / "surface_validation.events.jsonl",
+        "surface_validation",
+        language="python",
+        implementation_id="oecd_nea_vattenfall.generic_planar_cut",
+        module="generic_planar_cut.python.run_case",
+    ):
+        cut_report = json.loads(cut_report_path.read_text(encoding="utf-8"))
+        validation_report = validate_surface_cut_artifacts(
+            cut_stl, cut_manifest_path, cut_report_path, planes,
+            implementation_id="oecd_nea_vattenfall.generic_planar_cut",
+            language="python",
+        )
+        surface_validation_report_path.write_text(
+            json.dumps(validation_report, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
     geometry_contract = build_geometry_contract()
     started = time.perf_counter()
     with ImplementationStageEvent(events_directory / "volume_mesh_generation.events.jsonl",
-                                   "volume_mesh_generation"):
+                                   "volume_mesh_generation",
+                                   implementation_id="oecd_nea_vattenfall.generic_planar_cut",
+                                   module="generic_planar_cut.python.run_case"):
         volume_report = generate_volume_mesh(
             cut_stl, mesh, executable, volume_mesh_size, volume_mesh_size,
             gmsh_algorithm_3d=10,

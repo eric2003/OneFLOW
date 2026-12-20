@@ -2184,7 +2184,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         self.assertEqual(
             Path(cpp_command[1]).resolve(),
-            (repository_root / "grid/stl_to_gmsh/run_pipe_geometry_case.py").resolve(),
+            (repository_root / "grid/stl_to_gmsh/run_pipe_geometry_native_cpp_case.py").resolve(),
         )
         geometry_index = cpp_command.index("--geometry")
         self.assertEqual(cpp_command[geometry_index + 1], "pipe-bend")
@@ -2402,9 +2402,16 @@ class MeshValidationCatalogTest(unittest.TestCase):
             item for item in _catalog(repository_root)["cases"]
             if item["id"] == case_id
         )
-        self.assertEqual(cases[0]["directory"], catalog_entry["directory"])
+        python_implementation = next(
+            item for item in catalog_entry["execution"]["implementations"]
+            if item["id"] == "python_reference"
+        )
+        python_case_directory = (
+            Path(catalog_entry["directory"]) / python_implementation["workspace_component"]
+        ).as_posix()
+        self.assertEqual(cases[0]["directory"], python_case_directory)
         expected_mesh = json.loads(
-            (repository_root / catalog_entry["directory"] / "expected.json").read_text(
+            (repository_root / python_case_directory / "expected.json").read_text(
                 encoding="utf-8"
             )
         )
@@ -3831,6 +3838,69 @@ class OECDNEACircularDuctImplementationLayoutTest(unittest.TestCase):
                     hybrid_entry = (root / hybrid["script"]).read_text(encoding="utf-8")
                     self.assertIn("generate_volume_mesh", hybrid_entry)
 
+    def test_mesh_validation_stages_only_the_selected_oecd_implementation_directory(self):
+        from tools.oneflow_gui.mesh_validation import _catalog
+
+        root = Path(__file__).resolve().parents[2]
+        catalog = _catalog(root)
+        for case_id in self.ROUTES:
+            entry = next(item for item in catalog["cases"] if item["id"] == case_id)
+            for implementation in entry["execution"]["implementations"]:
+                component = implementation["workspace_component"]
+                cases = build_mesh_validation_cases(
+                    root, case_id, "laminar_flat_plate",
+                    implementation_id=implementation["id"],
+                )
+                stage = cases[0]
+                expected_directory = Path(entry["directory"]) / component
+                self.assertEqual(
+                    Path(stage["directory"]), expected_directory,
+                    f"{case_id} [{implementation['id']}] must stage only its selected implementation directory",
+                )
+                self.assertTrue(
+                    (root / expected_directory / "expected.json").is_file(),
+                    f"{case_id} [{implementation['id']}] has no selected runtime template",
+                )
+                for sibling in {"cpp", "hybrid", "python"} - {component}:
+                    self.assertFalse(
+                        (root / expected_directory / sibling).exists(),
+                        f"{case_id} [{implementation['id']}] unexpectedly nests {sibling}/",
+                    )
+
+    def test_cpp_native_cli_routes_write_events_outside_results(self):
+        root = Path(__file__).resolve().parents[2]
+        source = (root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(
+            encoding="utf-8"
+        )
+        route_start = source.index("int run_oecd_nea_vattenfall_case")
+        route_end = source.index("\nint main(", route_start)
+        route_source = source[route_start:route_end]
+        self.assertIn('caseDirectory / "events"', route_source)
+        self.assertIn("fs::create_directories(eventsDirectory)", route_source)
+        self.assertIn('pipelineEvents = eventsDirectory /', route_source)
+        self.assertIn(
+            'genericPlanarCut ? "source_stl_generation" : "source_geometry_producer"',
+            route_source,
+        )
+        self.assertIn(
+            'eventsDirectory / (sourceStageId + ".events.jsonl")',
+            route_source,
+        )
+        self.assertIn(
+            'genericPlanarCut ? "volume_mesh_generation" : "native_volume_mesh"',
+            route_source,
+        )
+        self.assertIn(
+            'eventsDirectory / (volumeStageId + ".events.jsonl")',
+            route_source,
+        )
+        self.assertIn('eventsDirectory / "surface_cut.events.jsonl"', route_source)
+        self.assertIn('eventsDirectory / "stl_shell_inspection.events.jsonl"', route_source)
+        self.assertIn('eventsDirectory / "stl_volume_mesh_adapter.events.jsonl"', route_source)
+        self.assertNotIn('resultsDirectory / (route + ".events.jsonl")', route_source)
+        self.assertNotIn('resultsDirectory / "source_geometry.events.jsonl"', route_source)
+        self.assertNotIn('resultsDirectory / "stl_volume_mesh_adapter.events.jsonl"', route_source)
+
     def test_cpp_choices_build_benchmark_specific_native_cli_commands(self):
         from tools.oneflow_gui.mesh_validation import _catalog
         root = Path(__file__).resolve().parents[2]
@@ -3939,6 +4009,38 @@ class HybridCppInventoryTest(unittest.TestCase):
                             (cpp_script.parents[2] / "run_native_cpp_route.py").is_file(),
                             entry["id"],
                         )
+                    elif entry["id"] == "stl_to_gmsh_pipe_bend_90_degree_generic_planar_cut":
+                        # The native C++ runner is a new independent implementation;
+                        # the pre-existing Hybrid route deliberately retains its
+                        # Python-backed composite workflow.
+                        self.assertIn("generate_volume_mesh", hybrid_source)
+                        self.assertNotIn("generate_volume_mesh", cpp_source)
+                        self.assertIn("OneFLOW_Geometry_CLI", cpp_source)
+                        self.assertNotEqual(cpp_source, hybrid_source)
+                    elif entry["id"] == "stl_to_gmsh_pipe_bend_90_degree_manual_stl":
+                        # The frozen Hybrid path continues to use Python volume
+                        # meshing; only the independent CPP adapter calls mesh-stl-volume.
+                        self.assertIn("generate_volume_mesh", hybrid_source)
+                        self.assertNotIn("generate_volume_mesh", cpp_source)
+                        self.assertEqual(cpp_script.name, "run_pipe_geometry_native_cpp_case.py")
+                        native_source = (
+                            root / "grid" / "stl_to_gmsh"
+                            / "run_pipe_geometry_native_cpp_case.py"
+                        ).read_text(encoding="utf-8")
+                        self.assertIn('"mesh-stl-volume"', native_source)
+                        self.assertIn('"--region-manifest"', native_source)
+                        self.assertNotIn("sys.executable", native_source)
+                    elif entry["id"] == "stl_to_gmsh_pipe_bend_90_degree_occ_to_stl":
+                        # The C++ OCC-to-STL route now owns source-surface export,
+                        # shell validation and volume meshing. Keep the frozen
+                        # Hybrid route on its Python exporter and volume mesher.
+                        self.assertIn("run_pipe_bend_route", hybrid_source)
+                        self.assertIn("use_cpp_geometry=True", hybrid_source)
+                        self.assertNotIn("generate_volume_mesh", cpp_source)
+                        self.assertIn("pipe-bend-occ-to-stl-case", cpp_source)
+                        shared_runner = cpp_script.parents[3] / "automatic_tetrahedra" / "run_pipe_bend_route.py"
+                        self.assertIn("generate_volume_mesh", shared_runner.read_text(encoding="utf-8"))
+                        self.assertNotEqual(cpp_source, hybrid_source)
                     elif entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut":
                         # The C++ Generic Planar Cut entry delegates to the shared
                         # native C++ route; the frozen Hybrid keeps its Python
@@ -3948,8 +4050,18 @@ class HybridCppInventoryTest(unittest.TestCase):
                         self.assertIn("SHARED_RUNNER", cpp_source)
                         shared_runner = cpp_script.parent.parent / "run_cpp_case.py"
                         shared_source = shared_runner.read_text(encoding="utf-8")
-                        self.assertIn('"mesh-stl-volume"', shared_source)
-                        self.assertIn("native_cpp_stl_volume_mesher", shared_source)
+                        native_cli_source = (
+                            root / "tools" / "geometry_cli" / "OneFLOW_Geometry_CLI.cpp"
+                        ).read_text(encoding="utf-8")
+                        self.assertIn(
+                            "oecd-nea-vattenfall-generic-planar-cut-case",
+                            shared_source,
+                        )
+                        self.assertIn(
+                            '"OneFLOW_Geometry_CLI", "mesh-stl-volume"',
+                            native_cli_source,
+                        )
+                        self.assertIn("native_cpp_stl_volume_mesher", native_cli_source)
                     else:
                         expected_hybrid_source = cpp_source
                         if cpp_script.name == "run_pipe_bend_cpp_case.py":
@@ -4063,6 +4175,38 @@ class HybridCppInventoryTest(unittest.TestCase):
                         (source_directory.parent.parent / "run_native_cpp_route.py").is_file(),
                         entry["id"],
                     )
+                elif (entry["id"] == "stl_to_gmsh_pipe_bend_90_degree_generic_planar_cut"
+                        and relative_path == "run_case.py"):
+                    cpp_text = cpp_content.decode("utf-8")
+                    hybrid_text = hybrid_content.decode("utf-8")
+                    self.assertIn("OneFLOW_Geometry_CLI", cpp_text, entry["id"])
+                    self.assertIn("generate_volume_mesh", hybrid_text, entry["id"])
+                    self.assertNotIn("generate_volume_mesh", cpp_text, entry["id"])
+                    self.assertNotEqual(cpp_text, hybrid_text, entry["id"])
+                elif (entry["id"] == "stl_to_gmsh_pipe_bend_90_degree_manual_stl"
+                        and relative_path == "README.md"):
+                    # The route-level docs intentionally differ now that CPP
+                    # owns native volume meshing while Hybrid remains Python-backed.
+                    cpp_text = cpp_content.decode("utf-8")
+                    hybrid_text = hybrid_content.decode("utf-8")
+                    self.assertIn("run_pipe_geometry_native_cpp_case.py", cpp_text)
+                    self.assertIn("mesh-stl-volume", cpp_text)
+                    self.assertIn("generate_volume_mesh.py", hybrid_text)
+                    self.assertNotEqual(cpp_text, hybrid_text, entry["id"])
+                elif (entry["id"] == "stl_to_gmsh_pipe_bend_90_degree_occ_to_stl"
+                        and relative_path == "run_case.py"):
+                    cpp_text = cpp_content.decode("utf-8")
+                    hybrid_text = hybrid_content.decode("utf-8")
+                    self.assertIn("pipe-bend-occ-to-stl-case", cpp_text, entry["id"])
+                    self.assertNotIn("generate_volume_mesh", cpp_text, entry["id"])
+                    self.assertIn("run_pipe_bend_route", hybrid_text, entry["id"])
+                    shared_runner = source_directory.parents[2] / "automatic_tetrahedra" / "run_pipe_bend_route.py"
+                    self.assertIn(
+                        "generate_volume_mesh",
+                        shared_runner.read_text(encoding="utf-8"),
+                        entry["id"],
+                    )
+                    self.assertNotEqual(cpp_text, hybrid_text, entry["id"])
                 elif (entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut"
                         and relative_path == "run_cpp_case.py"):
                     cpp_text = cpp_content.decode("utf-8")
@@ -4072,8 +4216,23 @@ class HybridCppInventoryTest(unittest.TestCase):
                     self.assertIn("SHARED_RUNNER", cpp_text, entry["id"])
                     shared_runner = source_directory.parent / "run_cpp_case.py"
                     shared_source = shared_runner.read_text(encoding="utf-8")
-                    self.assertIn('"mesh-stl-volume"', shared_source, entry["id"])
-                    self.assertIn("native_cpp_stl_volume_mesher", shared_source, entry["id"])
+                    native_cli_source = (
+                        root / "tools" / "geometry_cli" / "OneFLOW_Geometry_CLI.cpp"
+                    ).read_text(encoding="utf-8")
+                    # The Python launcher delegates to the native composite
+                    # command; the actual cutter/mesher calls live in C++.
+                    self.assertIn(
+                        '"oecd-nea-vattenfall-generic-planar-cut-case"',
+                        shared_source,
+                        entry["id"],
+                    )
+                    self.assertIn(
+                        '"OneFLOW_Geometry_CLI", "mesh-stl-volume"',
+                        native_cli_source,
+                        entry["id"],
+                    )
+                    self.assertIn("native_cpp_stl_volume_mesher", native_cli_source, entry["id"])
+                    self.assertIn("ReadAndValidateStlSurfaceRegionManifest", native_cli_source, entry["id"])
                 elif (entry["id"] == "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall"
                         and relative_path == "run_pipe_tee_cpp_case.py"):
                     # The original Hybrid route remains Python-backed while the
@@ -4107,6 +4266,16 @@ class HybridCppInventoryTest(unittest.TestCase):
                         shared_runner.read_text(encoding="utf-8"),
                         entry["id"],
                     )
+                elif (entry["id"] == "stl_to_gmsh_pipe_bend_90_degree_manual_stl"
+                        and relative_path == "README.md"):
+                    # These route-specific documents intentionally describe
+                    # different volume-meshing implementations.
+                    cpp_text = cpp_content.decode("utf-8")
+                    hybrid_text = hybrid_content.decode("utf-8")
+                    self.assertIn("run_pipe_geometry_native_cpp_case.py", cpp_text)
+                    self.assertIn("mesh-stl-volume", cpp_text)
+                    self.assertIn("generate_volume_mesh.py", hybrid_text)
+                    self.assertNotEqual(cpp_text, hybrid_text, entry["id"])
                 else:
                     self.assertEqual(cpp_content, hybrid_content, f"{entry['id']}: {relative_path}")
             checked += 1

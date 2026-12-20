@@ -26,6 +26,7 @@ from cut_planes import build_circular_tee_cut_planes
 from route_validation import validate_mesh as _validate_mesh
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
+from tools.verification.implementation_events import ImplementationStageEvent
 
 
 ROUTES = ("occ_to_stl", "manual_stl", "generic_planar_cut")
@@ -56,7 +57,7 @@ def _run(command: list[str], label: str, cwd: Path) -> dict:
 
 
 
-def _export_request_cpp(request: dict, executable: Path, label: str) -> dict:
+def _export_request_cpp(request: dict, executable: Path, label: str, events_directory: Path, implementation_id: str, stage_id: str) -> dict:
     output = Path(request["output"]).expanduser().resolve()
     request_path = output.parent / f"{output.stem}.surface_export_request.json"
     result_path = output.parent / f"{output.stem}.surface_export_result.json"
@@ -64,12 +65,17 @@ def _export_request_cpp(request: dict, executable: Path, label: str) -> dict:
         json.dumps(request, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
-    _run(
-        [str(executable), "export-tjunction", "--request", str(request_path),
-         "--result", str(result_path)],
-        label,
-        ROOT,
-    )
+    with ImplementationStageEvent(
+        events_directory / f"{stage_id}.events.jsonl", stage_id,
+        language="cpp", implementation_id=implementation_id,
+        module="OneFLOW_Geometry_CLI",
+    ):
+        _run(
+            [str(executable), "export-tjunction", "--request", str(request_path),
+             "--result", str(result_path)],
+            label,
+            ROOT,
+        )
     if not result_path.is_file():
         raise RuntimeError(f"{label} did not write its result JSON: {result_path}")
     result = json.loads(result_path.read_text(encoding="utf-8"))
@@ -79,25 +85,55 @@ def _export_request_cpp(request: dict, executable: Path, label: str) -> dict:
 
 def _native_cut_command(
     executable: Path, source_stl: Path, output_directory: Path,
-    operating_mode: str,
+    operating_mode: str, events_file: Path | None = None,
+    export_events_file: Path | None = None,
 ) -> list[str]:
+    planes = build_circular_tee_cut_planes()
+    region_mapping = OPERATING_MODES[operating_mode]
+    request = {
+        "schema": "oneflow.generic-multi-plane-cut-request",
+        "version": 1,
+        "planes": planes,
+        "region_assignments": [
+            {
+                "plane_name": plane["name"],
+                "subregion_name": region_mapping[plane["name"]][1],
+                "parent_region": region_mapping[plane["name"]][0],
+            }
+            for plane in planes
+        ],
+        "case_metadata": {
+            "cut_inset_diameter_factor": 0.0,
+            "geometry_parameters": {
+                "main_diameter": 20.0,
+                "branch_diameter": 16.0,
+                "main_inlet_length": 30.0,
+                "main_outlet_length": 30.0,
+                "branch_inlet_length": 40.0,
+            },
+        },
+        "tolerance": CUT_TOLERANCE,
+        "generate_caps": True,
+    }
+    output_directory.mkdir(parents=True, exist_ok=True)
+    request_path = output_directory / "generic_plane_request.json"
+    request_path.write_text(
+        json.dumps(request, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
     command = [
         str(executable), "cut-three",
         "--input", str(source_stl),
         "--output-directory", str(output_directory),
+        "--request", str(request_path),
+        "--stage-id", "surface_cut",
         "--operating-mode", operating_mode,
-        "--tolerance", str(CUT_TOLERANCE),
         "--units", "mm",
-        "--export-request",
     ]
-    for plane in build_circular_tee_cut_planes():
-        option = plane["name"].replace("_", "-")
-        command.extend((f"--{option}-point", *(str(value) for value in plane["point"])))
-        command.extend((f"--{option}-normal", *(str(value) for value in plane["normal"])))
-        command.extend((
-            f"--{option}-keep",
-            "positive" if plane["keep_positive"] else "negative",
-        ))
+    if events_file is not None:
+        command.extend(("--events", str(events_file)))
+    if export_events_file is not None:
+        command.extend(("--export-events", str(export_events_file)))
     return command
 
 
@@ -133,6 +169,9 @@ def run_case(
     inputs, results = root / "input", root / "results"
     inputs.mkdir(parents=True, exist_ok=True)
     results.mkdir(parents=True, exist_ok=True)
+    events_directory = root / "events"
+    events_directory.mkdir(parents=True, exist_ok=True)
+    implementation_id = f"stl_to_gmsh.circular_duct.{route}"
 
     generic = route == "generic_planar_cut"
     extension = GENERIC_SOURCE_TERMINAL_EXTENSION if generic else 0.0
@@ -168,22 +207,33 @@ def run_case(
         "--terminal-extension", str(extension),
         "--mesh-size-from-curvature", "true" if curvature_sizing else "false",
     ]
-    native_geometry_execution = _run(
-        native_geometry_command,
-        "Native C++ OCC source-surface generation",
-        ROOT,
-    )
+    with ImplementationStageEvent(
+        events_directory / "source_geometry_generation.events.jsonl", "source_geometry_generation",
+        language="cpp", implementation_id=implementation_id,
+        module="OneFLOW_Geometry_CLI",
+    ):
+        native_geometry_execution = _run(
+            native_geometry_command,
+            "Native C++ OCC source-surface generation",
+            ROOT,
+        )
     if not source_msh.is_file() or source_msh.stat().st_size == 0:
         raise RuntimeError(f"Native C++ OCC source MSH2 is missing or empty: {source_msh}")
     timings["native_cpp_occ_surface_generation"] = time.perf_counter() - started
 
     started = time.perf_counter()
-    source_export = export_surface(
-        source_msh, source_stl, operating_mode, refinement_levels=0,
-        exporter=lambda request: _export_request_cpp(
-            request, geometry_cli, "Native C++ source-surface export",
-        ),
-    )
+    with ImplementationStageEvent(
+        events_directory / "source_surface_export_preparation.events.jsonl", "source_surface_export_preparation",
+        language="python", implementation_id=implementation_id,
+        module="circular_tee_occ.export_surface",
+    ):
+        source_export = export_surface(
+            source_msh, source_stl, operating_mode, refinement_levels=0,
+            exporter=lambda request: _export_request_cpp(
+                request, geometry_cli, "Native C++ source-surface export",
+                events_directory, implementation_id, "source_surface_export",
+            ),
+        )
     timings["shared_t_junction_source_surface_export"] = time.perf_counter() - started
     print(
         "Native C++ T-junction exporter wrote the source closed STL and its "
@@ -204,57 +254,50 @@ def run_case(
         cut_directory.mkdir(parents=True, exist_ok=True)
         cut_command = _native_cut_command(
             geometry_cli, source_stl, cut_directory, operating_mode,
+            events_directory / "surface_cut.events.jsonl",
+            events_directory / "cut_surface_export.events.jsonl",
         )
         cut_execution = _run(
             cut_command,
             "Native C++ generic three-plane STL cut",
             ROOT,
         )
-        timings["native_cpp_three_plane_cut"] = time.perf_counter() - started
+        timings["native_cpp_plane_set_cut_and_export"] = time.perf_counter() - started
 
         cut_report_path = cut_directory / "cut_report.json"
-        export_request_path = cut_directory / "surface_export_request.json"
-        if not cut_report_path.is_file() or not export_request_path.is_file():
+        volume_surface = cut_directory / "closed_surface.stl"
+        final_region_manifest = cut_directory / "region_manifest.json"
+        if not all(path.is_file() and path.stat().st_size > 0 for path in (
+            cut_report_path, volume_surface, final_region_manifest,
+        )):
             raise RuntimeError(
-                "Native C++ three-plane cutter did not create its report and "
-                "shared-exporter request"
+                "Native C++ PlaneSet cut/export did not create its report, closed STL, "
+                "and region manifest"
             )
         cut_report = json.loads(cut_report_path.read_text(encoding="utf-8"))
+        cut_manifest = json.loads(final_region_manifest.read_text(encoding="utf-8"))
         if cut_report.get("analytic_geometry_metadata_read") is not False:
             raise RuntimeError("Generic Planar Cut must not read analytic geometry metadata")
         if cut_report.get("source_region_manifest_read") is not False:
             raise RuntimeError("Generic Planar Cut must treat its source STL as blind input")
-        if cut_report.get("artifacts") != {
-            "surface_export_request": "surface_export_request.json"
-        }:
-            raise RuntimeError(
-                "Native C++ cutter must emit only the raw export request; "
-                "final STL/region serialization belongs to the public exporter"
-            )
-
-        started = time.perf_counter()
-        export_result_path = cut_directory / "surface_export_result.json"
-        _run(
-            [str(geometry_cli), "export-tjunction",
-             "--request", str(export_request_path),
-             "--result", str(export_result_path)],
-            "Native C++ generic-cut surface export",
-            ROOT,
-        )
-        if not export_result_path.is_file():
-            raise RuntimeError("Native C++ T-junction exporter did not write its result JSON")
-        exported_result = json.loads(export_result_path.read_text(encoding="utf-8"))
-        if exported_result.get("status") != "success":
-            raise RuntimeError("Native C++ T-junction exporter did not accept the cut request")
-        volume_surface = Path(exported_result["stl"]).expanduser().resolve()
-        final_region_manifest = Path(exported_result["region_manifest"]).expanduser().resolve()
-        final_geometry_manifest = volume_surface.with_suffix(".geometry.json")
-        if not volume_surface.is_file() or not final_region_manifest.is_file():
-            raise RuntimeError("Public T-junction exporter did not create the cut STL and region manifest")
+        if cut_report.get("request_json") is None:
+            raise RuntimeError("Native C++ shared exporter did not record its canonical plane request")
 
         def _sha256(path: Path) -> str:
             return hashlib.sha256(path.read_bytes()).hexdigest()
 
+        surface_summary = {
+            "triangle_count": cut_report["closed_surface_triangle_count"],
+            "region_triangle_counts": {
+                name: record["triangle_count"]
+                for name, record in cut_manifest["regions"].items()
+            },
+            "port_subregion_triangle_counts": {
+                name: record["triangle_count"]
+                for name, record in cut_manifest["subregions"].items()
+            },
+        }
+        final_geometry_manifest = volume_surface.with_suffix(".geometry.json")
         geometry_manifest = {
             "schema": "oneflow.generated-geometry",
             "version": 1,
@@ -278,7 +321,7 @@ def run_case(
             "generator": {
                 "kind": "native_cpp_stl_surface_cut",
                 "method": "three_plane_blind_input",
-                "export_contract": "oneflow.tjunction-surface-export-request",
+                "export_contract": "oneflow.generic-multi-plane-cut-request",
             },
             "source_surface": {
                 "file": source_stl.name,
@@ -295,7 +338,7 @@ def run_case(
             "region_manifest": final_region_manifest.name,
             "stl_file": volume_surface.name,
             "stl_sha256": _sha256(volume_surface),
-            "surface": exported_result["surface"],
+            "surface": surface_summary,
         }
         final_geometry_manifest.write_text(
             json.dumps(geometry_manifest, indent=2, sort_keys=True) + "\n",
@@ -305,16 +348,20 @@ def run_case(
             "stl": volume_surface,
             "region_manifest": final_region_manifest,
             "geometry_manifest": final_geometry_manifest,
-            "surface": exported_result["surface"],
+            "surface": surface_summary,
         }
-        timings["shared_t_junction_cut_surface_export"] = time.perf_counter() - started
 
     started = time.perf_counter()
-    volume_report = generate_volume_mesh(
-        volume_surface, mesh, gmsh_executable, mesh_size, mesh_size,
-        region_surface_topology="reparametrize",
-        gmsh_timeout_seconds=600,
-    )
+    with ImplementationStageEvent(
+        events_directory / "volume_mesh_generation.events.jsonl", "volume_mesh_generation",
+        language="python", implementation_id=implementation_id,
+        module="grid.stl_to_gmsh.generate_volume_mesh",
+    ):
+        volume_report = generate_volume_mesh(
+            volume_surface, mesh, gmsh_executable, mesh_size, mesh_size,
+            region_surface_topology="reparametrize",
+            gmsh_timeout_seconds=600,
+        )
     timings["shared_region_aware_volume_meshing"] = time.perf_counter() - started
     if volume_report.get("validated") is not True:
         raise RuntimeError(
@@ -322,7 +369,12 @@ def run_case(
             f"see {mesh.with_suffix('.report.json')}"
         )
 
-    summary = _validate_mesh(mesh, route, operating_mode)
+    with ImplementationStageEvent(
+        events_directory / "mesh_validation.events.jsonl", "mesh_validation",
+        language="python", implementation_id=implementation_id,
+        module="route_validation.validate_mesh",
+    ):
+        summary = _validate_mesh(mesh, route, operating_mode)
     report = {
         "schema": "oneflow.circular-tee.route-validation",
         "version": 1,

@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <iostream>
 #include <iterator>
 #include <map>
 #include <set>
@@ -50,9 +51,12 @@ class EventWriter
 {
 public:
     EventWriter(const fs::path& path, const std::string& implementationId,
-                const std::string& stageId)
-        : path_(path), implementationId_(implementationId), stageId_(stageId)
+                const std::string& stageId,
+                const std::optional<PipelineExecutionContext>& executionContext)
+        : path_(path), implementationId_(implementationId), stageId_(stageId),
+          executionContext_(executionContext)
     {
+        if (executionContext_) executionContext_->Validate();
         if (path_.empty()) return;
         if (!path_.parent_path().empty()) fs::create_directories(path_.parent_path());
         stream_.open(path_, std::ios::trunc);
@@ -72,8 +76,9 @@ public:
                 ? "stage_end" : "stage_event";
         Json event{
             {"schema", "oneflow.execution-stage-event"},
-            {"version", 1},
+            {"version", executionContext_ ? 2 : 1},
             {"language", "cpp"},
+            {"module", "NativeVolumeMeshPipeline"},
             {"role", "core"},
             {"implementation_id", implementationId_},
             {"stage_id", stageId_},
@@ -83,15 +88,43 @@ public:
             {"timestamp_unix_ms", milliseconds},
             {"message", message}
         };
+        if (executionContext_) {
+            event["pipeline_definition_id"] = executionContext_->pipelineDefinitionId;
+            event["execution_id"] = executionContext_->executionId;
+            event["parent_execution_id"] = executionContext_->parentExecutionId;
+            event["root_execution_id"] = executionContext_->rootExecutionId;
+            event["component_id"] = executionContext_->componentId;
+        }
         stream_ << event.dump() << '\n';
         stream_.flush();
         if (!stream_) throw std::runtime_error("Failed writing native execution event: " + name);
+
+        if (eventKind == "stage_start" || eventKind == "stage_end") {
+            const std::string label = eventKind == "stage_start" ? "START" : "END";
+            const std::string line =
+                "[IMPLEMENTATION][" + label + "] language=CPP role=CORE stage=" +
+                stageId_ + " status=" + status +
+                " implementation_id=" + implementationId_ +
+                " module=NativeVolumeMeshPipeline message=" + message;
+            const fs::path executionLog = path_.parent_path() / "implementation_execution.log";
+            std::ofstream logStream(executionLog, std::ios::app);
+            if (!logStream)
+                throw std::runtime_error("Cannot append native implementation execution log: " +
+                                         executionLog.string());
+            logStream << line << '\n';
+            logStream.flush();
+            if (!logStream)
+                throw std::runtime_error("Failed appending native implementation execution log: " +
+                                         executionLog.string());
+            std::cout << line << std::endl;
+        }
     }
 
 private:
     fs::path path_;
     std::string implementationId_;
     std::string stageId_;
+    std::optional<PipelineExecutionContext> executionContext_;
     std::ofstream stream_;
 };
 
@@ -174,7 +207,8 @@ NativeVolumeMeshResult GenerateAndValidateNativeVolumeMesh(
         throw std::invalid_argument("Geometry, MSH, report and event paths must be distinct");
     if (!mesh.parent_path().empty()) fs::create_directories(mesh.parent_path());
 
-    EventWriter eventWriter(events, options.implementationId, options.stageId);
+    EventWriter eventWriter(events, options.implementationId, options.stageId,
+                            options.executionContext);
     NativeVolumeMeshResult result;
     result.meshFile = mesh.string();
     result.reportFile = report.string();

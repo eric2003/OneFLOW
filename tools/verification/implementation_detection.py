@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 EVENT_SCHEMA = "oneflow.execution-stage-event"
-EVENT_VERSION = 1
+EVENT_VERSIONS = {1, 2}
 LANGUAGES = {"cpp", "python", "external", "unknown"}
 ROLES = {"core", "orchestration", "dependency"}
 
@@ -21,8 +21,10 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
     issues: list[str] = []
     languages: set[str] = set()
     identities: set[str] = set()
+    modules: set[str] = set()
     stages: set[str] = set()
     lifecycle_events: list[str] = []
+    execution_contexts: dict[str, dict[str, str]] = {}
     hard_invalid = False
     missing_contract = False
     try:
@@ -47,12 +49,33 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
             issues.append(f"line {line_number}: event must be a JSON object")
             hard_invalid = True
             continue
-        if event.get("schema") != EVENT_SCHEMA or event.get("version") != EVENT_VERSION:
+        version = event.get("version")
+        if event.get("schema") != EVENT_SCHEMA or version not in EVENT_VERSIONS:
             issues.append(f"line {line_number}: unsupported event schema/version")
             hard_invalid = True
             continue
         event_count += 1
+        if version == 2:
+            fields = ("pipeline_definition_id", "execution_id",
+                      "parent_execution_id", "root_execution_id", "component_id")
+            context = {field: event.get(field) for field in fields}
+            missing = [field for field in fields
+                       if field != "parent_execution_id" and
+                       (not isinstance(context[field], str) or not context[field].strip())]
+            if not isinstance(context["parent_execution_id"], str):
+                missing.append("parent_execution_id")
+            if missing:
+                issues.append(f"line {line_number}: incomplete execution identity fields: {', '.join(sorted(set(missing)))}")
+                missing_contract = True
+            else:
+                execution_id = context["execution_id"]
+                previous = execution_contexts.get(execution_id)
+                if previous is not None and previous != context:
+                    issues.append(f"line {line_number}: conflicting context for execution_id {execution_id}")
+                    hard_invalid = True
+                execution_contexts[execution_id] = context
         language = event.get("language")
+        module = event.get("module")
         role = event.get("role")
         implementation_id = event.get("implementation_id")
         stage = event.get("stage_id", event.get("stage"))
@@ -66,6 +89,11 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
         if not isinstance(language, str) or language not in LANGUAGES:
             issues.append(f"line {line_number}: missing or invalid language")
             missing_contract = True
+        if not isinstance(module, str) or not module.strip():
+            issues.append(f"line {line_number}: missing or invalid module")
+            missing_contract = True
+        else:
+            modules.add(module)
         if not isinstance(role, str) or role not in ROLES:
             issues.append(f"line {line_number}: missing or invalid role")
             missing_contract = True
@@ -87,6 +115,9 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
             identities.add(implementation_id)
         if isinstance(stage, str) and stage.strip():
             stages.add(stage)
+    if len(execution_contexts) > 1:
+        issues.append("event file contains multiple execution identities")
+        hard_invalid = True
     if lifecycle_events:
         starts = lifecycle_events.count("stage_start")
         ends = lifecycle_events.count("stage_end")
@@ -110,8 +141,9 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
         status = "VALID"
     return {
         "path": str(path), "status": status,
-        "languages": sorted(languages), "implementation_ids": sorted(identities),
+        "languages": sorted(languages), "modules": sorted(modules), "implementation_ids": sorted(identities),
         "stages": sorted(stages), "events": event_count, "issues": issues,
+        "execution_contexts": list(execution_contexts.values()),
     }
 
 
@@ -134,19 +166,60 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
                 "event_file_count": 0,
                 "diagnostics": [f"scan root does not exist or is not a directory: {root}"]}
     files = sorted(root.rglob("*.events.jsonl"))
-    grouped: dict[Path, list[dict[str, Any]]] = defaultdict(list)
+    grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    execution_roots: dict[str, str] = {}
+    cross_root_execution_ids: set[str] = set()
     for path in files:
-        relative_parts = path.relative_to(root).parts
-        implementation_parts = {"cpp", "hybrid", "python"}
-        matching = [
-            index for index, part in enumerate(relative_parts[:-1])
-            if part.lower() in implementation_parts
-        ]
-        if matching:
-            directory = root.joinpath(*relative_parts[:matching[-1] + 1])
+        report = inspect_event_file(path)
+        root_ids = {
+            node["root_execution_id"]
+            for node in report.get("execution_contexts", [])
+        }
+        for node in report.get("execution_contexts", []):
+            execution_id = node["execution_id"]
+            root_id = node["root_execution_id"]
+            previous_root = execution_roots.get(execution_id)
+            if previous_root is not None and previous_root != root_id:
+                cross_root_execution_ids.add(execution_id)
+            else:
+                execution_roots[execution_id] = root_id
+        if len(root_ids) == 1:
+            group = "execution-root:" + next(iter(root_ids))
+        elif len(root_ids) > 1:
+            group = str(path.parent)
+            report["issues"].append("event file contains multiple root execution identities")
+            report["status"] = "INVALID"
         else:
-            directory = path.parent
-        grouped[directory].append(inspect_event_file(path))
+            relative_parts = path.relative_to(root).parts
+            implementation_parts = {"cpp", "hybrid", "python"}
+            matching = [
+                index for index, part in enumerate(relative_parts[:-1])
+                if part.lower() in implementation_parts
+            ]
+            if matching:
+                # The first implementation marker establishes the route root.
+                # Later markers may be ordinary nested stage/component folders
+                # (for example cpp/stl_to_gmsh/hybrid) and must not reclassify
+                # a C++ implementation as a nested Hybrid implementation.
+                directory = root.joinpath(*relative_parts[:matching[0] + 1])
+            else:
+                directory = path.parent
+            group = str(directory)
+        grouped[group].append(report)
+    for reports in grouped.values():
+        for report in reports:
+            reused = sorted({
+                node["execution_id"]
+                for node in report.get("execution_contexts", [])
+                if node["execution_id"] in cross_root_execution_ids
+            })
+            if reused:
+                report["issues"].append(
+                    "execution_id is reused across different root executions: "
+                    + ", ".join(reused)
+                )
+                report["status"] = "INVALID"
+
     results = []
     for directory, reports in sorted(grouped.items(), key=lambda item: str(item[0])):
         all_languages = {language for report in reports for language in report["languages"]}
@@ -157,8 +230,65 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
             identifier for report in reports
             for identifier in report.get("implementation_ids", [])
         }
-        if len(implementation_ids) > 1:
-            invalid.append({"reason": "conflicting implementation_id values across stage logs"})
+        execution_nodes: dict[str, dict[str, str]] = {}
+        for report in reports:
+            for node in report.get("execution_contexts", []):
+                execution_id = node["execution_id"]
+                if execution_id in execution_nodes:
+                    invalid.append({
+                        "reason": f"execution_id is repeated across event files: {execution_id}"
+                    })
+                else:
+                    execution_nodes[execution_id] = node
+        component_slots: dict[tuple[str, str], str] = {}
+        for execution_id, node in execution_nodes.items():
+            parent_id = node.get("parent_execution_id") or ""
+            component_id = node.get("component_id", "")
+            if parent_id and component_id:
+                slot = (parent_id, component_id)
+                previous_execution = component_slots.get(slot)
+                if previous_execution is not None and previous_execution != execution_id:
+                    invalid.append({
+                        "reason": (
+                            "duplicate component_id under one parent execution: "
+                            f"parent={parent_id}, component_id={component_id}"
+                        )
+                    })
+                else:
+                    component_slots[slot] = execution_id
+            root_id = node["root_execution_id"]
+            if root_id not in execution_nodes:
+                incomplete.append({
+                    "reason": f"root execution is absent from scanned evidence: {root_id}"
+                })
+            if parent_id and parent_id not in execution_nodes:
+                incomplete.append({
+                    "reason": f"parent execution is absent from scanned evidence: {parent_id}"
+                })
+            if not parent_id and root_id != execution_id:
+                invalid.append({
+                    "reason": f"root execution must reference itself: {execution_id}"
+                })
+            if parent_id and parent_id in execution_nodes:
+                if execution_nodes[parent_id]["root_execution_id"] != root_id:
+                    invalid.append({
+                        "reason": f"parent/root execution mismatch: {execution_id}"
+                    })
+            visited: set[str] = set()
+            current_id = execution_id
+            while current_id in execution_nodes:
+                if current_id in visited:
+                    invalid.append({
+                        "reason": f"cycle detected in parent execution chain: {execution_id}"
+                    })
+                    break
+                visited.add(current_id)
+                next_parent = execution_nodes[current_id].get("parent_execution_id") or ""
+                if not next_parent:
+                    break
+                current_id = next_parent
+        if len(implementation_ids) > 1 and not execution_nodes:
+            invalid.append({"reason": "conflicting implementation_id values across legacy stage logs"})
         classification = classify_languages(all_languages)
         if invalid:
             status = "INVALID"
@@ -172,8 +302,14 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
             "classification": classification,
             "status": status,
             "languages": sorted(all_languages),
+            "modules": sorted({module for report in reports for module in report.get("modules", [])}),
             "implementation_ids": sorted(implementation_ids),
             "event_files": reports,
+            "execution_graph": bool(execution_nodes),
+            "execution_graph_issues": [
+                item["reason"] for item in invalid + incomplete
+                if isinstance(item, dict) and "reason" in item
+            ],
         })
     diagnostics = [
         f"{item['implementation_directory']}: {item['status']}"
@@ -182,7 +318,11 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
     if not files:
         diagnostics.append(f"No *.events.jsonl files found under {root}")
     for item in results:
-        if len(item["implementation_ids"]) > 1:
+        diagnostics.extend(
+            f"{item['implementation_directory']}: {issue}"
+            for issue in item.get("execution_graph_issues", [])
+        )
+        if len(item["implementation_ids"]) > 1 and not item.get("execution_graph"):
             diagnostics.append(
                 f"{item['implementation_directory']}: conflicting implementation_id values "
                 + ", ".join(item["implementation_ids"])

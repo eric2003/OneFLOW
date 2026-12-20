@@ -29,17 +29,15 @@ EXTRACTOR = (
 )
 
 from tools.verification.implementation_events import ImplementationStageEvent
-from grid.stl_import.reader import read_stl
-from grid.stl_import.validation import analyze_surface
+from grid.stl_import.surface_validation import validate_surface_cut_artifacts
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
 from run_case import (
     CUT_INSET_DIAMETER_FACTOR,
-    CUT_TOLERANCE,
     DEFAULT_SOURCE_SURFACE_MESH_SIZE,
     DEFAULT_VOLUME_MESH_SIZE,
     _sha256,
-    build_cut_planes,
+    build_cut_request,
     build_geometry_contract,
     _validate_mesh,
 )
@@ -61,6 +59,10 @@ def _run(command: list[str], label: str, cwd: Path) -> dict:
             or str(error)
         )
         raise RuntimeError(f"{label} failed: {str(detail)[-8000:]}") from error
+    for output_stream in (result.stdout, result.stderr):
+        for output_line in output_stream.splitlines():
+            if "[IMPLEMENTATION]" in output_line:
+                print(output_line, flush=True)
     return {
         "stdout_tail": result.stdout[-4000:],
         "stderr_tail": result.stderr[-4000:],
@@ -71,30 +73,24 @@ def _native_cut_command(
     geometry_cli: Path,
     source_stl: Path,
     output_directory: Path,
-    planes: list[dict],
+    request_file: Path,
     operating_mode: str,
     events_file: Path | None = None,
+    export_events_file: Path | None = None,
 ) -> list[str]:
-    by_name = {plane["name"]: plane for plane in planes}
     command = [
         str(geometry_cli), "cut-three",
         "--input", str(source_stl),
         "--output-directory", str(output_directory),
+        "--request", str(request_file),
+        "--stage-id", "surface_cut",
         "--operating-mode", operating_mode,
-        "--tolerance", str(CUT_TOLERANCE),
         "--units", "m",
     ]
     if events_file is not None:
         command.extend(("--events", str(events_file)))
-    for name in ("main_left", "main_right", "branch"):
-        plane = by_name[name]
-        option = name.replace("_", "-")
-        command.extend((f"--{option}-point", *(str(value) for value in plane["point"])))
-        command.extend((f"--{option}-normal", *(str(value) for value in plane["normal"])))
-        command.extend((
-            f"--{option}-keep",
-            "positive" if plane["keep_positive"] else "negative",
-        ))
+    if export_events_file is not None:
+        command.extend(("--export-events", str(export_events_file)))
     return command
 
 
@@ -139,8 +135,7 @@ def run_case(
     mesh = results / "pipe_tee_oecd_nea_vattenfall.msh"
     route_report_path = results / "oecd_nea_vattenfall_generic_planar_cut.route-report.json"
     events_directory = case_root / "events"
-    if events_directory.exists():
-        shutil.rmtree(events_directory)
+    print("[IMPLEMENTATION] route=generic_planar_cut classification=Hybrid languages=CPP,PYTHON", flush=True)
     events_directory.mkdir(parents=True, exist_ok=True)
 
     for stale in (
@@ -155,12 +150,20 @@ def run_case(
     benchmark_path = PARENT / "benchmark.json"
     benchmark = json.loads(benchmark_path.read_text(encoding="utf-8"))
     geometry = benchmark["geometry"]
-    planes = build_cut_planes(operating_mode, cut_inset_diameter_factor)
-    planes_document = {
-        "schema": "oneflow.generic-multi-plane-cut-request",
-        "version": 1,
-        "planes": planes,
-        "tolerance": CUT_TOLERANCE,
+    planes_document = build_cut_request(operating_mode, cut_inset_diameter_factor)
+    # The canonical request separates geometric plane definitions from
+    # region_assignments. Surface validation compares against the original
+    # geometric planes only; region roles are validated from the cut manifest.
+    planes = planes_document["planes"]
+    planes_document["case_metadata"] = {
+        "cut_inset_diameter_factor": cut_inset_diameter_factor,
+        "geometry_parameters": {
+            "main_diameter": geometry["main_pipe"]["inner_diameter"],
+            "branch_diameter": geometry["branch_pipe"]["inner_diameter"],
+            "main_inlet_length": geometry["main_pipe"]["inlet_length"],
+            "main_outlet_length": geometry["main_pipe"]["outlet_length"],
+            "branch_inlet_length": geometry["branch_pipe"]["inlet_length"],
+        },
     }
     planes_file.write_text(
         json.dumps(planes_document, indent=2, sort_keys=True) + "\n",
@@ -194,64 +197,49 @@ def run_case(
     cut_directory.mkdir(parents=True, exist_ok=True)
     started = time.perf_counter()
     cut_command = _native_cut_command(
-        geometry_cli, source_stl, cut_directory, planes, operating_mode,
-        events_directory / "three_plane_cut.events.jsonl",
+        geometry_cli, source_stl, cut_directory, planes_file, operating_mode,
+        events_directory / "surface_cut.events.jsonl",
+        events_directory / "cut_surface_export.events.jsonl",
     )
     cut_execution = _run(
         cut_command,
         "Native C++ three-plane STL cut",
         ROOT,
     )
-    stage_timings["native_cpp_three_plane_cut"] = time.perf_counter() - started
+    stage_timings["native_cpp_surface_cut"] = time.perf_counter() - started
 
     cut_stl = cut_directory / "closed_surface.stl"
     cut_report_path = cut_directory / "cut_report.json"
     manifest_path = cut_directory / "region_manifest.json"
-    if not cut_stl.is_file() or not manifest_path.is_file() or not cut_report_path.is_file():
-        raise RuntimeError("Native C++ three-plane cutter did not create its complete artifact set")
-    with ImplementationStageEvent(events_directory / "surface_validation.events.jsonl",
-                                   "surface_validation"):
+    surface_validation_report_path = cut_directory / "surface_validation.report.json"
+    with ImplementationStageEvent(
+        events_directory / "surface_validation.events.jsonl",
+        "surface_validation",
+        language="python",
+        implementation_id="oecd_nea_vattenfall.generic_planar_cut",
+        module="generic_planar_cut.hybrid.run_cpp_case",
+    ):
         cut_report = json.loads(cut_report_path.read_text(encoding="utf-8"))
-        cut_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        cut_surface_validation = analyze_surface(read_stl(cut_stl))
-        if (
-            cut_report.get("analytic_geometry_metadata_read") is not False
-            or cut_report.get("source_region_manifest_read") is not False
-            or cut_report.get("closed_surface_is_closed") is not True
-            or cut_surface_validation.get("status") != "valid"
-            or cut_surface_validation.get("closed") is not True
-            or cut_surface_validation.get("edge_manifold") is not True
-            or cut_surface_validation.get("consistently_oriented") is not True
-            or cut_surface_validation.get("connected_component_count") != 1
-        ):
-            raise RuntimeError(
-                "Native C++ three-plane cut failed its blind-input closed-shell validation"
-            )
-        if set(cut_manifest.get("regions", {})) != {"wall", "inflow", "outflow"}:
-            raise RuntimeError("Native C++ three-plane cutter did not produce wall/inflow/outflow regions")
-        expected_subregions = {
-            plane["subregion"]: plane["parent_region"] for plane in planes
-        }
-        actual_subregions = {
-            name: record.get("parent_region")
-            for name, record in cut_manifest.get("subregions", {}).items()
-        }
-        if actual_subregions != expected_subregions:
-            raise RuntimeError(
-                "Native C++ three-plane cutter port subregions do not match the selected operating mode"
-            )
-        for region_name, record in cut_manifest["regions"].items():
-            if int(record.get("triangle_count", 0)) <= 0:
-                raise RuntimeError(f"Native C++ three-plane cutter produced an empty {region_name} region")
-        if cut_manifest.get("closed_surface_sha256") != _sha256(cut_stl):
-            raise RuntimeError("Native C++ three-plane region manifest has a stale closed-surface checksum")
+        validation_report = validate_surface_cut_artifacts(
+            cut_stl, manifest_path, cut_report_path, planes,
+            implementation_id="oecd_nea_vattenfall.generic_planar_cut",
+            language="python",
+            region_assignments=planes_document["region_assignments"],
+        )
+        cut_surface_validation = validation_report["closed_surface"]["topology"]
+        surface_validation_report_path.write_text(
+            json.dumps(validation_report, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
     stage_timings["native_cpp_cut_validation"] = time.perf_counter() - started
 
     geometry_contract = build_geometry_contract()
     print("Reconstructing and tetrahedralizing the native C++ cut shell...", flush=True)
     started = time.perf_counter()
     with ImplementationStageEvent(events_directory / "volume_mesh_generation.events.jsonl",
-                                   "volume_mesh_generation"):
+                                   "volume_mesh_generation",
+                                   implementation_id="oecd_nea_vattenfall.generic_planar_cut",
+                                   module="generic_planar_cut.hybrid.run_cpp_case"):
         volume_report = generate_volume_mesh(
             cut_stl,
             mesh,
@@ -305,7 +293,7 @@ def run_case(
         "source_surface_export": source_geometry_manifest.get("surface", {}),
         "commands": {
             "source_geometry": source_command,
-            "native_three_plane_cut": cut_command,
+            "native_surface_cut": cut_command,
         },
         "cut_plane_inset": {
             "diameter_factor": cut_inset_diameter_factor,

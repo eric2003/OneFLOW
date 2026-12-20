@@ -35,7 +35,8 @@ void append_implementation_event(const std::filesystem::path& path,
                                  const std::string& stageId,
                                  const std::string& eventKind,
                                  const std::string& status,
-                                 const std::string& message) {
+                                 const std::string& message,
+                                 const std::string& implementationId) {
   if (path.empty()) return;
   std::filesystem::create_directories(path.parent_path());
   const auto now = std::chrono::system_clock::now();
@@ -43,8 +44,8 @@ void append_implementation_event(const std::filesystem::path& path,
       now.time_since_epoch()).count();
   const Json event{
       {"schema", "oneflow.execution-stage-event"}, {"version", 1},
-      {"language", "cpp"}, {"role", "core"},
-      {"implementation_id", "oecd_nea_vattenfall.generic_planar_cut"},
+      {"language", "cpp"}, {"module", "generate_pipe_tee"}, {"role", "core"},
+      {"implementation_id", implementationId},
       {"stage_id", stageId}, {"stage", stageId}, {"event", eventKind},
       {"status", status}, {"timestamp_unix_ms", milliseconds},
       {"message", message}};
@@ -53,6 +54,12 @@ void append_implementation_event(const std::filesystem::path& path,
   stream << event.dump() << '\n';
   stream.flush();
   if (!stream) throw std::runtime_error("failed appending implementation event: " + path.string());
+  std::cout << "[IMPLEMENTATION][" << (eventKind == "stage_start" ? "START" : "END")
+            << "] language=CPP role=CORE stage=" << stageId
+            << " status=" << status
+            << " implementation_id=" << implementationId
+            << " module=generate_pipe_tee"
+            << " message=" << message << std::endl;
 }
 
 using Point = std::array<double, 3>;
@@ -379,6 +386,7 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
   constexpr std::size_t totalSubstages = 6;
   std::size_t completedSubstages = 0;
   std::string activeSubstage;
+  std::string implementationId = "oecd_nea_vattenfall.generic_planar_cut";
   const auto beginSubstage = [&](const std::string& id, const std::string& message) {
     activeSubstage = id;
     emit_substage_progress(activeSubstage, "running", completedSubstages,
@@ -405,6 +413,8 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
     if (outputExtension != ".stl")
       throw std::invalid_argument("T-junction output must use the .stl extension");
     if (args.count("--events")) implementationEvents = args["--events"];
+    implementationId = args.count("--implementation-id")
+        ? args["--implementation-id"] : "oecd_nea_vattenfall.generic_planar_cut";
     const auto root = repository_root();
     const auto relativeOutput = output.lexically_relative(root);
     if (output == root || (!relativeOutput.empty() && *relativeOutput.begin() != ".."))
@@ -437,7 +447,8 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
     const double mainRadius = mainDiameter / 2.0;
     append_implementation_event(implementationEvents, "source_stl_generation",
                                 "stage_start", "RUNNING",
-                                "Native C++ OCC source STL generation started.");
+                                "Native C++ OCC source STL generation started.",
+                                implementationId);
     implementationStageStarted = true;
     const double eps = std::max(1.0e-5, meshSize * 1.0e-3);
     beginSubstage("native_geometry.prepare_gmsh_script",
@@ -590,13 +601,14 @@ int RunOECDNEAVattenfallTeeCommand(int argc, char** argv) {
               << stlPath << '\n';
     append_implementation_event(implementationEvents, "source_stl_generation",
                                 "stage_end", "PASS",
-                                "Native C++ OCC source STL generation completed.");
+                                "Native C++ OCC source STL generation completed.",
+                                implementationId);
     implementationStageStarted = false;
   } catch (const std::exception& error) {
     if (implementationStageStarted) {
       try {
         append_implementation_event(implementationEvents, "source_stl_generation",
-                                    "stage_end", "FAIL", error.what());
+                                    "stage_end", "FAIL", error.what(), implementationId);
       } catch (...) {}
     }
     if (!activeSubstage.empty()) {

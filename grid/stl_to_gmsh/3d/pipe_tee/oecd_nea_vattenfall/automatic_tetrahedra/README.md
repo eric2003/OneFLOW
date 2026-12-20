@@ -268,9 +268,7 @@ The source-terminal extension is removed by the cutter and is not a change to
 the benchmark geometry. All geometric lengths and mesh sizes are in metres.
 The route has an independent workspace and report; it does not reuse another
 route's STL or mesh. This route is a mesh-pipeline smoke test, not a physical
-validation of the OECD/NEA–Vattenfall experiment. The classified whole-shell
-path is awaiting cross-platform Gmsh integration evidence before being
-considered a verified production baseline.
+validation of the OECD/NEA–Vattenfall experiment.
 
 
 ## Independent source and volume mesh sizes
