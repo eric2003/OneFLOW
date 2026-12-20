@@ -248,7 +248,7 @@ def run_case(
                 "Native C++ generic three-plane STL cut",
                 ROOT,
             )
-        timings["native_cpp_three_plane_cut"] = time.perf_counter() - started
+        timings["native_cpp_plane_set_cut_and_export"] = time.perf_counter() - started
 
         cut_report_path = cut_directory / "cut_report.json"
         volume_surface = cut_directory / "closed_surface.stl"
@@ -336,7 +336,6 @@ def run_case(
             "geometry_manifest": final_geometry_manifest,
             "surface": surface_summary,
         }
-        timings["native_cpp_plane_set_cut_and_export"] = time.perf_counter() - started
 
     started = time.perf_counter()
     with ImplementationStageEvent(
