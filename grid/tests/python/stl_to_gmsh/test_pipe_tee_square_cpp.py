@@ -60,6 +60,7 @@ class SquarePipeTeeJsonRequestContractTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn('"region_assignments"', source)
         self.assertIn('"--request", str(request_path)', source)
+        self.assertIn('command.extend(("--events", str(events_file)))', source)
         self.assertNotIn('"--main-left-point"', source)
 
 
