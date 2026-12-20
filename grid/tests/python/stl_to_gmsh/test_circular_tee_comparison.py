@@ -201,26 +201,37 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         for route in runner.ROUTES:
             wrapper = automatic / route / "cpp" / "run_case.py"
             self.assertTrue(wrapper.is_file(), route)
-        command = runner._native_cut_command(
-            Path("OneFLOW_Geometry_CLI"), Path("source.stl"), Path("cut-output"),
-            "main_left_branch_inlets",
-        )
-        self.assertIn("--units", command)
-        self.assertIn("--export-request", command)
-        self.assertEqual(command[command.index("--units") + 1], "mm")
-        self.assertIn("--main-left-point", command)
-        self.assertEqual(
-            command[command.index("--main-left-point") + 1:command.index("--main-left-point") + 4],
-            ["-30.0", "0.0", "0.0"],
-        )
-        self.assertEqual(
-            command[command.index("--main-right-point") + 1:command.index("--main-right-point") + 4],
-            ["30.0", "0.0", "0.0"],
-        )
-        self.assertEqual(
-            command[command.index("--branch-point") + 1:command.index("--branch-point") + 4],
-            ["0.0", "0.0", "40.0"],
-        )
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "cut-output"
+            command = runner._native_cut_command(
+                Path("OneFLOW_Geometry_CLI"), Path("source.stl"), output,
+                "main_left_branch_inlets",
+            )
+            self.assertIn("--units", command)
+            self.assertIn("--request", command)
+            self.assertIn("--export-request", command)
+            self.assertEqual(command[command.index("--units") + 1], "mm")
+            self.assertNotIn("--main-left-point", command)
+            request_path = Path(command[command.index("--request") + 1])
+            request = json.loads(request_path.read_text(encoding="utf-8"))
+            self.assertEqual(request["schema"], "oneflow.generic-multi-plane-cut-request")
+            self.assertEqual(
+                {item["plane_name"]: (item["subregion_name"], item["parent_region"])
+                 for item in request["region_assignments"]},
+                {
+                    "main_left": ("main_left_inflow", "inflow"),
+                    "main_right": ("main_right_outflow", "outflow"),
+                    "branch": ("branch_inflow", "inflow"),
+                },
+            )
+            self.assertEqual(
+                {plane["name"]: plane["point"] for plane in request["planes"]},
+                {
+                    "main_left": [-30.0, 0.0, 0.0],
+                    "main_right": [30.0, 0.0, 0.0],
+                    "branch": [0.0, 0.0, 40.0],
+                },
+            )
 
     def test_manual_stl_coarse_wall_is_open_and_ready_for_gmsh_reparametrization(self):
         generator = load_module(
