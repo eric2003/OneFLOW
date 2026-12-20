@@ -91,6 +91,7 @@ struct StlCutPlaneResult
 {
     std::vector<std::array<double, 3>> boundaryLoop;
     StlMesh cap;
+    bool capReusedFromSource{false};
 };
 
 struct StlCutResult
@@ -113,9 +114,8 @@ public:
     virtual std::string_view Name() const noexcept = 0;
 };
 
-// Compatibility strategy. It adapts a named two-plane request to the proven
-// legacy implementation. It deliberately rejects other plane counts until
-// the generic multi-plane C++ kernel has passed parity tests.
+// Compatibility entry point. All plane counts are handled by the same
+// generic PlaneSet kernel; this function does not contain a separate cutter.
 StlCutResult CutStlSurfaceByPlanes(
     const StlMesh& source,
     const StlCutRequest& request);
@@ -146,10 +146,8 @@ public:
     }
 };
 
-// Clip an arbitrary closed, connected, outward-oriented triangle shell by two
-// planes. The source is treated only as triangles; no analytic primitive data
-// is inspected. The current algorithm intentionally rejects branched or
-// multiple cut loops rather than silently producing an invalid cap.
+// Compatibility adapter for callers that still provide inlet/outlet options.
+// The implementation delegates to PlaneSetStlCutter, the sole clipping kernel.
 StlSurfaceCutResult CutStlSurfaceBetweenPlanes(
     const StlMesh& source,
     const StlSurfaceCutOptions& options);
