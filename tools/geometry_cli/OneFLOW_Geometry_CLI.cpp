@@ -1284,7 +1284,7 @@ int run_cut_request(int argc, char** argv) {
 
   for (const auto& plane : request.planes) {
     const auto& planeResult = result.planeResults.at(plane.name);
-    const std::string fileName = plane.name + ".stl";
+    const std::string fileName = safeFileStem(plane.name) + ".stl";
     const fs::path capPath = outputDirectory / fileName;
     const std::string capHash = writeMesh(capPath, planeResult.cap);
     manifest["cutting_planes"][plane.name] = {
@@ -1309,7 +1309,7 @@ int run_cut_request(int argc, char** argv) {
   }
 
   for (const auto& [regionName, mesh] : aggregateRegions) {
-    const std::string fileName = regionName + ".stl";
+    const std::string fileName = safeFileStem(regionName) + ".stl";
     const fs::path regionPath = outputDirectory / fileName;
     const std::string regionHash = writeMesh(regionPath, mesh);
     manifest["regions"][regionName] = {
@@ -1323,7 +1323,7 @@ int run_cut_request(int argc, char** argv) {
   {
     std::ofstream stream(outputDirectory / "region_manifest.json");
     if (!stream) throw std::runtime_error("cannot write PlaneSet region manifest");
-    stream << manifest.dump(2) << '\\n';
+    stream << manifest.dump(2) << '\n';
   }
   nlohmann::json report{
       {"operation", "generic_cpp_plane_set_stl_surface_cut"},
@@ -1346,7 +1346,7 @@ int run_cut_request(int argc, char** argv) {
   {
     std::ofstream stream(outputDirectory / "cut_report.json");
     if (!stream) throw std::runtime_error("cannot write PlaneSet cut report");
-    stream << report.dump(2) << '\\n';
+    stream << report.dump(2) << '\n';
   }
   std::cout << "PASS: generic C++ PlaneSet cut wrote " << closedPath
             << " using " << request.planes.size() << " configured planes\\n";
