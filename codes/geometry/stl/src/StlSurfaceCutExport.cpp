@@ -225,6 +225,14 @@ StlCutExportSummary ExportStlCutResult(
     report["closed_surface_is_closed"] =
         closedTwoManifold && closedGenusZeroShell;
     report["closed_surface_signed_volume"] = result.topology.signedVolume;
+    report["counts"] = {
+        {"source_triangle_count", source.triangles.size()},
+        {"wall_triangle_count", result.wall.triangles.size()},
+        {"closed_surface_triangle_count", result.closedSurface.triangles.size()},
+        {"cut_plane_cap_triangle_counts", Json::object()}};
+    for (const auto& [planeName, planeResult] : result.planeResults)
+        report["counts"]["cut_plane_cap_triangle_counts"][planeName] =
+            planeResult.cap.triangles.size();
     report["topology"] = {
         {"is_closed_two_manifold", closedTwoManifold},
         {"is_closed_genus_zero_shell", closedGenusZeroShell},
