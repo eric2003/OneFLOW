@@ -43,8 +43,8 @@ The cutter itself must not restrict the number or names of boundary roles.
 Canonical request format
 ------------------------
 
-The version-1 JSON request keeps geometric plane definitions separate from
-physical-region assignments. A minimal three-port request has this shape:
+The version-1 JSON request stores geometry and boundary meaning together in
+each plane record. A minimal three-port request has this shape:
 
 .. code-block:: json
 
@@ -56,50 +56,43 @@ physical-region assignments. A minimal three-port request has this shape:
          "name": "main_left",
          "point": [-1.15, 0.0, 0.0],
          "normal": [1.0, 0.0, 0.0],
-         "keep_positive": true
+         "keep_positive": true,
+         "boundary": {
+           "subregion_name": "main_left_inflow",
+           "parent_region": "inflow"
+         }
        },
        {
          "name": "main_right",
          "point": [1.15, 0.0, 0.0],
          "normal": [1.0, 0.0, 0.0],
-         "keep_positive": false
+         "keep_positive": false,
+         "boundary": {
+           "subregion_name": "main_right_outflow",
+           "parent_region": "outflow"
+         }
        },
        {
          "name": "branch",
          "point": [0.0, 0.0, 0.643],
          "normal": [0.0, 0.0, 1.0],
-         "keep_positive": false
-       }
-     ],
-     "region_assignments": [
-       {
-         "plane_name": "main_left",
-         "subregion_name": "main_left_inflow",
-         "parent_region": "inflow"
-       },
-       {
-         "plane_name": "main_right",
-         "subregion_name": "main_right_outflow",
-         "parent_region": "outflow"
-       },
-       {
-         "plane_name": "branch",
-         "subregion_name": "branch_inflow",
-         "parent_region": "inflow"
+         "keep_positive": false,
+         "boundary": {
+           "subregion_name": "branch_inflow",
+           "parent_region": "inflow"
+         }
        }
      ],
      "tolerance": 1.0e-7,
      "generate_caps": true
    }
 
-A plane record contains only geometry and retention information. A
-`region_assignments` record maps the resulting cap to an application-defined
-subregion and parent region. The versioned JSON contract requires exactly one
-assignment for every plane; partial mappings are rejected. One request can
-therefore use different parent region names without changing its plane
-definitions or the cutter. The lower-level in-memory C++ geometry API may
-omit all assignments when only the geometric result is needed, but it does
-not accept a partial mapping.
+Each plane owns zero or one boundary record. Geometry-only in-memory requests
+may omit boundary records on every plane; volume-mesh JSON requests require
+one boundary record per plane. Partial mappings and mixed old/new
+representations are rejected. The former top-level `region_assignments` array
+and legacy per-plane `subregion` / `parent_region` fields remain readable for
+compatibility, but new Python and C++ writers emit only the nested form.
 
 The C++ `cut-request` command reads this format directly.
 `cut-three` is a T-junction compatibility adapter that accepts the same
