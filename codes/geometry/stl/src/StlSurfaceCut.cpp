@@ -634,8 +634,8 @@ StlCutResult PlaneSetStlCutter::Execute(
 
 void StlCutRequest::Validate() const
 {
-    if (planes.size() < 2)
-        throw std::invalid_argument("STL cut request requires at least two planes");
+    if (planes.empty())
+        throw std::invalid_argument("STL cut request requires at least one plane");
     if (!std::isfinite(tolerance) || tolerance <= 0.0)
         throw std::invalid_argument("STL cut tolerance must be positive and finite");
 
