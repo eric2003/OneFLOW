@@ -239,6 +239,13 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertIn("Mesh.MeshSizeFromCurvature = 16;", source)
         self.assertIn("BooleanUnion", source)
 
+    def test_native_cpp_three_plane_adapter_accepts_separate_json_region_mapping(self):
+        source = (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
+        self.assertIn('option == "--request"', source)
+        self.assertIn("ReadStlCutRequestJson(configuredRequestPath.string())", source)
+        self.assertIn("cutRequest = *configuredRequest;", source)
+        self.assertIn("exportOptions.requestJson = configuredRequestPath;", source)
+
     def test_native_cpp_cut_cli_owns_parameter_validation_and_plane_construction(self):
         source = (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
         self.assertIn('option == "--main-diameter"', source)
@@ -367,6 +374,34 @@ class OECDGenericPlanarCutNativeRuntimeTest(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.temporary.cleanup()
+
+    def test_native_three_plane_json_request_preserves_separate_region_mapping(self):
+        output = self.case_root / "json-request"
+        request_path = output / "generic_planes.json"
+        output.mkdir(parents=True)
+        request = MODULE.build_cut_request("main_left_branch_inlets", 0.5)
+        request["tolerance"] = 1.0e-7
+        request_path.write_text(json.dumps(request, indent=2) + "\\n", encoding="utf-8")
+        subprocess.run(
+            [
+                CLI, "cut-three", "--input", str(self.source_stl),
+                "--output-directory", str(output), "--request", str(request_path),
+                "--operating-mode", "main_left_branch_inlets",
+            ],
+            cwd=ROOT, check=True, capture_output=True, text=True, timeout=120,
+        )
+        report = json.loads((output / "cut_report.json").read_text(encoding="utf-8"))
+        manifest = json.loads((output / "region_manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(report["cut_plane_definition"], "json_plane_request")
+        self.assertEqual(report["request_json"], str(request_path.resolve()))
+        self.assertEqual(
+            {name: record["parent_region"] for name, record in manifest["subregions"].items()},
+            {
+                "main_left_inflow": "inflow",
+                "branch_inflow": "inflow",
+                "main_right_outflow": "outflow",
+            },
+        )
 
     def test_native_cut_planes_match_exact_terminal_faces_for_all_modes(self):
         expected_points = {
