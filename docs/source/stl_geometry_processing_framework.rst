@@ -89,6 +89,39 @@ C++:
   Circular Tee, and Square Tee JSON-driven routes remains a CI acceptance
   task; code migration alone is not evidence that every route has passed.
 
+Plane-count unification contract
+---------------------------------
+
+The native C++ production contract is one `StlCutRequest` and one
+`ExecuteStlCutRequest()` entry point for every supported plane count. A
+two-plane duct, a three-port T-junction, and a request with four or more
+disjoint ports differ only in the plane records and region assignments passed
+by their case adapters. They do not select different clipping algorithms.
+
+All case adapters must follow the same boundary:
+
+#. Construct the named plane records (point, normal, retained half-space).
+#. Map each plane name to its subregion and parent region separately.
+#. Call `ExecuteStlCutRequest()` once with that request.
+#. Pass the returned `StlCutResult` to `ExportStlCutResult()` for the common
+   closed-surface, per-port, aggregate-region, manifest, and report outputs.
+
+`run_cut`, `cut-three`, `cut-request`, the two-plane compatibility API, and
+`GridConversion` are adapters around this contract. `cut-three` may retain
+T-junction-specific checks for its three required port names and CFD region
+mapping, but those checks must not introduce another clipping or cap-building
+implementation. Likewise, the legacy two-plane API may preserve its old
+argument/result shape, but it must delegate to the same production entry
+point.
+
+The native regression `UsesOnePlaneSetKernelForTwoThreeAndFourDisjointPorts`
+now exercises `ExecuteStlCutRequest()` for plane counts 2, 3, and 4. This
+checks the production boundary, including request validation and the
+closed-shell acceptance rule, rather than testing the internal strategy in
+isolation. It does not replace runtime qualification of each example route:
+each C++ route still needs its own Mesh-to-CFD evidence and must be classified
+from actual CORE implementation events.
+
 The Python reference remains an independent implementation for
 cross-validation. It is not the C++ production core. Keep its request and
 region-mapping contract aligned with C++, and use cross-language tests to

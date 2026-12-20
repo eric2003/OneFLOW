@@ -120,10 +120,12 @@ StlCutResult CutStlSurfaceByPlanes(
     const StlMesh& source,
     const StlCutRequest& request);
 
-// Canonical C++ execution entry point for every case adapter. Case code builds
-// geometry-specific plane data and region assignments; this function validates
-// the request, executes the sole PlaneSet kernel, and enforces the closed-fluid
-// shell contract whenever end caps are requested.
+// Canonical C++ execution entry point for every case adapter, regardless
+// of whether the request contains two, three, four, or more planes. Case code
+// supplies only geometry-specific plane data and region assignments; plane
+// count is request data, never an algorithm-selection decision. This function
+// validates the request, executes the sole PlaneSet kernel, and enforces the
+// closed-fluid shell contract whenever end caps are requested.
 StlCutResult ExecuteStlCutRequest(
     const StlMesh& source,
     const StlCutRequest& request);

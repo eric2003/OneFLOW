@@ -868,7 +868,9 @@ TEST(StlSurfaceCutTest, UsesOnePlaneSetKernelForTwoThreeAndFourDisjointPorts)
         ONEFLOW::StlCutRequest request;
         request.planes.assign(planes.begin(), planes.begin() + planeCount);
 
-        const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
+        // Exercise the canonical production entry point used by every
+        // case adapter, not the implementation strategy directly.
+        const auto result = ONEFLOW::ExecuteStlCutRequest(source, request);
         ASSERT_EQ(result.planeResults.size(), planeCount);
         ASSERT_TRUE(result.topology.IsClosedGenusZeroShell());
         EXPECT_TRUE(result.topology.HasConsistentOutwardOrientation());
