@@ -381,7 +381,7 @@ class OECDGenericPlanarCutNativeRuntimeTest(unittest.TestCase):
         output.mkdir(parents=True)
         request = MODULE.build_cut_request("main_left_branch_inlets", 0.5)
         request["tolerance"] = 1.0e-7
-        request_path.write_text(json.dumps(request, indent=2) + "\\n", encoding="utf-8")
+        request_path.write_text(json.dumps(request, indent=2) + "\n", encoding="utf-8")
         subprocess.run(
             [
                 CLI, "cut-three", "--input", str(self.source_stl),
