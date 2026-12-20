@@ -776,32 +776,10 @@ StlCutResult LegacyTwoPlaneStlCutter::Execute(
         throw std::invalid_argument(
             "LegacyTwoPlaneStlCutter supports exactly two configured planes");
 
-    StlSurfaceCutOptions options;
-    options.inlet = request.planes[0];
-    options.outlet = request.planes[1];
-    options.tolerance = request.tolerance;
-    options.capBoundaries = request.generateCaps;
-
-    const StlSurfaceCutResult legacy =
-        CutStlSurfaceBetweenPlanes(source, options);
-
-    StlCutResult result;
-    result.wall = legacy.wall;
-    result.closedSurface = legacy.closedSurface;
-    result.topology = legacy.topology;
-
-    StlCutPlaneResult first;
-    first.boundaryLoop = legacy.inletLoop;
-    first.cap = legacy.inletCap;
-    first.capReusedFromSource = legacy.inletCapReusedFromSource;
-    result.planeResults.emplace(request.planes[0].name, std::move(first));
-
-    StlCutPlaneResult second;
-    second.boundaryLoop = legacy.outletLoop;
-    second.cap = legacy.outletCap;
-    second.capReusedFromSource = legacy.outletCapReusedFromSource;
-    result.planeResults.emplace(request.planes[1].name, std::move(second));
-    return result;
+    // Preserve the legacy strategy entry point while routing directly to the
+    // sole geometry implementation. Plane count is request data, not an
+    // algorithm-selection decision.
+    return PlaneSetStlCutter().Execute(source, request);
 }
 
 } // namespace ONEFLOW
