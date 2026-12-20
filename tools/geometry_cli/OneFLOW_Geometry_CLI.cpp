@@ -987,85 +987,55 @@ int run_cut_three(int argc, char** argv) {
               << ", double arithmetic bound " << arithmeticError
               << "); minimum protected edge/altitude " << protectedFeature << "\n";
   }
-  auto makeOptions = [&](const V& inletPoint, const V& inletNormal, bool inletKeep,
-                         const V& outletPoint, const V& outletNormal, bool outletKeep) {
-    ONEFLOW::StlSurfaceCutOptions options;
-    options.inlet = {inletPoint, inletNormal, inletKeep};
-    options.outlet = {outletPoint, outletNormal, outletKeep};
-    options.tolerance = tolerance;
-    options.capBoundaries = true;
-    return options;
-  };
-
-  // Compose the reusable native two-plane cutter. The second and third
-  // passes deliberately reuse already validated coincident caps, so the
-  // final result is equivalent to the intersection of all three retained
-  // half-spaces while keeping each port cap as a separate native STL patch.
-  const auto first = ONEFLOW::CutStlSurfaceBetweenPlanes(
-      source, makeOptions(leftPoint, leftNormal, leftKeepPositive,
-                          rightPoint, rightNormal, rightKeepPositive));
-  const auto second = ONEFLOW::CutStlSurfaceBetweenPlanes(
-      first.closedSurface,
-      makeOptions(leftPoint, leftNormal, leftKeepPositive,
-                  branchPoint, branchNormal, branchKeepPositive));
-  const auto third = ONEFLOW::CutStlSurfaceBetweenPlanes(
-      second.closedSurface,
-      makeOptions(rightPoint, rightNormal, rightKeepPositive,
-                  branchPoint, branchNormal, branchKeepPositive));
-
-  auto onPlane = [&](const ONEFLOW::StlTriangle& triangle,
-                     const V& point, const V& normal) {
-    for (const V& vertex : triangle.vertices) {
-      const double distance =
-          (vertex[0] - point[0]) * normal[0] +
-          (vertex[1] - point[1]) * normal[1] +
-          (vertex[2] - point[2]) * normal[2];
-      if (std::abs(distance) > 2.0 * tolerance) return false;
-    }
-    return true;
-  };
-
-  const std::size_t leftCapTriangleCount = second.inletCap.triangles.size();
-  ONEFLOW::StlMesh wall;
-  wall.header = "oneflow_oecd_nea_vattenfall_wall";
-  for (const auto& triangle : third.wall.triangles) {
-    // The left cap is not one of the last pass's two active planes and is
-    // therefore retained in third.wall. Remove that cap from the wall patch;
-    // it is restored below as the named main-left subregion.
-    if (!onPlane(triangle, leftPoint, leftNormal))
-      wall.triangles.push_back(triangle);
+  // This T-junction command is a case-specific request adapter only.
+  // All clipping and cap construction are performed once by PlaneSetStlCutter.
+  ONEFLOW::StlCutRequest cutRequest;
+  cutRequest.tolerance = tolerance;
+  cutRequest.generateCaps = true;
+  cutRequest.planes = {
+      ONEFLOW::StlCutPlane{leftPoint, leftNormal, leftKeepPositive, "main_left"},
+      ONEFLOW::StlCutPlane{rightPoint, rightNormal, rightKeepPositive, "main_right"},
+      ONEFLOW::StlCutPlane{branchPoint, branchNormal, branchKeepPositive, "branch"}};
+  if (operatingMode == "main_left_branch_inlets") {
+    cutRequest.regionAssignments = {
+        {"main_left", "main_left_inflow", "inflow"},
+        {"branch", "branch_inflow", "inflow"},
+        {"main_right", "main_right_outflow", "outflow"}};
+  } else if (operatingMode == "main_inlets") {
+    cutRequest.regionAssignments = {
+        {"main_left", "main_left_inflow", "inflow"},
+        {"main_right", "main_right_inflow", "inflow"},
+        {"branch", "branch_outflow", "outflow"}};
+  } else {
+    cutRequest.regionAssignments = {
+        {"main_left", "main_left_outflow", "outflow"},
+        {"main_right", "main_right_outflow", "outflow"},
+        {"branch", "branch_inflow", "inflow"}};
   }
-  if (wall.triangles.empty())
-    throw std::runtime_error("native three-plane cut produced an empty wall patch");
+
+  const ONEFLOW::StlCutResult cutResult =
+      ONEFLOW::PlaneSetStlCutter().Execute(source, cutRequest);
+  const auto& leftCap = cutResult.planeResults.at("main_left").cap;
+  const auto& rightCap = cutResult.planeResults.at("main_right").cap;
+  const auto& branchCap = cutResult.planeResults.at("branch").cap;
+  const std::size_t leftCapTriangleCount = leftCap.triangles.size();
+  const ONEFLOW::StlMesh& wall = cutResult.wall;
 
   struct NamedPatch {
     std::string parent;
     ONEFLOW::StlMesh mesh;
   };
   std::map<std::string, NamedPatch> subregions;
-  auto addPatch = [&](const std::string& name, const std::string& parent,
-                      const ONEFLOW::StlMesh& mesh) {
-    if (mesh.triangles.empty())
-      throw std::runtime_error("native three-plane cut produced an empty cap: " + name);
+  for (const auto& assignment : cutRequest.regionAssignments) {
+    const auto& planeResult = cutResult.planeResults.at(assignment.planeName);
+    if (planeResult.cap.triangles.empty())
+      throw std::runtime_error(
+          "native PlaneSet cut produced an empty cap: " + assignment.subregionName);
     NamedPatch patch;
-    patch.parent = parent;
-    patch.mesh = mesh;
-    patch.mesh.header = name;
-    subregions.emplace(name, std::move(patch));
-  };
-
-  if (operatingMode == "main_left_branch_inlets") {
-    addPatch("main_left_inflow", "inflow", second.inletCap);
-    addPatch("branch_inflow", "inflow", third.outletCap);
-    addPatch("main_right_outflow", "outflow", third.inletCap);
-  } else if (operatingMode == "main_inlets") {
-    addPatch("main_left_inflow", "inflow", second.inletCap);
-    addPatch("main_right_inflow", "inflow", third.inletCap);
-    addPatch("branch_outflow", "outflow", third.outletCap);
-  } else {
-    addPatch("main_left_outflow", "outflow", second.inletCap);
-    addPatch("main_right_outflow", "outflow", third.inletCap);
-    addPatch("branch_inflow", "inflow", third.outletCap);
+    patch.parent = assignment.parentRegion;
+    patch.mesh = planeResult.cap;
+    patch.mesh.header = assignment.subregionName;
+    subregions.emplace(assignment.subregionName, std::move(patch));
   }
 
   ONEFLOW::StlMesh inflow;
@@ -1079,20 +1049,10 @@ int run_cut_three(int argc, char** argv) {
         patch.mesh.triangles.begin(), patch.mesh.triangles.end());
   }
   if (inflow.triangles.empty() || outflow.triangles.empty())
-    throw std::runtime_error("native three-plane cut must produce inflow and outflow patches");
+    throw std::runtime_error("native PlaneSet cut must produce inflow and outflow patches");
 
-  ONEFLOW::StlMesh closed;
-  closed.header = "oneflow_oecd_nea_vattenfall_closed_surface";
-  closed.triangles = wall.triangles;
-  closed.triangles.insert(closed.triangles.end(), inflow.triangles.begin(), inflow.triangles.end());
-  closed.triangles.insert(closed.triangles.end(), outflow.triangles.begin(), outflow.triangles.end());
-  const auto topology = ONEFLOW::AnalyzeStlSurface(closed, tolerance);
-  if (!topology.IsClosedGenusZeroShell() ||
-      !topology.HasConsistentOutwardOrientation() ||
-      topology.connectedComponentCount != 1 ||
-      topology.signedVolume <= tolerance * tolerance * tolerance) {
-    throw std::runtime_error("native three-plane cap assembly failed closed genus-zero shell validation");
-  }
+  const ONEFLOW::StlMesh& closed = cutResult.closedSurface;
+  const ONEFLOW::StlSurfaceTopologyReport& topology = cutResult.topology;
 
   std::filesystem::create_directories(outputDirectory);
   const auto wallPath = outputDirectory / "wall.stl";
