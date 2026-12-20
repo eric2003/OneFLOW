@@ -51,12 +51,48 @@ def _validate_mesh(geometry_cli: Path, mesh: Path, mode: str) -> dict:
 
 def _cut_command(geometry_cli: Path, source: Path, output: Path,
                  mode: str) -> list[str]:
-    # The native CLI owns the case planes and derives tolerance from the
-    # measured source-STL edge/altitude scales; Python only launches the kernel.
+    # Plane geometry and physical-region naming are serialized separately.
+    # Tolerance is omitted so the native C++ adapter derives it from the
+    # measured source-STL edge/altitude scales.
+    planes = [
+        {
+            "name": "main_left", "point": [-2.0, 0.0, 0.0],
+            "normal": [1.0, 0.0, 0.0], "keep_positive": True,
+        },
+        {
+            "name": "main_right", "point": [2.0, 0.0, 0.0],
+            "normal": [1.0, 0.0, 0.0], "keep_positive": False,
+        },
+        {
+            "name": "branch", "point": [0.0, 0.0, 2.5],
+            "normal": [0.0, 0.0, 1.0], "keep_positive": False,
+        },
+    ]
+    mapping = OPERATING_MODES[mode]
+    request = {
+        "schema": "oneflow.generic-multi-plane-cut-request",
+        "version": 1,
+        "planes": planes,
+        "region_assignments": [
+            {
+                "plane_name": plane["name"],
+                "subregion_name": mapping[plane["name"]][1],
+                "parent_region": mapping[plane["name"]][0],
+            }
+            for plane in planes
+        ],
+        "generate_caps": True,
+    }
+    output.mkdir(parents=True, exist_ok=True)
+    request_path = output / "generic_plane_request.json"
+    request_path.write_text(
+        json.dumps(request, indent=2, sort_keys=True) + "\\n",
+        encoding="utf-8",
+    )
     return [
         str(geometry_cli), "cut-three",
-        "--case", "square_duct",
         "--input", str(source), "--output-directory", str(output),
+        "--request", str(request_path),
         "--operating-mode", mode, "--units", "m",
     ]
 
