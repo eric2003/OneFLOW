@@ -148,6 +148,16 @@ def run_case(
     benchmark = json.loads(benchmark_path.read_text(encoding="utf-8"))
     geometry = benchmark["geometry"]
     planes_document = build_cut_request(operating_mode, cut_inset_diameter_factor)
+    planes_document["case_metadata"] = {
+        "cut_inset_diameter_factor": cut_inset_diameter_factor,
+        "geometry_parameters": {
+            "main_diameter": geometry["main_pipe"]["inner_diameter"],
+            "branch_diameter": geometry["branch_pipe"]["inner_diameter"],
+            "main_inlet_length": geometry["main_pipe"]["inlet_length"],
+            "main_outlet_length": geometry["main_pipe"]["outlet_length"],
+            "branch_inlet_length": geometry["branch_pipe"]["inlet_length"],
+        },
+    }
     planes_file.write_text(
         json.dumps(planes_document, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
