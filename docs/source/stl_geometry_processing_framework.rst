@@ -55,48 +55,60 @@ validate their own required region set separately.
 
 C++:
 
-* `StlSurfaceCutOptions` and `StlSurfaceCutResult` retain the proven
-  two-plane inlet/outlet API.
 * `StlCutRequest`, `StlCutResult`, `StlRegionAssignment`, and
-  `StlCutPlaneResult` provide the typed named-plane request/result contract.
-* `IStlSurfaceCutter` is the replaceable strategy boundary.
-  `LegacyTwoPlaneStlCutter` adapts a two-entry request to the existing
-  implementation and preserves the configured plane names in its result.
-* `ReadStlCutRequestJson()` reads the versioned v1 JSON configuration into
-  typed C++ request data. `PlaneSetStlCutter` and
-  `CutStlSurfaceByPlanes()` now clip against the configured plane list,
-  extract one loop per plane, reuse or generate caps, and validate the
-  assembled shell. `LegacyTwoPlaneStlCutter` remains available as the
-  compatibility path.
-* Native tests verify generic-versus-legacy two-plane parity, explicit
-  rejection when cut boundaries intersect, adjacent source-cap reuse, and a
-  three-port T-shaped closed-shell fixture. A same-fixture regression also
-  compares the three-plane kernel with the existing three-pass two-plane
-  composition: named port loop and cap counts, closed-shell topology, and
-  enclosed volume are checked independently. This is a bounded rectangular
-  fixture comparison, not yet proof of parity for the OECD/NEA cylindrical
-  wall. The GUI and native Case entry points remain two-plane integrations.
-* `GridConversion.cpp` and `OneFLOW_Geometry_CLI.cpp` still expose the
-  legacy two-plane integration and have not yet been migrated to the
-  configuration-driven workflow.
+  `StlCutPlaneResult` are the typed request/result contract. Plane geometry
+  (point, normal, retained half-space) is stored separately from the
+  plane-to-subregion/parent-region assignments.
+* `PlaneSetStlCutter` is the only C++ clipping core. The compatibility
+  `StlSurfaceCutOptions` / `CutStlSurfaceBetweenPlanes()` API adapts its
+  two legacy planes into a `StlCutRequest`; it does not contain a second
+  clipping implementation. `LegacyTwoPlaneStlCutter` remains a compatibility
+  strategy and delegates through that adapter.
+* `ReadStlCutRequestJson()` reads the versioned
+  `oneflow.generic-multi-plane-cut-request` v1 document. Its canonical form
+  keeps `planes` and `region_assignments` as separate arrays. Legacy
+  per-plane region fields remain readable during migration.
+* `run_cut()` adapts the old two-plane CLI flags to the typed request.
+  `cut-three` is now a three-port T-junction adapter: it accepts the same
+  JSON request as well as its legacy point/normal and geometry-parameter
+  flags. The OECD/NEA composite and Hybrid routes, Circular Tee C++ route,
+  and Square Tee C++ and Hybrid routes now supply JSON requests.
+  `cut-request` remains the general request-file entry point.
+* `StlSurfaceCutExport` is the shared result serializer. It writes the
+  retained wall, per-plane caps, aggregate parent regions, closed surface,
+  manifest, and report. Parent-region names are not restricted to
+  `inflow`/`outflow`; those names are imposed by downstream CFD consumers
+  when their mesh contract requires them. The region-manifest validator
+  verifies a complete partition across the configured region set.
+* `GridConversion.cpp` reads the canonical JSON request and invokes
+  `PlaneSetStlCutter` plus the shared exporter. Its legacy integration
+  deliberately remains a two-plane adapter requiring one `inflow` and one
+  `outflow` assignment.
+* Native tests cover legacy two-plane parity, JSON request parsing,
+  shared export, arbitrary parent-region names, source-cap reuse, and
+  multi-plane closed-shell topology. Runtime qualification of the OECD/NEA,
+  Circular Tee, and Square Tee JSON-driven routes remains a CI acceptance
+  task; code migration alone is not evidence that every route has passed.
 
-Consequently, Python and C++ do not yet share one public capability contract.
-The Python two-plane and multi-plane implementations also create a
-maintenance risk: a correctness fix can be applied to one path but missed by
-the other.
+The Python reference remains an independent implementation for
+cross-validation. It is not the C++ production core. Keep its request and
+region-mapping contract aligned with C++, and use cross-language tests to
+detect behavioral drift.
 
 Architecture principles
 -----------------------
 
-1. **Separate geometry from boundary meaning.** The cutter knows plane
-   geometry and retained half-spaces. It does not decide that a plane is an
-   inlet or outlet. Port names and region roles are explicit workflow input.
+1. **Separate geometry from boundary meaning.** A plane defines only its
+   point, normal, and retained half-space. A separate region-assignment list
+   maps plane names to subregion names and parent-region names. The cutter
+   does not know CFD vocabulary.
 2. **Keep the algorithm independent of the source geometry family.** No
    cylinder, tee, bend, OCC, or source-manifest special cases belong in the
    generic cutter.
-3. **Use one multi-plane core.** A two-plane operation is represented as a
-   two-entry plane list. Legacy APIs adapt to the canonical request; they do
-   not maintain a second clipping implementation.
+3. **Use one plane-set core for every plane count.** Two-plane and three-plane
+   operations are ordinary requests containing two or three plane records.
+   Legacy APIs and case-specific CLI commands are adapters; they do not
+   maintain a second clipping implementation.
 4. **Use interfaces at real replacement boundaries.** The cutter is a
    strategy that may gain alternative implementations. Region export may
    later gain other formats. Stable vector math, polygon clipping primitives,
@@ -109,10 +121,11 @@ Architecture principles
 6. **Keep C++ and Python behavior aligned through contracts and tests.**
    Similar responsibilities are required, but the implementation need not
    force identical class hierarchies or source layouts.
-7. **Migrate without breaking proven routes.** Preserve the current C++
-   two-plane entry point as a compatibility adapter while introducing the
-   generic request. Keep OECD/NEA behavior and Square Duct regression cases
-   independently observable.
+7. **Migrate without breaking proven routes.** Preserve old CLI flags as
+   compatibility adapters while moving each case to the canonical JSON
+   request. Keep OECD/NEA, Circular Tee, and Square Tee behavior independently
+   observable; do not mark a case migrated or accepted merely because the
+   generic request entry point exists.
 
 Target component model
 ----------------------
