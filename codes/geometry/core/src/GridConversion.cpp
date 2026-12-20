@@ -2349,31 +2349,55 @@ void ConvertStlCubeToGmsh(
         if (!configInput)
             throw std::runtime_error("Cannot open STL surface-cut configuration: " + configPath.string());
         const Json cutConfig = Json::parse(configInput);
-        const Json& planes = cutConfig.at("cutting_planes");
-        const auto readPlane = [](const Json& value, bool defaultKeepPositive,
-                                  const std::string& name)
-        {
-            StlCutPlane plane;
-            plane.name = name;
-            plane.point = value.at("point").get<std::array<double, 3>>();
-            plane.normal = value.at("normal").get<std::array<double, 3>>();
-            plane.keepPositive = value.value("keep_positive", defaultKeepPositive);
-            return plane;
-        };
-
         StlCutRequest request;
-        request.planes = {
-            readPlane(planes.at("inlet"), true, "inlet"),
-            readPlane(planes.at("outlet"), false, "outlet")};
-        request.regionAssignments = {
-            {"inlet", "inlet_port", "inflow"},
-            {"outlet", "outlet_port", "outflow"}};
-        request.tolerance = cutConfig.value(
-            "tolerance", static_cast<double>(config.stlSurfaceCutTolerance));
-        request.generateCaps = cutConfig.value("cap_boundaries", true);
+        if (cutConfig.value("schema", std::string{}) ==
+            "oneflow.generic-multi-plane-cut-request") {
+            request = ReadStlCutRequestJson(configPath.string());
+        } else {
+            // Compatibility adapter for the original inlet/outlet JSON format.
+            const Json& planes = cutConfig.at("cutting_planes");
+            const auto readPlane = [](const Json& value, bool defaultKeepPositive,
+                                      const std::string& name)
+            {
+                StlCutPlane plane;
+                plane.name = name;
+                plane.point = value.at("point").get<std::array<double, 3>>();
+                plane.normal = value.at("normal").get<std::array<double, 3>>();
+                plane.keepPositive = value.value("keep_positive", defaultKeepPositive);
+                return plane;
+            };
+            request.planes = {
+                readPlane(planes.at("inlet"), true, "inlet"),
+                readPlane(planes.at("outlet"), false, "outlet")};
+            request.regionAssignments = {
+                {"inlet", "inlet_port", "inflow"},
+                {"outlet", "outlet_port", "outflow"}};
+            request.tolerance = cutConfig.value(
+                "tolerance", static_cast<double>(config.stlSurfaceCutTolerance));
+            request.generateCaps = cutConfig.value("cap_boundaries", true);
+        }
         if (!request.generateCaps)
             throw std::invalid_argument(
                 "STL-to-volume-mesh cutting requires cap_boundaries=true");
+        if (request.planes.size() != 2 || request.regionAssignments.size() != 2)
+            throw std::invalid_argument(
+                "GridConversion's legacy STL cut adapter requires exactly two assigned planes");
+
+        std::map<std::string, StlRegionAssignment> assignmentsByParent;
+        for (const auto& assignment : request.regionAssignments) {
+            if (assignment.parentRegion != "inflow" &&
+                assignment.parentRegion != "outflow")
+                throw std::invalid_argument(
+                    "GridConversion STL cut assignments must target inflow and outflow");
+            if (!assignmentsByParent.emplace(
+                    assignment.parentRegion, assignment).second)
+                throw std::invalid_argument(
+                    "GridConversion STL cut requires one plane for each of inflow and outflow");
+        }
+        if (!assignmentsByParent.contains("inflow") ||
+            !assignmentsByParent.contains("outflow"))
+            throw std::invalid_argument(
+                "GridConversion STL cut requires inflow and outflow assignments");
 
         const fs::path sourceName(config.sourceFile);
         const fs::path sourceRoot = config.ResolveSourceCaseDir(caseDir);
@@ -2388,16 +2412,21 @@ void ConvertStlCubeToGmsh(
         exportOptions.operation = "grid_conversion_stl_surface_cut";
         exportOptions.regionFileNames = {
             {"inflow", "inflow.stl"}, {"outflow", "outflow.stl"}};
+        const auto& inletAssignment = assignmentsByParent.at("inflow");
+        const auto& outletAssignment = assignmentsByParent.at("outflow");
         exportOptions.subregionFileNames = {
-            {"inlet_port", "inlet.stl"}, {"outlet_port", "outlet.stl"}};
+            {inletAssignment.subregionName, "inlet.stl"},
+            {outletAssignment.subregionName, "outlet.stl"}};
         exportOptions.reportMetadata = {
             {"schema", "oneflow.stl-surface-cut-report"},
             {"version", 1},
             {"analytic_geometry_metadata_read", false},
-            {"inlet_cap_triangle_count", result.planeResults.at("inlet").cap.triangles.size()},
-            {"outlet_cap_triangle_count", result.planeResults.at("outlet").cap.triangles.size()},
-            {"inlet_loop_vertex_count", result.planeResults.at("inlet").boundaryLoop.size()},
-            {"outlet_loop_vertex_count", result.planeResults.at("outlet").boundaryLoop.size()},
+            {"inlet_plane_name", inletAssignment.planeName},
+            {"outlet_plane_name", outletAssignment.planeName},
+            {"inlet_cap_triangle_count", result.planeResults.at(inletAssignment.planeName).cap.triangles.size()},
+            {"outlet_cap_triangle_count", result.planeResults.at(outletAssignment.planeName).cap.triangles.size()},
+            {"inlet_loop_vertex_count", result.planeResults.at(inletAssignment.planeName).boundaryLoop.size()},
+            {"outlet_loop_vertex_count", result.planeResults.at(outletAssignment.planeName).boundaryLoop.size()},
             {"topology", {
                 {"welded_vertex_count", result.topology.weldedVertexCount},
                 {"edge_count", result.topology.edgeCount},
@@ -2409,9 +2438,9 @@ void ConvertStlCubeToGmsh(
             input, request, result, exportOptions);
         std::cout << "STL surface cutting completed: " << result.wall.triangles.size()
                   << " wall triangles, "
-                  << result.planeResults.at("inlet").cap.triangles.size()
+                  << result.planeResults.at(inletAssignment.planeName).cap.triangles.size()
                   << " inlet-cap triangles, "
-                  << result.planeResults.at("outlet").cap.triangles.size()
+                  << result.planeResults.at(outletAssignment.planeName).cap.triangles.size()
                   << " outlet-cap triangles." << std::endl;
         return fs::absolute(exported.closedSurfaceFile);
     }
