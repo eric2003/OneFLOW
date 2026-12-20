@@ -439,6 +439,7 @@ set ( ONEFLOW_GEOMETRY_KERNEL_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceRegionManifest.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/TjunctionSurfaceExporter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceCut.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceCutExport.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceSweep.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/src/StlSurfaceTopology.cpp
 )
@@ -454,6 +455,7 @@ set ( ONEFLOW_GEOMETRY_KERNEL_HEADERS
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceRegionManifest.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/TjunctionSurfaceExporter.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceCut.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceCutExport.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceSweep.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlSurfaceTopology.h
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/stl/include/StlVertexWelding.h
