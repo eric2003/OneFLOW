@@ -958,9 +958,6 @@ int run_cut_three(int argc, char** argv) {
   const ONEFLOW::StlSurfaceTopologyReport& topology = cutResult.topology;
 
   std::filesystem::create_directories(outputDirectory);
-  const auto wallPath = outputDirectory / "wall.stl";
-  const auto inflowPath = outputDirectory / "inflow.stl";
-  const auto outflowPath = outputDirectory / "outflow.stl";
   const auto closedPath = outputDirectory / "closed_surface.stl";
   const auto requestPath = outputDirectory / "surface_export_request.json";
 

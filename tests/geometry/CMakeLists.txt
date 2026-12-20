@@ -74,6 +74,7 @@ set ( SRC_DIRS
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridWorkflow.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridConversion.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/gmsh/src/GmshMeshReader.cpp
+    ${CMAKE_SOURCE_DIR}/codes/geometry/stl/src/GeometryHash.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/stl/src/StlMeshIO.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/stl/src/StlMeshInspector.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/stl/src/StlSurfaceTopology.cpp

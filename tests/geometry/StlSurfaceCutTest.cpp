@@ -1,10 +1,13 @@
 #include "StlSurfaceCut.h"
+#include "StlSurfaceCutExport.h"
+#include "StlSurfaceRegionManifest.h"
 #include "PipeGeometryConstructors.h"
 #include "StlVertexWelding.h"
 
 #include <limits>
 
 #include <gtest/gtest.h>
+#include <chrono>
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -656,4 +659,52 @@ TEST(StlSurfaceCutTest, ReadsVersionedNamedPlaneConfiguration)
     EXPECT_THROW(
         ONEFLOW::LegacyTwoPlaneStlCutter().Execute(MakeOutwardTetrahedron(), request),
         std::invalid_argument);
+}
+
+
+TEST(StlSurfaceCutTest, SharedExporterWritesManifestAndLegacyArtifactNames)
+{
+    const auto source = MakeOutwardTetrahedron();
+    ONEFLOW::StlCutRequest request;
+    request.planes = {
+        ONEFLOW::StlCutPlane{{0.2, 0.0, 0.0}, {1.0, 0.0, 0.0}, true, "inlet"},
+        ONEFLOW::StlCutPlane{{0.6, 0.0, 0.0}, {1.0, 0.0, 0.0}, false, "outlet"}};
+    request.regionAssignments = {
+        {"inlet", "inlet_port", "inflow"},
+        {"outlet", "outlet_port", "outflow"}};
+    const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
+
+    const auto unique = std::to_string(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    const auto output = std::filesystem::temp_directory_path() /
+        ("oneflow_stl_cut_export_" + unique);
+    struct Cleanup {
+        std::filesystem::path path;
+        ~Cleanup() {
+            std::error_code error;
+            std::filesystem::remove_all(path, error);
+        }
+    } cleanup{output};
+
+    ONEFLOW::StlCutExportOptions options;
+    options.outputDirectory = output;
+    options.operation = "stl_cut_export_test";
+    options.regionFileNames = {
+        {"inflow", "inflow.stl"}, {"outflow", "outflow.stl"}};
+    options.subregionFileNames = {
+        {"inlet_port", "inlet.stl"}, {"outlet_port", "outlet.stl"}};
+    const auto exported = ONEFLOW::ExportStlCutResult(
+        source, request, result, options);
+
+    EXPECT_TRUE(std::filesystem::is_regular_file(output / "wall.stl"));
+    EXPECT_TRUE(std::filesystem::is_regular_file(output / "inlet.stl"));
+    EXPECT_TRUE(std::filesystem::is_regular_file(output / "outlet.stl"));
+    EXPECT_TRUE(std::filesystem::is_regular_file(output / "inflow.stl"));
+    EXPECT_TRUE(std::filesystem::is_regular_file(output / "outflow.stl"));
+    const auto manifest = ONEFLOW::ReadAndValidateStlSurfaceRegionManifest(
+        exported.regionManifestFile, exported.closedSurfaceFile);
+    EXPECT_EQ(manifest.regions.size(), 3u);
+    ASSERT_EQ(manifest.subregions.size(), 2u);
+    EXPECT_EQ(manifest.subregions.at("inlet_port").parentRegion, "inflow");
+    EXPECT_EQ(manifest.subregions.at("outlet_port").parentRegion, "outflow");
 }
