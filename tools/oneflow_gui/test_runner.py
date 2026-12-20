@@ -309,6 +309,7 @@ _PYTHON_UNIT_TESTS = (
     ("Geometry audit tests", ("-m", "unittest", "tools.verification.test_geometry_audit")),
     ("Geometry implementation audit tests", ("-m", "unittest", "tools.verification.test_geometry_implementation_audit")),
     ("Runtime implementation detection tests", ("-m", "unittest", "tools.verification.test_implementation_detection")),
+    ("Implementation stage event lifecycle tests", ("-m", "unittest", "tools.verification.test_implementation_events")),
     ("Geometry compatibility policy tests", ("-m", "unittest", "tools.verification.test_geometry_compatibility_policy")),
     ("Change preflight tests", ("-m", "unittest", "tools.verification.test_preflight")),
     ("Change Gate selection tests", ("-m", "unittest", "tools.verification.test_change_gate")),
