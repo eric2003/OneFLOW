@@ -18,6 +18,39 @@ assert SPEC and SPEC.loader
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
 
+class SquarePipeTeeJsonRequestContractTest(unittest.TestCase):
+    def test_cpp_cut_adapter_writes_geometry_and_region_mapping_separately(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / "cut"
+            command = MODULE._cut_command(
+                Path("OneFLOW_Geometry_CLI"), Path("source.stl"), output,
+                "main_left_branch_inlets",
+            )
+            self.assertIn("--request", command)
+            self.assertNotIn("--case", command)
+            request = json.loads(
+                (output / "generic_plane_request.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(
+                {plane["name"] for plane in request["planes"]},
+                {"main_left", "main_right", "branch"},
+            )
+            self.assertTrue(all(
+                "subregion_name" not in plane and "parent_region" not in plane
+                for plane in request["planes"]
+            ))
+            self.assertEqual(
+                {item["plane_name"]: (item["subregion_name"], item["parent_region"])
+                 for item in request["region_assignments"]},
+                {
+                    "main_left": ("main_left_inflow", "inflow"),
+                    "main_right": ("main_right_outflow", "outflow"),
+                    "branch": ("branch_inflow", "inflow"),
+                },
+            )
+            self.assertNotIn("tolerance", request)
+
+
 CLI = os.environ.get("ONEFLOW_GEOMETRY_EXECUTABLE", "")
 HAS_NATIVE_CLI = bool(CLI and Path(CLI).is_file())
 HAS_GMSH = bool(shutil.which("gmsh"))
