@@ -50,6 +50,15 @@ class SquarePipeTeeJsonRequestContractTest(unittest.TestCase):
             )
             self.assertNotIn("tolerance", request)
 
+    def test_square_tee_hybrid_adapter_uses_the_same_json_request_contract(self):
+        source = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/square_duct/"
+            "automatic_tetrahedra/run_square_tee_hybrid_case.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn('"region_assignments"', source)
+        self.assertIn('"--request", str(request_path)', source)
+        self.assertNotIn('"--main-left-point"', source)
+
 
 CLI = os.environ.get("ONEFLOW_GEOMETRY_EXECUTABLE", "")
 HAS_NATIVE_CLI = bool(CLI and Path(CLI).is_file())
