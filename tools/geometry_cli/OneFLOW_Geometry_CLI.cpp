@@ -1015,10 +1015,8 @@ int run_cut_three(int argc, char** argv) {
 
   const ONEFLOW::StlCutResult cutResult =
       ONEFLOW::PlaneSetStlCutter().Execute(source, cutRequest);
-  const auto& leftCap = cutResult.planeResults.at("main_left").cap;
-  const auto& rightCap = cutResult.planeResults.at("main_right").cap;
-  const auto& branchCap = cutResult.planeResults.at("branch").cap;
-  const std::size_t leftCapTriangleCount = leftCap.triangles.size();
+  const std::size_t leftCapTriangleCount =
+      cutResult.planeResults.at("main_left").cap.triangles.size();
   const ONEFLOW::StlMesh& wall = cutResult.wall;
 
   struct NamedPatch {
