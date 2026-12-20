@@ -759,11 +759,13 @@ StlCutResult LegacyTwoPlaneStlCutter::Execute(
     StlCutPlaneResult first;
     first.boundaryLoop = legacy.inletLoop;
     first.cap = legacy.inletCap;
+    first.capReusedFromSource = legacy.inletCapReusedFromSource;
     result.planeResults.emplace(request.planes[0].name, std::move(first));
 
     StlCutPlaneResult second;
     second.boundaryLoop = legacy.outletLoop;
     second.cap = legacy.outletCap;
+    second.capReusedFromSource = legacy.outletCapReusedFromSource;
     result.planeResults.emplace(request.planes[1].name, std::move(second));
     return result;
 }
