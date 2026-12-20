@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parents[6]
 if str(ROOT) not in sys.path: sys.path.insert(0, str(ROOT))
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
+from grid.stl_import.cut_request import write_multi_plane_cut_request
 from grid.stl_import.reader import read_stl
 from grid.stl_to_gmsh.pipe_tee_square_occ import OPERATING_MODES, expected_physical_groups, physical_port_names, export_surface, geo_text, validate_square_tee_msh_geometry
 
@@ -146,7 +147,6 @@ def build_cut_planes(operating_mode: str) -> list[dict]:
     """Describe exact terminal planes without consulting source metadata."""
     if operating_mode not in OPERATING_MODES:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
-    mapping = OPERATING_MODES[operating_mode]
     ports = (
         ("main_left", (-2.0, 0.0, 0.0), (1.0, 0.0, 0.0), True),
         ("main_right", (2.0, 0.0, 0.0), (1.0, 0.0, 0.0), False),
@@ -155,8 +155,19 @@ def build_cut_planes(operating_mode: str) -> list[dict]:
     return [{
         "name": name, "point": list(point), "normal": list(normal),
         "keep_positive": keep_positive,
-        "subregion": mapping[name][1], "parent_region": mapping[name][0],
     } for name, point, normal, keep_positive in ports]
+
+def build_cut_request(operating_mode: str, tolerance: float) -> dict:
+    """Build the canonical request without mixing plane geometry and region roles."""
+    if operating_mode not in OPERATING_MODES:
+        raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
+    mapping = OPERATING_MODES[operating_mode]
+    from grid.stl_import.cut_request import build_multi_plane_cut_request
+    return build_multi_plane_cut_request(
+        build_cut_planes(operating_mode),
+        {name: (mapping[name][1], mapping[name][0]) for name in ("main_left", "main_right", "branch")},
+        tolerance,
+    )
 
 def _run(command: list[str], label: str, cwd: Path, timeout: float = 600.0) -> dict:
     try:
@@ -233,10 +244,12 @@ def run_case(case_directory: Path, gmsh: str, mesh_size: float = DEFAULT_MESH_SI
     planes = build_cut_planes(operating_mode)
     tolerance_diagnostics = derive_cut_tolerance(read_stl(source_stl), planes)
     cut_tolerance = tolerance_diagnostics["effective_tolerance"]
-    planes_file.write_text(json.dumps({
-        "schema": "oneflow.generic-multi-plane-cut-request", "version": 1,
-        "planes": planes, "tolerance": cut_tolerance,
-    }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    mapping = OPERATING_MODES[operating_mode]
+    write_multi_plane_cut_request(
+        planes_file, planes,
+        {name: (mapping[name][1], mapping[name][0]) for name in ("main_left", "main_right", "branch")},
+        cut_tolerance,
+    )
 
     print("Generic Planar Cut: cut three terminal planes from STL", flush=True)
     started = time.perf_counter()

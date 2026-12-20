@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[7]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from grid.stl_import.cut_request import write_multi_plane_cut_request
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.pipe_tee_square_occ import OPERATING_MODES
@@ -87,7 +88,6 @@ def build_cut_planes(
         raise ValueError("cut inset diameter factor must be finite and non-negative")
     if operating_mode not in OPERATING_MODES:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
-    mapping = OPERATING_MODES[operating_mode]
     main_inset = inset_diameter_factor * DEFAULTS["main_diameter"]
     branch_inset = inset_diameter_factor * DEFAULTS["branch_diameter"]
     coordinates = {
@@ -109,11 +109,24 @@ def build_cut_planes(
             "point": point,
             "normal": normal,
             "keep_positive": keep_positive,
-            "subregion": mapping[name][1],
-            "parent_region": mapping[name][0],
         }
         for name, point, normal, keep_positive in definitions
     ]
+
+
+def build_cut_request(operating_mode: str, inset_diameter_factor: float = CUT_INSET_DIAMETER_FACTOR) -> dict:
+    """Combine geometric planes with the selected CFD port-region mapping."""
+    if operating_mode not in OPERATING_MODES:
+        raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
+    mapping = OPERATING_MODES[operating_mode]
+    assignments = {
+        name: (mapping[name][1], mapping[name][0])
+        for name in ("main_left", "main_right", "branch")
+    }
+    from grid.stl_import.cut_request import build_multi_plane_cut_request
+    return build_multi_plane_cut_request(
+        build_cut_planes(operating_mode, inset_diameter_factor), assignments, CUT_TOLERANCE,
+    )
 
 
 def _run(command: list[str], label: str, cwd: Path) -> dict:
@@ -256,15 +269,11 @@ def run_case(
         stage_timings["manual_stl_source_generation"] = time.perf_counter() - started
 
     planes = build_cut_planes(operating_mode, cut_inset_diameter_factor)
-    planes_document = {
-        "schema": "oneflow.generic-multi-plane-cut-request",
-        "version": 1,
-        "planes": planes,
-        "tolerance": CUT_TOLERANCE,
-    }
-    planes_file.write_text(
-        json.dumps(planes_document, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
+    mapping = OPERATING_MODES[operating_mode]
+    write_multi_plane_cut_request(
+        planes_file, planes,
+        {name: (mapping[name][1], mapping[name][0]) for name in ("main_left", "main_right", "branch")},
+        CUT_TOLERANCE,
     )
 
     started = time.perf_counter()
