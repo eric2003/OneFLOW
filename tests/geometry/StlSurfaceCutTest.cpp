@@ -435,6 +435,28 @@ TEST(StlSurfaceCutTest, PlaneSetCutterSupportsOneObliquePlane)
     EXPECT_GT(result.topology.signedVolume, 0.0);
 }
 
+TEST(StlSurfaceCutTest, PlaneSetCutterDoesNotReuseOrAppendCapsWhenDisabled)
+{
+    const auto source = MakeOutwardTetrahedron();
+    ONEFLOW::StlCutRequest request;
+    request.generateCaps = false;
+    ONEFLOW::StlCutPlane plane;
+    plane.name = "existing_source_cap";
+    plane.point = {0.0, 0.0, 0.0};
+    plane.normal = {1.0, 0.0, 0.0};
+    plane.keepPositive = true;
+    request.planes = {plane};
+
+    const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
+    ASSERT_EQ(result.planeResults.size(), 1u);
+    const auto& planeResult = result.planeResults.at("existing_source_cap");
+    EXPECT_TRUE(planeResult.boundaryLoop.empty());
+    EXPECT_TRUE(planeResult.cap.triangles.empty());
+    EXPECT_FALSE(planeResult.capReusedFromSource);
+    EXPECT_EQ(result.closedSurface.triangles.size(), result.wall.triangles.size());
+    EXPECT_EQ(result.closedSurface.triangles.size(), source.triangles.size());
+}
+
 TEST(StlSurfaceCutTest, PlaneSetCutterMatchesLegacyTwoPlaneGeometry)
 {
     const auto source = MakeOutwardTetrahedron();
