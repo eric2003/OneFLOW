@@ -101,6 +101,16 @@ def _native_cut_command(
             }
             for plane in planes
         ],
+        "case_metadata": {
+            "cut_inset_diameter_factor": 0.0,
+            "geometry_parameters": {
+                "main_diameter": 20.0,
+                "branch_diameter": 16.0,
+                "main_inlet_length": 30.0,
+                "main_outlet_length": 30.0,
+                "branch_inlet_length": 40.0,
+            },
+        },
         "tolerance": CUT_TOLERANCE,
         "generate_caps": True,
     }
