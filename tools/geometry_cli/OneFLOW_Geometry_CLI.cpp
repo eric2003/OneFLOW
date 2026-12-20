@@ -2724,11 +2724,6 @@ int run_oecd_nea_vattenfall_case(
       if (genericPlanarCut) {
         const fs::path cutDirectory = inputDirectory / "generic_planar_cut";
         fs::remove_all(cutDirectory);
-        const auto formatDouble = [](double value) {
-          std::ostringstream stream;
-          stream << std::setprecision(17) << value;
-          return stream.str();
-        };
         const double mainInset = cutInsetDiameterFactor * mainDiameter;
         const double branchInset = cutInsetDiameterFactor * branchDiameter;
         const std::array<double, 3> mainLeftPoint{
