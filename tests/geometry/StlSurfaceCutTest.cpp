@@ -802,3 +802,37 @@ TEST(StlSurfaceCutTest, SharedExporterWritesManifestAndLegacyArtifactNames)
     EXPECT_EQ(manifest.subregions.at("inlet_port").parentRegion, "inflow");
     EXPECT_EQ(manifest.subregions.at("outlet_port").parentRegion, "outflow");
 }
+
+
+TEST(StlSurfaceCutTest, UsesOnePlaneSetKernelForTwoThreeAndFourDisjointPorts)
+{
+    const auto source = MakeOutwardTetrahedron();
+    const std::vector<ONEFLOW::StlCutPlane> planes{
+        ONEFLOW::StlCutPlane{{0.8, 0.0, 0.0}, {1.0, 0.0, 0.0}, false, "x_vertex"},
+        ONEFLOW::StlCutPlane{{0.0, 0.8, 0.0}, {0.0, 1.0, 0.0}, false, "y_vertex"},
+        ONEFLOW::StlCutPlane{{0.0, 0.0, 0.8}, {0.0, 0.0, 1.0}, false, "z_vertex"},
+        ONEFLOW::StlCutPlane{{0.2, 0.0, 0.0}, {1.0, 1.0, 1.0}, true, "origin_vertex"}};
+
+    // These cuts truncate distinct tetrahedron vertices. Their boundary loops
+    // are disjoint, so the fixture exercises increasing plane counts without
+    // introducing the separately unsupported intersecting-cap condition.
+    for (std::size_t planeCount : {2u, 3u, 4u})
+    {
+        ONEFLOW::StlCutRequest request;
+        request.planes.assign(planes.begin(), planes.begin() + planeCount);
+
+        const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
+        ASSERT_EQ(result.planeResults.size(), planeCount);
+        ASSERT_TRUE(result.topology.IsClosedGenusZeroShell());
+        EXPECT_TRUE(result.topology.HasConsistentOutwardOrientation());
+        EXPECT_EQ(result.topology.connectedComponentCount, 1u);
+        EXPECT_GT(result.topology.signedVolume, 0.0);
+
+        for (const auto& plane : request.planes)
+        {
+            const auto& port = result.planeResults.at(plane.name);
+            EXPECT_GE(port.boundaryLoop.size(), 3u) << plane.name;
+            EXPECT_FALSE(port.cap.triangles.empty()) << plane.name;
+        }
+    }
+}
