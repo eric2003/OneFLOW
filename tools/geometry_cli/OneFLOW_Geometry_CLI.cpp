@@ -607,6 +607,7 @@ int run_cut_three(int argc, char** argv) {
   std::filesystem::path configuredRequestPath;
   std::optional<ONEFLOW::StlCutRequest> configuredRequest;
   bool configuredRequestHasTolerance = false;
+  nlohmann::json configuredCaseMetadata = nlohmann::json::object();
   bool writeExportRequest = false;
   V leftPoint{}, leftNormal{1.0, 0.0, 0.0};
   V rightPoint{}, rightNormal{1.0, 0.0, 0.0};
@@ -724,6 +725,11 @@ int run_cut_three(int argc, char** argv) {
     const nlohmann::json requestDocument =
         nlohmann::json::parse(read_bytes(configuredRequestPath));
     configuredRequestHasTolerance = requestDocument.contains("tolerance");
+    if (requestDocument.contains("case_metadata")) {
+      if (!requestDocument.at("case_metadata").is_object())
+        throw std::invalid_argument("cut request case_metadata must be a JSON object");
+      configuredCaseMetadata = requestDocument.at("case_metadata");
+    }
     if (configuredRequest->planes.size() != 3)
       throw std::invalid_argument(
           "the cut-three compatibility adapter requires exactly three named planes");
@@ -1086,14 +1092,6 @@ int run_cut_three(int argc, char** argv) {
             ? "json_plane_request"
             : (haveAnyTjunctionGeometry
                 ? "native_tjunction_parameters" : "explicit_point_normal")},
-        {"cut_inset_diameter_factor",
-            haveAnyTjunctionGeometry ? cutInsetDiameterFactor : 0.0},
-        {"geometry_parameters", {
-            {"main_diameter", mainDiameter},
-            {"branch_diameter", branchDiameter},
-            {"main_inlet_length", mainInletLength},
-            {"main_outlet_length", mainOutletLength},
-            {"branch_inlet_length", branchInletLength}}},
         {"tolerance_derivation", toleranceDerived
             ? "binary_stl_float32_ulp_and_source_edge_altitude_guard" : "explicit"},
         {"float32_coordinate_ulp", float32Ulp},
@@ -1118,6 +1116,21 @@ int run_cut_three(int argc, char** argv) {
             {"side_triangle_count", wall.triangles.size()},
             {"main_left_cap_triangle_count", leftCapTriangleCount},
             {"closed_surface_triangle_count", closed.triangles.size()}}}};
+    if (configuredCaseMetadata.contains("cut_inset_diameter_factor"))
+      exportOptions.reportMetadata["cut_inset_diameter_factor"] =
+          configuredCaseMetadata.at("cut_inset_diameter_factor");
+    else if (!configuredRequest && haveAnyTjunctionGeometry)
+      exportOptions.reportMetadata["cut_inset_diameter_factor"] = cutInsetDiameterFactor;
+    if (configuredCaseMetadata.contains("geometry_parameters"))
+      exportOptions.reportMetadata["geometry_parameters"] =
+          configuredCaseMetadata.at("geometry_parameters");
+    else if (!configuredRequest && haveAnyTjunctionGeometry)
+      exportOptions.reportMetadata["geometry_parameters"] = {
+          {"main_diameter", mainDiameter},
+          {"branch_diameter", branchDiameter},
+          {"main_inlet_length", mainInletLength},
+          {"main_outlet_length", mainOutletLength},
+          {"branch_inlet_length", branchInletLength}};
     (void)ONEFLOW::ExportStlCutResult(
         source, cutRequest, cutResult, exportOptions);
   }
