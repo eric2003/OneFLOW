@@ -483,13 +483,16 @@ StlCutResult CutStlSurfaceByPlanes(
             Mul(normals[i], plane.keepPositive ? -1.0 : 1.0));
         caps[i].header = "oneflow_stl_cut_" + plane.name;
 
-        ReuseExistingCap(
-            result.wall, caps[i], plane, normals[i], outwardNormals[i],
-            request.tolerance, plane.name.c_str(), &previouslyReusedCaps);
-        reusedSourceCaps[i] = !caps[i].triangles.empty();
-        previouslyReusedCaps.triangles.insert(
-            previouslyReusedCaps.triangles.end(),
-            caps[i].triangles.begin(), caps[i].triangles.end());
+        if (request.generateCaps)
+        {
+            ReuseExistingCap(
+                result.wall, caps[i], plane, normals[i], outwardNormals[i],
+                request.tolerance, plane.name.c_str(), &previouslyReusedCaps);
+            reusedSourceCaps[i] = !caps[i].triangles.empty();
+            previouslyReusedCaps.triangles.insert(
+                previouslyReusedCaps.triangles.end(),
+                caps[i].triangles.begin(), caps[i].triangles.end());
+        }
     }
 
     // Weld the retained wall and every reused source cap with one canonical
