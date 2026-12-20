@@ -1133,10 +1133,6 @@ int run_cut_request(int argc, char** argv) {
   exportOptions.operation = "generic_cpp_plane_set_stl_surface_cut";
   exportOptions.regionFileNames = {
       {"inflow", "region_inflow.stl"}, {"outflow", "region_outflow.stl"}};
-  for (const auto& assignment : request.regionAssignments) {
-    exportOptions.subregionFileNames[assignment.subregionName] =
-        "plane_" + safeFileStem(assignment.planeName) + ".stl";
-  }
   const auto exported = ONEFLOW::ExportStlCutResult(
       source, request, result, exportOptions);
   const auto closedPath = exported.closedSurfaceFile;
