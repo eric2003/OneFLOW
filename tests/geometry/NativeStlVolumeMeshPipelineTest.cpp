@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <set>
 #include <stdexcept>
 
 TEST(NativeStlVolumeMeshPipelineTest, RejectsMissingStlAndManifestBeforeLaunchingGmsh)
@@ -51,4 +52,25 @@ TEST(CfdBoundaryAdapterTest, RejectsUnsupportedCfdBoundaryTargets)
     EXPECT_THROW(
         ONEFLOW::CfdBoundaryAdapter({{"supply", "inlet"}}),
         std::invalid_argument);
+}
+
+TEST(CfdBoundaryAdapterTest, DefaultAndAliasedRegionsHaveIdenticalCfdSemantics)
+{
+    const ONEFLOW::CfdBoundaryAdapter legacy;
+    const ONEFLOW::CfdBoundaryAdapter aliased({
+        {"supply", "inflow"},
+        {"exhaust", "outflow"},
+    });
+
+    const std::set<std::string> legacyPhysicalGroups{
+        legacy.ToCfdBoundary("wall"),
+        legacy.ToCfdBoundary("inflow"),
+        legacy.ToCfdBoundary("outflow"),
+    };
+    const std::set<std::string> aliasedPhysicalGroups{
+        aliased.ToCfdBoundary("wall"),
+        aliased.ToCfdBoundary("supply"),
+        aliased.ToCfdBoundary("exhaust"),
+    };
+    EXPECT_EQ(legacyPhysicalGroups, aliasedPhysicalGroups);
 }
