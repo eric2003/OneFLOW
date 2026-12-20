@@ -57,6 +57,9 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertIn('"plane_request_validation": "PASS"', helper_source)
         self.assertIn("language=\"python\"", python_source)
         self.assertIn("language=\"python\"", hybrid_source)
+        self.assertIn("build_cut_request(operating_mode, cut_inset_diameter_factor)", hybrid_source)
+        self.assertIn('"--request", str(request_file)', hybrid_source)
+        self.assertNotIn('"--main-left-point"', hybrid_source)
 
     def test_native_three_plane_cut_uses_shared_report_exporter(self):
         source = (
