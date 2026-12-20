@@ -415,6 +415,26 @@ TEST(StlSurfaceCutTest, CutsBlindCylinderFixtureAndMeasuresObliqueEllipse)
 
 
 
+TEST(StlSurfaceCutTest, PlaneSetCutterSupportsOneObliquePlane)
+{
+    const auto source = MakeOutwardTetrahedron();
+    ONEFLOW::StlCutRequest request;
+    ONEFLOW::StlCutPlane plane;
+    plane.name = "oblique_port";
+    plane.point = {0.2, 0.0, 0.0};
+    plane.normal = {1.0, 1.0, 0.5};
+    plane.keepPositive = true;
+    request.planes = {plane};
+
+    const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
+    ASSERT_EQ(result.planeResults.size(), 1u);
+    EXPECT_FALSE(result.planeResults.at("oblique_port").boundaryLoop.empty());
+    EXPECT_FALSE(result.planeResults.at("oblique_port").cap.triangles.empty());
+    EXPECT_TRUE(result.topology.IsClosedTwoManifold());
+    EXPECT_EQ(result.topology.connectedComponentCount, 1u);
+    EXPECT_GT(result.topology.signedVolume, 0.0);
+}
+
 TEST(StlSurfaceCutTest, PlaneSetCutterMatchesLegacyTwoPlaneGeometry)
 {
     const auto source = MakeOutwardTetrahedron();
