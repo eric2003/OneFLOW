@@ -1251,6 +1251,18 @@ int run_cut_request(int argc, char** argv) {
   }
 
   fs::create_directories(outputDirectory);
+  const auto safeFileStem = [](const std::string& name) {
+    if (name.empty() || name == "." || name == ".." ||
+        !std::all_of(name.begin(), name.end(), [](unsigned char c) {
+          return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                 (c >= '0' && c <= '9') || c == '_' || c == '-';
+        })) {
+      throw std::invalid_argument(
+          "Plane and region names used as output files may contain only ASCII "
+          "letters, digits, underscore and hyphen: " + name);
+    }
+    return name;
+  };
   const auto writeMesh = [&](const fs::path& path, const ONEFLOW::StlMesh& mesh) {
     ONEFLOW::StlMeshWriter::WriteASCII(path.string(), mesh);
     return sha256(read_bytes(path));
@@ -1349,7 +1361,7 @@ int run_cut_request(int argc, char** argv) {
     stream << report.dump(2) << '\n';
   }
   std::cout << "PASS: generic C++ PlaneSet cut wrote " << closedPath
-            << " using " << request.planes.size() << " configured planes\\n";
+            << " using " << request.planes.size() << " configured planes\n";
   return 0;
 }
 
