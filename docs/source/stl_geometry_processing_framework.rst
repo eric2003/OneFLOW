@@ -36,22 +36,21 @@ The inspected `hexin` implementation has two different capability levels.
 
 Python:
 
-* `grid/stl_import/surface_cut.py` contains both
-  `cut_closed_surface_between_planes()` and
-  `cut_closed_surface_by_planes()`.
-* The multi-plane function accepts a list of named planes and returns the
-  retained side triangles, cap triangles keyed by plane name, a combined
-  closed surface, and per-plane reports.
-* The two-plane function has a separate implementation and a fixed
-  inlet/outlet-shaped result dictionary. It shares low-level helpers with the
-  multi-plane function, but duplicates much of the clipping, cap reuse,
-  welding, and topology assembly flow.
-* `cut_surface_cli.py` is an adapter for the legacy two-plane arguments and
-  the `oneflow.generic-multi-plane-cut-request` v1 JSON document.
-`surface_regions.py` owns STL and manifest serialization. The multi-cut
-writer now creates aggregate groups from configured parent-region names;
-`wall` remains the reserved retained-side group. CFD-specific workflows
-validate their own required region set separately.
+* `grid/stl_import/surface_cut.py` contains one geometry implementation:
+  `cut_closed_surface_by_planes()`. It accepts an ordered list of named
+  planes and performs clipping, source-cap reuse, welding, loop extraction,
+  cap generation and topology validation for every supported plane count.
+* `cut_closed_surface_between_planes()` is now a compatibility adapter. It
+  supplies two named plane records to the same multi-plane function and maps
+  the result back to the legacy inlet/outlet result keys. It contains no
+  clipping or cap-generation algorithm of its own.
+* `stl_cutters.py` adapts the same function to the typed request/result
+  contract. `cut_surface_cli.py` adapts legacy two-plane arguments and the
+  `oneflow.generic-multi-plane-cut-request` v1 JSON document.
+* `surface_regions.py` owns STL and manifest serialization. The multi-cut
+  writer creates aggregate groups from configured parent-region names;
+  `wall` remains the reserved retained-side group. CFD-specific workflows
+  validate their own required region set separately.
 
 C++:
 
@@ -179,8 +178,9 @@ The first public strategy interface is now declared in
    };
 
 `PlaneSetStlCutter` implements this interface through
-`CutStlSurfaceByPlanes()`. `LegacyTwoPlaneStlCutter` remains the
-compatibility implementation and delegates to `CutStlSurfaceBetweenPlanes()`.
+`CutStlSurfaceByPlanes()`. `LegacyTwoPlaneStlCutter` is a compatibility
+entry point that delegates directly to `PlaneSetStlCutter`; it does not
+select or maintain a second algorithm.
 A cutter owns plane-clipping behavior, not file I/O, region naming, GUI state,
 or Gmsh execution.
 
