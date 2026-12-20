@@ -85,7 +85,9 @@ C++:
   two-plane adapter requiring one `inflow` and one `outflow` assignment.
 * Native tests cover legacy two-plane parity, JSON request parsing,
   shared export, arbitrary parent-region names, source-cap reuse, and
-  multi-plane closed-shell topology. The production two-plane compatibility
+  multi-plane closed-shell topology. The three-port blind-tee fixture also
+  runs through `ExecuteStlCutRequest()`, exercising the same production
+  boundary used by case adapters. The production two-plane compatibility
   API is also checked against `ExecuteStlCutRequest()` so legacy result fields
   cannot drift from the canonical request path.
 * Runtime qualification is tracked separately from code migration. CI has

@@ -563,7 +563,7 @@ TEST(StlSurfaceCutTest, PlaneSetCutterCutsThreeIndependentPortsOnBlindTeeFixture
         {"branch_inflow", "branch_inflow", "inflow"},
         {"main_right_outflow", "main_right_outflow", "outflow"}};
 
-    const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
+    const auto result = ONEFLOW::ExecuteStlCutRequest(source, request);
     ASSERT_EQ(result.planeResults.size(), 3u);
     // The fixture has two axial stations in z. Each rectangular port loop
     // therefore contains six vertices and its source cap contains four
