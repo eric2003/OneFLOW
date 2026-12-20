@@ -593,9 +593,9 @@ not alternate algorithms.
 
 Case adapters may retain genuinely different geometry calculations (for
 example, a bend centerline or a tee branch location). Those calculations
-produce plane data only. Physical boundary naming remains in
-`region_assignments`, and artifact naming/report metadata remains in
-`StlCutExportOptions`; neither changes the cutter. The shared
+produce plane data and their nested `boundary` records. Artifact
+naming/report metadata remains in `StlCutExportOptions`; neither changes the
+cutter. The shared
 `ExportStlCutResult` remains the artifact writer. New and migrated C++ routes
 must use the canonical execution entry point before invoking that writer.
 
