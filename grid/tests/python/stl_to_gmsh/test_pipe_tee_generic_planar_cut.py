@@ -75,7 +75,7 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
             command,
         )
         self.assertIn('{"tolerance_derivation",', command)
-        self.assertIn('{"geometry_parameters", {', command)
+        self.assertIn('exportOptions.reportMetadata["geometry_parameters"] = {', command)
         report_writer = command.index('const auto reportPath = outputDirectory / "cut_report.json";')
         request_branch = command.rfind("if (writeExportRequest) {", 0, report_writer)
         self.assertGreaterEqual(request_branch, 0)
