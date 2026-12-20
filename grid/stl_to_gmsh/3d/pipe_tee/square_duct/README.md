@@ -19,7 +19,13 @@ All four routes are implemented and form the reference set:
 
 - `manual_stl`: construct a closed, explicitly faceted STL surface from
   deterministic coordinates and shared triangle connectivity, then generate
-  the TETRA_4 volume mesh with the generic STL mesher.
+  the TETRA_4 volume mesh with the generic STL mesher. The native C++ route
+  keeps Square-specific face construction and closed-shell/orientation checks
+  in `BuildManualSurface()`, converts the named faces to the existing
+  `oneflow.tjunction-surface-export-request` v1 contract, and calls
+  `ExportTjunctionSurfaceRequest()`. It therefore shares the same C++ region
+  writer, port-mode mapping, STL checksum and `region_manifest.json` output
+  as OCC → STL; it does not maintain a second Manual-only STL/region writer.
 - `occ_native`: construct the square fluid volume with OpenCASCADE and mesh
   that volume directly.
 - `occ_to_stl`: construct the same OCC volume, export its boundary to STL,
@@ -43,6 +49,34 @@ All four routes are implemented and form the reference set:
 The four routes must preserve the same geometry envelope, port identities,
 operating modes, and volume-mesh target. Their source provenance remains
 distinct and must never be inferred from the final STL appearance.
+
+## Native C++ shared surface-export boundary
+
+The Square native C++ Manual STL and OCC → STL routes now converge at the
+same versioned request contract:
+`oneflow.tjunction-surface-export-request` (version 1). The route-specific
+front ends remain responsible for producing their source geometry:
+
+- Manual STL builds its analytic, named triangle patches and validates the
+  closed, connected, outward-oriented shell before adapting those patches.
+- OCC → STL reads the Gmsh ASCII MSH 4.1 or 2.2 surface, normalizes and
+  validates shell orientation, then passes the named Physical Surface groups
+  to the shared exporter.
+
+Both adapters provide stable port identities
+(`main_left`, `main_right`, `branch`) and the selected operating mode.
+The common exporter owns the closed STL, wall/inflow/outflow region files,
+named port subregions, checksums and `region_manifest.json`. Square-specific
+geometry metadata remains at the case boundary and records the source route,
+mode, dimensions and exporter surface report.
+
+This is a completed code-integration step, not yet a claim that every route
+has passed end-to-end execution on every platform. The next acceptance step
+is to run the native C++ Manual STL and OCC → STL cases and verify the
+artifacts and downstream MSH/CGNS/OneFLOW handoff. The Python reference stays
+independent. The same request contract is the intended integration point for
+Circular and OECD/NEA–Vattenfall; those case adapters must be reviewed and
+migrated separately rather than assumed to be covered by this Square change.
 
 ## Operating modes
 

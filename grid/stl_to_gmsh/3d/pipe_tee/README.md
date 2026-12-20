@@ -90,6 +90,34 @@ Do not scale, overwrite, or rename this geometry to make it resemble the
 canonical circular comparison case. Experimental validation remains a
 separate future task.
 
+## Current native C++ T-junction refactoring stage
+
+The active migration stage is to converge case-specific T-junction surface
+routes on one shared export contract before broadening the work to unrelated
+geometries. The Square-duct Manual STL and OCC → STL C++ front ends now both
+adapt their route-specific source surfaces to
+`oneflow.tjunction-surface-export-request` v1 and use the common
+`ExportTjunctionSurfaceRequest()` implementation for region artifacts.
+Square retains its own analytic surface construction, MSH ingestion and
+geometry-specific validation; the common exporter owns region/port mapping,
+STL writing, checksums and the region manifest.
+
+This integration is deliberately scoped: it does not imply that Circular or
+OECD/NEA–Vattenfall adapters have already migrated to the same request path.
+The next steps are to verify Square's actual generated artifacts and complete
+its downstream mesh-to-CFD handoff, then inspect the Circular and OECD
+adapters and migrate only their duplicated export-boundary logic. Their
+geometry dimensions, source-generation algorithms and case-specific
+validation remain separate. The Python implementations remain independent
+reference routes.
+
+Acceptance is evidence-based: a successful compile/unit test is necessary
+but not sufficient. Each claimed route must also produce the expected closed
+surface, named port subregions, checksum-bound manifest, valid MSH 4.1
+Physical Groups, CGNS handoff, OneFLOW mesh ingestion and bounded CFD smoke
+result. A CFD smoke run is an execution/handoff check, not proof of physical
+accuracy.
+
 ## Shared operating modes
 
 All three geometry families use the same port identities and operating modes:
