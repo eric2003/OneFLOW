@@ -1,5 +1,7 @@
 #include "NativeStlVolumeMeshPipeline.h"
 
+#include "CfdBoundaryAdapter.h"
+
 #include "StlMeshIO.h"
 #include "StlSurfaceRegionManifest.h"
 #include "StlSurfaceTopology.h"
@@ -138,6 +140,7 @@ fs::path WriteClassifiedGeometry(const NativeStlVolumeMeshOptions& options)
 
     const StlSurfaceRegionManifest regions =
         ReadAndValidateStlSurfaceRegionManifest(manifest, stl, 1.0e-10);
+    const CfdBoundaryAdapter boundaryAdapter(options.cfdBoundaryNameMapping);
     const StlMesh shell = StlMeshReader::Read(stl.string());
     const StlSurfaceTopologyReport topology =
         AnalyzeStlSurface(shell, options.topologyTolerance);
@@ -150,7 +153,7 @@ fs::path WriteClassifiedGeometry(const NativeStlVolumeMeshOptions& options)
     std::map<std::string, std::vector<std::pair<std::string, Bounds>>> caps{
         {"inflow", {}}, {"outflow", {}}};
     for (const auto& entry : regions.subregions) {
-        const std::string& parent = entry.second.parentRegion;
+        const std::string parent = boundaryAdapter.ToCfdBoundary(entry.second.parentRegion);
         if (parent != "inflow" && parent != "outflow") continue;
         const Bounds bounds = ReadBounds(entry.second.file);
         std::array<double, 3> extents{};
@@ -169,10 +172,14 @@ fs::path WriteClassifiedGeometry(const NativeStlVolumeMeshOptions& options)
     }
     for (const std::string parent : {"inflow", "outflow"}) {
         if (caps[parent].empty()) {
-            const auto region = regions.regions.find(parent);
+            const auto region = std::find_if(
+                regions.regions.begin(), regions.regions.end(),
+                [&](const auto& entry) {
+                    return boundaryAdapter.ToCfdBoundary(entry.first) == parent;
+                });
             if (region == regions.regions.end())
                 throw std::runtime_error(
-                    "classified whole-shell reconstruction requires an " + parent + " region");
+                    "classified whole-shell reconstruction requires a region mapped to " + parent);
             // Simple generated pipe shells expose one aggregate planar cap per
             // port but no finer subregions. Use that checksum-validated patch
             // as the cap selector; multi-port junctions continue to use their
@@ -273,10 +280,12 @@ NativeVolumeMeshResult GenerateAndValidateNativeStlVolumeMesh(
     const StlSurfaceRegionManifest regions =
         ReadAndValidateStlSurfaceRegionManifest(
             options.regionManifestFile, options.stlFile, 1.0e-10);
+    const CfdBoundaryAdapter boundaryAdapter(options.cfdBoundaryNameMapping);
     volumeOptions.requiredPhysicalGroups = {"wall:2"};
     if (options.preservePortSubregions) {
         for (const auto& entry : regions.subregions)
-            if (entry.second.parentRegion == "inflow" || entry.second.parentRegion == "outflow")
+            if (boundaryAdapter.ToCfdBoundary(entry.second.parentRegion) == "inflow" ||
+                boundaryAdapter.ToCfdBoundary(entry.second.parentRegion) == "outflow")
                 volumeOptions.requiredPhysicalGroups.push_back(entry.first + ":2");
     } else {
         volumeOptions.requiredPhysicalGroups.push_back("inflow:2");
