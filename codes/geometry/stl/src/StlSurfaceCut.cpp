@@ -725,18 +725,41 @@ StlCutRequest ReadStlCutRequestJson(const std::string& fileName)
         plane.keepPositive = item.value("keep_positive", true);
         request.planes.push_back(plane);
 
-        const bool hasSubregion = item.contains("subregion");
-        const bool hasParent = item.contains("parent_region");
-        if (hasSubregion != hasParent)
-            throw std::invalid_argument(
-                "A cut plane must specify both subregion and parent_region, or neither");
-        if (hasSubregion)
+    }
+
+    // Canonical v1 keeps physical-region naming independent from plane
+    // geometry. The per-plane fields remain readable as a compatibility
+    // adapter for existing case configurations during migration.
+    if (document.contains("region_assignments"))
+    {
+        if (!document["region_assignments"].is_array())
+            throw std::invalid_argument("region_assignments must be a JSON array");
+        for (const nlohmann::json& item : document["region_assignments"])
         {
+            if (!item.is_object())
+                throw std::invalid_argument("Every STL region assignment must be a JSON object");
             request.regionAssignments.push_back({
-                plane.name,
-                item.at("subregion").get<std::string>(),
+                item.at("plane_name").get<std::string>(),
+                item.at("subregion_name").get<std::string>(),
                 item.at("parent_region").get<std::string>()
             });
+        }
+    }
+    else
+    {
+        for (const nlohmann::json& item : document["planes"])
+        {
+            const bool hasSubregion = item.contains("subregion");
+            const bool hasParent = item.contains("parent_region");
+            if (hasSubregion != hasParent)
+                throw std::invalid_argument(
+                    "A legacy cut plane must specify both subregion and parent_region, or neither");
+            if (hasSubregion)
+                request.regionAssignments.push_back({
+                    item.at("name").get<std::string>(),
+                    item.at("subregion").get<std::string>(),
+                    item.at("parent_region").get<std::string>()
+                });
         }
     }
 

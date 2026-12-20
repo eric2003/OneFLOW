@@ -610,24 +610,35 @@ TEST(StlSurfaceCutTest, ReadsVersionedNamedPlaneConfiguration)
                     "name": "main_left_port",
                     "point": [0.0, 0.0, 0.0],
                     "normal": [1.0, 0.0, 0.0],
-                    "keep_positive": true,
-                    "subregion": "main_left_inflow",
-                    "parent_region": "inflow"
+                    "keep_positive": true
                 },
                 {
                     "name": "branch_port",
                     "point": [0.0, 1.0, 0.0],
                     "normal": [0.0, 1.0, 0.0],
-                    "keep_positive": true,
-                    "subregion": "branch_inflow",
-                    "parent_region": "inflow"
+                    "keep_positive": true
                 },
                 {
                     "name": "main_right_port",
                     "point": [2.0, 0.0, 0.0],
                     "normal": [1.0, 0.0, 0.0],
-                    "keep_positive": false,
-                    "subregion": "main_right_outflow",
+                    "keep_positive": false
+                }
+            ],
+            "region_assignments": [
+                {
+                    "plane_name": "main_left_port",
+                    "subregion_name": "main_left_inflow",
+                    "parent_region": "inflow"
+                },
+                {
+                    "plane_name": "branch_port",
+                    "subregion_name": "branch_inflow",
+                    "parent_region": "inflow"
+                },
+                {
+                    "plane_name": "main_right_port",
+                    "subregion_name": "main_right_outflow",
                     "parent_region": "outflow"
                 }
             ]

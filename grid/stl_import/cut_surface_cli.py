@@ -76,18 +76,48 @@ def _run_multi_plane(args, source_path: Path, output: Path) -> dict:
             "multi-plane volume-mesh input must be closed; enable cap generation "
             "or supply a complete set of reusable source caps"
         )
-    cap_triangles = {}
+    assignments = document.get("region_assignments")
+    if assignments is None:
+        # Backward-compatible reader for existing v1 case files. New
+        # configurations keep geometry and physical-region mapping separate.
+        assignments = [
+            {
+                "plane_name": plane["name"],
+                "subregion_name": plane.get("subregion", plane["name"]),
+                "parent_region": plane.get("parent_region"),
+            }
+            for plane in planes if "parent_region" in plane or "subregion" in plane
+        ]
+    if not isinstance(assignments, list):
+        raise ValueError("region_assignments must be a JSON array")
+    plane_names = {plane["name"] for plane in planes}
+    assignment_by_plane = {}
     cap_regions = {}
-    for plane in planes:
-        name = plane["name"]
-        subregion = plane.get("subregion", name)
-        parent = plane.get("parent_region")
-        if not isinstance(parent, str):
-            raise ValueError(f"{name} must declare parent_region as a non-empty string")
-        if subregion in cap_triangles:
+    for assignment in assignments:
+        if not isinstance(assignment, dict):
+            raise ValueError("every region assignment must be an object")
+        plane_name = assignment.get("plane_name")
+        subregion = assignment.get("subregion_name")
+        parent = assignment.get("parent_region")
+        if plane_name not in plane_names:
+            raise ValueError(f"region assignment references unknown plane: {plane_name}")
+        if not isinstance(subregion, str) or not subregion:
+            raise ValueError("region assignment subregion_name must be a non-empty string")
+        if not isinstance(parent, str) or not parent:
+            raise ValueError(f"{plane_name} must map to a non-empty parent_region")
+        if plane_name in assignment_by_plane:
+            raise ValueError(f"duplicate region assignment for plane: {plane_name}")
+        if subregion in cap_regions:
             raise ValueError(f"duplicate multi-plane subregion name: {subregion}")
-        cap_triangles[subregion] = result["cap_triangles"][name]
+        assignment_by_plane[plane_name] = subregion
         cap_regions[subregion] = parent
+    if set(assignment_by_plane) != plane_names:
+        missing = sorted(plane_names - set(assignment_by_plane))
+        raise ValueError("every volume-mesh cut plane needs a region assignment: " + ", ".join(missing))
+    cap_triangles = {
+        assignment_by_plane[plane["name"]]: result["cap_triangles"][plane["name"]]
+        for plane in planes
+    }
     paths = write_multi_cut_artifacts(
         output, result["side_triangles"], cap_triangles, cap_regions,
     )
@@ -111,13 +141,13 @@ def _run_multi_plane(args, source_path: Path, output: Path) -> dict:
             )
         },
         "caps": {
-            name: {
-                "reused_from_source": result["planes"][plane["name"]]["cap_reused"],
-                "generated": result["planes"][plane["name"]]["cap_generated"],
-                "omitted": result["planes"][plane["name"]]["cap_omitted"],
-                "region": cap_regions[plane.get("subregion", plane["name"])],
+            subregion: {
+                "reused_from_source": result["planes"][plane_name]["cap_reused"],
+                "generated": result["planes"][plane_name]["cap_generated"],
+                "omitted": result["planes"][plane_name]["cap_omitted"],
+                "region": cap_regions[subregion],
             }
-            for plane in planes for name in (plane.get("subregion", plane["name"]),)
+            for plane_name, subregion in assignment_by_plane.items()
         },
         "artifacts": paths,
         "next_step": "Open closed_surface.stl in STL to Gmsh; region_manifest.json preserves configured aggregate regions and named subregions.",
