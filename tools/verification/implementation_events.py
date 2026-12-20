@@ -59,7 +59,6 @@ class ImplementationStageEvent(AbstractContextManager):
 
     def __enter__(self) -> "ImplementationStageEvent":
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text("", encoding="utf-8")
         self._emit("stage_start", "RUNNING", f"{self.stage_id} started.")
         return self
 
