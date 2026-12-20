@@ -302,6 +302,14 @@ void ExportTjunctionSurfaceMesh(
     if (outputStl.empty() || resultFile.empty())
         throw std::invalid_argument("T-junction MSH export requires output STL and result paths");
 
+    const auto mode = OperatingModes.find(operatingMode);
+    if (mode == OperatingModes.end())
+        throw std::invalid_argument("Unsupported T-junction operating mode: " + operatingMode);
+    std::map<std::string, std::string> physicalPortNames{
+        {"main_left", "main_left"}, {"main_right", "main_right"}, {"branch", "branch"}};
+    for (const auto& [port, mapping] : mode->second)
+        physicalPortNames[mapping.second] = port;
+
     std::map<std::string, Faces> namedFaces{
         {"wall", {}}, {"main_left", {}}, {"main_right", {}}, {"branch", {}}};
 
@@ -320,10 +328,18 @@ void ExportTjunctionSurfaceMesh(
         const auto physical = mesh.physicalNames.find({2, tags->second.front()});
         if (physical == mesh.physicalNames.end() || physical->second.empty())
             throw std::invalid_argument("T-junction surface physical group has no name");
-        auto region = namedFaces.find(physical->second);
+        auto region = namedFaces.end();
+        if (physical->second == "wall") {
+            region = namedFaces.find("wall");
+        } else {
+            const auto port = physicalPortNames.find(physical->second);
+            if (port != physicalPortNames.end())
+                region = namedFaces.find(port->second);
+        }
         if (region == namedFaces.end())
             throw std::invalid_argument(
-                "Unexpected T-junction surface physical group: " + physical->second);
+                "Unexpected T-junction surface physical group for operating mode " +
+                operatingMode + ": " + physical->second);
 
         Face face{};
         for (std::size_t corner = 0; corner < 3; ++corner) {
