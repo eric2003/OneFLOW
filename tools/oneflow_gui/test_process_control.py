@@ -14,6 +14,7 @@ from unittest.mock import Mock, patch
 
 from tools.oneflow_gui.process_control import (
     attach_process_job,
+    attach_process_job_detailed,
     close_process_job,
     process_group_options,
     terminate_and_reap,
@@ -66,6 +67,29 @@ class ProcessControlTest(unittest.TestCase):
             {"start_new_session": True},
         )
 
+    def test_job_object_attach_diagnostic_records_configuration_failure(self) -> None:
+        process = Mock()
+        process._handle = 123
+        kernel32 = Mock()
+        kernel32.CreateJobObjectW.return_value = 456
+        kernel32.SetInformationJobObject.return_value = 0
+        with (
+            patch.object(ctypes, "WinDLL", return_value=kernel32, create=True),
+            patch.object(ctypes, "get_last_error", return_value=5, create=True),
+        ):
+            result = attach_process_job_detailed(process, platform_name="nt")
+        self.assertFalse(result.succeeded)
+        self.assertEqual(result.stage, "configure_job_object")
+        self.assertEqual(result.error_code, 5)
+        self.assertTrue(result.handle_close_succeeded)
+        self.assertEqual(result.ownership, "direct_child_only")
+        kernel32.CloseHandle.assert_called_once_with(456)
+
+    def test_job_object_attach_reports_unsupported_platform_without_attempt(self) -> None:
+        result = attach_process_job_detailed(Mock(), platform_name="posix")
+        self.assertFalse(result.attempted)
+        self.assertIsNone(result.succeeded)
+        self.assertEqual(result.stage, "unsupported_platform")
     def test_job_object_attach_failure_closes_created_handle(self) -> None:
         process = Mock()
         process._handle = 123

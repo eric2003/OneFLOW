@@ -21,10 +21,7 @@ a host launched independently of the GUI. ``no_console=True`` additionally
 uses CREATE_NO_WINDOW for a child command. POSIX uses
 ``start_new_session=True`` in either mode.
 
-The background-task host attaches a Windows Job Object when available. Closing
-the handle applies kill-on-close to remaining descendants. The shared
-termination API retains Windows task-tree and descendant-enumeration fallbacks,
-and uses process-group termination on POSIX.
+Both streaming execution and the background-task host attempt to attach a Windows Job Object and retain a structured result describing whether ownership was established. A successful attachment enables kill-on-close handling for remaining descendants. A failed attachment is recorded with its failing stage, Win32 error code when available, and temporary-handle close outcome; it does not imply descendant ownership. Without an attached Job Object, Windows termination is limited to the direct child and cleanup remains incomplete. POSIX uses the isolated process group created for the child. Platforms where neither mechanism is available are reported as direct-child-only.
 
 Ownership
 ---------

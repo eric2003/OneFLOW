@@ -67,64 +67,59 @@ def _process_job(process: subprocess.Popen[object]) -> tuple[Any, Any] | None:
     return None
 
 
-def attach_process_job(
-    process: subprocess.Popen[object],
-    *,
-    platform_name: str | None = None,
-) -> bool:
-    """Attach a Windows process to a kill-on-close Job Object when available.
+@dataclass(frozen=True, slots=True)
+class ProcessOwnershipResult:
+    """Diagnostic result for establishing descendant-process ownership."""
 
-    Descendants inherit the job automatically. The Job Object also guarantees
-    that remaining descendants are terminated when the workflow process exits.
-    """
+    ownership: str
+    attempted: bool
+    succeeded: bool | None
+    stage: str
+    error_code: int | None = None
+    diagnostic: str = ""
+    handle_close_succeeded: bool | None = None
+    handle_close_error_code: int | None = None
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "ownership": self.ownership,
+            "attempted": self.attempted,
+            "succeeded": self.succeeded,
+            "stage": self.stage,
+            "error_code": self.error_code,
+            "diagnostic": self.diagnostic,
+            "handle_close_succeeded": self.handle_close_succeeded,
+            "handle_close_error_code": self.handle_close_error_code,
+        }
+
+
+def attach_process_job_detailed(process: subprocess.Popen[object], *, platform_name: str | None = None) -> ProcessOwnershipResult:
+    """Attach a kill-on-close Job Object and preserve every failure stage."""
     platform_value = (platform_name or os.name).lower()
     if platform_value not in {"nt", "windows"}:
-        return False
+        return ProcessOwnershipResult("not_applicable", False, None, "unsupported_platform", diagnostic=f"Windows Job Objects are not used on {platform_value}.")
 
     from ctypes import wintypes
 
     class BasicLimitInformation(ctypes.Structure):
-        _fields_ = [
-            ("PerProcessUserTimeLimit", ctypes.c_longlong),
-            ("PerJobUserTimeLimit", ctypes.c_longlong),
-            ("LimitFlags", wintypes.DWORD),
-            ("MinimumWorkingSetSize", ctypes.c_size_t),
-            ("MaximumWorkingSetSize", ctypes.c_size_t),
-            ("ActiveProcessLimit", wintypes.DWORD),
-            ("Affinity", ctypes.c_size_t),
-            ("PriorityClass", wintypes.DWORD),
-            ("SchedulingClass", wintypes.DWORD),
-        ]
+        _fields_ = [("PerProcessUserTimeLimit", ctypes.c_longlong), ("PerJobUserTimeLimit", ctypes.c_longlong), ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t), ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD), ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD), ("SchedulingClass", wintypes.DWORD)]
 
     class IoCounters(ctypes.Structure):
-        _fields_ = [
-            ("ReadOperationCount", ctypes.c_ulonglong),
-            ("WriteOperationCount", ctypes.c_ulonglong),
-            ("OtherOperationCount", ctypes.c_ulonglong),
-            ("ReadTransferCount", ctypes.c_ulonglong),
-            ("WriteTransferCount", ctypes.c_ulonglong),
-            ("OtherTransferCount", ctypes.c_ulonglong),
-        ]
+        _fields_ = [("ReadOperationCount", ctypes.c_ulonglong), ("WriteOperationCount", ctypes.c_ulonglong), ("OtherOperationCount", ctypes.c_ulonglong), ("ReadTransferCount", ctypes.c_ulonglong), ("WriteTransferCount", ctypes.c_ulonglong), ("OtherTransferCount", ctypes.c_ulonglong)]
 
     class ExtendedLimitInformation(ctypes.Structure):
-        _fields_ = [
-            ("BasicLimitInformation", BasicLimitInformation),
-            ("IoInfo", IoCounters),
-            ("ProcessMemoryLimit", ctypes.c_size_t),
-            ("JobMemoryLimit", ctypes.c_size_t),
-            ("PeakProcessMemoryUsed", ctypes.c_size_t),
-            ("PeakJobMemoryUsed", ctypes.c_size_t),
-        ]
+        _fields_ = [("BasicLimitInformation", BasicLimitInformation), ("IoInfo", IoCounters), ("ProcessMemoryLimit", ctypes.c_size_t), ("JobMemoryLimit", ctypes.c_size_t), ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
 
     kernel32 = None
     job_handle = None
+    stage = "load_kernel32"
+    error_code = None
+    diagnostic = ""
     try:
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel32.CreateJobObjectW.argtypes = [wintypes.LPVOID, wintypes.LPCWSTR]
         kernel32.CreateJobObjectW.restype = wintypes.HANDLE
-        kernel32.SetInformationJobObject.argtypes = [
-            wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD
-        ]
+        kernel32.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD]
         kernel32.SetInformationJobObject.restype = wintypes.BOOL
         kernel32.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
         kernel32.AssignProcessToJobObject.restype = wintypes.BOOL
@@ -132,39 +127,60 @@ def attach_process_job(
         kernel32.TerminateJobObject.restype = wintypes.BOOL
         kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
         kernel32.CloseHandle.restype = wintypes.BOOL
-
+        stage = "create_job_object"
         job_handle = kernel32.CreateJobObjectW(None, None)
         if not job_handle:
-            return False
+            error_code = ctypes.get_last_error()
+            diagnostic = "CreateJobObjectW returned a null handle."
+        else:
+            stage = "configure_job_object"
+            information = ExtendedLimitInformation()
+            information.BasicLimitInformation.LimitFlags = 0x00002000
+            configured = kernel32.SetInformationJobObject(job_handle, 9, ctypes.byref(information), ctypes.sizeof(information))
+            if not configured:
+                error_code = ctypes.get_last_error()
+                diagnostic = "SetInformationJobObject failed."
+            else:
+                stage = "assign_process"
+                assigned = kernel32.AssignProcessToJobObject(job_handle, wintypes.HANDLE(int(process._handle)))
+                if not assigned:
+                    error_code = ctypes.get_last_error()
+                    diagnostic = "AssignProcessToJobObject failed."
+                else:
+                    process._oneflow_job = (kernel32, job_handle)
+                    job_handle = None
+                    return ProcessOwnershipResult("windows_job_object", True, True, "attached", diagnostic="Process assigned to kill-on-close Job Object.")
+    except (AttributeError, OSError, TypeError, ValueError) as error:
+        try:
+            error_code = ctypes.get_last_error()
+        except (AttributeError, OSError):
+            error_code = None
+        diagnostic = f"{type(error).__name__}: {error}"
 
-        information = ExtendedLimitInformation()
-        information.BasicLimitInformation.LimitFlags = 0x00002000  # KILL_ON_JOB_CLOSE
-        configured = kernel32.SetInformationJobObject(
-            job_handle,
-            9,  # JobObjectExtendedLimitInformation
-            ctypes.byref(information),
-            ctypes.sizeof(information),
-        )
-        if not configured:
-            return False
-
-        assigned = kernel32.AssignProcessToJobObject(
-            job_handle, wintypes.HANDLE(int(process._handle))
-        )
-        if not assigned:
-            return False
-
-        process._oneflow_job = (kernel32, job_handle)
-        job_handle = None  # Ownership transfers to the Popen instance.
-        return True
-    except (AttributeError, OSError, TypeError, ValueError):
-        return False
-    finally:
-        if job_handle and kernel32 is not None:
+    close_succeeded = None
+    close_error_code = None
+    if job_handle and kernel32 is not None:
+        try:
+            close_succeeded = bool(kernel32.CloseHandle(job_handle))
+            if not close_succeeded:
+                close_error_code = ctypes.get_last_error()
+        except (AttributeError, OSError, TypeError, ValueError) as error:
+            close_succeeded = False
             try:
-                kernel32.CloseHandle(job_handle)
-            except (AttributeError, OSError, TypeError, ValueError):
-                pass
+                close_error_code = ctypes.get_last_error()
+            except (AttributeError, OSError):
+                close_error_code = None
+            diagnostic += f" Handle close raised {type(error).__name__}: {error}"
+    if close_succeeded is False:
+        diagnostic += " Temporary Job Object handle could not be closed."
+    return ProcessOwnershipResult("direct_child_only", True, False, stage, error_code, diagnostic, close_succeeded, close_error_code)
+
+
+def attach_process_job(process: subprocess.Popen[object], *, platform_name: str | None = None) -> bool:
+    """Compatibility wrapper returning whether Windows Job ownership attached."""
+    result = attach_process_job_detailed(process, platform_name=platform_name)
+    process._oneflow_ownership_result = result
+    return result.succeeded is True
 
 
 def close_process_job(process: subprocess.Popen[object]) -> bool:
