@@ -627,3 +627,20 @@ The two-plane C++ compatibility API `CutStlSurfaceBetweenPlanes` and the
 `ExecuteStlCutRequest` entry point as generic and multi-port case routes.
 Their two-plane input shape is retained only for source compatibility; it does
 not select a separate clipping or topology-validation implementation.
+
+
+Version-1 report compatibility
+-------------------------------
+
+For the legacy one-inlet/one-outlet request shape, GridConversion continues to
+emit the established summary keys (``inlet_plane_name``,
+``outlet_plane_name``, cap triangle counts, and loop vertex counts) alongside
+the generalized ``cutting_planes`` map and aggregate plane counts. This keeps
+existing report consumers working while the request is migrated.
+
+For multi-port requests, those singular inlet/outlet fields are intentionally
+omitted because they would be ambiguous. Consumers should use each named entry
+in ``cutting_planes`` and the ``inflow_plane_count`` /
+``outflow_plane_count`` values instead. The report schema remains version 1;
+no consumer needs to infer a single inlet or outlet from an arbitrary plane
+list.

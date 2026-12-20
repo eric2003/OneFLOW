@@ -2450,7 +2450,21 @@ void ConvertStlCubeToGmsh(
                 {"boundary_edge_count", result.topology.boundaryEdgeCount},
                 {"non_manifold_edge_count", result.topology.nonManifoldEdgeCount},
                 {"connected_component_count", result.topology.connectedComponentCount},
-                {"signed_volume", result.topology.signedVolume}}}};
+                {"signed_volume", result.topology.signedVolume}}};
+        if (assignmentsByParent.at("inflow").size() == 1 &&
+            assignmentsByParent.at("outflow").size() == 1) {
+            const auto& inletAssignment = assignmentsByParent.at("inflow").front();
+            const auto& outletAssignment = assignmentsByParent.at("outflow").front();
+            const auto& inletResult = result.planeResults.at(inletAssignment.planeName);
+            const auto& outletResult = result.planeResults.at(outletAssignment.planeName);
+            exportOptions.reportMetadata.update({
+                {"inlet_plane_name", inletAssignment.planeName},
+                {"outlet_plane_name", outletAssignment.planeName},
+                {"inlet_cap_triangle_count", inletResult.cap.triangles.size()},
+                {"outlet_cap_triangle_count", outletResult.cap.triangles.size()},
+                {"inlet_loop_vertex_count", inletResult.boundaryLoop.size()},
+                {"outlet_loop_vertex_count", outletResult.boundaryLoop.size()}});
+        }
         const auto exported = ExportStlCutResult(
             input, request, result, exportOptions);
         std::cout << "STL surface cutting completed: " << result.wall.triangles.size()

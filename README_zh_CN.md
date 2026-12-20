@@ -294,3 +294,15 @@ GridConversion 的原生 C++ STL 切割入口同样使用版本化的多平面�
 `inflow` 和一个 `outflow` 端口，因为后续网格转换需要这两个物理区域。
 同一父区域下可以有多个端口，公共导出器负责聚合。GridConversion 调用
 `ExecuteStlCutRequest`，不会根据平面数量选择不同的裁剪算法。
+
+
+### GridConversion 报告元数据兼容性
+
+对于旧式单入口、单出口请求，GridConversion 在新增的
+`cutting_planes` 平面明细和端口数量统计之外，继续输出原有的
+`inlet_plane_name`、`outlet_plane_name`、端盖三角形数量及边界环顶点数量
+字段，保持现有报告消费者兼容。
+
+对于多入口或多出口请求，不再输出含义不明确的单数入口/出口字段；应读取
+`cutting_planes` 中各平面的明细，以及 `inflow_plane_count` 和
+`outflow_plane_count`。报告 schema 仍保持 version 1。
