@@ -620,3 +620,10 @@ assigned `outflow` cap, because those are the downstream physical groups
 required by this conversion route. Multiple inlet or outlet ports are
 aggregated into their parent region by the shared exporter. The adapter calls
 `ExecuteStlCutRequest`; it does not select a cutter based on the plane count.
+
+
+The two-plane C++ compatibility API `CutStlSurfaceBetweenPlanes` and the
+`LegacyTwoPlaneStlCutter` now delegate through the same
+`ExecuteStlCutRequest` entry point as generic and multi-port case routes.
+Their two-plane input shape is retained only for source compatibility; it does
+not select a separate clipping or topology-validation implementation.

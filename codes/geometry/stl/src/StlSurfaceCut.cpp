@@ -413,7 +413,7 @@ StlSurfaceCutResult CutStlSurfaceBetweenPlanes(
     request.generateCaps = options.capBoundaries;
     request.Validate();
 
-    const StlCutResult generic = PlaneSetStlCutter().Execute(source, request);
+    const StlCutResult generic = ExecuteStlCutRequest(source, request);
     const auto& inlet = generic.planeResults.at(request.planes[0].name);
     const auto& outlet = generic.planeResults.at(request.planes[1].name);
 
@@ -793,7 +793,7 @@ StlCutResult LegacyTwoPlaneStlCutter::Execute(
     // Preserve the legacy strategy entry point while routing directly to the
     // sole geometry implementation. Plane count is request data, not an
     // algorithm-selection decision.
-    return PlaneSetStlCutter().Execute(source, request);
+    return ExecuteStlCutRequest(source, request);
 }
 
 } // namespace ONEFLOW

@@ -496,3 +496,21 @@ configuration examples, and verification instructions in the same change as
 any behavior or public-contract change. Any deviation should be justified by
 a concrete algorithm, data-contract, or integration requirement and covered
 by tests.
+
+
+Canonical native C++ multi-plane execution
+------------------------------------------
+
+All C++ STL-cut entry points converge on
+`ONEFLOW::ExecuteStlCutRequest(const StlMesh&, const StlCutRequest&)`.
+This includes the generic JSON command, the two-plane and three-port CLI
+compatibility adapters, GridConversion's STL-to-volume-mesh stage, and the
+legacy two-plane C++ API. Compatibility APIs preserve their historical input
+shape and output fields, but delegate execution and the common closed-shell
+acceptance contract to this entry point.
+
+The case-specific layer may derive plane geometry and map each plane to a
+physical region. It may not impose an algorithm selected by plane count.
+GridConversion accepts any number of assigned planes while retaining its
+downstream requirement for at least one `inflow` and one `outflow` region;
+multiple ports with the same parent are aggregated by the shared exporter.
