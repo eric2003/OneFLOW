@@ -606,6 +606,7 @@ int run_cut_three(int argc, char** argv) {
   std::filesystem::path outputDirectory;
   std::filesystem::path configuredRequestPath;
   std::optional<ONEFLOW::StlCutRequest> configuredRequest;
+  bool configuredRequestHasTolerance = false;
   bool writeExportRequest = false;
   V leftPoint{}, leftNormal{1.0, 0.0, 0.0};
   V rightPoint{}, rightNormal{1.0, 0.0, 0.0};
@@ -720,6 +721,9 @@ int run_cut_three(int argc, char** argv) {
     }
     configuredRequestPath = fs::absolute(configuredRequestPath);
     configuredRequest = ONEFLOW::ReadStlCutRequestJson(configuredRequestPath.string());
+    const nlohmann::json requestDocument =
+        nlohmann::json::parse(read_bytes(configuredRequestPath));
+    configuredRequestHasTolerance = requestDocument.contains("tolerance");
     if (configuredRequest->planes.size() != 3)
       throw std::invalid_argument(
           "the cut-three compatibility adapter requires exactly three named planes");
@@ -762,7 +766,7 @@ int run_cut_three(int argc, char** argv) {
     assignPlane("branch", branchPoint, branchNormal, branchKeepPositive,
                 haveBranchPoint, haveBranchNormal);
     tolerance = configuredRequest->tolerance;
-    haveTolerance = true;
+    haveTolerance = configuredRequestHasTolerance;
   }
   if (squareDuctDefaults) {
     if (haveLeftPoint || haveLeftNormal || haveRightPoint || haveRightNormal ||
@@ -954,6 +958,7 @@ int run_cut_three(int argc, char** argv) {
   ONEFLOW::StlCutRequest cutRequest;
   if (configuredRequest) {
     cutRequest = *configuredRequest;
+    cutRequest.tolerance = tolerance;
   } else {
     cutRequest.tolerance = tolerance;
     cutRequest.generateCaps = true;
