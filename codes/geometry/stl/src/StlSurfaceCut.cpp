@@ -680,37 +680,61 @@ void StlCutRequest::Validate() const
     }
 
     std::set<std::string> subregionNames;
-    std::size_t assigned = 0;
-    for (const StlCutPlane& plane : planes) {
+    std::size_t assignedPlaneCount = 0;
+    for (const StlCutPlane& plane : planes)
+    {
         if (!plane.boundary) continue;
-        ++assigned;
-        if (plane.boundary->subregionName.empty() || plane.boundary->parentRegion.empty() ||
+        ++assignedPlaneCount;
+        if (plane.boundary->subregionName.empty() ||
+            plane.boundary->parentRegion.empty() ||
             !subregionNames.insert(plane.boundary->subregionName).second)
-            throw std::invalid_argument("STL cut boundaries require unique non-empty region names");
+            throw std::invalid_argument(
+                "STL cut boundaries require unique non-empty region names");
     }
-    if (assigned != 0 && assigned != planes.size())
-        throw std::invalid_argument("STL cut boundaries must be assigned to every plane or to none");
+    if (assignedPlaneCount != 0 && assignedPlaneCount != planes.size())
+        throw std::invalid_argument(
+            "STL cut boundaries must be assigned to every plane or to none");
 }
 
-void SetStlCutRegionAssignments(StlCutRequest& request, const std::vector<StlRegionAssignment>& assignments)
+void SetStlCutRegionAssignments(
+    StlCutRequest& request,
+    const std::vector<StlRegionAssignment>& assignments)
 {
-    for (auto& plane : request.planes) plane.boundary.reset();
-    std::map<std::string, StlCutPlane*> byName;
-    for (auto& plane : request.planes) byName.emplace(plane.name, &plane);
-    for (const auto& assignment : assignments) {
-        auto it = byName.find(assignment.planeName);
-        if (it == byName.end()) throw std::invalid_argument("Unknown STL cut plane: " + assignment.planeName);
-        if (it->second->boundary) throw std::invalid_argument("Duplicate STL cut plane region assignment");
-        it->second->boundary = StlCutBoundary{assignment.subregionName, assignment.parentRegion};
+    for (StlCutPlane& plane : request.planes)
+        plane.boundary.reset();
+
+    std::map<std::string, StlCutPlane*> planesByName;
+    for (StlCutPlane& plane : request.planes)
+        planesByName.emplace(plane.name, &plane);
+
+    for (const StlRegionAssignment& assignment : assignments)
+    {
+        const auto plane = planesByName.find(assignment.planeName);
+        if (plane == planesByName.end())
+            throw std::invalid_argument(
+                "Unknown STL cut plane: " + assignment.planeName);
+        if (plane->second->boundary)
+            throw std::invalid_argument(
+                "Duplicate STL cut plane region assignment");
+        plane->second->boundary = StlCutBoundary{
+            assignment.subregionName, assignment.parentRegion};
     }
     request.Validate();
 }
-std::vector<StlRegionAssignment> GetStlCutRegionAssignments(const StlCutRequest& request)
+
+std::vector<StlRegionAssignment> GetStlCutRegionAssignments(
+    const StlCutRequest& request)
 {
-    std::vector<StlRegionAssignment> result;
-    for (const auto& plane : request.planes)
-        if (plane.boundary) result.push_back({plane.name, plane.boundary->subregionName, plane.boundary->parentRegion});
-    return result;
+    std::vector<StlRegionAssignment> assignments;
+    for (const StlCutPlane& plane : request.planes)
+    {
+        if (!plane.boundary) continue;
+        assignments.push_back({
+            plane.name,
+            plane.boundary->subregionName,
+            plane.boundary->parentRegion});
+    }
+    return assignments;
 }
 StlCutRequest ReadStlCutRequestJson(const std::string& fileName)
 {
@@ -759,10 +783,29 @@ StlCutRequest ReadStlCutRequestJson(const std::string& fileName)
         plane.point = readVector(item.at("point"), "point");
         plane.normal = readVector(item.at("normal"), "normal");
         plane.keepPositive = item.value("keep_positive", true);
-        if (item.contains("boundary")) {
+        const bool hasBoundary = item.contains("boundary");
+        const bool hasLegacySubregion = item.contains("subregion");
+        const bool hasLegacyParent = item.contains("parent_region");
+        if (hasBoundary && (hasLegacySubregion || hasLegacyParent))
+            throw std::invalid_argument(
+                "A cut plane cannot mix boundary and legacy region fields");
+        if (hasLegacySubregion != hasLegacyParent)
+            throw std::invalid_argument(
+                "A legacy cut plane must specify both subregion and parent_region, or neither");
+        if (hasBoundary)
+        {
             const auto& boundary = item.at("boundary");
-            plane.boundary = StlCutBoundary{boundary.at("subregion_name").get<std::string>(),
-                                             boundary.at("parent_region").get<std::string>()};
+            if (!boundary.is_object())
+                throw std::invalid_argument("A cut plane boundary must be an object");
+            plane.boundary = StlCutBoundary{
+                boundary.at("subregion_name").get<std::string>(),
+                boundary.at("parent_region").get<std::string>()};
+        }
+        else if (hasLegacySubregion)
+        {
+            plane.boundary = StlCutBoundary{
+                item.at("subregion").get<std::string>(),
+                item.at("parent_region").get<std::string>()};
         }
         request.planes.push_back(plane);
     }

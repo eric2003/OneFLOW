@@ -555,7 +555,9 @@ int run_cut(int argc, char** argv) {
                            options.inlet.keepPositive, "inlet"},
       ONEFLOW::StlCutPlane{options.outlet.point, options.outlet.normal,
                            options.outlet.keepPositive, "outlet"}};
-  ONEFLOW::SetStlCutRegionAssignments(request, {{"inlet", "inlet_port", "inflow"}, {"outlet", "outlet_port", "outflow"}});
+  ONEFLOW::SetStlCutRegionAssignments(request, {
+      {"inlet", "inlet_port", "inflow"},
+      {"outlet", "outlet_port", "outflow"}});
   request.tolerance = options.tolerance;
   request.generateCaps = options.capBoundaries;
   const ONEFLOW::StlCutResult result =
@@ -971,12 +973,20 @@ int run_cut_three(int argc, char** argv) {
         ONEFLOW::StlCutPlane{rightPoint, rightNormal, rightKeepPositive, "main_right"},
         ONEFLOW::StlCutPlane{branchPoint, branchNormal, branchKeepPositive, "branch"}};
     if (operatingMode == "main_left_branch_inlets") {
-      // Legacy source spelling: cutRequest.regionAssignments = {
-  ONEFLOW::SetStlCutRegionAssignments(cutRequest, {{"main_left", "main_left_inflow", "inflow"}, {"branch", "branch_inflow", "inflow"}, {"main_right", "main_right_outflow", "outflow"}});
+      ONEFLOW::SetStlCutRegionAssignments(cutRequest, {
+          {"main_left", "main_left_inflow", "inflow"},
+          {"branch", "branch_inflow", "inflow"},
+          {"main_right", "main_right_outflow", "outflow"}});
     } else if (operatingMode == "main_inlets") {
-      ONEFLOW::SetStlCutRegionAssignments(cutRequest, {{"main_left", "main_left_inflow", "inflow"}, {"main_right", "main_right_inflow", "inflow"}, {"branch", "branch_outflow", "outflow"}});
+      ONEFLOW::SetStlCutRegionAssignments(cutRequest, {
+          {"main_left", "main_left_inflow", "inflow"},
+          {"main_right", "main_right_inflow", "inflow"},
+          {"branch", "branch_outflow", "outflow"}});
     } else {
-      ONEFLOW::SetStlCutRegionAssignments(cutRequest, {{"main_left", "main_left_outflow", "outflow"}, {"main_right", "main_right_outflow", "outflow"}, {"branch", "branch_inflow", "inflow"}});
+      ONEFLOW::SetStlCutRegionAssignments(cutRequest, {
+          {"main_left", "main_left_outflow", "outflow"},
+          {"main_right", "main_right_outflow", "outflow"},
+          {"branch", "branch_inflow", "inflow"}});
     }
   }
 

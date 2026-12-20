@@ -176,7 +176,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         # Plane geometry and physical-region mapping are now independent.
         # Verify the native adapter supplies explicit assignments instead of
         # encoding case-specific region semantics in the wall STL header.
-        self.assertIn("cutRequest.regionAssignments = {", dispatcher)
+        self.assertIn("SetStlCutRegionAssignments(cutRequest, {", dispatcher)
         self.assertIn('{"main_left", "main_left_inflow", "inflow"}', dispatcher)
         self.assertIn('{"branch", "branch_inflow", "inflow"}', dispatcher)
         self.assertIn('{"main_right", "main_right_outflow", "outflow"}', dispatcher)

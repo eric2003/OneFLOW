@@ -33,16 +33,33 @@ License
 
 namespace ONEFLOW {
 
-struct StlCutBoundary { std::string subregionName; std::string parentRegion; };
-struct StlCutPlane {
+struct StlCutBoundary
+{
+    std::string subregionName;
+    std::string parentRegion;
+};
+
+struct StlCutPlane
+{
     std::array<double, 3> point{};
     std::array<double, 3> normal{1.0, 0.0, 0.0};
     bool keepPositive{true};
     std::string name;
     std::optional<StlCutBoundary> boundary;
 };
-struct StlRegionAssignment { std::string planeName; std::string subregionName; std::string parentRegion; };
-struct StlCutRequest { std::vector<StlCutPlane> planes;
+
+// Compatibility projection for adapters that still consume plane-keyed records.
+// It is not stored separately in StlCutRequest.
+struct StlRegionAssignment
+{
+    std::string planeName;
+    std::string subregionName;
+    std::string parentRegion;
+};
+
+struct StlCutRequest
+{
+    std::vector<StlCutPlane> planes;
     // Legacy tolerance retained until the numerical policy is split into
     // separately named welding, classification and intersection tolerances.
     double tolerance{1.0e-8};

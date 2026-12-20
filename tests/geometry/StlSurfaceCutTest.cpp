@@ -727,6 +727,34 @@ TEST(StlSurfaceCutTest, ReadsVersionedNamedPlaneConfiguration)
 }
 
 
+TEST(StlSurfaceCutTest, ReadsNestedPerPlaneBoundarySemantics)
+{
+    const auto configPath =
+        std::filesystem::temp_directory_path() / "oneflow_stl_cut_nested_boundary_test.json";
+    {
+        std::ofstream config(configPath);
+        ASSERT_TRUE(config.good());
+        config << R"({
+            "schema": "oneflow.generic-multi-plane-cut-request",
+            "version": 1,
+            "planes": [
+                {"name": "left", "point": [0,0,0], "normal": [1,0,0],
+                 "boundary": {"subregion_name": "left_port", "parent_region": "inflow"}},
+                {"name": "right", "point": [1,0,0], "normal": [1,0,0],
+                 "boundary": {"subregion_name": "right_port", "parent_region": "outflow"}}
+            ]
+        })";
+    }
+    const auto request = ONEFLOW::ReadStlCutRequestJson(configPath.string());
+    std::filesystem::remove(configPath);
+    ASSERT_EQ(request.planes.size(), 2u);
+    ASSERT_TRUE(request.planes[0].boundary.has_value());
+    EXPECT_EQ(request.planes[0].boundary->subregionName, "left_port");
+    EXPECT_EQ(request.planes[0].boundary->parentRegion, "inflow");
+    EXPECT_EQ(ONEFLOW::GetStlCutRegionAssignments(request).size(), 2u);
+}
+
+
 TEST(StlSurfaceCutTest, RejectsIncompleteRegionAssignmentsInVersionedJsonRequest)
 {
     const auto configPath =
