@@ -2891,8 +2891,6 @@ int run_oecd_nea_vattenfall_case(
 
         // Independently reconstruct the requested planes from the original
         // benchmark dimensions. Never derive expected values from cut_report.
-        const double mainInset = cutInsetDiameterFactor * mainDiameter;
-        const double branchInset = cutInsetDiameterFactor * branchDiameter;
         const std::map<std::string, std::array<double, 3>> expectedPoints{
             {"main_left", {-mainInlet + mainInset, 0.0, 0.0}},
             {"main_right", {mainOutlet - mainInset, 0.0, 0.0}},
