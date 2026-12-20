@@ -22,11 +22,14 @@ class SquarePipeTeeJsonRequestContractTest(unittest.TestCase):
     def test_cpp_cut_adapter_writes_geometry_and_region_mapping_separately(self):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "cut"
+            events_file = Path(temporary) / "surface_cut.events.jsonl"
             command = MODULE._cut_command(
                 Path("OneFLOW_Geometry_CLI"), Path("source.stl"), output,
-                "main_left_branch_inlets",
+                "main_left_branch_inlets", events_file,
             )
             self.assertIn("--request", command)
+            self.assertIn("--events", command)
+            self.assertEqual(command[command.index("--events") + 1], str(events_file))
             self.assertNotIn("--case", command)
             request = json.loads(
                 (output / "generic_plane_request.json").read_text(encoding="utf-8")
