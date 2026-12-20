@@ -1010,13 +1010,50 @@ int run_cut_three(int argc, char** argv) {
       exportOptions.subregionFileNames[assignment.subregionName] =
           assignment.subregionName + ".stl";
     exportOptions.reportMetadata = {
+        {"analytic_geometry_metadata_read", false},
+        {"source_region_manifest_read", false},
+        {"closed_surface_is_closed", true},
+        {"closed_surface_signed_volume", topology.signedVolume},
         {"operating_mode", operatingMode},
         {"cut_plane_definition", haveAnyTjunctionGeometry
-            ? "native_tjunction_parameters" : "explicit_point_normal"}};
+            ? "native_tjunction_parameters" : "explicit_point_normal"},
+        {"cut_inset_diameter_factor",
+            haveAnyTjunctionGeometry ? cutInsetDiameterFactor : 0.0},
+        {"geometry_parameters", {
+            {"main_diameter", mainDiameter},
+            {"branch_diameter", branchDiameter},
+            {"main_inlet_length", mainInletLength},
+            {"main_outlet_length", mainOutletLength},
+            {"branch_inlet_length", branchInletLength}}},
+        {"tolerance_derivation", toleranceDerived
+            ? "binary_stl_float32_ulp_and_source_edge_altitude_guard" : "explicit"},
+        {"float32_coordinate_ulp", float32Ulp},
+        {"coordinate_magnitude", coordinateMagnitude},
+        {"bounding_box_diagonal", boundingBoxDiagonal},
+        {"arithmetic_scale", arithmeticScale},
+        {"representation_error_bound", representationError},
+        {"arithmetic_error_bound", arithmeticError},
+        {"protected_minimum_feature", protectedFeature},
+        {"cutting_planes", {
+            {"main_left", {
+                {"point", leftPoint}, {"normal", leftNormal},
+                {"keep", leftKeepPositive ? "positive" : "negative"}}},
+            {"main_right", {
+                {"point", rightPoint}, {"normal", rightNormal},
+                {"keep", rightKeepPositive ? "positive" : "negative"}}},
+            {"branch", {
+                {"point", branchPoint}, {"normal", branchNormal},
+                {"keep", branchKeepPositive ? "positive" : "negative"}}}}},
+        {"counts", {
+            {"source_triangle_count", source.triangles.size()},
+            {"side_triangle_count", wall.triangles.size()},
+            {"main_left_cap_triangle_count", leftCapTriangleCount},
+            {"closed_surface_triangle_count", closed.triangles.size()}}}};
     (void)ONEFLOW::ExportStlCutResult(
         source, cutRequest, cutResult, exportOptions);
   }
 
+  if (writeExportRequest) {
   const auto reportPath = outputDirectory / "cut_report.json";
   {
     std::ofstream report(reportPath);
@@ -1074,6 +1111,7 @@ int run_cut_three(int argc, char** argv) {
         << " \"region_manifest\": \"region_manifest.json\" }\n";
     }
     report << "}\n";
+  }
   }
 
   if (writeExportRequest) {
