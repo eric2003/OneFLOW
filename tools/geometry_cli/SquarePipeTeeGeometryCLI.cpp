@@ -128,7 +128,7 @@ void WriteGeometryMetadata(
     };
     std::ofstream geometryStream(geometryPath);
     if(!geometryStream) throw std::runtime_error("cannot write square T-junction geometry manifest");
-    geometryStream<<geometry.dump(2)<<'\\n';
+    geometryStream<<geometry.dump(2)<<'\n';
     if(!geometryStream) throw std::runtime_error("failed writing square T-junction geometry manifest");
 }
 
@@ -256,7 +256,7 @@ int RunManualStl(int argc,char** argv) {
     {
         std::ofstream requestStream(requestPath);
         if(!requestStream) throw std::runtime_error("cannot write square T-junction export request");
-        requestStream<<request.dump(2)<<'\\n';
+        requestStream<<request.dump(2)<<'\n';
         if(!requestStream) throw std::runtime_error("failed writing square T-junction export request");
     }
     try {
@@ -277,7 +277,7 @@ int RunManualStl(int argc,char** argv) {
     std::filesystem::remove(resultPath,cleanupError);
 
     std::cout<<"PASS: native C++ Manual STL square T-junction "<<normalizedOutput
-             <<" ("<<exportResult.at("surface").at("triangle_count")<<" triangles)\\n";
+             <<" ("<<exportResult.at("surface").at("triangle_count")<<" triangles)\n";
     return 0;
 }
 
