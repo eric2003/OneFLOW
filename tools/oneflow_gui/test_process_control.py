@@ -85,6 +85,70 @@ class ProcessControlTest(unittest.TestCase):
         self.assertEqual(result.ownership, "direct_child_only")
         kernel32.CloseHandle.assert_called_once_with(456)
 
+    def test_job_object_create_failure_preserves_win32_diagnostic(self) -> None:
+        process = Mock()
+        kernel32 = Mock()
+        kernel32.CreateJobObjectW.return_value = None
+        with (
+            patch.object(ctypes, "WinDLL", return_value=kernel32, create=True),
+            patch.object(ctypes, "get_last_error", return_value=5, create=True),
+        ):
+            result = attach_process_job_detailed(process, platform_name="nt")
+
+        self.assertEqual(result.ownership, "direct_child_only")
+        self.assertTrue(result.attempted)
+        self.assertFalse(result.succeeded)
+        self.assertEqual(result.stage, "create_job_object")
+        self.assertEqual(result.error_code, 5)
+        self.assertIsNone(result.handle_close_succeeded)
+        kernel32.SetInformationJobObject.assert_not_called()
+        kernel32.AssignProcessToJobObject.assert_not_called()
+        kernel32.CloseHandle.assert_not_called()
+
+    def test_job_object_assign_failure_closes_temporary_handle(self) -> None:
+        process = Mock()
+        process._handle = 123
+        kernel32 = Mock()
+        kernel32.CreateJobObjectW.return_value = 456
+        kernel32.SetInformationJobObject.return_value = 1
+        kernel32.AssignProcessToJobObject.return_value = 0
+        with (
+            patch.object(ctypes, "WinDLL", return_value=kernel32, create=True),
+            patch.object(ctypes, "get_last_error", return_value=5, create=True),
+        ):
+            result = attach_process_job_detailed(process, platform_name="nt")
+
+        self.assertEqual(result.stage, "assign_process")
+        self.assertFalse(result.succeeded)
+        self.assertEqual(result.error_code, 5)
+        self.assertTrue(result.handle_close_succeeded)
+        self.assertIsNone(result.handle_close_error_code)
+        self.assertEqual(result.ownership, "direct_child_only")
+        kernel32.CloseHandle.assert_called_once_with(456)
+        self.assertNotIn("_oneflow_job", vars(process))
+
+    def test_job_object_temporary_handle_close_failure_is_preserved(self) -> None:
+        process = Mock()
+        process._handle = 123
+        kernel32 = Mock()
+        kernel32.CreateJobObjectW.return_value = 456
+        kernel32.SetInformationJobObject.return_value = 1
+        kernel32.AssignProcessToJobObject.return_value = 0
+        kernel32.CloseHandle.return_value = 0
+        with (
+            patch.object(ctypes, "WinDLL", return_value=kernel32, create=True),
+            patch.object(ctypes, "get_last_error", return_value=6, create=True),
+        ):
+            result = attach_process_job_detailed(process, platform_name="nt")
+
+        self.assertEqual(result.stage, "assign_process")
+        self.assertFalse(result.succeeded)
+        self.assertEqual(result.error_code, 6)
+        self.assertFalse(result.handle_close_succeeded)
+        self.assertEqual(result.handle_close_error_code, 6)
+        self.assertIn("Temporary Job Object handle could not be closed.", result.diagnostic)
+        kernel32.CloseHandle.assert_called_once_with(456)
+
     def test_job_object_attach_reports_unsupported_platform_without_attempt(self) -> None:
         result = attach_process_job_detailed(Mock(), platform_name="posix")
         self.assertFalse(result.attempted)

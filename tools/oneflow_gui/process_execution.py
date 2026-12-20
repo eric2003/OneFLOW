@@ -227,8 +227,11 @@ def execute_process(
     try:
         job_attached = attach_process_job(process)
         ownership_result = vars(process).get("_oneflow_ownership_result")
-        if ownership_result is None:
-            ownership_result = ProcessOwnershipResult("windows_job_object" if job_attached else "not_applicable", True if job_attached else False, True if job_attached else None, "legacy_attach_result", diagnostic="Compatibility attach result; detailed evidence unavailable.")
+        if ownership_result is None and job_attached:
+            ownership_result = ProcessOwnershipResult(
+                "windows_job_object", True, True, "legacy_attach_result",
+                diagnostic="Compatibility attach result; detailed evidence unavailable.",
+            )
         reader = threading.Thread(
             target=read_output, name=f"oneflow-output-{process.pid}", daemon=True
         )
