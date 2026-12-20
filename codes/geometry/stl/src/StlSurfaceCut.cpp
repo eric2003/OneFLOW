@@ -472,6 +472,7 @@ StlCutResult CutStlSurfaceByPlanes(
             "Configured cutting planes removed the complete STL surface");
 
     std::vector<StlMesh> caps(request.planes.size());
+    std::vector<bool> reusedSourceCaps(request.planes.size(), false);
     StlMesh previouslyReusedCaps;
     std::vector<Point> outwardNormals;
     outwardNormals.reserve(request.planes.size());
@@ -485,7 +486,7 @@ StlCutResult CutStlSurfaceByPlanes(
         ReuseExistingCap(
             result.wall, caps[i], plane, normals[i], outwardNormals[i],
             request.tolerance, plane.name.c_str(), &previouslyReusedCaps);
-        const bool capReusedFromSource = !caps[i].triangles.empty();
+        reusedSourceCaps[i] = !caps[i].triangles.empty();
         previouslyReusedCaps.triangles.insert(
             previouslyReusedCaps.triangles.end(),
             caps[i].triangles.begin(), caps[i].triangles.end());
@@ -605,19 +606,7 @@ StlCutResult CutStlSurfaceByPlanes(
         }
 
         planeResult.cap = caps[i];
-        planeResult.capReusedFromSource = !caps[i].triangles.empty() &&
-            std::all_of(caps[i].triangles.begin(), caps[i].triangles.end(),
-                [&](const StlTriangle& capTriangle)
-                {
-                    return std::all_of(
-                        capTriangle.vertices.begin(), capTriangle.vertices.end(),
-                        [&](const Point& point)
-                        {
-                            return std::abs(SignedDistance(
-                                point, plane, normals[i])) <=
-                                request.tolerance;
-                        });
-                });
+        planeResult.capReusedFromSource = reusedSourceCaps[i];
         AppendTriangles(result.closedSurface, planeResult.cap);
         result.planeResults.emplace(plane.name, std::move(planeResult));
     }
