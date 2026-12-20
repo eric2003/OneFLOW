@@ -1,6 +1,5 @@
 #include "SquarePipeTeeGeometryCLI.h"
 
-#include "GeometryHash.h"
 #include "GmshMeshReader.h"
 #include "StlMeshIO.h"
 #include "TjunctionSurfaceExporter.h"
@@ -100,103 +99,37 @@ std::vector<NamedTriangle> BuildManualSurface() {
     return faces;
 }
 
-std::string TrimLine(std::string line) {
-    const auto first=line.find_first_not_of(" \t\r\n");
-    if(first==std::string::npos) return {};
-    const auto last=line.find_last_not_of(" \t\r\n");
-    return line.substr(first,last-first+1);
-}
-
 std::string ReadBytes(const std::filesystem::path& path) {
     std::ifstream in(path,std::ios::binary);
     if(!in) throw std::runtime_error("cannot read generated STL: "+path.string());
     return std::string(std::istreambuf_iterator<char>(in),{});
 }
-std::string HashFile(const std::filesystem::path& path) {
-    return ONEFLOW::ComputeSha256(ReadBytes(path));
-}
-void WriteMesh(const std::filesystem::path& path, const std::vector<ONEFLOW::StlTriangle>& triangles,
-               const std::string& header) {
-    ONEFLOW::StlMesh mesh; mesh.header=header; mesh.triangles=triangles;
-    ONEFLOW::StlMeshWriter::WriteBinary(path.string(),mesh);
-}
 
-void WriteRegionArtifacts(const std::filesystem::path& output,
-                          const std::vector<NamedTriangle>& source,
-                          const std::string& mode,
-                          const std::string& sourceKind) {
-    std::map<std::string,std::vector<ONEFLOW::StlTriangle>> regions{
-        {"wall",{}},{"inflow",{}},{"outflow",{}}};
-    std::map<std::string,std::vector<ONEFLOW::StlTriangle>> ports;
-    std::map<std::string,std::string> portParents;
-    for (const auto& [port,name] : PortMap(mode)) {
-        ports[name]={}; portParents[name]=name.ends_with("_inflow")?"inflow":"outflow";
-    }
-    std::map<std::string,std::string> rawToName;
-    for (const auto& [port,name] : PortMap(mode)) rawToName[port]=name;
-    std::vector<ONEFLOW::StlTriangle> closed;
-    closed.reserve(source.size());
-    for (const auto& item : source) {
-        closed.push_back(item.triangle);
-        if (item.patch=="wall") regions["wall"].push_back(item.triangle);
-        else {
-            const auto found=rawToName.find(item.patch);
-            if(found==rawToName.end()) throw std::runtime_error("unexpected source surface patch: "+item.patch);
-            const std::string& name=found->second;
-            const std::string& parent=portParents.at(name);
-            ports[name].push_back(item.triangle);
-            regions[parent].push_back(item.triangle);
-        }
-    }
-    if(regions["wall"].empty()||regions["inflow"].empty()||regions["outflow"].empty())
-        throw std::runtime_error("square T-junction surface must contain wall, inflow and outflow");
-    for(const auto& [name,triangles]:ports)
-        if(triangles.empty()) throw std::runtime_error("square T-junction port is empty: "+name);
-
-    WriteMesh(output,closed,"oneflow_square_duct_pipe_tee");
-    Json manifest={
-        {"schema","oneflow.stl-surface-regions"},{"version",1},
-        {"closed_surface_sha256",HashFile(output)},
-        {"regions",Json::object()},{"subregions",Json::object()}
-    };
-    for(const std::string parent:{"wall","inflow","outflow"}) {
-        const auto path=output.parent_path()/(output.stem().string()+"."+parent+".stl");
-        WriteMesh(path,regions[parent],"square_tee_"+parent);
-        manifest["regions"][parent]={
-            {"file",path.filename().string()},{"sha256",HashFile(path)},
-            {"triangle_count",regions[parent].size()}
-        };
-    }
-    for(const auto& [name,triangles]:ports) {
-        const auto path=output.parent_path()/(output.stem().string()+"."+name+".stl");
-        WriteMesh(path,triangles,"square_tee_"+name);
-        manifest["subregions"][name]={
-            {"file",path.filename().string()},{"sha256",HashFile(path)},
-            {"triangle_count",triangles.size()},{"parent_region",portParents.at(name)}
-        };
-    }
+void WriteGeometryMetadata(
+    const std::filesystem::path& output,
+    const std::string& sourceKind,
+    const std::string& mode,
+    const Json& exportResult) {
+    if(exportResult.value("status",std::string{})!="success")
+        throw std::runtime_error("shared T-junction exporter returned a non-success result");
     const auto manifestPath=output.parent_path()/"region_manifest.json";
-    std::ofstream mf(manifestPath);
-    if(!mf) throw std::runtime_error("cannot write square T-junction region manifest");
-    mf<<manifest.dump(2)<<'\n';
-
     const auto geometryPath=output.parent_path()/(output.stem().string()+".geometry.json");
     Json geometry={
         {"schema","oneflow.generated-geometry"},{"version",1},
         {"geometry","square_duct_pipe_tee"},{"geometry_source",sourceKind},
         {"operating_mode",mode},{"units","m"},
-        {"parameters",{{"main_length",4.0},{"branch_length",2.0},{"cross_section",{1.0,1.0}},
+        {"parameters",{{"main_length",4.0},{"branch_length",2.0},
+                       {"cross_section",{1.0,1.0}},
                        {"main_axis","+X"},{"branch_axis","+Z"}}},
         {"region_manifest",manifestPath.filename().string()},
-        {"stl_file",output.filename().string()},{"stl_sha256",HashFile(output)},
-        {"surface",{{"triangle_count",closed.size()},
-                    {"region_triangle_counts",{{"wall",regions["wall"].size()},
-                                                {"inflow",regions["inflow"].size()},
-                                                {"outflow",regions["outflow"].size()}}}}}
+        {"stl_file",output.filename().string()},
+        {"stl_sha256",exportResult.at("closed_surface_sha256")},
+        {"surface",exportResult.at("surface")}
     };
-    std::ofstream gf(geometryPath);
-    if(!gf) throw std::runtime_error("cannot write square T-junction geometry manifest");
-    gf<<geometry.dump(2)<<'\n';
+    std::ofstream geometryStream(geometryPath);
+    if(!geometryStream) throw std::runtime_error("cannot write square T-junction geometry manifest");
+    geometryStream<<geometry.dump(2)<<'\\n';
+    if(!geometryStream) throw std::runtime_error("failed writing square T-junction geometry manifest");
 }
 
 void ValidateMode(const std::string& mode) { (void)PortMap(mode); }
@@ -271,8 +204,10 @@ int RunManualStl(int argc,char** argv) {
     }
     ValidateMode(mode);
     if(output.empty()) throw std::invalid_argument("square-tee-stl requires --output");
-    auto named=BuildManualSurface();
-    ONEFLOW::StlMesh closed; closed.header="oneflow_square_duct_pipe_tee";
+
+    const auto named=BuildManualSurface();
+    ONEFLOW::StlMesh closed;
+    closed.header="oneflow_square_duct_pipe_tee";
     for(const auto& item:named) closed.triangles.push_back(item.triangle);
     const auto topology=ONEFLOW::AnalyzeStlSurface(closed,1.0e-9);
     if(!topology.IsClosedGenusZeroShell()||!topology.HasConsistentOutwardOrientation())
@@ -284,10 +219,65 @@ int RunManualStl(int argc,char** argv) {
             ", duplicate_triangles="+std::to_string(topology.duplicateTriangleCount)+
             ", euler="+std::to_string(topology.eulerCharacteristic)+
             ", signed_volume="+std::to_string(topology.signedVolume));
-    std::filesystem::create_directories(output.parent_path());
-    WriteRegionArtifacts(output,named,mode,"manual_stl_cpp");
-    std::cout<<"PASS: native C++ Manual STL square T-junction "<<output
-             <<" ("<<closed.triangles.size()<<" triangles)\n";
+
+    Json request={
+        {"schema","oneflow.tjunction-surface-export-request"},
+        {"version",1},
+        {"output",std::filesystem::absolute(output).lexically_normal().string()},
+        {"operating_mode",mode},
+        {"wall_faces",Json::array()},
+        {"port_faces",{
+            {"main_left",Json::array()},
+            {"main_right",Json::array()},
+            {"branch",Json::array()}
+        }},
+        {"additional_subregions",Json::object()}
+    };
+    for(const auto& item:named) {
+        Json face=Json::array();
+        for(const auto& point:item.triangle.vertices)
+            face.push_back(Json::array({point[0],point[1],point[2]}));
+        if(item.patch=="wall") request["wall_faces"].push_back(std::move(face));
+        else if(request["port_faces"].contains(item.patch))
+            request["port_faces"][item.patch].push_back(std::move(face));
+        else throw std::runtime_error("unexpected manual square surface patch: "+item.patch);
+    }
+    for(const char* port:{"main_left","main_right","branch"})
+        if(request["port_faces"][port].empty())
+            throw std::runtime_error(std::string("manual square T-junction port is empty: ")+port);
+    if(request["wall_faces"].empty())
+        throw std::runtime_error("manual square T-junction wall is empty");
+
+    const auto normalizedOutput=std::filesystem::absolute(output).lexically_normal();
+    std::filesystem::create_directories(normalizedOutput.parent_path());
+    const auto requestPath=normalizedOutput.string()+".request.json";
+    const auto resultPath=normalizedOutput.parent_path()/
+        (normalizedOutput.stem().string()+".export-result.json");
+    {
+        std::ofstream requestStream(requestPath);
+        if(!requestStream) throw std::runtime_error("cannot write square T-junction export request");
+        requestStream<<request.dump(2)<<'\\n';
+        if(!requestStream) throw std::runtime_error("failed writing square T-junction export request");
+    }
+    try {
+        ONEFLOW::ExportTjunctionSurfaceRequest(requestPath,resultPath.string());
+    } catch(...) {
+        std::error_code ignored;
+        std::filesystem::remove(requestPath,ignored);
+        throw;
+    }
+    std::error_code cleanupError;
+    std::filesystem::remove(requestPath,cleanupError);
+
+    std::ifstream resultStream(resultPath);
+    if(!resultStream) throw std::runtime_error("shared T-junction exporter did not write its result document");
+    Json exportResult;
+    resultStream>>exportResult;
+    WriteGeometryMetadata(normalizedOutput,"manual_stl_cpp",mode,exportResult);
+    std::filesystem::remove(resultPath,cleanupError);
+
+    std::cout<<"PASS: native C++ Manual STL square T-junction "<<normalizedOutput
+             <<" ("<<exportResult.at("surface").at("triangle_count")<<" triangles)\\n";
     return 0;
 }
 
@@ -390,24 +380,7 @@ int RunOccExport(int argc,char** argv) {
     if(exportResult.value("status",std::string{})!="success")
         throw std::runtime_error("shared T-junction exporter returned a non-success result");
 
-    const auto manifestPath=output.parent_path()/"region_manifest.json";
-    const auto geometryPath=output.parent_path()/(output.stem().string()+".geometry.json");
-    Json geometry={
-        {"schema","oneflow.generated-geometry"},{"version",1},
-        {"geometry","square_duct_pipe_tee"},{"geometry_source","occ_to_stl_cpp"},
-        {"operating_mode",mode},{"units","m"},
-        {"parameters",{{"main_length",4.0},{"branch_length",2.0},
-                       {"cross_section",{1.0,1.0}},
-                       {"main_axis","+X"},{"branch_axis","+Z"}}},
-        {"region_manifest",manifestPath.filename().string()},
-        {"stl_file",output.filename().string()},
-        {"stl_sha256",exportResult.at("closed_surface_sha256")},
-        {"surface",exportResult.at("surface")}
-    };
-    std::ofstream geometryStream(geometryPath);
-    if(!geometryStream) throw std::runtime_error("cannot write square T-junction geometry manifest");
-    geometryStream<<geometry.dump(2)<<'\n';
-    if(!geometryStream) throw std::runtime_error("failed writing square T-junction geometry manifest");
+    WriteGeometryMetadata(output,"occ_to_stl_cpp",mode,exportResult);
 
     std::error_code cleanupError;
     std::filesystem::remove(resultPath,cleanupError);
