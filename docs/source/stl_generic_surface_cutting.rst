@@ -94,8 +94,12 @@ physical-region assignments. A minimal three-port request has this shape:
 
 A plane record contains only geometry and retention information. A
 `region_assignments` record maps the resulting cap to an application-defined
-subregion and parent region. One request can therefore use different parent
-region names without changing its plane definitions or the cutter.
+subregion and parent region. The versioned JSON contract requires exactly one
+assignment for every plane; partial mappings are rejected. One request can
+therefore use different parent region names without changing its plane
+definitions or the cutter. The lower-level in-memory C++ geometry API may
+omit all assignments when only the geometric result is needed, but it does
+not accept a partial mapping.
 
 The C++ `cut-request` command reads this format directly.
 `cut-three` is a T-junction compatibility adapter that accepts the same

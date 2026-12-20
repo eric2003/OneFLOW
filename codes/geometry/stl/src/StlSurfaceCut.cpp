@@ -680,14 +680,23 @@ void StlCutRequest::Validate() const
     }
 
     std::set<std::string> subregionNames;
+    std::set<std::string> assignedPlaneNames;
     for (const StlRegionAssignment& assignment : regionAssignments)
     {
         if (!names.contains(assignment.planeName))
             throw std::invalid_argument("STL region assignment references an unknown plane");
+        if (!assignedPlaneNames.insert(assignment.planeName).second)
+            throw std::invalid_argument("Each STL cut plane may have only one region assignment");
         if (assignment.subregionName.empty() || assignment.parentRegion.empty() ||
             !subregionNames.insert(assignment.subregionName).second)
             throw std::invalid_argument("STL region assignments require unique non-empty names");
     }
+    // In-memory geometry-only requests may omit region semantics entirely.
+    // Once assignments are supplied, however, they must cover the complete
+    // plane set; partial mappings are ambiguous and cannot be exported.
+    if (!regionAssignments.empty() && assignedPlaneNames.size() != names.size())
+        throw std::invalid_argument(
+            "STL region assignments must cover every cut plane exactly once");
 }
 
 StlCutRequest ReadStlCutRequestJson(const std::string& fileName)
@@ -776,6 +785,13 @@ StlCutRequest ReadStlCutRequestJson(const std::string& fileName)
                 });
         }
     }
+
+    // A versioned JSON request is the portable case/export contract, so
+    // unlike an in-memory geometry-only request it must name the physical
+    // region for every generated cut cap.
+    if (request.regionAssignments.size() != request.planes.size())
+        throw std::invalid_argument(
+            "STL cut request JSON requires one region assignment for every plane");
 
     request.Validate();
     return request;

@@ -727,6 +727,36 @@ TEST(StlSurfaceCutTest, ReadsVersionedNamedPlaneConfiguration)
 }
 
 
+TEST(StlSurfaceCutTest, RejectsIncompleteRegionAssignmentsInVersionedJsonRequest)
+{
+    const auto configPath =
+        std::filesystem::temp_directory_path() / "oneflow_stl_cut_request_incomplete_test.json";
+    {
+        std::ofstream config(configPath);
+        ASSERT_TRUE(config.good());
+        config << R"({
+            "schema": "oneflow.generic-multi-plane-cut-request",
+            "version": 1,
+            "planes": [
+                {"name": "left", "point": [0.0, 0.0, 0.0],
+                 "normal": [1.0, 0.0, 0.0], "keep_positive": true},
+                {"name": "right", "point": [1.0, 0.0, 0.0],
+                 "normal": [1.0, 0.0, 0.0], "keep_positive": false}
+            ],
+            "region_assignments": [
+                {"plane_name": "left", "subregion_name": "left_port",
+                 "parent_region": "inflow"}
+            ]
+        })";
+    }
+
+    EXPECT_THROW(
+        ONEFLOW::ReadStlCutRequestJson(configPath.string()),
+        std::invalid_argument);
+    std::filesystem::remove(configPath);
+}
+
+
 TEST(StlSurfaceCutTest, SharedExporterSupportsCaseSpecificParentRegionNames)
 {
     const auto source = MakeOutwardTetrahedron();

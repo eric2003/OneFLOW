@@ -65,8 +65,10 @@ C++:
   strategy and delegates through that adapter.
 * `ReadStlCutRequestJson()` reads the versioned
   `oneflow.generic-multi-plane-cut-request` v1 document. Its canonical form
-  keeps `planes` and `region_assignments` as separate arrays. Legacy
-  per-plane region fields remain readable during migration.
+  keeps `planes` and `region_assignments` as separate arrays, and requires
+  exactly one region assignment for every plane. Legacy per-plane region
+  fields remain readable during migration. In-memory geometry-only requests
+  may omit all assignments, but partial assignments are invalid.
 * `run_cut()` adapts the old two-plane CLI flags to the typed request.
   `cut-three` is now a three-port T-junction adapter: it accepts the same
   JSON request as well as its legacy point/normal and geometry-parameter
