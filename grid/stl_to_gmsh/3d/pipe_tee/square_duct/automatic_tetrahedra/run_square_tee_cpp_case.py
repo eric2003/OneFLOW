@@ -86,7 +86,7 @@ def _cut_command(geometry_cli: Path, source: Path, output: Path,
     output.mkdir(parents=True, exist_ok=True)
     request_path = output / "generic_plane_request.json"
     request_path.write_text(
-        json.dumps(request, indent=2, sort_keys=True) + "\\n",
+        json.dumps(request, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     return [
