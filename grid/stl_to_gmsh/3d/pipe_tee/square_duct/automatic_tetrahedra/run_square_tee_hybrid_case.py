@@ -73,7 +73,8 @@ def _check_mesh(mesh: Path, mode: str) -> dict:
 
 
 def _cut_command(geometry_cli: Path, source: Path, output: Path, planes: list[dict],
-                 mode: str, tolerance: float) -> list[str]:
+                 mode: str, tolerance: float,
+                 events_file: Path | None = None) -> list[str]:
     mapping = OPERATING_MODES[mode]
     request = {
         "schema": "oneflow.generic-multi-plane-cut-request",
@@ -96,12 +97,16 @@ def _cut_command(geometry_cli: Path, source: Path, output: Path, planes: list[di
         json.dumps(request, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
-    return [
+    command = [
         str(geometry_cli), "cut-three",
         "--input", str(source), "--output-directory", str(output),
         "--request", str(request_path),
+        "--stage-id", "surface_cut",
         "--operating-mode", mode, "--units", "m",
     ]
+    if events_file is not None:
+        command.extend(("--events", str(events_file)))
+    return command
 
 
 def run_case(
@@ -123,9 +128,10 @@ def run_case(
     root = Path(case_directory).expanduser().resolve()
     if root == ROOT or ROOT in root.parents:
         raise ValueError("Generated T-junction assets must stay outside the source tree.")
-    inputs, results = root / "input", root / "results"
+    inputs, results, events = root / "input", root / "results", root / "events"
     inputs.mkdir(parents=True, exist_ok=True)
     results.mkdir(parents=True, exist_ok=True)
+    events.mkdir(parents=True, exist_ok=True)
     geometry_cli = (executable or discover_geometry_executable()).expanduser().resolve()
     if not geometry_cli.is_file():
         raise FileNotFoundError(f"OneFLOW_Geometry_CLI executable does not exist: {geometry_cli}")
@@ -192,8 +198,11 @@ def run_case(
             if cut_directory.exists():
                 shutil.rmtree(cut_directory)
             _run(
-                _cut_command(geometry_cli, stl, cut_directory, planes,
-                             operating_mode, tolerance),
+                _cut_command(
+                    geometry_cli, stl, cut_directory, planes,
+                    operating_mode, tolerance,
+                    events / "surface_cut.events.jsonl",
+                ),
                 "Native C++ blind-input three-plane cut", ROOT,
             )
             volume_surface = cut_directory / "closed_surface.stl"
