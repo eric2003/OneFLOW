@@ -181,7 +181,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertIn('{"branch", "branch_inflow", "inflow"}', dispatcher)
         self.assertIn('{"main_right", "main_right_outflow", "outflow"}', dispatcher)
         self.assertIn("oneflow.tjunction-surface-export-request", dispatcher)
-        self.assertIn('native_cpp_generic_three_plane_stl_surface_cut', dispatcher)
+        self.assertIn('native_cpp_generic_multi_plane_stl_surface_cut', dispatcher)
         cpp_runner_source = (automatic / "run_cpp_route.py").read_text(encoding="utf-8")
         self.assertIn("from circular_tee_occ import OPERATING_MODES, export_surface", cpp_runner_source)
         # The Python provider builds the language-neutral request; the native
@@ -608,9 +608,13 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         hybrid = (automatic / "run_cpp_route.py").read_text(encoding="utf-8")
         native_cpp = (automatic / "run_native_cpp_route.py").read_text(encoding="utf-8")
         self.assertIn('"source_surface_export"', hybrid)
+        # The native PlaneSet command performs cutting and shared export in
+        # one C++ execution scope, so both belong to the surface_cut event.
+        # Source-surface export is a separate operation with a dynamic stage ID.
+        self.assertIn('events_directory / f"{stage_id}.events.jsonl"', hybrid)
         for stage in (
             "source_geometry_generation", "surface_cut",
-            "cut_surface_export", "volume_mesh_generation", "mesh_validation",
+            "volume_mesh_generation", "mesh_validation",
         ):
             self.assertIn(f'events_directory / "{stage}.events.jsonl"', hybrid)
         self.assertIn('language="cpp"', hybrid)

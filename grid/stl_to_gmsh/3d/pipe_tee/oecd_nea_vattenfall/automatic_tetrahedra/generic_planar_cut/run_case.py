@@ -270,7 +270,7 @@ def run_case(
 
     planes = build_cut_planes(operating_mode, cut_inset_diameter_factor)
     mapping = OPERATING_MODES[operating_mode]
-    write_multi_plane_cut_request(
+    cut_request = write_multi_plane_cut_request(
         planes_file, planes,
         {name: (mapping[name][1], mapping[name][0]) for name in ("main_left", "main_right", "branch")},
         CUT_TOLERANCE,
@@ -311,7 +311,10 @@ def run_case(
         cut_manifest = json.loads(cut_manifest_path.read_text(encoding="utf-8"))
         if set(cut_manifest.get("regions", {})) != {"wall", "inflow", "outflow"}:
             raise RuntimeError("Generic Planar Cut did not preserve wall/inflow/outflow regions")
-        expected_subregions = {plane["subregion"] for plane in planes}
+        expected_subregions = {
+            assignment["subregion_name"]
+            for assignment in cut_request["region_assignments"]
+        }
         if set(cut_manifest.get("subregions", {})) != expected_subregions:
             raise RuntimeError(
                 "Generic Planar Cut named port subregions do not match the selected operating mode"

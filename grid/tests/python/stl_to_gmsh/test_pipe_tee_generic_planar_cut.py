@@ -69,7 +69,11 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         end = source.index("int run_cut_request(", start)
         command = source[start:end]
         self.assertIn("ONEFLOW::ExportStlCutResult(", command)
-        self.assertIn('{"cutting_planes", {', command)
+        self.assertIn("for (const auto& plane : cutRequest.planes)", command)
+        self.assertIn(
+            'exportOptions.reportMetadata["cutting_planes"] = std::move(cuttingPlanes);',
+            command,
+        )
         self.assertIn('{"tolerance_derivation",', command)
         self.assertIn('{"geometry_parameters", {', command)
         report_writer = command.index('const auto reportPath = outputDirectory / "cut_report.json";')
