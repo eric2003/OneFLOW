@@ -2729,20 +2729,75 @@ int run_oecd_nea_vattenfall_case(
           stream << std::setprecision(17) << value;
           return stream.str();
         };
+        const double mainInset = cutInsetDiameterFactor * mainDiameter;
+        const double branchInset = cutInsetDiameterFactor * branchDiameter;
+        const std::array<double, 3> mainLeftPoint{
+            -mainInlet + mainInset, 0.0, 0.0};
+        const std::array<double, 3> mainRightPoint{
+            mainOutlet - mainInset, 0.0, 0.0};
+        const std::array<double, 3> branchPoint{
+            0.0, 0.0, branchInlet - branchInset};
+        if (!(mainLeftPoint[0] < mainRightPoint[0]) || branchPoint[2] <= 0.0)
+          throw std::invalid_argument(
+              "OECD/NEA Generic Planar Cut inset collapses or reverses a port");
+        std::map<std::string, std::pair<std::string, std::string>> regionByPlane;
+        if (operatingMode == "main_left_branch_inlets") {
+          regionByPlane = {
+              {"main_left", {"inflow", "main_left_inflow"}},
+              {"main_right", {"outflow", "main_right_outflow"}},
+              {"branch", {"inflow", "branch_inflow"}}};
+        } else if (operatingMode == "main_inlets") {
+          regionByPlane = {
+              {"main_left", {"inflow", "main_left_inflow"}},
+              {"main_right", {"inflow", "main_right_inflow"}},
+              {"branch", {"outflow", "branch_outflow"}}};
+        } else {
+          regionByPlane = {
+              {"main_left", {"outflow", "main_left_outflow"}},
+              {"main_right", {"outflow", "main_right_outflow"}},
+              {"branch", {"inflow", "branch_inflow"}}};
+        }
+        const nlohmann::json cutRequestDocument{
+            {"schema", "oneflow.generic-multi-plane-cut-request"},
+            {"version", 1},
+            {"planes", nlohmann::json::array({
+                {{"name", "main_left"}, {"point", mainLeftPoint},
+                 {"normal", {1.0, 0.0, 0.0}}, {"keep_positive", true}},
+                {{"name", "main_right"}, {"point", mainRightPoint},
+                 {"normal", {1.0, 0.0, 0.0}}, {"keep_positive", false}},
+                {{"name", "branch"}, {"point", branchPoint},
+                 {"normal", {0.0, 0.0, 1.0}}, {"keep_positive", false}}})},
+            {"region_assignments", nlohmann::json::array({
+                {{"plane_name", "main_left"},
+                 {"subregion_name", regionByPlane.at("main_left").second},
+                 {"parent_region", regionByPlane.at("main_left").first}},
+                {{"plane_name", "main_right"},
+                 {"subregion_name", regionByPlane.at("main_right").second},
+                 {"parent_region", regionByPlane.at("main_right").first}},
+                {{"plane_name", "branch"},
+                 {"subregion_name", regionByPlane.at("branch").second},
+                 {"parent_region", regionByPlane.at("branch").first}}})},
+            {"tolerance", 1.0e-7},
+            {"generate_caps", true}};
+        fs::create_directories(cutDirectory);
+        const fs::path cutRequestPath =
+            cutDirectory / "generic_plane_request.json";
+        {
+          std::ofstream requestFile(cutRequestPath);
+          if (!requestFile)
+            throw std::runtime_error("cannot write OECD/NEA generic plane request JSON");
+          requestFile << cutRequestDocument.dump(2) << '\n';
+          if (!requestFile)
+            throw std::runtime_error("failed writing OECD/NEA generic plane request JSON");
+        }
         cutArguments = {
             "OneFLOW_Geometry_CLI", "cut-three",
             "--input", sourceStl.string(),
             "--output-directory", cutDirectory.string(),
+            "--request", cutRequestPath.string(),
             "--stage-id", "surface_cut",
             "--operating-mode", operatingMode,
-            "--tolerance", "1.0e-7",
-            "--units", "m",
-            "--main-diameter", formatDouble(mainDiameter),
-            "--branch-diameter", formatDouble(branchDiameter),
-            "--main-inlet-length", formatDouble(mainInlet),
-            "--main-outlet-length", formatDouble(mainOutlet),
-            "--branch-inlet-length", formatDouble(branchInlet),
-            "--cut-inset-diameter-factor", formatDouble(cutInsetDiameterFactor)};
+            "--units", "m"};
         const auto cutExecution = pipelineRoot->CreateChild(
             "oneflow.mesh.stl.surface_cut", "surface_cut");
         const fs::path cutEvents = eventsDirectory / "surface_cut.events.jsonl";
