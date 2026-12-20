@@ -173,7 +173,13 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertIn('"-2", "-format", "msh4"', cpp_source)
         self.assertIn("Mesh.MshFileVersion = 4.1;", cpp_source)
         self.assertIn('"circular-tee-occ-surface"', dispatcher)
-        self.assertIn('wall.header = "oneflow_oecd_nea_vattenfall_wall";', dispatcher)
+        # Plane geometry and physical-region mapping are now independent.
+        # Verify the native adapter supplies explicit assignments instead of
+        # encoding case-specific region semantics in the wall STL header.
+        self.assertIn("cutRequest.regionAssignments = {", dispatcher)
+        self.assertIn('{"main_left", "main_left_inflow", "inflow"}', dispatcher)
+        self.assertIn('{"branch", "branch_inflow", "inflow"}', dispatcher)
+        self.assertIn('{"main_right", "main_right_outflow", "outflow"}', dispatcher)
         self.assertIn("oneflow.tjunction-surface-export-request", dispatcher)
         self.assertIn('native_cpp_generic_three_plane_stl_surface_cut', dispatcher)
         cpp_runner_source = (automatic / "run_cpp_route.py").read_text(encoding="utf-8")
