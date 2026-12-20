@@ -133,6 +133,8 @@ public:
     }
 };
 
+// Compatibility entry point only. Execute delegates directly to
+// PlaneSetStlCutter; it is not a separate two-plane geometry algorithm.
 class LegacyTwoPlaneStlCutter final : public IStlSurfaceCutter
 {
 public:
