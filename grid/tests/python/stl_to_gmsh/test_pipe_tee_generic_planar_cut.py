@@ -58,6 +58,22 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         self.assertIn("language=\"python\"", python_source)
         self.assertIn("language=\"python\"", hybrid_source)
 
+    def test_native_three_plane_cut_uses_shared_report_exporter(self):
+        source = (
+            ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
+        ).read_text(encoding="utf-8")
+        start = source.index("int run_cut_three(")
+        end = source.index("int run_cut_request(", start)
+        command = source[start:end]
+        self.assertIn("ONEFLOW::ExportStlCutResult(", command)
+        self.assertIn('{"cutting_planes", {', command)
+        self.assertIn('{"tolerance_derivation",', command)
+        self.assertIn('{"geometry_parameters", {', command)
+        report_writer = command.index('const auto reportPath = outputDirectory / "cut_report.json";')
+        request_branch = command.rfind("if (writeExportRequest) {", 0, report_writer)
+        self.assertGreaterEqual(request_branch, 0)
+        self.assertNotIn("const auto reportPath", command[command.index("ExportStlCutResult("):report_writer])
+
     def test_native_cpp_generic_planar_cut_has_native_surface_validation_scope(self):
         source = (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
         self.assertIn('"surface_validation.events.jsonl"', source)
