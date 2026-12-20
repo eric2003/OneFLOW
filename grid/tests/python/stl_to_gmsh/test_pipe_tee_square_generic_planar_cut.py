@@ -25,8 +25,14 @@ class SquarePipeTeeGenericPlanarCutTest(unittest.TestCase):
                 self.assertEqual(tuple(plane["point"]),points[name])
                 self.assertEqual(tuple(plane["normal"]),normals[name])
                 self.assertEqual(plane["keep_positive"],keeps[name])
-                self.assertEqual(plane["parent_region"],expected_regions[name])
-                self.assertTrue(plane["subregion"])
+                self.assertNotIn("parent_region",plane)
+                self.assertNotIn("subregion",plane)
+            request=MODULE.build_cut_request(mode, 1.0e-8)
+            assignments={item["plane_name"]:item for item in request["region_assignments"]}
+            self.assertEqual(set(assignments),set(points))
+            for name,parent in expected_regions.items():
+                self.assertEqual(assignments[name]["parent_region"],parent)
+                self.assertTrue(assignments[name]["subregion_name"])
     def test_cut_tolerance_is_derived_from_float32_precision_and_local_mesh_scale(self):
         triangles = [
             ((0.0,0.0,0.0),(1.0,0.0,0.0),(0.0,1.0,0.0)),

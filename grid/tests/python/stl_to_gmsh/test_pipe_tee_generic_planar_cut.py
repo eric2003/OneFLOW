@@ -200,10 +200,18 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
                     for plane in planes:
                         for actual, expected in zip(plane["point"], expected_points[plane["name"]]):
                             self.assertAlmostEqual(actual, expected, places=14)
-                        self.assertEqual(plane["subregion"], mapping[plane["name"]][1])
-                        self.assertEqual(plane["parent_region"], mapping[plane["name"]][0])
+                        self.assertNotIn("subregion", plane)
+                        self.assertNotIn("parent_region", plane)
                         self.assertEqual(len(plane["normal"]), 3)
                         self.assertTrue(all(math.isfinite(value) for value in plane["normal"]))
+                    request = MODULE.build_cut_request(mode, factor)
+                    self.assertEqual(request["schema"], "oneflow.generic-multi-plane-cut-request")
+                    self.assertEqual(set(request), {"schema", "version", "planes", "region_assignments", "tolerance", "generate_caps"})
+                    self.assertEqual(
+                        {item["plane_name"]: (item["subregion_name"], item["parent_region"])
+                         for item in request["region_assignments"]},
+                        {name: (mapping[name][1], mapping[name][0]) for name in expected_points},
+                    )
 
     def test_source_geo_uses_oecd_lengths_and_coarse_mesh_target(self):
         parameters = MODULE.build_source_parameters(0.030)
