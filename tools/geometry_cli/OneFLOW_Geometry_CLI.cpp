@@ -1125,6 +1125,9 @@ int run_cut_three(int argc, char** argv) {
     report << std::setprecision(17)
       << "{\n  \"operation\": \"native_cpp_generic_three_plane_stl_surface_cut\",\n"
       << "  \"input_stl\": \"" << json_escape(input.string()) << "\",\n"
+      << "  \"request_json\": "
+      << (configuredRequestPath.empty() ? "null" :
+          "\"" + json_escape(configuredRequestPath.string()) + "\"") << ",\n"
       << "  \"analytic_geometry_metadata_read\": false,\n"
       << "  \"source_region_manifest_read\": false,\n"
       << "  \"generate_caps\": true,\n"
@@ -1132,7 +1135,8 @@ int run_cut_three(int argc, char** argv) {
       << "  \"closed_surface_signed_volume\": " << topology.signedVolume << ",\n"
       << "  \"operating_mode\": \"" << operatingMode << "\",\n"
       << "  \"cut_plane_definition\": \""
-      << (haveAnyTjunctionGeometry ? "native_tjunction_parameters" : "explicit_point_normal")
+      << (configuredRequest ? "json_plane_request" :
+          (haveAnyTjunctionGeometry ? "native_tjunction_parameters" : "explicit_point_normal"))
       << "\",\n"
       << "  \"cut_inset_diameter_factor\": "
       << (haveAnyTjunctionGeometry ? cutInsetDiameterFactor : 0.0) << ",\n"
