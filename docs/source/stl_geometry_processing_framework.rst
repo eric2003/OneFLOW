@@ -54,10 +54,11 @@ Python:
 
 C++:
 
-* `StlCutRequest`, `StlCutResult`, `StlRegionAssignment`, and
-  `StlCutPlaneResult` are the typed request/result contract. Plane geometry
-  (point, normal, retained half-space) is stored separately from the
-  plane-to-subregion/parent-region assignments.
+* `StlCutRequest`, `StlCutPlane`, `StlCutBoundary`, `StlCutResult`, and
+  `StlCutPlaneResult` form the typed request/result contract. Each plane owns
+  its optional subregion/parent-region boundary record. The former
+  `StlRegionAssignment` shape remains only as a compatibility projection for
+  adapters and legacy inputs; it is not a parallel request field.
 * `PlaneSetStlCutter` is the only C++ clipping core. The compatibility
   `StlSurfaceCutOptions` / `CutStlSurfaceBetweenPlanes()` API adapts its
   two legacy planes into a `StlCutRequest`; it does not contain a second
