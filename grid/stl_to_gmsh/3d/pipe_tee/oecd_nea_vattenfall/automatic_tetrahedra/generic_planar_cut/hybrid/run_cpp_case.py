@@ -34,11 +34,9 @@ from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_me
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
 from run_case import (
     CUT_INSET_DIAMETER_FACTOR,
-    CUT_TOLERANCE,
     DEFAULT_SOURCE_SURFACE_MESH_SIZE,
     DEFAULT_VOLUME_MESH_SIZE,
     _sha256,
-    build_cut_planes,
     build_cut_request,
     build_geometry_contract,
     _validate_mesh,
@@ -150,7 +148,6 @@ def run_case(
     benchmark = json.loads(benchmark_path.read_text(encoding="utf-8"))
     geometry = benchmark["geometry"]
     planes_document = build_cut_request(operating_mode, cut_inset_diameter_factor)
-    planes = planes_document["planes"]
     planes_file.write_text(
         json.dumps(planes_document, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
