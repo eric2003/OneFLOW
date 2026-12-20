@@ -723,6 +723,25 @@ int run_cut_three(int argc, char** argv) {
     if (configuredRequest->planes.size() != 3)
       throw std::invalid_argument(
           "the cut-three compatibility adapter requires exactly three named planes");
+    if (!configuredRequest->generateCaps)
+      throw std::invalid_argument("the cut-three compatibility adapter requires generated caps");
+    if (configuredRequest->regionAssignments.size() != 3)
+      throw std::invalid_argument(
+          "the cut-three compatibility adapter requires one region assignment per plane");
+    std::set<std::string> assignedPlanes;
+    std::set<std::string> parentRegions;
+    for (const auto& assignment : configuredRequest->regionAssignments) {
+      assignedPlanes.insert(assignment.planeName);
+      parentRegions.insert(assignment.parentRegion);
+    }
+    if (assignedPlanes.size() != 3 ||
+        !assignedPlanes.contains("main_left") ||
+        !assignedPlanes.contains("main_right") ||
+        !assignedPlanes.contains("branch") ||
+        parentRegions != std::set<std::string>{"inflow", "outflow"}) {
+      throw std::invalid_argument(
+          "cut-three JSON requests must map all three named ports to inflow/outflow regions");
+    }
     std::map<std::string, ONEFLOW::StlCutPlane> planesByName;
     for (const auto& plane : configuredRequest->planes)
       planesByName.emplace(plane.name, plane);
