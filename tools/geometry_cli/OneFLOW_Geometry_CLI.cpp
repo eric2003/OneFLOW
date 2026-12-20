@@ -3215,7 +3215,8 @@ int main(int argc,char** argv){
     return RunRectangularCBendDiffuserCommand(argc,argv);
   if(argc>1 && std::string(argv[1])=="rectangular-c-bend-diffuser-occ-geo")
     return RunRectangularCBendDiffuserOccGeoCommand(argc,argv);
-  if(argc>1 && std::string(argv[1])=="cut-request") return run_cut_request(argc,argv);\n   if(argc>1 && std::string(argv[1])=="cut") return run_cut(argc,argv);
+  if(argc>1 && std::string(argv[1])=="cut-request") return run_cut_request(argc,argv);
+   if(argc>1 && std::string(argv[1])=="cut") return run_cut(argc,argv);
   if(argc>1 && std::string(argv[1])=="cut-three") return run_cut_three(argc,argv);
   if(argc>1 && std::string(argv[1])=="validate-square-tee") return run_validate_square_tee(argc,argv);
   if(argc>1 && std::string(argv[1])=="pipe-bend-occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
