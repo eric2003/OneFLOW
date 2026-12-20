@@ -67,7 +67,8 @@ C++:
   `oneflow.generic-multi-plane-cut-request` v1 document. Its canonical form
   stores a `boundary` object inside each plane and requires one boundary per
   plane. The former parallel `region_assignments` array and legacy per-plane
-  region fields remain readable as compatibility formats. In-memory geometry-only requests
+  region fields remain readable as compatibility formats. Python and C++
+  writers emit the same nested representation. In-memory geometry-only requests
   may omit all assignments, but partial assignments are invalid.
 * `run_cut()` adapts the old two-plane CLI flags to the typed request.
   `cut-three` is now a three-port T-junction adapter: it accepts the same
@@ -125,8 +126,8 @@ by their case adapters. They do not select different clipping algorithms.
 
 All case adapters must follow the same boundary:
 
-#. Construct the named plane records (point, normal, retained half-space).
-#. Map each plane name to its subregion and parent region separately.
+#. Construct each named plane record with its point, normal, retained
+   half-space, and boundary semantics.
 #. Call `ExecuteStlCutRequest()` once with that request.
 #. Pass the returned `StlCutResult` to `ExportStlCutResult()` for the common
    closed-surface, per-port, aggregate-region, manifest, and report outputs.
@@ -155,10 +156,10 @@ detect behavioral drift.
 Architecture principles
 -----------------------
 
-1. **Separate geometry from boundary meaning.** A plane defines only its
-   point, normal, and retained half-space. A separate region-assignment list
-   maps plane names to subregion names and parent-region names. The cutter
-   does not know CFD vocabulary.
+1. **Keep geometry and boundary meaning in one plane record.** A plane owns
+   its point, normal, retained half-space, and optional boundary semantics.
+   Geometry-only requests may omit all boundary records; mesh-ready requests
+   require one per plane. The cutter does not interpret CFD vocabulary.
 2. **Keep the algorithm independent of the source geometry family.** No
    cylinder, tee, bend, OCC, or source-manifest special cases belong in the
    generic cutter.
