@@ -151,6 +151,10 @@ def run_case(
     benchmark = json.loads(benchmark_path.read_text(encoding="utf-8"))
     geometry = benchmark["geometry"]
     planes_document = build_cut_request(operating_mode, cut_inset_diameter_factor)
+    # The canonical request separates geometric plane definitions from
+    # region_assignments. Surface validation compares against the original
+    # geometric planes only; region roles are validated from the cut manifest.
+    planes = planes_document["planes"]
     planes_document["case_metadata"] = {
         "cut_inset_diameter_factor": cut_inset_diameter_factor,
         "geometry_parameters": {

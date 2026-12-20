@@ -76,10 +76,15 @@ class OECDGenericPlanarCutTest(unittest.TestCase):
         )
         self.assertIn('{"tolerance_derivation",', command)
         self.assertIn('exportOptions.reportMetadata["geometry_parameters"] = {', command)
-        report_writer = command.index('const auto reportPath = outputDirectory / "cut_report.json";')
-        request_branch = command.rfind("if (writeExportRequest) {", 0, report_writer)
-        self.assertGreaterEqual(request_branch, 0)
-        self.assertNotIn("const auto reportPath", command[command.index("ExportStlCutResult("):report_writer])
+        metadata_assignment = command.index(
+            'exportOptions.reportMetadata["geometry_parameters"] = {'
+        )
+        shared_export = command.index("ONEFLOW::ExportStlCutResult(")
+        self.assertLess(metadata_assignment, shared_export)
+        self.assertEqual(command.count("ONEFLOW::ExportStlCutResult("), 1)
+        # The shared exporter owns cut_report.json creation; the CLI supplies
+        # report metadata and must not maintain a parallel report writer.
+        self.assertNotIn('"cut_report.json"', command)
 
     def test_native_cpp_generic_planar_cut_has_native_surface_validation_scope(self):
         source = (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
