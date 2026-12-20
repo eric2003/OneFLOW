@@ -992,8 +992,6 @@ int run_cut_three(int argc, char** argv) {
 
   const ONEFLOW::StlCutResult cutResult =
       ONEFLOW::PlaneSetStlCutter().Execute(source, cutRequest);
-  const std::size_t leftCapTriangleCount =
-      cutResult.planeResults.at("main_left").cap.triangles.size();
   const ONEFLOW::StlMesh& wall = cutResult.wall;
 
   struct NamedPatch {
@@ -1027,7 +1025,6 @@ int run_cut_three(int argc, char** argv) {
     throw std::runtime_error("native PlaneSet cut must produce inflow and outflow patches");
 
   const ONEFLOW::StlMesh& closed = cutResult.closedSurface;
-  const ONEFLOW::StlSurfaceTopologyReport& topology = cutResult.topology;
 
   std::filesystem::create_directories(outputDirectory);
   const auto closedPath = outputDirectory / "closed_surface.stl";
