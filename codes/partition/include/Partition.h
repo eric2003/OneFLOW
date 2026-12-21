@@ -40,6 +40,12 @@ License
 
 BeginNameSpace( ONEFLOW )
 
+#ifdef ENABLE_METIS
+using PartitionIndex = idx_t;
+#else
+using PartitionIndex = int;
+#endif
+
 class Grid;
 class UnsGrid;
 class G2LMapping;
@@ -66,7 +72,7 @@ public:
     IntField g2l_node;
     IntField g2l_face;
     IntField g2l_cell;
-    std::vector<idx_t> gc2lzone;
+    std::vector<PartitionIndex> gc2lzone;
     const int npartproc;
     const int partitionType;
 public:

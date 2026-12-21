@@ -152,6 +152,19 @@ serialization or UI-rendering boundary.
 - Keep platform-specific behavior at a narrow boundary and expose portable semantics to
   callers.
 
+### Optional dependency types must not leak into disabled builds
+
+A public header may expose data that is also used by a backend-independent path,
+but it must not name a third-party type when that optional dependency is disabled.
+Use a project-owned index type that aliases the dependency type when enabled and
+has a documented backend-independent representation otherwise. Guard backend-only
+includes and calls with the same build definition. The disabled configuration must
+compile without relying on an accidentally installed SDK/header.
+
+Guard: the macOS CPU-only GeometryCore build compiles with
+`METIS_ENABLE=OFF`; keep that build in the cross-platform CI matrix and ensure
+structured partition data remains available without METIS.
+
 ## 6. Keep examples and tests honest
 
 - Each example should demonstrate one clearly named concept at an appropriate level of

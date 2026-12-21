@@ -2209,3 +2209,35 @@ Based on the current `hexin` source after the 2026-11-02 integration slice:
 - Added the CFL ramp to the Run Control group and updated the catalog and GUI search tests.
 
 Validation status: test declarations and source links are checked into the catalog, but they remain `linked_not_executed`. No local Windows/MSVC build, CTest, or Python GUI/catalog test run is claimed for this slice. The latest queried GitHub combined status and PR-associated workflow list did not yet expose checks for the exact final commit. Re-run the focused policy test, Contract Workbench/catalog tests, and full Debug CTest on the exact `hexin` revision before promoting execution evidence.
+
+## 2026-12-21 continuation: keep optional METIS types out of CPU-only builds
+
+Starting `hexin` HEAD: `9123cf5cbd9fc01f81537aba8fd97c3b703b023d`.
+
+- The macOS CI configured with `METIS_ENABLE=OFF` and
+  `CGNS_ENABLE=OFF`, then failed while compiling
+  `GridWorkflow.cpp`: `Partition.h` exposed `std::vector<idx_t>`
+  even though `idx_t` was only declared by the conditionally included
+  METIS header. This was an optional-dependency type leak, not a path-contract
+  failure.
+- `PartitionIndex` now aliases METIS `idx_t` when METIS is enabled and
+  uses the project-independent integer representation otherwise. The
+  structured partition path uses this type in both configurations.
+- METIS-only headers and graph-partition calls are guarded by
+  `ENABLE_METIS`. A build without METIS now emits a clear runtime error if
+  graph partitioning is requested, while structured partitioning remains
+  available.
+- Regression evidence: the existing macOS CPU-only GeometryCore build is the
+  discriminating compile test; it previously failed at `Partition.h`.
+  The 449 Python tests in the same workflow had passed before the native build
+  step. The fix itself still requires a new macOS build/CI result.
+
+Mainline relation: this is a cross-platform build-contract correction needed
+to keep the macOS workflow aligned with the Windows/Linux CPU build and to
+allow the Mesh-to-CFD native geometry/CLI checks to execute on macOS. It does
+not change the path comparison behavior tested by the triggering commit.
+
+Next action: validate the exact fix commit with the macOS CPU-only build and
+the existing Windows/Linux workflows; then resume the shared Mesh-to-CFD
+implementation-contract checks.
+
