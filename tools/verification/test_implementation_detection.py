@@ -578,6 +578,50 @@ class ImplementationDetectionTest(unittest.TestCase):
                 self.assertEqual(len(child_reports), 1)
 
 
+    def test_declared_route_contract_reports_missing_core_stages(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            event_dir = root / "occ_to_stl" / "cpp" / "events"
+            event_dir.mkdir(parents=True)
+            path = event_dir / "surface_export.events.jsonl"
+            with ImplementationStageEvent(
+                path, "surface_export", implementation_id="oecd_nea_vattenfall.occ_to_stl",
+                module="tools.verification.test_implementation_detection",
+            ):
+                pass
+
+            report = scan_implementation_logs(
+                root, {"source_geometry_generation", "surface_export",
+                       "surface_validation", "volume_mesh_generation"}
+            )
+            implementation = report["implementations"][0]
+            self.assertEqual(report["status"], "DIAGNOSTICS_REQUIRED")
+            self.assertEqual(implementation["classification"], "C++")
+            self.assertEqual(implementation["status"], "INCOMPLETE")
+            self.assertEqual(
+                implementation["missing_stages"],
+                ["source_geometry_generation", "surface_validation", "volume_mesh_generation"],
+            )
+            self.assertTrue(any(
+                "required CORE stage has no event evidence: surface_validation" in item
+                for item in report["diagnostics"]
+            ))
+
+    def test_unconfigured_scan_keeps_language_only_semantics(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = root / "manual_stl" / "cpp" / "events" / "volume.events.jsonl"
+            with ImplementationStageEvent(
+                path, "volume_mesh_generation", implementation_id="oecd_nea_vattenfall.manual_stl",
+                module="tools.verification.test_implementation_detection",
+            ):
+                pass
+            report = scan_implementation_logs(root)
+            self.assertEqual(report["status"], "PASS")
+            self.assertEqual(report["implementations"][0]["classification"], "C++")
+            self.assertEqual(report["implementations"][0]["missing_stages"], [])
+
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -163,8 +163,8 @@ def classify_languages(languages: set[str]) -> str:
     return "Hybrid"
 
 
-def scan_implementation_logs(root: Path) -> dict[str, Any]:
-    """Scan all event logs below root and aggregate by event-file directory."""
+def scan_implementation_logs(root: Path, expected_stages: set[str] | None = None) -> dict[str, Any]:
+    """Scan event logs and optionally verify a caller-declared route stage contract."""
     root = Path(root).expanduser().resolve()
     if not root.is_dir():
         return {"root": str(root), "status": "INVALID", "implementations": [],
@@ -294,6 +294,12 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
                 current_id = next_parent
         if len(implementation_ids) > 1 and not execution_nodes:
             invalid.append({"reason": "conflicting implementation_id values across legacy stage logs"})
+        observed_stages = {stage for report in reports for stage in report.get("stages", [])}
+        missing_stages = sorted((expected_stages or set()) - observed_stages)
+        incomplete.extend(
+            {"reason": f"required CORE stage has no event evidence: {stage}"}
+            for stage in missing_stages
+        )
         classification = classify_languages(all_languages)
         if invalid:
             status = "INVALID"
@@ -309,6 +315,9 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
             "languages": sorted(all_languages),
             "modules": sorted({module for report in reports for module in report.get("modules", [])}),
             "implementation_ids": sorted(implementation_ids),
+            "observed_stages": sorted(observed_stages),
+            "missing_stages": missing_stages,
+            "required_stages": sorted(expected_stages or set()),
             "event_files": reports,
             "execution_graph": bool(execution_nodes),
             "execution_graph_issues": [
@@ -349,8 +358,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("root", type=Path, help="Run-output or project directory to scan recursively")
     parser.add_argument("--json", action="store_true", help="Print machine-readable JSON")
+    parser.add_argument("--expected-stage", action="append", default=[],
+                        help="Required CORE stage; repeat for each stage in the route contract")
     args = parser.parse_args(argv)
-    report = scan_implementation_logs(args.root)
+    report = scan_implementation_logs(args.root, set(args.expected_stage))
     if args.json:
         print(json.dumps(report, indent=2, ensure_ascii=False))
     else:

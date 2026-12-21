@@ -58,3 +58,27 @@ This setup is performed once at the route boundary, not by each stage writer:
 all stage START/END records from the current invocation therefore remain
 append-only and visible together. The lifecycle is independent of whether the
 route is launched by Python or by the native CLI.
+
+
+## Declaring required route stages
+
+Language detection and route completeness are separate checks. Callers that know
+the route contract can now pass required CORE stages to
+`scan_implementation_logs(root, expected_stages={...})`, or repeat
+`--expected-stage` on the command line:
+
+```powershell
+python -m tools.verification.implementation_detection .oneflow/mesh-validation \
+  --expected-stage source_geometry_generation \
+  --expected-stage surface_export \
+  --expected-stage surface_validation \
+  --expected-stage volume_mesh_generation
+```
+
+A route remains classified from observed CORE language events, but its status
+becomes `INCOMPLETE` when any declared stage has no event evidence. The report
+includes `required_stages`, `observed_stages`, and `missing_stages`.
+No universal stage list is imposed: callers must declare the stages appropriate
+to the selected route, since manual STL, OCC Native, OCC-to-STL, and Generic
+Planar Cut have different stage compositions. Omitting the contract preserves
+the existing language-evidence-only behavior.
