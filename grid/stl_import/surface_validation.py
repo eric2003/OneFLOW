@@ -68,19 +68,26 @@ def _expected_subregion_mapping(
 ) -> dict[str, str]:
     """Resolve region roles independently from geometric plane definitions.
 
-    The legacy fallback is an adapter for callers that still provide the old
-    combined plane records. New requests must pass region_assignments explicitly.
+    Canonical requests carry one boundary record on each plane. The explicit
+    region_assignments argument remains a compatibility adapter for callers
+    that have not yet migrated their internal call signature.
     """
     if region_assignments is None:
-        assignments = [
-            {
-                "plane_name": plane.get("name"),
-                "subregion_name": plane.get("subregion"),
-                "parent_region": plane.get("parent_region"),
-            }
-            for plane in expected_planes
-            if "subregion" in plane and "parent_region" in plane
-        ]
+        assignments = []
+        for plane in expected_planes:
+            boundary = plane.get("boundary")
+            if isinstance(boundary, dict):
+                assignments.append({
+                    "plane_name": plane.get("name"),
+                    "subregion_name": boundary.get("subregion_name"),
+                    "parent_region": boundary.get("parent_region"),
+                })
+            elif "subregion" in plane and "parent_region" in plane:
+                assignments.append({
+                    "plane_name": plane.get("name"),
+                    "subregion_name": plane.get("subregion"),
+                    "parent_region": plane.get("parent_region"),
+                })
     else:
         assignments = region_assignments
 
