@@ -177,8 +177,14 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             "volume_mesh_generation",
         ):
             self.assertIn(stage, dispatcher)
-        for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"):
-            self.assertIn(f'route == "{route}"', dispatcher)
+        # The orchestrator names the route predicates explicitly and uses
+        # one final allow-list guard for the OCC-to-STL route. Keep this test
+        # tied to that semantic dispatch contract rather than requiring every
+        # route to have a separate equality expression.
+        self.assertIn('const bool occNative = route == "occ_native";', dispatcher)
+        self.assertIn('const bool genericPlanarCut = route == "generic_planar_cut";', dispatcher)
+        self.assertIn('const bool manualStlAlias = route == "manual_stl";', dispatcher)
+        self.assertIn('route != "occ_to_stl"', dispatcher)
         self.assertIn('eventsDirectory / (sourceStageId + ".events.jsonl")', dispatcher)
         self.assertIn('eventsDirectory / (volumeStageId + ".events.jsonl")', dispatcher)
         self.assertIn('eventsDirectory / "surface_validation.events.jsonl"', dispatcher)
