@@ -1,4 +1,4 @@
-name: Python Tooling
+name: OneFLOW Python Tooling
 
 on:
   workflow_dispatch:
@@ -56,7 +56,7 @@ permissions:
 
 jobs:
   python-tools:
-    name: Python services (${{ matrix.os }})
+    name: Python tooling (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

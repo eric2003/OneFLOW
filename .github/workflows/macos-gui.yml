@@ -1,6 +1,6 @@
 # This is a basic workflow to help you get started with Actions
 
-name: OneFLOW_macOS_CI
+name: OneFLOW macOS CI
 
 # Controls when the workflow will run
 on:
@@ -27,7 +27,7 @@ env:
 jobs:
   build:
     timeout-minutes: 90
-    name: "macOS OneFLOW Actions"
+    name: "OneFLOW macOS Actions"
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7

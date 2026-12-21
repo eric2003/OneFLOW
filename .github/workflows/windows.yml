@@ -1,5 +1,5 @@
 # This is a basic workflow to help you get started with Actions
-name: OneFLOW_Windows_CI
+name: OneFLOW Windows CI
 
 # Controls when the workflow will run
 on:
@@ -35,7 +35,7 @@ env:
 jobs:
   build:
     timeout-minutes: 60
-    name: "Windows OneFLOW Actions"
+    name: "OneFLOW Windows Actions"
     runs-on: windows-latest
 
     steps:
