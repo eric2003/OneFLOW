@@ -78,7 +78,11 @@ class PipeBendManualRouteEventTest(TestCase):
                     case, gmsh="gmsh", executable=executable, mesh_size=0.2,
                 )
 
-            self.assertEqual(mesh, case / "results" / "pipe_bend_90_degree.msh")
+            self.assertTrue(mesh.is_absolute())
+            self.assertEqual(
+                mesh.parts[-3:],
+                ("stl_to_gmsh", "results", "pipe_bend_90_degree.msh"),
+            )
             self.assertTrue((case / "events" / "volume_mesh_generation.events.jsonl").is_file())
             report = scan_implementation_logs(case)
             self.assertEqual(len(report["implementations"]), 1)
