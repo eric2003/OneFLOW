@@ -195,7 +195,11 @@ geometry dimensions from this benchmark file and orchestrate the existing
 native C++ geometry producer, cutter, and volume-mesh pipeline directly. The
 GUI does not invoke a Python runner or compile a case-specific executable for
 these C++ choices. The Python and Hybrid selections continue to use their
-existing runners. The benchmark-specific Manual STL C++ command deliberately
+existing runners. The compatibility Python entry points under the route-specific
+`cpp/` workspaces also delegate to these same composite C++ route commands;
+they do not separately launch geometry and volume-meshing subcommands. This
+keeps direct CLI use and GUI use on the same route lifecycle and prevents
+per-stage C++ evidence from being written into `results/`. The benchmark-specific Manual STL C++ command deliberately
 delegates to the same C++ OCC-to-STL producer, matching the documented
 temporary Manual STL alias; it is not an independent hand-built STL
 implementation.
