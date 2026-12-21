@@ -92,7 +92,7 @@ class ImplementationDetectionTest(unittest.TestCase):
                 ended["event"] = "stage_end"
                 records.extend((started, ended))
             path.write_text(
-                "".join(json.dumps(record) + "\\n" for record in records),
+                "".join(json.dumps(record) + "\n" for record in records),
                 encoding="utf-8",
             )
             result = inspect_event_file(path)
@@ -115,7 +115,7 @@ class ImplementationDetectionTest(unittest.TestCase):
                 record["event"] = event_kind
                 records.append(record)
             path.write_text(
-                "".join(json.dumps(record) + "\\n" for record in records),
+                "".join(json.dumps(record) + "\n" for record in records),
                 encoding="utf-8",
             )
             result = inspect_event_file(path)
