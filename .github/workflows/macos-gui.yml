@@ -71,7 +71,9 @@ jobs:
           echo "Memory: $((memory_bytes / 1024 / 1024 / 1024)) GiB"
         shell: bash
       - name: Install third-party libraries
-        run: brew install hdf5 cgns metis open-mpi
+        # Apple Clang does not ship the OpenMP runtime or headers. OneFLOW's
+        # CPU runtime includes translation units that use the OpenMP API.
+        run: brew install hdf5 cgns metis open-mpi libomp
         shell: bash
       - name: CMake Build and Install
         env:
@@ -94,6 +96,8 @@ jobs:
           cgns_prefix="$(brew --prefix cgns)"
           metis_prefix="$(brew --prefix metis)"
           hdf5_prefix="$(brew --prefix hdf5)"
+          omp_prefix="$(brew --prefix libomp)"
+          test -f "$omp_prefix/include/omp.h"
           export MPI_HOME_INC="$mpi_prefix/include"
           export MPI_HOME_LIB="$mpi_prefix/lib/libmpi.dylib"
           export CGNS_HOME_INC="$cgns_prefix/include"
@@ -102,13 +106,15 @@ jobs:
           export METIS_HOME_LIB="$(find "$metis_prefix/lib" -maxdepth 1 -name 'libmetis.*' -print -quit)"
           test -n "$CGNS_HOME_LIB" && test -f "$CGNS_HOME_LIB"
           test -n "$METIS_HOME_LIB" && test -f "$METIS_HOME_LIB"
-          export CMAKE_PREFIX_PATH="$mpi_prefix:$cgns_prefix:$metis_prefix:$hdf5_prefix"
+          export CMAKE_PREFIX_PATH="$mpi_prefix:$cgns_prefix:$metis_prefix:$hdf5_prefix:$omp_prefix"
 
           echo "===== CMake Configure ====="
+          echo "OpenMP runtime: $omp_prefix"
           configure_start=$(date +%s)
           cmake -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF \
             -DONEFLOW_AUTO_ENABLE_HIP=OFF -DONEFLOW_ENABLE_HIP=OFF \
             -DONEFLOW_ACCEL_BACKEND=CPU \
+            -DOpenMP_ROOT="$omp_prefix" \
             -DCMAKE_INSTALL_PREFIX="${{ github.workspace }}/Run" ../
           configure_end=$(date +%s)
           echo "CMake Configure: $((configure_end - configure_start)) s"
