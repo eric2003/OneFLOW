@@ -77,7 +77,9 @@ class ImplementationDetectionTest(unittest.TestCase):
                 with ImplementationStageEvent(path, "volume_mesh_generation", implementation_id="test.implementation", module="tests.fixture_stage"):
                     raise RuntimeError("stage failure")
             result = inspect_event_file(path)
-            self.assertEqual(result["status"], "VALID")
+            self.assertEqual(result["status"], "INCOMPLETE")
+            self.assertEqual(result["failed_stages"], ["volume_mesh_generation"])
+            self.assertTrue(any("ended with FAIL" in issue for issue in result["issues"]))
             records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
             self.assertEqual(records[-1]["status"], "FAIL")
 
