@@ -589,7 +589,7 @@ class ImplementationDetectionTest(unittest.TestCase):
                 record = event("cpp", stage="volume_mesh_generation", status=status)
                 record["event"] = event_kind
                 records.append(record)
-            path.write_text("".join(json.dumps(item) + "\\n" for item in records),
+            path.write_text("".join(json.dumps(item) + "\n" for item in records),
                             encoding="utf-8")
             inspected = inspect_event_file(path)
             self.assertEqual(inspected["status"], "INCOMPLETE")
@@ -611,7 +611,7 @@ class ImplementationDetectionTest(unittest.TestCase):
                 record = event("cpp", stage="volume_mesh_generation", status=status)
                 record["event"] = event_kind
                 records.append(record)
-            path.write_text("".join(json.dumps(item) + "\\n" for item in records),
+            path.write_text("".join(json.dumps(item) + "\n" for item in records),
                             encoding="utf-8")
             inspected = inspect_event_file(path)
             self.assertEqual(inspected["status"], "INCOMPLETE")
