@@ -469,7 +469,7 @@ class PipeBendGeometryTest(unittest.TestCase):
             self.assertEqual(
                 {path.name for path in events.glob("*.events.jsonl")},
                 {"source_geometry_generation.events.jsonl", "surface_export.events.jsonl",
-                 "volume_mesh_generation.events.jsonl"},
+                 "volume_mesh_generation.events.jsonl", "surface_validation.events.jsonl"},
             )
 
     @unittest.skipUnless(

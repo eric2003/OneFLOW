@@ -117,3 +117,12 @@ The route event directory is always rooted at the selected
 route entry point with external geometry/meshing processes isolated, then
 assert both the emitted stage records and the detector's resulting
 classification.
+
+
+### Pipe Bend event-test registration
+
+The Pipe Bend route event contract is part of the registered Python test
+inventory. The OCC-to-STL integration expectation includes the
+`surface_validation.events.jsonl` record emitted by the shared route runner.
+This keeps the targeted change-aware gate and the full Gmsh integration
+assertions aligned with the runtime lifecycle contract.
