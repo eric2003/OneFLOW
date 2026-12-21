@@ -53,6 +53,24 @@ TEST( CgnsDisabledElementTypeCompatibilityTest, PreservesTopologyRegistryIds )
     EXPECT_EQ( ONEFLOW::HEXA_8, 17 );
     EXPECT_EQ( ONEFLOW::NofValidElementTypes, 57 );
 }
+    TEST( ClassicGridGenerationTest, CgnsGeneratorReportsDisabledDependency )
+    {
+        GridConfig cfg;
+        cfg.generationId = 5;
+
+        try
+        {
+            GenerateClassicGrid( cfg, "" );
+            FAIL() << "CGNS test generator unexpectedly succeeded";
+        }
+        catch ( const std::runtime_error & error )
+        {
+            EXPECT_NE(
+                std::string( error.what() ).find(
+                    "CGNS test grid generator requires CGNS support" ),
+                std::string::npos );
+        }
+    }
 #endif
 
 // ---------------------------------------------------------------------------

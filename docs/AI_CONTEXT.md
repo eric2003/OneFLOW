@@ -2281,3 +2281,46 @@ Validation status: the exact CPU-only build still needs CI execution; no local m
 build is claimed. Verify that native CLI smoke, Mesh-to-CFD implementation contracts,
 OECD route catalog, CTest, and documentation tests execute rather than being skipped.
 
+
+
+## 2026-12-21 continuation: apply optional CGNS/METIS boundaries to production targets
+
+Starting `hexin` HEAD: `060902395780bf8c5c6430b5f8b672330b0a907a`.
+
+The completed macOS run `50807268971` exposed a remaining no-CGNS compile leak:
+`ClassicGridGeneration.cpp` included `CgnsTest.h` unconditionally, and that
+public header names CGNS's `cgsize_t`. The classic generator dispatch now
+includes and invokes the CGNS test implementation only when `ENABLE_CGNS`
+is defined. The stable generation ID remains in the dispatch table; in a
+no-CGNS build it fails explicitly with a diagnostic. A focused regression test
+covers that disabled path.
+
+The completed Linux run `50807268967` exposed a separate target-boundary error:
+source discovery placed both `GridConversion.cpp` and
+`GridConversionUnavailable.cpp` in `OneFLOW_RuntimeObjects`, producing a
+duplicate definition of `ONEFLOW::ConvertGrid`. The production source list
+now selects exactly one implementation: the real dispatcher when CGNS is
+enabled, or the unavailable stub when CGNS is disabled. It also excludes the
+known CGNS adapters outside `codes/cgns` and the legacy scalar partition
+chain when its CGNS/METIS pair is incomplete.
+
+This is a production-target correction, not just a GeometryCore test fix.
+The prior change had conditioned several test sources but had not applied the
+same boundary to the dynamically discovered production source list.
+
+Mainline relation: this closes the next cross-platform build-contract gap
+required before macOS can proceed from native CLI compilation to Mesh-to-CFD
+and OECD/NEA route acceptance. It does not change mesh-generation algorithms
+or CFD numerics.
+
+Validation evidence before this fix:
+- macOS `50807268971`: GUI/runtime contracts and CMake configure passed;
+  native build failed at `ClassicGridGeneration.cpp` due to `cgsize_t`.
+- Linux `50807268967`: CMake build reached link and failed because both
+  `ConvertGrid` implementations were linked.
+- Windows `50807268851` was still running when inspected; its result is not
+  inferred from the macOS/Linux failures.
+
+Validation after this fix is pending new CI runs. Do not mark the optional
+CGNS/METIS build matrix verified until the production build and relevant
+GeometryCore tests pass with the optional libraries disabled and enabled.

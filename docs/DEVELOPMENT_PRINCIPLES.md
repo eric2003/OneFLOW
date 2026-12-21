@@ -62,6 +62,16 @@ deviate, explain why, keep the exception narrow, and add evidence for the behavi
 - If core topology must retain external-format numeric IDs for compatibility, keep those IDs
   in a project-owned enum/adapter; do not require the external library merely to compile
   topology algorithms that do not perform I/O.
+- Apply optional-source filtering to every target that discovers the source tree,
+  including production object libraries and test-only libraries. Excluding a file
+  from a test target does not exclude it from the application target.
+- When a public function has a real implementation and an unavailable-capability
+  implementation, make the source selection mutually exclusive in every target.
+  Verify both the compile boundary and the final link; otherwise the fallback can
+  collide with the real implementation or remain absent from the application.
+- Keep legacy dispatch entries available when useful, but isolate optional headers
+  and give disabled entries an explicit diagnostic implementation. This preserves
+  dispatch behavior without leaking vendor types into the disabled build.
 
 ## 2. Keep the source tree clean and read-only during execution
 

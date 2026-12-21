@@ -25,7 +25,9 @@ License
 #include "Cavity.h"
 #include "Rae2822.h"
 #include "Cylinder.h"
+#ifdef ENABLE_CGNS
 #include "CgnsTest.h"
+#endif
 #include <stdexcept>
 
 BeginNameSpace( ONEFLOW )
@@ -57,8 +59,13 @@ namespace
 
     void RunCgnsTest( const GridConfig &, const std::string & )
     {
+#ifdef ENABLE_CGNS
         CgnsTest cgnsTest;
         cgnsTest.Run();
+#else
+        throw std::runtime_error(
+            "CGNS test grid generator requires CGNS support" );
+#endif
     }
 
     enum class ClassicGeneratorId : int

@@ -423,6 +423,24 @@ if ( NOT CGNS_ENABLE )
     list ( FILTER PRJ_SRC_LIST EXCLUDE REGEX "/codes/cgns/" )
     list ( FILTER PRJ_HEADER_LIST EXCLUDE REGEX "/codes/cgns/" )
     list ( FILTER PRJ_INCLUDE_DIRS EXCLUDE REGEX "/codes/cgns/" )
+    # These legacy adapters include CGNS APIs but live outside codes/cgns.
+    # The runtime target must apply the same optional-source boundary as the
+    # GeometryCore tests; otherwise a CPU-only application still compiles them.
+    list ( FILTER PRJ_SRC_LIST EXCLUDE REGEX
+        "/codes/(geometry/core/src/(GridConversion|GridElem|Su2Grid|UnstructuredMeshData|UnstructuredCgnsZoneWriter)|special/src/CgnsTest|scalar/src/ScalarCgns)\\.cpp$" )
+    # GridConversionUnavailable is the sole implementation of ConvertGrid
+    # when the legacy CGNS conversion adapter is disabled.
+    list ( FILTER PRJ_SRC_LIST EXCLUDE REGEX "/codes/geometry/core/src/GridConversion\\.cpp$" )
+else()
+    # The real dispatcher and unavailable stub define the same public symbol.
+    # Select exactly one implementation for every build configuration.
+    list ( FILTER PRJ_SRC_LIST EXCLUDE REGEX "/codes/geometry/core/src/GridConversionUnavailable\\.cpp$" )
+endif()
+
+if ( NOT CGNS_ENABLE OR NOT METIS_ENABLE )
+    # This legacy scalar partition chain needs both optional libraries.
+    list ( FILTER PRJ_SRC_LIST EXCLUDE REGEX
+        "/codes/scalar/src/(MetisGrid|ScalarMetis|ScalarGrid|ScalarZone)\\.cpp$" )
 endif()
 
 # Build the reusable geometry kernel once. Both the OneFLOW application
