@@ -24,6 +24,8 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
     modules: set[str] = set()
     stages: set[str] = set()
     lifecycle_events: dict[str, list[str]] = defaultdict(list)
+    failed_stages: set[str] = set()
+    interrupted_stages: set[str] = set()
     execution_contexts: dict[str, dict[str, str]] = {}
     hard_invalid = False
     missing_contract = False
@@ -88,6 +90,12 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
                 lifecycle_stage = event.get("stage_id", event.get("stage"))
                 if isinstance(lifecycle_stage, str) and lifecycle_stage.strip():
                     lifecycle_events[lifecycle_stage].append(event_kind)
+                    if event_kind == "stage_end":
+                        outcome = event.get("status")
+                        if outcome == "FAIL":
+                            failed_stages.add(lifecycle_stage)
+                        elif outcome == "INTERRUPTED":
+                            interrupted_stages.add(lifecycle_stage)
                 else:
                     issues.append(f"line {line_number}: lifecycle event has no stage identity")
                     missing_contract = True
@@ -138,16 +146,22 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
     if len(identities) > 1:
         issues.append("conflicting implementation_id values in one event file")
         hard_invalid = True
+    for stage in sorted(failed_stages):
+        issues.append(f"stage {stage!r} ended with FAIL")
+    for stage in sorted(interrupted_stages):
+        issues.append(f"stage {stage!r} ended with INTERRUPTED")
     if hard_invalid:
         status = "INVALID"
-    elif missing_contract or not languages or not event_count:
+    elif missing_contract or failed_stages or interrupted_stages or not languages or not event_count:
         status = "LEGACY_NO_TRACE" if not languages else "INCOMPLETE"
     else:
         status = "VALID"
     return {
         "path": str(path), "status": status,
         "languages": sorted(languages), "modules": sorted(modules), "implementation_ids": sorted(identities),
-        "stages": sorted(stages), "events": event_count, "issues": issues,
+        "stages": sorted(stages), "failed_stages": sorted(failed_stages),
+        "interrupted_stages": sorted(interrupted_stages),
+        "events": event_count, "issues": issues,
         "execution_contexts": list(execution_contexts.values()),
     }
 
@@ -231,6 +245,14 @@ def scan_implementation_logs(root: Path, expected_stages: set[str] | None = None
         invalid = [report for report in reports if report["status"] == "INVALID"]
         incomplete = [report for report in reports
                       if report["status"] in {"INCOMPLETE", "LEGACY_NO_TRACE"}]
+        incomplete.extend(
+            {"reason": f"CORE stage {stage} failed"}
+            for report in reports for stage in report.get("failed_stages", [])
+        )
+        incomplete.extend(
+            {"reason": f"CORE stage {stage} was interrupted"}
+            for report in reports for stage in report.get("interrupted_stages", [])
+        )
         implementation_ids = {
             identifier for report in reports
             for identifier in report.get("implementation_ids", [])

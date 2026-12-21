@@ -82,3 +82,15 @@ No universal stage list is imposed: callers must declare the stages appropriate
 to the selected route, since manual STL, OCC Native, OCC-to-STL, and Generic
 Planar Cut have different stage compositions. Omitting the contract preserves
 the existing language-evidence-only behavior.
+
+
+
+## Failed and interrupted CORE stages
+
+A syntactically complete START/END pair is not sufficient for route acceptance.
+The END status must be `PASS`: a `FAIL` or `INTERRUPTED` CORE stage is
+reported as `INCOMPLETE`, with the affected stage listed in diagnostics.
+Language classification remains based on observed CORE events, so a failed
+C++ stage is still identified as C++ while the route itself is not accepted.
+This prevents a failed or interrupted geometry/mesh stage from being mistaken
+for a successful C++ implementation merely because its event file is well formed.

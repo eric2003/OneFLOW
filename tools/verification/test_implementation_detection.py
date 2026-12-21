@@ -578,6 +578,50 @@ class ImplementationDetectionTest(unittest.TestCase):
                 self.assertEqual(len(child_reports), 1)
 
 
+
+    def test_failed_core_stage_cannot_be_reported_as_pass(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = root / "route" / "cpp" / "events" / "volume.events.jsonl"
+            path.parent.mkdir(parents=True)
+            records = []
+            for event_kind, status in (("stage_start", "RUNNING"), ("stage_end", "FAIL")):
+                record = event("cpp", stage="volume_mesh_generation", status=status)
+                record["event"] = event_kind
+                records.append(record)
+            path.write_text("".join(json.dumps(item) + "\\n" for item in records),
+                            encoding="utf-8")
+            inspected = inspect_event_file(path)
+            self.assertEqual(inspected["status"], "INCOMPLETE")
+            self.assertEqual(inspected["failed_stages"], ["volume_mesh_generation"])
+            report = scan_implementation_logs(root)
+            self.assertEqual(report["status"], "DIAGNOSTICS_REQUIRED")
+            self.assertEqual(report["implementations"][0]["classification"], "C++")
+            self.assertEqual(report["implementations"][0]["status"], "INCOMPLETE")
+            self.assertTrue(any("CORE stage volume_mesh_generation failed" in item
+                                for item in report["diagnostics"]))
+
+    def test_interrupted_core_stage_cannot_be_reported_as_pass(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = root / "route" / "cpp" / "events" / "volume.events.jsonl"
+            path.parent.mkdir(parents=True)
+            records = []
+            for event_kind, status in (("stage_start", "RUNNING"), ("stage_end", "INTERRUPTED")):
+                record = event("cpp", stage="volume_mesh_generation", status=status)
+                record["event"] = event_kind
+                records.append(record)
+            path.write_text("".join(json.dumps(item) + "\\n" for item in records),
+                            encoding="utf-8")
+            inspected = inspect_event_file(path)
+            self.assertEqual(inspected["status"], "INCOMPLETE")
+            self.assertEqual(inspected["interrupted_stages"], ["volume_mesh_generation"])
+            report = scan_implementation_logs(root)
+            self.assertEqual(report["status"], "DIAGNOSTICS_REQUIRED")
+            self.assertEqual(report["implementations"][0]["status"], "INCOMPLETE")
+            self.assertTrue(any("CORE stage volume_mesh_generation was interrupted" in item
+                                for item in report["diagnostics"]))
+
     def test_declared_route_contract_reports_missing_core_stages(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
