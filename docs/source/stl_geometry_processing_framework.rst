@@ -149,6 +149,42 @@ isolation. It does not replace runtime qualification of each example route:
 each C++ route still needs its own Mesh-to-CFD evidence and must be classified
 from actual CORE implementation events.
 
+Runtime implementation evidence
+--------------------------------
+
+The OECD/NEA–Vattenfall native C++ composite route writes its implementation
+evidence below the selected route's case output directory. The root route
+lifecycle is written to ``events/<route>.events.jsonl``. Component stages
+write their own ``*.events.jsonl`` files in the same ``events`` directory;
+for Generic Planar Cut these include the cut/export, STL shell inspection,
+and STL volume-mesh adapter stages. The native volume mesher also writes its
+mesh-operation event stream with its report in the results directory. These
+files are complementary: the root event identifies the route execution, while
+component event files identify the actual work performed.
+
+Each stage event stream must contain one ``stage_start`` and one
+``stage_end`` record, with ``language``, ``role``, ``stage``,
+``implementation_id`` and terminal ``status``. A failed stage must close with
+``FAIL``; a missing terminal event is incomplete evidence, not a pass.
+Console output and ``implementation_execution.log`` are useful diagnostics,
+but the machine-readable ``*.events.jsonl`` files are the detector input.
+
+The implementation detector groups evidence by execution identity when the
+version-2 execution context is present, or by the first implementation
+directory marker for legacy version-1 evidence. Directory names are grouping
+hints only: the detected language comes from actual ``role=core`` events.
+Python launch/orchestration code that merely starts an independent native C++
+pipeline does not make the route Hybrid. Hybrid requires both Python and C++
+to perform CORE stages. Likewise, a route directory named ``cpp`` is not
+proof of a C++ implementation.
+
+For acceptance, run the detector against the complete route output directory
+and retain the report alongside the route artifacts. A C++ classification is
+necessary but not sufficient: the route must also pass the common downstream
+mesh conversion, CGNS ingestion, and OneFLOW CFD solve. The four OECD/NEA
+routes are assessed separately; the documented Manual STL alias is not
+evidence of an independently authored STL source.
+
 The Python reference remains an independent implementation for
 cross-validation. It is not the C++ production core. Keep its request and
 region-mapping contract aligned with C++, and use cross-language tests to
