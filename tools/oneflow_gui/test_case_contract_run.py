@@ -117,6 +117,9 @@ class CaseContractRunHelperTest(unittest.TestCase):
             ), patch(
                 "tools.oneflow_gui.execution_capture.subprocess.run",
                 side_effect=fake_subprocess_run,
+            ), patch(
+                "tools.oneflow_gui.execution_capture.platform.architecture",
+                side_effect=AssertionError("architecture() must not be used"),
             ):
                 records = run_case_contract_and_capture(
                     request, records_path=records_path
@@ -126,6 +129,7 @@ class CaseContractRunHelperTest(unittest.TestCase):
             self.assertEqual(record.outcome, "passed")
             self.assertEqual(record.contract_ids, ("case/laminar-flat-plate-slau2",))
             self.assertEqual(record.framework, "OneFLOW Case Regression")
+            self.assertTrue(record.platform)
             self.assertEqual(ExecutionRecordStore(records_path).list_records(), records)
 
 
