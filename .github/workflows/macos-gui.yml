@@ -5,6 +5,8 @@ on:
     branches: [hexin]
     paths:
       - "tools/oneflow_gui/**"
+      - "tools/verification/**"
+      - "docs/implementation-detection.md"
       - "grid/case_catalog.json"
       - "grid/stl_to_gmsh/**"
       - "grid/tests/python/stl_to_gmsh/**"
@@ -20,6 +22,8 @@ on:
     branches: [hexin]
     paths:
       - "tools/oneflow_gui/**"
+      - "tools/verification/**"
+      - "docs/implementation-detection.md"
       - "grid/case_catalog.json"
       - "grid/stl_to_gmsh/**"
       - "grid/tests/python/stl_to_gmsh/**"
@@ -91,6 +95,6 @@ jobs:
           echo "ONEFLOW_GEOMETRY_EXECUTABLE=$executable" >> "$GITHUB_ENV"
           "$executable" list
       - name: Test cross-platform Mesh-to-CFD implementation contracts on macOS
-        run: python -m unittest tools.oneflow_gui.test_implementation_selection tools.oneflow_gui.test_mesh_validation
+        run: python -m unittest tools.oneflow_gui.test_implementation_selection tools.oneflow_gui.test_mesh_validation tools.verification.test_implementation_events tools.verification.test_implementation_detection
       - name: Test OECD/NEA route catalog contracts on macOS
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_geometry
