@@ -163,7 +163,7 @@ endif ()
 
 message ( STATUS "OpenACC_CXX_FLAGS now = ${OpenACC_CXX_FLAGS}" )
 
-find_package ( OpenMP )
+find_package ( OpenMP REQUIRED COMPONENTS CXX )
 if ( OpenMP_CXX_FOUND )
     list ( APPEND PRJ_COMPILE_DEF ENABLE_OPENMP )
     message ( STATUS "OpenMP_CXX_INCLUDE_DIRS  = ${OpenMP_CXX_INCLUDE_DIRS}" )
