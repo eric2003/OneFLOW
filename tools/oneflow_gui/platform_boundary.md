@@ -106,6 +106,8 @@ The selected GUI/runtime contract suite is defined once in `tools/oneflow_gui/ru
 
 The Gmsh volume-meshing integration job uses the same three operating systems and Python 3.15. Its setup action installs or restores the pinned Gmsh 4.15.2 runtime on each platform, verifies the executable version, and only then enables the integration steps. Linux-only runtime packages and Windows-only MSVC environment setup remain narrowly conditional; they do not change the shared test inventory.
 
+Python CI versions are centrally configured in `.github/toolchain-versions.json`. Workflows use the shared `.github/actions/setup-python` composite action and select a named profile (`tooling`, `docs`, or `research`) rather than embedding a Python version in each workflow. The `tooling` profile is the cross-platform application and geometry validation baseline (Python 3.15); the other profiles remain explicit compatibility choices for their separate documentation and research workflows. Updating a profile changes all workflows that consume it.
+
 Host-specific integration checks inside the GUI/runtime suite may skip when their native API is unavailable; platform-independent tests inject the target platform explicitly.
 
 
