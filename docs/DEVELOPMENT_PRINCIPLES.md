@@ -59,6 +59,9 @@ deviate, explain why, keep the exception narrow, and add evidence for the behavi
   compiling a partial path or silently substituting values.
 - Add a CPU-only build/test configuration that exercises the disabled branch. A successful
   configure step alone does not prove that optional dependency isolation is correct.
+- If core topology must retain external-format numeric IDs for compatibility, keep those IDs
+  in a project-owned enum/adapter; do not require the external library merely to compile
+  topology algorithms that do not perform I/O.
 
 ## 2. Keep the source tree clean and read-only during execution
 

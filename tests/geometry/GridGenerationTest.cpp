@@ -9,6 +9,7 @@
 #include "GridTypes.h"
 #include "GridConversion.h"
 #include "Boundary.h"
+#include "HXCgns.h"
 
 #include <memory>
 #include <stdexcept>
@@ -43,6 +44,14 @@ TEST( CgnsDisabledBoundaryMappingTest, ReportsUnavailableCgnsSemantics )
     EXPECT_THROW(
         GmshPhysicalNameToCgnsBcType( "inflow" ),
         std::runtime_error );
+}
+TEST( CgnsDisabledElementTypeCompatibilityTest, PreservesTopologyRegistryIds )
+{
+    EXPECT_EQ( ONEFLOW::BAR_2, 3 );
+    EXPECT_EQ( ONEFLOW::TRI_3, 5 );
+    EXPECT_EQ( ONEFLOW::QUAD_4, 7 );
+    EXPECT_EQ( ONEFLOW::HEXA_8, 17 );
+    EXPECT_EQ( ONEFLOW::NofValidElementTypes, 57 );
 }
 #endif
 

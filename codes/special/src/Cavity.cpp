@@ -28,8 +28,10 @@ License
 #include "DataBaseIO.h"
 #include "Boundary.h"
 #include "HXMath.h"
+#ifdef ENABLE_CGNS
 #include "CgnsFactory.h"
 #include "CgnsZone.h"
+#endif
 #include "GridMediator.h"
 #include "BgGrid.h"
 #include "StrGrid.h"
@@ -49,7 +51,9 @@ BeginNameSpace( ONEFLOW )
 namespace
 {
     void DumpPlot3DGrid( GridMediator & gridMediator );
+#ifdef ENABLE_CGNS
     void DumpCgnsGrid( std::unique_ptr< GridMediator > gridMediator );
+#endif
 }
 
 void GenerateCavityGrid()
@@ -154,7 +158,9 @@ void GenerateCavityGrid()
 
     DumpPlot3DGrid( gridMediator );
 
+#ifdef ENABLE_CGNS
     DumpCgnsGrid( std::move( ownedGridMediator ) );
+#endif
 
 }
 
@@ -167,6 +173,7 @@ namespace
 
 }
 
+#ifdef ENABLE_CGNS
     void DumpCgnsGrid( std::unique_ptr< GridMediator > gridMediator )
 {
     CgnsFactory cgnsFactory;
@@ -176,6 +183,7 @@ namespace
 
     cgnsFactory.DumpCgnsGrid( gridMediatorGroup );
 }
+#endif
 
 }
 

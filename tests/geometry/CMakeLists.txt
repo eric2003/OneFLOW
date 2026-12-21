@@ -84,6 +84,7 @@ set ( SRC_DIRS
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridLayout.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridMediator.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/DomainInp.cpp
+    ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/Plot3D.cpp
     # Shared unstructured mesh model and CGNS writer used by Gmsh and SU2 adapters.
     ${CMAKE_SOURCE_DIR}/codes/partition/src/Partition.cpp
     ${CMAKE_SOURCE_DIR}/codes/partition/src/StructuredPartition.cpp
@@ -163,7 +164,6 @@ set ( SRC_DIRS
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridInfoWriter.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridInfoSnapshotAdapter.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridInfoJsonWriter.cpp
-    ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridElem.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/StrGrid.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/BcRecord.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/PointLocator.cpp
@@ -203,7 +203,6 @@ set ( SRC_DIRS
     ${CMAKE_SOURCE_DIR}/codes/parallel/src/BasicParallel.cpp
     ${CMAKE_SOURCE_DIR}/codes/parallel/src/Parallel.cpp
     ${CMAKE_SOURCE_DIR}/codes/scalar/src/ScalarZone.cpp
-    ${CMAKE_SOURCE_DIR}/codes/scalar/src/ScalarGrid.cpp
     ${CMAKE_SOURCE_DIR}/codes/scalar/src/ScalarCgns.cpp
     ${CMAKE_SOURCE_DIR}/codes/scalar/src/ScalarIFace.cpp
 )
@@ -213,15 +212,22 @@ set ( SRC_DIRS
 if (CGNS_ENABLE)
     list(APPEND SRC_DIRS
         ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridConversion.cpp
+        ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridElem.cpp
         ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/Su2Grid.cpp
         ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/UnstructuredMeshData.cpp
         ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/UnstructuredCgnsZoneWriter.cpp
-        ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/Plot3D.cpp
         ${CMAKE_SOURCE_DIR}/codes/special/src/CgnsTest.cpp
     )
 else()
     list(APPEND SRC_DIRS
         ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridConversionUnavailable.cpp
+    )
+endif()
+
+# ScalarGrid combines CGNS serialization with METIS partitioning.
+if (CGNS_ENABLE AND METIS_ENABLE)
+    list(APPEND SRC_DIRS
+        ${CMAKE_SOURCE_DIR}/codes/scalar/src/ScalarGrid.cpp
     )
 endif()
 
@@ -318,7 +324,9 @@ target_compile_definitions(GmshMeshReaderTest PRIVATE ONEFLOW_SOURCE_DIR="${CMAK
 add_oneflow_gtest(GridInfoSnapshotTest GridInfoSnapshotTest.cpp)
 add_oneflow_gtest(GridElemLifecycleTest GridElemLifecycleTest.cpp)
 add_oneflow_gtest(ScalarIFaceLifecycleTest ScalarIFaceLifecycleTest.cpp)
-add_oneflow_gtest(ScalarGridTopologyTest ScalarGridTopologyTest.cpp)
+if (CGNS_ENABLE AND METIS_ENABLE)
+    add_oneflow_gtest(ScalarGridTopologyTest ScalarGridTopologyTest.cpp)
+endif()
 
 add_oneflow_gtest(GridLayoutParserTest GridLayoutParserTest.cpp)
 add_oneflow_gtest(GridLayoutGenerationTest GridLayoutGenerationTest.cpp)
