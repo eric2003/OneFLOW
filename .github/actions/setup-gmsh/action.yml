@@ -194,7 +194,11 @@ runs:
 
           mount="$RUNNER_TEMP/oneflow-gmsh-mount"
           mkdir -p "$mount"
-          hdiutil attach "$archive" -quiet -nobrowse -readonly -mountpoint "$mount"
+          if ! hdiutil attach -quiet -nobrowse -readonly -mountpoint "$mount" "$archive"; then
+            echo "::error::Unable to mount the checksum-verified Gmsh 4.15.2 DMG: $archive"
+            hdiutil imageinfo "$archive" || true
+            exit 1
+          fi
           app="$(find "$mount" -maxdepth 3 -name '*.app' -print -quit)"
           if [[ -z "$app" ]]; then
             hdiutil detach "$mount" -quiet
