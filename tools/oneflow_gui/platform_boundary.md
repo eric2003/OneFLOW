@@ -102,7 +102,11 @@ This is a static architectural guard, not proof that every GUI feature works on 
 
 ## Cross-platform execution coverage
 
-The selected GUI/runtime contract suite is defined once in `tools/oneflow_gui/runtime_contracts.py` and executed on Windows and Ubuntu by the Python services matrix, and on macOS by the dedicated GUI workflow. This keeps the tested contract set aligned across operating systems. Host-specific integration checks inside the suite may skip when their native API is unavailable; platform-independent tests inject the target platform explicitly.
+The selected GUI/runtime contract suite is defined once in `tools/oneflow_gui/runtime_contracts.py` and executed by the same Python Tooling matrix on Windows, Ubuntu, and macOS with Python 3.15. The matrix also runs the shared Python tooling, geometry contract, and native geometry CLI checks on all three operating systems; the CLI build uses the common Unix shell path on Ubuntu/macOS and the MSVC path on Windows.
+
+The Gmsh volume-meshing integration job uses the same three operating systems and Python 3.15. Its setup action installs or restores the pinned Gmsh 4.15.2 runtime on each platform, verifies the executable version, and only then enables the integration steps. Linux-only runtime packages and Windows-only MSVC environment setup remain narrowly conditional; they do not change the shared test inventory.
+
+Host-specific integration checks inside the GUI/runtime suite may skip when their native API is unavailable; platform-independent tests inject the target platform explicitly.
 
 
 ## Feature-level contract coverage
