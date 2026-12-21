@@ -4133,6 +4133,9 @@ class HybridCppInventoryTest(unittest.TestCase):
         catalog = json.loads(
             (root / "grid" / "case_catalog.json").read_text(encoding="utf-8")
         )
+        native_cli_source = (
+            root / "tools" / "geometry_cli" / "OneFLOW_Geometry_CLI.cpp"
+        ).read_text(encoding="utf-8")
         checked = 0
         for entry in catalog["cases"]:
             implementations = (entry.get("execution") or {}).get("implementations", [])
