@@ -6,7 +6,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.verification.implementation_events import (\n    ImplementationStageEvent, prepare_implementation_event_directory,\n)
+from tools.verification.implementation_events import (
+    ImplementationStageEvent, prepare_implementation_event_directory,
+)
 
 
 class ImplementationStageEventTest(unittest.TestCase):
