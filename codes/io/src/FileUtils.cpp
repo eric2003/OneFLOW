@@ -30,6 +30,9 @@ License
 #else
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 #endif
 
 #include <vector>
@@ -110,6 +113,31 @@ std::string HX_GetExeDirectory()
         wbuf.resize(wbuf.size() * 2);
     }
     return std::filesystem::path(wbuf.substr(0, len)).parent_path().string();
+#elif defined(__APPLE__)
+    // macOS does not provide Linux's /proc/self/exe. Ask dyld for the
+    // current executable path, then normalize it before deriving its folder.
+    uint32_t bufferSize = 0;
+    _NSGetExecutablePath( nullptr, &bufferSize );
+    if ( bufferSize == 0 )
+    {
+        return {};
+    }
+
+    std::vector<char> buffer( bufferSize );
+    if ( _NSGetExecutablePath( buffer.data(), &bufferSize ) != 0 )
+    {
+        return {};
+    }
+
+    std::error_code error;
+    std::filesystem::path executablePath( buffer.data() );
+    const std::filesystem::path resolvedPath =
+        std::filesystem::weakly_canonical( executablePath, error );
+    if ( ! error )
+    {
+        executablePath = resolvedPath;
+    }
+    return executablePath.parent_path().string();
 #else
     std::vector<char> buf(PATH_MAX);
     ssize_t count = -1;
