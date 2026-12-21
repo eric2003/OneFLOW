@@ -1,26 +1,20 @@
 name: Set up Python from the shared toolchain configuration
-description: Read the repository Python version profile and configure actions/setup-python
+description: Resolve the Python version for a named toolchain profile and configure actions/setup-python
 inputs:
   profile:
-    description: Python version profile from .github/toolchain-versions.json
+    description: Toolchain profile from .github/toolchain-versions.json
     required: false
     default: tooling
 runs:
   using: composite
   steps:
-    - name: Read shared Python version
+    - name: Resolve configured Python version
       id: python-version
       shell: pwsh
       env:
         PYTHON_PROFILE: ${{ inputs.profile }}
       run: |
-        $configPath = Join-Path $env:GITHUB_WORKSPACE ".github/toolchain-versions.json"
-        $config = Get-Content -Raw $configPath | ConvertFrom-Json
-        $property = $config.PSObject.Properties[$env:PYTHON_PROFILE]
-        if ($null -eq $property -or [string]::IsNullOrWhiteSpace([string]$property.Value)) {
-          throw "Python profile '$env:PYTHON_PROFILE' is missing from $configPath"
-        }
-        "version=$($property.Value)" >> $env:GITHUB_OUTPUT
+        & "$env:GITHUB_WORKSPACE/.github/scripts/get-toolchain-version.ps1" -Profile "$env:PYTHON_PROFILE" -Tool "python" -OutputFile "$env:GITHUB_OUTPUT"
     - name: Install configured Python
       uses: actions/setup-python@v7
       with:

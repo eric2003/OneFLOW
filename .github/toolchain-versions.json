@@ -1,5 +1,15 @@
 {
-  "tooling": "3.15",
-  "docs": "3.12",
-  "research": "3.11"
+  "tooling": {
+    "python": "3.15",
+    "gmsh": "4.15.2",
+    "cmake": "4.4.4"
+  },
+  "docs": {
+    "python": "3.12",
+    "cmake": "4.4.4"
+  },
+  "research": {
+    "python": "3.11",
+    "gmsh": "4.15.2"
+  }
 }
