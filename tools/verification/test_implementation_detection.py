@@ -585,7 +585,7 @@ class ImplementationDetectionTest(unittest.TestCase):
             event_dir.mkdir(parents=True)
             path = event_dir / "surface_export.events.jsonl"
             with ImplementationStageEvent(
-                path, "surface_export", implementation_id="oecd_nea_vattenfall.occ_to_stl",
+                path, "surface_export", language="cpp", implementation_id="oecd_nea_vattenfall.occ_to_stl",
                 module="tools.verification.test_implementation_detection",
             ):
                 pass
@@ -612,7 +612,7 @@ class ImplementationDetectionTest(unittest.TestCase):
             root = Path(temporary)
             path = root / "manual_stl" / "cpp" / "events" / "volume.events.jsonl"
             with ImplementationStageEvent(
-                path, "volume_mesh_generation", implementation_id="oecd_nea_vattenfall.manual_stl",
+                path, "volume_mesh_generation", language="cpp", implementation_id="oecd_nea_vattenfall.manual_stl",
                 module="tools.verification.test_implementation_detection",
             ):
                 pass
