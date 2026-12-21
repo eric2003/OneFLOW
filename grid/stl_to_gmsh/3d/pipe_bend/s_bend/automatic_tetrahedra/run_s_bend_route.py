@@ -29,7 +29,9 @@ from grid.stl_to_gmsh.surface_mesh_export import (
     sha256_file,
     write_binary_stl,
 )
-from tools.verification.implementation_events import ImplementationStageEvent
+from tools.verification.implementation_events import (
+    ImplementationStageEvent, prepare_implementation_event_directory,
+)
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from generate_s_bend import DEFAULT_PARAMETERS, build_centerline, generate as generate_manual_surface
 
@@ -428,7 +430,7 @@ def run_case(
     input_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
     events_dir = case_root / "events"
-    events_dir.mkdir(parents=True, exist_ok=True)
+    prepare_implementation_event_directory(events_dir)
     implementation_id = f"stl_to_gmsh.s_bend.{route}"
     mesh_path = results_dir / "s_bend.msh"
     route_timeout_seconds = s_bend_gmsh_timeout_seconds(occ_native_elapsed_seconds)
