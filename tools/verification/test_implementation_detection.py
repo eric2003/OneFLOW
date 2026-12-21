@@ -81,6 +81,47 @@ class ImplementationDetectionTest(unittest.TestCase):
             records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
             self.assertEqual(records[-1]["status"], "FAIL")
 
+    def test_multiple_sequential_stage_lifecycles_in_one_event_file_are_valid(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "events.events.jsonl"
+            records = []
+            for stage in ("source_stl_generation", "surface_validation", "volume_mesh_generation"):
+                started = event(stage=stage, status="RUNNING")
+                started["event"] = "stage_start"
+                ended = event(stage=stage, status="PASS")
+                ended["event"] = "stage_end"
+                records.extend((started, ended))
+            path.write_text(
+                "".join(json.dumps(record) + "\\n" for record in records),
+                encoding="utf-8",
+            )
+            result = inspect_event_file(path)
+            self.assertEqual(result["status"], "VALID")
+            self.assertEqual(
+                result["stages"],
+                ["source_stl_generation", "surface_validation", "volume_mesh_generation"],
+            )
+
+    def test_one_stage_cannot_be_started_twice_without_a_distinct_event_stream(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "events.events.jsonl"
+            records = []
+            for event_kind, status in (
+                ("stage_start", "RUNNING"),
+                ("stage_start", "RUNNING"),
+                ("stage_end", "PASS"),
+            ):
+                record = event(status=status)
+                record["event"] = event_kind
+                records.append(record)
+            path.write_text(
+                "".join(json.dumps(record) + "\\n" for record in records),
+                encoding="utf-8",
+            )
+            result = inspect_event_file(path)
+            self.assertEqual(result["status"], "INCOMPLETE")
+            self.assertTrue(any("duplicated" in issue for issue in result["issues"]))
+
     def test_stage_lifecycle_missing_end_is_incomplete(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "events.events.jsonl"

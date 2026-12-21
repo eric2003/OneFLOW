@@ -23,7 +23,7 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
     identities: set[str] = set()
     modules: set[str] = set()
     stages: set[str] = set()
-    lifecycle_events: list[str] = []
+    lifecycle_events: dict[str, list[str]] = defaultdict(list)
     execution_contexts: dict[str, dict[str, str]] = {}
     hard_invalid = False
     missing_contract = False
@@ -85,7 +85,12 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
                 issues.append(f"line {line_number}: invalid event kind {event_kind!r}")
                 hard_invalid = True
             elif event_kind in {"stage_start", "stage_end"}:
-                lifecycle_events.append(event_kind)
+                lifecycle_stage = event.get("stage_id", event.get("stage"))
+                if isinstance(lifecycle_stage, str) and lifecycle_stage.strip():
+                    lifecycle_events[lifecycle_stage].append(event_kind)
+                else:
+                    issues.append(f"line {line_number}: lifecycle event has no stage identity")
+                    missing_contract = True
         if not isinstance(language, str) or language not in LANGUAGES:
             issues.append(f"line {line_number}: missing or invalid language")
             missing_contract = True
@@ -118,17 +123,17 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
     if len(execution_contexts) > 1:
         issues.append("event file contains multiple execution identities")
         hard_invalid = True
-    if lifecycle_events:
-        starts = lifecycle_events.count("stage_start")
-        ends = lifecycle_events.count("stage_end")
+    for lifecycle_stage, events in sorted(lifecycle_events.items()):
+        starts = events.count("stage_start")
+        ends = events.count("stage_end")
         if starts != 1 or ends != 1:
             issues.append(
-                "stage lifecycle is incomplete or duplicated "
+                f"stage {lifecycle_stage!r} lifecycle is incomplete or duplicated "
                 f"(stage_start={starts}, stage_end={ends})"
             )
             missing_contract = True
-        elif lifecycle_events.index("stage_end") < lifecycle_events.index("stage_start"):
-            issues.append("stage_end occurs before stage_start")
+        elif events.index("stage_end") < events.index("stage_start"):
+            issues.append(f"stage {lifecycle_stage!r} ends before it starts")
             hard_invalid = True
     if len(identities) > 1:
         issues.append("conflicting implementation_id values in one event file")
