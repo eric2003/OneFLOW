@@ -82,7 +82,11 @@ class ImplementationStageEvent(AbstractContextManager):
 
     def __exit__(self, exc_type, exc, traceback) -> bool:
         if not self._closed:
-            status = "FAIL" if exc is not None else "PASS"
+            status = (
+                "INTERRUPTED"
+                if isinstance(exc, (KeyboardInterrupt, SystemExit))
+                else "FAIL" if exc is not None else "PASS"
+            )
             message = str(exc) if exc is not None else f"{self.stage_id} completed."
             self._emit("stage_end", status, message)
             self._closed = True

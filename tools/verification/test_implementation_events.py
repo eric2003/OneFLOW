@@ -50,6 +50,26 @@ class ImplementationStageEventTest(unittest.TestCase):
                 len(execution_log.read_text(encoding="utf-8").splitlines()), 4
             )
 
+    def test_keyboard_interrupt_closes_stage_as_interrupted(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            event_path = Path(temporary) / "events" / "interrupted.events.jsonl"
+            with self.assertRaises(KeyboardInterrupt):
+                with ImplementationStageEvent(
+                    event_path, "volume_mesh_generation",
+                    implementation_id="pipe_bend.90_degree.occ_native",
+                    module="test_route",
+                ):
+                    raise KeyboardInterrupt("user interrupted the route")
+
+            records = [
+                json.loads(line)
+                for line in event_path.read_text(encoding="utf-8").splitlines()
+            ]
+            self.assertEqual(
+                [(record["event"], record["status"]) for record in records],
+                [("stage_start", "RUNNING"), ("stage_end", "INTERRUPTED")],
+            )
+
     def test_route_refresh_clears_only_direct_event_records(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "events"
