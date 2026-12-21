@@ -152,6 +152,19 @@ def _validate_volume_mesh(mesh: Path) -> dict:
         raise RuntimeError("OCC Native mesh has no tetrahedra or boundary triangles")
     return summary
 
+def _validate_volume_mesh_with_event(
+    mesh: Path, events_dir: Path, implementation_id: str
+) -> dict:
+    """Record the Python CORE validation that actually inspects the OCC mesh."""
+    with ImplementationStageEvent(
+        events_dir / "surface_validation.events.jsonl",
+        "surface_validation",
+        language="python",
+        implementation_id=implementation_id,
+        module="run_pipe_bend_route",
+    ):
+        return _validate_volume_mesh(mesh)
+
 
 def _parse_msh2(path: Path):
     return read_msh2_surface_regions(path, ("wall", "inflow", "outflow"))
@@ -228,7 +241,7 @@ def run_case(case_directory: Path, *, gmsh: str, route: str, mesh_size: float = 
 
     if route == "occ_native":
         elapsed = _run_gmsh(executable, geo, mesh, 3, "msh4")
-        summary = _validate_volume_mesh(mesh)
+        summary = _validate_volume_mesh_with_event(mesh, events_dir, implementation_id)
         report = {
             "schema": "oneflow.pipe-bend-route-report", "version": 1,
             "geometry_variant": "90_degree", "geometry_source": route,
@@ -260,7 +273,7 @@ def run_case(case_directory: Path, *, gmsh: str, route: str, mesh_size: float = 
             mesh_report = generate_volume_mesh(stl, mesh, executable, mesh_size, mesh_size)
         if mesh_report.get("validated") is not True:
             raise RuntimeError("OCC-to-STL volume mesh did not pass the shared region-aware mesh contract")
-        summary = _validate_volume_mesh(mesh)
+        summary = _validate_volume_mesh_with_event(mesh, events_dir, implementation_id)
         report = {
             "schema": "oneflow.pipe-bend-route-report", "version": 1,
             "geometry_variant": "90_degree", "geometry_source": route,

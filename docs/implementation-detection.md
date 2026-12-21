@@ -94,3 +94,26 @@ Language classification remains based on observed CORE events, so a failed
 C++ stage is still identified as C++ while the route itself is not accepted.
 This prevents a failed or interrupted geometry/mesh stage from being mistaken
 for a successful C++ implementation merely because its event file is well formed.
+
+
+## Pipe Bend OCC route evidence
+
+The 90-degree Pipe Bend OCC Native Python and C++-geometry entry points share
+one route orchestrator. When the native geometry executable creates the OCC
+GEO description, that source stage is recorded as C++. The subsequent mesh
+inspection in `_validate_volume_mesh()` is Python CORE work and is recorded
+as the `surface_validation` stage. Gmsh itself is an external dependency, not
+a CORE implementation language.
+
+Consequently, the C++-geometry OCC Native path is classified as Hybrid until
+the validation stage is migrated to native C++; the Python-only path remains
+Python. This is intentional evidence, not a launcher-based classification.
+The same Python validation stage is recorded for the OCC-to-STL Python route.
+The native C++ OCC-to-STL CLI keeps its own C++ surface-validation and volume
+mesh lifecycle records.
+
+The route event directory is always rooted at the selected
+`stl_to_gmsh` case workspace (`<case>/events`). Tests exercise the actual
+route entry point with external geometry/meshing processes isolated, then
+assert both the emitted stage records and the detector's resulting
+classification.
