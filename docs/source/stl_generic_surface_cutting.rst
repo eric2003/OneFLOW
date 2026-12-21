@@ -641,3 +641,29 @@ in ``cutting_planes`` and the ``inflow_plane_count`` /
 ``outflow_plane_count`` values instead. The report schema remains version 1;
 no consumer needs to infer a single inlet or outlet from an arbitrary plane
 list.
+
+
+Canonical per-plane boundary records
+------------------------------------
+
+The canonical v1 JSON writer places boundary identity directly on each plane:
+
+.. code-block:: json
+
+   {
+     "name": "main_left",
+     "point": [-2.0, 0.0, 0.0],
+     "normal": [1.0, 0.0, 0.0],
+     "keep_positive": true,
+     "boundary": {
+       "subregion_name": "main_left_inflow",
+       "parent_region": "inflow"
+     }
+   }
+
+Every plane in a volume-mesh request must contain exactly one ``boundary``
+record. The canonical writer does not emit a parallel ``region_assignments``
+array. This keeps geometric plane data and its associated boundary identity
+together through request serialization and validation. The C++ JSON reader
+retains legacy input compatibility, but new case adapters, tests, and generated
+request files must use the nested form.

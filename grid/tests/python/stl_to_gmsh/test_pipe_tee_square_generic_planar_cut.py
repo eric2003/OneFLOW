@@ -28,34 +28,37 @@ class SquarePipeTeeGenericPlanarCutTest(unittest.TestCase):
                 self.assertNotIn("parent_region",plane)
                 self.assertNotIn("subregion",plane)
             request=MODULE.build_cut_request(mode, 1.0e-8)
-            assignments={item["plane_name"]:item for item in request["region_assignments"]}
-            self.assertEqual(set(assignments),set(points))
+            boundaries={plane["name"]:plane.get("boundary") for plane in request["planes"]}
+            self.assertEqual(set(boundaries),set(points))
+            self.assertNotIn("region_assignments",request)
             for name,parent in expected_regions.items():
-                self.assertEqual(assignments[name]["parent_region"],parent)
-                self.assertTrue(assignments[name]["subregion_name"])
-    def test_source_cap_validation_uses_separate_region_assignments(self):
+                self.assertEqual(boundaries[name]["parent_region"],parent)
+                self.assertTrue(boundaries[name]["subregion_name"])
+    def test_source_cap_validation_uses_nested_plane_boundaries(self):
         request=MODULE.build_cut_request("main_left_branch_inlets",1.0e-8)
         planes=request["planes"]
-        assignments=request["region_assignments"]
-        self.assertTrue(all("subregion" not in plane and "parent_region" not in plane
-                            for plane in planes))
+        boundaries={plane["name"]:plane["boundary"] for plane in planes}
         self.assertEqual(
-            {item["plane_name"]:item["subregion_name"] for item in assignments},
+            {name:boundary["subregion_name"] for name,boundary in boundaries.items()},
             {"main_left":"main_left_inflow",
              "main_right":"main_right_outflow",
              "branch":"branch_inflow"},
         )
         caps={
-            item["subregion_name"]:{
+            boundary["subregion_name"]:{
                 "reused_from_source":True,"generated":False,"omitted":False,
             }
-            for item in assignments
+            for boundary in boundaries.values()
         }
-        MODULE.validate_source_cap_reuse({"caps":caps},planes,assignments)
+        MODULE.validate_source_cap_reuse({"caps":caps},planes)
         with self.assertRaisesRegex(RuntimeError,"Unexpected source-cap reuse"):
             broken=dict(caps)
             broken["branch_inflow"]={"reused_from_source":False}
-            MODULE.validate_source_cap_reuse({"caps":broken},planes,assignments)
+            MODULE.validate_source_cap_reuse({"caps":broken},planes)
+        incomplete=[dict(plane) for plane in planes]
+        incomplete[0].pop("boundary")
+        with self.assertRaisesRegex(RuntimeError,"nested boundary assignment"):
+            MODULE.validate_source_cap_reuse({"caps":caps},incomplete)
 
     def test_cut_tolerance_is_derived_from_float32_precision_and_local_mesh_scale(self):
         triangles = [
