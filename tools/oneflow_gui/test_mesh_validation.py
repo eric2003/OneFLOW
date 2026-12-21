@@ -4264,10 +4264,29 @@ class HybridCppInventoryTest(unittest.TestCase):
                     shared_runner = (
                         root / Path(entry["directory"]).parent / "run_pipe_tee_cpp_case.py"
                     )
+                    shared_runner_source = shared_runner.read_text(encoding="utf-8")
                     self.assertIn(
-                        '"oecd-nea-vattenfall-tee"',
-                        shared_runner.read_text(encoding="utf-8"),
+                        '"oecd-nea-vattenfall-occ-native-case"',
+                        shared_runner_source,
                         entry["id"],
+                    )
+                    self.assertIn(
+                        '"oecd-nea-vattenfall-occ-to-stl-case"',
+                        shared_runner_source,
+                        entry["id"],
+                    )
+                    self.assertIn(
+                        '"oecd-nea-vattenfall-manual-stl-alias-case"',
+                        shared_runner_source,
+                        entry["id"],
+                    )
+                    self.assertNotIn('"oecd-nea-vattenfall-tee"', shared_runner_source)
+                    self.assertIn('"--case-directory"', shared_runner_source)
+                    self.assertIn('"--volume-mesh-size"', shared_runner_source)
+                    self.assertIn('caseDirectory / "events"', native_cli_source)
+                    self.assertIn(
+                        "refresh_route_event_directory(eventsDirectory);",
+                        native_cli_source,
                     )
                 elif (entry["id"] == "stl_to_gmsh_pipe_bend_90_degree_manual_stl"
                         and relative_path == "README.md"):
