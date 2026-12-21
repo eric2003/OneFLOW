@@ -2261,8 +2261,10 @@ Starting `hexin` HEAD: `41ba639852044e4f3b6d828deda086003d33e523`.
   CGNS enums unconditionally. The CGNS-only BC mapping test is registered only when
   CGNS is enabled.
 - The follow-up source audit also isolated the CGNS-backed `GridElem` importer and
-  the `ScalarGrid` adapter (which requires both CGNS and METIS), while retaining the
-  Plot3D-only cavity output path when CGNS is disabled. Core element-topology code uses
+  the `ScalarGrid`/`ScalarZone` adapter chain (which requires both CGNS and METIS).
+  `GridGroup` keeps its normal grid path and reports a clear error if its optional
+  scalar test-grid path is requested without both dependencies. The Plot3D-only cavity
+  output path remains available when CGNS is disabled. Core element-topology code uses
   project-owned element identifiers with the stable CGNS 4.4 numeric mapping; this
   preserves topology registry behavior without importing CGNS I/O types.
 - CPU-only regression tests verify the unavailable conversion diagnostic, unavailable

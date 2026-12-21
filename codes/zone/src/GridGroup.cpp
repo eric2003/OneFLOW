@@ -25,8 +25,10 @@ License
 #include <utility>
 #include "Zone.h"
 #include "ZoneState.h"
+#if defined(ENABLE_CGNS) && defined(ENABLE_METIS)
 #include "ScalarGrid.h"
 #include "ScalarZone.h"
+#endif
 
 #include "PIO.h"
 #include "Parallel.h"
@@ -42,6 +44,7 @@ License
 #include "Task.h"
 #include <iostream>
 #include <string>
+#include <stdexcept>
 
 
 BeginNameSpace( ONEFLOW )
@@ -194,6 +197,7 @@ void GridGroup::CreateGridImp( int zoneId )
 
 void GridGroup::CreateGridTest( int zoneId )
 {
+#if defined(ENABLE_CGNS) && defined(ENABLE_METIS)
     int gridType = ZoneState::zoneType[ zoneId ];
 
     auto grid = std::make_unique< ScalarGrid >();
@@ -203,6 +207,11 @@ void GridGroup::CreateGridTest( int zoneId )
     grid->type = gridType;
 
     ScalarZone::AddGrid( zoneId, std::move( grid ) );
+#else
+    (void)zoneId;
+    throw std::runtime_error(
+        "Scalar grid test mode requires both CGNS and METIS support" );
+#endif
 }
 
 void ReadAbstractData( std::fstream & file, DataBook & dataBook, int sendpid, int recvpid, int tag )
@@ -243,6 +252,7 @@ void DataToGridImp( DataBook & dataBook, int zid )
 
 void DataToGridTest( DataBook & dataBook, int zid )
 {
+#if defined(ENABLE_CGNS) && defined(ENABLE_METIS)
     int spid = 0;
     int rpid = 0;
 
@@ -252,6 +262,12 @@ void DataToGridTest( DataBook & dataBook, int zid )
 
     ScalarGrid & grid = ScalarZone::GetGridReference( zid );
     grid.ReadGrid( &dataBook );
+#else
+    (void)dataBook;
+    (void)zid;
+    throw std::runtime_error(
+        "Scalar grid test mode requires both CGNS and METIS support" );
+#endif
 }
 
 EndNameSpace

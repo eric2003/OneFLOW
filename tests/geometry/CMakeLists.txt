@@ -202,7 +202,6 @@ set ( SRC_DIRS
     ${CMAKE_SOURCE_DIR}/codes/main/src/SimuBase.cpp
     ${CMAKE_SOURCE_DIR}/codes/parallel/src/BasicParallel.cpp
     ${CMAKE_SOURCE_DIR}/codes/parallel/src/Parallel.cpp
-    ${CMAKE_SOURCE_DIR}/codes/scalar/src/ScalarZone.cpp
     ${CMAKE_SOURCE_DIR}/codes/scalar/src/ScalarCgns.cpp
     ${CMAKE_SOURCE_DIR}/codes/scalar/src/ScalarIFace.cpp
 )
@@ -227,6 +226,7 @@ endif()
 # ScalarGrid combines CGNS serialization with METIS partitioning.
 if (CGNS_ENABLE AND METIS_ENABLE)
     list(APPEND SRC_DIRS
+        ${CMAKE_SOURCE_DIR}/codes/scalar/src/ScalarZone.cpp
         ${CMAKE_SOURCE_DIR}/codes/scalar/src/ScalarGrid.cpp
     )
 endif()
