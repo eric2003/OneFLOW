@@ -2038,6 +2038,23 @@ int run_circular_tee_generic_planar_cut_volume(int argc, char** argv) {
 }
 
 
+void refresh_route_event_directory(const fs::path& eventsDirectory) {
+  fs::create_directories(eventsDirectory);
+  // Refresh only direct files owned by this route invocation. Nested
+  // stage/component evidence belongs to its producer and must survive.
+  for (const auto& entry : fs::directory_iterator(eventsDirectory)) {
+    if (!entry.is_regular_file()) continue;
+    const std::string filename = entry.path().filename().string();
+    const std::string suffix = ".events.jsonl";
+    if (filename.size() >= suffix.size() &&
+        filename.compare(filename.size() - suffix.size(), suffix.size(), suffix) == 0) {
+      fs::remove(entry.path());
+    } else if (filename == "implementation_execution.log") {
+      fs::remove(entry.path());
+    }
+  }
+}
+
 int run_pipe_bend_occ_to_stl_case(int argc, char** argv) {
   fs::path caseDirectory;
   std::string gmshExecutable;
@@ -2073,7 +2090,7 @@ int run_pipe_bend_occ_to_stl_case(int argc, char** argv) {
   const fs::path eventsDirectory = caseDirectory / "events";
   fs::create_directories(inputDirectory);
   fs::create_directories(resultsDirectory);
-  fs::create_directories(eventsDirectory);
+  refresh_route_event_directory(eventsDirectory);
 
   const std::string implementationId = "pipe_bend.90_degree.occ_to_stl";
   const fs::path implementationEvents = eventsDirectory / "implementation.events.jsonl";
@@ -2540,22 +2557,8 @@ int run_oecd_nea_vattenfall_case(
     fs::remove_all(inputDirectory);
     fs::remove_all(resultsDirectory);
     fs::create_directories(inputDirectory);
-    fs::create_directories(eventsDirectory);
+    refresh_route_event_directory(eventsDirectory);
     fs::create_directories(resultsDirectory);
-    // The events directory is a persistent evidence location. Refresh only
-    // this route's direct event files; never remove the directory itself or
-    // nested evidence written by another stage/component.
-    for (const auto& entry : fs::directory_iterator(eventsDirectory)) {
-      if (!entry.is_regular_file()) continue;
-      const std::string filename = entry.path().filename().string();
-      const std::string suffix = ".events.jsonl";
-      if (filename.size() >= suffix.size() &&
-          filename.compare(filename.size() - suffix.size(), suffix.size(), suffix) == 0) {
-        fs::remove(entry.path());
-      } else if (filename == "implementation_execution.log") {
-        fs::remove(entry.path());
-      }
-    }
 
     const std::string routeImplementationId = "oecd_nea_vattenfall." + route;
     pipelineRoot = ONEFLOW::PipelineExecutionContext::CreateRoot(

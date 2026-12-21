@@ -31,10 +31,13 @@ Malformed JSON, unsupported schemas, and conflicting implementation identities
 are reported as Invalid with file and line diagnostics.
 
 Native C++ route orchestrators and their stage-level CLI pipelines emit the
-same JSONL event schema. Route setup may refresh individual direct event files
-for a new run, but it must preserve the `events` directory and any nested
-stage/component evidence. Python and C++ core events are classified from their
-recorded `language` and `role`, never from launcher language or directory names.
+same JSONL event schema. Route setup uses one shared directory-refresh helper:
+it removes only direct `*.events.jsonl` files and the direct
+`implementation_execution.log` from the previous invocation. It never removes
+the `events` directory, nested stage/component directories, or nested evidence.
+This prevents stale top-level records without erasing evidence owned by another
+producer. Python and C++ core events are classified from their recorded
+`language` and `role`, never from launcher language or directory names.
 
 A PASS means the discovered logs contain valid language evidence; it does not
 by itself certify that every expected workflow stage ran. Route acceptance must

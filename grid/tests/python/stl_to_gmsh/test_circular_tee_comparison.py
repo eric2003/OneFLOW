@@ -191,9 +191,12 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertIn('eventsDirectory / "surface_cut.events.jsonl"', dispatcher)
         self.assertIn('eventsDirectory / "cut_surface_export.events.jsonl"', dispatcher)
         self.assertIn('eventsDirectory / "stl_shell_inspection.events.jsonl"', dispatcher)
-        # Preserve the evidence directory and nested stage/component logs.
+        # One shared lifecycle helper refreshes only direct event files for
+        # both route families while preserving nested stage/component evidence.
+        self.assertIn("void refresh_route_event_directory(", dispatcher)
+        self.assertEqual(dispatcher.count("refresh_route_event_directory(eventsDirectory);"), 2)
         self.assertNotIn("fs::remove_all(eventsDirectory)", dispatcher)
-        self.assertIn("fs::directory_iterator(eventsDirectory)", dispatcher)
+        self.assertIn("if (!entry.is_regular_file()) continue;", dispatcher)
         self.assertIn('filename == "implementation_execution.log"', dispatcher)
 
     def test_native_cpp_stl_routes_use_shared_exporter_and_blind_native_cutter(self):
