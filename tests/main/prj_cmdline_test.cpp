@@ -9,6 +9,16 @@
 using ONEFLOW::Prj;
 using ONEFLOW::CmdLineOptions;
 
+TEST( FileUtilsExecutableDirectory, ReturnsAbsoluteExecutableDirectory )
+{
+    const std::string executableDirectory = ONEFLOW::HX_GetExeDirectory();
+
+    ASSERT_FALSE( executableDirectory.empty() );
+    EXPECT_TRUE( std::filesystem::path( executableDirectory ).is_absolute() );
+    EXPECT_TRUE( std::filesystem::is_directory( executableDirectory ) );
+}
+
+
 TEST( PrjParseCmdLineArgs, NormalRun )
 {
     CmdLineOptions opt = Prj::ParseCmdLineArgs(
