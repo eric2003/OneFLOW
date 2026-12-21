@@ -224,10 +224,26 @@ branch caps. The final wall, aggregate CFD regions and three named port
 patches are assembled natively; no Python surface-cut or patch-assembly
 algorithm is invoked. Its cut-inset factor is exposed identically to Python
 (default 0.5; zero for exact end-face tests). The C++ OCC-to-STL and Manual
-STL aliases now use the native classified STL pipeline; Generic Planar Cut
-still awaits its own native volume-meshing integration. All routes retain
-the same benchmark dimensions and independent source/volume mesh-size
-semantics as their Python counterparts.
+STL aliases use the native classified STL pipeline. Generic Planar Cut also
+uses the native classified STL volume-meshing pipeline after its native
+multi-plane cut and independent surface validation; it no longer waits for a
+separate volume-meshing integration. All four C++ route commands are composed
+by one shared native route orchestrator. Their differences are the selected
+stage sequence and parameters, not separate case-specific implementations.
+
+The runtime event directory is created under each route's external case
+workspace. The shared C++ orchestrator records a route-level lifecycle and
+per-stage JSONL evidence. OCC Native records source geometry production and
+native OCC volume meshing. OCC-to-STL records source geometry production and
+native STL volume meshing. The OECD Manual STL command is an explicit alias of
+OCC-to-STL and must be reported as such, not as an independent STL algorithm.
+Generic Planar Cut records source production, the common native multi-plane
+cut, cut-surface export, blind-input surface validation, independent shell
+inspection, and native STL volume meshing. These records describe actual CORE
+work; the Python GUI/launcher layer does not change the implementation
+language classification. A CPP classification requires valid C++ CORE events
+for all expected stages. It is not by itself evidence that the downstream
+Gmsh-to-CGNS, CGNS-to-OneFLOW, or CFD stages have passed.
 
 
 

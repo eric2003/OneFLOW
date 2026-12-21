@@ -160,6 +160,32 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertEqual(generic_command[1], "circular-tee-generic-planar-cut-volume")
         self.assertIn("--cut-inset-diameter-factor", generic_command)
 
+    def test_oecd_native_cpp_routes_declare_complete_stage_evidence(self):
+        dispatcher = (
+            ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
+        ).read_text(encoding="utf-8")
+        # All four route choices share one native C++ orchestrator. The route
+        # differences are stage composition, not separate case implementations.
+        self.assertIn("int run_oecd_nea_vattenfall_case(", dispatcher)
+        for stage in (
+            "source_geometry_producer",
+            "native_volume_mesh",
+            "surface_cut",
+            "cut_surface_export",
+            "surface_validation",
+            "stl_shell_inspection",
+            "volume_mesh_generation",
+        ):
+            self.assertIn(stage, dispatcher)
+        for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"):
+            self.assertIn(f'route == "{route}"', dispatcher)
+        self.assertIn('eventsDirectory / (sourceStageId + ".events.jsonl")', dispatcher)
+        self.assertIn('eventsDirectory / (volumeStageId + ".events.jsonl")', dispatcher)
+        self.assertIn('eventsDirectory / "surface_validation.events.jsonl"', dispatcher)
+        self.assertIn('eventsDirectory / "surface_cut.events.jsonl"', dispatcher)
+        self.assertIn('eventsDirectory / "cut_surface_export.events.jsonl"', dispatcher)
+        self.assertIn('eventsDirectory / "stl_shell_inspection.events.jsonl"', dispatcher)
+
     def test_native_cpp_stl_routes_use_shared_exporter_and_blind_native_cutter(self):
         automatic = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra"
         runner = load_module("oneflow_circular_tee_cpp_route_runner", automatic / "run_cpp_route.py")
