@@ -192,21 +192,30 @@ runs:
             exit 1
           fi
 
-          mount="$RUNNER_TEMP/oneflow-gmsh-mount"
-          mkdir -p "$mount"
-          if ! hdiutil attach -quiet -nobrowse -readonly -mountpoint "$mount" "$archive"; then
+          # Let DiskImages choose its native mount point. A forced custom
+          # -mountpoint repeatedly failed on hosted Apple Silicon runners even
+          # though imageinfo confirmed that the checksum-verified DMG was valid.
+          if ! attach_output="$(hdiutil attach -nobrowse -readonly "$archive" 2>&1)"; then
             echo "::error::Unable to mount the checksum-verified Gmsh 4.15.2 DMG: $archive"
+            printf '%s\\n' "$attach_output"
             hdiutil imageinfo "$archive" || true
+            exit 1
+          fi
+          printf '%s\\n' "$attach_output"
+          mount="$(printf '%s\\n' "$attach_output" | awk '$NF ~ /^\\// { value=$NF } END { print value }')"
+          if [[ -z "$mount" || ! -d "$mount" ]]; then
+            echo "::error::hdiutil attached the Gmsh DMG but did not report a usable mount path."
+            hdiutil info || true
             exit 1
           fi
           app="$(find "$mount" -maxdepth 3 -name '*.app' -print -quit)"
           if [[ -z "$app" ]]; then
-            hdiutil detach "$mount" -quiet
+            hdiutil detach "$mount" || true
             echo "::error::Gmsh DMG did not contain an application bundle."
             exit 1
           fi
           ditto "$app" "$root/Gmsh.app"
-          hdiutil detach "$mount" -quiet
+          hdiutil detach "$mount"
           gmsh_bin="$root/Gmsh.app/Contents/MacOS/gmsh"
           test -x "$gmsh_bin"
           actual_version="$("$gmsh_bin" --version 2>&1 | tr -d '\r\n' || true)"
