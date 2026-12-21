@@ -348,7 +348,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
         # stage records under case/events/, never beside result meshes.
         self.assertIn('caseDirectory / "events"', cli)
         self.assertIn("refresh_route_event_directory(eventsDirectory);", cli)
-        self.assertIn('std::string containmentTolerance = "auto";', cli)
+        self.assertIn('std::string containmentTolerance = genericPlanarCut ? "1.0e-6" : "auto";', cli)
         self.assertIn('eventsDirectory / (sourceStageId + ".events.jsonl")', cli)
         self.assertNotIn("discover_compiler", runner)
         self.assertNotIn("def build(", runner)
@@ -1020,9 +1020,11 @@ class PipeTeeGeometryTest(unittest.TestCase):
             )
             direct_events = [
                 json.loads(line)
-                for line in cpp_direct_mesh.with_suffix(".events.jsonl").read_text(
-                    encoding="utf-8"
-                ).splitlines()
+                for line in (
+                    cpp_direct_mesh.parent.parent
+                    / "events"
+                    / "native_volume_mesh.events.jsonl"
+                ).read_text(encoding="utf-8").splitlines()
                 if line.strip()
             ]
             direct_stages = {event["stage"]: event["status"] for event in direct_events}

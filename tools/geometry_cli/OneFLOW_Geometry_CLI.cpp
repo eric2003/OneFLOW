@@ -2478,7 +2478,7 @@ int run_oecd_nea_vattenfall_case(
     double sourceMeshSize = occNative ? 0.05 : 0.03;
     double volumeMeshSize = genericPlanarCut ? 0.06 : 0.05;
     double cutInsetDiameterFactor = 0.5;
-    std::string containmentTolerance = "auto";
+    std::string containmentTolerance = genericPlanarCut ? "1.0e-6" : "auto";
 
     for (int i = 2; i < argc; ++i) {
       const std::string option = argv[i];
