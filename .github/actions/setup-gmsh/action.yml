@@ -199,12 +199,12 @@ runs:
           # and keeps the failure diagnostics specific to each operation.
           if ! attach_output="$(hdiutil attach -nomount -readonly "$archive" 2>&1)"; then
             echo "::error::Unable to attach the checksum-verified Gmsh 4.15.2 DMG: $archive"
-            printf '%s\\n' "$attach_output"
+            printf '%s\n' "$attach_output"
             hdiutil imageinfo "$archive" || true
             exit 1
           fi
-          printf '%s\\n' "$attach_output"
-          device="$(printf '%s\\n' "$attach_output" | awk '$1 ~ /^\\/dev\\/disk[0-9]+$/ { print $1; exit }')"
+          printf '%s\n' "$attach_output"
+          device="$(printf '%s\n' "$attach_output" | awk '$1 ~ /^\/dev\/disk[0-9]+$/ { print $1; exit }')"
           if [[ -z "$device" ]]; then
             echo "::error::hdiutil attached the Gmsh DMG but did not report a disk device."
             hdiutil info || true
@@ -213,12 +213,12 @@ runs:
           slice="${device}s1"
           if ! mount_output="$(diskutil mount "$slice" 2>&1)"; then
             echo "::error::Unable to mount Gmsh DMG partition $slice."
-            printf '%s\\n' "$mount_output"
+            printf '%s\n' "$mount_output"
             diskutil list "$device" || true
             hdiutil detach "$device" || true
             exit 1
           fi
-          printf '%s\\n' "$mount_output"
+          printf '%s\n' "$mount_output"
           mount="$(diskutil info -plist "$slice" | /usr/libexec/PlistBuddy -c 'Print :MountPoint' /dev/stdin)"
           if [[ -z "$mount" || ! -d "$mount" ]]; then
             echo "::error::diskutil mounted the Gmsh image without a usable mount path."
