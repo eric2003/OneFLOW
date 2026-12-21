@@ -32,9 +32,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: ./.github/actions/setup-python
         with:
-          python-version: "3.11"
+          profile: tooling
       - name: Install GUI test dependencies
         run: python -m pip install -r tools/requirements-gui.txt
       - name: Compile GUI and verification Python packages

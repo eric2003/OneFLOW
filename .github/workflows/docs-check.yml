@@ -20,9 +20,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-python@v7
+      - uses: ./.github/actions/setup-python
         with:
-          python-version: "3.12"
+          profile: docs
       - name: Test documentation path checker
         run: python3 -m unittest discover -s scripts -p 'test_check_doc_paths.py'
       - name: Check documentation path references
@@ -33,9 +33,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-python@v7
+      - uses: ./.github/actions/setup-python
         with:
-          python-version: "3.12"
+          profile: docs
           cache: pip
       - name: Install documentation dependencies
         run: |

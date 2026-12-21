@@ -21,9 +21,9 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-python@v7
+      - uses: ./.github/actions/setup-python
         with:
-          python-version: "3.12"
+          profile: docs
           cache: pip
 
       - name: Install dependencies
