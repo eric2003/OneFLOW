@@ -23,7 +23,9 @@ from grid.stl_import.surface_validation import validate_surface_cut_artifacts
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.pipe_tee_square_occ import OPERATING_MODES
-from tools.verification.implementation_events import ImplementationStageEvent
+from tools.verification.implementation_events import (
+    ImplementationStageEvent, prepare_implementation_event_directory,
+)
 GENERATOR_PATH = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/geometry/python/generate_pipe_tee.py"
 _GENERATOR_SPEC = importlib.util.spec_from_file_location(
     "oneflow_oecd_pipe_tee_generator", GENERATOR_PATH,
@@ -223,7 +225,7 @@ def run_case(
 
     stage_timings: dict[str, float] = {}
     events_directory = case_root / "events"
-    events_directory.mkdir(parents=True, exist_ok=True)
+    prepare_implementation_event_directory(events_directory)
     source_parameters = build_source_parameters(source_surface_mesh_size)
     source_size = source_parameters["source_surface_mesh_size"]
 

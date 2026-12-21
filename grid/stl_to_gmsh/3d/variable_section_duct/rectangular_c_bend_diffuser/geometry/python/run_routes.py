@@ -7,7 +7,9 @@ ROOT=Path(__file__).resolve().parents[7]
 if str(ROOT) not in sys.path: sys.path.insert(0,str(ROOT))
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
-from tools.verification.implementation_events import ImplementationStageEvent
+from tools.verification.implementation_events import (
+    ImplementationStageEvent, prepare_implementation_event_directory,
+)
 from generate_c_bend import build_occ_geo, generate as generate_manual_surface
 
 CONTRACT_PATH = ROOT / "tools/mesh_contracts/examples/pipe_c_bend_rectangular_diffuser.json"
@@ -83,7 +85,7 @@ def run_route(route, case_directory, gmsh, mesh_size=0.02, geometry_executable=N
     inputs,results=root/"input",root/"results"
     inputs.mkdir(parents=True,exist_ok=True); results.mkdir(parents=True,exist_ok=True)
     events_directory=root/"events"
-    events_directory.mkdir(parents=True,exist_ok=True)
+    prepare_implementation_event_directory(events_directory)
     implementation_id=f"stl_to_gmsh.variable_section_duct.rectangular_c_bend_diffuser.{route}"
     mesh=results/"rectangular_c_bend_diffuser.msh"
     route_report=results/"rectangular_c_bend_diffuser.route-report.json"

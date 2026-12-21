@@ -28,7 +28,9 @@ EXTRACTOR = (
     / "geometry/python/generate_pipe_tee.py"
 )
 
-from tools.verification.implementation_events import ImplementationStageEvent
+from tools.verification.implementation_events import (
+    ImplementationStageEvent, prepare_implementation_event_directory,
+)
 from grid.stl_import.surface_validation import validate_surface_cut_artifacts
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
@@ -136,7 +138,7 @@ def run_case(
     route_report_path = results / "oecd_nea_vattenfall_generic_planar_cut.route-report.json"
     events_directory = case_root / "events"
     print("[IMPLEMENTATION] route=generic_planar_cut classification=Hybrid languages=CPP,PYTHON", flush=True)
-    events_directory.mkdir(parents=True, exist_ok=True)
+    prepare_implementation_event_directory(events_directory)
 
     for stale in (
         source_stl, source_geo, source_msh, source_stl.with_suffix(".geometry.json"),

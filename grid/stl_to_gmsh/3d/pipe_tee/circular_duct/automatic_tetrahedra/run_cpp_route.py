@@ -26,9 +26,7 @@ from cut_planes import build_circular_tee_cut_planes
 from route_validation import validate_mesh as _validate_mesh
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
-from tools.verification.implementation_events import (
-    ImplementationStageEvent, prepare_implementation_event_directory,
-)
+from tools.verification.implementation_events import ImplementationStageEvent
 
 
 ROUTES = ("occ_to_stl", "manual_stl", "generic_planar_cut")
@@ -173,7 +171,7 @@ def run_case(
     inputs.mkdir(parents=True, exist_ok=True)
     results.mkdir(parents=True, exist_ok=True)
     events_directory = root / "events"
-    prepare_implementation_event_directory(events_directory)
+    events_directory.mkdir(parents=True, exist_ok=True)
     implementation_id = f"stl_to_gmsh.circular_duct.{route}"
 
     generic = route == "generic_planar_cut"

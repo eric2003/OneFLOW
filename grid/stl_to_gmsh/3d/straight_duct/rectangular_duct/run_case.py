@@ -25,9 +25,7 @@ from grid.stl_to_gmsh.planar_cut import linear_duct_cut_arguments
 from grid.stl_to_gmsh.generate_volume_mesh import generate as mesh_stl
 from grid.stl_to_gmsh.gmsh_msh import GmshMshError, read_surface_triangles
 from grid.stl_to_gmsh.swept_surface import write_binary_stl
-from tools.verification.implementation_events import (
-    ImplementationStageEvent, prepare_implementation_event_directory,
-)
+from tools.verification.implementation_events import ImplementationStageEvent
 
 GROUPS = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")}
 SURFACE_GROUPS = ("wall", "inflow", "outflow")
@@ -145,7 +143,7 @@ def run_case(
     input_dir.mkdir(parents=True, exist_ok=True)
     output_dir.mkdir(parents=True, exist_ok=True)
     events_dir = case / "events"
-    prepare_implementation_event_directory(events_dir)
+    events_dir.mkdir(parents=True, exist_ok=True)
     implementation_id = f"stl_to_gmsh.straight_duct.rectangular_duct.{route}"
     mesh = output_dir / "rectangular_duct.msh"
     geo = input_dir / "rectangular_duct.geo"

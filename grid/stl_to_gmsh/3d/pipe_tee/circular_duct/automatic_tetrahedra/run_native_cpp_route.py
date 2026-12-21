@@ -9,9 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from tools.verification.implementation_events import (
-    ImplementationStageEvent, prepare_implementation_event_directory,
-)
+from tools.verification.implementation_events import ImplementationStageEvent
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[6]
@@ -91,7 +89,7 @@ def run_case(
         route, geometry_cli, root, gmsh_executable, mesh_size, operating_mode,
     )
     events_directory = root / "events"
-    prepare_implementation_event_directory(events_directory)
+    events_directory.mkdir(parents=True, exist_ok=True)
     implementation_id = f"stl_to_gmsh.circular_duct.{route}"
     print(f"[Native C++ {route}] starting", flush=True)
     with ImplementationStageEvent(
