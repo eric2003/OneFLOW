@@ -16,7 +16,9 @@ if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
 
 from tools.oneflow_gui.executable_discovery import discover_geometry_executable as _discover_geometry_executable
-from tools.verification.implementation_events import ImplementationStageEvent
+from tools.verification.implementation_events import (
+    ImplementationStageEvent, prepare_implementation_event_directory,
+)
 
 GEOMETRY_ASSETS = {
     "pipe-bend": "pipe_bend_90_degree",
@@ -53,12 +55,7 @@ def run_case(
     events_directory = case_directory / "events"
     input_directory.mkdir(parents=True, exist_ok=True)
     results_directory.mkdir(parents=True, exist_ok=True)
-    # Keep the stable events directory in place. On Windows, GUI log readers,
-    # antivirus scanners, or directory watchers can hold a handle that makes
-    # rmtree(events_directory) fail with WinError 32. Each stage writer truncates
-    # its own event file when that stage starts, so removing the directory is
-    # unnecessary and risks failing before any CORE stage can run.
-    events_directory.mkdir(parents=True, exist_ok=True)
+    prepare_implementation_event_directory(events_directory)
     implementation_id = f"stl_to_gmsh.{geometry.replace('-', '_')}.manual_stl"
 
     executable = (executable or discover_geometry_executable()).expanduser().resolve()

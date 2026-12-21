@@ -10,6 +10,24 @@ import time
 EVENT_SCHEMA = "oneflow.execution-stage-event"
 
 
+def prepare_implementation_event_directory(directory: Path) -> Path:
+    """Create a stable route event directory and clear only its prior direct records.
+
+    Nested stage/component evidence and unrelated user files are preserved. The
+    directory itself is never removed, so GUI readers and Windows file watchers
+    cannot prevent a new route invocation from starting.
+    """
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    for entry in directory.iterdir():
+        if not entry.is_file():
+            continue
+        name = entry.name
+        if name == "implementation_execution.log" or name.endswith(".events.jsonl"):
+            entry.unlink()
+    return directory
+
+
 class ImplementationStageEvent(AbstractContextManager):
     """Write one complete stage lifecycle to its own existing-contract JSONL file."""
 

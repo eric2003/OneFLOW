@@ -10,7 +10,9 @@ import subprocess
 import time
 from pathlib import Path
 
-from tools.verification.implementation_events import ImplementationStageEvent
+from tools.verification.implementation_events import (
+    ImplementationStageEvent, prepare_implementation_event_directory,
+)
 from grid.stl_to_gmsh.surface_mesh_export import (
     export_msh2_surface_regions,
     read_msh2_surface_regions,
@@ -193,7 +195,7 @@ def run_case(case_directory: Path, *, gmsh: str, route: str, mesh_size: float = 
     events_dir = case_root / "events"
     input_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
-    events_dir.mkdir(parents=True, exist_ok=True)
+    prepare_implementation_event_directory(events_dir)
     implementation_id = f"pipe_bend.90_degree.{route}"
     geo = input_dir / "pipe_bend_90_degree_occ.geo"
     mesh = results_dir / "pipe_bend_90_degree.msh"

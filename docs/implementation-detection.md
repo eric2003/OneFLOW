@@ -42,3 +42,19 @@ producer. Python and C++ core events are classified from their recorded
 A PASS means the discovered logs contain valid language evidence; it does not
 by itself certify that every expected workflow stage ran. Route acceptance must
 also compare the observed stage set with that route's declared stage contract.
+
+
+### Route event-directory lifecycle
+
+Python route orchestrators use
+`prepare_implementation_event_directory()` before starting CORE stages. It
+creates the stable `events/` directory and removes only direct files owned by
+the previous invocation (`*.events.jsonl` and
+`implementation_execution.log`). It does not remove the directory, nested
+component evidence, or unrelated files. Native C++ route entry points follow
+the same lifecycle contract through `refresh_route_event_directory()`.
+
+This setup is performed once at the route boundary, not by each stage writer:
+all stage START/END records from the current invocation therefore remain
+append-only and visible together. The lifecycle is independent of whether the
+route is launched by Python or by the native CLI.
