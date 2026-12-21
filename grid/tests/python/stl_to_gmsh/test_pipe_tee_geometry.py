@@ -217,9 +217,27 @@ class PipeTeeGeometryTest(unittest.TestCase):
         generic_cpp = (base / "generic_planar_cut/run_cpp_case.py").read_text(encoding="utf-8")
         generic_hybrid = (base / "generic_planar_cut/hybrid/run_cpp_case.py").read_text(encoding="utf-8")
         generic_python = (base / "generic_planar_cut/run_case.py").read_text(encoding="utf-8")
-        self.assertIn('"mesh-stl-volume"', stl_runner)
-        self.assertIn('"--surface-angle-degrees", "40"', stl_runner)
-        self.assertIn('"--curve-angle-degrees", "180"', stl_runner)
+        # STL and OCC compatibility routes are parameter selectors for the
+        # native C++ composite orchestrator; low-level meshing options belong
+        # to the C++ implementation, not this Python launcher.
+        for command in (
+            '"oecd-nea-vattenfall-occ-native-case"',
+            '"oecd-nea-vattenfall-occ-to-stl-case"',
+            '"oecd-nea-vattenfall-manual-stl-alias-case"',
+        ):
+            self.assertIn(command, stl_runner)
+        for argument in (
+            '"--case-directory"',
+            '"--gmsh"',
+            '"--mesh-size"',
+            '"--volume-mesh-size"',
+            '"--operating-mode"',
+            '"--msh-version"',
+        ):
+            self.assertIn(argument, stl_runner)
+        self.assertIn("subprocess.run(command, cwd=ROOT, check=True, timeout=1800)", stl_runner)
+        self.assertIn('f"{route}.route-report.json"', stl_runner)
+        self.assertIn('evidence.get("native_volume_mesh_report", {}).get("validated")', stl_runner)
         self.assertNotIn("generate_volume_mesh", stl_runner)
         native_cli = (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
         self.assertIn('argv[1])=="mesh-stl-volume"', native_cli)
@@ -351,8 +369,12 @@ class PipeTeeGeometryTest(unittest.TestCase):
         self.assertIn('{"main_right", "main_right_outflow"}', native_source)
         self.assertIn('{"branch", "branch_inflow"}', native_source)
         self.assertIn("read_surface(msh, operatingMode)", native_source)
-        self.assertIn("mode_port_groups", shared_runner)
-        self.assertIn("mode_port_groups[operating_mode]", shared_runner)
+        # Port-group construction is now owned by the native C++ route;
+        # the shared Python runner forwards the selected operating mode.
+        self.assertIn('"--operating-mode"', shared_runner)
+        self.assertIn('"main_left_branch_inlets", "main_inlets", "branch_inlet"', shared_runner)
+        self.assertIn("command_names[route]", shared_runner)
+        self.assertIn("evidence.get(\"route\") != route", shared_runner)
         self.assertNotIn("build_geometry_contract", shared_runner)
         self.assertNotIn("--tjunction-containment-tolerance", shared_runner)
         self.assertNotIn("--python", shared_runner)
