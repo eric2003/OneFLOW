@@ -20,7 +20,7 @@ MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
 
 class SquarePipeTeeJsonRequestContractTest(unittest.TestCase):
-    def test_cpp_cut_adapter_writes_nested_plane_boundary_records(self):
+    def test_cpp_cut_adapter_writes_geometry_and_region_mapping_separately(self):
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "cut"
             events_file = Path(temporary) / "surface_cut.events.jsonl"
@@ -39,18 +39,19 @@ class SquarePipeTeeJsonRequestContractTest(unittest.TestCase):
                 {plane["name"] for plane in request["planes"]},
                 {"main_left", "main_right", "branch"},
             )
+            self.assertTrue(all(
+                "subregion_name" not in plane and "parent_region" not in plane
+                for plane in request["planes"]
+            ))
             self.assertEqual(
-                {plane["name"]: (
-                    plane["boundary"]["subregion_name"],
-                    plane["boundary"]["parent_region"],
-                ) for plane in request["planes"]},
+                {item["plane_name"]: (item["subregion_name"], item["parent_region"])
+                 for item in request["region_assignments"]},
                 {
                     "main_left": ("main_left_inflow", "inflow"),
                     "main_right": ("main_right_outflow", "outflow"),
                     "branch": ("branch_inflow", "inflow"),
                 },
             )
-            self.assertNotIn("region_assignments", request)
             self.assertNotIn("tolerance", request)
 
     def test_square_tee_hybrid_adapter_uses_the_same_json_request_contract(self):
@@ -58,8 +59,7 @@ class SquarePipeTeeJsonRequestContractTest(unittest.TestCase):
             ROOT / "grid/stl_to_gmsh/3d/pipe_tee/square_duct/"
             "automatic_tetrahedra/run_square_tee_hybrid_case.py"
         ).read_text(encoding="utf-8")
-        self.assertIn('"boundary"', source)
-        self.assertNotIn('"region_assignments"', source)
+        self.assertIn('"region_assignments"', source)
         self.assertIn('"--request", str(request_path)', source)
         self.assertIn('command.extend(("--events", str(events_file)))', source)
         self.assertNotIn('"--main-left-point"', source)

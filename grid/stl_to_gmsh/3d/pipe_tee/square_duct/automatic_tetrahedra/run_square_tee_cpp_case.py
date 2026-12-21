@@ -52,7 +52,7 @@ def _validate_mesh(geometry_cli: Path, mesh: Path, mode: str) -> dict:
 def _cut_command(geometry_cli: Path, source: Path, output: Path,
                  mode: str, events_file: Path | None = None,
                  export_events_file: Path | None = None) -> list[str]:
-    # Keep each port's physical-region identity nested with its plane.
+    # Plane geometry and physical-region naming are serialized separately.
     # Tolerance is omitted so the native C++ adapter derives it from the
     # measured source-STL edge/altitude scales.
     planes = [
@@ -73,13 +73,12 @@ def _cut_command(geometry_cli: Path, source: Path, output: Path,
     request = {
         "schema": "oneflow.generic-multi-plane-cut-request",
         "version": 1,
-        "planes": [
+        "planes": planes,
+        "region_assignments": [
             {
-                **plane,
-                "boundary": {
-                    "subregion_name": mapping[plane["name"]][1],
-                    "parent_region": mapping[plane["name"]][0],
-                },
+                "plane_name": plane["name"],
+                "subregion_name": mapping[plane["name"]][1],
+                "parent_region": mapping[plane["name"]][0],
             }
             for plane in planes
         ],

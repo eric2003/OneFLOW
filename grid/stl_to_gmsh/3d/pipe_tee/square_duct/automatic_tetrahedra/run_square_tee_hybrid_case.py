@@ -80,13 +80,12 @@ def _cut_command(geometry_cli: Path, source: Path, output: Path, planes: list[di
     request = {
         "schema": "oneflow.generic-multi-plane-cut-request",
         "version": 1,
-        "planes": [
+        "planes": planes,
+        "region_assignments": [
             {
-                **plane,
-                "boundary": {
-                    "subregion_name": mapping[plane["name"]][1],
-                    "parent_region": mapping[plane["name"]][0],
-                },
+                "plane_name": plane["name"],
+                "subregion_name": mapping[plane["name"]][1],
+                "parent_region": mapping[plane["name"]][0],
             }
             for plane in planes
         ],

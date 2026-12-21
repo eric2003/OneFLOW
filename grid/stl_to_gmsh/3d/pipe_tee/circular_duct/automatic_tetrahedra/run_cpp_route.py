@@ -93,13 +93,12 @@ def _native_cut_command(
     request = {
         "schema": "oneflow.generic-multi-plane-cut-request",
         "version": 1,
-        "planes": [
+        "planes": planes,
+        "region_assignments": [
             {
-                **plane,
-                "boundary": {
-                    "subregion_name": region_mapping[plane["name"]][1],
-                    "parent_region": region_mapping[plane["name"]][0],
-                },
+                "plane_name": plane["name"],
+                "subregion_name": region_mapping[plane["name"]][1],
+                "parent_region": region_mapping[plane["name"]][0],
             }
             for plane in planes
         ],
