@@ -348,6 +348,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
         # stage records under case/events/, never beside result meshes.
         self.assertIn('caseDirectory / "events"', cli)
         self.assertIn("refresh_route_event_directory(eventsDirectory);", cli)
+        self.assertIn('std::string containmentTolerance = "auto";', cli)
         self.assertIn('eventsDirectory / (sourceStageId + ".events.jsonl")', cli)
         self.assertNotIn("discover_compiler", runner)
         self.assertNotIn("def build(", runner)
