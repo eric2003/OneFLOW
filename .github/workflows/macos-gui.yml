@@ -48,15 +48,22 @@ jobs:
           window.close()
           app.processEvents()
           PY
-      - name: Configure native geometry CLI with Apple Clang
+      - name: Install native build dependencies (MPI, CGNS, METIS)
+        run: brew install cgns metis open-mpi
+      - name: Configure OneFLOW with the Ubuntu feature set
         run: |
+          mpi_prefix="$(brew --prefix open-mpi)"
+          cgns_prefix="$(brew --prefix cgns)"
+          metis_prefix="$(brew --prefix metis)"
+          export MPI_HOME_INC="$mpi_prefix/include"
+          export MPI_HOME_LIB="$mpi_prefix/lib/libmpi.dylib"
+          export CGNS_HOME_INC="$cgns_prefix/include"
+          export CGNS_HOME_LIB="$cgns_prefix/lib/libcgns.dylib"
+          export METIS_HOME_INC="$metis_prefix/include"
+          export METIS_HOME_LIB="$metis_prefix/lib/libmetis.dylib"
           cmake -S . -B "$RUNNER_TEMP/oneflow-geometry-build" \
-            -DMPI_ENABLE=OFF -DMETIS_ENABLE=OFF -DCGNS_ENABLE=OFF \
+            -DMPI_ENABLE=ON -DMETIS_ENABLE=ON -DCGNS_ENABLE=ON \
             -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF -DONEFLOW_BUILD_HIP=OFF
-      - name: Build OneFLOW and native geometry CLI
-        run: |
-          cmake --build "$RUNNER_TEMP/oneflow-geometry-build" \
-            --config Release --parallel 2
       - name: Smoke-test native geometry CLI
         run: |
           executable="$(find "$RUNNER_TEMP/oneflow-geometry-build/bin" \
