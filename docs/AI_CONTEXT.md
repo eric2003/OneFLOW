@@ -2241,3 +2241,36 @@ Next action: validate the exact fix commit with the macOS CPU-only build and
 the existing Windows/Linux workflows; then resume the shared Mesh-to-CFD
 implementation-contract checks.
 
+## 2026-12-21 continuation: isolate CGNS-only conversion code from CPU-only builds
+
+Starting `hexin` HEAD: `41ba639852044e4f3b6d828deda086003d33e523`.
+
+- The macOS run `50804331940` passed Python package compilation, shared GUI/runtime
+  contracts, Qt Workbench initialization, and CMake configuration. The native build
+  then failed in `GridConversion.cpp`: CGNS BC enum constants were unavailable and
+  CGNS classes were only forward-declared because `CGNS_ENABLE=OFF`.
+- The failure exposed a wider source-boundary issue: the GeometryCore test target
+  unconditionally compiled the legacy CGNS conversion dispatcher, SU2/Plot3D CGNS
+  adapters, CGNS unstructured writer/model, and CGNS test utility even when CGNS was
+  disabled. These sources are not needed by the independent native geometry library
+  and CLI.
+- The correction makes those translation units conditional on `CGNS_ENABLE`. A
+  dedicated no-CGNS conversion entry point remains linkable and reports that legacy
+  grid conversion requires CGNS. CGNS boundary mapping APIs now fail explicitly or
+  return their unavailable sentinel in a no-CGNS build; they no longer reference
+  CGNS enums unconditionally. The CGNS-only BC mapping test is registered only when
+  CGNS is enabled.
+- CPU-only regression tests verify both the unavailable conversion diagnostic and
+  unavailable boundary-mapping behavior. The macOS workflow is the discriminating
+  build because it deliberately disables both METIS and CGNS while still building
+  the native geometry/CLI targets.
+
+Mainline relation: this is the next cross-platform build-contract fix after the
+METIS optional-type leak. It keeps macOS CPU-only validation aligned with Windows
+and Linux configurations and is required before the OECD/NEA four-route native
+C++ acceptance stages can run. It does not alter mesh algorithms or CFD behavior.
+
+Validation status: the exact CPU-only build still needs CI execution; no local macOS
+build is claimed. Verify that native CLI smoke, Mesh-to-CFD implementation contracts,
+OECD route catalog, CTest, and documentation tests execute rather than being skipped.
+

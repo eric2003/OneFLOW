@@ -48,6 +48,18 @@ deviate, explain why, keep the exception narrow, and add evidence for the behavi
   introduced without editing shared runners, CLIs, catalogs, GUI registration, CI
   workflows, or duplicate test scaffolding.
 
+### Optional dependency boundaries
+
+- A disabled optional dependency must be absent from the compile interface, not merely
+  absent from the final link. Do not expose its vendor types, constants, headers, or
+  implementation-only translation units to targets configured without that dependency.
+- Keep dependency-specific adapters and serializers behind the owning build option.
+  Where a public workflow entry point must remain linkable, provide an explicit
+  unavailable-capability implementation that fails with a clear diagnostic rather than
+  compiling a partial path or silently substituting values.
+- Add a CPU-only build/test configuration that exercises the disabled branch. A successful
+  configure step alone does not prove that optional dependency isolation is correct.
+
 ## 2. Keep the source tree clean and read-only during execution
 
 - Treat checked-in source and case-definition directories as immutable inputs during

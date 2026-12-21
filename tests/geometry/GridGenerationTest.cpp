@@ -7,6 +7,8 @@
 #include "ClassicGridGeneration.h"
 #include "GridMediator.h"
 #include "GridTypes.h"
+#include "GridConversion.h"
+#include "Boundary.h"
 
 #include <memory>
 #include <stdexcept>
@@ -14,6 +16,35 @@
 #include <set>
 
 using namespace ONEFLOW;
+
+#ifndef ENABLE_CGNS
+TEST( GridConversionAvailabilityTest, ReportsDisabledOptionalCgnsDependency )
+{
+    GridConfig config;
+    try
+    {
+        ConvertGrid( config, "" );
+        FAIL() << "CGNS-disabled conversion unexpectedly succeeded";
+    }
+    catch ( const std::runtime_error & error )
+    {
+        EXPECT_NE(
+            std::string( error.what() ).find( "CGNS support is disabled" ),
+            std::string::npos );
+    }
+}
+
+TEST( CgnsDisabledBoundaryMappingTest, ReportsUnavailableCgnsSemantics )
+{
+    BcTypeMap map;
+    map.Init();
+    EXPECT_EQ( map.OneFlow2Cgns( BC::INFLOW ), -1 );
+    EXPECT_EQ( map.Cgns2OneFlow( 123 ), BC::GENERIC_2 );
+    EXPECT_THROW(
+        GmshPhysicalNameToCgnsBcType( "inflow" ),
+        std::runtime_error );
+}
+#endif
 
 // ---------------------------------------------------------------------------
 // GridTypes: objective / file type parsing (header-only helpers)
