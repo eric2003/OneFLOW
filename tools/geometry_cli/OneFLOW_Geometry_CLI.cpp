@@ -2071,13 +2071,12 @@ int run_pipe_bend_occ_to_stl_case(int argc, char** argv) {
   const fs::path inputDirectory = caseDirectory / "input";
   const fs::path resultsDirectory = caseDirectory / "results";
   const fs::path eventsDirectory = caseDirectory / "events";
-  fs::remove_all(eventsDirectory);
   fs::create_directories(inputDirectory);
   fs::create_directories(resultsDirectory);
   fs::create_directories(eventsDirectory);
 
   const std::string implementationId = "pipe_bend.90_degree.occ_to_stl";
-  const fs::path implementationEvents = eventsDirectory / "implementation_events.jsonl";
+  const fs::path implementationEvents = eventsDirectory / "implementation.events.jsonl";
   const fs::path geometryFile = inputDirectory / "pipe_bend_90_degree_occ.geo";
   const fs::path surfaceMeshFile = inputDirectory / "pipe_bend_90_degree_occ_surface.msh";
   const fs::path stlFile = inputDirectory / "pipe_bend_90_degree_occ.stl";

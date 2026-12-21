@@ -1068,7 +1068,7 @@ class PipeBendGeometryTest(unittest.TestCase):
             events_dir = case_directory / "events"
             records = [
                 json.loads(line)
-                for line in (events_dir / "implementation_events.jsonl").read_text().splitlines()
+                for line in (events_dir / "implementation.events.jsonl").read_text().splitlines()
             ]
             expected = [
                 "source_geometry_generation", "surface_export",
@@ -1081,6 +1081,10 @@ class PipeBendGeometryTest(unittest.TestCase):
             self.assertEqual(len(records), 8)
             self.assertTrue(all(item["language"] == "cpp" for item in records))
             self.assertTrue(all(item["role"] == "core" for item in records))
+            from tools.verification.implementation_detection import inspect_event_file
+            event_report = inspect_event_file(events_dir / "implementation.events.jsonl")
+            self.assertEqual(event_report["status"], "VALID", event_report["issues"])
+            self.assertEqual(event_report["languages"], ["cpp"])
             execution_log = (events_dir / "implementation_execution.log").read_text()
             self.assertEqual(execution_log.count("[IMPLEMENTATION][START]"), 4)
             self.assertEqual(execution_log.count("[IMPLEMENTATION][END]"), 4)

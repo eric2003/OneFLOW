@@ -8,7 +8,13 @@ python -m tools.verification.implementation_detection .oneflow/mesh-validation
 python -m tools.verification.implementation_detection .oneflow/mesh-validation --json
 ```
 
-The detector scans `*.events.jsonl` recursively. Directory names are used only
+The detector scans `*.events.jsonl` recursively. C++ multi-stage pipelines may
+append sequential stage lifecycles to one `implementation.events.jsonl` file;
+Python stage writers may use one file per stage. Both layouts are discoverable
+because they share the `.events.jsonl` suffix. Event directories are persistent
+output locations: a route must not delete the whole directory before writing,
+since that can erase evidence from other stages or active readers. Directory
+names are used only
 to group event files; they are never used as language evidence. For legacy logs
 without execution-graph identities, the first `cpp`, `hybrid`, or `python`
 path component below the scan root defines the implementation directory.
