@@ -192,30 +192,50 @@ runs:
             exit 1
           fi
 
-          # Let DiskImages choose its native mount point. A forced custom
-          # -mountpoint repeatedly failed on hosted Apple Silicon runners even
-          # though imageinfo confirmed that the checksum-verified DMG was valid.
-          if ! attach_output="$(hdiutil attach -nobrowse -readonly "$archive" 2>&1)"; then
-            echo "::error::Unable to mount the checksum-verified Gmsh 4.15.2 DMG: $archive"
+          # Attach the image without asking Disk Arbitration to mount its
+          # filesystem as part of the attach operation. Hosted Apple Silicon
+          # runners report a valid HFS+ image but fail the combined attach/mount
+          # operation; mounting the discovered partition separately is reliable
+          # and keeps the failure diagnostics specific to each operation.
+          if ! attach_output="$(hdiutil attach -nomount -readonly "$archive" 2>&1)"; then
+            echo "::error::Unable to attach the checksum-verified Gmsh 4.15.2 DMG: $archive"
             printf '%s\\n' "$attach_output"
             hdiutil imageinfo "$archive" || true
             exit 1
           fi
           printf '%s\\n' "$attach_output"
-          mount="$(printf '%s\\n' "$attach_output" | awk '$NF ~ /^\\// { value=$NF } END { print value }')"
-          if [[ -z "$mount" || ! -d "$mount" ]]; then
-            echo "::error::hdiutil attached the Gmsh DMG but did not report a usable mount path."
+          device="$(printf '%s\\n' "$attach_output" | awk '$1 ~ /^\\/dev\\/disk[0-9]+$/ { print $1; exit }')"
+          if [[ -z "$device" ]]; then
+            echo "::error::hdiutil attached the Gmsh DMG but did not report a disk device."
             hdiutil info || true
+            exit 1
+          fi
+          slice="${device}s1"
+          if ! mount_output="$(diskutil mount "$slice" 2>&1)"; then
+            echo "::error::Unable to mount Gmsh DMG partition $slice."
+            printf '%s\\n' "$mount_output"
+            diskutil list "$device" || true
+            hdiutil detach "$device" || true
+            exit 1
+          fi
+          printf '%s\\n' "$mount_output"
+          mount="$(diskutil info -plist "$slice" | /usr/libexec/PlistBuddy -c 'Print :MountPoint' /dev/stdin)"
+          if [[ -z "$mount" || ! -d "$mount" ]]; then
+            echo "::error::diskutil mounted the Gmsh image without a usable mount path."
+            diskutil info "$slice" || true
+            hdiutil detach "$device" || true
             exit 1
           fi
           app="$(find "$mount" -maxdepth 3 -name '*.app' -print -quit)"
           if [[ -z "$app" ]]; then
-            hdiutil detach "$mount" || true
+            diskutil unmount "$slice" || true
+            hdiutil detach "$device" || true
             echo "::error::Gmsh DMG did not contain an application bundle."
             exit 1
           fi
           ditto "$app" "$root/Gmsh.app"
-          hdiutil detach "$mount"
+          diskutil unmount "$slice"
+          hdiutil detach "$device"
           gmsh_bin="$root/Gmsh.app/Contents/MacOS/gmsh"
           test -x "$gmsh_bin"
           actual_version="$("$gmsh_bin" --version 2>&1 | tr -d '\r\n' || true)"
