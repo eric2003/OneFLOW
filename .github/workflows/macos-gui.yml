@@ -64,6 +64,10 @@ jobs:
           cmake -S . -B "$RUNNER_TEMP/oneflow-geometry-build" \
             -DMPI_ENABLE=ON -DMETIS_ENABLE=ON -DCGNS_ENABLE=ON \
             -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF -DONEFLOW_BUILD_HIP=OFF
+      - name: Build the full OneFLOW runtime and native geometry CLI
+        run: |
+          cmake --build "$RUNNER_TEMP/oneflow-geometry-build" \
+            --config Release --parallel 2
       - name: Smoke-test native geometry CLI
         run: |
           executable="$(find "$RUNNER_TEMP/oneflow-geometry-build/bin" \
