@@ -1,48 +1,18 @@
-name: OneFLOW macOS GUI Contract
+name: OneFLOW_macOS_CI
 
 on:
   push:
     branches: [hexin]
-    paths:
-      - "tools/oneflow_gui/**"
-      - "tools/verification/**"
-      - "docs/implementation-detection.md"
-      - "grid/case_catalog.json"
-      - "grid/stl_to_gmsh/**"
-      - "grid/tests/python/stl_to_gmsh/**"
-      - "tools/requirements-gui.txt"
-      - "tools/geometry_cli/**"
-      - "codes/geometry/**"
-      - "codes/CMakeLists.txt"
-      - "CMakeLists.txt"
-      - "cmake/**"
-      - "docs/source/native_mesh_validation.rst"
-      - ".github/workflows/macos-gui.yml"
   pull_request:
     branches: [hexin]
-    paths:
-      - "tools/oneflow_gui/**"
-      - "tools/verification/**"
-      - "docs/implementation-detection.md"
-      - "grid/case_catalog.json"
-      - "grid/stl_to_gmsh/**"
-      - "grid/tests/python/stl_to_gmsh/**"
-      - "tools/requirements-gui.txt"
-      - "tools/geometry_cli/**"
-      - "codes/geometry/**"
-      - "codes/CMakeLists.txt"
-      - "CMakeLists.txt"
-      - "cmake/**"
-      - "docs/source/native_mesh_validation.rst"
-      - ".github/workflows/macos-gui.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  macos-gui-runtime:
-    name: macOS GUI and Runtime Contract
+  macos-ci:
+    name: macOS OneFLOW Actions
     runs-on: macos-latest
     timeout-minutes: 45
     env:
@@ -83,10 +53,10 @@ jobs:
           cmake -S . -B "$RUNNER_TEMP/oneflow-geometry-build" \
             -DMPI_ENABLE=OFF -DMETIS_ENABLE=OFF -DCGNS_ENABLE=OFF \
             -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF -DONEFLOW_BUILD_HIP=OFF
-      - name: Build native geometry CLI
+      - name: Build OneFLOW and native geometry CLI
         run: |
           cmake --build "$RUNNER_TEMP/oneflow-geometry-build" \
-            --config Release --target OneFLOW_Geometry_CLI --parallel 2
+            --config Release --parallel 2
       - name: Smoke-test native geometry CLI
         run: |
           executable="$(find "$RUNNER_TEMP/oneflow-geometry-build/bin" \
@@ -98,3 +68,14 @@ jobs:
         run: python -m unittest tools.oneflow_gui.test_implementation_selection tools.oneflow_gui.test_mesh_validation tools.verification.test_implementation_events tools.verification.test_implementation_detection
       - name: Test OECD/NEA route catalog contracts on macOS
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_geometry
+      - name: Run shared CTest suite and record test evidence
+        run: |
+          ctest --test-dir "$RUNNER_TEMP/oneflow-geometry-build" --output-on-failure -C Release
+          python -m tools.verification.ctest_evidence --build-dir "$RUNNER_TEMP/oneflow-geometry-build" --configuration Release
+      - name: Run shared mesh workflow, export and contract tests
+        run: |
+          python -m unittest discover -s tools -p 'test_mesh_workflow.py'
+          python -m unittest discover -s tools/mesh_export -p 'test_*.py'
+          python -m unittest discover -s tools/mesh_contracts -p 'test_*.py'
+      - name: Run shared documentation contract tests
+        run: python -m unittest tools.verification.test_contract_catalog
