@@ -315,10 +315,22 @@ class PipeTeeGeometryTest(unittest.TestCase):
             "The static audit must follow the explicit importlib path to the shared native runner.",
         )
         self.assertIn("discover_geometry_executable", shared_runner)
-        self.assertIn('"oecd-nea-vattenfall-tee"', shared_runner)
-        self.assertIn('"--generator-source"', shared_runner)
-        self.assertIn('"mesh-volume"', shared_runner)
-        self.assertIn('"--exact-physical-groups"', shared_runner)
+        for command in (
+            '"oecd-nea-vattenfall-occ-native-case"',
+            '"oecd-nea-vattenfall-occ-to-stl-case"',
+            '"oecd-nea-vattenfall-manual-stl-alias-case"',
+        ):
+            self.assertIn(command, shared_runner)
+        self.assertIn('"--case-directory"', shared_runner)
+        self.assertIn('"--volume-mesh-size"', shared_runner)
+        self.assertNotIn('"oecd-nea-vattenfall-tee"', shared_runner)
+        self.assertNotIn('"mesh-volume"', shared_runner)
+        self.assertNotIn('"mesh-stl-volume"', shared_runner)
+        # The native composite CLI owns route event preparation and writes
+        # stage records under case/events/, never beside result meshes.
+        self.assertIn('caseDirectory / "events"', cli)
+        self.assertIn("refresh_route_event_directory(eventsDirectory);", cli)
+        self.assertIn('eventsDirectory / (sourceStageId + ".events.jsonl")', cli)
         self.assertNotIn("discover_compiler", runner)
         self.assertNotIn("def build(", runner)
         self.assertIn("RunOECDNEAVattenfallTeeCommand", cli)
