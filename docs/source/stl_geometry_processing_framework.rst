@@ -342,29 +342,21 @@ Wire-format compatibility
 -------------------------
 
 The Python and C++ configuration readers use
-`oneflow.generic-multi-plane-cut-request` version 1. The canonical request
-stores boundary identity inside the plane it describes. A volume-mesh request
-must provide exactly one `boundary` object per plane, with
-`subregion_name` and `parent_region`. The canonical Python writer does not
-emit a parallel `region_assignments` array.
-
-The C++ reader retains compatibility with the former top-level
-`region_assignments` array and older per-plane `subregion` /
-`parent_region` fields. These are input adapters only; new case adapters,
-generated request files, tests, and documentation use the nested form.
-Geometry-only in-memory requests may omit all boundary records, but a partial
-set is invalid. This distinction lets the cutter remain independent of CFD
-roles while requiring complete boundary identity whenever the result is
-exported as a volume-mesh-ready region partition.
+`oneflow.generic-multi-plane-cut-request` version 1. Plane records contain
+only geometry fields (`name`, `point`, `normal`, `keep_positive`).
+Physical-region naming is declared independently in the top-level
+`region_assignments` array. Each assignment contains `plane_name`,
+`subregion_name`, and `parent_region`. The readers temporarily accept the
+older per-plane `subregion`/`parent_region` fields as a migration
+compatibility format; new writers must emit only the separated form.
 
 The top-level `tolerance` and `generate_caps` values are configuration
 defaults. Explicit CLI options override them; otherwise the JSON values are
 used, followed by documented compatibility defaults. This precedence is
 tested by the Python CLI regression suite. The C++ JSON reader parses the same
-canonical v1 fields into the typed request. The C++ `PlaneSetStlCutter`
-accepts a plane list. A shared three-port T-shaped fixture qualifies the native
-and Python geometry kernels against the same input STL and named plane
-contract.
+v1 fields into the typed request. The C++ `PlaneSetStlCutter` accepts a
+plane list. A shared three-port T-shaped fixture now qualifies the native and
+Python geometry kernels against the same input STL and named plane contract.
 
 A representative configuration is:
 
@@ -380,31 +372,36 @@ A representative configuration is:
          "name": "main_left",
          "point": [0.0, 0.0, 0.0],
          "normal": [1.0, 0.0, 0.0],
-         "keep_positive": true,
-         "boundary": {
-           "subregion_name": "main_left_inflow",
-           "parent_region": "inflow"
-         }
+         "keep_positive": true
        },
        {
          "name": "branch",
          "point": [0.0, 0.0, 0.0],
          "normal": [0.0, 1.0, 0.0],
-         "keep_positive": true,
-         "boundary": {
-           "subregion_name": "branch_inflow",
-           "parent_region": "inflow"
-         }
+         "keep_positive": true
        },
        {
          "name": "main_right",
          "point": [2.0, 0.0, 0.0],
          "normal": [1.0, 0.0, 0.0],
-         "keep_positive": false,
-         "boundary": {
-           "subregion_name": "main_right_outflow",
-           "parent_region": "outflow"
-         }
+         "keep_positive": false
+       }
+     ],
+     "region_assignments": [
+       {
+         "plane_name": "main_left",
+         "subregion_name": "main_left_inflow",
+         "parent_region": "inflow"
+       },
+       {
+         "plane_name": "branch",
+         "subregion_name": "branch_inflow",
+         "parent_region": "inflow"
+       },
+       {
+         "plane_name": "main_right",
+         "subregion_name": "main_right_outflow",
+         "parent_region": "outflow"
        }
      ]
    }

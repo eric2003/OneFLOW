@@ -221,9 +221,12 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             request_path = Path(command[command.index("--request") + 1])
             request = json.loads(request_path.read_text(encoding="utf-8"))
             self.assertEqual(request["schema"], "oneflow.generic-multi-plane-cut-request")
+            self.assertNotIn("region_assignments", request)
             self.assertEqual(
-                {item["plane_name"]: (item["subregion_name"], item["parent_region"])
-                 for item in request["region_assignments"]},
+                {plane["name"]: (
+                    plane["boundary"]["subregion_name"],
+                    plane["boundary"]["parent_region"],
+                ) for plane in request["planes"]},
                 {
                     "main_left": ("main_left_inflow", "inflow"),
                     "main_right": ("main_right_outflow", "outflow"),
