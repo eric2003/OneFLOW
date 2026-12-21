@@ -83,8 +83,8 @@ class PipeBendManualRouteEventTest(TestCase):
             report = scan_implementation_logs(case)
             self.assertEqual(len(report["implementations"]), 1)
             implementation = report["implementations"][0]
-            self.assertEqual(implementation["classification"], "CPP")
-            self.assertEqual(implementation["status"], "CPP")
+            self.assertEqual(implementation["classification"], "C++")
+            self.assertEqual(implementation["status"], "C++")
             self.assertEqual(
                 implementation["observed_stages"],
                 ["source_stl_generation", "volume_mesh_generation"],
