@@ -331,6 +331,10 @@ def scan_implementation_logs(root: Path, expected_stages: set[str] | None = None
     ]
     if not files:
         diagnostics.append(f"No *.events.jsonl files found under {root}")
+        diagnostics.extend(
+            f"required CORE stage has no event evidence: {stage}"
+            for stage in sorted(expected_stages or set())
+        )
     for item in results:
         diagnostics.extend(
             f"{item['implementation_directory']}: {issue}"
