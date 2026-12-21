@@ -130,7 +130,7 @@ class ImplementationDetectionTest(unittest.TestCase):
             path.write_text(json.dumps(started) + "\n", encoding="utf-8")
             result = inspect_event_file(path)
             self.assertEqual(result["status"], "INCOMPLETE")
-            self.assertTrue(any("stage lifecycle" in issue for issue in result["issues"]))
+            self.assertTrue(any("lifecycle is incomplete or duplicated" in issue for issue in result["issues"]))
 
     def test_stage_lifecycle_start_and_end_is_valid(self):
         with tempfile.TemporaryDirectory() as temporary:
