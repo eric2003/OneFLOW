@@ -86,7 +86,7 @@ class PipeBendRouteEventTest(unittest.TestCase):
             self.assertEqual(implementation["classification"], "Hybrid")
             self.assertEqual(implementation["status"], "Hybrid")
             self.assertEqual(
-                implementation["stages"],
+                implementation["observed_stages"],
                 ["source_geometry_generation", "surface_validation"],
             )
 
