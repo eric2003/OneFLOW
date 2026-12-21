@@ -3876,7 +3876,10 @@ class OECDNEACircularDuctImplementationLayoutTest(unittest.TestCase):
         route_end = source.index("\nint main(", route_start)
         route_source = source[route_start:route_end]
         self.assertIn('caseDirectory / "events"', route_source)
-        self.assertIn("fs::create_directories(eventsDirectory)", route_source)
+        # The shared helper creates and refreshes the persistent directory.
+        # Keep this route-level contract focused on using that common lifecycle.
+        self.assertIn("void refresh_route_event_directory(", source)
+        self.assertIn("refresh_route_event_directory(eventsDirectory);", route_source)
         self.assertIn('pipelineEvents = eventsDirectory /', route_source)
         self.assertIn(
             'genericPlanarCut ? "source_stl_generation" : "source_geometry_producer"',
