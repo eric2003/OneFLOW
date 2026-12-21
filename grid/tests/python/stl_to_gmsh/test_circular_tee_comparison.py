@@ -191,6 +191,10 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertIn('eventsDirectory / "surface_cut.events.jsonl"', dispatcher)
         self.assertIn('eventsDirectory / "cut_surface_export.events.jsonl"', dispatcher)
         self.assertIn('eventsDirectory / "stl_shell_inspection.events.jsonl"', dispatcher)
+        # Preserve the evidence directory and nested stage/component logs.
+        self.assertNotIn("fs::remove_all(eventsDirectory)", dispatcher)
+        self.assertIn("fs::directory_iterator(eventsDirectory)", dispatcher)
+        self.assertIn('filename == "implementation_execution.log"', dispatcher)
 
     def test_native_cpp_stl_routes_use_shared_exporter_and_blind_native_cutter(self):
         automatic = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra"

@@ -30,9 +30,12 @@ those fields are treated as legacy/incomplete evidence rather than guessed.
 Malformed JSON, unsupported schemas, and conflicting implementation identities
 are reported as Invalid with file and line diagnostics.
 
-Current C++ volume-mesh events are emitted by
-`NativeVolumeMeshPipeline.cpp`; until that writer is upgraded and Python core
-stages emit the same contract, the diagnostic intentionally reports old logs as
-legacy/incomplete. A PASS means the logs contain valid language evidence; it
-does not certify that all expected workflow stages ran. Expected-stage coverage
-must be supplied by the workflow/run report before claiming completeness.
+Native C++ route orchestrators and their stage-level CLI pipelines emit the
+same JSONL event schema. Route setup may refresh individual direct event files
+for a new run, but it must preserve the `events` directory and any nested
+stage/component evidence. Python and C++ core events are classified from their
+recorded `language` and `role`, never from launcher language or directory names.
+
+A PASS means the discovered logs contain valid language evidence; it does not
+by itself certify that every expected workflow stage ran. Route acceptance must
+also compare the observed stage set with that route's declared stage contract.

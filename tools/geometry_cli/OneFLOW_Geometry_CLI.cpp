@@ -2538,11 +2538,24 @@ int run_oecd_nea_vattenfall_case(
     const fs::path eventsDirectory = caseDirectory / "events";
     const fs::path resultsDirectory = caseDirectory / "results";
     fs::remove_all(inputDirectory);
-    fs::remove_all(eventsDirectory);
     fs::remove_all(resultsDirectory);
     fs::create_directories(inputDirectory);
     fs::create_directories(eventsDirectory);
     fs::create_directories(resultsDirectory);
+    // The events directory is a persistent evidence location. Refresh only
+    // this route's direct event files; never remove the directory itself or
+    // nested evidence written by another stage/component.
+    for (const auto& entry : fs::directory_iterator(eventsDirectory)) {
+      if (!entry.is_regular_file()) continue;
+      const std::string filename = entry.path().filename().string();
+      const std::string suffix = ".events.jsonl";
+      if (filename.size() >= suffix.size() &&
+          filename.compare(filename.size() - suffix.size(), suffix.size(), suffix) == 0) {
+        fs::remove(entry.path());
+      } else if (filename == "implementation_execution.log") {
+        fs::remove(entry.path());
+      }
+    }
 
     const std::string routeImplementationId = "oecd_nea_vattenfall." + route;
     pipelineRoot = ONEFLOW::PipelineExecutionContext::CreateRoot(
