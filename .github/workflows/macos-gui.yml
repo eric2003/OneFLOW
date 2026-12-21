@@ -1,24 +1,34 @@
+# This is a basic workflow to help you get started with Actions
+
 name: OneFLOW_macOS_CI
 
+# Controls when the workflow will run
 on:
+  # Triggers the workflow on push or pull request events but only for the main branch
   push:
-    branches: [hexin]
+    branches: [ master, hexin ]
   pull_request:
-    branches: [hexin]
+    branches: [ master, hexin ]
   workflow_dispatch:
-
+    inputs:
+      run_extended_mesh_validation:
+        description: Run four S-bend geometry routes plus Gmsh wall-patch parametrization through CGNS, OneFLOW and two-step CFD smoke
+        required: false
+        type: boolean
+        default: false
+  
 permissions:
   contents: read
+  
+env:
+  BUILD_PARALLEL_LEVEL: 4
 
+# A workflow run is made up of one or more jobs that can run sequentially or in parallel
 jobs:
-  macos-ci:
-    name: macOS OneFLOW Actions
+  build:
+    timeout-minutes: 90
+    name: "macOS OneFLOW Actions"
     runs-on: macos-latest
-    timeout-minutes: 45
-    env:
-      QT_QPA_PLATFORM: offscreen
-      PYTHONUNBUFFERED: "1"
-      PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - uses: actions/checkout@v7
       - name: Set up Python
@@ -30,17 +40,18 @@ jobs:
       - name: Compile GUI and verification Python packages
         env:
           PYTHONPYCACHEPREFIX: ${{ runner.temp }}/oneflow-pycache
+          PYTHONDONTWRITEBYTECODE: "1"
         run: python -m compileall -q tools/oneflow_gui tools/verification
       - name: Test shared GUI and runtime contracts on macOS
         run: python -m tools.oneflow_gui.runtime_contracts
       - name: Instantiate the Qt Workbench without probing native tools
         env:
           ONEFLOW_HOME: ${{ runner.temp }}/oneflow-user-data
+          QT_QPA_PLATFORM: offscreen
         run: |
           python - <<'PY'
           from PySide6.QtWidgets import QApplication
           from tools.oneflow_gui.home_window import WorkbenchHomeWindow
-
           app = QApplication([])
           window = WorkbenchHomeWindow()
           assert window.windowTitle() == "OneFLOW Workbench"
@@ -48,45 +59,429 @@ jobs:
           window.close()
           app.processEvents()
           PY
-      - name: Install native build dependencies (MPI, CGNS, METIS)
-        run: brew install cgns metis open-mpi
-      - name: Configure OneFLOW with the Ubuntu feature set
+      - name: Select Apple Clang toolchain
         run: |
+          xcode-select -p
+          clang --version
+          clang++ --version
+          cmake --version
+          make --version
+          sysctl -n hw.ncpu
+          memory_bytes=$(sysctl -n hw.memsize)
+          echo "Memory: $((memory_bytes / 1024 / 1024 / 1024)) GiB"
+        shell: bash
+      - name: Install third-party libraries
+        run: brew install hdf5 cgns metis open-mpi
+        shell: bash
+      - name: CMake Build and Install
+        env:
+          CC: clang
+          CXX: clang++
+        run: |
+          set -euo pipefail
+          echo "===== Build environment ====="
+          echo "Processor count: $(sysctl -n hw.ncpu)"
+          echo "Apple Clang: $(clang --version | head -n 1)"
+          echo "Apple Clang++: $(clang++ --version | head -n 1)"
+          echo "CMake: $(cmake --version | head -n 1)"
+          echo "Make: $(make --version | head -n 1)"
+          echo "Build parallel level: ${{ env.BUILD_PARALLEL_LEVEL }}"
+
+          cd "${{ github.workspace }}"
+          mkdir -p build
+          cd build
           mpi_prefix="$(brew --prefix open-mpi)"
           cgns_prefix="$(brew --prefix cgns)"
           metis_prefix="$(brew --prefix metis)"
+          hdf5_prefix="$(brew --prefix hdf5)"
           export MPI_HOME_INC="$mpi_prefix/include"
           export MPI_HOME_LIB="$mpi_prefix/lib/libmpi.dylib"
           export CGNS_HOME_INC="$cgns_prefix/include"
-          export CGNS_HOME_LIB="$cgns_prefix/lib/libcgns.dylib"
+          export CGNS_HOME_LIB="$(find "$cgns_prefix/lib" -maxdepth 1 -name 'libcgns.*' -print -quit)"
           export METIS_HOME_INC="$metis_prefix/include"
-          export METIS_HOME_LIB="$metis_prefix/lib/libmetis.dylib"
-          cmake -S . -B "$RUNNER_TEMP/oneflow-geometry-build" \
-            -DMPI_ENABLE=ON -DMETIS_ENABLE=ON -DCGNS_ENABLE=ON \
-            -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF -DONEFLOW_BUILD_HIP=OFF
-      - name: Build the full OneFLOW runtime and native geometry CLI
+          export METIS_HOME_LIB="$(find "$metis_prefix/lib" -maxdepth 1 -name 'libmetis.*' -print -quit)"
+          test -n "$CGNS_HOME_LIB" && test -f "$CGNS_HOME_LIB"
+          test -n "$METIS_HOME_LIB" && test -f "$METIS_HOME_LIB"
+          export CMAKE_PREFIX_PATH="$mpi_prefix:$cgns_prefix:$metis_prefix:$hdf5_prefix"
+
+          echo "===== CMake Configure ====="
+          configure_start=$(date +%s)
+          cmake -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF \
+            -DONEFLOW_AUTO_ENABLE_HIP=OFF -DONEFLOW_ENABLE_HIP=OFF \
+            -DONEFLOW_ACCEL_BACKEND=CPU \
+            -DCMAKE_INSTALL_PREFIX="${{ github.workspace }}/Run" ../
+          configure_end=$(date +%s)
+          echo "CMake Configure: $((configure_end - configure_start)) s"
+
+          echo "===== CMake Build ====="
+          build_start=$(date +%s)
+          make -j "${{ env.BUILD_PARALLEL_LEVEL }}"
+          build_end=$(date +%s)
+          echo "CMake Build: $((build_end - build_start)) s"
+
+          echo "===== CMake Install ====="
+          install_start=$(date +%s)
+          make install
+          install_end=$(date +%s)
+          echo "CMake Install: $((install_end - install_start)) s"
+        shell: bash
+      - name: Unit Test
+        env:
+          CC: clang
+          CXX: clang++
         run: |
-          cmake --build "$RUNNER_TEMP/oneflow-geometry-build" \
-            --config Release --parallel 2
-      - name: Smoke-test native geometry CLI
+          set -euo pipefail
+          brew_prefix="$(brew --prefix)"
+          export DYLD_LIBRARY_PATH="${{ github.workspace }}/Run/lib:$brew_prefix/lib:${DYLD_LIBRARY_PATH:-}"
+          cd "${{ github.workspace }}/build"
+          ctest --output-on-failure
+          cd "${{ github.workspace }}"
+          python -m tools.verification.ctest_evidence --build-dir build
+          cd "${{ github.workspace }}/build"
+          python -m unittest discover -s ../tools -p 'test_mesh_workflow.py'
+          python -m unittest discover -s ../tools/mesh_export -p 'test_*.py'
+          python -m unittest discover -s ../tools/mesh_contracts -p 'test_*.py'
+        shell: bash
+      - name: Documentation contract tests
+        # tools/verification resolves declared documentation paths as real
+        # repository files, so it catches a stale path left by a directory move
+        # (the docs root was renamed once and this suite went red unnoticed).
+        # It previously ran only on `hexin` via python-tools.yml, which left
+        # `master` free to break silently.
+        run: python3 -m unittest tools.verification.test_contract_catalog
+        shell: bash
+      - name: Run OneFLOW Regression Tests
+        env:
+          prefix: ${{ github.workspace }}/Run
         run: |
-          executable="$(find "$RUNNER_TEMP/oneflow-geometry-build/bin" \
-            -type f -name OneFLOW_Geometry_CLI -perm -u+x -print -quit)"
-          test -n "$executable"
-          echo "ONEFLOW_GEOMETRY_EXECUTABLE=$executable" >> "$GITHUB_ENV"
-          "$executable" list
+          set -euo pipefail
+          brew_prefix="$(brew --prefix)"
+          export PATH="${{ env.prefix }}/bin:${{ env.prefix }}/lib:$PATH"
+          export DYLD_LIBRARY_PATH="${{ env.prefix }}/lib:$brew_prefix/lib:${DYLD_LIBRARY_PATH:-}"
+          test -x "${{ env.prefix }}/bin/OneFLOW"
+          test -d "${{ env.prefix }}/bin/system"
+          OneFLOW
+          cd "${{ github.workspace }}/test"
+          python -m py_compile test.py gui.py residual_db.py
+          python --version
+          python test.py "mpirun -np 1" "OneFLOW" "suites/ci-serial.txt" "baselines/residual-baseline.json" "1e-8"
+        shell: bash
+
+      - name: Restore cached Gmsh 4.15.2 for OECD/NEA native C++ validation
+        id: gmsh_setup
+        uses: ./.github/actions/setup-gmsh
+
+      - name: Install Gmsh Python API dependencies for OECD/NEA native C++ validation
+        if: steps.gmsh_setup.outputs.available == 'true'
+        run: python -m pip install numpy gmsh==4.15.2
+
+      - name: Verify OECD/NEA native C++ STL and Gmsh surface-to-volume mesh
+        if: steps.gmsh_setup.outputs.available == 'true'
+        timeout-minutes: 45
+        env:
+          ONEFLOW_HOME: ${{ runner.temp }}/oneflow-oecd-nea-native-cpp-home
+        shell: bash
+        run: |
+          set -euo pipefail
+          geometry_executable="$(find "$GITHUB_WORKSPACE/build" -type f -name OneFLOW_Geometry_CLI -perm -u+x -print -quit)"
+          test -n "$geometry_executable"
+          case_root="$RUNNER_TEMP/oneflow-oecd-nea-native-cpp-stl"
+          # Exercise the same benchmark-specific native CLI command selected by the GUI.
+          "$geometry_executable" oecd-nea-vattenfall-occ-to-stl-case \
+            --case-directory "$case_root" \
+            --gmsh "$GMSH_EXECUTABLE" \
+            --mesh-size 0.03 \
+            --operating-mode main_left_branch_inlets
+          stl="$case_root/input/pipe_tee_oecd_nea_vattenfall.stl"
+          surface_mesh="$case_root/input/pipe_tee_oecd_nea_vattenfall.surface.msh"
+          volume_mesh="$case_root/results/pipe_tee_oecd_nea_vattenfall.msh"
+          report="$case_root/results/pipe_tee_oecd_nea_vattenfall.report.json"
+          route_report="$case_root/results/occ_to_stl.route-report.json"
+          for artifact in "$stl" "$surface_mesh" "$volume_mesh" "$report" "$route_report"; do
+            test -s "$artifact" || { echo "Missing or empty OECD/NEA artifact: $artifact"; exit 1; }
+          done
+          python - "$report" "$route_report" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          route = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+          assert report.get("validated") is True and report.get("status") == "success", report
+          assert route.get("validated") is True and route.get("route") == "occ_to_stl", route
+          assert "native_cpp_oecd_nea_occ_source_native_cpp_stl_volume_mesher" in route.get("implementation", ""), route
+          print("PASS: OECD/NEA OCC-to-STL native C++ route and route evidence validated")
+          PY
+
+          occ_native_root="$case_root/occ-native"
+          echo "===== OECD/NEA OCC Native: direct native C++ route command ====="
+          "$geometry_executable" oecd-nea-vattenfall-occ-native-case \
+            --case-directory "$occ_native_root" \
+            --gmsh "$GMSH_EXECUTABLE" \
+            --mesh-size 0.05 \
+            --operating-mode main_left_branch_inlets
+          occ_native_report="$occ_native_root/results/pipe_tee_oecd_nea_vattenfall.report.json"
+          occ_native_route_report="$occ_native_root/results/occ_native.route-report.json"
+          test -s "$occ_native_root/results/pipe_tee_oecd_nea_vattenfall.msh"
+          test -s "$occ_native_report"
+          test -s "$occ_native_route_report"
+          python - "$occ_native_report" "$occ_native_route_report" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          mesh = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          route = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+          assert mesh.get("validated") is True and mesh.get("status") == "success", mesh
+          assert route.get("validated") is True and route.get("route") == "occ_native", route
+          assert "native_cpp_oecd_nea_occ_volume_mesher" in route.get("implementation", ""), route
+          print("PASS: OECD/NEA OCC Native completed through the native C++ volume mesher")
+          PY
+
+          manual_alias_root="$case_root/manual-stl-alias"
+          echo "===== OECD/NEA Manual STL alias: direct native C++ route command ====="
+          "$geometry_executable" oecd-nea-vattenfall-manual-stl-alias-case \
+            --case-directory "$manual_alias_root" \
+            --gmsh "$GMSH_EXECUTABLE" \
+            --mesh-size 0.03 \
+            --operating-mode main_left_branch_inlets
+          manual_alias_report="$manual_alias_root/results/pipe_tee_oecd_nea_vattenfall.report.json"
+          manual_alias_route_report="$manual_alias_root/results/manual_stl.route-report.json"
+          test -s "$manual_alias_root/input/pipe_tee_oecd_nea_vattenfall.stl"
+          test -s "$manual_alias_root/input/pipe_tee_oecd_nea_vattenfall.surface.msh"
+          test -s "$manual_alias_root/results/pipe_tee_oecd_nea_vattenfall.msh"
+          test -s "$manual_alias_report"
+          test -s "$manual_alias_route_report"
+          python - "$manual_alias_report" "$manual_alias_route_report" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          mesh = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          route = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+          assert mesh.get("validated") is True and mesh.get("status") == "success", mesh
+          assert route.get("validated") is True and route.get("route") == "manual_stl", route
+          assert route.get("temporary_alias") is True, route
+          assert route.get("aliased_route") == "occ_to_stl", route
+          print("PASS: OECD/NEA Manual STL alias explicitly reuses the native C++ OCC-to-STL producer")
+          PY
+
+          generic_case_root="$case_root/generic-planar-cut"
+          echo "===== OECD/NEA Generic Planar Cut: direct native C++ route command ====="
+          "$geometry_executable" oecd-nea-vattenfall-generic-planar-cut-case \
+            --case-directory "$generic_case_root" \
+            --gmsh "$GMSH_EXECUTABLE" \
+            --mesh-size 0.03 \
+            --operating-mode main_left_branch_inlets \
+            --cut-inset-diameter-factor 0.5
+          generic_report="$generic_case_root/results/pipe_tee_oecd_nea_vattenfall.report.json"
+          generic_route_report="$generic_case_root/results/oecd_nea_vattenfall_generic_planar_cut.route-report.json"
+          test -s "$generic_report"
+          test -s "$generic_route_report"
+          python - "$generic_report" "$generic_route_report" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          mesh_report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          route_report = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+          assert mesh_report.get("validated") is True, mesh_report
+          assert mesh_report.get("geometry_validation", {}).get("status") == "PASS", mesh_report
+          assert route_report.get("validated") is True, route_report
+          assert "native_cpp_stl_volume_mesher" in route_report.get("implementation", ""), route_report
+          assert "native_stl_volume_mesh" in route_report.get("commands", {}), route_report
+          print("PASS: OECD/NEA Generic Planar Cut completed native C++ source, cut and STL volume meshing")
+          PY
+
+          echo "===== Detect implementation language from all four OECD/NEA route event logs ====="
+          python - "$case_root" <<'PY'
+          import sys
+          from pathlib import Path
+          from tools.verification.implementation_detection import scan_implementation_logs
+
+          root = Path(sys.argv[1])
+          report = scan_implementation_logs(root)
+          expected = {
+              "oecd_nea_vattenfall.occ_native",
+              "oecd_nea_vattenfall.occ_to_stl",
+              "oecd_nea_vattenfall.manual_stl",
+              "oecd_nea_vattenfall.generic_planar_cut",
+          }
+          items = report["implementations"]
+          actual = {tuple(item["implementation_ids"]) for item in items}
+          assert report["status"] == "PASS", report
+          assert len(items) == 4, report
+          assert actual == {(name,) for name in expected}, report
+          assert all(item["classification"] == "C++" and item["status"] == "C++" for item in items), report
+          assert all(event["status"] == "VALID" for item in items for event in item["event_files"]), report
+          assert all(event["modules"] for item in items for event in item["event_files"]), report
+          assert all(Path(event["path"]).parent.name == "events" for item in items for event in item["event_files"]), report
+          generic = next(item for item in items if item["implementation_ids"] == ["oecd_nea_vattenfall.generic_planar_cut"])
+          assert generic["execution_graph"] is True, generic
+          for item in sorted(items, key=lambda entry: entry["implementation_ids"]):
+              print(f"PASS: {item['implementation_ids'][0]} classification={item['classification']} event_files={len(item['event_files'])}")
+          PY
+
+
+      - name: Verify native C++ validator evidence through shared Mesh-to-CFD integration runner
+        if: steps.gmsh_setup.outputs.available == 'true'
+        timeout-minutes: 20
+        env:
+          ONEFLOW_HOME: ${{ runner.temp }}/oneflow-oecd-nea-gui-evidence-home
+          ONEFLOW_EXE: ${{ github.workspace }}/Run/bin/OneFLOW
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DYLD_LIBRARY_PATH="${{ github.workspace }}/Run/lib:$(brew --prefix)/lib:${DYLD_LIBRARY_PATH:-}"
+          native_case_root="$RUNNER_TEMP/oneflow-oecd-nea-native-cpp-stl"
+          stage_root="$RUNNER_TEMP/oneflow-oecd-nea-gui-evidence-validation"
+          python -m tools.oneflow_gui.native_mesh_evidence_integration \
+            --native-case-root "$native_case_root" \
+            --stage-root "$stage_root" \
+            --oneflow-executable "$ONEFLOW_EXE" \
+            --gmsh "$GMSH_EXECUTABLE"
+
+      - name: Report OECD/NEA native C++ validation was not run
+        if: steps.gmsh_setup.outputs.available != 'true'
+        shell: bash
+        run: |
+          echo "::warning::OECD/NEA native C++ STL/Gmsh validation NOT RUN: Gmsh 4.15.2 was unavailable; this is not a passing validation."
+          echo "OECD/NEA native C++ STL/Gmsh validation NOT RUN: Gmsh 4.15.2 was unavailable; this is not a passing validation." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload OECD/NEA native C++ mesh evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oecd-nea-native-cpp-mesh-macos
+          path: |
+            ${{ runner.temp }}/oneflow-oecd-nea-native-cpp-stl
+            ${{ runner.temp }}/oneflow-oecd-nea-gui-evidence-home
+            ${{ runner.temp }}/oneflow-oecd-nea-gui-evidence-validation
+          if-no-files-found: ignore
+
+      - name: Run all S-bend routes through CGNS, OneFLOW and two-step CFD smoke
+        timeout-minutes: 30
+        if: steps.gmsh_setup.outputs.available == 'true' && github.event_name == 'workflow_dispatch' && inputs.run_extended_mesh_validation
+        env:
+          ONEFLOW_HOME: ${{ runner.temp }}/oneflow-s-bend-route-home
+          ONEFLOW_EXE: ${{ github.workspace }}/Run/bin/OneFLOW
+        run: |
+          set -euo pipefail
+          test -x "$ONEFLOW_EXE"
+          test -x "$GMSH_EXECUTABLE"
+          export DYLD_LIBRARY_PATH="${{ github.workspace }}/Run/lib:$(brew --prefix)/lib:${DYLD_LIBRARY_PATH:-}"
+          geometry_executable="$(find "$GITHUB_WORKSPACE/build" -type f -name OneFLOWGeometry -perm -u+x -print -quit)"
+          test -n "$geometry_executable"
+          export ONEFLOW_GEOMETRY_EXECUTABLE="$geometry_executable"
+          for implementation in python_reference native_cpp_geometry; do
+            export ONEFLOW_HOME="$RUNNER_TEMP/oneflow-s-bend-route-home/$implementation"
+            for route in occ_native occ_to_stl manual_stl generic_planar_cut; do
+              case_id="stl_to_gmsh_pipe_bend_s_bend_${route}"
+              echo "===== S-bend route: ${route} [${implementation}] ====="
+              python -m tools.oneflow_gui.mesh_validation \
+                --oneflow-executable "$ONEFLOW_EXE" \
+                --gmsh "$GMSH_EXECUTABLE" \
+                --mesh-case-id "$case_id" \
+                --implementation-id "$implementation" \
+                --cfd-template-id laminar_flat_plate \
+                --max-steps 2
+
+              route_root="$ONEFLOW_HOME/mesh-validation/pipe_bend/s_bend/${route}/automatic_tetrahedra/inlet_outlet"
+              report="$route_root/mesh-validation-report.json"
+              test -s "$report"
+              python - "$report" "$route" "$route_root" "$implementation" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          report_path, route, root, implementation = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3]), sys.argv[4]
+          report = json.loads(report_path.read_text(encoding="utf-8"))
+          assert report["exit_code"] == 0, report
+          assert report["geometry_source"] == route, report
+          assert report["geometry_variant"] == "s_bend", report
+          assert report["geometry_implementation_id"] == implementation, report
+          for stage in ("mesh_generation", "gmsh_to_cgns", "cgns_to_oneflow", "cfd_smoke"):
+              assert report["stages"][stage]["status"] == "PASS", (route, implementation, stage, report["stages"][stage])
+          assert report["metrics"]["physical_group_count"] >= 4, report["metrics"]
+          for relative in (
+              "stl_to_gmsh/results/s_bend.msh",
+              "gmsh_to_cgns/results/s_bend.cgns",
+              "cgns_to_oneflow/results/s_bend.oneflow.grid",
+              "cgns_to_oneflow/results/s_bend_bcRegionMap.txt",
+          ):
+              artifact = root / relative
+              assert artifact.is_file() and artifact.stat().st_size > 0, artifact
+          region_map = (root / "cgns_to_oneflow/results/s_bend_bcRegionMap.txt").read_text(encoding="utf-8")
+          for name in ("wall", "inflow", "outflow"):
+              assert name in region_map, (route, implementation, name, region_map)
+          print(f"PASS: {route} [{implementation}] completed all four stages and produced all handoff artifacts")
+          PY
+            done
+          done
+
+          # Apply Gmsh's parametrizable-patch classification to the same S-bend
+          # shell, then pass that MSH through the common CGNS/OneFLOW/CFD graph.
+          parameterization_root="$ONEFLOW_HOME/mesh-validation/pipe_bend/s_bend/parametrization"
+          input_root="$parameterization_root/input"
+          mkdir -p "$input_root"
+          python grid/stl_to_gmsh/3d/pipe_bend/s_bend/geometry/python/generate_s_bend.py \
+            --output "$input_root/s_bend.stl"
+          python grid/stl_to_gmsh/3d/pipe_bend/s_bend/parametrization/compare_parametrization.py \
+            --stl "$input_root/s_bend.stl" \
+            --region-manifest "$input_root/region_manifest_unified.json" \
+            --output-directory "$parameterization_root/comparison" \
+            --gmsh "$GMSH_EXECUTABLE" --mesh-size 0.30 --timeout-seconds 120 \
+            --mode compare
+          patch_mesh="$parameterization_root/comparison/gmsh_wall_patches/s_bend.msh"
+          test -s "$patch_mesh"
+
+          patch_stage_root="$ONEFLOW_HOME/mesh-validation/pipe_bend/s_bend/gmsh_wall_patches/automatic_tetrahedra/inlet_outlet"
+          python -m tools.oneflow_gui.mesh_validation \
+            --oneflow-executable "$ONEFLOW_EXE" --gmsh "$GMSH_EXECUTABLE" \
+            --mesh-case-id stl_to_gmsh_pipe_bend_s_bend \
+            --cfd-template-id laminar_flat_plate --max-steps 2 \
+            --mesh-file "$patch_mesh" --stage-root "$patch_stage_root"
+          patch_report="$patch_stage_root/mesh-validation-report.json"
+          test -s "$patch_report"
+          python - "$patch_report" "$patch_stage_root" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          report_path, root = Path(sys.argv[1]), Path(sys.argv[2])
+          report = json.loads(report_path.read_text(encoding="utf-8"))
+          assert report["exit_code"] == 0, report
+          assert report["mesh_input_mode"] == "existing_mesh", report
+          assert report["mesh_implementation"] == "existing_mesh", report
+          for stage in ("existing_msh_input", "gmsh_to_cgns", "cgns_to_oneflow", "cfd_smoke"):
+              assert report["stages"][stage]["status"] == "PASS", (stage, report["stages"][stage])
+          assert report["metrics"]["physical_group_count"] >= 4, report["metrics"]
+          for relative in (
+              "stl_to_gmsh/results/s_bend.msh",
+              "gmsh_to_cgns/results/s_bend.cgns",
+              "cgns_to_oneflow/results/s_bend.oneflow.grid",
+              "cgns_to_oneflow/results/s_bend_bcRegionMap.txt",
+          ):
+              artifact = root / relative
+              assert artifact.is_file() and artifact.stat().st_size > 0, artifact
+          region_map = (root / "cgns_to_oneflow/results/s_bend_bcRegionMap.txt").read_text(encoding="utf-8")
+          for name in ("wall", "inflow", "outflow"):
+              assert name in region_map, (name, region_map)
+          print("PASS: Gmsh-classified S-bend wall patches completed CGNS, OneFLOW and two-step CFD smoke")
+          PY
+
+          # Isolate the intersecting-cylinder wall from the full CFD pipeline.
+          cylinder_parametrization_root="$ONEFLOW_HOME/mesh-validation/pipe_tee/circular_duct/parametrization"
+          python grid/stl_to_gmsh/3d/pipe_tee/circular_duct/parametrization/compare_cylinder_intersection.py \
+            --output-directory "$cylinder_parametrization_root" \
+            --source-edge-lengths 0.12 0.06 --target-mesh-size 0.03
+          test -s "$cylinder_parametrization_root/comparison.report.json"
+
+      - name: Upload S-bend route Mesh-to-CFD evidence
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.run_extended_mesh_validation
+        uses: actions/upload-artifact@v4
+        with:
+          name: s-bend-route-mesh-cfd-smoke-macos
+          path: ${{ runner.temp }}/oneflow-s-bend-route-home
+          if-no-files-found: ignore
+
       - name: Test cross-platform Mesh-to-CFD implementation contracts on macOS
         run: python -m unittest tools.oneflow_gui.test_implementation_selection tools.oneflow_gui.test_mesh_validation tools.verification.test_implementation_events tools.verification.test_implementation_detection
       - name: Test OECD/NEA route catalog contracts on macOS
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_geometry
-      - name: Run shared CTest suite and record test evidence
-        run: |
-          ctest --test-dir "$RUNNER_TEMP/oneflow-geometry-build" --output-on-failure -C Release
-          python -m tools.verification.ctest_evidence --build-dir "$RUNNER_TEMP/oneflow-geometry-build" --configuration Release
-      - name: Run shared mesh workflow, export and contract tests
-        run: |
-          python -m unittest discover -s tools -p 'test_mesh_workflow.py'
-          python -m unittest discover -s tools/mesh_export -p 'test_*.py'
-          python -m unittest discover -s tools/mesh_contracts -p 'test_*.py'
-      - name: Run shared documentation contract tests
-        run: python -m unittest tools.verification.test_contract_catalog

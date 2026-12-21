@@ -176,10 +176,13 @@ serialization or UI-rendering boundary.
   frameworks and duplicate helpers.
 - Keep platform-specific behavior at a narrow boundary and expose portable semantics to
   callers.
-- Keep the primary macOS CI build aligned with Ubuntu's enabled feature set: build with MPI,
-  CGNS, and METIS available so the same production source families are compiled and tested.
-  Allow only the platform-specific compiler and package-manager paths to differ; exercise
-  dependency-disabled configurations in focused jobs rather than weakening the main macOS build.
+- Keep macOS CI at full functional parity with Ubuntu CI: the default build/install,
+  CTest, Python tool suites, OneFLOW regression tests, pinned native-tool integration
+  checks, evidence artifacts, and opt-in extended mesh-validation jobs must all have
+  corresponding macOS coverage. Preserve the same enabled MPI, CGNS, and METIS feature
+  set. Only adapt the compiler, package manager, executable/library paths, and genuinely
+  platform-specific runtime details; a GUI-only macOS workflow is not a substitute for
+  the full cross-platform validation graph.
 
 ### Optional dependency types must not leak into disabled builds
 

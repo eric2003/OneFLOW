@@ -3,7 +3,7 @@ description: Restore or install and verify the pinned Gmsh 4.15.2 command-line d
 outputs:
   available:
     description: Whether a verified Gmsh 4.15.2 executable is available.
-    value: ${{ steps.install_linux.outputs.available || steps.install_windows.outputs.available || 'false' }}
+    value: ${{ steps.install_linux.outputs.available || steps.install_windows.outputs.available || steps.install_macos.outputs.available || 'false' }}
 runs:
   using: composite
   steps:
@@ -142,3 +142,77 @@ runs:
         Write-Host "Gmsh 4.15.2 is ready: $($gmsh.FullName)"
         "available=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
         "Gmsh 4.15.2 is available and verified; Gmsh integration tests will run." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+
+    - name: Install or reuse Gmsh 4.15.2 (macOS)
+      id: install_macos
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        set -euo pipefail
+        root="$RUNNER_TEMP/oneflow-gmsh-4.15.2"
+        gmsh_bin="$(find "$root" -type f -path '*/Contents/MacOS/gmsh' -print -quit 2>/dev/null || true)"
+        available=false
+        if [[ -n "$gmsh_bin" ]]; then
+          actual_version="$("$gmsh_bin" --version 2>&1 | tr -d '\r\n' || true)"
+          [[ "$actual_version" == "4.15.2" ]] && available=true
+        fi
+
+        if [[ "$available" != true ]]; then
+          rm -rf "$root"
+          mkdir -p "$root"
+          if [[ "$(uname -m)" == "arm64" ]]; then
+            platform="MacOSARM"
+          else
+            platform="MacOSX"
+          fi
+          archive="$RUNNER_TEMP/gmsh-4.15.2-$platform.dmg"
+          checksum="$archive.sha256"
+          downloaded=false
+          for host in gmsh.info www.gmsh.info; do
+            for directory in macOS MacOSX; do
+              base="https://$host/bin/$directory"
+              rm -f "$archive" "$checksum"
+              if curl --fail --show-error --location --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 30 --max-time 300 \
+                  "$base/gmsh-4.15.2-$platform.dmg" -o "$archive" \
+                && curl --fail --show-error --location --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 30 --max-time 60 \
+                  "$base/gmsh-4.15.2-$platform.dmg.sha256" -o "$checksum"; then
+                expected="$(awk '{print $1}' "$checksum")"
+                actual="$(shasum -a 256 "$archive" | awk '{print $1}')"
+                if [[ -n "$expected" && "$actual" == "$expected" ]]; then
+                  downloaded=true
+                  break 2
+                fi
+                echo "::warning::Gmsh macOS DMG checksum mismatch from $base."
+              fi
+            done
+          done
+
+          if [[ "$downloaded" != true ]]; then
+            echo "::error::Unable to download and verify Gmsh 4.15.2 for macOS ($platform)."
+            exit 1
+          fi
+
+          mount="$RUNNER_TEMP/oneflow-gmsh-mount"
+          mkdir -p "$mount"
+          hdiutil attach "$archive" -quiet -nobrowse -readonly -mountpoint "$mount"
+          app="$(find "$mount" -maxdepth 3 -name '*.app' -print -quit)"
+          if [[ -z "$app" ]]; then
+            hdiutil detach "$mount" -quiet
+            echo "::error::Gmsh DMG did not contain an application bundle."
+            exit 1
+          fi
+          ditto "$app" "$root/Gmsh.app"
+          hdiutil detach "$mount" -quiet
+          gmsh_bin="$root/Gmsh.app/Contents/MacOS/gmsh"
+          test -x "$gmsh_bin"
+          actual_version="$("$gmsh_bin" --version 2>&1 | tr -d '\r\n' || true)"
+          if [[ "$actual_version" != "4.15.2" ]]; then
+            echo "::error::Expected Gmsh 4.15.2, got '$actual_version'."
+            exit 1
+          fi
+        fi
+
+        dirname "$gmsh_bin" >> "$GITHUB_PATH"
+        echo "GMSH_EXECUTABLE=$gmsh_bin" >> "$GITHUB_ENV"
+        echo "available=true" >> "$GITHUB_OUTPUT"
+        echo "Verified Gmsh 4.15.2 is available on macOS: $gmsh_bin" >> "$GITHUB_STEP_SUMMARY"

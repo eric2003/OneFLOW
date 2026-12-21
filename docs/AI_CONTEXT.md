@@ -1,6 +1,30 @@
 <!-- Entry point. Added 2026-11-08 so a fresh session finds the right mainline,
      the fixed cluster paths and the trap list before reading 600 lines of history. -->
 
+## 2026-12-21 continuation: bring macOS CI to full Ubuntu parity
+
+Starting `hexin` HEAD: `81f0f44e44a33ab23381a9464aa090094f8a49a2`.
+
+- The previous macOS workflow was a GUI/contract-focused job with a partial native
+  geometry build. It did not mirror Ubuntu's complete default build/install, CTest,
+  Python mesh/export/contract suites, installed OneFLOW regression, pinned Gmsh
+  integration, OECD/NEA native C++ route acceptance, or opt-in S-bend Mesh-to-CFD graph.
+- The updated macOS workflow carries the Ubuntu validation graph forward, adapting
+  Apple Clang, Homebrew dependency paths, macOS dynamic-library loading, and the pinned
+  Gmsh macOS application bundle. Existing macOS GUI smoke checks remain included.
+- The shared Gmsh setup action now supports macOS with architecture-matched Gmsh 4.15.2
+  DMGs, checksum verification, and cache reuse.
+- Status at documentation update: workflow definitions implemented; macOS runtime
+  execution and exact-commit Actions results remain unverified until CI completes.
+- Deferred: source-file dependency metadata refactor. This parity slice does not broaden
+  optional-dependency condition compilation beyond enabling the same MPI/CGNS/METIS
+  feature set as Ubuntu.
+
+Next: inspect exact-commit macOS logs and fix concrete platform-specific failures without
+weakening or dropping Ubuntu-equivalent validation stages.
+
+---
+
 ## Start here (checked 2026-11-19)
 
 This repository carries **two independent mainlines**. Decide which one a request targets first.
