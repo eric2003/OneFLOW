@@ -1,0 +1,72 @@
+{
+  "schema": "oneflow.mesh-stage-case",
+  "version": 1,
+  "id": "variable_section_duct_rectangular_c_bend_diffuser",
+  "title": "Variable-Section Rectangular C-Bend Diffuser",
+  "dimension": 3,
+  "group": "Variable-Section Duct",
+  "description": "A 90-degree rectangular C-bend diffuser with linearly expanding radial width and constant height. Four independent geometry routes are available in Mesh-to-CFD Validation. The generated STL is also available as a Geometry preset in STL to Gmsh.",
+  "naming": {
+    "geometry": "variable_section_duct/rectangular_c_bend_diffuser",
+    "mesh": "automatic_tetrahedra"
+  },
+  "generator": {
+    "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/geometry/python/generate_c_bend.py",
+    "output": "rectangular_c_bend_diffuser.stl",
+    "parameters": {},
+    "units": "m"
+  },
+  "routes": [
+    "occ_native",
+    "occ_to_stl",
+    "manual_stl",
+    "generic_planar_cut"
+  ],
+  "stages": [
+    {
+      "id": "stl",
+      "label": "Geometry / STL",
+      "status": "READY",
+      "note": "Generate the parameterized rectangular C-bend diffuser surface as an independent STL asset for the standard STL-to-Gmsh entry point."
+    },
+    {
+      "id": "geometry",
+      "label": "Parameterized C-bend geometry",
+      "status": "READY",
+      "note": "Formula and station dimensions are shared by the Manual STL and OCC geometry adapters."
+    },
+    {
+      "id": "surface",
+      "label": "Surface mesh and STL remeshing",
+      "status": "IN_PROGRESS",
+      "note": "Validate wall/inflow/outflow and remesh STL routes with the shared Gmsh ClassifySurfaces/CreateGeometry/Mesh 2 pipeline."
+    },
+    {
+      "id": "gmsh",
+      "label": "Tetrahedral volume mesh",
+      "status": "IN_PROGRESS",
+      "note": "All four route runners require non-empty wall, inflow, outflow and fluid_domain groups plus surface triangles and tetrahedra."
+    },
+    {
+      "id": "cgns",
+      "label": "CGNS conversion",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "oneflow",
+      "label": "OneFLOW ingestion",
+      "status": "NOT_IMPLEMENTED"
+    },
+    {
+      "id": "cfd_smoke",
+      "label": "Two-step CFD Smoke Test",
+      "status": "NOT_IMPLEMENTED",
+      "note": "Verify CGNS region/BC/data-structure import, then a few solver iterations. This is workflow connectivity only, not physical validation."
+    }
+  ],
+  "mesh_defaults": {
+    "density_preset": "coarse",
+    "target_size": 0.02,
+    "scope": "mesh_generation_smoke"
+  }
+}

@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "id": "runtime/gui-process-execution",
+  "title": "GUI process execution and cancellation lifecycle",
+  "domain": "runtime",
+  "kind": "state_transition",
+  "status": "implemented",
+  "overview": "Ensure commands launched by the OneFLOW GUI have process-tree cancellation, direct-child reaping, output-pipe completion, and an explicit task outcome.",
+  "principle": "A task owns the process it starts and must not report final completion before its direct child has exited and its output reader has finished. Cancellation is a lifecycle transition, not merely a request to terminate the root PID. Platform-specific process-tree operations belong at the process-control boundary; task-specific result semantics remain with each runner.",
+  "references": [
+    "docs/plans/verification-contract-workbench.md",
+    "tools/verification/README.md"
+  ],
+  "architecture": "The GUI test worker, Case Database runner, and workflow process runner create isolated process groups and delegate shutdown to process_control. terminate_and_reap applies a shared escalation policy. Each caller retains ownership of its output forwarding and typed result. This contract is separate from the accelerator runtime lifecycle contract: it governs operating-system processes launched by the desktop workbench, not backend resource finalization inside the solver. Owned Job Object and POSIX process-group cleanup each use one bounded retry and retain first-attempt diagnostics. Cancellation/output-failure termination results are carried into cleanup evidence: a failed tree attempt receives one cleanup retry, while a successful POSIX tree termination is not repeated. Windows Job Object attachment returns a structured ownership result with the failing API stage, Win32 error code when available, and temporary-handle close outcome. Both streaming execution and detached-host execution carry this result into cleanup evidence; unsupported non-Windows attachment is distinct from a failed Windows attachment.",
+  "implementation": {
+    "source_paths": [
+      "tools/oneflow_gui/process_control.py",
+      "tools/oneflow_gui/process_execution.py",
+      "tools/oneflow_gui/background_task_host.py",
+      "tools/oneflow_gui/test_process_control.py",
+      "tools/oneflow_gui/test_process_execution.py",
+      "tools/oneflow_gui/test_background_task_host.py"
+    ]
+  },
+  "documentation": {
+    "paths": [
+      "docs/source/gui_process_lifecycle.rst"
+    ]
+  },
+  "verification": [
+    {
+      "kind": "python_test",
+      "reference": "test-id:runtime/gui-process-execution/process-control-wait",
+      "status": "linked_not_executed",
+      "scope": "tools/oneflow_gui/test_process_control.py; verifies normal direct-child wait and process termination."
+    },
+    {
+      "kind": "python_test",
+      "reference": "test-id:runtime/gui-process-execution/timeout-escalation",
+      "status": "linked_not_executed",
+      "scope": "tools/oneflow_gui/test_process_control.py; verifies timeout escalation."
+    },
+    {
+      "kind": "python_test",
+      "reference": "test-id:runtime/gui-process-execution/direct-child-fallback",
+      "status": "linked_not_executed",
+      "scope": "tools/oneflow_gui/test_process_control.py; verifies final direct-child kill and reap fallback."
+    },
+    {
+      "kind": "python_test",
+      "reference": "test-id:runtime/gui-process-execution/windows-job-ownership",
+      "status": "linked_not_executed",
+      "scope": "tools/oneflow_gui/test_process_control.py; verifies Windows descendant cleanup uses only the owned Job Object."
+    },
+    {
+      "kind": "python_test",
+      "reference": "test-id:runtime/gui-process-execution/posix-descendant-cleanup",
+      "status": "linked_not_executed",
+      "scope": "tools/oneflow_gui/test_process_control.py; verifies native POSIX process-group descendant termination."
+    },
+    {
+      "kind": "python_test",
+      "reference": "test-id:runtime/gui-process-execution/shared-executor-cleanup",
+      "status": "linked_not_executed",
+      "scope": "tools/oneflow_gui/test_process_execution.py; verifies shared executor cleanup failures and ownership reporting."
+    },
+    {
+      "kind": "python_test",
+      "reference": "test-id:runtime/gui-process-execution/case-runner-cancellation",
+      "status": "linked_not_executed",
+      "scope": "tools/oneflow_gui/test_runner_process.py; verifies Case Runner cancellation removes solver descendants."
+    },
+    {
+      "kind": "python_test",
+      "reference": "test-id:runtime/gui-process-execution/workflow-cancellation",
+      "status": "linked_not_executed",
+      "scope": "tools/oneflow_gui/test_workflow_process.py; verifies Workflow cancellation removes external-process descendants."
+    },
+    {
+      "kind": "python_test",
+      "reference": "test-id:runtime/gui-process-execution/workflow-cleanup-failure",
+      "status": "linked_not_executed",
+      "scope": "tools/oneflow_gui/test_workflow_graph_runner.py; verifies cleanup failure remains separate from successful process execution, is reported, and blocks dependent cases."
+    }
+  ],
+  "claims": {
+    "proves": [
+      "The three GUI process execution paths use a shared process-tree termination and direct-child reaping policy.",
+      "The process-control unit tests cover normal shutdown, timeout escalation, and a direct-child fallback.",
+      "A native POSIX process-group descendant test verifies tree termination; Windows unit tests verify Job Object ownership and direct-child-only fallback without claiming a native descendant integration test."
+    ],
+    "does_not_prove": [
+      "That every MPI implementation terminates all remote ranks or launcher-managed processes.",
+      "That the operating system can promptly schedule termination of a process stuck in an uninterruptible kernel or driver state.",
+      "That GUI task results are durably persisted across application restarts.",
+      "That the final blocking wait can be bounded when the operating system cannot complete process termination.",
+      "That solver numerical results are correct."
+    ]
+  },
+  "tags": [
+    "runtime",
+    "gui",
+    "process",
+    "cancellation",
+    "resource-ownership",
+    "cross-platform"
+  ]
+}

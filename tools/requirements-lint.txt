@@ -1,0 +1,2 @@
+# Repository development-time static analysis tools.
+ruff>=0.11,<1
