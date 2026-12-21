@@ -129,9 +129,17 @@ class PipeBendGenericPlanarCutTest(unittest.TestCase):
     def test_native_cpp_route_event_directories_are_stable_and_complete(self):
         generic_cpp = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/generic_planar_cut/automatic_tetrahedra/cpp/run_case.py"
         occ_to_stl_cpp = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_to_stl/automatic_tetrahedra/cpp/run_case.py"
+        occ_native_runner = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_native/automatic_tetrahedra/cpp/run_case.py"
+        manual_cpp_runner = ROOT / "grid/stl_to_gmsh/run_pipe_geometry_native_cpp_case.py"
+        shared_occ_runner = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_route.py"
         generic_source = generic_cpp.read_text(encoding="utf-8")
         occ_source = occ_to_stl_cpp.read_text(encoding="utf-8")
-        self.assertIn('events_directory.mkdir(parents=True, exist_ok=True)', generic_source)
+        occ_native_source = shared_occ_runner.read_text(encoding="utf-8")
+        manual_source = manual_cpp_runner.read_text(encoding="utf-8")
+        self.assertIn("prepare_implementation_event_directory(events_directory)", generic_source)
+        self.assertIn("prepare_implementation_event_directory(events_dir)", occ_native_source)
+        self.assertIn("prepare_implementation_event_directory(events_directory)", manual_source)
+        self.assertIn("refresh_route_event_directory(eventsDirectory);", (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8"))
         self.assertNotIn('shutil.rmtree(events_directory)', generic_source)
         for stage in ("source_stl_generation", "surface_cut", "surface_validation", "volume_mesh_generation"):
             self.assertIn(f'"{stage}.events.jsonl"', generic_source)
