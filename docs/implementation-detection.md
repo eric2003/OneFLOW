@@ -126,3 +126,10 @@ inventory. The OCC-to-STL integration expectation includes the
 `surface_validation.events.jsonl` record emitted by the shared route runner.
 This keeps the targeted change-aware gate and the full Gmsh integration
 assertions aligned with the runtime lifecycle contract.
+
+
+## Pipe Bend Manual STL route evidence
+
+The 90-degree Manual STL route has two intentionally distinct execution contracts. The native C++ adapter records `source_stl_generation` from the geometry CLI and passes the event file, implementation identity, and `volume_mesh_generation` stage identity to the native `mesh-stl-volume` CLI. Both stages are therefore C++ CORE evidence; the Python process is only the launcher/orchestrator. The Hybrid adapter shares the C++ geometry producer but runs the shared Python volume mesher, so its stage evidence must classify as Hybrid rather than CPP.
+
+The registered Manual STL event tests exercise both adapters with external processes isolated. They assert the emitted stage set and verify that the native CLI receives its event contract while the Hybrid volume stage remains recorded as Python. This complements the OCC route tests without conflating their different stage compositions.

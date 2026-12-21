@@ -220,6 +220,7 @@ _PYTHON_UNIT_TESTS = (
     ("STL geometry generator tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_stl_geometry_generation")),
     ("Pipe-bend STL geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry")),
     ("Pipe-bend route implementation event tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_bend_route_events")),
+    ("Pipe-bend Manual STL implementation event tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_bend_manual_route_events")),
     ("Pipe-bend Generic Planar Cut contract tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_bend_generic_planar_cut")),
     ("Pipe-bend mesh topology option tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_bend_mesh_options")),
     ("S-bend STL geometry tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_s_bend_geometry")),
