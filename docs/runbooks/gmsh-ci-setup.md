@@ -42,10 +42,11 @@ A cache entry is never trusted solely because it exists: the executable must
 still report version **4.15.2**. A stale or unusable cache entry is discarded
 and the platform installer is attempted.
 
-A network outage or unavailable package source is an **optional integration
-dependency outage**, not a reason to stop unrelated CI. In that case the setup
-action completes with `available=false`, emits a warning, and writes an
-explicit **SKIP / NOT RUN** explanation to the GitHub Actions step summary.
+A network outage, unavailable package source, or inability to mount an
+otherwise checksum-verified macOS DMG is an **optional integration dependency
+outage**, not a reason to stop unrelated CI. In that case the setup action
+completes with `available=false`, emits a warning, and writes an explicit
+**SKIP / NOT RUN** explanation to the GitHub Actions step summary.
 Every Gmsh-dependent integration step must be guarded by
 `steps.gmsh_setup.outputs.available == 'true'`; unrelated contract, unit,
 GUI, and static checks continue to run. A skipped integration test is never a
