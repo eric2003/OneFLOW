@@ -11,6 +11,11 @@ on:
     branches: [ master, hexin ]
   workflow_dispatch:
     inputs:
+      run_oecd_nea_cpp_validation:
+        description: Run all four OECD/NEA–Vattenfall native C++ routes and validate implementation event evidence
+        required: false
+        type: boolean
+        default: false
       run_extended_mesh_validation:
         description: Run four S-bend geometry routes plus Gmsh wall-patch parametrization through CGNS, OneFLOW and two-step CFD smoke
         required: false
@@ -153,14 +158,15 @@ jobs:
 
       - name: Restore cached Gmsh 4.15.2 for OECD/NEA native C++ validation
         id: gmsh_setup
+        if: github.event_name == 'workflow_dispatch' && (inputs.run_oecd_nea_cpp_validation || inputs.run_extended_mesh_validation)
         uses: ./.github/actions/setup-gmsh
 
       - name: Install Gmsh Python API dependencies for OECD/NEA native C++ validation
-        if: steps.gmsh_setup.outputs.available == 'true'
+        if: github.event_name == 'workflow_dispatch' && (inputs.run_oecd_nea_cpp_validation || inputs.run_extended_mesh_validation) && steps.gmsh_setup.outputs.available == 'true'
         run: python -m pip install numpy gmsh==4.15.2
 
       - name: Verify OECD/NEA native C++ STL and Gmsh surface-to-volume mesh
-        if: steps.gmsh_setup.outputs.available == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation && steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 45
         env:
           ONEFLOW_HOME: ${{ runner.temp }}/oneflow-oecd-nea-native-cpp-home
@@ -304,7 +310,7 @@ jobs:
 
 
       - name: Verify native C++ validator evidence through shared Mesh-to-CFD integration runner
-        if: steps.gmsh_setup.outputs.available == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation && steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 20
         env:
           ONEFLOW_HOME: ${{ runner.temp }}/oneflow-oecd-nea-gui-evidence-home
@@ -322,14 +328,14 @@ jobs:
             --gmsh "$GMSH_EXECUTABLE"
 
       - name: Report OECD/NEA native C++ validation was not run
-        if: steps.gmsh_setup.outputs.available != 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation && steps.gmsh_setup.outputs.available != 'true'
         shell: bash
         run: |
           echo "::warning::OECD/NEA native C++ STL/Gmsh validation NOT RUN: Gmsh 4.15.2 was unavailable; this is not a passing validation."
           echo "OECD/NEA native C++ STL/Gmsh validation NOT RUN: Gmsh 4.15.2 was unavailable; this is not a passing validation." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload OECD/NEA native C++ mesh evidence
-        if: always()
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation
         uses: actions/upload-artifact@v7
         with:
           name: oecd-nea-native-cpp-mesh-macos

@@ -118,6 +118,10 @@ make html
 顶层索引回答系统包含什么、为何这样组织、主要流程如何工作以及风险在哪里；专题文档解释算法、契约和实现细节。
 
 
+## CI Workflow 架构
+
+CI 入口、验收层次和 workflow 模块化方案见 [CI Workflow 架构](CI_WORKFLOW_ARCHITECTURE_zh_CN.md)。
+
 ## 跨平台 Python Tooling 与 GUI 合约
 
 Windows、Ubuntu 和 macOS 共用 `.github/workflows/python-tools.yml` 的矩阵验收。该工作流负责 Python 工具链、GUI/Runtime 合约、Qt Workbench 无原生工具探测启动检查，以及相关几何工具测试。GUI 合约不是 macOS 独有工作流。
