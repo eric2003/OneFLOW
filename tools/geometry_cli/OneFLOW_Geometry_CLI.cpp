@@ -366,6 +366,8 @@ std::string json_escape(const std::string& value) {
 
 int run_occ_geo(int argc, char** argv, std::string geometry) {
   std::filesystem::path output;
+  std::filesystem::path implementationEvents;
+  std::string implementationId = "pipe_bend.90_degree.occ_native";
   double meshSize = 0.25;
   double mshVersion = 4.1;
   for (int i = 2; i < argc; ++i) {
@@ -375,6 +377,9 @@ int run_occ_geo(int argc, char** argv, std::string geometry) {
     if (option == "--output") output = value;
     else if (option == "--mesh-size") meshSize = std::stod(value);
     else if (option == "--msh-version") mshVersion = std::stod(value);
+    else if (option == "--events") implementationEvents = value;
+    else if (option == "--implementation-id") implementationId = value;
+    else if (option == "--stage-id") { if (value != "source_geometry_generation") throw std::invalid_argument("unsupported OCC GEO stage id: " + value); }
     else if (option == "--geometry") geometry = value;
     else throw std::invalid_argument("unknown OCC GEO option: " + option);
   }
@@ -386,6 +391,10 @@ int run_occ_geo(int argc, char** argv, std::string geometry) {
   if (geometry != "pipe-bend" && geometry != "s-bend")
     throw std::invalid_argument("unsupported OCC GEO geometry: " + geometry);
 
+  std::optional<ImplementationStageScope> implementationStage;
+  if (!implementationEvents.empty())
+    implementationStage.emplace(implementationEvents, "source_geometry_generation",
+        "Native C++ OCC geometry generation started.", nullptr, implementationId);
   const double radius = 0.5;
   struct Station { V center; V tangent; };
   std::vector<Station> stations;
@@ -473,6 +482,8 @@ int run_occ_geo(int argc, char** argv, std::string geometry) {
       << "Physical Volume(\"fluid_domain\", 1) = {fluid[]};\n";
   geo.close();
   if (!geo) throw std::runtime_error("failed writing OCC GEO description");
+  if (implementationStage)
+    implementationStage->Complete("PASS", "Native C++ OCC geometry generation completed.");
   std::cout << "PASS: wrote inspectable " << geometry << " OCC geometry " << output << '\n';
   return 0;
 }

@@ -212,6 +212,13 @@ def run_case(case_directory: Path, *, gmsh: str, route: str, mesh_size: float = 
     implementation_id = f"pipe_bend.90_degree.{route}"
     geo = input_dir / "pipe_bend_90_degree_occ.geo"
     mesh = results_dir / "pipe_bend_90_degree.msh"
+    for stale in (
+        mesh, mesh.with_suffix(".report.json"),
+        results_dir / "occ_route.report.json",
+        events_dir / "source_geometry_generation.events.jsonl",
+        events_dir / "surface_validation.events.jsonl",
+    ):
+        stale.unlink(missing_ok=True)
     if geometry_executable is None:
         with ImplementationStageEvent(
             events_dir / "source_geometry_generation.events.jsonl",
@@ -220,6 +227,17 @@ def run_case(case_directory: Path, *, gmsh: str, route: str, mesh_size: float = 
             module="run_pipe_bend_route",
         ):
             geo.write_text(build_occ_geo(mesh_size, 4.1 if route == "occ_native" else 2.2), encoding="ascii")
+    elif route == "occ_native" and geometry_executable is not None:
+        source_events = events_dir / "source_geometry_generation.events.jsonl"
+        command = [
+            str(geometry_executable), "pipe-bend-occ-geo", "--output", str(geo),
+            "--mesh-size", str(mesh_size), "--msh-version", "4.1",
+            "--events", str(source_events), "--implementation-id", implementation_id,
+            "--stage-id", "source_geometry_generation",
+        ]
+        subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True)
+        if not geo.is_file() or geo.stat().st_size == 0:
+            raise RuntimeError("Native C++ geometry program did not create the OCC GEO description")
     else:
         command = [
             str(geometry_executable), "pipe-bend-occ-geo", "--output", str(geo),
@@ -236,19 +254,44 @@ def run_case(case_directory: Path, *, gmsh: str, route: str, mesh_size: float = 
             subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True)
         if not geo.is_file() or geo.stat().st_size == 0:
             raise RuntimeError("Native C++ geometry program did not create the OCC GEO description")
-    for stale in (mesh, mesh.with_suffix(".report.json"), results_dir / "occ_route.report.json"):
-        stale.unlink(missing_ok=True)
-
     if route == "occ_native":
-        elapsed = _run_gmsh(executable, geo, mesh, 3, "msh4")
-        summary = _validate_volume_mesh_with_event(mesh, events_dir, implementation_id)
-        report = {
-            "schema": "oneflow.pipe-bend-route-report", "version": 1,
-            "geometry_variant": "90_degree", "geometry_source": route,
-            "geometry": str(geo), "mesh": str(mesh),
-            "occ_native_elapsed_seconds": elapsed, "mesh_summary": summary,
-            "validated": True,
-        }
+        if geometry_executable is None:
+            elapsed = _run_gmsh(executable, geo, mesh, 3, "msh4")
+            summary = _validate_volume_mesh_with_event(mesh, events_dir, implementation_id)
+            report = {
+                "schema": "oneflow.pipe-bend-route-report", "version": 1,
+                "geometry_variant": "90_degree", "geometry_source": route,
+                "geometry": str(geo), "mesh": str(mesh),
+                "occ_native_elapsed_seconds": elapsed, "mesh_summary": summary,
+                "validated": True,
+            }
+        else:
+            volume_report_path = mesh.with_suffix(".report.json")
+            volume_events_path = events_dir / "surface_validation.events.jsonl"
+            command = [
+                str(geometry_executable), "mesh-volume", "--geo", str(geo),
+                "--msh", str(mesh), "--gmsh", executable, "--msh-version", "4.1",
+                "--report", str(volume_report_path), "--events", str(volume_events_path),
+                "--implementation-id", implementation_id, "--stage-id", "surface_validation",
+                "--exact-physical-groups", "--require-group", "wall:2",
+                "--require-group", "inflow:2", "--require-group", "outflow:2",
+                "--require-group", "fluid_domain:3",
+            ]
+            started = time.perf_counter()
+            subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True)
+            elapsed = time.perf_counter() - started
+            volume_report = json.loads(volume_report_path.read_text(encoding="utf-8"))
+            if volume_report.get("validated") is not True or volume_report.get("status") != "success":
+                raise RuntimeError("Native C++ volume pipeline did not validate the OCC mesh")
+            summary = volume_report.get("mesh_metrics", {})
+            report = {
+                "schema": "oneflow.pipe-bend-route-report", "version": 1,
+                "geometry_variant": "90_degree", "geometry_source": route,
+                "geometry": str(geo), "mesh": str(mesh),
+                "occ_native_elapsed_seconds": elapsed, "mesh_summary": summary,
+                "volume_mesh_report": str(volume_report_path),
+                "validated": True,
+            }
     else:
         surface_msh = input_dir / "pipe_bend_90_degree_occ_surface.msh"
         stl = input_dir / "pipe_bend_90_degree_occ.stl"

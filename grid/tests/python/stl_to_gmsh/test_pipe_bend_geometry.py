@@ -356,7 +356,7 @@ class PipeBendGeometryTest(unittest.TestCase):
             self.assertEqual({item["language"] for item in volume_records}, {"cpp"})
             self.assertEqual({item["module"] for item in volume_records}, {"NativeVolumeMeshPipeline"})
             self.assertEqual(len(commands), 2)
-            self.assertTrue(all(command[0] == str(executable) for command in commands))
+            self.assertTrue(all(Path(command[0]).samefile(executable) for command in commands))
             self.assertEqual(commands[1][1], "mesh-stl-volume")
             self.assertIn("--region-manifest", commands[1])
             self.assertEqual(

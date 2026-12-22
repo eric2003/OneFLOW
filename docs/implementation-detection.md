@@ -98,19 +98,17 @@ for a successful C++ implementation merely because its event file is well formed
 
 ## Pipe Bend OCC route evidence
 
-The 90-degree Pipe Bend OCC Native Python and C++-geometry entry points share
-one route orchestrator. When the native geometry executable creates the OCC
-GEO description, that source stage is recorded as C++. The subsequent mesh
-inspection in `_validate_volume_mesh()` is Python CORE work and is recorded
-as the `surface_validation` stage. Gmsh itself is an external dependency, not
-a CORE implementation language.
+The 90-degree Pipe Bend OCC Native C++ entry point uses the native CLI to
+write the OCC GEO and the shared `mesh-volume` / `NativeVolumeMeshPipeline`
+to generate and validate the MSH. Both CORE stages emit C++ events. The
+volume command requires the exact `wall:2`, `inflow:2`, `outflow:2`, and
+`fluid_domain:3` Physical Groups and the route runner accepts its report only
+when `validated` is true and `status` is `success`.
 
-Consequently, the C++-geometry OCC Native path is classified as Hybrid until
-the validation stage is migrated to native C++; the Python-only path remains
-Python. This is intentional evidence, not a launcher-based classification.
-The same Python validation stage is recorded for the OCC-to-STL Python route.
-The native C++ OCC-to-STL CLI keeps its own C++ surface-validation and volume
-mesh lifecycle records.
+The Python reference entry point retains its Python mesh inspection and is
+classified as Python. The C++ OCC-to-STL CLI keeps its own C++ surface-export
+and volume-mesh lifecycle records. Gmsh remains an external dependency, not a
+CORE implementation language.
 
 The route event directory is always rooted at the selected
 `stl_to_gmsh` case workspace (`<case>/events`). Tests exercise the actual
