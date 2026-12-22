@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the 90-degree pipe-bend Manual STL route through native C++ meshing.
+"""Run a registered pipe Manual STL route through native C++ meshing.
 
 This module only orchestrates the prebuilt OneFLOW_Geometry_CLI executable.
 Both STL production and region-aware volume meshing are performed by C++.
@@ -22,7 +22,9 @@ from tools.verification.implementation_events import (
 
 GEOMETRY_ASSETS = {
     "pipe-bend": "pipe_bend_90_degree",
+    "s-bend": "s_bend",
 }
+TRIANGLE_PROVENANCE_GEOMETRIES = {"s-bend"}
 
 
 def discover_geometry_executable() -> Path:
@@ -96,6 +98,8 @@ def run_case(
         "--stage-id", "volume_mesh_generation",
         "--working-directory", str(case_directory),
     ]
+    if geometry in TRIANGLE_PROVENANCE_GEOMETRIES:
+        mesh_command.append("--triangle-provenance")
     print("Running native C++ volume mesher:", subprocess.list2cmdline(mesh_command), flush=True)
     subprocess.run(mesh_command, cwd=REPOSITORY_ROOT, check=True)
     return mesh

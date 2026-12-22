@@ -2673,7 +2673,8 @@
             "id": "native_cpp_geometry",
             "label": "Native C++ (Production)",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/manual_stl/automatic_tetrahedra/cpp/run_case.py",
+            "script": "grid/stl_to_gmsh/run_pipe_geometry_native_cpp_case.py",
+            "geometry": "s-bend",
             "workspace_component": "cpp",
             "status": "Implemented"
           }

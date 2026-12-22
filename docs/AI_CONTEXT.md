@@ -2491,3 +2491,24 @@ Starting `hexin` HEAD: `843420295`.
 Next: add the independent rotated oblique-port regression fixture.
 
 ---
+
+## 2026-12-22 continuation: share the 90-degree and S-bend native runner
+
+Starting `hexin` HEAD: `843420295`.
+
+- After correcting the S-bend catalog target, compared the route contracts with
+  the 90-degree Manual STL implementation. The geometries need different names
+  and only S-bend needs triangle-provenance mapping; generation and native volume
+  meshing use the same CLI contract.
+- Extended `run_pipe_geometry_native_cpp_case.py` to accept `s-bend` and enable
+  `--triangle-provenance` for that geometry. The S-bend catalog now points to
+  this shared runner with `geometry: "s-bend"`; removed the temporary dedicated
+  adapter so both Manual STL cases use the same interface.
+- Verified with real Gmsh: the all-route S-bend integration passed (1 test,
+  25.301 s). Its Manual STL stage log shows C++ source generation and C++ native
+  volume meshing; the volume report validates four Physical Groups and 2,247
+  TETRA_4 elements. Catalog/adapter regression tests and `git diff --check` pass.
+
+Next: add the independent rotated oblique-port regression fixture.
+
+---
