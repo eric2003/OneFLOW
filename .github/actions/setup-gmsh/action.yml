@@ -279,7 +279,7 @@ runs:
             exit 0
           fi
           printf '%s\n' "$mount_output"
-          mount="$(diskutil info -plist "$slice" | /usr/libexec/PlistBuddy -c 'Print :MountPoint' /dev/stdin)"
+          mount="$(diskutil info -plist "$slice" 2>/dev/null | /usr/libexec/PlistBuddy -c 'Print :MountPoint' /dev/stdin 2>/dev/null || true)"
           if [[ -z "$mount" || ! -d "$mount" ]]; then
             diskutil info "$slice" || true
             hdiutil detach "$device" || true
@@ -293,9 +293,14 @@ runs:
             skip_gmsh "The verified Gmsh DMG did not contain an application bundle."
             exit 0
           fi
-          ditto "$app" "$root/Gmsh.app"
-          diskutil unmount "$slice"
-          hdiutil detach "$device"
+          if ! ditto "$app" "$root/Gmsh.app"; then
+            diskutil unmount "$slice" || true
+            hdiutil detach "$device" || true
+            skip_gmsh "The verified Gmsh application bundle could not be copied into the runner cache."
+            exit 0
+          fi
+          diskutil unmount "$slice" || echo "::warning::Gmsh DMG partition could not be cleanly unmounted after copying."
+          hdiutil detach "$device" || echo "::warning::Gmsh DMG device could not be cleanly detached after copying."
           gmsh_bin="$root/Gmsh.app/Contents/MacOS/gmsh"
           test -x "$gmsh_bin"
           actual_version="$("$gmsh_bin" --version 2>&1 | tr -d '\r\n' || true)"
