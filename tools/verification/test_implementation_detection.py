@@ -40,6 +40,7 @@ class ImplementationDetectionTest(unittest.TestCase):
                       stage="surface_cut"),
             ]
             cpp_records[0]["event"] = "stage_start"
+            cpp_records[0]["status"] = "RUNNING"
             cpp_records[1]["event"] = "stage_end"
             cpp_path.write_text("".join(json.dumps(item) + "\n" for item in cpp_records),
                                 encoding="utf-8")
@@ -127,7 +128,7 @@ class ImplementationDetectionTest(unittest.TestCase):
     def test_stage_lifecycle_missing_end_is_incomplete(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "events.events.jsonl"
-            started = event()
+            started = event(status="RUNNING")
             started["event"] = "stage_start"
             path.write_text(json.dumps(started) + "\n", encoding="utf-8")
             result = inspect_event_file(path)
