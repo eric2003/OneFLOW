@@ -183,7 +183,7 @@ set only after reviewing existing-code findings, rather than mixing unrelated
 cleanup into Runtime changes.
 
 The portable GUI/runtime contract is checked across Windows and Linux, with a
-macOS GUI contract job checking the platform-independent application boundary.
+macOS platform workflow checking the platform-independent application boundary.
 Keep filesystem behavior, process argument construction, locking, and
 runtime services behind Qt-independent interfaces where practical. Platform
 specific behavior belongs in narrow adapters and must be covered by focused
