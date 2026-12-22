@@ -850,10 +850,45 @@ jobs:
           ONEFLOW_RUN_GMSH_TESTS: "1"
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_manual_stl_coarse_wall_is_open_and_ready_for_gmsh_reparametrization grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_manual_stl_route_reparametrizes_wall_before_closed_shell_audit grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_occ_native_and_occ_to_stl_routes_generate_valid_volume_meshes
-      - name: Report OECD/NEA runtime integration validation was not selected
-        if: github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation != true
+      - name: Report OECD/NEA runtime integration selection
+        if: always()
+        env:
+          OECD_SELECTED: ${{ github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation == true }}
+          GMSH_AVAILABLE: ${{ steps.gmsh_setup.outputs.available }}
+        shell: bash
         run: |
-          echo "OECD/NEA runtime integration validation NOT RUN: the manual dispatch input was not selected; this is not a passing validation." >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$OECD_SELECTED" != "true" ]]; then
+            echo "OECD/NEA runtime integration: NOT RUN (manual input was not selected). This is not a passing validation." >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$GMSH_AVAILABLE" != "true" ]]; then
+            echo "OECD/NEA runtime integration: NOT RUN (a verified Gmsh runtime was unavailable). This is not a passing validation." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "OECD/NEA runtime integration: SELECTED. Inspect the individual runtime and evidence-check steps for their PASS, FAIL, or CANCELLED outcomes." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Report Generic STL integration job outcome
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          GMSH_AVAILABLE: ${{ steps.gmsh_setup.outputs.available }}
+        shell: bash
+        run: |
+          case "$JOB_STATUS" in
+            success)
+              if [[ "$GMSH_AVAILABLE" == "true" ]]; then
+                echo "Generic STL volume meshing: PASS (the enabled integration job completed successfully)." >> "$GITHUB_STEP_SUMMARY"
+              else
+                echo "Generic STL volume meshing: NOT RUN (no verified Gmsh runtime was available). This is not a passing validation." >> "$GITHUB_STEP_SUMMARY"
+              fi
+              ;;
+            failure)
+              echo "Generic STL volume meshing: FAIL (the integration job failed; inspect the failed step)." >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            cancelled)
+              echo "Generic STL volume meshing: CANCELLED (the integration job was cancelled; no pass is claimed)." >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            *)
+              echo "Generic STL volume meshing: INCOMPLETE (job status: $JOB_STATUS)." >> "$GITHUB_STEP_SUMMARY"
+              ;;
+          esac
       - name: Upload circular T-junction route diagnostics
         if: always()
         uses: actions/upload-artifact@v7
