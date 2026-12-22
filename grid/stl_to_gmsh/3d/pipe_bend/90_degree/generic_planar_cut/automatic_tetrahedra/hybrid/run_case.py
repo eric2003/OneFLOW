@@ -47,7 +47,7 @@ def prepare_cut_surface(
     source_stl = source_directory / "pipe_bend_90_degree_source.stl"
     planes_file = input_directory / "generic_planar_cut_planes.json"
     events_directory = input_directory.parent / "events"
-    prepare_implementation_event_directory(events_directory)
+    refresh_implementation_event_directory(events_directory)
     planes = [
         {
             "name": "inlet",
