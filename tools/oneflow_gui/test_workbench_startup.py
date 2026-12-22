@@ -14,7 +14,6 @@ from tools.oneflow_gui.home_window import WorkbenchHomeWindow
 
 class WorkbenchStartupTest(unittest.TestCase):
     def test_workbench_starts_without_probing_native_tools(self) -> None:
-        app = QApplication.instance() or QApplication([])
         with tempfile.TemporaryDirectory(prefix="oneflow-workbench-") as user_data:
             with patch.dict(
                 os.environ,
@@ -23,6 +22,9 @@ class WorkbenchStartupTest(unittest.TestCase):
                     "QT_QPA_PLATFORM": "offscreen",
                 },
             ):
+                # Qt reads its platform plugin setting when QApplication is
+                # created, so the headless environment must be active first.
+                app = QApplication.instance() or QApplication([])
                 window = WorkbenchHomeWindow()
                 try:
                     self.assertEqual(window.windowTitle(), "OneFLOW Workbench")
