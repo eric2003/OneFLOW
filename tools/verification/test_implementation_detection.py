@@ -138,9 +138,9 @@ class ImplementationDetectionTest(unittest.TestCase):
     def test_stage_lifecycle_start_and_end_is_valid(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "events.events.jsonl"
-            started = event()
+            started = event(status="RUNNING")
             started["event"] = "stage_start"
-            ended = event()
+            ended = event(status="PASS")
             ended["event"] = "stage_end"
             ended["status"] = "PASS"
             path.write_text(
