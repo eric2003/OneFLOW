@@ -24,3 +24,8 @@ The four-route OECD/NEA–Vattenfall native C++ acceptance block has been made o
 The existing S-bend extended validation remains independently controlled by `run_extended_mesh_validation`. Linux and macOS only restore Gmsh for a manual OECD/NEA or extended-mesh run. Windows retains its normal Gmsh setup because other routine native C++ geometry checks use it.
 
 This is the first isolation step, not the final workflow split. The next structural slice is a dedicated single-case entry beginning with 90-degree Pipe Bend, followed by extraction of genuinely shared CI logic into `.github/scripts/ci/` and reusable workflow files. Platform-specific build differences (MSVC/MPI, GCC/MPICH, Apple Clang/Homebrew) should remain explicit rather than being hidden in one oversized matrix.
+
+
+## OECD/NEA integration in Python Tooling
+
+The heavier OECD/NEA Python, Hybrid, native C++ runtime integrations, and implementation-evidence checks in `.github/workflows/python-tools.yml` are also controlled by the `run_oecd_nea_cpp_validation` manual input. Lightweight case-catalog, route-contract, and implementation-policy unit tests remain in routine Python Tooling CI.
