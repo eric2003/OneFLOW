@@ -189,6 +189,13 @@ def export_occ_surface(msh: Path, output_stl: Path) -> dict:
         msh, output_stl, ("wall", "inflow", "outflow"),
         header_prefix="OneFLOW S-bend OCC export",
     )
+    return _write_occ_surface_geometry_manifest(
+        msh, output_stl, artifacts["region_triangle_counts"])
+
+
+def _write_occ_surface_geometry_manifest(
+    msh: Path, output_stl: Path, region_triangle_counts: dict,
+) -> dict:
     geometry = {
         "schema": "oneflow.generated-geometry", "version": 1,
         "geometry": "pipe_bend_s_bend_constant_diameter",
@@ -196,9 +203,9 @@ def export_occ_surface(msh: Path, output_stl: Path) -> dict:
         "parameters": DEFAULT_PARAMETERS,
         "generator": {"kind": "gmsh_opencascade", "method": "ExtrudeUsingWire"},
         "stl_file": output_stl.name, "stl_sha256": _sha(output_stl),
-        "region_manifest": artifacts["region_manifest_path"].name,
+        "region_manifest": (output_stl.parent / "region_manifest.json").name,
         "surface_mesh": {"file": msh.name, "sha256": _sha(msh)},
-        "region_triangle_counts": artifacts["region_triangle_counts"],
+        "region_triangle_counts": region_triangle_counts,
     }
     output_stl.with_suffix(".geometry.json").write_text(
         json.dumps(geometry, indent=2, sort_keys=True) + "\n", encoding="utf-8"
@@ -404,6 +411,31 @@ def _implementation_stage(events_directory: Path, implementation_id: str, stage_
     )
 
 
+def _run_native_stl_volume_mesh(
+    executable: Path, stl: Path, region_manifest: Path, mesh_path: Path,
+    gmsh: str, mesh_size: float, events_directory: Path,
+    implementation_id: str, stage_id: str,
+) -> dict:
+    report_path = mesh_path.with_suffix(".volume-mesh.report.json")
+    pipeline_events_path = mesh_path.with_suffix(".events.jsonl")
+    command = [
+        str(executable), "mesh-stl-volume",
+        "--stl", str(stl), "--region-manifest", str(region_manifest),
+        "--msh", str(mesh_path), "--gmsh", gmsh, "--msh-version", "4.1",
+        "--report", str(report_path), "--events", str(pipeline_events_path),
+        "--implementation-events", str(events_directory / f"{stage_id}.events.jsonl"),
+        "--implementation-id", implementation_id, "--stage-id", stage_id,
+        "--mesh-size-min", format(mesh_size, ".17g"),
+        "--mesh-size-max", format(mesh_size, ".17g"),
+        "--triangle-provenance",
+    ]
+    subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True)
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    if report.get("validated") is not True or report.get("status") != "success":
+        raise RuntimeError(f"Native C++ STL volume pipeline did not validate {stl.name}")
+    return report
+
+
 def _run_cpp_s_bend(executable: Path, output: Path) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     output.with_suffix(".geometry.json").unlink(missing_ok=True)
@@ -440,6 +472,7 @@ def run_case(
         mesh_path,
         mesh_path.with_suffix(".report.json"),
         mesh_path.with_suffix(".native-volume.report.json"),
+        mesh_path.with_suffix(".volume-mesh.report.json"),
         mesh_path.with_suffix(".route-report.json"),
     ):
         stale.unlink(missing_ok=True)
@@ -512,20 +545,60 @@ def run_case(
         else:
             surface_msh = input_dir / "s_bend_occ_surface.msh"
             stl = input_dir / "s_bend_occ.stl"
-            surface_msh.unlink(missing_ok=True)
+            for stale_surface in (
+                surface_msh, stl, input_dir / "region_manifest.json",
+                stl.with_suffix(".geometry.json"),
+                input_dir / "s_bend_occ.wall.stl",
+                input_dir / "s_bend_occ.inflow.stl",
+                input_dir / "s_bend_occ.outflow.stl",
+                input_dir / "s_bend_occ.inlet_port.stl",
+                input_dir / "s_bend_occ.outlet_port.stl",
+            ):
+                stale_surface.unlink(missing_ok=True)
             _run_gmsh(
                 executable, geo, surface_msh, 2, "msh2",
                 timeout_seconds=route_timeout_seconds,
             )
-            with _implementation_stage(events_dir, implementation_id, "surface_stl_export", "python", "run_s_bend_route.export_occ_surface"):
-                export_occ_surface(surface_msh, stl)
-            with _implementation_stage(events_dir, implementation_id, "volume_mesh_generation", "python", "grid.stl_to_gmsh.generate_volume_mesh"):
-                report = generate_volume_mesh(
-                    stl, mesh_path, executable, mesh_size, mesh_size,
-                    gmsh_timeout_seconds=route_timeout_seconds,
+            if geometry_executable is None:
+                with _implementation_stage(
+                    events_dir, implementation_id, "surface_stl_export",
+                    "python", "run_s_bend_route.export_occ_surface",
+                ):
+                    export_occ_surface(surface_msh, stl)
+            else:
+                export_command = [
+                    str(geometry_executable), "export-named-surface-msh",
+                    "--mesh", str(surface_msh), "--output", str(stl),
+                    "--msh-version", "2.2",
+                    "--map-group", "wall=wall",
+                    "--map-group", "inflow=inflow:inlet_port",
+                    "--map-group", "outflow=outflow:outlet_port",
+                    "--implementation-events", str(events_dir / "surface_stl_export.events.jsonl"),
+                    "--implementation-id", implementation_id,
+                    "--stage-id", "surface_stl_export",
+                ]
+                subprocess.run(export_command, cwd=ROOT, check=True, capture_output=True, text=True)
+                region_manifest = json.loads(
+                    (input_dir / "region_manifest.json").read_text(encoding="utf-8"))
+                _write_occ_surface_geometry_manifest(
+                    surface_msh, stl,
+                    {name: item["triangle_count"] for name, item in region_manifest["regions"].items()},
                 )
-            if report.get("validated") is not True:
-                raise RuntimeError("OCC-to-STL volume meshing did not pass the shared mesh contract")
+            if geometry_executable is not None:
+                report = _run_native_stl_volume_mesh(
+                    geometry_executable, stl, input_dir / "region_manifest.json",
+                    mesh_path, executable, mesh_size, events_dir,
+                    implementation_id, "volume_mesh_generation",
+                )
+                summary = report.get("mesh_metrics", {})
+            else:
+                with _implementation_stage(events_dir, implementation_id, "volume_mesh_generation", "python", "grid.stl_to_gmsh.generate_volume_mesh"):
+                    report = generate_volume_mesh(
+                        stl, mesh_path, executable, mesh_size, mesh_size,
+                        gmsh_timeout_seconds=route_timeout_seconds,
+                    )
+                if report.get("validated") is not True:
+                    raise RuntimeError("OCC-to-STL volume meshing did not pass the shared mesh contract")
     elif route == "manual_stl":
         stl = input_dir / "s_bend_manual.stl"
         with _implementation_stage(
@@ -538,24 +611,12 @@ def run_case(
             else:
                 _run_cpp_s_bend(geometry_executable, stl)
         if geometry_executable is not None:
-            report_path = mesh_path.with_suffix(".report.json")
-            pipeline_events_path = mesh_path.with_suffix(".events.jsonl")
-            native_command = [
-                str(geometry_executable), "mesh-stl-volume",
-                "--stl", str(stl), "--region-manifest", str(input_dir / "region_manifest.json"),
-                "--msh", str(mesh_path), "--gmsh", executable, "--msh-version", "4.1",
-                "--report", str(report_path), "--events", str(pipeline_events_path),
-                "--implementation-events", str(events_dir / "volume_mesh_generation.events.jsonl"),
-                "--implementation-id", implementation_id, "--stage-id", "volume_mesh_generation",
-                "--mesh-size-min", format(mesh_size, ".17g"),
-                "--mesh-size-max", format(mesh_size, ".17g"),
-                "--triangle-provenance",
-            ]
-            subprocess.run(native_command, cwd=ROOT, check=True, capture_output=True, text=True)
-            report = json.loads(report_path.read_text(encoding="utf-8"))
-            if report.get("validated") is not True or report.get("status") != "success":
-                raise RuntimeError("Native C++ Manual STL volume pipeline did not validate the S-bend")
-            summary = inspect_msh4(mesh_path)
+            report = _run_native_stl_volume_mesh(
+                geometry_executable, stl, input_dir / "region_manifest.json",
+                mesh_path, executable, mesh_size, events_dir,
+                implementation_id, "volume_mesh_generation",
+            )
+            summary = report.get("mesh_metrics", {})
         else:
             with _implementation_stage(events_dir, implementation_id, "volume_mesh_generation", "python", "grid.stl_to_gmsh.generate_volume_mesh"):
                 report = generate_volume_mesh(
@@ -586,25 +647,12 @@ def run_case(
             _cut_planes(cut_dir, source, geometry_executable)
         stl = cut_dir / "closed_surface.stl"
         if geometry_executable is not None:
-            native_report_path = mesh_path.with_suffix(".report.json")
-            native_events_path = events_dir / "volume_mesh_generation.events.jsonl"
-            pipeline_events_path = mesh_path.with_suffix(".events.jsonl")
-            native_command = [
-                str(geometry_executable), "mesh-stl-volume",
-                "--stl", str(stl), "--region-manifest", str(cut_dir / "region_manifest.json"),
-                "--msh", str(mesh_path), "--gmsh", executable, "--msh-version", "4.1",
-                "--report", str(native_report_path), "--events", str(pipeline_events_path),
-                "--implementation-events", str(native_events_path),
-                "--implementation-id", implementation_id, "--stage-id", "volume_mesh_generation",
-                "--mesh-size-min", format(mesh_size, ".17g"),
-                "--mesh-size-max", format(mesh_size, ".17g"),
-                "--triangle-provenance",
-            ]
-            subprocess.run(native_command, cwd=ROOT, check=True, capture_output=True, text=True)
-            report = json.loads(native_report_path.read_text(encoding="utf-8"))
-            if report.get("validated") is not True or report.get("status") != "success":
-                raise RuntimeError("Native C++ provenance volume-mesh pipeline did not validate the S-bend")
-            summary = inspect_msh4(mesh_path)
+            report = _run_native_stl_volume_mesh(
+                geometry_executable, stl, cut_dir / "region_manifest.json",
+                mesh_path, executable, mesh_size, events_dir,
+                implementation_id, "volume_mesh_generation",
+            )
+            summary = report.get("mesh_metrics", {})
         else:
             with _implementation_stage(events_dir, implementation_id, "surface_validation", "python", "run_s_bend_route._write_unified_cut_manifest"):
                 unified_manifest = _write_unified_cut_manifest(cut_dir)
@@ -623,7 +671,8 @@ def run_case(
                 )
 
     if route != "occ_native" and not (
-        route in {"manual_stl", "generic_planar_cut"} and geometry_executable is not None
+        route in {"occ_to_stl", "manual_stl", "generic_planar_cut"}
+        and geometry_executable is not None
     ):
         with _implementation_stage(events_dir, implementation_id, "mesh_validation", "python", "run_s_bend_route._validate_native_mesh"):
             summary = _validate_native_mesh(mesh_path)

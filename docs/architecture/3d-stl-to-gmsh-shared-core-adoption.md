@@ -40,13 +40,16 @@ independent triangle coordinates, and writes a second GEO input with semantic
 Physical Surfaces before calling `NativeVolumeMeshPipeline`. This design is
 intended to support arbitrary port orientations without the Gmsh C++ API.
 
-The S-bend CPP `occ_native`, Generic Planar Cut, and Manual STL adapters now use
-the existing C++ volume pipeline. `occ_native` calls `mesh-volume` with exact
-Physical Group requirements; the STL routes call `mesh-stl-volume` with their
-region manifests. Each route consumes the C++ validation report before writing
-the route report. Python reference and Hybrid routes retain their Python mesh
-paths. The opt-in real-Gmsh S-bend integration test passes for all three CPP
-volume routes.
+All four S-bend CPP routes now use the existing C++ volume pipeline.
+`occ_native` calls `mesh-volume` with exact Physical Group requirements; the
+three STL routes call `mesh-stl-volume` with their region manifests and
+triangle-provenance mapping. Each route consumes the C++ validation report
+before writing the route report. The OCC-to-STL surface export now calls the
+shared `ExportNamedSurfaceMesh` implementation through the generic
+`export-named-surface-msh` CLI command. Python writes only the geometry metadata
+sidecar after that export. Python Reference and Hybrid routes retain their
+Python mesh paths.
+The opt-in real-Gmsh S-bend integration test passes for all four CPP routes.
 An independently rotated oblique-port fixture and OECD regression coverage with
 the legacy option disabled remain to be verified before declaring
 arbitrary-orientation support fully accepted across cases.
@@ -59,7 +62,7 @@ The inventory below distinguishes route adapters from the actual implementation 
 
 | 3-D family | Existing route coverage in tree | CPP adapter entrypoints found | Initial interpretation |
 |---|---|---:|---|
-| Pipe bend: 90-degree and S-bend | Generic Planar Cut, Manual STL, OCC Native, OCC-to-STL; 90-degree also has a shared top-level CPP runner | 6 | S-bend CPP Generic Planar Cut and Manual STL use the shared native volume pipeline; other route stage boundaries still need review. |
+| Pipe bend: 90-degree and S-bend | Generic Planar Cut, Manual STL, OCC Native, OCC-to-STL; 90-degree also has a shared top-level CPP runner | 6 | All four S-bend CPP routes use the shared native volume pipeline and named surface exporter; Python writes the OCC export metadata sidecar. |
 | Pipe tee: Circular and OECD/NEA–Vattenfall | Generic Planar Cut, Manual STL, OCC Native, OCC-to-STL | 13 | Strongest existing multi-route C++ adoption. Verify each route's actual stage events and remove remaining duplicated orchestration/serialization. |
 | Straight duct: rectangular and hexagonal | Generic Planar Cut, Manual STL, OCC Native, OCC-to-STL | 8 | Geometry constructors exist. Compare route implementations against common sweep, manifest, and native volume-mesh interfaces. |
 | Variable-section duct: rectangular C-bend diffuser, rectangular straight diffuser, straight circular diffuser | Generic Planar Cut, Manual STL, OCC Native, OCC-to-STL | 12 | Several C++ adapters exist. The straight rectangular diffuser route still contains Python export/volume-meshing calls in at least some paths; it is not end-to-end CPP. |

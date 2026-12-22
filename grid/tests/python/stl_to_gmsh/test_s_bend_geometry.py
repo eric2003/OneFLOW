@@ -568,9 +568,8 @@ class SBendGeometryTest(unittest.TestCase):
                     },
                     "occ_to_stl": {
                         "source_geometry_generation": "cpp",
-                        "surface_stl_export": "python",
-                        "volume_mesh_generation": "python",
-                        "mesh_validation": "python",
+                        "surface_stl_export": "cpp",
+                        "volume_mesh_generation": "cpp",
                     },
                     "manual_stl": {
                         "source_stl_generation": "cpp",

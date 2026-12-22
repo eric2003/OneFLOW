@@ -1598,6 +1598,63 @@ int run_export_tjunction_msh(int argc, char** argv) {
 }
 
 
+int run_export_named_surface_msh(int argc, char** argv) {
+  std::string meshFile, outputStl, mshVersion = "4.1";
+  std::string implementationEvents, implementationId, stageId;
+  std::vector<ONEFLOW::NamedSurfaceExportGroup> groups;
+  for (int i = 2; i < argc; ++i) {
+    const std::string option = argv[i];
+    if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
+    const std::string value = argv[++i];
+    if (option == "--mesh") meshFile = value;
+    else if (option == "--output") outputStl = value;
+    else if (option == "--msh-version") mshVersion = value;
+    else if (option == "--implementation-events") implementationEvents = value;
+    else if (option == "--implementation-id") implementationId = value;
+    else if (option == "--stage-id") stageId = value;
+    else if (option == "--map-group") {
+      const std::size_t equals = value.find('=');
+      if (equals == std::string::npos || equals == 0 || equals + 1 == value.size())
+        throw std::invalid_argument("--map-group expects physical-name=region[:subregion]");
+      const std::size_t colon = value.find(':', equals + 1);
+      groups.push_back({
+          value.substr(0, equals),
+          value.substr(equals + 1, colon == std::string::npos
+              ? std::string::npos : colon - equals - 1),
+          colon == std::string::npos ? std::string{} : value.substr(colon + 1)});
+    } else throw std::invalid_argument("unknown export-named-surface-msh option: " + option);
+  }
+  if (meshFile.empty() || outputStl.empty() || groups.empty())
+    throw std::invalid_argument(
+        "export-named-surface-msh requires --mesh, --output, and at least one --map-group");
+  if ((implementationId.empty()) != (stageId.empty()))
+    throw std::invalid_argument("implementation ID and stage ID must be supplied together");
+
+  std::ifstream input(meshFile, std::ios::binary);
+  if (!input) throw std::runtime_error("Cannot open named surface source MSH: " + meshFile);
+  const std::string content{
+      std::istreambuf_iterator<char>{input}, std::istreambuf_iterator<char>{}};
+  if (input.bad()) throw std::runtime_error("Failed reading named surface source MSH: " + meshFile);
+  ONEFLOW::GmshMesh mesh;
+  if (mshVersion == "4.1") mesh = ONEFLOW::ReadGmsh41AsciiMesh(content);
+  else if (mshVersion == "2.2") mesh = ONEFLOW::ReadGmsh22AsciiMesh(content);
+  else throw std::invalid_argument("export-named-surface-msh supports MSH 4.1 or 2.2");
+
+  std::optional<ImplementationStageScope> stage;
+  if (!implementationEvents.empty()) {
+    if (implementationId.empty() || stageId.empty())
+      throw std::invalid_argument(
+          "implementation ID and stage ID are required with --implementation-events");
+    stage.emplace(implementationEvents, stageId,
+        "Native C++ named surface STL export started.", nullptr, implementationId);
+  }
+  ONEFLOW::ExportNamedSurfaceMesh(mesh, outputStl, groups);
+  if (stage) stage->Complete("PASS", "Native C++ named surface STL export completed.");
+  std::cout << "PASS: native C++ named surface MSH export wrote " << outputStl << "\n";
+  return 0;
+}
+
+
 int run_circular_tee_occ_stl_volume(int argc, char** argv) {
   namespace fs = std::filesystem;
   std::string geometryFile, surfaceMeshFile, stlFile, meshFile, gmshExecutable;
@@ -3093,6 +3150,7 @@ int main(int argc,char** argv){
   if(argc>1 && std::string(argv[1])=="inspect-stl") return run_inspect_stl(argc,argv);
   if(argc>1 && std::string(argv[1])=="export-tjunction") return run_export_tjunction(argc,argv);
   if(argc>1 && std::string(argv[1])=="export-tjunction-msh") return run_export_tjunction_msh(argc,argv);
+  if(argc>1 && std::string(argv[1])=="export-named-surface-msh") return run_export_named_surface_msh(argc,argv);
   if(argc>1 && std::string(argv[1])=="oecd-nea-vattenfall-tee")
     return RunOECDNEAVattenfallTeeCommand(argc,argv);
   if(argc>1 && std::string(argv[1])=="circular-tee-occ-native")
@@ -3134,7 +3192,7 @@ int main(int argc,char** argv){
    if(argc>1 && std::string(argv[1])=="s-bend-occ-geo") return run_occ_geo(argc,argv,"s-bend");
    if(argc>1 && std::string(argv[1])=="occ-geo") return run_occ_geo(argc,argv,"pipe-bend");
   if(argc>1 && std::string(argv[1])=="list"){std::cout<<"pipe-bend\ns-bend\ncircular-pipe\nrectangular-duct\nhexagonal-duct\nrectangular-diffuser\nrectangular-c-bend-diffuser\nvariable-section-pipe\noecd-nea-vattenfall-tee\ncircular-tee-occ-native\ncircular-tee-occ-surface\n";return 0;}
-  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut-request --input <file.stl> --request <planes.json> --output-directory <dir> | cut [legacy two-plane options] | cut-three [T-junction adapter options] | validate-square-tee --mesh <file.msh> [--operating-mode <mode>] [--output <report.json>] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, rectangular-c-bend-diffuser, variable-section-pipe\nOperations: oecd-nea-vattenfall-occ-native-case, oecd-nea-vattenfall-occ-to-stl-case, oecd-nea-vattenfall-manual-stl-alias-case, oecd-nea-vattenfall-generic-planar-cut-case, circular-tee-occ-native-case --case-directory <dir> --gmsh <executable> [--mesh-size <mm>], circular-tee-occ-stl-volume-case --case-directory <dir> --gmsh <executable> [--mesh-size <mm>], circular-tee-generic-planar-cut-volume --case-directory <dir> --gmsh <executable> [--mesh-size <mm>], mesh-volume --geo <file.geo>, mesh-stl-volume --stl <file.stl> --region-manifest <manifest.json> --msh <file.msh> --gmsh <executable> [--mesh-size-min <m> --mesh-size-max <m>], circular-tee-occ-stl-volume --geometry-output <file.geo> --surface-mesh <file.msh> --stl <file.stl> --msh <file.msh> --gmsh <executable> [--mesh-size <m>], mesh-volume --geo <file.geo> --msh <file.msh> --gmsh <executable> --msh-version 4.1|2.2 --report <report.json> --events <events.jsonl> [--require-group <name>], convert-stl --input <file> --output <file> --format ascii|binary, inspect-stl --input <file> [--output report.json] [--topology-weld-tolerance <value>], export-tjunction --request <json> --result <json>, export-tjunction-msh --mesh <file.msh> --output <file.stl> --result <result.json> [--msh-version 4.1|2.2] [--operating-mode <mode>], oecd-nea-vattenfall-tee, circular-tee-occ-native, circular-tee-occ-surface, square-tee-stl, square-tee-occ-geo, square-tee-export, rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, rectangular-c-bend-diffuser, rectangular-c-bend-diffuser-occ-geo, variable-section-pipe-occ-geo, cut, cut-three, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
+  if(argc>1 && std::string(argv[1])=="--help"){std::cout<<"OneFLOWGeometry <geometry> [options] | cut-request --input <file.stl> --request <planes.json> --output-directory <dir> | cut [legacy two-plane options] | cut-three [T-junction adapter options] | validate-square-tee --mesh <file.msh> [--operating-mode <mode>] [--output <report.json>] | occ-geo --geometry <name> [options]\nGeometries: pipe-bend, s-bend, circular-pipe, rectangular-duct, hexagonal-duct, rectangular-diffuser, rectangular-c-bend-diffuser, variable-section-pipe\nOperations: oecd-nea-vattenfall-occ-native-case, oecd-nea-vattenfall-occ-to-stl-case, oecd-nea-vattenfall-manual-stl-alias-case, oecd-nea-vattenfall-generic-planar-cut-case, circular-tee-occ-native-case --case-directory <dir> --gmsh <executable> [--mesh-size <mm>], circular-tee-occ-stl-volume-case --case-directory <dir> --gmsh <executable> [--mesh-size <mm>], circular-tee-generic-planar-cut-volume --case-directory <dir> --gmsh <executable> [--mesh-size <mm>], mesh-volume --geo <file.geo>, mesh-stl-volume --stl <file.stl> --region-manifest <manifest.json> --msh <file.msh> --gmsh <executable> [--mesh-size-min <m> --mesh-size-max <m>], circular-tee-occ-stl-volume --geometry-output <file.geo> --surface-mesh <file.msh> --stl <file.stl> --msh <file.msh> --gmsh <executable> [--mesh-size <m>], mesh-volume --geo <file.geo> --msh <file.msh> --gmsh <executable> --msh-version 4.1|2.2 --report <report.json> --events <events.jsonl> [--require-group <name>], convert-stl --input <file> --output <file> --format ascii|binary, inspect-stl --input <file> [--output report.json] [--topology-weld-tolerance <value>], export-tjunction --request <json> --result <json>, export-tjunction-msh --mesh <file.msh> --output <file.stl> --result <result.json> [--msh-version 4.1|2.2] [--operating-mode <mode>], export-named-surface-msh --mesh <file.msh> --output <file.stl> --msh-version 4.1|2.2 --map-group <physical=region[:subregion]>, oecd-nea-vattenfall-tee, circular-tee-occ-native, circular-tee-occ-surface, square-tee-stl, square-tee-occ-geo, square-tee-export, rectangular-duct-occ-geo, hexagonal-duct-occ-geo, rectangular-diffuser-occ-geo, rectangular-c-bend-diffuser, rectangular-c-bend-diffuser-occ-geo, variable-section-pipe-occ-geo, cut, cut-three, occ-geo (inspectable OpenCASCADE GEO; pipe-bend and s-bend aliases retained)\n";return 0;}
   Config c;
   if(argc>1 && (std::string(argv[1])=="pipe-bend"||std::string(argv[1])=="s-bend"||std::string(argv[1])=="circular-pipe")){
     c.geometry=argv[1];firstOption=2;

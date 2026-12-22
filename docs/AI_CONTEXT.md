@@ -2423,3 +2423,49 @@ Next: add an independently rotated oblique-port regression fixture; this is stil
 needed to establish arbitrary-orientation classification beyond the current cases.
 
 ---
+
+## 2026-12-22 continuation: use native volume meshing for S-bend OCC-to-STL
+
+Starting `hexin` HEAD: `e0f881b85`.
+
+- The `occ_to_stl` route had retained Python volume generation and a separate
+  Python mesh-validation stage although it already produced the STL and region
+  manifest accepted by the shared native STL volume pipeline.
+- Added `_run_native_stl_volume_mesh` as the shared adapter for all three S-bend
+  STL routes. It passes each manifest to `mesh-stl-volume` with triangle
+  provenance, validates the C++ report, and records C++ stage events.
+- Verified with real Gmsh: the opt-in all-route integration test passed (1 test,
+  25.720 s). It confirms OCC-to-STL volume generation is CPP and no Python mesh
+  validation event is emitted for that route.
+
+Next: complete the independently rotated oblique-port regression fixture; it is
+still needed to verify arbitrary-orientation classification independently.
+
+---
+
+## 2026-12-22 continuation: move S-bend OCC surface export into shared C++
+
+Starting `hexin` HEAD: `e0f881b85`.
+
+- Reused `ExportNamedSurfaceMesh` from `TjunctionSurfaceExporter` through a new
+  generic CLI operation, `export-named-surface-msh`. The command accepts MSH 2.2
+  or 4.1 input, maps named Physical Groups to regions/subregions, and emits the
+  implementation stage events from C++.
+- S-bend OCC-to-STL now uses that command to write the closed STL, region STLs,
+  and `region_manifest.json`. Python still writes the case-specific geometry
+  metadata sidecar after export; it no longer performs surface CORE export.
+- The command-line build initially hit MSVC C1902 (Program database manager
+  mismatch). The subsequent user-reported Visual Studio build completed; the
+  rebuilt CLI timestamp is newer than the source, and `--help` lists the new
+  command.
+- Verified with the rebuilt CLI and real Gmsh:
+  `test_all_s_bend_native_cpp_routes_generate_valid_volume_meshes` passed (1 test,
+  28.554 s). The integration test checks that OCC-to-STL export and volume mesh
+  generation are CPP stages and validates the resulting Physical Groups.
+- Python regression `grid.tests.python.stl_to_gmsh.test_s_bend_geometry` passed
+  31 tests with 5 opt-in Gmsh tests skipped in its non-integration run.
+
+Next: add the independently rotated oblique-port regression fixture, then verify
+the OECD route with the legacy provenance option disabled.
+
+---
