@@ -564,6 +564,18 @@ jobs:
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_import.test_generic_stl_surface_cut.GenericStlSurfaceCutTest.test_gmsh_meshes_oblique_cylinder_with_elliptical_inlet_group
+      # setup-gmsh rejects Homebrew's 4.15.2-git build and uninstalls it
+      # before selecting the official DMG. Homebrew may autoremove libomp as
+      # an orphaned dependency, but the native geometry CLI still needs it.
+      - name: Ensure Apple Clang OpenMP runtime for native geometry CLI
+        if: steps.gmsh_setup.outputs.available == 'true' && runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install libomp
+          omp_prefix="$(brew --prefix libomp)"
+          test -f "$omp_prefix/include/omp.h"
+          echo "Verified Homebrew OpenMP runtime: $omp_prefix"
       - name: Build native geometry CLI for pipe-bend C++ Gmsh routes (Linux and macOS)
         if: steps.gmsh_setup.outputs.available == 'true' && runner.os != 'Windows'
         shell: bash
