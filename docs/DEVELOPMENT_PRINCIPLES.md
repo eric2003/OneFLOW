@@ -115,11 +115,16 @@ deviate, explain why, keep the exception narrow, and add evidence for the behavi
 
 ### Path regression to remember
 
-A Windows CI test once compared a generated path using the normal profile path with an
-expected path expressed through an 8.3 short-name alias. Both paths referred to the same
-file, but direct `Path` equality (and normalization alone) did not express filesystem
-identity. The test now uses `os.path.samefile`. Preserve that distinction: path spelling,
-normalized path policy, containment, and filesystem identity are different questions.
+Cross-platform CI has exposed two forms of this same mistake: Windows may report
+the same directory through an 8.3 short-name alias (for example, `RUNNER~1` versus
+`runneradmin`), while macOS may expose a temporary directory through `/var` or
+`/private/var`. These spellings can identify the same filesystem object. Direct
+`Path` equality, string equality, and normalization alone are not substitutes for
+filesystem identity. When both paths exist, compare them with `os.path.samefile`
+(or `Path.samefile`). Preserve the distinction: path spelling, normalized path policy,
+containment, and filesystem identity are different questions. The shared
+`tools/oneflow_gui/path_utils.py` tests also cover Windows 8.3 aliases and paths whose
+final descendants do not yet exist.
 
 A documentation-root rename (the historical `doc` directory became `docs`) once changed
 the visible file links but left the directory-level path in the site-publish workflow as

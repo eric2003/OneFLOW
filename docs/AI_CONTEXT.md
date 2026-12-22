@@ -1,3 +1,30 @@
+## 2026-12-22 continuation: filesystem identity in cross-platform Gmsh validation
+
+Starting `hexin` HEAD: `687cd4dc058b6ef2ef2b09d1a3824b5a15c65391`.
+
+- The preceding Windows and macOS Python-tooling failure came from comparing the
+  spelling of a Gmsh executable path rather than the filesystem object it identified.
+  Windows 8.3 aliases (such as `RUNNER~1` / `runneradmin`) and macOS
+  `/var` / `/private/var` aliases are known platform behavior, not exceptional CI
+  conditions.
+- The durable path contract already lives in
+  `docs/DEVELOPMENT_PRINCIPLES.md`: use filesystem identity for existing paths,
+  and use the owning path utility for normalized-path policy and missing descendants.
+- The Gmsh preflight regression now checks `Path.samefile()`; the shared path utility
+  already has a Windows 8.3 alias test. This continuation removes a duplicate
+  same-named Gmsh version test and adds coverage for resolved filesystem aliases.
+- The relevant tests are registered in the existing Python test runner. No new
+  platform-specific runtime branch or GUI dependency is introduced.
+- Validation status for this slice: source and test changes are prepared; local execution
+  is unavailable in this GitHub-only editing session. Exact-commit Actions results remain
+  pending and must be checked separately.
+
+Next: inspect the exact-commit Windows, macOS, and Linux Python-tooling results. If
+another path assertion fails, classify whether it tests spelling, normalization,
+containment, or filesystem identity before changing it.
+
+---
+
 <!-- Entry point. Added 2026-11-08 so a fresh session finds the right mainline,
      the fixed cluster paths and the trap list before reading 600 lines of history. -->
 

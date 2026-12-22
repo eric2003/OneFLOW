@@ -74,6 +74,12 @@ class PathUtilsTest(unittest.TestCase):
             path = Path(temporary)
             self.assertTrue(paths_equal(path, path / "."))
 
+    def test_paths_equal_handles_resolved_filesystem_aliases(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            original = Path(temporary)
+            resolved = original.resolve()
+            self.assertTrue(paths_equal(original, resolved))
+
     def test_paths_equal_for_nonexistent_descendants(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary).resolve()
