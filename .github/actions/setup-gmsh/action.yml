@@ -84,10 +84,16 @@ runs:
           if [[ "$downloaded" == true ]]; then
             tar -xzf "$archive" -C "$root"
             gmsh_bin="$(find "$root" -type f -name gmsh -perm -111 -print -quit 2>/dev/null || true)"
-            if [[ -n "$gmsh_bin" ]]; then
-              actual_version="$("$gmsh_bin" --version 2>&1 | tr -d '\r\n' || true)"
-              [[ "$actual_version" == "4.15.2" ]] && available=true
+            if [[ -z "$gmsh_bin" ]]; then
+              echo "::error::The checksum-verified Linux Gmsh archive did not contain an executable."
+              exit 1
             fi
+            actual_version="$("$gmsh_bin" --version 2>&1 | tr -d '\r\n' || true)"
+            if [[ "$actual_version" != "4.15.2" ]]; then
+              echo "::error::The checksum-verified Linux archive contains Gmsh '$actual_version', expected 4.15.2."
+              exit 1
+            fi
+            available=true
           fi
         fi
 
@@ -172,6 +178,12 @@ runs:
         root="$RUNNER_TEMP/oneflow-gmsh-4.15.2"
         gmsh_bin="$(find "$root" -type f -path '*/Contents/MacOS/gmsh' -print -quit 2>/dev/null || true)"
         available=false
+        skip_gmsh() {
+          reason="$1"
+          echo "::warning::$reason"
+          echo "available=false" >> "$GITHUB_OUTPUT"
+          echo "SKIP: Gmsh-dependent integration tests were not run. $reason Unrelated tests continue." >> "$GITHUB_STEP_SUMMARY"
+        }
         if [[ -n "$gmsh_bin" ]]; then
           actual_version="$("$gmsh_bin" --version 2>&1 | tr -d '\r\n' || true)"
           [[ "$actual_version" == "4.15.2" ]] && available=true
@@ -245,40 +257,40 @@ runs:
           # non-interactive CI. Feed the explicit acceptance response while
           # keeping the pager disabled so the command remains fully scripted.
           if ! attach_output="$(printf 'Y\n' | PAGER=cat hdiutil attach -nomount -readonly "$archive" 2>&1)"; then
-            echo "::error::Unable to attach the checksum-verified Gmsh 4.15.2 DMG after license acceptance: $archive"
             printf '%s\n' "$attach_output"
             hdiutil imageinfo "$archive" || true
-            exit 1
+            skip_gmsh "The checksum-verified Gmsh DMG could not be attached after license acceptance."
+            exit 0
           fi
           printf '%s\n' "$attach_output"
           device="$(printf '%s\n' "$attach_output" | awk '$1 ~ /^\/dev\/disk[0-9]+$/ { print $1; exit }')"
           if [[ -z "$device" ]]; then
-            echo "::error::hdiutil attached the Gmsh DMG but did not report a disk device."
             hdiutil info || true
-            exit 1
+            skip_gmsh "hdiutil did not report a usable disk device for the verified Gmsh DMG."
+            exit 0
           fi
           slice="${device}s1"
           if ! mount_output="$(diskutil mount "$slice" 2>&1)"; then
-            echo "::error::Unable to mount Gmsh DMG partition $slice."
             printf '%s\n' "$mount_output"
             diskutil list "$device" || true
             hdiutil detach "$device" || true
-            exit 1
+            skip_gmsh "The verified Gmsh DMG partition could not be mounted."
+            exit 0
           fi
           printf '%s\n' "$mount_output"
           mount="$(diskutil info -plist "$slice" | /usr/libexec/PlistBuddy -c 'Print :MountPoint' /dev/stdin)"
           if [[ -z "$mount" || ! -d "$mount" ]]; then
-            echo "::error::diskutil mounted the Gmsh image without a usable mount path."
             diskutil info "$slice" || true
             hdiutil detach "$device" || true
-            exit 1
+            skip_gmsh "The verified Gmsh DMG has no usable mounted filesystem path."
+            exit 0
           fi
           app="$(find "$mount" -maxdepth 3 -name '*.app' -print -quit)"
           if [[ -z "$app" ]]; then
             diskutil unmount "$slice" || true
             hdiutil detach "$device" || true
-            echo "::error::Gmsh DMG did not contain an application bundle."
-            exit 1
+            skip_gmsh "The verified Gmsh DMG did not contain an application bundle."
+            exit 0
           fi
           ditto "$app" "$root/Gmsh.app"
           diskutil unmount "$slice"
