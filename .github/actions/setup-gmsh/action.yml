@@ -192,7 +192,11 @@ runs:
         if [[ "$available" != true ]] && command -v brew >/dev/null 2>&1; then
           echo "Trying the standard Homebrew Gmsh installation before the official DMG fallback."
           if HOMEBREW_NO_AUTO_UPDATE=1 brew install gmsh; then
-            brew_gmsh="$(command -v gmsh || true)"
+            brew_prefix="$(brew --prefix gmsh 2>/dev/null || true)"
+            brew_gmsh="$brew_prefix/bin/gmsh"
+            if [[ ! -x "$brew_gmsh" ]]; then
+              brew_gmsh="$(command -v gmsh || true)"
+            fi
             brew_version=""
             if [[ -n "$brew_gmsh" ]]; then
               brew_version="$("$brew_gmsh" --version 2>&1 | tr -d '\r\n' || true)"
