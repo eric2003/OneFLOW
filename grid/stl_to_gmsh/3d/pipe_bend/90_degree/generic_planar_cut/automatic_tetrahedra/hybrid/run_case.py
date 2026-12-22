@@ -15,7 +15,7 @@ if str(REPOSITORY_ROOT) not in sys.path:
 
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from tools.verification.implementation_events import (
-    ImplementationStageEvent, prepare_implementation_event_directory,
+    ImplementationStageEvent, prepare_implementation_event_directory,\n    refresh_implementation_event_directory,
 )
 
 GEOMETRY_GENERATOR = (

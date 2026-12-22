@@ -18,7 +18,7 @@ if str(ROOT) not in sys.path:
 
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
 from tools.verification.implementation_events import (
-    ImplementationStageEvent, prepare_implementation_event_directory,
+    ImplementationStageEvent, prepare_implementation_event_directory,\n    refresh_implementation_event_directory,
 )
 
 IMPLEMENTATION_ID = "pipe_bend.90_degree.generic_planar_cut"
@@ -89,7 +89,7 @@ def run_case(
     input_directory.mkdir(parents=True, exist_ok=True)
     results_directory.mkdir(parents=True, exist_ok=True)
     source_directory.mkdir(parents=True, exist_ok=True)
-    prepare_implementation_event_directory(events_directory)
+    refresh_implementation_event_directory(events_directory)
     if cut_directory.exists():
         shutil.rmtree(cut_directory)
 
