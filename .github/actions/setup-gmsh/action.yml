@@ -53,6 +53,7 @@ runs:
           archive="$RUNNER_TEMP/gmsh-4.15.2-Linux64.tgz"
           checksum="$archive.sha256"
           downloaded=false
+          integrity_failed=false
 
           for host in gmsh.info www.gmsh.info; do
             base="https://$host/bin/Linux"
@@ -67,12 +68,18 @@ runs:
                 downloaded=true
                 break
               else
-                echo "::warning::Gmsh archive integrity check failed for $host."
+                integrity_failed=true
+                echo "::error::Gmsh archive integrity check failed for $host."
               fi
             else
               echo "::warning::Gmsh download from $host failed; trying the alternate official hostname."
             fi
           done
+
+          if [[ "$downloaded" != true && "$integrity_failed" == true ]]; then
+            echo "::error::A downloaded Linux Gmsh archive failed its integrity check; refusing to treat this as an optional network outage."
+            exit 1
+          fi
 
           if [[ "$downloaded" == true ]]; then
             tar -xzf "$archive" -C "$root"
@@ -201,6 +208,7 @@ runs:
           archive="$RUNNER_TEMP/gmsh-4.15.2-$platform.dmg"
           checksum="$archive.sha256"
           downloaded=false
+          integrity_failed=false
           for host in gmsh.info www.gmsh.info; do
             for directory in macOS MacOSX; do
               base="https://$host/bin/$directory"
@@ -215,11 +223,16 @@ runs:
                   downloaded=true
                   break 2
                 fi
-                echo "::warning::Gmsh macOS DMG checksum mismatch from $base."
+                integrity_failed=true
+                echo "::error::Gmsh macOS DMG checksum mismatch from $base."
               fi
             done
           done
 
+          if [[ "$downloaded" != true && "$integrity_failed" == true ]]; then
+            echo "::error::A downloaded Gmsh macOS DMG failed its SHA-256 check; refusing to treat this as an optional network outage."
+            exit 1
+          fi
           if [[ "$downloaded" != true ]]; then
             echo "::warning::Gmsh 4.15.2 is unavailable on macOS ($platform); Gmsh-dependent integration tests will be skipped."
             echo "available=false" >> "$GITHUB_OUTPUT"
