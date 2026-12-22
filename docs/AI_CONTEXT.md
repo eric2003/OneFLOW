@@ -2646,3 +2646,48 @@ Starting `hexin` HEAD: `843420295`.
 Next: add the independent rotated oblique-port regression fixture.
 
 ---
+
+
+---
+
+## 2026-12-23 continuation: close Square T-junction Manual STL C++ evidence gap
+
+Starting `hexin` HEAD: `002154fc6`.
+
+- The Square Duct Manual STL route already used native C++ for analytic surface
+  construction, shared named-region export, `mesh-stl-volume`, and analytic
+  MSH boundary validation. Unlike the straight-duct and diffuser migrations,
+  its route adapter did not pass an implementation-event contract to the native
+  volume command and did not record source/validation stage events.
+- The native route now refreshes its case-level event directory once, records
+  `source_stl_generation` and `mesh_validation` as CPP CORE lifecycles, and
+  passes `--implementation-events`, `--implementation-id`, and
+  `--stage-id volume_mesh_generation` to the native C++ volume pipeline. The
+  native report must explicitly return `status=success` and
+  `validated=true`; the route report preserves that report for acceptance.
+- Added a real-Gmsh integration test that checks MSH4 tetrahedra, exact
+  mode-specific Physical Groups, native volume and analytic-boundary reports,
+  and CPP START/END PASS evidence for all three CORE stages.
+- This change is committed, but its new integration test has not yet been run
+  against the local Windows Debug CLI or exact-commit CI. Do not mark Square
+  Manual STL accepted until that test passes.
+
+### Manual STL CPP migration ledger (the ten requested examples)
+
+| Case | Current implementation/evidence state |
+|---|---|
+| `rectangular_c_bend_diffuser` | Native C++ source and volume path; prior real-Gmsh four-route suite passed (13 tests). |
+| `rectangular_straight_diffuser` | CPP-only adapter selects native C++ volume pipeline; prior real-Gmsh four-route suite passed (9 tests). |
+| `straight_circular_diffuser` | CPP-only native STL volume path; prior real-Gmsh route/parity suite passed (16 tests). |
+| `hexagonal_duct` | CPP-only native STL volume path; prior Windows Debug/Gmsh integration and 11-test suite passed. |
+| `rectangular_duct` | CPP-only native STL volume path; prior Windows Debug/Gmsh integration and combined 22-test straight-duct suite passed. |
+| `pipe_bend/90_degree` | Shared native Pipe Bend C++ runner; prior Manual STL source/volume event contract and integration coverage recorded. |
+| `pipe_bend/s_bend` | Shared native C++ runner with triangle-provenance handling; prior real-Gmsh all-route integration passed. |
+| `pipe_tee/circular_duct` | Native C++ OCC-to-STL alias by explicit design; Manual STL is not an independent analytic source. Native volume/Physical Group test exists; exact-current-commit rerun remains required. |
+| `pipe_tee/oecd_nea_vattenfall` | Native C++ OCC-to-STL alias by explicit benchmark-specific design; native composite CLI and real-Gmsh regression test exist; exact-current-commit rerun remains required. |
+| `pipe_tee/square_duct` | Native C++ Manual STL, volume, and analytic validation paths; complete three-stage event test added in this change; execution pending. |
+
+The two circular T-junction aliases are not counted as independent Manual STL
+geometry implementations. Their acceptance is limited to the agreed native
+C++ OCC-to-STL alias contract. Python Reference and Hybrid implementations are
+unchanged by this batch.
