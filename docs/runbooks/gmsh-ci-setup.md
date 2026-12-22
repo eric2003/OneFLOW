@@ -16,8 +16,8 @@ Gmsh-dependent integration tests.
   job, its Gmsh validation matrix is reported as SKIP while the separate
   Python-tooling checks continue.
 - **Windows:** restore the extracted Gmsh tree from the OneFLOW Actions cache;
-  on a cache miss, download the official Windows ZIP, extract it into the
-  runner cache, and verify `gmsh.exe --version`.
+  on a cache miss, download the official Windows ZIP and its SHA-256 sidecar,
+  verify the archive hash before extraction, then verify `gmsh.exe --version`.
 - **macOS:** restore the extracted official Gmsh application from the
   OneFLOW Actions cache first. On a cache miss, try the standard Homebrew
   formula (`brew install gmsh`) and accept it only when its executable
@@ -63,16 +63,53 @@ network outage. Report a clear error rather than running unverified binaries.
 
 ## Cross-platform acceptance
 
-All three platforms share the same pinned version and output contract:
+All three platforms share the same pinned version and output contract. The
+standalone cache key includes OS, architecture, source family (official),
+and version; the Homebrew download cache is separately keyed by OS,
+architecture, and source (Homebrew).
 
 - `GMSH_EXECUTABLE` points to the verified executable.
 - `available=true` means the exact pinned executable was verified and
   Gmsh-dependent tests may run.
-- `available=false` means dependent tests must be skipped with an explicit
-  reason; it does not certify mesh generation or validation.
+- `available=false` means the setup output state is `UNAVAILABLE`; dependent
+  tests must be reported as `SKIP` / NOT RUN with an explicit reason. It does
+  not certify mesh generation or validation.
+- A discovered executable with a wrong version or a failed version probe is
+  `FAIL`, never `UNAVAILABLE`.
 - A Gmsh-dependent test failure remains a real CI failure when Gmsh is
   available.
 
 Platform-specific installation mechanics belong only in the corresponding
 branch of the shared setup action. Do not weaken mesh acceptance criteria or
 mark skipped validation as passed to make a platform workflow green.
+
+
+## Shared Python and GUI runtime contract
+
+The Python runtime uses `tools.oneflow_gui.gmsh_runtime` as the single
+version-probe contract. It consumes the shared executable discovery service
+(`GMSH_EXECUTABLE`, `GMSH_HOME`, platform PATH and known installation roots)
+and requires the same pinned version, **4.15.2**, as CI.
+
+The probe states are:
+
+- `AVAILABLE`: an executable was discovered, launched successfully, and
+  reported exactly version 4.15.2.
+- `UNAVAILABLE`: no executable could be discovered. Optional Gmsh-dependent
+  tests may be reported as `SKIP` / NOT RUN; unrelated tests continue.
+- `FAIL`: a discovered executable could not be launched, returned an error,
+  or reported a version other than 4.15.2. This is a validation failure, not
+  an optional missing-dependency skip.
+- `SKIP` is a test disposition, not an installation state: it records that
+  a Gmsh-dependent test was not run because the state was UNAVAILABLE.
+
+The GUI capability snapshot maps these states to its existing presentation
+vocabulary (`available`, `not_found`, and `failed`) while retaining the
+verified executable path, reported version, and diagnostic detail. This keeps
+existing GUI consumers compatible while centralizing the actual Gmsh decision.
+
+The platform installer remains a separate adapter: Linux uses the official
+archive, macOS may use Homebrew before its official DMG fallback, and Windows
+uses the official ZIP. Cache identity includes platform, architecture, and
+pinned version; the cache is always re-probed before use. The installer exports
+the same `GMSH_EXECUTABLE` contract regardless of installation source.
