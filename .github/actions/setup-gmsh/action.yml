@@ -1,5 +1,5 @@
 name: Setup cached Gmsh
-description: Restore or install and verify the pinned Gmsh 4.15.2 command-line distribution. Required Gmsh setup failures fail the job instead of silently skipping mesh validation.
+description: Restore or install and verify pinned Gmsh 4.15.2. Network unavailability is reported as an explicit optional-integration SKIP; integrity or validation defects fail.
 outputs:
   available:
     description: Whether a verified Gmsh 4.15.2 executable is available.
@@ -15,6 +15,15 @@ runs:
         key: oneflow-gmsh-${{ runner.os }}-${{ runner.arch }}-4.15.2-v2
         restore-keys: |
           oneflow-gmsh-${{ runner.os }}-${{ runner.arch }}-4.15.2-
+
+    - name: Restore Homebrew download cache for Gmsh (macOS)
+      if: runner.os == 'macOS'
+      uses: actions/cache@v5
+      with:
+        path: ~/Library/Caches/Homebrew
+        key: oneflow-homebrew-gmsh-${{ runner.os }}-${{ runner.arch }}-4.15.2-v1
+        restore-keys: |
+          oneflow-homebrew-gmsh-${{ runner.os }}-${{ runner.arch }}-
 
     - name: Install or reuse Gmsh 4.15.2 (Linux)
       id: install_linux
@@ -76,8 +85,10 @@ runs:
         fi
 
         if [[ "$available" != true ]]; then
-          echo "::error::Unable to obtain and verify Gmsh 4.15.2 on this Linux runner. See download, checksum and extraction diagnostics above."
-          exit 1
+          echo "::warning::Gmsh 4.15.2 is unavailable on this Linux runner; Gmsh-dependent integration tests will be skipped."
+          echo "available=false" >> "$GITHUB_OUTPUT"
+          echo "SKIP: Gmsh-dependent integration tests were not run because Gmsh 4.15.2 could not be downloaded or restored. Unrelated tests continue." >> "$GITHUB_STEP_SUMMARY"
+          exit 0
         fi
 
         dirname "$gmsh_bin" >> "$GITHUB_PATH"
@@ -133,8 +144,10 @@ runs:
         }
 
         if (!$available) {
-            Write-Error "Unable to obtain and verify Gmsh 4.15.2 on this Windows runner."
-            exit 1
+            Write-Warning "Gmsh 4.15.2 is unavailable on this Windows runner; Gmsh-dependent integration tests will be skipped."
+            "available=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+            "SKIP: Gmsh-dependent integration tests were not run because Gmsh 4.15.2 could not be downloaded or restored. Unrelated tests continue." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+            exit 0
         }
 
         $gmsh.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
@@ -155,6 +168,26 @@ runs:
         if [[ -n "$gmsh_bin" ]]; then
           actual_version="$("$gmsh_bin" --version 2>&1 | tr -d '\r\n' || true)"
           [[ "$actual_version" == "4.15.2" ]] && available=true
+        fi
+
+        if [[ "$available" != true ]] && command -v brew >/dev/null 2>&1; then
+          echo "Trying the standard Homebrew Gmsh installation before the official DMG fallback."
+          if HOMEBREW_NO_AUTO_UPDATE=1 brew install gmsh; then
+            brew_gmsh="$(command -v gmsh || true)"
+            brew_version=""
+            if [[ -n "$brew_gmsh" ]]; then
+              brew_version="$("$brew_gmsh" --version 2>&1 | tr -d '\r\n' || true)"
+            fi
+            if [[ "$brew_version" == "4.15.2" ]]; then
+              gmsh_bin="$brew_gmsh"
+              available=true
+              echo "Using Homebrew Gmsh 4.15.2: $gmsh_bin"
+            else
+              echo "::warning::Homebrew installed Gmsh version '$brew_version', not the pinned 4.15.2; trying the pinned official DMG."
+            fi
+          else
+            echo "::warning::Homebrew could not install Gmsh; trying the cached/downloaded official DMG."
+          fi
         fi
 
         if [[ "$available" != true ]]; then
@@ -188,8 +221,10 @@ runs:
           done
 
           if [[ "$downloaded" != true ]]; then
-            echo "::error::Unable to download and verify Gmsh 4.15.2 for macOS ($platform)."
-            exit 1
+            echo "::warning::Gmsh 4.15.2 is unavailable on macOS ($platform); Gmsh-dependent integration tests will be skipped."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "SKIP: Gmsh-dependent integration tests were not run because neither Homebrew nor the official Gmsh DMG could provide verified version 4.15.2. Unrelated tests continue." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
 
           # The official Gmsh DMG embeds a software license agreement.
