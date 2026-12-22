@@ -2553,6 +2553,51 @@ Manual STL integrations, then record exact outcomes.
 
 ---
 
+## 2026-12-23 continuation: migrate diffuser Manual STL meshing to native C++
+
+Starting `hexin` HEAD: `a9a41d519`.
+
+- The Straight Circular Diffuser C++ Manual STL migration generated the
+  cosine-profile shell through OneFLOW_Geometry_CLI and checked its geometry
+  against a Python reference, but still invoked Python volume meshing and MSH
+  validation. It now uses the shared native C++ STL pipeline. Runtime Python
+  parity was moved into the regression test, so this Manual STL entry is now a
+  true Native C++ producer in the catalog.
+- The CPP migration adapter now routes only its Manual STL volume stage through
+  the shared native C++ STL helper. Python Reference and Hybrid continue using
+  the Python mesher. Source generation and volume generation emit CPP stage
+  events; native status and mesh metrics feed the existing route report.
+- Verified with the Debug CLI and Gmsh 4.15.2: Manual STL passed Python surface
+  parity and C++ volume validation with 4,701 TETRA_4 elements. Both event files
+  report CPP PASS; no Python mesh-validation event is emitted. Targeted unit
+  and route integration tests passed: 16 tests, including all four native C++
+  Gmsh routes. The expanded run exposed and fixed geometry-module imports that
+  leaked the geometry directory into global `sys.path`; imports now load from
+  their owning files without contaminating other route tests.
+- The GUI categorizes each runnable option by the catalog `kind`; migration
+  progress is separate metadata. In-progress C++ routes were incorrectly
+  tagged `hybrid`, so the GUI placed them beside the real Hybrid option and
+  left the C++ category empty. Kept the completed Manual STL route as `cpp`
+  and changed the seven in-progress C++ targets to `kind: cpp`, labeled
+  `C++ (migration in progress)`. Each target stays runnable, its actual
+  Hybrid counterpart stays in Hybrid, and event logs continue to show which
+  stages run in C++ or Python. No special GUI filtering is needed.
+- Verified the Tests dialog registration contract: the diffuser Manual STL now
+  exposes exactly Python, Hybrid and Native C++ choices. The full
+  `tools.oneflow_gui.test_mesh_validation` suite passed (138 tests, 1 skipped).
+  Diffuser route registration checks now require each in-progress C++ target
+  to appear alongside Python and Hybrid. Inventory tests preserve the
+  intentional native mesher split for rectangular and hexagonal Manual STL
+  routes. `py_compile` and `git diff --check` passed. The previously recorded
+  real-Gmsh diffuser route suite passed 18 tests; the catalog/UI correction
+  does not alter those runners.
+
+Next: continue the native migration one coherent Manual STL route at a time;
+keep its C++ catalog option visible throughout and use stage events to record
+which work remains Python-backed.
+
+---
+
 ## 2026-12-22 continuation: share the 90-degree and S-bend native runner
 
 Starting `hexin` HEAD: `843420295`.

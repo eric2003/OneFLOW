@@ -2821,8 +2821,8 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "C++ migration (current: Hybrid; target: C++)",
-            "kind": "hybrid",
+            "label": "C++ (migration in progress)",
+            "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_native/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
@@ -2903,8 +2903,8 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "C++ migration (current: Hybrid; target: C++)",
-            "kind": "hybrid",
+            "label": "C++ (migration in progress)",
+            "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_to_stl/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
@@ -2985,18 +2985,13 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "C++ migration (current: Hybrid; target: C++)",
-            "kind": "hybrid",
+            "label": "Native C++",
+            "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/manual_stl/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
-            "target_kind": "cpp",
-            "migration": {
-              "status": "in_progress"
-            },
             "work_languages": [
-              "cpp",
-              "python"
+              "cpp"
             ],
             "status": "Implemented"
           }
@@ -3030,7 +3025,7 @@
       "geometry_provenance": {
         "kind": "generated",
         "generator": "oneflow_straight_circular_diffuser",
-        "notes": "Python reference and native C++ implementations generate the same cosine-profile geometry. The C++ route reuses the shared PipeGeometryConstructors and STL sweep kernel; wall tessellation, signed volume and named boundary groups are checked against Python before Gmsh volume meshing."
+        "notes": "Python reference and native C++ implementations generate the same cosine-profile geometry. The C++ route reuses the shared PipeGeometryConstructors and STL sweep kernel; the Manual STL Native C++ implementation uses the shared native C++ STL volume pipeline. C++/Python geometry parity is checked by regression tests, outside the Native C++ runtime path."
       },
       "required_implementation_kinds": [
         "python",
@@ -3067,8 +3062,8 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "C++ migration (current: Hybrid; target: C++)",
-            "kind": "hybrid",
+            "label": "C++ (migration in progress)",
+            "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/generic_planar_cut/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
@@ -3455,8 +3450,8 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "C++ migration (current: Hybrid; target: C++)",
-            "kind": "hybrid",
+            "label": "C++ (migration in progress)",
+            "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_native/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
@@ -3545,8 +3540,8 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "C++ migration (current: Hybrid; target: C++)",
-            "kind": "hybrid",
+            "label": "C++ (migration in progress)",
+            "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_to_stl/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
@@ -3635,8 +3630,8 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "C++ migration (current: Hybrid; target: C++)",
-            "kind": "hybrid",
+            "label": "C++ (migration in progress)",
+            "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/manual_stl/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
@@ -3725,8 +3720,8 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "C++ migration (current: Hybrid; target: C++)",
-            "kind": "hybrid",
+            "label": "C++ (migration in progress)",
+            "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/generic_planar_cut/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
