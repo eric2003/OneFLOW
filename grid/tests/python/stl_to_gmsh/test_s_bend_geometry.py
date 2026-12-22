@@ -1,5 +1,5 @@
 from __future__ import annotations
-import hashlib, json, math, os, platform, shutil, subprocess, sys, tempfile, unittest
+import hashlib, json, math, os, platform, runpy, shutil, subprocess, sys, tempfile, unittest
 from pathlib import Path
 import importlib.util
 from unittest import mock
@@ -16,6 +16,18 @@ PATCH_EXPERIMENT_SPEC.loader.exec_module(PATCH_EXPERIMENT)
 
 
 class SBendGeometryTest(unittest.TestCase):
+    def test_manual_stl_cpp_entrypoint_selects_cpp_pipeline(self):
+        route_root = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra"
+        sys.path.insert(0, str(route_root))
+        import run_s_bend_route
+
+        entrypoint = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/manual_stl/automatic_tetrahedra/cpp/run_case.py"
+        with mock.patch.object(run_s_bend_route, "main", return_value=0) as route_main:
+            with self.assertRaises(SystemExit) as result:
+                runpy.run_path(str(entrypoint), run_name="__main__")
+        self.assertEqual(result.exception.code, 0)
+        route_main.assert_called_once_with("manual_stl", use_cpp_geometry=True)
+
     def test_parallel_ends_and_reference_offset(self):
         p=DEFAULT_PARAMETERS
         stations=build_centerline(**{k:p[k] for k in ("centerline_radius","inlet_length","outlet_length","arc_angle_degrees","arc_divisions","inlet_divisions","outlet_divisions")})
@@ -544,10 +556,23 @@ class SBendGeometryTest(unittest.TestCase):
         for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"):
             with self.subTest(route=route), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
-                mesh_path = run_case(
-                    root / route, gmsh, route, 0.30,
-                    geometry_executable=geometry_executable,
-                )
+                if route == "manual_stl":
+                    cpp_entrypoint = ROOT / "grid/stl_to_gmsh/3d/pipe_bend/s_bend/manual_stl/automatic_tetrahedra/cpp/run_case.py"
+                    subprocess.run(
+                        [
+                            sys.executable, str(cpp_entrypoint),
+                            "--case-directory", str(root / route),
+                            "--gmsh", gmsh, "--mesh-size", "0.30",
+                            "--geometry-executable", str(geometry_executable),
+                        ],
+                        cwd=ROOT, check=True, capture_output=True, text=True,
+                    )
+                    mesh_path = root / route / "results" / "s_bend.msh"
+                else:
+                    mesh_path = run_case(
+                        root / route, gmsh, route, 0.30,
+                        geometry_executable=geometry_executable,
+                    )
                 self.assertTrue(mesh_path.is_file())
                 summary = inspect_msh4(mesh_path)
                 self.assertGreater(summary["tetrahedron_elements"], 0)
@@ -715,7 +740,7 @@ class SBendGeometryTest(unittest.TestCase):
 
     def test_s_bend_native_cpp_routes_are_registered_without_per_case_builders(self):
         catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
-        for route in ("occ_native", "occ_to_stl", "generic_planar_cut"):
+        for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"):
             case_id = f"stl_to_gmsh_pipe_bend_s_bend_{route}"
             entry = next(item for item in catalog["cases"] if item["id"] == case_id)
             implementation = next(
@@ -725,6 +750,11 @@ class SBendGeometryTest(unittest.TestCase):
             self.assertEqual(implementation["status"], "Implemented")
             self.assertTrue(implementation["script"].endswith("/cpp/run_case.py"))
             self.assertTrue((ROOT / implementation["script"]).is_file())
+            if route == "manual_stl":
+                self.assertEqual(
+                    implementation["script"],
+                    "grid/stl_to_gmsh/3d/pipe_bend/s_bend/manual_stl/automatic_tetrahedra/cpp/run_case.py",
+                )
 
     def test_invalid_parameters_are_rejected(self):
         with self.assertRaisesRegex(ValueError,"centerline_radius must exceed"): build_surface(centerline_radius=.4)

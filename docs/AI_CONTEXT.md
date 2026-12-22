@@ -2469,3 +2469,25 @@ Next: add the independently rotated oblique-port regression fixture, then verify
 the OECD route with the legacy provenance option disabled.
 
 ---
+
+## 2026-12-22 continuation: expose the S-bend Manual STL CPP route
+
+Starting `hexin` HEAD: `843420295`.
+
+- A user event trace showed C++ Manual STL source generation followed by Python
+  volume meshing. The CPP adapter existed, but `grid/case_catalog.json` still
+  registered `native_cpp_geometry` to `run_pipe_geometry_case.py`, which is the
+  C++ source plus Python volume-meshing route. This differed from 90-degree Pipe
+  Bend Manual STL, whose catalog points at `run_pipe_geometry_native_cpp_case.py`.
+- Corrected the S-bend catalog to select its dedicated
+  `manual_stl/automatic_tetrahedra/cpp/run_case.py` adapter. Added catalog
+  regression coverage for all four S-bend CPP routes and retained the adapter
+  contract test. The opt-in all-route real-Gmsh test invokes the Manual STL CPP
+  adapter and verifies its CPP volume-stage events.
+- Verified: all-route Gmsh integration passed (1 test, 29.499 s); adapter
+  contract test passed; Python compile and diff checks passed. The ordinary
+  S-bend suite also passed 31 tests with 5 opt-in integration tests skipped.
+
+Next: add the independent rotated oblique-port regression fixture.
+
+---
