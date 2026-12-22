@@ -26,7 +26,16 @@ Gmsh-dependent integration tests.
   `4.15.2-git` build is not the pinned release, even if formula metadata
   reports stable 4.15.2; reject it and fall back to the architecture-matched
   official DMG. The Homebrew download cache at `~/Library/Caches/Homebrew`
-  remains separately persisted with an OS/architecture cache key.
+  remains separately persisted with an OS/architecture cache key. This cache
+  is only for Homebrew downloads; it does not guarantee that build-time
+  dependencies remain installed after the Gmsh formula is rejected or
+  uninstalled. In particular, Apple Clang does not ship OpenMP headers or a
+  runtime. The Python Tooling workflow therefore explicitly installs and
+  verifies Homebrew `libomp` immediately before building the native Geometry
+  CLI, while the full macOS build installs `libomp` as an explicit third-party
+  build dependency and passes its prefix to CMake. These OpenMP checks are
+  separate from Gmsh availability and must not be hidden behind the Gmsh
+  optional-integration skip.
   Verify the DMG SHA-256 sidecar before attaching it. The DMG embeds a software
   license agreement, so the non-interactive fallback supplies the explicit
   `Y\\n` acceptance response to `hdiutil` with `PAGER=cat`. It then attaches
