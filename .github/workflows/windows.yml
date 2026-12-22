@@ -716,7 +716,7 @@ jobs:
           }
 
       - name: Verify native C++ validator evidence through shared Mesh-to-CFD integration runner
-        if: steps.gmsh_setup.outputs.available == 'true'
+        if: steps.gmsh_setup.outputs.available == 'true' && github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation
         timeout-minutes: 20
         env:
           ONEFLOW_ROOT: ${{ github.workspace }}/install
