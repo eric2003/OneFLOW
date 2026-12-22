@@ -202,7 +202,8 @@ runs:
               available=true
               echo "Using Homebrew Gmsh 4.15.2: $gmsh_bin"
             else
-              echo "::warning::Homebrew installed Gmsh version '$brew_version', not the pinned 4.15.2; trying the pinned official DMG."
+              echo "::warning::Homebrew installed Gmsh version '$brew_version', not the pinned 4.15.2; removing that unpinned formula before trying the official DMG."
+              brew uninstall gmsh || true
             fi
           else
             echo "::warning::Homebrew could not install Gmsh; trying the cached/downloaded official DMG."
