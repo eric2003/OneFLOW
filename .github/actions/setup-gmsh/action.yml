@@ -266,16 +266,16 @@ runs:
             # homebrew/core formula metadata before accepting this exact label.
             formula_metadata="$(brew info --json=v2 gmsh 2>/dev/null || true)"
             formula_is_pinned="$(printf '%s' "$formula_metadata" | python3 -c '
-import json, sys
-try:
-    formula = json.load(sys.stdin)["formulae"][0]
-    stable = formula.get("versions", {}).get("stable")
-    installed = formula.get("installed", [])
-    valid_install = any(item.get("version") == "4.15.2" for item in installed)
-    print("true" if formula.get("tap") == "homebrew/core" and stable == "4.15.2" and valid_install else "false")
-except (ValueError, KeyError, IndexError, TypeError):
-    print("false")
-')"
+            import json, sys
+            try:
+                formula = json.load(sys.stdin)["formulae"][0]
+                stable = formula.get("versions", {}).get("stable")
+                installed = formula.get("installed", [])
+                valid_install = any(item.get("version") == "4.15.2" for item in installed)
+                print("true" if formula.get("tap") == "homebrew/core" and stable == "4.15.2" and valid_install else "false")
+            except (ValueError, KeyError, IndexError, TypeError):
+                print("false")
+            ')"
             if [[ "$formula_is_pinned" == "true" && ( "$brew_version" == "4.15.2" || "$brew_version" == "4.15.2-git" ) ]]; then
               gmsh_bin="$brew_gmsh"
               available=true
