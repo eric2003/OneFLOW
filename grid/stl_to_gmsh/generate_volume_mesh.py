@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,7 @@ from grid.stl_to_gmsh.converter import (  # noqa: E402
 )
 from tools.oneflow_gui.user_data_paths import UserDataPaths  # noqa: E402
 from tools.oneflow_gui.executable_discovery import discover_gmsh_executable  # noqa: E402
+from tools.oneflow_gui.gmsh_runtime import probe_gmsh  # noqa: E402
 
 
 DEFAULT_SPHERE_STL = (
@@ -123,6 +125,31 @@ def discover_gmsh() -> str | None:
     """Compatibility wrapper for the shared runtime executable discovery service."""
     executable = discover_gmsh_executable()
     return str(executable) if executable is not None else None
+
+
+def _verify_gmsh(gmsh: str | None) -> str:
+    """Return the executable only after the shared runtime contract verifies it."""
+    if gmsh:
+        candidate = Path(gmsh).expanduser()
+        if not candidate.is_file():
+            located = shutil.which(gmsh)
+            if located:
+                candidate = Path(located)
+        candidate = candidate.resolve()
+        result = probe_gmsh(discoverer=lambda *_args, **_kwargs: candidate)
+    else:
+        result = probe_gmsh()
+
+    if result.status == "AVAILABLE" and result.path is not None:
+        return str(result.path)
+    if result.status == "UNAVAILABLE":
+        raise ValueError(
+            "Gmsh was not found; install it, add it to PATH, or set GMSH_EXECUTABLE"
+        )
+    raise RuntimeError(
+        "Gmsh runtime validation failed: "
+        + (result.detail or "the executable did not satisfy the pinned runtime contract")
+    )
 
 
 def generate(
@@ -279,9 +306,8 @@ def generate(
             raise ValueError("gmsh_mesh_only_empty must be a boolean")
         if surface_organization not in {"partitioned", "unified"}:
             raise ValueError("surface_organization must be 'partitioned' or 'unified'")
-        if not gmsh:
-            raise ValueError("Gmsh was not found; install it, add it to PATH, or set GMSH_EXECUTABLE")
-        stages["input"] = stage_result("PASS", "Input file and mesh-size parameters are valid.")
+        gmsh = _verify_gmsh(gmsh)
+        stages["input"] = stage_result("PASS", "Input file, mesh-size parameters, and Gmsh 4.15.2 runtime are valid.")
 
         active_stage = "geometry"
         manifest_path = stl.with_suffix(".geometry.json")

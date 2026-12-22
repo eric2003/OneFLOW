@@ -113,3 +113,15 @@ archive, macOS may use Homebrew before its official DMG fallback, and Windows
 uses the official ZIP. Cache identity includes platform, architecture, and
 pinned version; the cache is always re-probed before use. The installer exports
 the same `GMSH_EXECUTABLE` contract regardless of installation source.
+
+## Mesh-generation CLI preflight
+
+The STL-to-Gmsh volume-mesh CLI also calls `tools.oneflow_gui.gmsh_runtime.probe_gmsh`
+before converting the input geometry or launching mesh generation. An explicit
+`--gmsh` executable path or command name is resolved first and then passed
+through the same pinned-version probe; the default path uses the shared
+executable discovery service. A missing executable is a preflight
+`UNAVAILABLE` error for this required operation, while an executable that
+cannot launch or reports a version other than 4.15.2 is a hard `FAIL`.
+The run report records the verified executable path, and the mesh command
+never starts with an unverified Gmsh binary.

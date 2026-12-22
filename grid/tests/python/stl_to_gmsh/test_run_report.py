@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 from grid.stl_to_gmsh import generate_volume_mesh
+from tools.oneflow_gui.gmsh_runtime import GmshProbe
 from grid.stl_to_gmsh.run_report import build_run_report, format_run_summary, stage_result, write_run_report
 
 class RunReportTest(unittest.TestCase):
@@ -58,7 +59,43 @@ class RunReportTest(unittest.TestCase):
             self.assertEqual(json.loads(path.read_text(encoding="utf-8")), report)
             self.assertEqual(list(Path(temporary).glob("*.tmp")), [])
 
+class GmshPreflightTest(unittest.TestCase):
+    def test_explicit_gmsh_path_uses_shared_version_probe(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            executable = Path(temporary) / "gmsh"
+            executable.write_text("test executable", encoding="utf-8")
+            expected = GmshProbe("AVAILABLE", path=executable, version="4.15.2")
+            with mock.patch.object(generate_volume_mesh, "probe_gmsh", return_value=expected) as probe:
+                self.assertEqual(generate_volume_mesh._verify_gmsh(str(executable)), str(executable.resolve()))
+            self.assertEqual(probe.call_args.kwargs["discoverer"](), executable.resolve())
+
+    def test_explicit_gmsh_wrong_version_is_a_runtime_failure(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            executable = Path(temporary) / "gmsh"
+            executable.write_text("test executable", encoding="utf-8")
+            with mock.patch.object(
+                generate_volume_mesh, "probe_gmsh",
+                return_value=GmshProbe("FAIL", path=executable, version="4.14.1",
+                                       detail="Gmsh version mismatch: expected 4.15.2, got 4.14.1."),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "version mismatch"):
+                    generate_volume_mesh._verify_gmsh(str(executable))
+
+    def test_missing_default_gmsh_is_unavailable_not_a_success(self):
+        with mock.patch.object(
+            generate_volume_mesh, "probe_gmsh",
+            return_value=GmshProbe("UNAVAILABLE", detail="Gmsh executable was not discovered."),
+        ):
+            with self.assertRaisesRegex(ValueError, "Gmsh was not found"):
+                generate_volume_mesh._verify_gmsh(None)
+
+
 class GenerateVolumeMeshReportTest(unittest.TestCase):
+    def setUp(self):
+        patcher = mock.patch.object(generate_volume_mesh, "_verify_gmsh", return_value="gmsh")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def _mesh_summary(self):
         return {"format":"4.1","nodes":10,"elements":20,"triangle_elements":8,
                 "tetrahedron_elements":12,
@@ -133,8 +170,12 @@ class GenerateVolumeMeshReportTest(unittest.TestCase):
             root=Path(temporary); stl=root/"input.stl"; stl.write_text("test",encoding="utf-8")
             output=root/"results"/"mesh.msh"
             with mock.patch("builtins.print") as printed:
-                with self.assertRaisesRegex(ValueError, "Gmsh was not found"):
-                    generate_volume_mesh.generate(stl,output,None,0.1,0.2)
+                with mock.patch.object(
+                    generate_volume_mesh, "_verify_gmsh",
+                    side_effect=ValueError("Gmsh was not found; install it, add it to PATH, or set GMSH_EXECUTABLE"),
+                ):
+                    with self.assertRaisesRegex(ValueError, "Gmsh was not found"):
+                        generate_volume_mesh.generate(stl,output,None,0.1,0.2)
             saved=json.loads(output.with_suffix(".report.json").read_text(encoding="utf-8"))
             self.assertEqual(saved["status"],"failed")
             self.assertEqual(saved["stages"]["input"]["status"],"FAIL")
