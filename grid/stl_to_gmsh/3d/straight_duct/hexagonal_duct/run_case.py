@@ -25,6 +25,7 @@ from grid.stl_to_gmsh.mesh_validation import validate_msh4_mesh
 from grid.stl_to_gmsh.planar_cut import linear_duct_cut_arguments
 from grid.stl_to_gmsh.generate_volume_mesh import generate as mesh_stl
 from grid.stl_to_gmsh.gmsh_msh import GmshMshError, read_surface_triangles
+from grid.stl_to_gmsh.native_cpp_stl_volume_mesh import run_native_cpp_stl_volume_mesh
 from grid.stl_to_gmsh.swept_surface import write_binary_stl
 from tools.verification.implementation_events import (
     ImplementationStageEvent, prepare_implementation_event_directory,
@@ -309,38 +310,11 @@ def run_case(
             stl = cut_dir / "closed_surface.stl"
 
         if native_cpp_volume_mesh:
-            native_report_path = mesh.with_suffix(".volume-mesh.report.json")
-            native_events_path = mesh.with_suffix(".volume-mesh.events.jsonl")
-            for stale in (native_report_path, native_events_path):
-                stale.unlink(missing_ok=True)
-            command = [
-                str(geometry_executable), "mesh-stl-volume",
-                "--stl", str(stl),
-                "--region-manifest", str(input_dir / "region_manifest.json"),
-                "--msh", str(mesh), "--gmsh", executable, "--msh-version", "4.1",
-                "--mesh-size-min", format(mesh_size, ".17g"),
-                "--mesh-size-max", format(mesh_size, ".17g"),
-                "--report", str(native_report_path), "--events", str(native_events_path),
-                "--implementation-events", str(events_dir / "volume_mesh_generation.events.jsonl"),
-                "--implementation-id", implementation_id, "--stage-id", "volume_mesh_generation",
-                "--working-directory", str(case),
-            ]
-            subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True, timeout=180.0)
-            native_report = json.loads(native_report_path.read_text(encoding="utf-8"))
-            if native_report.get("validated") is not True or native_report.get("status") != "success":
-                raise RuntimeError("Native C++ STL volume pipeline did not validate")
-            metrics = native_report["mesh_metrics"]
-            element_counts = metrics.get("element_type_counts", {})
-            summary = {
-                "format_version": metrics.get("format_version"),
-                "node_count": metrics.get("node_count", 0),
-                "element_count": metrics.get("element_count", 0),
-                "tetrahedron_elements": metrics.get("tetra_4_geometry", {}).get("count", 0),
-                "physical_group_count": metrics.get("physical_group_count", 0),
-                "physical_groups": native_report.get("physical_groups", []),
-                "element_type_counts": element_counts,
-                "validated": True,
-            }
+            _, summary = run_native_cpp_stl_volume_mesh(
+                geometry_executable, stl, input_dir / "region_manifest.json",
+                mesh, executable, mesh_size, events_directory=events_dir,
+                implementation_id=implementation_id, working_directory=case,
+            )
             wall_patch_report = {
                 "patch_count": 1,
                 "strategy": "native_cpp_classify_reparametrize",

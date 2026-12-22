@@ -23,7 +23,7 @@ executable or per-run compilation is introduced.
 
 - **OCC Native**: build the OCC solid from the stage contract and mesh the volume directly
 - **OCC → STL**: mesh the OCC boundary, export named Physical Surface TRI_3 patches, then use the shared STL volume mesher
-- **Manual STL**: build a rectangular swept shell with the C++ or Python sweep implementation
+- **Manual STL**: build a rectangular swept shell with the C++ or Python sweep implementation. The Native C++ implementation passes its named-region STL and checksum-bound manifest to the shared `mesh-stl-volume` pipeline; Python Reference and Hybrid retain the Python STL mesher.
 - **Generic Planar Cut**: independently generate the source shell, cut it using the configured end-offset fractions and common plane-cut algorithm, then use the shared region-aware volume mesher
 
 All routes require the same named Physical Groups and produce separate MSH4 evidence. The stage registry exposes the geometry preset in Mesh Generation.

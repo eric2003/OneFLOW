@@ -2527,6 +2527,32 @@ pipeline.
 
 ---
 
+## 2026-12-23 continuation: reuse native STL meshing for Rectangular Duct Manual STL
+
+Starting `hexin` HEAD: `e25455874`.
+
+- Straight Rectangular Duct had the same gap as Hexagonal Duct: its Native C++
+  Manual STL adapter generated the named-region STL in C++, then used Python for
+  volume meshing and mesh validation. Its Hybrid implementation remains separate.
+- Added `grid/stl_to_gmsh/native_cpp_stl_volume_mesh.py` as the shared adapter
+  for `mesh-stl-volume`, report/status checking, implementation events, and the
+  route-compatible mesh summary. Both straight-duct Manual STL C++ routes now
+  use it. The rectangular route retains its four-wall-patch report contract.
+- Added real-route event/report assertions and updated the rectangular duct
+  route documentation. This reuses the established classified-shell pipeline;
+  it does not extend arbitrary oblique port selection.
+- Verified on Windows with the existing Debug CLI and Gmsh 4.15.2: Hexagonal
+  Manual STL reported 1,319 TETRA_4 elements and Rectangular Manual STL reported
+  1,230; both emitted C++ source and volume events and native success/validated
+  reports. The combined `test_straight_hexagonal_duct` and
+  `test_straight_rectangular_duct` suites passed (22 tests). No C++ rebuild was
+  needed; changes are Python, test, and Markdown only.
+
+Next: run the targeted rectangular and hexagonal duct suites plus native CLI/Gmsh
+Manual STL integrations, then record exact outcomes.
+
+---
+
 ## 2026-12-22 continuation: share the 90-degree and S-bend native runner
 
 Starting `hexin` HEAD: `843420295`.

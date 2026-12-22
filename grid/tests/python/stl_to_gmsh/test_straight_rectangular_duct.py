@@ -271,6 +271,21 @@ $EndElements
                 self.assertEqual(report["geometry_implementation"], "cpp")
                 self.assertTrue(report["validated"])
                 self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+                if route == "manual_stl":
+                    volume_events = [
+                        json.loads(line)
+                        for line in (Path(tmp) / "events" / "volume_mesh_generation.events.jsonl")
+                        .read_text(encoding="utf-8").splitlines()
+                    ]
+                    self.assertTrue(volume_events)
+                    self.assertTrue(all(event["language"] == "cpp" for event in volume_events))
+                    self.assertFalse((Path(tmp) / "events" / "mesh_validation.events.jsonl").exists())
+                    native_report = json.loads(
+                        (Path(tmp) / "results" / "rectangular_duct.volume-mesh.report.json")
+                        .read_text(encoding="utf-8")
+                    )
+                    self.assertTrue(native_report["validated"])
+                    self.assertEqual(native_report["status"], "success")
 
     @unittest.skipUnless(shutil.which("gmsh"), "Gmsh integration requires the Gmsh executable")
     def test_manual_stl_delaunay_algorithm_diagnostic(self):
