@@ -7,7 +7,6 @@ import hashlib
 import json
 import math
 import time
-from collections import Counter
 from pathlib import Path
 import sys
 import subprocess
@@ -19,122 +18,12 @@ if str(ROOT) not in sys.path:
 
 from grid.stl_import.reader import read_stl
 from grid.stl_to_gmsh.converter import inspect_msh4
+from grid.stl_to_gmsh.region_provenance import (
+    build_source_region_index, map_gmsh_surface_regions, triangle_key,
+)
 
 
 REGIONS = ("wall", "inflow", "outflow")
-
-
-def _vertex_key(point: tuple[float, float, float], tolerance: float) -> tuple[int, int, int]:
-    try:
-        coordinates = tuple(
-            float(value.item() if hasattr(value, "item") else value)
-            for value in point
-        )
-    except (TypeError, ValueError) as error:
-        raise ValueError(f"triangle vertex is not a scalar 3-D coordinate: {point!r}") from error
-    if len(coordinates) != 3 or not all(math.isfinite(value) for value in coordinates):
-        raise ValueError("triangle vertex must contain three finite coordinates")
-    return tuple(round(value / tolerance) for value in coordinates)
-
-
-def triangle_key(points, tolerance: float) -> tuple[tuple[int, int, int], ...]:
-    """Orientation-independent key for one STL triangle."""
-    if not math.isfinite(tolerance) or tolerance <= 0:
-        raise ValueError("coordinate tolerance must be positive and finite")
-    return tuple(sorted(_vertex_key(point, tolerance) for point in points))
-
-
-def build_source_region_index(triangles, region_manifest: dict, tolerance: float = 1.0e-7):
-    """Map each source triangle key to exactly one declared semantic region."""
-    if region_manifest.get("schema") != "oneflow.stl-surface-regions":
-        raise ValueError("unsupported region manifest schema")
-    regions = region_manifest.get("regions")
-    if not isinstance(regions, dict):
-        raise ValueError("region manifest must contain a regions object")
-    assignments = {}
-    for region in REGIONS:
-        entry = regions.get(region)
-        indices = entry.get("triangle_indices") if isinstance(entry, dict) else None
-        if not isinstance(indices, list):
-            raise ValueError(
-                f"region manifest must provide triangle_indices for {region}; "
-                "use the unified region manifest"
-            )
-        for index in indices:
-            if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < len(triangles):
-                raise ValueError(f"invalid source triangle index in {region}: {index!r}")
-            if index in assignments:
-                raise ValueError(f"source triangle {index} is assigned to multiple regions")
-            assignments[index] = region
-    expected = set(range(len(triangles)))
-    if set(assignments) != expected:
-        raise ValueError(
-            f"region manifest does not cover the source shell exactly "
-            f"(missing={len(expected - set(assignments))}, extra={len(set(assignments) - expected)})"
-        )
-    source = {}
-    for index, triangle in enumerate(triangles):
-        key = triangle_key(triangle, tolerance)
-        if key in source:
-            raise ValueError(
-                "duplicate source triangle geometry prevents unambiguous provenance mapping"
-            )
-        source[key] = (index, assignments[index])
-    return source
-
-
-def map_gmsh_surface_regions(gmsh, surface_tags, source_index, tolerance=1.0e-7):
-    """Assign each classified Gmsh surface to one source region using triangle provenance."""
-    entity_regions = {region: [] for region in REGIONS}
-    seen = Counter()
-    mapped_triangle_count = 0
-    for surface_tag in surface_tags:
-        element_types, _element_tags, node_blocks = gmsh.model.mesh.getElements(2, surface_tag)
-        region_counts = Counter()
-        for element_type, node_tags in zip(element_types, node_blocks):
-            if element_type != 2:
-                raise ValueError(
-                    f"classified surface {surface_tag} contains non-TRI_3 element type {element_type}"
-                )
-            for offset in range(0, len(node_tags), 3):
-                triangle_nodes = node_tags[offset:offset + 3]
-                points = [gmsh.model.mesh.getNode(int(tag))[0] for tag in triangle_nodes]
-                key = triangle_key(points, tolerance)
-                if key not in source_index:
-                    raise ValueError(
-                        f"classified surface {surface_tag} contains a triangle with no source provenance"
-                    )
-                source_triangle, region = source_index[key]
-                seen[source_triangle] += 1
-                if seen[source_triangle] > 1:
-                    raise ValueError(
-                        f"source triangle {source_triangle} appears in multiple classified entities"
-                    )
-                region_counts[region] += 1
-                mapped_triangle_count += 1
-        if not region_counts:
-            raise ValueError(f"classified surface {surface_tag} has no TRI_3 elements")
-        if len(region_counts) != 1:
-            raise ValueError(
-                f"classified surface {surface_tag} mixes semantic regions: {dict(region_counts)}"
-            )
-        entity_regions[next(iter(region_counts))].append(surface_tag)
-
-    expected_count = len(source_index)
-    if mapped_triangle_count != expected_count or len(seen) != expected_count:
-        raise ValueError(
-            f"classified triangle coverage mismatch: source={expected_count}, "
-            f"mapped={mapped_triangle_count}, unique={len(seen)}"
-        )
-    if any(not entity_regions[region] for region in REGIONS):
-        empty = [region for region in REGIONS if not entity_regions[region]]
-        raise ValueError(f"classification produced empty physical region(s): {empty}")
-    return entity_regions, {
-        "source_triangles": expected_count,
-        "mapped_triangles": mapped_triangle_count,
-        "surface_entity_count": len(surface_tags),
-        "patch_entity_counts": {name: len(entity_regions[name]) for name in REGIONS},
-    }
 
 
 def run_experiment(stl: Path, region_manifest_path: Path, output: Path, mesh_size: float,
@@ -155,7 +44,7 @@ def run_experiment(stl: Path, region_manifest_path: Path, output: Path, mesh_siz
     digest = hashlib.sha256(stl.read_bytes()).hexdigest()
     if digest != manifest.get("closed_surface_sha256"):
         raise ValueError("closed STL checksum does not match the unified region manifest")
-    source_index = build_source_region_index(triangles, manifest)
+    source_index = build_source_region_index(triangles, manifest, REGIONS)
     output.parent.mkdir(parents=True, exist_ok=True)
     geo_path = output.with_suffix(".geo_unrolled")
     report_path = output.with_suffix(".report.json")
@@ -186,7 +75,7 @@ def run_experiment(stl: Path, region_manifest_path: Path, output: Path, mesh_siz
         if not surface_tags:
             raise ValueError("Gmsh surface classifier produced no surface entities")
         entity_regions, provenance_report = map_gmsh_surface_regions(
-            gmsh, surface_tags, source_index
+            gmsh, surface_tags, source_index, REGIONS
         )
         surface_loop = gmsh.model.geo.addSurfaceLoop(surface_tags)
         volume = gmsh.model.geo.addVolume([surface_loop])
