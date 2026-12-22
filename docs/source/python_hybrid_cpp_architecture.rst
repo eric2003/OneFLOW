@@ -429,6 +429,18 @@ Regression protection
 * Make long-running external-tool tests conditional on an available or
   cached dependency. A missing Gmsh download must not block unrelated
   contract and unit tests.
+* Gmsh setup must expose an explicit availability result to CI. A transient
+  package-source/network outage produces a visible ``SKIP / NOT RUN`` for
+  dependent integration tests while unrelated checks continue. A skipped
+  integration test is never reported as a pass.
+* A restored Gmsh cache is still subject to the pinned executable-version
+  check. Checksum mismatches and invalid binaries are integrity/correctness
+  failures, not optional network outages, and must fail visibly.
+* The shared cross-platform setup action owns the pinned Gmsh version and
+  availability output. Platform-native installation methods may differ:
+  Linux/Windows use their verified distribution archives, while macOS may
+  use a cached Homebrew bottle first and the pinned official DMG as fallback.
+  Installation differences must not alter the mesh-test acceptance contract.
 
 CI and evidence model
 ---------------------
