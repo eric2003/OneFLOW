@@ -669,5 +669,35 @@ class ImplementationDetectionTest(unittest.TestCase):
 
 
 
+    def test_lifecycle_status_contract_rejects_invalid_start_and_end_statuses(self):
+        cases = (
+            (("stage_start", "PASS"), ("stage_end", "PASS")),
+            (("stage_start", "RUNNING"), ("stage_end", "RUNNING")),
+            (("stage_start", "RUNNING"), ("stage_end", "UNKNOWN")),
+        )
+        for lifecycle in cases:
+            with self.subTest(lifecycle=lifecycle), tempfile.TemporaryDirectory() as temporary:
+                path = Path(temporary) / "events.events.jsonl"
+                records = []
+                for event_kind, status in lifecycle:
+                    record = event("cpp", stage="surface_validation", status=status)
+                    record["event"] = event_kind
+                    records.append(record)
+                path.write_text(
+                    "".join(json.dumps(item) + "\n" for item in records),
+                    encoding="utf-8",
+                )
+                report = inspect_event_file(path)
+                self.assertEqual(report["status"], "INVALID")
+
+    def test_end_without_start_is_incomplete(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "events.events.jsonl"
+            record = event("cpp", stage="surface_validation", status="PASS")
+            record["event"] = "stage_end"
+            path.write_text(json.dumps(record) + "\n", encoding="utf-8")
+            report = inspect_event_file(path)
+            self.assertEqual(report["status"], "INCOMPLETE")
+
 if __name__ == "__main__":
     unittest.main()

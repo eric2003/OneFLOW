@@ -11,19 +11,28 @@ EVENT_SCHEMA = "oneflow.execution-stage-event"
 
 
 def prepare_implementation_event_directory(directory: Path) -> Path:
-    """Create a stable route event directory and clear only its prior direct records.
+    """Create the shared event directory without deleting existing evidence.
 
-    Nested stage/component evidence and unrelated user files are preserved. The
-    directory itself is never removed, so GUI readers and Windows file watchers
-    cannot prevent a new route invocation from starting.
+    This helper is safe for nested stage/component producers. Only the route
+    boundary may explicitly refresh an invocation's direct event records.
     """
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
+    return directory
+
+
+def refresh_implementation_event_directory(directory: Path) -> Path:
+    """Start a new route invocation by clearing only direct event records.
+
+    Call exactly once at the route boundary, before any stage or child process
+    begins writing. Nested evidence and unrelated user files are preserved.
+    """
+    directory = prepare_implementation_event_directory(directory)
     for entry in directory.iterdir():
-        if not entry.is_file():
-            continue
-        name = entry.name
-        if name == "implementation_execution.log" or name.endswith(".events.jsonl"):
+        if entry.is_file() and (
+            entry.name == "implementation_execution.log"
+            or entry.name.endswith(".events.jsonl")
+        ):
             entry.unlink()
     return directory
 

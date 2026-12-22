@@ -88,10 +88,20 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
                 hard_invalid = True
             elif event_kind in {"stage_start", "stage_end"}:
                 lifecycle_stage = event.get("stage_id", event.get("stage"))
+                outcome = event.get("status")
+                if event_kind == "stage_start" and outcome != "RUNNING":
+                    issues.append(
+                        f"line {line_number}: stage_start must have status RUNNING"
+                    )
+                    hard_invalid = True
+                elif event_kind == "stage_end" and outcome not in {"PASS", "FAIL", "INTERRUPTED"}:
+                    issues.append(
+                        f"line {line_number}: stage_end has invalid terminal status {outcome!r}"
+                    )
+                    hard_invalid = True
                 if isinstance(lifecycle_stage, str) and lifecycle_stage.strip():
                     lifecycle_events[lifecycle_stage].append(event_kind)
                     if event_kind == "stage_end":
-                        outcome = event.get("status")
                         if outcome == "FAIL":
                             failed_stages.add(lifecycle_stage)
                         elif outcome == "INTERRUPTED":

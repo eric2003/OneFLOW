@@ -16,6 +16,7 @@ if str(REPOSITORY_ROOT) not in sys.path:
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from tools.verification.implementation_events import (
     ImplementationStageEvent, prepare_implementation_event_directory,
+    refresh_implementation_event_directory,
 )
 
 GEOMETRY_GENERATOR = (
@@ -202,8 +203,7 @@ def run_case(
         stale.unlink(missing_ok=True)
 
     events_directory = case_directory / "events"
-    if events_directory.exists():
-        shutil.rmtree(events_directory)
+    refresh_implementation_event_directory(events_directory)
     prepared = prepare_cut_surface(
         input_directory, implementation=implementation, executable=executable
     )

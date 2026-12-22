@@ -133,3 +133,11 @@ assertions aligned with the runtime lifecycle contract.
 The 90-degree Manual STL route has two intentionally distinct execution contracts. The native C++ adapter records `source_stl_generation` from the geometry CLI and passes the event file, implementation identity, and `volume_mesh_generation` stage identity to the native `mesh-stl-volume` CLI. Both stages are therefore C++ CORE evidence; the Python process is only the launcher/orchestrator. The Hybrid adapter shares the C++ geometry producer but runs the shared Python volume mesher, so its stage evidence must classify as Hybrid rather than CPP.
 
 The registered Manual STL event tests exercise both adapters with external processes isolated. They assert the emitted stage set and verify that the native CLI receives its event contract while the Hybrid volume stage remains recorded as Python. This complements the OCC route tests without conflating their different stage compositions.
+
+
+Lifecycle status validation is strict: every `stage_start` must use
+`status: "RUNNING"`; every `stage_end` must use exactly `PASS`, `FAIL`, or
+`INTERRUPTED`. A terminal event without a matching start, an invalid status,
+or a missing end cannot be accepted as complete evidence. Invalid status
+combinations are reported as `INVALID`; absent or unfinished lifecycle pairs
+are `INCOMPLETE`.

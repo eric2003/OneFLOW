@@ -8,6 +8,7 @@ from pathlib import Path
 
 from tools.verification.implementation_events import (
     ImplementationStageEvent, prepare_implementation_event_directory,
+    refresh_implementation_event_directory,
 )
 
 
@@ -81,7 +82,7 @@ class ImplementationStageEventTest(unittest.TestCase):
             nested.mkdir()
             (nested / "component.events.jsonl").write_text("nested evidence\\n", encoding="utf-8")
 
-            prepared = prepare_implementation_event_directory(root)
+            prepared = refresh_implementation_event_directory(root)
 
             self.assertEqual(prepared, root)
             self.assertTrue(root.is_dir())
