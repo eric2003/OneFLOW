@@ -666,3 +666,6 @@ failures, real child-process tests, and the Windows/Linux/macOS CI contract.
 
 
 The result distinguishes operation success from cleanup completeness: a direct-child-only result can have successful attempted operations while explicitly remaining incomplete because descendant ownership was not established.
+
+
+The Qt Workbench startup smoke test is an explicit entry in the GUI test execution registry. It is also included in the shared runtime contract suite used by cross-platform Python Tooling CI. Keeping both references ensures the test is run by CI and remains discoverable/executable from the Workbench test runner.
