@@ -68,8 +68,8 @@ PublishMySite.yml
     deploy:
       runs-on: ubuntu-latest # 创建一个新的云端虚拟机 使用最新Ubuntu系统
       steps:
-        - uses: actions/checkout@v2 # 先checkout到main分支
-        - uses: actions/setup-python@v2 # 再安装Python3和相关环境
+        - uses: actions/checkout@v7 # 先checkout到main分支
+        - uses: actions/setup-python@v7 # 再安装Python3和相关环境
           with:
             python-version: 3.x
         - run: pip install mkdocs-material # 使用pip包管理工具安装mkdocs-material

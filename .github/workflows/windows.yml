@@ -47,7 +47,7 @@ jobs:
       # MPI is still installed as a system dependency and will be optimized
       # separately after the local dependency cache is verified.
       - name: Cache Windows dependencies
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: |
             ${{ github.workspace }}/_deps/hdf5/${{ env.HDF5_VERSION }}
@@ -201,7 +201,7 @@ jobs:
 
       - name: Upload OECD/NEA native C++ mesh evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: oecd-nea-native-cpp-mesh-windows
           path: ${{ runner.temp }}/oneflow-oecd-nea-native-cpp-stl
@@ -741,7 +741,7 @@ jobs:
 
       - name: Upload generic STL mesh-to-CFD smoke evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: generic-stl-mesh-cfd-smoke-windows
           path: |

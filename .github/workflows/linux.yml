@@ -361,7 +361,7 @@ jobs:
 
       - name: Upload OECD/NEA native C++ mesh evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: oecd-nea-native-cpp-mesh-linux
           path: |
@@ -490,7 +490,7 @@ jobs:
 
       - name: Upload S-bend route Mesh-to-CFD evidence
         if: always() && github.event_name == 'workflow_dispatch' && inputs.run_extended_mesh_validation
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: s-bend-route-mesh-cfd-smoke-linux
           path: ${{ runner.temp }}/oneflow-s-bend-route-home

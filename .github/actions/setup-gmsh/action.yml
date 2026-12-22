@@ -9,7 +9,7 @@ runs:
   steps:
     - name: Restore Gmsh cache
       id: gmsh_cache
-      uses: actions/cache@v5
+      uses: actions/cache@v6
       with:
         path: ${{ runner.temp }}/oneflow-gmsh-4.15.2
         key: oneflow-gmsh-${{ runner.os }}-${{ runner.arch }}-4.15.2-v2
@@ -18,7 +18,7 @@ runs:
 
     - name: Restore Homebrew download cache for Gmsh (macOS)
       if: runner.os == 'macOS'
-      uses: actions/cache@v5
+      uses: actions/cache@v6
       with:
         path: ~/Library/Caches/Homebrew
         key: oneflow-homebrew-gmsh-${{ runner.os }}-${{ runner.arch }}-4.15.2-v1
