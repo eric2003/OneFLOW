@@ -478,13 +478,22 @@ jobs:
         with:
           profile: tooling
       - name: Install Gmsh runtime dependencies (Linux)
+        id: gmsh_runtime
         if: runner.os == 'Linux'
+        continue-on-error: true
         run: |
           sudo apt-get update
           sudo apt-get install -y libglu1-mesa
       - name: Restore cached Gmsh 4.15.2 or install on cache miss
         id: gmsh_setup
+        if: runner.os != 'Linux' || steps.gmsh_runtime.outcome == 'success'
         uses: ./.github/actions/setup-gmsh
+      - name: Report Gmsh integration tests skipped because Linux runtime dependencies are unavailable
+        if: runner.os == 'Linux' && steps.gmsh_runtime.outcome != 'success'
+        shell: bash
+        run: |
+          echo "::warning::Gmsh integration tests NOT RUN: Linux Gmsh runtime dependencies could not be installed."
+          echo "SKIP: Gmsh integration tests were not run because libglu1-mesa could not be installed. This is not a passing validation; unrelated Python tooling tests continue." >> "$GITHUB_STEP_SUMMARY"
       - name: Install Python dependency for circular T-junction route validation
         if: steps.gmsh_setup.outputs.available == 'true'
         run: python -m pip install numpy gmsh==4.15.2
