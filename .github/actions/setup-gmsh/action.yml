@@ -260,10 +260,10 @@ runs:
               brew_version="$("$brew_gmsh" --version 2>&1 | tr -d '\r\n' || true)"
             fi
 
-            # A Homebrew source build may report the Git build suffix even when
-            # it was built from the stable release formula. Do not relax the
-            # executable check globally: independently verify the installed
-            # homebrew/core formula metadata before accepting this exact label.
+            # Formula metadata and the executable label are independent checks.
+            # A stable formula can still produce a Git-suffixed source build;
+            # that is not byte-for-byte/runtime-equivalent evidence for the
+            # official 4.15.2 release used on Linux and Windows.
             formula_metadata="$(brew info --json=v2 gmsh 2>/dev/null || true)"
             formula_is_pinned="$(printf '%s' "$formula_metadata" | python3 -c '
             import json, sys
@@ -276,12 +276,12 @@ runs:
             except (ValueError, KeyError, IndexError, TypeError):
                 print("false")
             ')"
-            if [[ "$formula_is_pinned" == "true" && ( "$brew_version" == "4.15.2" || "$brew_version" == "4.15.2-git" ) ]]; then
+            if [[ "$formula_is_pinned" == "true" && "$brew_version" == "4.15.2" ]]; then
               gmsh_bin="$brew_gmsh"
               available=true
-              echo "Using Homebrew homebrew/core stable 4.15.2 (runtime build label: $brew_version): $gmsh_bin"
+              echo "Using exact Homebrew homebrew/core Gmsh 4.15.2 release: $gmsh_bin"
             else
-              echo "::warning::Homebrew Gmsh rejected: formula metadata did not prove homebrew/core stable 4.15.2 or runtime label '$brew_version' was unexpected; trying the official DMG."
+              echo "::warning::Homebrew Gmsh is not the exact 4.15.2 release (runtime label '$brew_version'); rejecting it and trying the official DMG."
               brew uninstall gmsh || true
             fi
           else

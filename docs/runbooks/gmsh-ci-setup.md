@@ -20,11 +20,13 @@ Gmsh-dependent integration tests.
   verify the archive hash before extraction, then verify `gmsh.exe --version`.
 - **macOS:** restore the extracted official Gmsh application from the
   OneFLOW Actions cache first. On a cache miss, try the standard Homebrew
-  formula (`brew install gmsh`) and accept it only when its executable
-  reports exactly **4.15.2**. The Homebrew download cache at
-  `~/Library/Caches/Homebrew` is separately persisted with an OS/architecture
-  cache key. If Homebrew is unavailable, fails to install, or provides a
-  different version, fall back to the architecture-matched official DMG.
+  formula (`brew install gmsh`), but accept it only when both formula
+  metadata identifies the installed `homebrew/core` stable release as
+  **4.15.2** and the executable itself reports exactly **4.15.2**. A
+  `4.15.2-git` build is not the pinned release, even if formula metadata
+  reports stable 4.15.2; reject it and fall back to the architecture-matched
+  official DMG. The Homebrew download cache at `~/Library/Caches/Homebrew`
+  remains separately persisted with an OS/architecture cache key.
   Verify the DMG SHA-256 sidecar before attaching it. The DMG embeds a software
   license agreement, so the non-interactive fallback supplies the explicit
   `Y\\n` acceptance response to `hdiutil` with `PAGER=cat`. It then attaches
@@ -33,10 +35,13 @@ Gmsh-dependent integration tests.
   into the runner cache, and unmounts/ejects before verifying
   `Contents/MacOS/gmsh --version`.
 
-Homebrew is the normal macOS package-manager path, not a new OneFLOW runtime
-dependency. The exact-version check prevents a moving Homebrew formula from
-silently changing the cross-platform Gmsh contract. The official DMG remains
-the pinned-version fallback. The OneFLOW cache stores the verified standalone
+Homebrew remains the normal macOS package-manager acquisition attempt, not a
+new OneFLOW runtime dependency. Formula metadata alone is not sufficient:
+the executable must report the exact release string **4.15.2**. In particular,
+a Homebrew build labelled `4.15.2-git` is not interchangeable with the
+official Linux/Windows release binary for cross-platform acceptance. The
+official architecture-matched DMG is the fallback when Homebrew does not
+provide the exact release. The OneFLOW cache stores the verified standalone
 installation; the Homebrew cache stores downloaded bottles and dependencies.
 They are distinct caches with distinct purposes.
 
@@ -109,9 +114,10 @@ verified executable path, reported version, and diagnostic detail. This keeps
 existing GUI consumers compatible while centralizing the actual Gmsh decision.
 
 The platform installer remains a separate adapter: Linux uses the official
-archive, macOS may use Homebrew before its official DMG fallback, and Windows
-uses the official ZIP. Cache identity includes platform, architecture, and
-pinned version; the cache is always re-probed before use. The installer exports
+archive, macOS accepts Homebrew only when it provides the exact official
+release version and otherwise uses its official DMG, and Windows uses the
+official ZIP. Cache identity includes platform, architecture, and pinned
+version; the cache is always re-probed before use. The installer exports
 the same `GMSH_EXECUTABLE` contract regardless of installation source.
 
 ## Mesh-generation CLI preflight
