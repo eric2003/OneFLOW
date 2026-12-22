@@ -3950,7 +3950,11 @@
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/manual_stl/automatic_tetrahedra/hybrid/run_case.py",
             "geometry_executable_argument": "--geometry-executable",
             "workspace_component": "hybrid",
-            "status": "Implemented"
+            "status": "Implemented",
+            "work_languages": [
+              "cpp",
+              "python"
+            ]
           },
           {
             "id": "native_cpp_geometry",
@@ -3959,7 +3963,11 @@
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/manual_stl/automatic_tetrahedra/cpp/run_case.py",
             "geometry_executable_argument": "--geometry-executable",
             "workspace_component": "cpp",
-            "status": "Implemented"
+            "status": "Implemented",
+            "work_languages": [
+              "cpp"
+            ],
+            "notes": "C++ generates the Manual STL and the shared native C++ STL volume pipeline generates and validates MSH4."
           }
         ],
         "shared_runner_scripts": [
