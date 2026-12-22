@@ -16,6 +16,7 @@ CONTRACT_MODULES = (
     "tools.oneflow_gui.test_executable_discovery",
     "tools.oneflow_gui.test_gmsh_runtime",
     "tools.oneflow_gui.test_launcher",
+    "tools.oneflow_gui.test_workbench_startup",
     "tools.oneflow_gui.test_mesh_project",
     "tools.oneflow_gui.test_mesh_validation",
     "tools.oneflow_gui.test_path_utils",

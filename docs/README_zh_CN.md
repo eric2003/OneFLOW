@@ -116,3 +116,12 @@ make html
 | 变更预检与 Change Gate | [变更预检说明](source/change_preflight.rst) |
 
 顶层索引回答系统包含什么、为何这样组织、主要流程如何工作以及风险在哪里；专题文档解释算法、契约和实现细节。
+
+
+## 跨平台 Python Tooling 与 GUI 合约
+
+Windows、Ubuntu 和 macOS 共用 `.github/workflows/python-tools.yml` 的矩阵验收。该工作流负责 Python 工具链、GUI/Runtime 合约、Qt Workbench 无原生工具探测启动检查，以及相关几何工具测试。GUI 合约不是 macOS 独有工作流。
+
+Qt Workbench 启动检查由 `tools.oneflow_gui.test_workbench_startup` 实现，并纳入 `tools.oneflow_gui.runtime_contracts`；三平台均通过 `tools.oneflow_gui.preflight` 执行。测试使用隔离的用户数据目录和 Qt offscreen 平台插件，验证窗口可构造且构造过程不会提前探测原生工具。
+
+macOS 原生 CI 仍负责 Apple Clang、CMake/C++ 构建、原生测试及 Mesh-to-CFD 验证；移除其中重复的 GUI 合约步骤不代表移除 macOS 原生验证。
