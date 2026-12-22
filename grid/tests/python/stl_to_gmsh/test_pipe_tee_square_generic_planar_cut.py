@@ -1,12 +1,18 @@
 from __future__ import annotations
 import importlib.util, json, shutil, tempfile, unittest
 from pathlib import Path
+from grid.stl_to_gmsh.converter import inspect_msh4
 ROOT = Path(__file__).resolve().parents[4]
 RUNNER = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_generic_planar_cut_case.py"
 SPEC = importlib.util.spec_from_file_location("square_tee_generic_planar_cut", RUNNER)
 assert SPEC and SPEC.loader
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
+CPP_RUNNER = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_cpp_case.py"
+CPP_SPEC = importlib.util.spec_from_file_location("square_tee_native_cpp", CPP_RUNNER)
+assert CPP_SPEC and CPP_SPEC.loader
+CPP_MODULE = importlib.util.module_from_spec(CPP_SPEC)
+CPP_SPEC.loader.exec_module(CPP_MODULE)
 class SquarePipeTeeGenericPlanarCutTest(unittest.TestCase):
     def test_cut_planes_match_all_operating_modes_and_exact_terminal_faces(self):
         points={"main_left":(-2.0,0.0,0.0),"main_right":(2.0,0.0,0.0),"branch":(0.0,0.0,2.5)}
@@ -136,6 +142,77 @@ class SquarePipeTeeGenericPlanarCutTest(unittest.TestCase):
             self.assertEqual(cpp["geometry"], route)
             self.assertEqual(cpp["compiler_standard"], "c++20")
             self.assertTrue((ROOT / cpp["script"]).is_file())
+
+    @unittest.skipUnless(shutil.which("gmsh"), "Gmsh is required for native Manual STL integration")
+    def test_native_cpp_manual_stl_completes_all_core_stages(self):
+        try:
+            geometry_cli = CPP_MODULE.discover_geometry_executable()
+        except FileNotFoundError:
+            self.skipTest("OneFLOW_Geometry_CLI has not been built")
+
+        with tempfile.TemporaryDirectory() as temporary:
+            case_directory = Path(temporary)
+            mesh = CPP_MODULE.run_case(
+                case_directory,
+                gmsh=shutil.which("gmsh"),
+                mesh_size=0.75,
+                operating_mode="main_left_branch_inlets",
+                route="manual_stl",
+                executable=geometry_cli,
+            )
+            summary = inspect_msh4(mesh)
+            self.assertGreater(summary["tetrahedron_elements"], 0)
+            self.assertGreater(summary["triangle_elements"], 0)
+            self.assertEqual(
+                {(item["dimension"], item["name"]) for item in summary["physical_groups"]},
+                {
+                    (2, "wall"), (2, "main_left_inflow"),
+                    (2, "main_right_outflow"), (2, "branch_inflow"),
+                    (3, "fluid_domain"),
+                },
+            )
+
+            route_report = json.loads(
+                mesh.with_suffix(".geometry-validation.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(route_report["route"], "manual_stl")
+            self.assertTrue(route_report["validated"])
+            self.assertEqual(route_report["boundary_geometry"]["status"], "PASS")
+            native_volume_report = route_report["native_volume_mesh_report"]
+            self.assertEqual(native_volume_report["status"], "success")
+            self.assertTrue(native_volume_report["validated"])
+
+            implementation_id = "stl_to_gmsh.pipe_tee.square_duct.manual_stl"
+            for stage in (
+                "source_stl_generation",
+                "volume_mesh_generation",
+                "mesh_validation",
+            ):
+                with self.subTest(stage=stage):
+                    event_path = case_directory / "events" / f"{stage}.events.jsonl"
+                    records = [
+                        json.loads(line)
+                        for line in event_path.read_text(encoding="utf-8").splitlines()
+                    ]
+                    self.assertEqual({record["language"] for record in records}, {"cpp"})
+                    self.assertEqual({record["role"] for record in records}, {"core"})
+                    self.assertEqual(
+                        {record["implementation_id"] for record in records},
+                        {implementation_id},
+                    )
+                    self.assertEqual(
+                        {record["event"] for record in records},
+                        {"stage_start", "stage_end"},
+                    )
+                    self.assertIn(
+                        "PASS",
+                        {
+                            record["status"]
+                            for record in records
+                            if record["event"] == "stage_end"
+                        },
+                    )
+
 
 if __name__ == "__main__":
     unittest.main()
