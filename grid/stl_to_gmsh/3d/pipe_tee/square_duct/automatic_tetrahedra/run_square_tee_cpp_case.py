@@ -20,6 +20,9 @@ from grid.stl_to_gmsh.pipe_tee_square_occ import (
     OPERATING_MODES, expected_physical_groups,
 )
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
+from tools.verification.implementation_events import (
+    ImplementationStageEvent, refresh_implementation_event_directory,
+)
 ROUTES = ("manual_stl", "occ_native", "occ_to_stl", "generic_planar_cut")
 
 
@@ -34,19 +37,43 @@ def _run(command: list[str], label: str, cwd: Path, timeout: float = 600.0) -> N
         raise RuntimeError(f"{label} failed: {str(detail)[-8000:]}") from error
 
 
-def _validate_mesh(geometry_cli: Path, mesh: Path, mode: str) -> dict:
+def _validate_mesh(
+    geometry_cli: Path,
+    mesh: Path,
+    mode: str,
+    *,
+    events_directory: Path | None = None,
+    implementation_id: str | None = None,
+) -> dict:
     report_path = mesh.with_suffix(".native-validation.json")
-    _run([
+    command = [
         str(geometry_cli), "validate-square-tee",
         "--mesh", str(mesh), "--operating-mode", mode,
         "--output", str(report_path),
-    ], "Native C++ Square Duct MSH and analytic boundary validation", ROOT)
-    if not report_path.is_file():
-        raise RuntimeError("Native C++ Square Duct validator did not write its report.")
-    report = json.loads(report_path.read_text(encoding="utf-8"))
-    if report.get("status") != "PASS":
-        raise RuntimeError("Native C++ Square Duct validator did not return PASS.")
-    return report
+    ]
+
+    def validate() -> dict:
+        _run(
+            command,
+            "Native C++ Square Duct MSH and analytic boundary validation",
+            ROOT,
+        )
+        if not report_path.is_file():
+            raise RuntimeError("Native C++ Square Duct validator did not write its report.")
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        if report.get("status") != "PASS":
+            raise RuntimeError("Native C++ Square Duct validator did not return PASS.")
+        return report
+
+    if events_directory is not None and implementation_id is not None:
+        with ImplementationStageEvent(
+            events_directory / "mesh_validation.events.jsonl",
+            "mesh_validation", language="cpp",
+            implementation_id=implementation_id,
+            module="OneFLOW_Geometry_CLI",
+        ):
+            return validate()
+    return validate()
 
 
 def _cut_command(geometry_cli: Path, source: Path, output: Path,
@@ -127,7 +154,8 @@ def run_case(
     inputs, results, events = root / "input", root / "results", root / "events"
     inputs.mkdir(parents=True, exist_ok=True)
     results.mkdir(parents=True, exist_ok=True)
-    events.mkdir(parents=True, exist_ok=True)
+    refresh_implementation_event_directory(events)
+    implementation_id = f"stl_to_gmsh.pipe_tee.square_duct.{route}"
     geometry_cli = (executable or discover_geometry_executable()).expanduser().resolve()
     if not geometry_cli.is_file():
         raise FileNotFoundError(f"OneFLOW_Geometry_CLI executable does not exist: {geometry_cli}")
@@ -138,12 +166,27 @@ def run_case(
     surface_geo = inputs / "square_tee_occ.geo"
     surface_msh = inputs / "square_tee_occ_surface.msh"
     cut_directory = inputs / "generic_planar_cut"
+    mesh.unlink(missing_ok=True)
+    volume_report_path = mesh.with_suffix(".volume-mesh.report.json")
+    volume_events_path = mesh.with_suffix(".volume-mesh.events.jsonl")
+    volume_report_path.unlink(missing_ok=True)
+    volume_events_path.unlink(missing_ok=True)
 
     if route == "manual_stl":
-        _run([
-            str(geometry_cli), "square-tee-stl",
-            "--output", str(stl), "--operating-mode", operating_mode,
-        ], "Native C++ Manual STL generation", ROOT)
+        with ImplementationStageEvent(
+            events / "source_stl_generation.events.jsonl",
+            "source_stl_generation", language="cpp",
+            implementation_id=implementation_id,
+            module="OneFLOW_Geometry_CLI",
+        ):
+            _run([
+                str(geometry_cli), "square-tee-stl",
+                "--output", str(stl), "--operating-mode", operating_mode,
+            ], "Native C++ Manual STL generation", ROOT)
+            if not stl.is_file() or stl.stat().st_size == 0:
+                raise RuntimeError("Native C++ Manual STL producer did not create a non-empty STL.")
+            if not (inputs / "region_manifest.json").is_file():
+                raise RuntimeError("Native C++ Manual STL producer did not create region_manifest.json.")
         volume_surface = stl
     elif route == "occ_native":
         _run([
@@ -212,7 +255,7 @@ def run_case(
         raise RuntimeError(
             f"Native C++ {route} requires the STL region manifest produced by its C++ surface route: {manifest}"
         )
-    _run([
+    volume_command = [
         str(geometry_cli), "mesh-stl-volume",
         "--stl", str(volume_surface),
         "--region-manifest", str(manifest),
@@ -223,8 +266,32 @@ def run_case(
         "--mesh-size-min", str(mesh_size),
         "--mesh-size-max", str(mesh_size),
         "--preserve-port-subregions",
-    ], f"Native C++ {route} STL volume meshing", ROOT)
-    native_validation = _validate_mesh(geometry_cli, mesh, operating_mode)
+    ]
+    if route == "manual_stl":
+        volume_command.extend([
+            "--report", str(volume_report_path),
+            "--events", str(volume_events_path),
+            "--implementation-events",
+            str(events / "volume_mesh_generation.events.jsonl"),
+            "--implementation-id", implementation_id,
+            "--stage-id", "volume_mesh_generation",
+        ])
+    _run(volume_command, f"Native C++ {route} STL volume meshing", ROOT)
+
+    native_volume_report = None
+    if route == "manual_stl":
+        if not volume_report_path.is_file():
+            raise RuntimeError("Native C++ Manual STL volume pipeline did not write its report.")
+        native_volume_report = json.loads(volume_report_path.read_text(encoding="utf-8"))
+        if (native_volume_report.get("validated") is not True
+                or native_volume_report.get("status") != "success"):
+            raise RuntimeError("Native C++ Manual STL volume pipeline did not validate.")
+
+    native_validation = _validate_mesh(
+        geometry_cli, mesh, operating_mode,
+        events_directory=events if route == "manual_stl" else None,
+        implementation_id=implementation_id if route == "manual_stl" else None,
+    )
     summary = dict(native_validation["mesh_summary"])
     summary["physical_groups"] = native_validation["physical_groups"]
     validation = {
@@ -232,6 +299,8 @@ def run_case(
         "route": route, "geometry_source": route, "geometry_variant": "square_duct",
         "implementation": "native_cpp_geometry", "operating_mode": operating_mode,
         "mesh": str(mesh), "mesh_summary": summary, "boundary_geometry": native_validation,
+        "validated": True,
+        "native_volume_mesh_report": native_volume_report,
     }
     mesh.with_suffix(".geometry-validation.json").write_text(
         json.dumps(validation, indent=2, sort_keys=True) + "\n", encoding="utf-8"
