@@ -23,6 +23,7 @@ class RuntimeProbe:
     name: str
     status: str
     path: Path | None = None
+    # Canonical machine-readable version: numeric major.minor.patch only.
     version: str | None = None
     detail: str | None = None
 
@@ -220,12 +221,10 @@ class RuntimeCapabilityService:
                 "Gmsh", "failed", path=result.path,
                 version=result.version, detail=result.detail,
             )
-        # RuntimeProbe.version is a user-facing legacy field. Keep its
-        # established "Gmsh x.y.z" display contract while GmshProbe.version
-        # remains the normalized numeric value used for validation.
-        display_version = f"Gmsh {result.version}" if result.version else None
+        # Preserve the shared numeric version contract; product labels belong
+        # to presentation code, not runtime evidence.
         return RuntimeProbe(
-            "Gmsh", "available", path=result.path, version=display_version,
+            "Gmsh", "available", path=result.path, version=result.version,
             detail="Verified required Gmsh version 4.15.2.",
         )
 

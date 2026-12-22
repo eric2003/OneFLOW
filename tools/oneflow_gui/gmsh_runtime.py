@@ -19,6 +19,7 @@ class GmshProbe:
 
     status: str
     path: Path | None = None
+    # Canonical machine-readable version: numeric major.minor.patch only.
     version: str | None = None
     detail: str | None = None
 

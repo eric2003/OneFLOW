@@ -32,6 +32,23 @@ class GmshRuntimeTest(unittest.TestCase):
             self.assertEqual(result.version, "4.15.2")
             self.assertEqual(result.path, executable.resolve())
 
+    def test_version_format_is_canonical_across_supported_platforms(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            executable = Path(directory) / "gmsh"
+            executable.touch()
+            for platform_name in ("windows", "linux", "darwin"):
+                for output in ("Gmsh 4.15.2", "4.15.2"):
+                    with self.subTest(platform=platform_name, output=output):
+                        result = probe_gmsh(
+                            platform_name=platform_name,
+                            discoverer=lambda *args, **kwargs: executable,
+                            process_runner=lambda command, **kwargs: subprocess.CompletedProcess(
+                                command, 0, stdout=output, stderr=""
+                            ),
+                        )
+                        self.assertEqual(result.status, "AVAILABLE")
+                        self.assertEqual(result.version, "4.15.2")
+
     def test_wrong_version_is_failure_not_optional_skip(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             executable = Path(directory) / "gmsh"

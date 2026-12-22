@@ -105,6 +105,14 @@ user-data root. Later consumers reuse the same snapshot; an explicit refresh
 repeats the probes. A discovered file is not described as runnable until its
 safe probe succeeds, and each probe retains a distinct unavailable/error state.
 
+The shared ``gmsh_runtime.py`` service owns the Gmsh version contract. Its
+``GmshProbe.version`` and the Workbench ``RuntimeProbe.version`` both use
+the canonical numeric ``major.minor.patch`` form (for example
+``4.15.2``), independent of whether the executable prints ``Gmsh 4.15.2``
+or ``4.15.2`` and independent of the host platform. Product names and
+other display labels are added only by presentation code; consumers must
+not encode them into version values.
+
 The probe establishes that the selected file exists, the informational
 command launches and exits successfully, and its JSON response matches the
 supported schema. The Workbench-owned snapshot caches this evidence alongside
