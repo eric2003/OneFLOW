@@ -49,9 +49,9 @@ remain valid after remeshing.
 
 The Python Tooling workflow has two distinct classes of jobs:
 
-1. `Python services` (Windows and Linux), which run the broad Python and GUI
+1. `Python services` (Windows, Ubuntu, and macOS), which run the broad Python and GUI
    test suite.
-2. `Generic STL volume meshing` (Windows and Linux), which installs Gmsh
+2. `Generic STL volume meshing` (Windows, Ubuntu, and macOS), which installs Gmsh
    4.15.2 and runs real Gmsh integration tests, including the S-bend routes.
 
 The regular `OneFLOW_Windows_CI` and `OneFLOW_Linux_CI` workflows are also
@@ -61,12 +61,12 @@ green Actions run as evidence for a particular geometry route.
 
 The Generic STL volume-meshing matrix explicitly invokes
 `SBendGeometryTest.test_gmsh_generates_remeshed_s_bend_volume_from_unified_shell`
-on both Windows and Linux. The test is separate from the four established
+on Windows, Ubuntu, and macOS. The test is separate from the four established
 routes, has its own eight-minute step timeout, and uses the same Gmsh 4.15.2
 installation and diagnostic artifact directory. A green four-route step does
 not imply that this experimental unified-shell route ran; inspect its dedicated
-step result. The Python-services job intentionally runs the same test module
-without enabling Gmsh integration tests, so it covers the fast geometry and
+step result. The Python-tooling jobs intentionally run the same test module
+without enabling Gmsh integration tests, so they cover the fast geometry and
 manifest contracts without duplicating the expensive Gmsh run.
 
 The current Python Tooling Gmsh matrix uses Python 3.11, Gmsh 4.15.2,
