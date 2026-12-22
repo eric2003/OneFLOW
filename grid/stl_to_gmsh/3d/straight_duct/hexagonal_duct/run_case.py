@@ -188,9 +188,12 @@ def run_case(
     route: str = "manual_stl", gmsh_algorithm_3d: int = 4,
     region_surface_topology: str = "reparametrize",
     geometry_executable: Path | None = None,
+    native_cpp_volume_mesh: bool = False,
 ) -> Path:
     if not math.isfinite(mesh_size) or mesh_size <= 0:
         raise ValueError("mesh_size must be positive")
+    if native_cpp_volume_mesh and (route != "manual_stl" or geometry_executable is None):
+        raise ValueError("native C++ volume meshing requires the Manual STL CPP route")
     if route not in {"occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"}:
         raise ValueError(route)
 
@@ -269,7 +272,8 @@ def run_case(
         else:
             with ImplementationStageEvent(
                 events_dir / "source_stl_generation.events.jsonl", "source_stl_generation",
-                language="cpp" if geometry_executable is not None else "python", implementation_id=implementation_id, module="run_hexagonal_duct_route",
+                language="cpp" if geometry_executable is not None else "python", implementation_id=implementation_id,
+                module="OneFLOW_Geometry_CLI" if geometry_executable is not None else "run_hexagonal_duct_route",
             ):
                 if geometry_executable is None:
                     generate(stl, **load_parameters())
@@ -304,35 +308,75 @@ def run_case(
 
             stl = cut_dir / "closed_surface.stl"
 
+        if native_cpp_volume_mesh:
+            native_report_path = mesh.with_suffix(".volume-mesh.report.json")
+            native_events_path = mesh.with_suffix(".volume-mesh.events.jsonl")
+            for stale in (native_report_path, native_events_path):
+                stale.unlink(missing_ok=True)
+            command = [
+                str(geometry_executable), "mesh-stl-volume",
+                "--stl", str(stl),
+                "--region-manifest", str(input_dir / "region_manifest.json"),
+                "--msh", str(mesh), "--gmsh", executable, "--msh-version", "4.1",
+                "--mesh-size-min", format(mesh_size, ".17g"),
+                "--mesh-size-max", format(mesh_size, ".17g"),
+                "--report", str(native_report_path), "--events", str(native_events_path),
+                "--implementation-events", str(events_dir / "volume_mesh_generation.events.jsonl"),
+                "--implementation-id", implementation_id, "--stage-id", "volume_mesh_generation",
+                "--working-directory", str(case),
+            ]
+            subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True, timeout=180.0)
+            native_report = json.loads(native_report_path.read_text(encoding="utf-8"))
+            if native_report.get("validated") is not True or native_report.get("status") != "success":
+                raise RuntimeError("Native C++ STL volume pipeline did not validate")
+            metrics = native_report["mesh_metrics"]
+            element_counts = metrics.get("element_type_counts", {})
+            summary = {
+                "format_version": metrics.get("format_version"),
+                "node_count": metrics.get("node_count", 0),
+                "element_count": metrics.get("element_count", 0),
+                "tetrahedron_elements": metrics.get("tetra_4_geometry", {}).get("count", 0),
+                "physical_group_count": metrics.get("physical_group_count", 0),
+                "physical_groups": native_report.get("physical_groups", []),
+                "element_type_counts": element_counts,
+                "validated": True,
+            }
+            wall_patch_report = {
+                "patch_count": 1,
+                "strategy": "native_cpp_classify_reparametrize",
+                "feature_angle_degrees": 40.0,
+            }
+        else:
+            with ImplementationStageEvent(
+                events_dir / "volume_mesh_generation.events.jsonl", "volume_mesh_generation",
+                language="python", implementation_id=implementation_id, module="grid.stl_to_gmsh.generate_volume_mesh",
+            ):
+                report = mesh_stl(
+                    stl, mesh, executable, mesh_size, mesh_size,
+                    gmsh_num_threads=1, gmsh_algorithm_3d=gmsh_algorithm_3d,
+                    gmsh_random_factor_3d=0.0, gmsh_random_seed=1,
+                    gmsh_timeout_seconds=120.0,
+                    region_surface_topology=region_surface_topology,
+                )
+
+            if report.get("validated") is not True:
+                raise RuntimeError("Region-aware STL mesher did not validate")
+            generated_wall_patches = report["geometry_validation"].get(
+                "region_subregion_counts", {}
+            ).get("wall", 0)
+            wall_patch_report = {
+                "patch_count": max(1, generated_wall_patches),
+                "strategy": "automatic_feature_angle",
+                "feature_angle_degrees": 40.0,
+            }
+
+    if not (native_cpp_volume_mesh and route == "manual_stl"):
         with ImplementationStageEvent(
-            events_dir / "volume_mesh_generation.events.jsonl", "volume_mesh_generation",
-            language="python", implementation_id=implementation_id, module="grid.stl_to_gmsh.generate_volume_mesh",
+            events_dir / "mesh_validation.events.jsonl", "mesh_validation",
+            language="python", implementation_id=implementation_id,
+            module="grid.stl_to_gmsh.mesh_validation",
         ):
-            report = mesh_stl(
-                stl, mesh, executable, mesh_size, mesh_size,
-                gmsh_num_threads=1, gmsh_algorithm_3d=gmsh_algorithm_3d,
-                gmsh_random_factor_3d=0.0, gmsh_random_seed=1,
-                gmsh_timeout_seconds=120.0,
-                region_surface_topology=region_surface_topology,
-            )
-
-        if report.get("validated") is not True:
-            raise RuntimeError("Region-aware STL mesher did not validate")
-        generated_wall_patches = report["geometry_validation"].get(
-            "region_subregion_counts", {}
-        ).get("wall", 0)
-        wall_patch_report = {
-            "patch_count": max(1, generated_wall_patches),
-            "strategy": "automatic_feature_angle",
-            "feature_angle_degrees": 40.0,
-        }
-
-    with ImplementationStageEvent(
-        events_dir / "mesh_validation.events.jsonl", "mesh_validation",
-        language="python", implementation_id=implementation_id,
-        module="grid.stl_to_gmsh.mesh_validation",
-    ):
-        summary = validate_msh4_mesh(mesh, GROUPS)
+            summary = validate_msh4_mesh(mesh, GROUPS)
 
     result = {
         "schema": "oneflow.straight-hexagonal-duct.route-validation",
@@ -356,7 +400,8 @@ def run_case(
     return mesh
 
 
-def main(route: str | None = None, *, use_cpp_geometry: bool = False) -> int:
+def main(route: str | None = None, *, use_cpp_geometry: bool = False,
+         use_native_cpp_mesher: bool = False) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
@@ -378,7 +423,8 @@ def main(route: str | None = None, *, use_cpp_geometry: bool = False) -> int:
                     f"OneFLOWGeometry executable does not exist: {geometry_executable}"
                 )
         run_case(args.case_directory, args.gmsh, args.mesh_size, selected_route,
-                 geometry_executable=geometry_executable)
+                 geometry_executable=geometry_executable,
+                 native_cpp_volume_mesh=use_native_cpp_mesher)
     except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError) as exc:
         parser.exit(2, f"Hexagonal duct route failed: {exc}\\n")
     return 0

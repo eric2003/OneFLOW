@@ -63,8 +63,9 @@ class StraightHexagonalDuctTest(unittest.TestCase):
 
 
     def test_all_four_gmsh_routes_are_registered_for_mesh_validation(self):
+        from unittest.mock import patch
         from tools.oneflow_gui.mesh_validation import (
-            build_mesh_validation_cases, mesh_validation_workspace,
+            _mesh_case_command, build_mesh_validation_cases, mesh_validation_workspace,
             mesh_case_implementation_options,
         )
         catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
@@ -106,6 +107,27 @@ class StraightHexagonalDuctTest(unittest.TestCase):
                 )))
         # Four routes x three explicit implementations (Python, Hybrid, native C++).
         self.assertEqual(len(workspaces), 12)
+
+        manual = next(
+            item for item in entries
+            if item["id"] == "stl_to_gmsh_hexagonal_duct_manual_stl"
+        )
+        cpp_script = next(
+            item["script"] for item in manual["execution"]["implementations"]
+            if item["id"] == "native_cpp_geometry"
+        )
+        with patch(
+            "tools.oneflow_gui.mesh_validation.discover_geometry_executable",
+            return_value=ROOT / "build/bin/Debug/OneFLOW_Geometry_CLI.exe",
+        ):
+            command = _mesh_case_command(
+                ROOT, manual, Path("OneFLOW.exe"), Path("gmsh.exe"),
+                Path("case"), implementation_id="native_cpp_geometry",
+            )
+        self.assertIn(
+            str(ROOT / cpp_script), command,
+        )
+        self.assertIn("--geometry-executable", command)
 
     @unittest.skipUnless(__import__("shutil").which("gmsh"), "Gmsh integration requires Gmsh")
     def test_all_four_routes_generate_valid_tetrahedral_volume_meshes(self):
@@ -236,6 +258,23 @@ class StraightHexagonalDuctTest(unittest.TestCase):
                 self.assertEqual(report["geometry_implementation"], "cpp")
                 self.assertEqual(report["route"], route)
                 self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+                if route == "manual_stl":
+                    volume_events = [
+                        json.loads(line)
+                        for line in (Path(temporary) / "events" / "volume_mesh_generation.events.jsonl")
+                        .read_text(encoding="utf-8").splitlines()
+                    ]
+                    self.assertTrue(volume_events)
+                    self.assertTrue(all(event["language"] == "cpp" for event in volume_events))
+                    self.assertFalse(
+                        (Path(temporary) / "events" / "mesh_validation.events.jsonl").exists()
+                    )
+                    native_report = json.loads(
+                        (Path(temporary) / "results" / "hexagonal_duct.volume-mesh.report.json")
+                        .read_text(encoding="utf-8")
+                    )
+                    self.assertTrue(native_report["validated"])
+                    self.assertEqual(native_report["status"], "success")
 
     def test_shared_route_runner_records_actual_core_stage_languages(self):
         runner = ROOT / "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/run_case.py"
@@ -250,6 +289,7 @@ class StraightHexagonalDuctTest(unittest.TestCase):
             self.assertIn(f'events_dir / "{stage}.events.jsonl"', source)
         self.assertIn('language="python"', source)
         self.assertIn('language="cpp" if geometry_executable is not None else "python"', source)
+        self.assertIn("native_cpp_volume_mesh", source)
 
 
 if __name__ == "__main__": unittest.main()

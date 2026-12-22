@@ -2492,6 +2492,41 @@ Next: add the independent rotated oblique-port regression fixture.
 
 ---
 
+## 2026-12-23 continuation: move Hexagonal Duct Manual STL volume work to C++
+
+Starting `hexin` HEAD: `10d5c1324`.
+
+- The Hexagonal Duct Manual STL catalog's Native C++ adapter previously generated
+  the STL through OneFLOW_Geometry_CLI but then called the Python region-aware
+  volume mesher and Python MSH validator. Its Hybrid adapter shared the same
+  `main()` entry point, so the migration now uses an explicit CPP-only flag;
+  Hybrid and Python Reference retain their existing meshing path.
+- The CPP Manual STL route sends its generated STL and checksum-bound region
+  manifest to the existing `mesh-stl-volume` command, writes report and event
+  artifacts, requires `validated: true` and `status: success`, and uses the
+  native report for the route mesh summary. The native pipeline checks named
+  Physical Groups and tetrahedral mesh topology. The axis-aligned cap selector
+  remains suitable for this straight X-axis duct; this change does not expand
+  the pipeline's port-plane selection contract.
+- Verified: `test_straight_hexagonal_duct` passed (11 tests). A direct Windows
+  end-to-end run with the built Debug CLI and Gmsh 4.15.2 passed; source STL
+  generation and volume mesh events both report `language=cpp`, and the native
+  report has `status=success` and `validated=true`. This did not rebuild the CLI
+  because only Python and Markdown changed.
+- The Mesh-to-CFD Tests dialog uses the same `native_cpp_geometry` implementation
+  ID. Its command builder resolves the catalog to the `cpp/run_case.py` adapter
+  and passes `--geometry-executable`; a regression assertion now covers this
+  GUI producer-command boundary. A user log still showing the old Python volume
+  stage and `run_hexagonal_duct_route` module does not match the current command
+  contract and should be treated as evidence from an older/different runtime
+  until a fresh GUI run records its launched command.
+
+Next: inspect another Manual STL case with the same runner/manifest contract and
+only generalize shared code when its geometry-specific needs fit the established
+pipeline.
+
+---
+
 ## 2026-12-22 continuation: share the 90-degree and S-bend native runner
 
 Starting `hexin` HEAD: `843420295`.
