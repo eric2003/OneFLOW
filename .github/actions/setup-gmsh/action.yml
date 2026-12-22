@@ -192,14 +192,13 @@ runs:
             exit 1
           fi
 
-          # Attach the image without asking Disk Arbitration to mount its
-          # filesystem as part of the attach operation. Hosted Apple Silicon
-          # runners report a valid HFS+ image but fail the combined attach/mount
-          # operation; mounting the discovered partition separately is reliable
-          # and keeps the failure diagnostics specific to each operation.
-          if ! attach_output="$(hdiutil attach -nomount -readonly "$archive" 2>&1)"; then
-            echo "::error::Unable to attach the checksum-verified Gmsh 4.15.2 DMG: $archive"
-            printf '%s\n' "$attach_output"
+          # The official Gmsh DMG embeds a software license agreement.
+          # hdiutil otherwise waits for interactive acceptance and cancels in
+          # non-interactive CI. Feed the explicit acceptance response while
+          # keeping the pager disabled so the command remains fully scripted.
+          if ! attach_output="$(printf 'Y\\n' | PAGER=cat hdiutil attach -nomount -readonly "$archive" 2>&1)"; then
+            echo "::error::Unable to attach the checksum-verified Gmsh 4.15.2 DMG after license acceptance: $archive"
+            printf '%s\\n' "$attach_output"
             hdiutil imageinfo "$archive" || true
             exit 1
           fi
