@@ -220,8 +220,12 @@ class RuntimeCapabilityService:
                 "Gmsh", "failed", path=result.path,
                 version=result.version, detail=result.detail,
             )
+        # RuntimeProbe.version is a user-facing legacy field. Keep its
+        # established "Gmsh x.y.z" display contract while GmshProbe.version
+        # remains the normalized numeric value used for validation.
+        display_version = f"Gmsh {result.version}" if result.version else None
         return RuntimeProbe(
-            "Gmsh", "available", path=result.path, version=result.version,
+            "Gmsh", "available", path=result.path, version=display_version,
             detail="Verified required Gmsh version 4.15.2.",
         )
 
