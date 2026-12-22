@@ -439,6 +439,7 @@ def run_case(
     for stale in (
         mesh_path,
         mesh_path.with_suffix(".report.json"),
+        mesh_path.with_suffix(".native-volume.report.json"),
         mesh_path.with_suffix(".route-report.json"),
     ):
         stale.unlink(missing_ok=True)
@@ -468,12 +469,33 @@ def run_case(
                 if not geo.is_file() or geo.stat().st_size == 0:
                     raise RuntimeError("Native OneFLOW_Geometry_CLI did not create the S-bend OCC GEO description")
         if route == "occ_native":
-            measured_occ_native_seconds = _run_gmsh(
-                executable, geo, mesh_path, 3, "msh4",
-                timeout_seconds=route_timeout_seconds,
-            )
-            with _implementation_stage(events_dir, implementation_id, "mesh_validation", "python", "run_s_bend_route._validate_native_mesh"):
-                summary = _validate_native_mesh(mesh_path)
+            volume_report_path = mesh_path.with_suffix(".native-volume.report.json")
+            if geometry_executable is None:
+                measured_occ_native_seconds = _run_gmsh(
+                    executable, geo, mesh_path, 3, "msh4",
+                    timeout_seconds=route_timeout_seconds,
+                )
+                with _implementation_stage(events_dir, implementation_id, "mesh_validation", "python", "run_s_bend_route._validate_native_mesh"):
+                    summary = _validate_native_mesh(mesh_path)
+                volume_report_path = None
+            else:
+                validation_events_path = events_dir / "mesh_validation.events.jsonl"
+                validation_command = [
+                    str(geometry_executable), "mesh-volume", "--geo", str(geo),
+                    "--msh", str(mesh_path), "--gmsh", executable, "--msh-version", "4.1",
+                    "--report", str(volume_report_path), "--events", str(validation_events_path),
+                    "--implementation-id", implementation_id, "--stage-id", "mesh_validation",
+                    "--exact-physical-groups", "--require-group", "wall:2",
+                    "--require-group", "inflow:2", "--require-group", "outflow:2",
+                    "--require-group", "fluid_domain:3",
+                ]
+                validation_started = time.perf_counter()
+                subprocess.run(validation_command, cwd=ROOT, check=True, capture_output=True, text=True)
+                measured_occ_native_seconds = time.perf_counter() - validation_started
+                native_report = json.loads(volume_report_path.read_text(encoding="utf-8"))
+                if native_report.get("validated") is not True or native_report.get("status") != "success":
+                    raise RuntimeError("Native C++ volume pipeline did not validate the S-bend OCC mesh")
+                summary = native_report.get("mesh_metrics", {})
             report = {
                 "schema": "oneflow.s_bend.route-validation", "version": 1,
                 "route": route, "geometry_source": "occ_native",
@@ -482,6 +504,8 @@ def run_case(
                 "gmsh_timeout_seconds": route_timeout_seconds,
                 "occ_native_elapsed_seconds": measured_occ_native_seconds,
             }
+            if volume_report_path is not None:
+                report["volume_mesh_report"] = str(volume_report_path)
             mesh_path.with_suffix(".report.json").write_text(
                 json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
             )
@@ -513,13 +537,33 @@ def run_case(
                 generate_manual_surface(stl)
             else:
                 _run_cpp_s_bend(geometry_executable, stl)
-        with _implementation_stage(events_dir, implementation_id, "volume_mesh_generation", "python", "grid.stl_to_gmsh.generate_volume_mesh"):
-            report = generate_volume_mesh(
-                stl, mesh_path, executable, mesh_size, mesh_size,
-                gmsh_timeout_seconds=route_timeout_seconds,
-            )
-        if report.get("validated") is not True:
-            raise RuntimeError("Manual STL volume meshing did not pass the shared mesh contract")
+        if geometry_executable is not None:
+            report_path = mesh_path.with_suffix(".report.json")
+            pipeline_events_path = mesh_path.with_suffix(".events.jsonl")
+            native_command = [
+                str(geometry_executable), "mesh-stl-volume",
+                "--stl", str(stl), "--region-manifest", str(input_dir / "region_manifest.json"),
+                "--msh", str(mesh_path), "--gmsh", executable, "--msh-version", "4.1",
+                "--report", str(report_path), "--events", str(pipeline_events_path),
+                "--implementation-events", str(events_dir / "volume_mesh_generation.events.jsonl"),
+                "--implementation-id", implementation_id, "--stage-id", "volume_mesh_generation",
+                "--mesh-size-min", format(mesh_size, ".17g"),
+                "--mesh-size-max", format(mesh_size, ".17g"),
+                "--triangle-provenance",
+            ]
+            subprocess.run(native_command, cwd=ROOT, check=True, capture_output=True, text=True)
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+            if report.get("validated") is not True or report.get("status") != "success":
+                raise RuntimeError("Native C++ Manual STL volume pipeline did not validate the S-bend")
+            summary = inspect_msh4(mesh_path)
+        else:
+            with _implementation_stage(events_dir, implementation_id, "volume_mesh_generation", "python", "grid.stl_to_gmsh.generate_volume_mesh"):
+                report = generate_volume_mesh(
+                    stl, mesh_path, executable, mesh_size, mesh_size,
+                    gmsh_timeout_seconds=route_timeout_seconds,
+                )
+            if report.get("validated") is not True:
+                raise RuntimeError("Manual STL volume meshing did not pass the shared mesh contract")
     else:
         source = input_dir / "s_bend_manual_source.stl"
         with _implementation_stage(
@@ -541,23 +585,46 @@ def run_case(
         ):
             _cut_planes(cut_dir, source, geometry_executable)
         stl = cut_dir / "closed_surface.stl"
-        with _implementation_stage(events_dir, implementation_id, "surface_validation", "python", "run_s_bend_route._write_unified_cut_manifest"):
-            unified_manifest = _write_unified_cut_manifest(cut_dir)
-        with _implementation_stage(events_dir, implementation_id, "volume_mesh_generation", "python", "run_s_bend_route._generate_classified_patch_mesh"):
-            report = _generate_classified_patch_mesh(
-                stl, unified_manifest, mesh_path, mesh_size,
-                route_timeout_seconds,
-            )
-        patch_counts = report.get("patch_entity_counts", {})
-        if patch_counts.get("wall", 0) < 1:
-            raise RuntimeError("Gmsh classified-patch route produced no wall patches")
-        if patch_counts.get("inflow") != 1 or patch_counts.get("outflow") != 1:
-            raise RuntimeError(
-                "Gmsh classified-patch route must produce one inflow and one outflow patch; "
-                f"got {patch_counts}"
-            )
+        if geometry_executable is not None:
+            native_report_path = mesh_path.with_suffix(".report.json")
+            native_events_path = events_dir / "volume_mesh_generation.events.jsonl"
+            pipeline_events_path = mesh_path.with_suffix(".events.jsonl")
+            native_command = [
+                str(geometry_executable), "mesh-stl-volume",
+                "--stl", str(stl), "--region-manifest", str(cut_dir / "region_manifest.json"),
+                "--msh", str(mesh_path), "--gmsh", executable, "--msh-version", "4.1",
+                "--report", str(native_report_path), "--events", str(pipeline_events_path),
+                "--implementation-events", str(native_events_path),
+                "--implementation-id", implementation_id, "--stage-id", "volume_mesh_generation",
+                "--mesh-size-min", format(mesh_size, ".17g"),
+                "--mesh-size-max", format(mesh_size, ".17g"),
+                "--triangle-provenance",
+            ]
+            subprocess.run(native_command, cwd=ROOT, check=True, capture_output=True, text=True)
+            report = json.loads(native_report_path.read_text(encoding="utf-8"))
+            if report.get("validated") is not True or report.get("status") != "success":
+                raise RuntimeError("Native C++ provenance volume-mesh pipeline did not validate the S-bend")
+            summary = inspect_msh4(mesh_path)
+        else:
+            with _implementation_stage(events_dir, implementation_id, "surface_validation", "python", "run_s_bend_route._write_unified_cut_manifest"):
+                unified_manifest = _write_unified_cut_manifest(cut_dir)
+            with _implementation_stage(events_dir, implementation_id, "volume_mesh_generation", "python", "run_s_bend_route._generate_classified_patch_mesh"):
+                report = _generate_classified_patch_mesh(
+                    stl, unified_manifest, mesh_path, mesh_size,
+                    route_timeout_seconds,
+                )
+            patch_counts = report.get("patch_entity_counts", {})
+            if patch_counts.get("wall", 0) < 1:
+                raise RuntimeError("Gmsh classified-patch route produced no wall patches")
+            if patch_counts.get("inflow") != 1 or patch_counts.get("outflow") != 1:
+                raise RuntimeError(
+                    "Gmsh classified-patch route must produce one inflow and one outflow patch; "
+                    f"got {patch_counts}"
+                )
 
-    if route != "occ_native":
+    if route != "occ_native" and not (
+        route in {"manual_stl", "generic_planar_cut"} and geometry_executable is not None
+    ):
         with _implementation_stage(events_dir, implementation_id, "mesh_validation", "python", "run_s_bend_route._validate_native_mesh"):
             summary = _validate_native_mesh(mesh_path)
     route_report = {

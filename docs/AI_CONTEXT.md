@@ -2375,3 +2375,51 @@ Validation evidence before this fix:
 Validation after this fix is pending new CI runs. Do not mark the optional
 CGNS/METIS build matrix verified until the production build and relevant
 GeometryCore tests pass with the optional libraries disabled and enabled.
+
+## 2026-12-22 continuation: use native volume meshing for S-bend STL routes
+
+Starting `hexin` HEAD: `82f48233e`.
+
+- The S-bend CPP `manual_stl` and `generic_planar_cut` routes now send their STL
+  and region manifest to the existing `mesh-stl-volume` C++ command with
+  `--triangle-provenance`, report/events paths, and the standard implementation
+  identity/stage contract. Python Reference and Hybrid route behavior is retained.
+- The report must say `validated: true` and `status: success`; the resulting MSH
+  is inspected for the route report. The route stage event now identifies C++ as
+  the volume mesh generator.
+- Verified: the opt-in Gmsh integration test
+  `grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_all_s_bend_native_cpp_routes_generate_valid_volume_meshes`
+  passed (1 test, 26.159 s), including real Gmsh execution for both changed routes.
+  The Manual STL case produced and validated its mesh. This is local evidence,
+  not exact-commit CI evidence.
+- Remaining gap: add an independently rotated oblique-port fixture to prove the
+  orientation-independent classification contract, then check cross-case OECD
+  compatibility with the legacy option disabled.
+
+Next: add and run the rotated-port regression fixture against the shared C++
+pipeline before broadening this route pattern to other cases.
+
+---
+
+## 2026-12-22 continuation: move S-bend OCC mesh validation into C++
+
+Starting `hexin` HEAD: `82f48233e` (the preceding local S-bend changes remain
+uncommitted in the same delivery batch).
+
+- The `occ_native` path previously ran Gmsh from Python and then called
+  `_validate_native_mesh`. The 90-degree pipe-bend route already demonstrates the
+  shared `mesh-volume` command, including exact required Physical Groups.
+- S-bend OCC Native now uses `mesh-volume` to generate and validate the mesh in
+  one C++ pipeline call. It requires `wall:2`, `inflow:2`, `outflow:2`, and
+  `fluid_domain:3`, checks the C++ report, and records detailed C++ events under
+  `mesh_validation.events.jsonl`. Python-only invocations retain their previous
+  route behavior.
+- Verified with real Gmsh: the opt-in
+  `test_all_s_bend_native_cpp_routes_generate_valid_volume_meshes` passed (1 test,
+  25.637 s). It covers the OCC Native change and the previously converted Manual
+  STL and Generic Planar Cut routes. `git diff --check` remains clean.
+
+Next: add an independently rotated oblique-port regression fixture; this is still
+needed to establish arbitrary-orientation classification beyond the current cases.
+
+---

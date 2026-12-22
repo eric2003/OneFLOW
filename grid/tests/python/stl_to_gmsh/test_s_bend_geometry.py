@@ -564,7 +564,7 @@ class SBendGeometryTest(unittest.TestCase):
                 expected_events = {
                     "occ_native": {
                         "source_geometry_generation": "cpp",
-                        "mesh_validation": "python",
+                        "mesh_validation": "cpp",
                     },
                     "occ_to_stl": {
                         "source_geometry_generation": "cpp",
@@ -574,15 +574,12 @@ class SBendGeometryTest(unittest.TestCase):
                     },
                     "manual_stl": {
                         "source_stl_generation": "cpp",
-                        "volume_mesh_generation": "python",
-                        "mesh_validation": "python",
+                        "volume_mesh_generation": "cpp",
                     },
                     "generic_planar_cut": {
                         "source_stl_generation": "cpp",
                         "surface_cut": "cpp",
-                        "surface_validation": "python",
-                        "volume_mesh_generation": "python",
-                        "mesh_validation": "python",
+                        "volume_mesh_generation": "cpp",
                     },
                 }[route]
                 for stage_id, expected_language in expected_events.items():
@@ -593,8 +590,9 @@ class SBendGeometryTest(unittest.TestCase):
                         for line in event_path.read_text(encoding="utf-8").splitlines()
                         if line.strip()
                     ]
-                    self.assertEqual([record["language"] for record in records], [expected_language, expected_language])
-                    self.assertEqual([record["event"] for record in records], ["stage_start", "stage_end"])
+                    self.assertTrue(all(record["language"] == expected_language for record in records))
+                    self.assertEqual(records[0]["event"], "stage_start")
+                    self.assertEqual(records[-1]["event"], "stage_end")
                     self.assertTrue(all(record["implementation_id"] == f"stl_to_gmsh.s_bend.{route}" for record in records))
 
                 if route == "generic_planar_cut":
