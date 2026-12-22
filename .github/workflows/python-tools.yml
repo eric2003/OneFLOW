@@ -79,6 +79,9 @@ jobs:
       - name: Install Python static analysis tool
         run: python -m pip install -r tools/requirements-lint.txt
       - name: Run shared GUI and Runtime preflight on Windows, Ubuntu, and macOS
+        env:
+          ONEFLOW_HOME: ${{ runner.temp }}/oneflow-user-data
+          QT_QPA_PLATFORM: offscreen
         run: python -m tools.oneflow_gui.preflight
       - name: Compile Python tooling
         run: python -m compileall -q tools/mesh_cases.py tools/mesh_contracts tools/mesh_layout grid/stl_import grid/stl_to_gmsh tools/oneflow_gui tools/verification
