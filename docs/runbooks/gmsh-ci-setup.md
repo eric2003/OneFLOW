@@ -7,10 +7,14 @@ Gmsh-dependent integration tests.
 
 ## Platform installation contract
 
-- **Linux:** restore the extracted Gmsh tree from the OneFLOW Actions cache;
-  on a cache miss, download the official Linux archive from the primary or
-  alternate official hostname, verify its SHA-256 sidecar, extract it into
-  the runner cache, and verify `gmsh --version`.
+- **Linux:** install the Gmsh runtime library dependency used by the
+  Python-tooling integration job, then restore the extracted Gmsh tree from
+  the OneFLOW Actions cache. On a cache miss, download the official Linux
+  archive from the primary or alternate official hostname, verify its SHA-256
+  sidecar, extract it into the runner cache, and verify `gmsh --version`.
+  If the optional `libglu1-mesa` setup cannot complete in that integration
+  job, its Gmsh validation matrix is reported as SKIP while the separate
+  Python-tooling checks continue.
 - **Windows:** restore the extracted Gmsh tree from the OneFLOW Actions cache;
   on a cache miss, download the official Windows ZIP, extract it into the
   runner cache, and verify `gmsh.exe --version`.
