@@ -36,7 +36,6 @@ jobs:
       - uses: ./.github/actions/setup-python
         with:
           profile: docs
-          cache: pip
       - name: Install documentation dependencies
         run: |
           python -m pip install --upgrade pip

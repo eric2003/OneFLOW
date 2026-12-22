@@ -24,7 +24,6 @@ jobs:
       - uses: ./.github/actions/setup-python
         with:
           profile: docs
-          cache: pip
 
       - name: Install dependencies
         run: |
