@@ -12,7 +12,7 @@ runs:
   steps:
     - name: Restore Gmsh cache
       id: gmsh_cache
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v6
       with:
         path: ${{ runner.temp }}/oneflow-gmsh-4.15.2
         # Exact-key restore only: older cache entries may contain partial installs.
@@ -411,7 +411,7 @@ runs:
 
     - name: Save verified official Gmsh runtime cache
       if: steps.install_linux.outputs.cacheable == 'true' || steps.install_windows.outputs.cacheable == 'true' || steps.install_macos.outputs.cacheable == 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v6
       with:
         path: ${{ runner.temp }}/oneflow-gmsh-4.15.2
         key: oneflow-gmsh-${{ runner.os }}-${{ runner.arch }}-official-4.15.2-v4
