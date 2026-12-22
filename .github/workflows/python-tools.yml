@@ -1,4 +1,4 @@
-name: OneFLOW Python Tooling
+name: "OneFLOW CI - Python Tooling"
 
 on:
   workflow_dispatch:

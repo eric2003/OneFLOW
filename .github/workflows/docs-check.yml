@@ -1,4 +1,4 @@
-name: documentation check
+name: "OneFLOW CI - Documentation"
 
 on:
   push:
