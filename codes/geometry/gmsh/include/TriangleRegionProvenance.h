@@ -2,6 +2,7 @@
 
 #include "GmshMeshReader.h"
 #include "StlMeshIO.h"
+#include "StlSurfaceRegionManifest.h"
 
 #include <map>
 #include <string>
@@ -17,6 +18,11 @@ std::map<std::string, std::vector<long long>> MapClassifiedSurfaceRegions(
     const StlMesh& source,
     const TriangleRegionAssignments& assignments,
     const GmshMesh& classified,
+    double coordinateTolerance = 1.0e-7);
+
+TriangleRegionAssignments BuildTriangleRegionAssignments(
+    const StlMesh& source,
+    const StlSurfaceRegionManifest& manifest,
     double coordinateTolerance = 1.0e-7);
 
 } // namespace ONEFLOW

@@ -27,8 +27,8 @@ def run_case(
     case_directory: Path,
     gmsh: str,
     volume_mesh_size: float = 0.05,
-    source_surface_mesh_size: float = 0.03,
     operating_mode: str = "main_left_branch_inlets",
+    source_surface_mesh_size: float = 0.03,
 ) -> Path:
     """Run the Python OCC-to-STL reference route for this Manual STL alias."""
     return _run_python_case(
@@ -57,9 +57,9 @@ def main() -> int:
         mesh = run_case(
             args.case_directory,
             args.gmsh,
-            args.volume_mesh_size,
-            args.source_surface_mesh_size,
-            args.operating_mode,
+            volume_mesh_size=args.volume_mesh_size,
+            operating_mode=args.operating_mode,
+            source_surface_mesh_size=args.source_surface_mesh_size,
         )
     except (OSError, ValueError, RuntimeError) as error:
         parser.exit(2, f"Manual STL alias Case failed: {error}\n")

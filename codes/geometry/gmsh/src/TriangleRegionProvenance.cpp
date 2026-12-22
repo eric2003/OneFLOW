@@ -31,6 +31,32 @@ TriangleKey Key(const std::array<std::array<double, 3>, 3>& points, double toler
 }
 }
 
+TriangleRegionAssignments BuildTriangleRegionAssignments(
+    const StlMesh& source, const StlSurfaceRegionManifest& manifest,
+    double coordinateTolerance)
+{
+    if (!std::isfinite(coordinateTolerance) || coordinateTolerance <= 0.0)
+        throw std::invalid_argument("provenance coordinate tolerance must be positive and finite");
+    std::map<TriangleKey, std::size_t> sourceIndices;
+    for (std::size_t i = 0; i < source.triangles.size(); ++i)
+        if (!sourceIndices.emplace(Key(source.triangles[i].vertices, coordinateTolerance), i).second)
+            throw std::invalid_argument("duplicate source triangle geometry is ambiguous");
+    TriangleRegionAssignments assignments;
+    for (const auto& region : manifest.regions) {
+        const StlMesh patch = StlMeshReader::Read(region.second.file.string());
+        for (const StlTriangle& triangle : patch.triangles) {
+            const auto found = sourceIndices.find(Key(triangle.vertices, coordinateTolerance));
+            if (found == sourceIndices.end())
+                throw std::runtime_error("region STL contains a triangle absent from the closed source shell");
+            if (!assignments.emplace(found->second, region.first).second)
+                throw std::runtime_error("source triangle is assigned to multiple manifest regions");
+        }
+    }
+    if (assignments.size() != source.triangles.size())
+        throw std::runtime_error("region manifest does not partition the closed source shell exactly");
+    return assignments;
+}
+
 std::map<std::string, std::vector<long long>> MapClassifiedSurfaceRegions(
     const StlMesh& source, const TriangleRegionAssignments& assignments,
     const GmshMesh& classified, double coordinateTolerance)

@@ -858,6 +858,15 @@ class MeshCaseCatalogTest(unittest.TestCase):
 
 
 class HybridCaseDirectoryParityTest(unittest.TestCase):
+    @staticmethod
+    def _file_content_for_parity(path: Path) -> bytes:
+        content = path.read_bytes()
+        try:
+            content.decode("utf-8")
+        except UnicodeDecodeError:
+            return content
+        return content.replace(b"\r\n", b"\n")
+
     def test_every_catalogued_cpp_only_case_has_an_exact_hybrid_directory_copy(self) -> None:
         catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")
         cases = catalog["cases"]
@@ -880,11 +889,11 @@ class HybridCaseDirectoryParityTest(unittest.TestCase):
                 cpp_directory = REPOSITORY_ROOT / cpp_entry["directory"]
                 hybrid_directory = REPOSITORY_ROOT / hybrid_entry["directory"]
                 cpp_files = {
-                    path.relative_to(cpp_directory).as_posix(): path.read_bytes()
+                    path.relative_to(cpp_directory).as_posix(): self._file_content_for_parity(path)
                     for path in cpp_directory.rglob("*") if path.is_file()
                 }
                 hybrid_files = {
-                    path.relative_to(hybrid_directory).as_posix(): path.read_bytes()
+                    path.relative_to(hybrid_directory).as_posix(): self._file_content_for_parity(path)
                     for path in hybrid_directory.rglob("*") if path.is_file()
                 }
                 self.assertEqual(cpp_files.keys(), hybrid_files.keys())

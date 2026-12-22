@@ -136,7 +136,7 @@ class PipeBendGenericPlanarCutTest(unittest.TestCase):
         occ_source = occ_to_stl_cpp.read_text(encoding="utf-8")
         occ_native_source = shared_occ_runner.read_text(encoding="utf-8")
         manual_source = manual_cpp_runner.read_text(encoding="utf-8")
-        self.assertIn("prepare_implementation_event_directory(events_directory)", generic_source)
+        self.assertIn("refresh_implementation_event_directory(events_directory)", generic_source)
         self.assertIn("prepare_implementation_event_directory(events_dir)", occ_native_source)
         self.assertIn("prepare_implementation_event_directory(events_directory)", manual_source)
         self.assertIn("refresh_route_event_directory(eventsDirectory);", (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8"))

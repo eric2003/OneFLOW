@@ -2302,6 +2302,10 @@ int run_mesh_stl_volume(int argc, char** argv) {
       options.preservePortSubregions = true;
       continue;
     }
+    if (option == "--triangle-provenance") {
+      options.useTriangleProvenance = true;
+      continue;
+    }
     if (i + 1 >= argc) throw std::invalid_argument("missing value for " + option);
     const std::string value = argv[++i];
     if (option == "--stl") options.stlFile = value;

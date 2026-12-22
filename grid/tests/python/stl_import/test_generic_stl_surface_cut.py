@@ -129,12 +129,12 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
                 "--tolerance", "1e-8",
             ]
             python_arguments = list(arguments)
-            python_arguments[4] = str(python_output)
+            python_arguments[3] = str(python_output)
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(cut_surface_main(python_arguments), 0)
 
             cpp_arguments = list(arguments)
-            cpp_arguments[4] = str(cpp_output)
+            cpp_arguments[3] = str(cpp_output)
             command = [str(executable), "cut", *cpp_arguments]
             native = subprocess.run(
                 command, check=False, capture_output=True, text=True,

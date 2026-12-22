@@ -5,6 +5,9 @@
 #include "StlMeshIO.h"
 #include "StlSurfaceRegionManifest.h"
 #include "StlSurfaceTopology.h"
+#include "TriangleRegionProvenance.h"
+#include "ProcessRunner.h"
+#include "GmshMeshReader.h"
 
 #include <algorithm>
 #include <array>
@@ -21,6 +24,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <iterator>
 
 namespace ONEFLOW {
 namespace fs = std::filesystem;
@@ -266,6 +270,68 @@ fs::path WriteClassifiedGeometry(const NativeStlVolumeMeshOptions& options)
     return geo;
 }
 
+fs::path WriteProvenanceClassifiedGeometry(const NativeStlVolumeMeshOptions& options)
+{
+    const fs::path stl = fs::absolute(options.stlFile).lexically_normal();
+    fs::path geo = fs::absolute(options.volumeMesh.meshFile).lexically_normal();
+    geo.replace_extension(".geo");
+    fs::path classifiedMsh = geo;
+    classifiedMsh.replace_extension(".classified.msh");
+    const auto manifest = ReadAndValidateStlSurfaceRegionManifest(
+        options.regionManifestFile, options.stlFile, 1.0e-10);
+    const StlMesh source = StlMeshReader::Read(stl.string());
+    const std::string sourcePath = stl.generic_string();
+    if (sourcePath.find('"') != std::string::npos)
+        throw std::invalid_argument("STL source path must not contain a quote character");
+    fs::path classifyGeo = geo;
+    classifyGeo.replace_extension(".classify.geo");
+    {
+        std::ofstream script(classifyGeo, std::ios::trunc);
+        if (!script) throw std::runtime_error("Cannot create classified STL staging geometry");
+        script << std::setprecision(17)
+            << "SetFactory(\"Built-in\");\nMesh.MshFileVersion = 4.1;\nMesh.Binary = 0;\n"
+            << "Merge \"" << sourcePath << "\";\nCreateTopology;\n"
+            << "ClassifySurfaces{" << options.surfaceAngleDegrees
+            << " * Pi / 180, 1, 1, " << options.curveAngleDegrees << " * Pi / 180};\n"
+            << "CreateGeometry;\nSave \"" << classifiedMsh.generic_string() << "\";\n";
+        if (!script) throw std::runtime_error("Failed writing classified STL staging geometry");
+    }
+    const ProcessResult classification = RunProcess(
+        options.volumeMesh.gmshExecutable,
+        {classifyGeo.string(), "-0", "-nopopup", "-format", "msh4", "-o", classifiedMsh.string()},
+        options.volumeMesh.workingDirectory.empty() ? stl.parent_path().string()
+                                                     : options.volumeMesh.workingDirectory);
+    if (!classification.started || classification.exitCode != 0)
+        throw std::runtime_error("Gmsh surface classification failed: " +
+            (classification.errorMessage.empty() ? classification.output : classification.errorMessage));
+    std::ifstream classifiedInput(classifiedMsh, std::ios::binary);
+    if (!classifiedInput) throw std::runtime_error("Gmsh did not create classified surface MSH");
+    const std::string classifiedText{std::istreambuf_iterator<char>{classifiedInput},
+                                     std::istreambuf_iterator<char>{}};
+    const GmshMesh classified = ReadGmsh41AsciiMesh(classifiedText);
+    const TriangleRegionAssignments assignments = BuildTriangleRegionAssignments(source, manifest);
+    const auto entityRegions = MapClassifiedSurfaceRegions(source, assignments, classified);
+    std::ofstream output(geo, std::ios::trunc);
+    if (!output) throw std::runtime_error("Cannot create provenance-classified volume geometry");
+    output << "SetFactory(\"Built-in\");\nMesh.MshFileVersion = 4.1;\nMesh.Binary = 0;\n"
+           << "Merge \"" << classifiedMsh.generic_string() << "\";\n"
+           << "surfaceEntities[] = Surface{:};\nSurface Loop(1) = {surfaceEntities[]};\nVolume(1) = {1};\n";
+    int physicalTag = 1;
+    for (const auto& region : entityRegions) {
+        output << "Physical Surface(\"" << region.first << "\", " << physicalTag++ << ") = {";
+        for (std::size_t i = 0; i < region.second.size(); ++i) {
+            if (i) output << ", ";
+            output << region.second[i];
+        }
+        output << "};\n";
+    }
+    output << "Physical Volume(\"fluid_domain\", 1) = {1};\n"
+           << "Mesh.MeshSizeMin = " << options.meshSizeMin << ";\n"
+           << "Mesh.MeshSizeMax = " << options.meshSizeMax << ";\n";
+    if (!output) throw std::runtime_error("Failed writing provenance-classified volume geometry");
+    return geo;
+}
+
 } // namespace
 
 NativeVolumeMeshResult GenerateAndValidateNativeStlVolumeMesh(
@@ -273,7 +339,9 @@ NativeVolumeMeshResult GenerateAndValidateNativeStlVolumeMesh(
 {
     ValidateOptions(options);
     NativeVolumeMeshOptions volumeOptions = options.volumeMesh;
-    volumeOptions.geometryFile = WriteClassifiedGeometry(options).string();
+    volumeOptions.geometryFile = (options.useTriangleProvenance
+        ? WriteProvenanceClassifiedGeometry(options)
+        : WriteClassifiedGeometry(options)).string();
     const auto inputPrecision = EstimateStlInputPrecision(fs::absolute(options.stlFile).lexically_normal());
     volumeOptions.inputPrecision.coordinateErrorBound = inputPrecision.first;
     volumeOptions.inputPrecision.source = inputPrecision.second;

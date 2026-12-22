@@ -20,6 +20,9 @@ struct NativeStlVolumeMeshOptions
     // Promote named inflow/outflow subregions to individual Physical Surfaces.
     // Disabled by default to preserve the OECD/NEA physical-group contract.
     bool preservePortSubregions{false};
+    // Map classified surface entities to semantic regions by triangle
+    // provenance instead of axis-aligned port bounding boxes.
+    bool useTriangleProvenance{false};
     // Optional application-region to CFD-boundary aliases (e.g. supply -> inflow).
     std::map<std::string, std::string> cfdBoundaryNameMapping;
     NativeVolumeMeshOptions volumeMesh;

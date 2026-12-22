@@ -30,6 +30,22 @@ The current `hexin` tree contains a substantial shared implementation. The follo
 | CFD boundary-name adaptation | `CfdBoundaryAdapter` |
 | Case geometry construction primitives | `codes/geometry/constructors` |
 
+## Region-provenance reconstruction extension
+
+The default `NativeStlVolumeMeshPipeline` route continues to identify planar
+ports with axis-aligned bounds for compatibility. A separate
+`useTriangleProvenance` option now stages Gmsh surface classification to MSH
+4.1, maps classified surface entities to manifest regions by orientation-
+independent triangle coordinates, and writes a second GEO input with semantic
+Physical Surfaces before calling `NativeVolumeMeshPipeline`. This design is
+intended to support arbitrary port orientations without the Gmsh C++ API.
+
+Acceptance requires a successful C++ build, mapper tests, real Gmsh execution
+on an oblique-port fixture, exact Physical Group validation, and OECD regression
+coverage with the legacy option disabled. Until those checks pass, the new
+provenance path is implemented but unverified and must not be used to claim
+S-bend CPP route acceptance.
+
 The unified executable `tools/geometry_cli/OneFLOW_Geometry_CLI.cpp` already includes and calls several of these shared modules. Therefore the first question for each case should be whether its inputs can be projected into these requests/options—not whether another algorithm should be written.
 
 ## Static case and adapter inventory
