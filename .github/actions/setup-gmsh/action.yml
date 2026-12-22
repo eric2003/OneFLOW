@@ -12,12 +12,11 @@ runs:
   steps:
     - name: Restore Gmsh cache
       id: gmsh_cache
-      uses: actions/cache@v6
+      uses: actions/cache/restore@v4
       with:
         path: ${{ runner.temp }}/oneflow-gmsh-4.15.2
-        key: oneflow-gmsh-${{ runner.os }}-${{ runner.arch }}-official-4.15.2-v3
-        restore-keys: |
-          oneflow-gmsh-${{ runner.os }}-${{ runner.arch }}-official-4.15.2-
+        # Exact-key restore only: older cache entries may contain partial installs.
+        key: oneflow-gmsh-${{ runner.os }}-${{ runner.arch }}-official-4.15.2-v4
 
     - name: Restore Homebrew download cache for Gmsh (macOS)
       if: runner.os == 'macOS'
@@ -249,12 +248,29 @@ runs:
             if [[ -n "$brew_gmsh" ]]; then
               brew_version="$("$brew_gmsh" --version 2>&1 | tr -d '\r\n' || true)"
             fi
-            if [[ "$brew_version" == "4.15.2" ]]; then
+
+            # A Homebrew source build may report the Git build suffix even when
+            # it was built from the stable release formula. Do not relax the
+            # executable check globally: independently verify the installed
+            # homebrew/core formula metadata before accepting this exact label.
+            formula_metadata="$(brew info --json=v2 gmsh 2>/dev/null || true)"
+            formula_is_pinned="$(printf '%s' "$formula_metadata" | python3 -c '
+import json, sys
+try:
+    formula = json.load(sys.stdin)["formulae"][0]
+    stable = formula.get("versions", {}).get("stable")
+    installed = formula.get("installed", [])
+    valid_install = any(item.get("version") == "4.15.2" for item in installed)
+    print("true" if formula.get("tap") == "homebrew/core" and stable == "4.15.2" and valid_install else "false")
+except (ValueError, KeyError, IndexError, TypeError):
+    print("false")
+')"
+            if [[ "$formula_is_pinned" == "true" && ( "$brew_version" == "4.15.2" || "$brew_version" == "4.15.2-git" ) ]]; then
               gmsh_bin="$brew_gmsh"
               available=true
-              echo "Using Homebrew Gmsh 4.15.2: $gmsh_bin"
+              echo "Using Homebrew homebrew/core stable 4.15.2 (runtime build label: $brew_version): $gmsh_bin"
             else
-              echo "::warning::Homebrew installed Gmsh version '$brew_version', not the pinned 4.15.2; removing that unpinned formula before trying the official DMG."
+              echo "::warning::Homebrew Gmsh rejected: formula metadata did not prove homebrew/core stable 4.15.2 or runtime label '$brew_version' was unexpected; trying the official DMG."
               brew uninstall gmsh || true
             fi
           else
@@ -331,11 +347,24 @@ runs:
             exit 0
           fi
           printf '%s\n' "$mount_output"
-          mount="$(diskutil info -plist "$slice" 2>/dev/null | /usr/libexec/PlistBuddy -c 'Print :MountPoint' /dev/stdin 2>/dev/null || true)"
+          # Use a real plist file: PlistBuddy's /dev/stdin path is unreliable
+          # on some runner images. plistlib and diskutil text are fallbacks.
+          plist_file="$RUNNER_TEMP/gmsh-diskutil-info.plist"
+          mount=""
+          if diskutil info -plist "$slice" > "$plist_file" 2>/dev/null; then
+            mount="$(/usr/libexec/PlistBuddy -c 'Print :MountPoint' "$plist_file" 2>/dev/null || true)"
+            if [[ -z "$mount" ]]; then
+              mount="$(python3 -c 'import plistlib,sys; print(plistlib.load(open(sys.argv[1],"rb")).get("MountPoint",""))' "$plist_file" 2>/dev/null || true)"
+            fi
+          fi
           if [[ -z "$mount" || ! -d "$mount" ]]; then
+            mount="$(diskutil info "$slice" 2>/dev/null | sed -n 's/^[[:space:]]*Mount Point:[[:space:]]*//p' | head -n 1 | sed 's/[[:space:]]*$//' || true)"
+          fi
+          if [[ -z "$mount" || ! -d "$mount" ]]; then
+            echo "::error::Could not resolve the mount path of a checksum-verified Gmsh DMG."
             diskutil info "$slice" || true
             hdiutil detach "$device" || true
-            skip_gmsh "The verified Gmsh DMG has no usable mounted filesystem path."
+            skip_gmsh "The verified Gmsh DMG was mounted, but MountPoint could not be resolved through plistlib, PlistBuddy, or diskutil text output."
             exit 0
           fi
           app="$(find "$mount" -maxdepth 3 -name '*.app' -print -quit)"
@@ -366,3 +395,9 @@ runs:
         echo "GMSH_EXECUTABLE=$gmsh_bin" >> "$GITHUB_ENV"
         echo "available=true" >> "$GITHUB_OUTPUT"
         echo "Verified Gmsh 4.15.2 is available on macOS: $gmsh_bin" >> "$GITHUB_STEP_SUMMARY"
+    - name: Save verified official Gmsh runtime cache
+      if: (steps.install_linux.outputs.available == 'true' || steps.install_windows.outputs.available == 'true' || steps.install_macos.outputs.available == 'true') && hashFiles('${{ runner.temp }}/oneflow-gmsh-4.15.2/**/gmsh*') != ''
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ runner.temp }}/oneflow-gmsh-4.15.2
+        key: oneflow-gmsh-${{ runner.os }}-${{ runner.arch }}-official-4.15.2-v4
