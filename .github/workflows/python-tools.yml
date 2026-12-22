@@ -510,6 +510,12 @@ jobs:
         run: |
           echo "::warning::Gmsh integration tests NOT RUN: Linux Gmsh runtime dependencies could not be installed."
           echo "SKIP: Gmsh integration tests were not run because libglu1-mesa could not be installed. This is not a passing validation; unrelated Python tooling tests continue." >> "$GITHUB_STEP_SUMMARY"
+      - name: Report Gmsh integration suite NOT RUN when runtime is unavailable
+        if: steps.gmsh_setup.outcome == 'success' && steps.gmsh_setup.outputs.available != 'true'
+        shell: bash
+        run: |
+          echo "::warning::Gmsh integration suite NOT RUN: no verified Gmsh 4.15.2 runtime is available on this runner."
+          echo "Gmsh integration suite NOT RUN: no verified Gmsh 4.15.2 runtime was restored or installed. This is not a passing validation; unrelated Python tooling tests continue." >> "$GITHUB_STEP_SUMMARY"
       - name: Install Python dependency for circular T-junction route validation
         if: steps.gmsh_setup.outputs.available == 'true'
         run: python -m pip install numpy gmsh==4.15.2
