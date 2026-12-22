@@ -66,7 +66,10 @@ class GmshPreflightTest(unittest.TestCase):
             executable.write_text("test executable", encoding="utf-8")
             expected = GmshProbe("AVAILABLE", path=executable, version="4.15.2")
             with mock.patch.object(generate_volume_mesh, "probe_gmsh", return_value=expected) as probe:
-                self.assertEqual(generate_volume_mesh._verify_gmsh(str(executable)), str(executable.resolve()))
+                verified = Path(generate_volume_mesh._verify_gmsh(str(executable)))
+            # macOS may expose /var through /private/var, while Windows may
+            # expose a short 8.3 path. Compare filesystem identity, not spelling.
+            self.assertTrue(verified.samefile(executable))
             self.assertEqual(probe.call_args.kwargs["discoverer"](), executable.resolve())
 
     def test_explicit_gmsh_wrong_version_is_a_runtime_failure(self):
