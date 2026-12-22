@@ -3630,21 +3630,16 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "C++ (migration in progress)",
+            "label": "Native C++",
             "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/manual_stl/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
             "status": "Implemented",
             "work_languages": [
-              "cpp",
-              "python"
+              "cpp"
             ],
-            "notes": "C++ provides the native geometry algorithm, while Python still performs route-level mesh processing and validation. The current implementation kind remains Hybrid until all substantive Python processing is replaced by C++.",
-            "target_kind": "cpp",
-            "migration": {
-              "status": "in_progress"
-            }
+            "notes": "C++ generates the named-region STL and the shared native C++ STL volume pipeline generates and validates the MSH."
           }
         ]
       },

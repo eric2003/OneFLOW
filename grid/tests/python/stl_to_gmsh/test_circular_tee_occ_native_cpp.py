@@ -28,6 +28,53 @@ HAS_GMSH = bool(shutil.which("gmsh"))
 
 @unittest.skipUnless(HAS_NATIVE_CLI and HAS_GMSH, "Native geometry CLI and Gmsh are required")
 class CircularTeeOccNativeCppTest(unittest.TestCase):
+    def test_native_cpp_manual_stl_alias_completes_volume_pipeline(self):
+        route_runner = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/"
+            "automatic_tetrahedra/run_native_cpp_route.py"
+        )
+        spec = importlib.util.spec_from_file_location(
+            "circular_tee_manual_stl_native_cpp", route_runner
+        )
+        self.assertIsNotNone(spec)
+        self.assertIsNotNone(spec.loader)
+        native_route = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(native_route)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            mesh = native_route.run_case(
+                "manual_stl", Path(temporary), gmsh=shutil.which("gmsh"),
+                mesh_size=3.0, operating_mode="main_inlets", executable=Path(CLI),
+            )
+            summary = inspect_msh4(mesh)
+            self.assertGreater(summary["tetrahedron_elements"], 0)
+            self.assertEqual(
+                {
+                    (item["dimension"], item["name"])
+                    for item in summary["physical_groups"]
+                },
+                {
+                    (2, "wall"), (2, "main_left_inflow"),
+                    (2, "main_right_inflow"), (2, "branch_outflow"),
+                    (3, "fluid_domain"),
+                },
+            )
+            native_report = json.loads(
+                (Path(temporary) / "results" / "circular_tee.report.json")
+                .read_text(encoding="utf-8")
+            )
+            self.assertEqual(native_report["status"], "success")
+            self.assertTrue(native_report["validated"])
+            self.assertEqual(native_report["operating_mode"], "main_inlets")
+            events = [
+                json.loads(line)
+                for line in (
+                    Path(temporary) / "results" / "circular_tee.events.jsonl"
+                ).read_text(encoding="utf-8").splitlines()
+            ]
+            self.assertTrue(events)
+            self.assertIn("PASS", {event["status"] for event in events})
+
     def test_native_cpp_occ_native_route_matches_all_operating_modes(self):
         expected = {
             "main_left_branch_inlets": {

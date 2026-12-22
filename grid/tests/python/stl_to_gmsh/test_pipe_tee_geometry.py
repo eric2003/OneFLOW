@@ -386,6 +386,45 @@ class PipeTeeGeometryTest(unittest.TestCase):
         self.assertIn("EXTRACTOR", hybrid_runner)
         self.assertIn("OECDNEAVattenfallTeeGeometryCLI.h", cmake)
 
+    @unittest.skipUnless(
+        shutil.which("gmsh"),
+        "Gmsh is required for the native Manual STL integration test",
+    )
+    def test_oecd_manual_stl_alias_runs_through_native_cpp_pipeline(self):
+        import runpy
+
+        from tools.oneflow_gui.executable_discovery import discover_geometry_executable
+
+        try:
+            executable = discover_geometry_executable(ROOT)
+        except FileNotFoundError:
+            self.skipTest("OneFLOW_Geometry_CLI has not been built")
+        runner = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
+            "automatic_tetrahedra/manual_stl/run_cpp_case.py"
+        )
+        namespace = runpy.run_path(str(runner))
+        with tempfile.TemporaryDirectory() as temporary:
+            case_directory = Path(temporary)
+            mesh = namespace["run_case"](
+                case_directory, gmsh=shutil.which("gmsh"),
+                volume_mesh_size=0.05, source_surface_mesh_size=0.03,
+                operating_mode="main_left_branch_inlets", meshing_route="stl",
+                executable=executable,
+                implementation_id="oecd_nea_vattenfall.manual_stl",
+            )
+            summary = inspect_msh4(mesh)
+            self.assertGreater(summary["tetrahedron_elements"], 0)
+            route_report = json.loads(
+                (case_directory / "results" / "manual_stl.route-report.json")
+                .read_text(encoding="utf-8")
+            )
+            self.assertEqual(route_report["route"], "manual_stl")
+            self.assertTrue(route_report["validated"])
+            self.assertTrue(route_report["temporary_alias"])
+            self.assertEqual(route_report["aliased_route"], "occ_to_stl")
+            self.assertTrue(route_report["native_volume_mesh_report"]["validated"])
+
     def test_geo_definition_has_boolean_union_and_separate_inlet_surface_regions(self):
         text = MODULE._geo_text(MODULE.DEFAULTS)
         self.assertIn("Cylinder(1) = {-1.22, 0, 0, 2.44, 0, 0, 0.07};", text)

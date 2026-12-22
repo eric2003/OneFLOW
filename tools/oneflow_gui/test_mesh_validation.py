@@ -4108,12 +4108,21 @@ class HybridCppInventoryTest(unittest.TestCase):
                     elif entry["id"] in {
                         "stl_to_gmsh_rectangular_duct_manual_stl",
                         "stl_to_gmsh_hexagonal_duct_manual_stl",
+                        "stl_to_gmsh_rectangular_straight_diffuser_manual_stl",
                     }:
-                        # These Manual STL C++ adapters use the native volume
-                        # pipeline while their Hybrid counterparts retain the
-                        # Python mesher.
-                        self.assertIn("use_native_cpp_mesher=True", cpp_source)
-                        self.assertNotIn("use_native_cpp_mesher", hybrid_source)
+                        if entry["id"] == "stl_to_gmsh_rectangular_straight_diffuser_manual_stl":
+                            self.assertIn("native_cpp_volume_mesh=True", cpp_source)
+                            self.assertNotIn("native_cpp_volume_mesh", hybrid_source)
+                            shared_source = (
+                                root / "grid" / "stl_to_gmsh"
+                                / "run_rectangular_diffuser_cpp_case.py"
+                            ).read_text(encoding="utf-8")
+                            self.assertIn("run_native_cpp_stl_volume_mesh", shared_source)
+                        else:
+                            # These Manual STL C++ adapters use the native
+                            # volume pipeline while Hybrid keeps Python meshing.
+                            self.assertIn("use_native_cpp_mesher=True", cpp_source)
+                            self.assertNotIn("use_native_cpp_mesher", hybrid_source)
                         self.assertNotEqual(cpp_source, hybrid_source)
                     elif entry["id"] == "stl_to_gmsh_pipe_bend_s_bend_manual_stl":
                         self.assertIn('"s-bend"', cpp_source)
@@ -4266,6 +4275,13 @@ class HybridCppInventoryTest(unittest.TestCase):
                     hybrid_text = hybrid_content.decode("utf-8")
                     self.assertIn("use_native_cpp_mesher=True", cpp_text)
                     self.assertNotIn("use_native_cpp_mesher", hybrid_text)
+                    self.assertNotEqual(cpp_text, hybrid_text, entry["id"])
+                elif (entry["id"] == "stl_to_gmsh_rectangular_straight_diffuser_manual_stl"
+                        and relative_path == "run_case.py"):
+                    cpp_text = cpp_content.decode("utf-8")
+                    hybrid_text = hybrid_content.decode("utf-8")
+                    self.assertIn("native_cpp_volume_mesh=True", cpp_text)
+                    self.assertNotIn("native_cpp_volume_mesh", hybrid_text)
                     self.assertNotEqual(cpp_text, hybrid_text, entry["id"])
                 elif (entry["id"] == "stl_to_gmsh_pipe_bend_90_degree_manual_stl"
                         and relative_path == "README.md"):

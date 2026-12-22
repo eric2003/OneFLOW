@@ -2598,6 +2598,34 @@ which work remains Python-backed.
 
 ---
 
+## 2026-12-23 continuation: verify C-bend and finish rectangular diffuser Manual STL C++
+
+Starting `hexin` HEAD: `1ebc4854a`.
+
+- Verified the rectangular C-bend diffuser's existing native C++ route with
+  real Gmsh. `grid.tests.python.stl_to_gmsh.test_rectangular_c_bend_diffuser_geometry`
+  passed all 13 tests, including its opt-in integration test across all four
+  native C++ route adapters and exact boundary Physical Groups.
+- The Straight Rectangular Diffuser Manual STL C++ adapter still shared the
+  Hybrid entry point and used Python volume meshing. Added an explicit
+  CPP-only native-volume flag to its shared runner, routed that path through
+  `run_native_cpp_stl_volume_mesh`, and retained Python meshing for Hybrid.
+  The C++ catalog entry now reports only `cpp` work and no longer carries an
+  in-progress migration marker. Source and volume stages emit CPP events; the
+  route report records the validated native volume report.
+- Verified with the existing Windows Debug CLI and Gmsh 4.15.2:
+  `grid.tests.python.stl_to_gmsh.test_rectangular_diffuser_cpp` passed all 9
+  tests. Its real-Gmsh route test ran all four CPP routes; the Manual STL
+  route emitted CPP PASS events for source generation and volume meshing and
+  produced a validated mesh with the expected Physical Groups. No C++ rebuild
+  was needed because this slice changes Python, catalog, tests, and docs.
+
+Next: inspect and verify the circular-duct and OECD/NEA/Vattenfall pipe-tee
+Manual STL native CLI routes, keeping the circular duct's temporary OCC-to-STL
+alias explicit in any success claim.
+
+---
+
 ## 2026-12-22 continuation: share the 90-degree and S-bend native runner
 
 Starting `hexin` HEAD: `843420295`.
