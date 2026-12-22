@@ -10,17 +10,19 @@ the executable version before enabling Gmsh integration tests.
   extract it into the runner cache, and verify `gmsh --version`.
 - **Windows:** download the official Windows ZIP, extract it into the runner
   cache, and verify `gmsh.exe --version`.
-- **macOS:** download the architecture-matched official DMG, verify its
-  SHA-256 sidecar, attach it as a read-only device without automatic mounting,
-  mount the HFS+ data partition separately with `diskutil`, copy the
-  `Gmsh.app` bundle into the runner cache, then unmount/eject and verify
-  `Contents/MacOS/gmsh --version`.
+- **macOS:** download the architecture-matched official DMG and verify its
+  SHA-256 sidecar. The DMG embeds a software license agreement, so the
+  non-interactive installer supplies the explicit `Y\n` acceptance response
+  to `hdiutil` with `PAGER=cat`. It then attaches the image as a read-only
+  device without automatic mounting, mounts the HFS+ data partition separately
+  with `diskutil`, copies the `Gmsh.app` bundle into the runner cache, and
+  unmounts/ejects before verifying `Contents/MacOS/gmsh --version`.
 
-The macOS attach and filesystem mount operations are deliberately separate.
-A valid DMG can be attached even when Disk Arbitration's automatic mount path
-fails on a hosted Apple Silicon runner. Keeping the two operations separate
-also makes diagnostics identify whether device attachment or filesystem
-mounting failed.
+The license response is necessary because an unattended `hdiutil attach`
+otherwise waits for interactive acceptance and exits with
+`hdiutil: attach canceled`. The device attach and filesystem mount remain
+separate so diagnostics can distinguish license/attach failures from
+filesystem mount failures.
 
 ## Failure behavior
 
