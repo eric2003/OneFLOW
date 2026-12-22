@@ -2676,7 +2676,7 @@ Starting `hexin` HEAD: `002154fc6`.
 
 | Case | Current implementation/evidence state |
 |---|---|
-| `rectangular_c_bend_diffuser` | Native C++ source and volume path; prior real-Gmsh four-route suite passed (13 tests). |
+| `rectangular_c_bend_diffuser` | C++ source plus the new CPP-only native C++ volume path; the previous 13-test suite did not prove CPP-only volume execution, so the new stage-event integration must pass before acceptance. |
 | `rectangular_straight_diffuser` | CPP-only adapter selects native C++ volume pipeline; prior real-Gmsh four-route suite passed (9 tests). |
 | `straight_circular_diffuser` | CPP-only native STL volume path; prior real-Gmsh route/parity suite passed (16 tests). |
 | `hexagonal_duct` | CPP-only native STL volume path; prior Windows Debug/Gmsh integration and 11-test suite passed. |
@@ -2691,3 +2691,27 @@ The two circular T-junction aliases are not counted as independent Manual STL
 geometry implementations. Their acceptance is limited to the agreed native
 C++ OCC-to-STL alias contract. Python Reference and Hybrid implementations are
 unchanged by this batch.
+
+
+---
+
+## 2026-12-23 follow-up: complete the C-bend Manual STL CPP volume migration
+
+Starting `hexin` HEAD: `c8448eef8`.
+
+- Re-inspection of the actual route call chain found that the C-bend `cpp`
+  and `hybrid` adapters were identical. Both called the shared runner with a
+  C++ geometry executable, but `manual_stl` still called Python
+  `generate_volume_mesh`. The earlier four-route integration test therefore
+  proved mesh correctness, not a pure-C++ Manual STL route.
+- Added an explicit `native_cpp_volume_mesh` selection to the shared C-bend
+  runner. Only the `cpp` adapter enables it; Hybrid keeps the Python volume
+  mesher. The CPP path now uses `run_native_cpp_stl_volume_mesh`, emits the
+  native `volume_mesh_generation` lifecycle, and does not execute Python
+  `mesh_validation`.
+- Added a C-bend integration assertion for CPP source/volume events and native
+  report status, and recorded `work_languages=["cpp"]` for the CPP Manual
+  STL implementation while Hybrid remains `["cpp", "python"]`.
+- The source changes and tests are committed. Exact-commit Gmsh/CI execution is
+  still pending; do not mark the corrected C-bend CPP path accepted until the
+  updated integration test passes.
