@@ -59,7 +59,7 @@ def _normalize_implementation_event_directory(case_directory: Path) -> Path:
     case_directory = Path(case_directory)
     events_directory = case_directory / "events"
     events_directory.mkdir(parents=True, exist_ok=True)
-    for source_directory in (case_directory / "results", case_directory / "input"):
+    for source_directory in (case_directory / "results", case_directory / "input", case_directory):
         if not source_directory.is_dir():
             continue
         for source in source_directory.iterdir():
