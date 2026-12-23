@@ -1111,14 +1111,23 @@ class PipeBendGeometryTest(unittest.TestCase):
             )
             for stage, items in stages.items():
                 with self.subTest(stage=stage):
+                    lifecycle = [
+                        item for item in items
+                        if item.get("event") in {"stage_start", "stage_end"}
+                    ]
                     self.assertEqual(
-                        [item["event"] for item in items],
+                        [item["event"] for item in lifecycle],
                         ["stage_start", "stage_end"],
-                        "Each CORE stage must have one paired lifecycle; duplicate "
-                        "nested logging is not an additional stage.",
+                        "Each CORE stage must have one paired lifecycle; internal "
+                        "stage_event diagnostics may appear between lifecycle records.",
                     )
-                    self.assertEqual(items[0]["status"], "RUNNING")
-                    self.assertEqual(items[1]["status"], "PASS")
+                    self.assertEqual(lifecycle[0]["status"], "RUNNING")
+                    self.assertEqual(lifecycle[1]["status"], "PASS")
+                    self.assertTrue(
+                        all(item.get("event") == "stage_event" for item in items
+                            if item not in lifecycle),
+                        "Non-lifecycle records must use the stage_event kind.",
+                    )
             from tools.verification.implementation_detection import inspect_event_file
             for event_path in event_paths:
                 event_report = inspect_event_file(event_path)

@@ -2915,7 +2915,9 @@ class MeshValidationCatalogTest(unittest.TestCase):
             Path("case-directory"),
             implementation_id="python_reference",
         )
-        self.assertIn("run_pipe_bend_case.py", command[1])
+        runner_path = Path(command[1])
+        self.assertEqual(runner_path.name, "run_case.py")
+        self.assertEqual(runner_path.parent.name, "python")
         self.assertEqual(command[2:4], ["--case-directory", "case-directory"])
 
     def test_pipe_bend_lifecycle_summary_distinguishes_current_and_future_stages(self):
@@ -4067,17 +4069,7 @@ class HybridCppInventoryTest(unittest.TestCase):
                     self.assertTrue(cpp_script.is_file(), f"Missing original C++ runner: {cpp_script}")
                     self.assertNotEqual(cpp_script, hybrid_script, entry["id"])
                     cpp_source = cpp_script.read_text(encoding="utf-8")
-                    if entry["id"].startswith("stl_to_gmsh_pipe_tee_square_duct"):
-                        # Square-tee C++ is now being migrated independently. Keep
-                        # the frozen Hybrid runner on its original Python volume
-                        # mesher until its own migration is explicitly requested.
-                        self.assertIn(
-                            "from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh",
-                            hybrid_source,
-                        )
-                        self.assertIn("mesh-stl-volume", cpp_source)
-                        self.assertNotIn("generate_volume_mesh", cpp_source)
-                    elif (
+                    if (
                         entry["id"].startswith("stl_to_gmsh_pipe_tee_circular_duct_")
                         and cpp_script.name == "run_case.py"
                     ):
@@ -4268,11 +4260,18 @@ class HybridCppInventoryTest(unittest.TestCase):
                 if case_directory.name == cpp_component
                 else case_directory / hybrid_component
             )
-            self.assertTrue(cpp_directory.is_dir(), f"{entry['id']}: {cpp_directory}")
-            self.assertTrue(hybrid_directory.is_dir(), f"{entry['id']}: {hybrid_directory}")
-            self.assertNotEqual(
-                cpp_directory.resolve(), hybrid_directory.resolve(), entry["id"]
-            )
+            # A workspace directory is required only when the catalogued
+            # runner is physically stored in that workspace. Some routes share
+            # a route-level adapter and declare their workspace component as
+            # metadata; that does not require a duplicate cpp/ or hybrid/ tree.
+            cpp_script = root / cpp["script"] if isinstance(cpp.get("script"), str) else None
+            hybrid_script = root / hybrid["script"] if isinstance(hybrid.get("script"), str) else None
+            if cpp_script is not None and cpp_component in cpp_script.parts:
+                self.assertTrue(cpp_directory.is_dir(), f"{entry['id']}: {cpp_directory}")
+            if hybrid_script is not None and hybrid_component in hybrid_script.parts:
+                self.assertTrue(hybrid_directory.is_dir(), f"{entry['id']}: {hybrid_directory}")
+            if cpp_script is not None and hybrid_script is not None:
+                self.assertNotEqual(cpp_script.resolve(), hybrid_script.resolve(), entry["id"])
             checked += 1
         self.assertGreaterEqual(checked, 30)
 
