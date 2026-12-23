@@ -18,4 +18,6 @@ RUNNER = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(RUNNER)
 
 if __name__ == "__main__":
+    if "--route" not in sys.argv and "--geometry" not in sys.argv:
+        sys.argv.extend(("--route", "manual_stl"))
     raise SystemExit(RUNNER.main())
