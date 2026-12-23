@@ -817,6 +817,43 @@ class MeshCaseCatalogTest(unittest.TestCase):
         self.assertEqual(errors, ["sample: case profile root must be an object"])
 
 
+    def test_cpp_target_uses_cpp_workspace_while_current_kind_is_hybrid(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            case_dir = root / "grid" / "sample"
+            cpp_dir = case_dir / "cpp"
+            cpp_dir.mkdir(parents=True)
+            (case_dir / "input").mkdir()
+            (case_dir / "input" / "model.stl").write_text("solid fixture\\nendsolid fixture\\n", encoding="ascii")
+            (case_dir / "expected.json").write_text("{}", encoding="utf-8")
+            runner = cpp_dir / "run_case.py"
+            runner.write_text("def main(): return 0\\n", encoding="utf-8")
+            entry = {
+                "id": "sample",
+                "directory": "grid/sample",
+                "execution": {
+                    "generates_input": False,
+                    "implementations": [{
+                        "id": "cpp_target",
+                        "kind": "hybrid",
+                        "target_kind": "cpp",
+                        "workspace_component": "cpp",
+                        "migration": {"status": "in_progress"},
+                        "script": "grid/sample/cpp/run_case.py",
+                    }],
+                },
+            }
+            self.assertEqual(validate_case(root, entry), [])
+
+            invalid = json.loads(json.dumps(entry))
+            invalid["execution"]["implementations"][0]["workspace_component"] = "hybrid"
+            errors = validate_case(root, invalid)
+            self.assertTrue(
+                any("workspace_component must match target_kind 'cpp'" in error
+                    for error in errors),
+                errors,
+            )
+
     def test_native_cli_runner_is_valid_without_a_python_script(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
