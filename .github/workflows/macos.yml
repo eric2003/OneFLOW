@@ -4,11 +4,7 @@ name: "OneFLOW CI - macOS"
 
 # Controls when the workflow will run
 on:
-  # Triggers the workflow on push or pull request events but only for the main branch
-  push:
-    branches: [ master, hexin ]
-  pull_request:
-    branches: [ master, hexin ]
+  # macOS hosted runners are capacity-constrained; run this workflow on demand.
   workflow_dispatch:
     inputs:
       run_oecd_nea_cpp_validation:
