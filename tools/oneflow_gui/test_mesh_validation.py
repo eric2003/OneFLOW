@@ -828,7 +828,7 @@ class GeometryArtifactLineageTest(unittest.TestCase):
             self.assertEqual(cgns_record["parent_artifact"]["role"], "Gmsh MSH")
             self.assertTrue(cgns_sidecar.is_file())
             self.assertTrue(cgns_sidecar.read_bytes().endswith(b"\n"))
-            self.assertNotIn(b"\n", cgns_sidecar.read_bytes())
+            self.assertNotIn(b"\\n", cgns_sidecar.read_bytes())
 
             native = root / "mesh.oneflow.grid"
             native.write_bytes(b"native-grid")
@@ -1581,7 +1581,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         script_directory = self.root / "grid/stl_to_gmsh/2d/square/single_quad/python"
         script_directory.mkdir(parents=True, exist_ok=True)
         (script_directory / "run_square_case.py").write_text(
-            "raise SystemExit(0)\n", encoding="utf-8"
+            "raise SystemExit(0)\\n", encoding="utf-8"
         )
         (script_directory / "expected.json").write_text(
             json.dumps({"artifact": {"mesh_file": "square.msh"}}),
