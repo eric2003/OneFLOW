@@ -736,7 +736,7 @@ class ImplementationDetectionTest(unittest.TestCase):
                             records.append(record)
                         with path.open("a", encoding="utf-8") as stream:
                             stream.write(
-                                "".join(json.dumps(record) + "\\n" for record in records)
+                                "".join(json.dumps(record) + "\n" for record in records)
                             )
 
                     report = scan_implementation_logs(root, expected_stages=set(stages))
