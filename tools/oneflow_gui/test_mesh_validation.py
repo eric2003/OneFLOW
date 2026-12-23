@@ -4287,7 +4287,15 @@ class HybridCppInventoryTest(unittest.TestCase):
             workspace = mesh_validation_workspace(
                 repository_root, case_id, implementation_id="native_cpp_geometry"
             )
+            steps = build_mesh_validation_cases(
+                repository_root, case_id, "laminar_flat_plate",
+                implementation_id="native_cpp_geometry",
+            )
         self.assertEqual(workspace.name, "cpp")
+        self.assertEqual(
+            steps[0]["directory"],
+            f"{entry['directory']}/cpp",
+        )
 
 class ImplementationKindCatalogSemanticsTest(unittest.TestCase):
     def test_native_cli_resolution_drops_unselected_python_launcher(self):
