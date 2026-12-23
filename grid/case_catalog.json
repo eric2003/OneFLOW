@@ -1254,7 +1254,7 @@
             "id": "hybrid",
             "label": "Hybrid",
             "kind": "hybrid",
-            "script": "grid/stl_to_gmsh/3d/circular_pipe/automatic_tetrahedra/run_circular_pipe_hybrid_case.py",
+            "script": "grid/stl_to_gmsh/3d/circular_pipe/automatic_tetrahedra/hybrid/run_case.py",
             "workspace_component": "hybrid"
           },
           {
@@ -2104,7 +2104,7 @@
             "id": "hybrid",
             "label": "Hybrid",
             "kind": "hybrid",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_native/run_hybrid_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_native/hybrid/run_case.py",
             "workspace_component": "hybrid",
             "compiler_standard": "c++20",
             "geometry_executable_argument": "--executable",
@@ -2684,7 +2684,7 @@
             "id": "hybrid",
             "label": "Hybrid",
             "kind": "hybrid",
-            "script": "grid/stl_to_gmsh/run_pipe_geometry_hybrid_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/manual_stl/automatic_tetrahedra/hybrid/run_case.py",
             "geometry": "s-bend",
             "workspace_component": "hybrid",
             "status": "Implemented"
