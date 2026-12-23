@@ -6,6 +6,25 @@ Scope: `grid/stl_to_gmsh/3d` case routes and their OneFLOW-owned CORE stages.
 
 This is the living acceptance ledger for the Python / Hybrid / C++ migration. Update it whenever a route or CORE stage changes. The ledger is about **actual work ownership**, not directory names, launcher language, or intended target kind.
 
+## 0. Target implementation directories
+
+The implementation directory is selected from the route's **intended target implementation**, not inferred from the code's current migration state:
+
+| Intended target | Directory | Meaning |
+|---|---|---|
+| CPP-only | `cpp/` | The route is being developed toward pure native C++ CORE. |
+| Hybrid | `hybrid/` | The route is intended to retain substantive Python + C++ CORE processing. |
+| Python Reference | `python/` | The independent Python reference implementation. |
+
+This naming rule applies **when the directory/route is first created**. A CPP-target route must live under `cpp/` even while some CORE stages are still Python and its migration is incomplete. Do not temporarily place it under `hybrid/` merely because its current runtime classification is Hybrid. Likewise, a route whose intended target is Hybrid belongs under `hybrid/`.
+
+The target directory name is organizational metadata only; it is never evidence of the language actually executed. Runtime classification must continue to come from the recorded CORE implementation events. Keep these two axes separate:
+
+- **Target implementation** determines the directory (`cpp`, `hybrid`, or `python`).
+- **Observed implementation** is derived from actual CORE event records and determines whether the current run is CPP, Hybrid, Python, or incomplete.
+
+The `cpp/` and `hybrid/` implementations are independent development lines. Do not require their filenames, file inventories, source contents, or runners to remain identical. Copying an initial implementation from one directory to another is permitted as a one-time migration starting point, not a parity contract. Thereafter, evolve each implementation according to its own target. In particular, CPP migration changes belong in `cpp/`; they must not be copied back into the Hybrid baseline just to preserve source parity.
+
 ## 1. Completion rules
 
 A route is **CPP COMPLETE** only when all substantive OneFLOW-owned stages in its declared scope execute in native C++ and the route produces successful native validation evidence. Third-party tools such as Gmsh and OCC do not make a route Hybrid.
@@ -119,3 +138,4 @@ A route's overall state is derived from this stage row:
 - Keep Python Reference source and execution independent; do not import it as a fallback from CPP.
 - Record the exact blocking stage and required adapter/API contract for every CPP PARTIAL, ADAPTER READY, or CORE GAP item.
 - Keep the ledger aligned with the implementation-event detector. Runtime event language is the source of truth for actual stage ownership; the ledger is the human-readable progress and acceptance view.
+- Keep target-directory naming separate from runtime classification: target kind selects `cpp/`, `hybrid/`, or `python/` at creation time; actual CORE event records determine the observed language. Never impose file-name, file-content, or runner parity between `cpp/` and `hybrid/`.
