@@ -67,8 +67,8 @@ class ImplementationEventDirectoryNormalizationTest(unittest.TestCase):
             case = Path(temporary)
             results = case / "results"
             results.mkdir()
-            (results / "volume_mesh.events.jsonl").write_text('{"event":"stage_end"}\\n', encoding="utf-8")
-            (results / "implementation_execution.log").write_text("[IMPLEMENTATION][END]\\n", encoding="utf-8")
+            (results / "volume_mesh.events.jsonl").write_text('{"event":"stage_end"}\n', encoding="utf-8")
+            (results / "implementation_execution.log").write_text("[IMPLEMENTATION][END]\n", encoding="utf-8")
             (results / "mesh.report.json").write_text("{}", encoding="utf-8")
             events = case / "events"
             events.mkdir()
@@ -76,7 +76,7 @@ class ImplementationEventDirectoryNormalizationTest(unittest.TestCase):
             sentinel.write_text("keep", encoding="utf-8")
             nested = events / "native"
             nested.mkdir()
-            (nested / "nested.events.jsonl").write_text('{"event":"nested"}\\n', encoding="utf-8")
+            (nested / "nested.events.jsonl").write_text('{"event":"nested"}\n', encoding="utf-8")
 
             result = _normalize_implementation_event_directory(case)
 
@@ -94,10 +94,10 @@ class ImplementationEventDirectoryNormalizationTest(unittest.TestCase):
             case = Path(temporary)
             events = case / "events"
             events.mkdir()
-            (events / "surface_cut.events.jsonl").write_text('{"part":1}\\n', encoding="utf-8")
+            (events / "surface_cut.events.jsonl").write_text('{"part":1}\n', encoding="utf-8")
             results = case / "results"
             results.mkdir()
-            (results / "surface_cut.events.jsonl").write_text('{"part":2}\\n', encoding="utf-8")
+            (results / "surface_cut.events.jsonl").write_text('{"part":2}\n', encoding="utf-8")
 
             _normalize_implementation_event_directory(case)
 
@@ -828,7 +828,7 @@ class GeometryArtifactLineageTest(unittest.TestCase):
             self.assertEqual(cgns_record["parent_artifact"]["role"], "Gmsh MSH")
             self.assertTrue(cgns_sidecar.is_file())
             self.assertTrue(cgns_sidecar.read_bytes().endswith(b"\n"))
-            self.assertNotIn(b"\\n", cgns_sidecar.read_bytes())
+            self.assertNotIn(b"\n", cgns_sidecar.read_bytes())
 
             native = root / "mesh.oneflow.grid"
             native.write_bytes(b"native-grid")
@@ -1581,7 +1581,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         script_directory = self.root / "grid/stl_to_gmsh/2d/square/single_quad/python"
         script_directory.mkdir(parents=True, exist_ok=True)
         (script_directory / "run_square_case.py").write_text(
-            "raise SystemExit(0)\\n", encoding="utf-8"
+            "raise SystemExit(0)\n", encoding="utf-8"
         )
         (script_directory / "expected.json").write_text(
             json.dumps({"artifact": {"mesh_file": "square.msh"}}),
