@@ -105,7 +105,7 @@ def run_case(
     for stale in (
         source_stl, cut_stl, region_manifest, cut_report_path,
         surface_validation_path, mesh, mesh_report_path, route_report_path,
-        results_directory / "volume_mesh.events.jsonl",
+        events_directory / "volume_mesh.events.jsonl",
     ):
         stale.unlink(missing_ok=True)
 
@@ -175,7 +175,7 @@ def run_case(
         "--msh-version", "4.1",
         "--working-directory", str(case_root),
         "--report", str(mesh_report_path),
-        "--events", str(results_directory / "volume_mesh.events.jsonl"),
+        "--events", str(events_directory / "volume_mesh.events.jsonl"),
         "--implementation-events", str(events_directory / "volume_mesh_generation.events.jsonl"),
         "--implementation-id", IMPLEMENTATION_ID,
         "--stage-id", "volume_mesh_generation",
