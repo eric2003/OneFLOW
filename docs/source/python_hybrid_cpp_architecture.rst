@@ -45,37 +45,39 @@ implementation: it is a frozen, independently registered snapshot of the
 original C++ workflow at the split point. It starts with the same behavior as
 C++, then remains separate while C++ evolves.
 
-The original C++ route keeps its stable Case ID, ``cpp/`` workspace,
-and migration identity even while Python-owned steps remain. Its ``kind``
-must nevertheless describe the actual execution work: while substantive
-Python processing remains alongside C++, declare ``kind: hybrid`` and
-``work_languages: ["cpp", "python"]``. Once those Python-owned steps have
-been replaced and the complete route performs its OneFLOW-owned work in C++,
-change the declaration to ``kind: cpp`` and ``work_languages: ["cpp"]``.
-This is a classification update, not a Case rename or a change to the frozen
-Hybrid baseline.
+The CPP route keeps its stable Case ID and ``cpp/`` workspace from initial
+creation, even while Python-owned steps remain. Catalog ``kind`` identifies
+the declared route/GUI category; it is not proof of the languages actually
+executed. A CPP-target route may therefore be declared ``kind: cpp`` while
+``work_languages`` still lists ``["cpp", "python"]`` and its migration label
+shows that native conversion is in progress. When all Python-owned CORE steps
+have been replaced, update ``work_languages`` to ``["cpp"]`` and complete the
+migration metadata. An existing Hybrid route being converted may temporarily
+retain ``kind: hybrid`` with ``target_kind: cpp``; its ``workspace_component``
+must still be ``cpp``. Runtime language classification is always verified
+from CORE implementation events, not inferred from ``kind`` or directory.
 
 Catalog migration fields make the distinction explicit:
 
-* ``kind`` is always the **current** implementation classification. It must
-  describe the actual work performed by the complete route today.
-* ``target_kind`` is an optional migration destination. It does not replace
-  ``kind`` or describe the CORE languages observed in a run. It may be counted
-  when checking whether the intended target route is registered, but reports
-  must keep current classification and target registration as separate facts.
-* When ``kind`` differs from ``target_kind``, the implementation must declare
-  ``migration.status``. During ``in_progress`` Hybrid-to-C++ migration,
-  ``kind`` remains ``hybrid`` and ``work_languages`` remains
-  ``["cpp", "python"]``. The route receives no exemption from the complete
-  Hybrid validation contract.
-* A completed C++ migration is declared only after the current ``kind`` has
-  become ``cpp`` and ``work_languages`` is ``["cpp"]``. The audit rejects a
-  completed declaration that still lists Python as an actual work language.
+* ``kind`` is the catalogued route category used for route identity and GUI
+  presentation. It is not evidence of the languages actually executed.
+* ``target_kind`` is an optional migration destination. When present, it
+  determines ``workspace_component`` and may satisfy the intended target-route
+  inventory, but it does not replace the declared ``kind`` or runtime evidence.
+* ``work_languages`` records the declared CORE language inventory for the
+  current route implementation. A CPP-target route may list both ``cpp`` and
+  ``python`` while migration is in progress; this does not move it into
+  ``hybrid/`` or require it to be declared as a Hybrid target.
+* A CPP-target route uses ``cpp/`` from its creation. An existing Hybrid route
+  being migrated to CPP may temporarily retain ``kind: hybrid`` with
+  ``target_kind: cpp``, but its workspace is still ``cpp/``.
+* Actual runtime classification is established from CORE START/END event
+  records. Directory names, catalog ``kind``, launcher language, and static
+  ``work_languages`` declarations are not substitutes for those events.
 
-A ``cpp/`` workspace, C++ geometry kernel, implementation ID, Python launcher,
-or migration target alone cannot promote the current kind to C++. The change
-from Hybrid to C++ is made only when the route's substantive OneFLOW-owned
-algorithm and data-processing responsibilities have actually moved to C++.
+The C++ migration is complete only when all required OneFLOW-owned CORE stages
+have C++ PASS evidence, no Python CORE stages remain, and route acceptance has
+passed. A CPP label or directory alone cannot establish completion.
 
 Terminology and route identity
 ------------------------------
