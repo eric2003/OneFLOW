@@ -25,11 +25,12 @@ class CPPManualSTLMigrationLedgerTest(unittest.TestCase):
 
     def test_verified_does_not_mean_human_approved(self) -> None:
         ledger = load_ledger()
-        case = copy.deepcopy(ledger["cases"][0])
-        case["status"] = "VERIFIED"
-        self.assertEqual(case["approval_status"], "PENDING")
-        self.assertEqual(validate_ledger({**ledger, "cases": [case] + ledger["cases"][1:]}),
-                         ["case inventory does not match the ten expected cases"])
+        ledger["cases"][0]["status"] = "VERIFIED"
+        self.assertEqual(ledger["cases"][0]["approval_status"], "PENDING")
+        self.assertEqual(validate_ledger(ledger), [])
+        ledger["status"] = "COMPLETED"
+        errors = validate_ledger(ledger)
+        self.assertTrue(any("batch COMPLETED requires all ten cases" in e for e in errors))
 
     def test_approved_requires_verified_status_and_metadata(self) -> None:
         ledger = load_ledger()

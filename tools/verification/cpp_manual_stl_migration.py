@@ -86,7 +86,7 @@ def validate_ledger(ledger: dict[str, Any]) -> list[str]:
             if not all(populated):
                 errors.append(f"{case_id}: approved entry requires approver, timestamp, and evidence commit")
             timestamp = approval.get("approved_at")
-            if timestamp and not re.match(r"^\\d{4}-\\d{2}-\\d{2}T", str(timestamp)):
+            if timestamp and not re.match(r"^\d{4}-\d{2}-\d{2}T", str(timestamp)):
                 errors.append(f"{case_id}: approved_at must be an ISO-8601 timestamp")
             commit = approval.get("evidence_commit")
             if commit and not re.match(r"^(?:[0-9a-f]{40}|[0-9a-f]{7,39})$", str(commit)):
