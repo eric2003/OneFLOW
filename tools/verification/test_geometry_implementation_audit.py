@@ -237,6 +237,21 @@ class GeometryImplementationAuditTest(unittest.TestCase):
             report["structural_issues"],
         )
 
+    def test_declared_target_requires_an_explicit_workspace_component(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        implementation = catalog["cases"][0]["execution"]["implementations"][1]
+        implementation["target_kind"] = "cpp"
+        implementation.pop("workspace_component", None)
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertTrue(
+            any("workspace_component is required for target_kind 'cpp'" in issue
+                for issue in report["structural_issues"]),
+            report["structural_issues"],
+        )
+
     def test_cpp_work_language_completes_migration_without_status_flag(self):
         root = self._repository()
         path = root / "grid/case_catalog.json"
