@@ -128,6 +128,7 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
     report_path = results_dir / "rectangular_straight_diffuser.cpp-route-report.json"
     artifacts: dict[str, str] = {}
     command_records: dict[str, list[str]] = {}
+    native_summary: dict | None = None
     _clean([mesh, report_path, mesh.with_suffix(".geo"), mesh.with_suffix(".report.json")])
 
     if route == "manual_stl":
@@ -153,7 +154,7 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
                 run_native_cpp_stl_volume_mesh,
             )
 
-            native_report, _native_summary = run_native_cpp_stl_volume_mesh(
+            native_report, native_summary = run_native_cpp_stl_volume_mesh(
                 executable, stl, input_dir / "region_manifest.json", mesh, gmsh,
                 float(effective_mesh_size),
                 events_directory=events_directory,
@@ -266,12 +267,21 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
                          region_manifest=str(cut_dir / "region_manifest.json"))
         command_records.update(source_geometry=source_command, cutter=cut_command)
 
-    summary = _validate_mesh(mesh)
+    if native_cpp_volume_mesh and route == "manual_stl":
+        if native_summary is None or native_summary.get("validated") is not True:
+            raise RuntimeError("Native C++ Manual STL route has no validated native mesh summary")
+        summary = native_summary
+    else:
+        summary = _validate_mesh(mesh)
     report = {
         "schema": "oneflow.straight-rectangular-diffuser.cpp-route-validation",
         "version": 1,
         "route": route,
-        "implementation": "native_cpp_geometry_and_cut_kernel",
+        "implementation": (
+            "native_cpp_geometry_and_native_cpp_stl_volume_pipeline"
+            if route == "manual_stl" and native_cpp_volume_mesh
+            else "native_cpp_geometry_and_cut_kernel"
+        ),
         "geometry_executable": str(executable),
         "case_directory": str(case_directory),
         "configuration_file": str(config_path),
