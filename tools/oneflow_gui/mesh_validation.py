@@ -783,13 +783,23 @@ def build_mesh_validation_cases(
                 variant_directory = mesh_dir / workspace_component
             else:
                 variant_directory = mesh_dir
-            if variant_directory.is_dir() and (variant_directory / "expected.json").is_file():
+            shared_manifest = mesh_dir / "expected.json"
+            if variant_directory.is_dir() and (
+                (variant_directory / "expected.json").is_file()
+                or shared_manifest.is_file()
+            ):
+                # Stage only the selected implementation. A route-level manifest
+                # may be shared without copying it into each language directory.
                 mesh_dir = variant_directory
                 mesh_directory = mesh_dir.relative_to(root).as_posix()
     if implementation == "oneflow":
         msh = _setting(mesh_dir / "script/grid.txt", "targetGridFileName")
     else:
         expected_path = mesh_dir / "expected.json"
+        if not expected_path.is_file():
+            shared_expected_path = mesh_dir.parent / "expected.json"
+            if shared_expected_path.is_file():
+                expected_path = shared_expected_path
         if not expected_path.is_file():
             # Older/local catalogs may point at a geometry-family directory
             # while the executable Python Case lives in a nested workflow

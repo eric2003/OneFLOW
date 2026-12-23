@@ -1086,28 +1086,58 @@ class PipeBendGeometryTest(unittest.TestCase):
                 (case_directory / "results" / "occ_route.report.json").read_text()
             )["validated"])
             events_dir = case_directory / "events"
-            records = [
-                json.loads(line)
-                for line in (events_dir / "implementation.events.jsonl").read_text().splitlines()
-            ]
-            expected = [
+            expected = {
                 "source_geometry_generation", "surface_export",
                 "surface_validation", "volume_mesh_generation",
+            }
+            event_paths = sorted(events_dir.glob("*.events.jsonl"))
+            self.assertTrue(event_paths, "No implementation event streams were written")
+            records = [
+                json.loads(line)
+                for event_path in event_paths
+                for line in event_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
             ]
-            self.assertEqual(
-                [item["stage"] for item in records if item["event"] == "stage_start"],
-                expected,
-            )
-            self.assertEqual(len(records), 8)
             self.assertTrue(all(item["language"] == "cpp" for item in records))
             self.assertTrue(all(item["role"] == "core" for item in records))
+            stages = {
+                stage: [item for item in records if item["stage"] == stage]
+                for stage in expected
+            }
+            self.assertEqual(
+                {stage for stage, items in stages.items() if items},
+                expected,
+                "Every required route stage must be present across the event streams",
+            )
+            for stage, items in stages.items():
+                with self.subTest(stage=stage):
+                    self.assertEqual(
+                        [item["event"] for item in items],
+                        ["stage_start", "stage_end"],
+                        "Each CORE stage must have one paired lifecycle; duplicate "
+                        "nested logging is not an additional stage.",
+                    )
+                    self.assertEqual(items[0]["status"], "RUNNING")
+                    self.assertEqual(items[1]["status"], "PASS")
             from tools.verification.implementation_detection import inspect_event_file
-            event_report = inspect_event_file(events_dir / "implementation.events.jsonl")
-            self.assertEqual(event_report["status"], "VALID", event_report["issues"])
-            self.assertEqual(event_report["languages"], ["cpp"])
-            execution_log = (events_dir / "implementation_execution.log").read_text()
-            self.assertEqual(execution_log.count("[IMPLEMENTATION][START]"), 4)
-            self.assertEqual(execution_log.count("[IMPLEMENTATION][END]"), 4)
+            for event_path in event_paths:
+                event_report = inspect_event_file(event_path)
+                self.assertEqual(event_report["status"], "VALID", event_report["issues"])
+                self.assertEqual(event_report["languages"], ["cpp"])
+            import re
+            execution_log = (events_dir / "implementation_execution.log").read_text(
+                encoding="utf-8"
+            )
+            logged_starts = re.findall(
+                r"\[IMPLEMENTATION\]\[START\].*?stage=([^\s]+)",
+                execution_log,
+            )
+            logged_ends = re.findall(
+                r"\[IMPLEMENTATION\]\[END\].*?stage=([^\s]+)",
+                execution_log,
+            )
+            self.assertCountEqual(logged_starts, expected)
+            self.assertCountEqual(logged_ends, expected)
             manifest = json.loads(
                 (case_directory / "input" / "region_manifest.json").read_text()
             )

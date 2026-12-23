@@ -4342,6 +4342,11 @@ class HybridCppInventoryTest(unittest.TestCase):
             steps[0]["directory"],
             f"{entry['directory']}/cpp",
         )
+        self.assertTrue((repository_root / entry["directory"] / "expected.json").is_file())
+        self.assertFalse(
+            (repository_root / entry["directory"] / "cpp" / "expected.json").exists(),
+            "The selected implementation must reuse the shared route manifest.",
+        )
 
 class ImplementationKindCatalogSemanticsTest(unittest.TestCase):
     def test_native_cli_resolution_drops_unselected_python_launcher(self):

@@ -2315,15 +2315,10 @@ int run_pipe_bend_occ_to_stl_case(int argc, char** argv) {
       (eventsDirectory / "volume_mesh.events.jsonl").string();
   volumeOptions.volumeMesh.implementationId = implementationId;
   volumeOptions.volumeMesh.stageId = "volume_mesh_generation";
-  ONEFLOW::NativeVolumeMeshResult volumeResult;
-  {
-    ImplementationStageScope stage(
-        implementationEvents, "volume_mesh_generation",
-        "Native C++ STL volume mesh generation started.",
-        nullptr, implementationId);
-    volumeResult = ONEFLOW::GenerateAndValidateNativeStlVolumeMesh(volumeOptions);
-    stage.Complete("PASS", "Native C++ STL volume mesh generation completed.");
-  }
+  // NativeVolumeMeshPipeline owns this stage lifecycle and its event stream.
+  // Avoid emitting a duplicate CLI-level volume_mesh_generation lifecycle.
+  ONEFLOW::NativeVolumeMeshResult volumeResult =
+      ONEFLOW::GenerateAndValidateNativeStlVolumeMesh(volumeOptions);
 
   nlohmann::json routeReport{
       {"schema", "oneflow.pipe-bend-route-report"},
