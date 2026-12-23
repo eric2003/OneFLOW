@@ -200,8 +200,8 @@ The 127 active nested entries comprise 43 Python, 42 Hybrid, and 42 CPP entries.
 
 | Result | Count | Meaning |
 |---|---:|---|
-| **CONFIRMED** | **106** | The complete registered call path explicitly creates the case-workspace `events/` directory or passes an event path under it to the shared Python/C++ event writer. |
-| **MISSING** | **21** | The registered call path has no `events/` directory creation or event-path handoff. |
+| **CONFIRMED** | **127** | The complete registered call path explicitly creates the case-workspace `events/` directory or passes an event path under it to the shared Python/C++ event writer. |
+| **MISSING** | **0** | All in-scope registered call paths now explicitly create or hand off the case-workspace `events/` directory. |
 | **NEEDS_RUNTIME** | **0** | No remaining registered entrypoint required runtime execution merely to determine whether its call path creates the directory. |
 
 `CONFIRMED` is a source-level result only. It does not claim that a particular execution completed successfully or that every stage emitted a PASS event. Runtime validation remains separate.
@@ -219,35 +219,11 @@ These entries remain in the Catalog and retain their existing workflows; the all
 
 #### Entries statically classified as MISSING
 
-| Example | Route | Implementation |
-|---|---|---|
-| OECD/NEA–Vattenfall Tee | `occ_native` | Python |
-| OECD/NEA–Vattenfall Tee | `occ_to_stl` | Python |
-| OECD/NEA–Vattenfall Tee | `manual_stl` | Python |
-| Square-Duct Tee | `manual_stl` | Python |
-| Square-Duct Tee | `occ_native` | Python |
-| Square-Duct Tee | `occ_to_stl` | Python |
-| Square-Duct Tee | `generic_planar_cut` | Python |
-| Circular-Duct Tee | `manual_stl` | Python |
-| Circular-Duct Tee | `occ_native` | Python |
-| Circular-Duct Tee | `occ_to_stl` | Python |
-| Circular-Duct Tee | `generic_planar_cut` | Python |
-| Circular-Duct Tee | `occ_native` | Hybrid |
-| Circular-Duct Tee | `occ_native` | CPP |
-| Straight Circular Diffuser | `manual_stl` | Python |
-| Straight Circular Diffuser | `occ_native` | Python |
-| Straight Circular Diffuser | `occ_to_stl` | Python |
-| Straight Circular Diffuser | `generic_planar_cut` | Python |
-| Rectangular Straight Diffuser | `manual_stl` | Python |
-| Rectangular Straight Diffuser | `occ_native` | Python |
-| Rectangular Straight Diffuser | `occ_to_stl` | Python |
-| Rectangular Straight Diffuser | `generic_planar_cut` | Python |
-
-The Circular-Duct Tee `occ_native` Hybrid and CPP paths are a distinct issue: their direct OCC-native CLI path does not create the route workspace's `events/` directory. The native volume pipeline may produce its default event JSONL beside the mesh under `results/`; that does not satisfy the required `case/events/` location.
+None. All 21 entries identified in the first static pass now have an explicit `events/` directory creation in their shared route runner or implementation adapter. This changes only the static source-code classification; no runtime execution was performed, so directory creation and event-file emission have not yet been runtime-verified.
 
 #### Confirmed call-path families
 
-The 106 in-scope confirmed entries are statically covered by shared route/event runners or explicit native C++ event paths, including Pipe Bend (90 Degree and S-Bend), Circular Pipe, Rectangular and Hexagonal Duct, Rectangular C-Bend Diffuser, the CPP/Hybrid paths for the two other diffuser examples, and the non-missing OECD/NEA and Tee routes.
+The 127 in-scope confirmed entries are statically covered by shared route/event runners or explicit native C++ event paths, including Pipe Bend (90 Degree and S-Bend), Circular Pipe, Rectangular and Hexagonal Duct, Rectangular C-Bend Diffuser, the CPP/Hybrid paths for the two other diffuser examples, and the non-missing OECD/NEA and Tee routes.
 
 Examples of the shared event-producing paths include:
 
@@ -261,4 +237,4 @@ Examples of the shared event-producing paths include:
 
 #### Next step
 
-The static round is complete. The 21 in-scope MISSING entries are now explicit repair targets; they should not be disguised as runtime uncertainty. If a subsequent runtime pass is requested, run only after these known gaps are addressed, and validate the event files actually emitted without hard-coding file counts, START counts, or a universal stage list. Keep all generated event data in isolated workspaces outside the source tree.
+The static round is complete. The one-off static repair is complete: all 127 in-scope entries explicitly establish the case-workspace `events/` directory. This is not runtime PASS. If a runtime pass is requested, validate actual event-file emission without hard-coding file counts, START counts, or a universal stage list. Keep generated event data in isolated workspaces outside the source tree.

@@ -236,6 +236,8 @@ def run_case(case_directory: Path, gmsh: str, mesh_size: float = DEFAULT_MESH_SI
     root = Path(case_directory).expanduser().resolve()
     if root == ROOT or ROOT in root.parents:
         raise ValueError("Generated T-junction assets must stay outside the OneFLOW source tree.")
+    events_directory = root / "events"
+    events_directory.mkdir(parents=True, exist_ok=True)
     executable = shutil.which(gmsh) or gmsh
     inputs, results = root / "input", root / "results"
     inputs.mkdir(parents=True, exist_ok=True)

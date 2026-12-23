@@ -12,7 +12,7 @@ from grid.stl_to_gmsh.pipe_tee_square_occ import (
 from grid.stl_to_gmsh.converter import inspect_msh4
 GENERATOR=ROOT/"grid/stl_to_gmsh/3d/pipe_tee/square_duct/geometry/python/generate_square_tee.py"
 def run_case(case_directory:Path,gmsh:str,mesh_size:float=0.75,operating_mode:str="main_left_branch_inlets")->Path:
- case_directory=case_directory.expanduser().resolve(); inp=case_directory/"input"; out=case_directory/"results"
+ case_directory=case_directory.expanduser().resolve(); events=case_directory/"events"; events.mkdir(parents=True,exist_ok=True); inp=case_directory/"input"; out=case_directory/"results"
  inp.mkdir(parents=True,exist_ok=True); out.mkdir(parents=True,exist_ok=True)
  stl=inp/"square_tee.stl"; mesh=out/"square_tee.msh"
  subprocess.run([sys.executable,str(GENERATOR),"--output",str(stl),"--operating-mode",operating_mode],check=True,cwd=ROOT)

@@ -28,6 +28,8 @@ def run_case(case_directory: Path, gmsh: str, mesh_size: float = 0.75,
              meshing_route: str = "direct_occ") -> Path:
     if meshing_route not in {"direct_occ", "stl"}:
         raise ValueError(f"Unsupported OCC T-junction route: {meshing_route}")
+    events_directory = Path(case_directory).expanduser().resolve() / "events"
+    events_directory.mkdir(parents=True, exist_ok=True)
     executable = shutil.which(gmsh) or gmsh
     geometry_mesh_size = min(mesh_size, 0.25) if meshing_route == "stl" else mesh_size
     geo, surface_msh, stl = prepare(

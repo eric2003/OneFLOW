@@ -42,6 +42,8 @@ def run_case(
         raise ValueError("mesh_size must be finite and positive")
 
     case_root = Path(case_directory).expanduser().resolve()
+    events_directory = case_root / "events"
+    events_directory.mkdir(parents=True, exist_ok=True)
     input_dir, results_dir = case_root / "input", case_root / "results"
     input_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)

@@ -631,6 +631,8 @@ def run_route(
     repository_root = Path(__file__).resolve().parents[6]
     if root == repository_root or repository_root in root.parents:
         raise ValueError("Generated T-junction assets must stay outside the OneFLOW source tree.")
+    events_directory = root / "events"
+    events_directory.mkdir(parents=True, exist_ok=True)
     inputs, results = root / "input", root / "results"
     inputs.mkdir(parents=True, exist_ok=True)
     results.mkdir(parents=True, exist_ok=True)

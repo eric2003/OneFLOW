@@ -187,6 +187,8 @@ def run_case(case_directory: Path, *, gmsh: str, volume_mesh_size: float = 0.05,
     if msh_version not in {"2.2", "4.1"}:
         raise ValueError("msh_version must be 2.2 or 4.1")
     case_directory = case_directory.expanduser().resolve()
+    events_directory = case_directory / "events"
+    events_directory.mkdir(parents=True, exist_ok=True)
     input_dir = case_directory / "input"
     results_dir = case_directory / "results"
     input_dir.mkdir(parents=True, exist_ok=True)
