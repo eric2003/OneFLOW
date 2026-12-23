@@ -571,7 +571,12 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
             expected_component = target_kind or (
                 "cpp" if kind == "native_cpp_cli" else kind
             )
-            if workspace_component is not None:
+            if target_kind is not None and workspace_component is None:
+                structural_issues.append(
+                    f"{case_id}/{implementation_id}: workspace_component is required "
+                    f"for target_kind {target_kind!r}"
+                )
+            elif workspace_component is not None:
                 if workspace_component not in {"python", "hybrid", "cpp"}:
                     structural_issues.append(
                         f"{case_id}/{implementation_id}: unsupported workspace_component "
