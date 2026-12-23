@@ -1011,6 +1011,26 @@ class PipeBendGeometryTest(unittest.TestCase):
             shared.run_case(Path("unused"), gmsh="gmsh", mesh_size=0)
 
 
+    def test_pipe_bend_native_event_artifacts_use_the_single_events_directory(self):
+        helper = (
+            ROOT / "grid/stl_to_gmsh/native_cpp_stl_volume_mesh.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn('events_path = events_directory / "volume_mesh.events.jsonl"', helper)
+        self.assertNotIn('mesh.with_suffix(".volume-mesh.events.jsonl")', helper)
+
+        generic_cpp = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/"
+            "generic_planar_cut/automatic_tetrahedra/cpp/run_case.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn('"--events", str(events_directory / "volume_mesh.events.jsonl")', generic_cpp)
+        self.assertNotIn('str(results_directory / "volume_mesh.events.jsonl")', generic_cpp)
+
+        native_cli = (
+            ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
+        ).read_text(encoding="utf-8")
+        self.assertIn('(eventsDirectory / "volume_mesh.events.jsonl").string()', native_cli)
+        self.assertNotIn('(resultsDirectory / "pipe_bend_90_degree.events.jsonl").string()', native_cli)
+
     def test_occ_to_stl_cpp_runner_is_a_thin_native_cli_launcher(self):
         runner_path = (
             ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_to_stl/"
