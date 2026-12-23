@@ -34,7 +34,7 @@ Hybrid when all actual CORE stages are C++.
 Runtime evidence is generated output and must not be committed to the source
 tree. For each selected implementation, keep all implementation logs together:
 
-- <case>/<route-workspace>/cpp/stl_to_gmsh/events/implementation_execution.log
+- The selected case route workspace / cpp / stl_to_gmsh / events / implementation_execution.log
 - JSONL event files for the same execution also belong in that events directory.
 
 Meshes and native validation reports belong under the sibling results directory.
