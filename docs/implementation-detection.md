@@ -54,6 +54,13 @@ the previous invocation (`*.events.jsonl` and
 component evidence, or unrelated files. Native C++ route entry points follow
 the same lifecycle contract through `refresh_route_event_directory()`.
 
+The shared native volume-mesh pipeline also canonicalizes legacy event paths
+that point directly into the <stl_to_gmsh>/results directory: its JSONL event
+file and implementation_execution.log are redirected together into the sibling
+<stl_to_gmsh>/events directory. Meshes and native validation reports remain
+in results. This keeps the event location consistent even when an older route
+adapter still supplies a result-directory event path.
+
 This setup is performed once at the route boundary, not by each stage writer:
 all stage START/END records from the current invocation therefore remain
 append-only and visible together. The lifecycle is independent of whether the
