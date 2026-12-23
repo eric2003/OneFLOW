@@ -21,7 +21,9 @@ def run_native_cpp_stl_volume_mesh(
 ) -> tuple[dict, dict]:
     """Generate and validate MSH 4.1, returning the native report and summary."""
     report_path = mesh.with_suffix(".volume-mesh.report.json")
-    events_path = mesh.with_suffix(".volume-mesh.events.jsonl")
+    events_directory = Path(events_directory)
+    events_directory.mkdir(parents=True, exist_ok=True)
+    events_path = events_directory / "volume_mesh.events.jsonl"
     for stale in (report_path, events_path):
         stale.unlink(missing_ok=True)
     command = [
