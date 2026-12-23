@@ -240,6 +240,24 @@ def validate_case(repository_root: Path, entry: dict[str, Any]) -> list[str]:
                         variant_ids.append(variant_id)
                     if variant_kind not in {"python", "hybrid", "cpp"}:
                         errors.append(f"{case_id}: unsupported implementation kind {variant_kind!r}")
+                    target_kind = variant.get("target_kind")
+                    workspace_component = variant.get("workspace_component")
+                    if target_kind is not None and target_kind not in {"python", "hybrid", "cpp"}:
+                        errors.append(
+                            f"{case_id}: implementation {variant_id!r} has "
+                            f"unsupported target_kind {target_kind!r}"
+                        )
+                    expected_component = target_kind or variant_kind
+                    if target_kind is not None and workspace_component != target_kind:
+                        errors.append(
+                            f"{case_id}: implementation {variant_id!r} workspace_component "
+                            f"must match target_kind {target_kind!r}"
+                        )
+                    elif workspace_component is not None and workspace_component != expected_component:
+                        errors.append(
+                            f"{case_id}: implementation {variant_id!r} workspace_component "
+                            f"must match intended target {expected_component!r}"
+                        )
                     runner = variant.get("runner", "script")
                     if runner not in {"script", "native_cli"}:
                         errors.append(
