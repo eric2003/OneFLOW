@@ -83,7 +83,8 @@ public:
             {"implementation_id", implementationId_},
             {"stage_id", stageId_},
             {"event", eventKind},
-            {"stage", name},
+            {"stage", stageId_},
+            {"event_name", name},
             {"status", status},
             {"timestamp_unix_ms", milliseconds},
             {"message", message}

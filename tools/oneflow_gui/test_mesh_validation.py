@@ -1631,7 +1631,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertEqual([item["id"] for item in cases], expected_steps)
         self.assertEqual(
             cases[0]["directory"],
-            "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra",
+            "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/cpp",
         )
         self.assertEqual(cases[0]["outputs"][0]["path"],
                          "results/pipe_bend_90_degree.msh")
@@ -2035,7 +2035,9 @@ class MeshValidationCatalogTest(unittest.TestCase):
             cases[1:], default_cases[1:],
             "Changing Geometry Producer must not alter downstream conversion or CFD stages.",
         )
-        self.assertEqual(cases[0], default_cases[0])
+        self.assertNotEqual(cases[0]["directory"], default_cases[0]["directory"])
+        self.assertEqual(cases[0]["outputs"], default_cases[0]["outputs"])
+        self.assertEqual(cases[0]["validation"], default_cases[0]["validation"])
         catalog = json.loads(
             (repository_root / "grid/case_catalog.json").read_text(encoding="utf-8")
         )
@@ -2047,7 +2049,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertEqual(command[0], sys.executable)
         self.assertEqual(
             Path(command[1]).resolve(),
-            (repository_root / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_cpp_case.py").resolve(),
+            (repository_root / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/cpp/run_case.py").resolve(),
         )
         hybrid_command = _mesh_case_command(
             repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
@@ -2055,7 +2057,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         self.assertEqual(
             Path(hybrid_command[1]).resolve(),
-            (repository_root / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_hybrid_case.py").resolve(),
+            (repository_root / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/hybrid/run_case.py").resolve(),
         )
         hybrid_workspace = mesh_validation_workspace(
             repository_root, case_id, implementation_id="hybrid"

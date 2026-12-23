@@ -899,7 +899,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/python/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -1694,7 +1694,7 @@
             "label": "Hybrid",
             "workspace_component": "hybrid",
             "kind": "hybrid",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_hybrid_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/manual_stl/hybrid/run_case.py",
             "geometry": "manual_stl",
             "geometry_executable_argument": "--executable",
             "compiler_standard": "c++20",
@@ -1705,7 +1705,7 @@
             "label": "Native C++",
             "workspace_component": "cpp",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_cpp_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/manual_stl/cpp/run_case.py",
             "geometry": "manual_stl",
             "geometry_executable_argument": "--executable",
             "compiler_standard": "c++20",

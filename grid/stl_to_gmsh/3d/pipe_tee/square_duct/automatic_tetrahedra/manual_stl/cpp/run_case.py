@@ -1,0 +1,21 @@
+#!/usr/bin/env python3
+"""cpp implementation launcher for Square Duct Manual STL."""
+from __future__ import annotations
+
+import importlib.util
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[8]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+RUNNER_PATH = Path(__file__).resolve().parents[2] / "run_square_tee_cpp_case.py"
+SPEC = importlib.util.spec_from_file_location("oneflow_square_tee_cpp_runner", RUNNER_PATH)
+if SPEC is None or SPEC.loader is None:
+    raise RuntimeError(f"Cannot load Square Duct cpp runner: {RUNNER_PATH}")
+RUNNER = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(RUNNER)
+
+if __name__ == "__main__":
+    raise SystemExit(RUNNER.main())

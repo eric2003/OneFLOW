@@ -1101,7 +1101,7 @@ class PipeBendGeometryTest(unittest.TestCase):
             self.assertTrue(all(item["language"] == "cpp" for item in records))
             self.assertTrue(all(item["role"] == "core" for item in records))
             stages = {
-                stage: [item for item in records if item["stage"] == stage]
+                stage: [item for item in records if item.get("stage_id", item["stage"]) == stage]
                 for stage in expected
             }
             self.assertEqual(
