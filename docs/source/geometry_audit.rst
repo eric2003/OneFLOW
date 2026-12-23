@@ -46,20 +46,22 @@ cannot be selected for execution.
 
 A case may declare `required_implementation_kinds`, for example
 `["python", "cpp"]`, to state which implementation routes the case provides.
-An implementation `kind` is its current execution classification;
-`target_kind`, when present, records its intended destination. The separate
-`runner` field is `script` or `native_cli`. Runner and kind are independent:
-a native CLI may host a mixed implementation, while a script may be only a
-thin launcher for native C++.
+An implementation `kind` is its declared route category and GUI identity,
+not evidence of the languages actually executed. `target_kind`, when present,
+records the migration destination and determines `workspace_component`.
+`work_languages` describes the declared CORE language inventory and may remain
+`["cpp", "python"]` while a CPP-target route is migrating. The separate
+`runner` field is `script` or `native_cli`; a script may be only a thin launcher
+for native C++. Actual runtime classification is established from CORE event
+records.
 
-A current/target mismatch is accepted only when the target is `cpp` and the
-exact case/implementation pair is listed in `cpp_migration_exemptions` in
-`geometry_legacy_allowlist.json`. This exemption covers only the temporary
-kind mismatch; the implementation is still audited using its current kind.
-Python and Hybrid routes receive no general exemption, and mismatches targeting
-Python or Hybrid fail. When actual work languages become exactly `["cpp"]`,
-the audit treats the effective current kind as `cpp`, so the mismatch no
-longer needs an exemption.
+When a route's declared `kind` differs from its `target_kind`, the mismatch
+is accepted only when the target is `cpp` and the exact case/implementation
+pair is listed in `cpp_migration_exemptions` in
+`geometry_legacy_allowlist.json`. The exemption covers the declared route-kind
+transition only; it does not alter the required target workspace or substitute
+for runtime event evidence. Python and Hybrid targets receive no general
+exemption. Once the migration declaration is promoted, remove the exemption.
 
 Required route completeness may count a declared `target_kind` as the intended
 route being migrated toward, while reports retain the implementation's current
