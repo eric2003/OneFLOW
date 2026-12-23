@@ -2699,11 +2699,13 @@ unchanged by this batch.
 
 Starting `hexin` HEAD: `c8448eef8`.
 
-- Re-inspection of the actual route call chain found that the C-bend `cpp`
-  and `hybrid` adapters were identical. Both called the shared runner with a
-  C++ geometry executable, but `manual_stl` still called Python
-  `generate_volume_mesh`. The earlier four-route integration test therefore
-  proved mesh correctness, not a pure-C++ Manual STL route.
+- Re-inspection of the actual route call chain found that, at the starting
+  revision for this migration step, the C-bend `cpp` and `hybrid` adapters
+  had identical source and both called the shared runner with a C++ geometry
+  executable, but `manual_stl` still called Python `generate_volume_mesh`.
+  This is a historical observation, not a requirement to keep CPP and Hybrid
+  files identical. The earlier four-route integration test therefore proved
+  mesh correctness, not a pure-C++ Manual STL route.
 - Added an explicit `native_cpp_volume_mesh` selection to the shared C-bend
   runner. Only the `cpp` adapter enables it; Hybrid keeps the Python volume
   mesher. The CPP path now uses `run_native_cpp_stl_volume_mesh`, emits the
