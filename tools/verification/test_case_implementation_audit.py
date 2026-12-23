@@ -9,19 +9,46 @@ from tools.verification.case_implementation_audit import (
 
 
 class CaseImplementationAuditTest(unittest.TestCase):
-    def test_kind_must_match_declared_work_languages(self) -> None:
+    def test_cpp_target_kind_is_independent_of_current_core_language_inventory(self) -> None:
         catalog = {
             "cases": [{
                 "id": "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
                 "execution": {"implementations": [
-                    {"id": "python_reference", "kind": "python", "work_languages": ["python"]},
-                    {"id": "hybrid", "kind": "hybrid", "work_languages": ["cpp", "python"]},
-                    {"id": "native_cpp_geometry", "kind": "cpp", "work_languages": ["cpp", "python"]},
+                    {
+                        "id": "python_reference", "kind": "python",
+                        "workspace_component": "python", "work_languages": ["python"],
+                    },
+                    {
+                        "id": "hybrid", "kind": "hybrid",
+                        "workspace_component": "hybrid", "work_languages": ["cpp", "python"],
+                    },
+                    {
+                        "id": "native_cpp_geometry", "kind": "cpp",
+                        "target_kind": "cpp", "workspace_component": "cpp",
+                        "work_languages": ["cpp", "python"],
+                    },
                 ]},
             }]
         }
+        self.assertEqual(_catalog_issues(catalog), [])
+
+    def test_workspace_component_must_follow_target_kind(self) -> None:
+        catalog = {
+            "cases": [{
+                "id": "stl_to_gmsh_pipe_tee_circular_duct_occ_to_stl",
+                "execution": {"implementations": [{
+                    "id": "native_cpp_geometry",
+                    "kind": "cpp",
+                    "target_kind": "cpp",
+                    "workspace_component": "hybrid",
+                    "work_languages": ["cpp", "python"],
+                }]},
+            }]
+        }
         issues = _catalog_issues(catalog)
-        self.assertTrue(any("expected 'hybrid'" in issue for issue in issues))
+        self.assertTrue(any("workspace_component='hybrid'" in issue
+                            and "expected target workspace 'cpp'" in issue
+                            for issue in issues))
 
     def test_circular_duct_implementations_require_work_languages(self) -> None:
         catalog = {
