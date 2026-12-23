@@ -225,38 +225,43 @@ def _runner_layout(root: Path, case: dict[str, Any], implementation: dict[str, A
     if isinstance(case_directory, str):
         case_root = (root / case_directory.replace("\\", "/")).resolve()
         try:
-            script_file.relative_to(case_root)
+            relative_to_case = script_file.relative_to(case_root)
         except ValueError:
-            pass
-        else:
+            relative_to_case = None
+
+        if relative_to_case is not None:
             kind = implementation.get("kind")
-            hybrid_directory = case_root / "hybrid"
-            if (
-                implementation.get("id") == "hybrid"
-                or implementation.get("workspace_component") == "hybrid"
-            ):
+            target_kind = implementation.get("target_kind")
+            component = (
+                implementation.get("workspace_component")
+                or target_kind
+                or ("cpp" if kind == "native_cpp_cli" else kind)
+            )
+            if component in {"python", "hybrid", "cpp"}:
+                component_root = (
+                    case_root if case_root.name == component else case_root / component
+                )
                 try:
-                    script_file.relative_to(hybrid_directory)
+                    script_file.relative_to(component_root)
                     return "LOCAL"
                 except ValueError:
-                    if "hybrid" in script_file.stem.lower():
-                        return "LOCAL"
-                    if implementation.get("shared_runner") is True or script_path.startswith("grid/stl_to_gmsh/"):
-                        return "SHARED"
+                    pass
+
+                # A sibling language directory is never a valid substitute
+                # for the selected target workspace. Shared adapters may live
+                # at the Case root, but must not be mistaken for another route.
+                if relative_to_case.parts and relative_to_case.parts[0].lower() in {
+                    "python", "hybrid", "cpp"
+                }:
                     return "MISMATCH"
-            python_directory, cpp_directory = case_root / "python", case_root / "cpp"
-            if python_directory.is_dir() and cpp_directory.is_dir() and kind in {"python", "cpp"}:
-                expected = case_root / kind
-                try:
-                    script_file.relative_to(expected)
-                    return "LOCAL"
-                except ValueError:
-                    source = script_file.read_text(encoding="utf-8", errors="replace")
-                    # A single Python adapter may intentionally dispatch both
-                    # languages, but only when the C++ branch is explicit.
-                    if kind == "cpp" and _supports_shared_cpp_mode(source):
-                        return "SHARED_LANGUAGE_DISPATCH"
-                    return "MISMATCH"
+                if implementation.get("shared_runner") is True or script_path.startswith(
+                    "grid/stl_to_gmsh/"
+                ):
+                    return "SHARED"
+                source = script_file.read_text(encoding="utf-8", errors="replace")
+                if component == "cpp" and _supports_shared_cpp_mode(source):
+                    return "SHARED_LANGUAGE_DISPATCH"
+                return "MISMATCH"
             return "LOCAL"
 
     if implementation.get("shared_runner") is True or script_path.startswith("grid/stl_to_gmsh/"):
@@ -562,6 +567,22 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
             target_kind = implementation.get("target_kind")
             migration = implementation.get("migration")
             work_languages = implementation.get("work_languages")
+            workspace_component = implementation.get("workspace_component")
+            expected_component = target_kind or (
+                "cpp" if kind == "native_cpp_cli" else kind
+            )
+            if workspace_component is not None:
+                if workspace_component not in {"python", "hybrid", "cpp"}:
+                    structural_issues.append(
+                        f"{case_id}/{implementation_id}: unsupported workspace_component "
+                        f"{workspace_component!r}"
+                    )
+                elif workspace_component != expected_component:
+                    structural_issues.append(
+                        f"{case_id}/{implementation_id}: workspace_component "
+                        f"{workspace_component!r} must match intended target "
+                        f"{expected_component!r}"
+                    )
             language_set = set(work_languages) if isinstance(work_languages, list) else set()
             if target_kind == "cpp" and language_set == {"cpp"}:
                 kind = "cpp"
