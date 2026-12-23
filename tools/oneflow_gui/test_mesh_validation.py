@@ -153,6 +153,7 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as temporary:
             user_paths = SimpleNamespace(mesh_validation=Path(temporary))
+            implementation_workspaces = []
             with mock.patch(
                 "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
                 return_value=user_paths,
@@ -169,6 +170,14 @@ class TjunctionPhysicalGroupContractTest(unittest.TestCase):
                             implementation.get("workspace_component", implementation["kind"]),
                         )
                         self.assertEqual(workspace.parent.name, "main_left_branch_inlets")
+                        implementation_workspaces.append(workspace)
+
+                self.assertEqual(len(implementation_workspaces), 12)
+                self.assertEqual(len(set(implementation_workspaces)), 12)
+                self.assertEqual(
+                    {workspace.name for workspace in implementation_workspaces},
+                    {"python", "hybrid", "cpp"},
+                )
 
                 baseline = mesh_validation_workspace(
                     root,
