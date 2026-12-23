@@ -554,7 +554,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         self.assertTrue(any("runner does not match" in item
                             for item in report["structural_issues"]))
 
-    def test_shared_python_cpp_dispatch_is_valid_language_layout(self):
+    def test_cpp_target_cannot_use_python_workspace_even_with_cpp_dispatch(self):
         root = self._repository()
         path = root / "grid/case_catalog.json"
         catalog = json.loads(path.read_text(encoding="utf-8"))
@@ -565,11 +565,19 @@ class GeometryImplementationAuditTest(unittest.TestCase):
             "if implementation == 'cpp': subprocess.run(['OneFLOW_Geometry_CLI'])\n",
             encoding="utf-8",
         )
-        catalog["cases"][0]["execution"]["implementations"][1]["script"] = shared_script
+        implementation = catalog["cases"][0]["execution"]["implementations"][1]
+        implementation.update({
+            "target_kind": "cpp",
+            "workspace_component": "cpp",
+            "script": shared_script,
+        })
         path.write_text(json.dumps(catalog), encoding="utf-8")
         report = audit_geometry_implementations(root)
-        self.assertFalse(any("runner does not match" in item
-                             for item in report["structural_issues"]))
+        self.assertTrue(
+            any("runner does not match runner_directory" in item
+                for item in report["structural_issues"]),
+            report["structural_issues"],
+        )
 
     def test_runner_directory_contract_is_checked_when_declared(self):
         root = self._repository()
