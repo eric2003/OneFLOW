@@ -772,7 +772,7 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
         "structural_issues": sorted(set(structural_issues)),
         "interpretation": {
             "formal_omission": "A discovered implementation kind has no catalog declaration.",
-            "implementation_kind": "The implementation kind is its current execution classification; target_kind is a migration destination, not a current implementation declaration.",
+            "implementation_kind": "The catalog kind is the declared route category; target_kind identifies its migration destination and workspace. Actual CORE languages and completion are verified from implementation event records.",
             "migration": "Only an explicitly listed current-kind to cpp target mismatch is temporarily accepted; Python and Hybrid continue to be audited as their current kinds.",
             "not_implemented": "The catalog explicitly declares the implementation unavailable; this is not a missing declaration.",
             "implemented_static_connection": "The runner exists and native adapter is statically recognizable; runtime correctness is not implied.",
