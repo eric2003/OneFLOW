@@ -4199,7 +4199,7 @@ class HybridCppInventoryTest(unittest.TestCase):
             checked += 1
         self.assertGreaterEqual(checked, 40)
 
-    def test_circular_pipe_python_launcher_is_not_catalogued_as_cpp(self):
+    def test_circular_pipe_registers_python_hybrid_and_native_cpp_separately(self):
         root = Path(__file__).resolve().parents[2]
         catalog = json.loads(
             (root / "grid" / "case_catalog.json").read_text(encoding="utf-8")
@@ -4208,10 +4208,11 @@ class HybridCppInventoryTest(unittest.TestCase):
         implementations = entry["execution"]["implementations"]
         self.assertEqual(
             [item["id"] for item in implementations],
-            ["python_reference", "hybrid"],
+            ["python_reference", "hybrid", "native_cpp_geometry"],
         )
         python = implementations[0]
         hybrid = implementations[1]
+        cpp = implementations[2]
         self.assertEqual(python["kind"], "python")
         self.assertEqual(python["workspace_component"], "python")
         self.assertEqual(hybrid["kind"], "hybrid")
@@ -4223,6 +4224,12 @@ class HybridCppInventoryTest(unittest.TestCase):
         hybrid_runner = root / hybrid["script"]
         self.assertTrue(hybrid_runner.is_file())
         self.assertIn("run_pipe_bend_cpp_case", hybrid_runner.read_text(encoding="utf-8"))
+        self.assertEqual(cpp["kind"], "cpp")
+        self.assertEqual(cpp["workspace_component"], "cpp")
+        self.assertEqual(cpp["work_languages"], ["cpp"])
+        cpp_runner = root / cpp["script"]
+        self.assertTrue(cpp_runner.is_file())
+        self.assertIn("run_circular_pipe_cpp_case", cpp_runner.read_text(encoding="utf-8"))
         shared_runner = root / "grid" / "stl_to_gmsh" / "run_pipe_geometry_case.py"
         shared_source = shared_runner.read_text(encoding="utf-8")
         self.assertIn("VOLUME_MESHER", shared_source)

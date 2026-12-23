@@ -1256,6 +1256,19 @@
             "kind": "hybrid",
             "script": "grid/stl_to_gmsh/3d/circular_pipe/automatic_tetrahedra/run_circular_pipe_hybrid_case.py",
             "workspace_component": "hybrid"
+          },
+          {
+            "id": "native_cpp_geometry",
+            "label": "Native C++",
+            "kind": "cpp",
+            "script": "grid/stl_to_gmsh/3d/circular_pipe/automatic_tetrahedra/cpp/run_case.py",
+            "compiler_standard": "c++20",
+            "workspace_component": "cpp",
+            "status": "Implemented",
+            "work_languages": [
+              "cpp"
+            ],
+            "notes": "The Python entry point only launches the shared native C++ geometry and volume-meshing pipeline."
           }
         ]
       },
