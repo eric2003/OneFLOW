@@ -700,5 +700,55 @@ class ImplementationDetectionTest(unittest.TestCase):
             report = inspect_event_file(path)
             self.assertEqual(report["status"], "INCOMPLETE")
 
+    def test_scanner_accepts_one_or_many_arbitrarily_named_event_streams(self):
+        for stream_count in (1, 3):
+            with self.subTest(stream_count=stream_count):
+                with tempfile.TemporaryDirectory() as temporary:
+                    root = Path(temporary)
+                    event_dir = (
+                        root / "pipe_bend" / "90_degree" / "occ_to_stl"
+                        / "automatic_tetrahedra" / "main_left_branch_inlets"
+                        / "cpp" / "stl_to_gmsh" / "events"
+                    )
+                    event_dir.mkdir(parents=True)
+                    stages = (
+                        "source_geometry_generation",
+                        "surface_export",
+                        "volume_mesh_generation",
+                    )
+                    for index, stage in enumerate(stages):
+                        if stream_count == 1:
+                            path = event_dir / "producer_bundle.events.jsonl"
+                        else:
+                            path = event_dir / f"producer_part_{index}.events.jsonl"
+                        records = []
+                        for kind, status in (
+                            ("stage_start", "RUNNING"),
+                            ("stage_end", "PASS"),
+                        ):
+                            record = event(
+                                "cpp",
+                                implementation_id="pipe_bend.90_degree.occ_to_stl",
+                                stage=stage,
+                                status=status,
+                            )
+                            record["event"] = kind
+                            records.append(record)
+                        with path.open("a", encoding="utf-8") as stream:
+                            stream.write(
+                                "".join(json.dumps(record) + "\\n" for record in records)
+                            )
+
+                    report = scan_implementation_logs(root, expected_stages=set(stages))
+                    self.assertEqual(report["event_file_count"], stream_count)
+                    self.assertEqual(len(report["implementations"]), 1)
+                    implementation = report["implementations"][0]
+                    self.assertEqual(implementation["classification"], "C++")
+                    self.assertEqual(implementation["status"], "C++")
+                    self.assertEqual(set(implementation["observed_stages"]), set(stages))
+                    self.assertEqual(len(implementation["event_files"]), stream_count)
+
+
+
 if __name__ == "__main__":
     unittest.main()

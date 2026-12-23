@@ -161,3 +161,32 @@ CI validates the ledger contract; it does not rerun the full mesh-generation
 workflows for all cases. Runtime implementation logs and JSONL event files must
 remain in each selected implementation's stl_to_gmsh/events/ directory,
 separate from mesh and report files in results/.
+
+## Event stream organization is intentionally open-ended
+
+The event protocol is the stable contract; the number and names of JSONL files
+are not. A route may write all stage lifecycles to one
+`implementation.events.jsonl`, split stages across several files, or add
+further event streams when a producer boundary becomes useful. File names are
+descriptive only and must not be interpreted as stage inventories or language
+classifications.
+
+All event streams for the selected implementation's `stl_to_gmsh` workflow
+belong directly under its `events/` directory. Every event stream uses the
+same schema and lifecycle rules. A complete stage lifecycle (START and END)
+must remain together in one JSONL file; different stages may be placed in the
+same file or in separate files. The detector discovers every
+`*.events.jsonl` file recursively and aggregates the evidence, so adding,
+removing, or renaming a stream does not require detector changes.
+
+`implementation_execution.log` is the human-readable execution summary
+written alongside the event streams. It is a convenient chronological view,
+not an independent source of truth: language classification and stage
+acceptance are derived from validated JSONL events. The summary must include
+the START/END records emitted by all participating producers for that
+execution.
+
+Do not enforce a fixed count such as two JSONL files, and do not hardcode
+stream names in acceptance code. Acceptance must instead validate the shared
+event schema, lifecycle pairing, CORE language, terminal status, and the
+route-specific required stage set.
