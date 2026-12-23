@@ -37,10 +37,9 @@ def _catalog_issues(catalog: dict[str, Any]) -> list[str]:
                     if requires_work_languages:
                         issues.append(
                             f"{entry.get('id', '<unknown>')}/{implementation_id}: "
-                            "work_languages is required to substantiate implementation kind"
+                            "work_languages is required to describe the CORE language inventory"
                         )
-                    continue
-                if (
+                elif (
                     not isinstance(languages, list)
                     or not languages
                     or not all(
@@ -53,8 +52,7 @@ def _catalog_issues(catalog: dict[str, Any]) -> list[str]:
                         f"{entry.get('id', '<unknown>')}/{implementation_id}: "
                         "work_languages must be a non-empty unique list containing only python/cpp"
                     )
-                    continue
-                if set(languages) not in ({"python"}, {"cpp"}, {"python", "cpp"}):
+                elif set(languages) not in ({"python"}, {"cpp"}, {"python", "cpp"}):
                     issues.append(
                         f"{entry.get('id', '<unknown>')}/{implementation_id}: "
                         f"unsupported work_languages combination: {languages}"
