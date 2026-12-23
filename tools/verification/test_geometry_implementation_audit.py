@@ -260,6 +260,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         cpp.update({
             "kind": "hybrid",
             "target_kind": "cpp",
+            "workspace_component": "cpp",
             "migration": {"status": "in_progress"},
             "work_languages": ["cpp"],
         })
