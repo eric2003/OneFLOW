@@ -25,6 +25,16 @@ display entry. At creation time, both routes must use the same source behavior,
 configuration, and acceptance criteria. After that point, changes to the C++
 route must not flow into Hybrid automatically.
 
+The initial copy establishes a split-point baseline, not a permanent
+file-parity requirement. During subsequent C++ migration, the C++ workspace may
+add, remove, or replace implementation files while Hybrid preserves its
+historical workflow. Do not require the two workspaces to keep identical file
+inventories or byte-identical source files. Validate each route through its own
+declared runner and workspace, and compare behavior through the shared
+algorithm, input, output, and quality contracts. Correct the frozen Hybrid
+baseline only for an explicitly identified defect, with the correction and
+evidence documented; do not update it merely to match C++.
+
 This policy applies to the complete existing C++ Case inventory, not only the
 four OECD/NEA–Vattenfall Circular Duct T-Junction routes. It includes existing
 STL cases, 2-D/3-D STL-to-Gmsh cases, pipe bends, T-junctions, ducts, diffusers,

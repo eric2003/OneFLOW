@@ -4135,18 +4135,9 @@ class HybridCppInventoryTest(unittest.TestCase):
                         self.assertIn('"s-bend"', cpp_source)
                         self.assertEqual(hybrid_script.name, "run_pipe_geometry_hybrid_case.py")
                         self.assertNotEqual(cpp_source, hybrid_source)
-                    else:
-                        expected_hybrid_source = cpp_source
-                        if cpp_script.name == "run_pipe_bend_cpp_case.py":
-                            expected_hybrid_source = cpp_source.replace(
-                                "from grid.stl_to_gmsh.run_pipe_geometry_case import (",
-                                "from grid.stl_to_gmsh.run_pipe_geometry_hybrid_case import (",
-                            )
-                        self.assertEqual(
-                            hybrid_source,
-                            expected_hybrid_source,
-                            f"Hybrid must start as a copy of its C++ route: {entry['id']}",
-                        )
+                    # No generic source-copy assertion here. The Hybrid runner is
+                    # a frozen split-point baseline; CPP migration must not require
+                    # its source to track the evolving C++ implementation.
                 self.assertTrue(
                     "hybrid" in hybrid_script.parts
                     or "hybrid" in hybrid_script.stem.lower(),
@@ -4201,7 +4192,7 @@ class HybridCppInventoryTest(unittest.TestCase):
             self.assertIn(hybrid_id, choices, entry["id"])
             self.assertTrue(choices[hybrid_id].endswith("(Hybrid)"), hybrid_id)
 
-    def test_route_level_cpp_directories_are_copied_to_hybrid(self):
+    def test_route_level_cpp_and_hybrid_directories_are_independent(self):
         root = Path(__file__).resolve().parents[2]
         catalog = json.loads(
             (root / "grid" / "case_catalog.json").read_text(encoding="utf-8")
@@ -4238,8 +4229,15 @@ class HybridCppInventoryTest(unittest.TestCase):
                 if path.is_file() and "__pycache__" not in path.parts
                 and path.suffix not in {".pyc", ".pyo"}
             }
-            self.assertEqual(set(source_files), set(hybrid_files), entry["id"])
-            for relative_path, cpp_content in source_files.items():
+            self.assertTrue(hybrid_directory.is_dir(), entry["id"])
+            self.assertTrue(hybrid_files, entry["id"])
+            self.assertNotEqual(
+                source_directory.resolve(), hybrid_directory.resolve(), entry["id"]
+            )
+            # File inventories may diverge after the split. Run focused checks
+            # only for files that both routes still intentionally expose.
+            for relative_path in sorted(source_files.keys() & hybrid_files.keys()):
+                cpp_content = source_files[relative_path]
                 hybrid_content = hybrid_files[relative_path]
                 if (
                     entry["id"].startswith("stl_to_gmsh_pipe_tee_circular_duct_")
@@ -4401,18 +4399,6 @@ class HybridCppInventoryTest(unittest.TestCase):
                     self.assertIn("native_cpp_volume_mesh=True", cpp_text, entry["id"])
                     self.assertNotIn("native_cpp_volume_mesh", hybrid_text, entry["id"])
                     self.assertNotEqual(cpp_text, hybrid_text, entry["id"])
-                elif (entry["id"] == "stl_to_gmsh_pipe_bend_90_degree_manual_stl"
-                        and relative_path == "README.md"):
-                    # These route-specific documents intentionally describe
-                    # different volume-meshing implementations.
-                    cpp_text = cpp_content.decode("utf-8")
-                    hybrid_text = hybrid_content.decode("utf-8")
-                    self.assertIn("run_pipe_geometry_native_cpp_case.py", cpp_text)
-                    self.assertIn("mesh-stl-volume", cpp_text)
-                    self.assertIn("generate_volume_mesh.py", hybrid_text)
-                    self.assertNotEqual(cpp_text, hybrid_text, entry["id"])
-                else:
-                    self.assertEqual(cpp_content, hybrid_content, f"{entry['id']}: {relative_path}")
             checked += 1
         self.assertGreaterEqual(checked, 30)
 

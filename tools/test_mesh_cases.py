@@ -857,17 +857,8 @@ class MeshCaseCatalogTest(unittest.TestCase):
             self.assertTrue(any("native_cli runner requires kind 'cpp'" in error for error in errors), errors)
 
 
-class HybridCaseDirectoryParityTest(unittest.TestCase):
-    @staticmethod
-    def _file_content_for_parity(path: Path) -> bytes:
-        content = path.read_bytes()
-        try:
-            content.decode("utf-8")
-        except UnicodeDecodeError:
-            return content
-        return content.replace(b"\r\n", b"\n")
-
-    def test_every_catalogued_cpp_only_case_has_an_exact_hybrid_directory_copy(self) -> None:
+class HybridCaseDirectoryContractTest(unittest.TestCase):
+    def test_every_catalogued_cpp_only_case_has_an_independent_hybrid_directory(self) -> None:
         catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")
         cases = catalog["cases"]
         cpp_only = [
@@ -888,16 +879,19 @@ class HybridCaseDirectoryParityTest(unittest.TestCase):
 
                 cpp_directory = REPOSITORY_ROOT / cpp_entry["directory"]
                 hybrid_directory = REPOSITORY_ROOT / hybrid_entry["directory"]
-                cpp_files = {
-                    path.relative_to(cpp_directory).as_posix(): self._file_content_for_parity(path)
-                    for path in cpp_directory.rglob("*") if path.is_file()
-                }
-                hybrid_files = {
-                    path.relative_to(hybrid_directory).as_posix(): self._file_content_for_parity(path)
-                    for path in hybrid_directory.rglob("*") if path.is_file()
-                }
-                self.assertEqual(cpp_files.keys(), hybrid_files.keys())
-                self.assertEqual(cpp_files, hybrid_files)
+                self.assertTrue(cpp_directory.is_dir(), cpp_entry["id"])
+                self.assertTrue(hybrid_directory.is_dir(), cpp_entry["id"])
+                self.assertNotEqual(
+                    cpp_directory.resolve(), hybrid_directory.resolve(), cpp_entry["id"]
+                )
+                self.assertTrue(
+                    any(path.is_file() for path in cpp_directory.rglob("*")),
+                    cpp_entry["id"],
+                )
+                self.assertTrue(
+                    any(path.is_file() for path in hybrid_directory.rglob("*")),
+                    hybrid_entry["id"],
+                )
 
 
 
