@@ -9,31 +9,17 @@ currently have Python implementations, C++ implementations, or mixed
 implementations. It establishes three explicit implementation routes:
 
 * **Python**: an independently executable route in which all OneFLOW-owned algorithms in scope are implemented in Python.
-* **Hybrid**: a preserved, independent copy of the historical C++ route. It starts with the same implementation, parameters, workflow, and behavior as the corresponding C++ Case at the time the copy is created. It is not automatically updated when C++ changes.
-* **C++**: the original C++ route, retained at its existing paths and names. It starts identical to Hybrid, then evolves independently toward a fully native C++ implementation.
+* **Hybrid**: a separately registered, frozen implementation baseline for workflows whose intended target is Hybrid. It may be seeded from a historical implementation, but it is independently maintained and is not automatically updated when CPP changes.
+* **C++**: the implementation route whose intended target is pure native C++ CORE. Its workspace is `cpp/` from the moment it is created, including while Python CORE stages remain during migration. It evolves independently toward a fully native C++ implementation.
 
 The three routes are an architectural target and migration policy. They do
 not imply that every existing workflow already supports all three routes.
 Implementation status must be established from code, tests, and execution
 evidence for the selected revision.
 
-Hybrid is a historical baseline, not a moving composition. For every existing
-C++ Case, create a separate Hybrid counterpart from the current C++
-implementation. Preserve the original ``cpp/`` directory, C++ Case ID, and
-``(C++)`` display name. Add a separate ``hybrid/`` workspace and ``(Hybrid)``
-display entry. At creation time, both routes must use the same source behavior,
-configuration, and acceptance criteria. After that point, changes to the C++
-route must not flow into Hybrid automatically.
+Hybrid is an independent implementation line, not a moving composition. Where a Hybrid counterpart is part of a Case's declared scope, it has its own ``hybrid/`` workspace and ``(Hybrid)`` display entry. A CPP-target route has its own ``cpp/`` workspace and keeps that location from initial creation, even if its first implementation still delegates some CORE work to Python. Choose the workspace from the intended target, not from the current ``kind``, launcher language, or observed migration progress. The two routes may be seeded from the same historical code when useful, but neither source equivalence nor a particular initial file layout is required. After creation, changes to either route must not flow into the other automatically.
 
-The initial copy establishes a split-point baseline, not a permanent
-file-parity requirement. During subsequent C++ migration, the C++ workspace may
-add, remove, or replace implementation files while Hybrid preserves its
-historical workflow. Do not require the two workspaces to keep identical file
-inventories or byte-identical source files. Validate each route through its own
-declared runner and workspace, and compare behavior through the shared
-algorithm, input, output, and quality contracts. Correct the frozen Hybrid
-baseline only for an explicitly identified defect, with the correction and
-evidence documented; do not update it merely to match C++.
+CPP and Hybrid workspaces are independent from the moment they are created. They may have different file names, file inventories, directory structures, runners, dependencies, and source contents; they may also temporarily contain some identical files. No test, audit, or CI job may require either equality or inequality of their source files or file inventories. Validate each route through its own declared target workspace and runner. Compare their externally observable behavior only where a shared algorithm/data contract requires it, using semantic outputs and documented quality tolerances. Correct a frozen Hybrid baseline only for an explicitly identified defect, with the correction and evidence documented; do not update it merely to match CPP.
 
 This policy applies to the complete existing C++ Case inventory, not only the
 four OECD/NEA–Vattenfall Circular Duct T-Junction routes. It includes existing
@@ -117,9 +103,7 @@ For catalogued implementations:
   Hybrid. It remains ``kind: cpp``. A script that performs Python algorithms,
   generates or transforms mesh data, validates/processes results, or
   otherwise shares substantive workflow work with C++ is ``kind: hybrid``.
-* ``workspace_component`` identifies only the on-disk implementation folder.
-  It is not evidence of implementation kind; a compatibility folder named
-  ``hybrid`` may contain a thin launcher for a ``cpp`` implementation.
+* ``workspace_component`` identifies the on-disk implementation folder and must match the intended target: ``cpp`` for CPP, ``hybrid`` for Hybrid, and ``python`` for Python. When ``target_kind`` is present it determines this component; otherwise use the declared route target. It is not evidence of the language actually executed. A CPP-target route remains in ``cpp/`` even while its current CORE implementation is mixed.
 * ``runner`` identifies only the execution adapter. The default
   ``script`` runner uses a declared script; ``native_cli`` invokes a
   prebuilt native command. Neither runner choice determines ``kind``.
@@ -277,10 +261,8 @@ Python
 Hybrid
 ~~~~~~
 
-* Is created by copying the corresponding existing C++ Case and its
-  implementation into a separate ``hybrid/`` workspace.
-* Initially has the same source behavior, effective parameters, runner,
-  dependencies, and expected results as the C++ counterpart.
+* Has a separate ``hybrid/`` workspace and an independently declared runner.
+* May be initialized from an existing implementation as a convenience, but no matching file names, file contents, dependency graph, or runner structure are required.
 * Is independently selectable, executable, testable, and reportable.
 * Remains unchanged when the C++ route is refactored or made fully native.
 * Must not be silently redirected to the evolving C++ implementation.
@@ -293,10 +275,9 @@ Hybrid
 C++
 ~~~
 
-* Retains the original ``cpp/`` paths, Case IDs, and ``(C++)`` display names.
-* Starts as an exact behavioral counterpart of the new Hybrid baseline.
-* Evolves independently, replacing Python-owned algorithm steps with native
-  C++ implementations one bounded module at a time.
+* Uses the ``cpp/`` workspace from initial creation for every CPP-target route, including routes that are not yet pure C++.
+* May be bootstrapped from existing code, but is not required to mirror the Hybrid files or runner.
+* Evolves independently, replacing Python-owned CORE steps with native C++ implementations one bounded module at a time.
 * Must not invoke or require OneFLOW Python algorithm modules for algorithms
   already claimed as native C++.
 * Uses the same algorithm contracts, input fixtures, semantic region names,
@@ -355,13 +336,11 @@ For the initial split:
 
 #. Inventory every catalogued C++ Case and every existing ``cpp/`` case
    directory, including items not currently exposed in Mesh-to-CFD Validation.
-#. Preserve each original C++ path, ID, runner, and ``(C++)`` display name.
-#. Create the matching Hybrid workspace and copy the corresponding C++
-   implementation and required case assets.
-#. Register Hybrid as a separate implementation with its own workspace path
-   and ``(Hybrid)`` display name.
-#. Verify that C++ and Hybrid start with equivalent inputs, parameters,
-   commands, outputs, and acceptance tests.
+#. Determine each route's intended target before creating its workspace.
+#. Place CPP-target implementations in ``cpp/``, Hybrid-target implementations in ``hybrid/``, and Python references in ``python/`` from the outset, regardless of current CORE-language progress.
+#. Register each route with its own stable identity, workspace component, and runner.
+#. Where a Hybrid baseline is required, register it separately in ``hybrid/``; do not make it a live copy or a file-parity constraint on CPP.
+#. Validate each route against its declared algorithm/data contracts and route-specific acceptance checks; use semantic comparisons where cross-implementation conformance is required.
 #. Add inventory checks so a newly added C++ Case cannot silently omit its
    Hybrid counterpart.
 
@@ -384,11 +363,7 @@ algorithm boundaries with measurable outputs. A C++ implementation may use
 different internal data structures when the contract and behavior remain
 equivalent.
 
-A failed parity test must not be resolved by weakening the Python baseline,
-changing only the C++ parameters, or silently accepting a lower-quality
-result. First determine whether the discrepancy is an implementation defect,
-an underspecified contract, or a legitimate numerical difference. Update the
-contract only through an explicit reviewed decision.
+A failed behavioral conformance test must not be resolved by weakening a reference baseline, changing only one route's parameters, or silently accepting a lower-quality result. First determine whether the discrepancy is an implementation defect, an underspecified contract, or a legitimate numerical difference. Update the contract only through an explicit reviewed decision. Source-file equality or inequality is never a conformance criterion.
 
 First application: T-Junction
 -----------------------------
