@@ -30,6 +30,7 @@ from tools.oneflow_gui.mesh_validation import (
     prepare_mesh_validation_run_workspace,
     _copy_existing_mesh, _graph_step_records,
     _mesh_case_command, _mesh_validation_stage_results, run_report_stage_rows,
+    _normalize_implementation_event_directory,
     _pipe_tee_required_physical_groups,
     existing_mesh_case_paths, _validate_required_physical_groups, _effective_required_physical_groups,
     _geometry_lineage, geometry_lineage_rows, _project_required_physical_groups,
@@ -58,6 +59,51 @@ def _is_cpp_workspace_implementation(implementation: dict) -> bool:
         and implementation.get("kind") == "cpp"
         and implementation.get("id") != "hybrid"
     )
+
+
+class ImplementationEventDirectoryNormalizationTest(unittest.TestCase):
+    def test_event_files_from_results_are_moved_into_single_events_directory(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            case = Path(temporary)
+            results = case / "results"
+            results.mkdir()
+            (results / "volume_mesh.events.jsonl").write_text('{"event":"stage_end"}\\n', encoding="utf-8")
+            (results / "implementation_execution.log").write_text("[IMPLEMENTATION][END]\\n", encoding="utf-8")
+            (results / "mesh.report.json").write_text("{}", encoding="utf-8")
+            events = case / "events"
+            events.mkdir()
+            sentinel = events / "reader-sentinel.txt"
+            sentinel.write_text("keep", encoding="utf-8")
+            nested = events / "native"
+            nested.mkdir()
+            (nested / "nested.events.jsonl").write_text('{"event":"nested"}\\n', encoding="utf-8")
+
+            result = _normalize_implementation_event_directory(case)
+
+            self.assertEqual(result, events)
+            self.assertTrue((events / "volume_mesh.events.jsonl").is_file())
+            self.assertTrue((events / "implementation_execution.log").is_file())
+            self.assertEqual(sentinel.read_text(encoding="utf-8"), "keep")
+            self.assertTrue((nested / "nested.events.jsonl").is_file())
+            self.assertTrue((results / "mesh.report.json").is_file())
+            self.assertFalse((results / "volume_mesh.events.jsonl").exists())
+            self.assertFalse((results / "implementation_execution.log").exists())
+
+    def test_event_files_with_same_name_are_appended_not_overwritten(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            case = Path(temporary)
+            events = case / "events"
+            events.mkdir()
+            (events / "surface_cut.events.jsonl").write_text('{"part":1}\\n', encoding="utf-8")
+            results = case / "results"
+            results.mkdir()
+            (results / "surface_cut.events.jsonl").write_text('{"part":2}\\n', encoding="utf-8")
+
+            _normalize_implementation_event_directory(case)
+
+            records = (events / "surface_cut.events.jsonl").read_text(encoding="utf-8").splitlines()
+            self.assertEqual(records, ['{"part":1}', '{"part":2}'])
+            self.assertFalse((results / "surface_cut.events.jsonl").exists())
 
 
 class TjunctionPhysicalGroupContractTest(unittest.TestCase):
