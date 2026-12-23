@@ -127,6 +127,116 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         self.assertEqual(implementation["target_kind"], "cpp")
         self.assertEqual(implementation["migration_status"], "in_progress")
 
+    def test_cpp_target_workspace_is_selected_even_while_current_kind_is_hybrid(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        implementation = catalog["cases"][0]["execution"]["implementations"][1]
+        implementation.update({
+            "kind": "hybrid",
+            "workspace_component": "cpp",
+            "target_kind": "cpp",
+            "migration": {"status": "in_progress"},
+            "work_languages": ["cpp", "python"],
+        })
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        policy = {
+            "schema": "oneflow.geometry-legacy-allowlist",
+            "version": 1,
+            "baseline_ref": None,
+            "baseline_case_ids": [],
+            "baseline_implementations": [],
+            "entries": [],
+            "cpp_migration_exemptions": [{
+                "case_id": "fixture_geometry",
+                "implementation_id": "cpp",
+                "current_kind": "hybrid",
+                "target_kind": "cpp",
+                "reason": "Fixture migration.",
+            }],
+        }
+        policy_path = root / "tools/verification/geometry_legacy_allowlist.json"
+        policy_path.parent.mkdir(parents=True, exist_ok=True)
+        policy_path.write_text(json.dumps(policy), encoding="utf-8")
+
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["summary"]["status"], "PASS", report["structural_issues"])
+        implementation_result = next(
+            item for item in report["cases"][0]["implementations"]
+            if item["id"] == "cpp"
+        )
+        self.assertEqual(implementation_result["kind"], "hybrid")
+        self.assertEqual(implementation_result["target_kind"], "cpp")
+        self.assertEqual(implementation_result["layout"], "LOCAL")
+
+    def test_cpp_target_runner_in_hybrid_directory_is_rejected(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        implementation = catalog["cases"][0]["execution"]["implementations"][1]
+        hybrid_runner = (
+            "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/hybrid/run_case.py"
+        )
+        hybrid_path = root / hybrid_runner
+        hybrid_path.parent.mkdir(parents=True, exist_ok=True)
+        hybrid_path.write_text(
+            "import subprocess\\nsubprocess.run(['OneFLOW_Geometry_CLI', 's-bend'])\\n",
+            encoding="utf-8",
+        )
+        implementation.update({
+            "kind": "hybrid",
+            "workspace_component": "cpp",
+            "target_kind": "cpp",
+            "migration": {"status": "in_progress"},
+            "work_languages": ["cpp", "python"],
+            "script": hybrid_runner,
+        })
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        policy = {
+            "schema": "oneflow.geometry-legacy-allowlist",
+            "version": 1,
+            "baseline_ref": None,
+            "baseline_case_ids": [],
+            "baseline_implementations": [],
+            "entries": [],
+            "cpp_migration_exemptions": [{
+                "case_id": "fixture_geometry",
+                "implementation_id": "cpp",
+                "current_kind": "hybrid",
+                "target_kind": "cpp",
+                "reason": "Fixture migration.",
+            }],
+        }
+        policy_path = root / "tools/verification/geometry_legacy_allowlist.json"
+        policy_path.parent.mkdir(parents=True, exist_ok=True)
+        policy_path.write_text(json.dumps(policy), encoding="utf-8")
+
+        report = audit_geometry_implementations(root)
+        self.assertTrue(
+            any(
+                "runner does not match runner_directory" in issue
+                for issue in report["structural_issues"]
+            ),
+            report["structural_issues"],
+        )
+
+    def test_workspace_component_must_match_declared_target(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        implementation = catalog["cases"][0]["execution"]["implementations"][1]
+        implementation.update({
+            "target_kind": "cpp",
+            "workspace_component": "hybrid",
+        })
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertTrue(
+            any("workspace_component 'hybrid' must match intended target 'cpp'" in issue
+                for issue in report["structural_issues"]),
+            report["structural_issues"],
+        )
+
     def test_cpp_work_language_completes_migration_without_status_flag(self):
         root = self._repository()
         path = root / "grid/case_catalog.json"
