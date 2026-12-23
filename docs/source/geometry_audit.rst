@@ -61,14 +61,21 @@ Python or Hybrid fail. When actual work languages become exactly `["cpp"]`,
 the audit treats the effective current kind as `cpp`, so the mismatch no
 longer needs an exemption.
 
-Required route completeness counts a declared `target_kind` as the route being
-migrated toward, while reports retain the implementation's current
-classification.
+Required route completeness may count a declared `target_kind` as the intended
+route being migrated toward, while reports retain the implementation's current
+classification. The target also determines `workspace_component` at creation:
+CPP targets use `cpp/`, Hybrid targets use `hybrid/`, and Python targets use
+`python/`. A CPP target stays in `cpp/` while its current implementation is
+still mixed. Runner-layout validation must use this target workspace, not infer
+the directory from the current execution `kind`. The target directory is not
+evidence of runtime language; CORE event records remain authoritative.
 
 A shared Python adapter may serve Python and C++ implementation entries only
-when its AST exposes `--implementation` choices for both modes, accepts an
-`implementation` argument, and dispatches the C++ branch through
-`subprocess.run`. A shared runner with a C++ catalog label but no detectable
+when it is explicitly declared as a shared runner, exposes `--implementation`
+choices for both modes, accepts an `implementation` argument, and dispatches
+the C++ branch through `subprocess.run`. A CPP-target route must not borrow a
+runner from the sibling `python/` or `hybrid/` workspace; its own route
+entrypoint remains in `cpp/`. A shared runner with a C++ catalog label but no detectable
 C++ dispatch is rejected. This is a source-level check, not proof that the
 native command exists, compiles, or succeeds.
 
