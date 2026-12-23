@@ -367,7 +367,7 @@ jobs:
           python -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_diffuser_cpp
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Test native and Python STL-to-Gmsh Cases
-        run: python -m unittest grid.tests.python.stl_to_gmsh.test_stl_to_gmsh_cases
+        run: python -m unittest grid.tests.python.stl_to_gmsh.test_stl_to_gmsh_cases grid.tests.python.stl_to_gmsh.test_circular_pipe_routes
       - name: Test Mesh-to-CFD Validation graph
         run: python -m unittest tools.oneflow_gui.test_mesh_validation
       - name: Test non-STL geometry asset registration
@@ -645,6 +645,13 @@ jobs:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
           ONEFLOW_RUN_GMSH_TESTS: "1"
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_occ_routes_generate_inspectable_geo_and_tetrahedra grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_occ_to_stl_route_executes_all_core_stages_in_cpp grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_native_cpp_manual_stl_generates_region_aware_volume_mesh
+      - name: Test all four circular-pipe Python routes
+        if: steps.gmsh_setup.outputs.available == 'true'
+        timeout-minutes: 15
+        env:
+          ONEFLOW_RUN_GMSH_TESTS: "1"
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_circular_pipe_routes.CircularPipePythonRoutesTest.test_manual_stl_python_route_generates_valid_msh4 grid.tests.python.stl_to_gmsh.test_circular_pipe_routes.CircularPipePythonRoutesTest.test_occ_native_python_route_generates_valid_msh4 grid.tests.python.stl_to_gmsh.test_circular_pipe_routes.CircularPipePythonRoutesTest.test_occ_to_stl_python_route_generates_valid_msh4 grid.tests.python.stl_to_gmsh.test_circular_pipe_routes.CircularPipePythonRoutesTest.test_generic_planar_cut_python_route_generates_valid_msh4
       - name: Test 90-degree pipe-bend Generic Planar Cut volume mesh
         if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 8

@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import shutil
+import tempfile
 from pathlib import Path
 import unittest
 
@@ -55,6 +58,58 @@ class CircularPipePythonRoutesTest(unittest.TestCase):
         for case_id in expected:
             case = next(item for item in catalog["cases"] if item["id"] == case_id)
             self.assertEqual(case["execution"]["implementations"][0]["kind"], "python")
+
+    def _assert_gmsh_route(self, route):
+        gmsh = shutil.which("gmsh")
+        if not gmsh:
+            self.skipTest("verified Gmsh runtime is unavailable")
+        with tempfile.TemporaryDirectory(prefix=f"oneflow-circular-pipe-{route}-") as temporary:
+            case_directory = Path(temporary) / route
+            mesh = RUNNER.run_case(
+                case_directory,
+                route=route,
+                gmsh=gmsh,
+                mesh_size=0.25,
+                radius=0.5,
+                length=3.0,
+                circumferential_divisions=48,
+                axial_divisions=24,
+            )
+            self.assertTrue(mesh.is_file(), route)
+            summary = RUNNER.inspect_msh4(mesh)
+            groups = {(item["dimension"], item["name"]) for item in summary["physical_groups"]}
+            self.assertEqual(groups, RUNNER.GROUPS, route)
+            self.assertGreater(summary["tetrahedron_elements"], 0, route)
+            expected_events = {
+                "manual_stl": {"source_stl_generation", "volume_mesh_generation"},
+                "occ_native": {"source_geometry_generation", "volume_mesh_generation"},
+                "occ_to_stl": {"source_geometry_generation", "surface_mesh_generation", "volume_mesh_generation"},
+                "generic_planar_cut": {"source_stl_generation", "surface_cut", "volume_mesh_generation"},
+            }[route]
+            event_directory = case_directory / "events"
+            actual_events = {path.name.removesuffix(".events.jsonl")
+                             for path in event_directory.glob("*.events.jsonl")}
+            self.assertTrue(expected_events <= actual_events, (route, expected_events, actual_events))
+
+    @unittest.skipUnless(os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1",
+                         "Gmsh integration tests are enabled by the dedicated CI job")
+    def test_manual_stl_python_route_generates_valid_msh4(self):
+        self._assert_gmsh_route("manual_stl")
+
+    @unittest.skipUnless(os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1",
+                         "Gmsh integration tests are enabled by the dedicated CI job")
+    def test_occ_native_python_route_generates_valid_msh4(self):
+        self._assert_gmsh_route("occ_native")
+
+    @unittest.skipUnless(os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1",
+                         "Gmsh integration tests are enabled by the dedicated CI job")
+    def test_occ_to_stl_python_route_generates_valid_msh4(self):
+        self._assert_gmsh_route("occ_to_stl")
+
+    @unittest.skipUnless(os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1",
+                         "Gmsh integration tests are enabled by the dedicated CI job")
+    def test_generic_planar_cut_python_route_generates_valid_msh4(self):
+        self._assert_gmsh_route("generic_planar_cut")
 
     def test_lifecycle_does_not_claim_unverified_or_cpp_complete(self):
         lifecycle = json.loads(
