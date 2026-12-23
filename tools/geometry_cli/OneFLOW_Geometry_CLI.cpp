@@ -1718,7 +1718,12 @@ int run_circular_tee_occ_stl_volume(int argc, char** argv) {
 
   if (exportResultFile.empty()) exportResultFile = stlFile + ".export-result.json";
   if (reportFile.empty()) reportFile = meshFile + ".report.json";
-  if (eventsFile.empty()) eventsFile = meshFile + ".events.jsonl";
+  if (eventsFile.empty()) {
+    const fs::path meshPath = fs::absolute(meshFile).lexically_normal();
+    fs::path caseDirectory = meshPath.parent_path();
+    if (caseDirectory.filename() == "results") caseDirectory = caseDirectory.parent_path();
+    eventsFile = (caseDirectory / "events" / (meshPath.stem().string() + ".events.jsonl")).string();
+  }
   requireExternal(exportResultFile, "surface export result");
   requireExternal(reportFile, "volume mesh report");
   requireExternal(eventsFile, "volume mesh events");
@@ -1940,8 +1945,10 @@ int run_circular_tee_occ_stl_volume_case(int argc, char** argv) {
 
   const fs::path inputDirectory = caseDirectory / "input";
   const fs::path resultsDirectory = caseDirectory / "results";
+  const fs::path eventsDirectory = caseDirectory / "events";
   fs::create_directories(inputDirectory);
   fs::create_directories(resultsDirectory);
+  fs::create_directories(eventsDirectory);
 
   std::vector<std::string> arguments{
       "OneFLOW_Geometry_CLI", "circular-tee-occ-stl-volume",
@@ -1955,7 +1962,7 @@ int run_circular_tee_occ_stl_volume_case(int argc, char** argv) {
       "--msh-version", mshVersion,
       "--working-directory", resultsDirectory.string(),
       "--report", (resultsDirectory / "circular_tee.report.json").string(),
-      "--events", (resultsDirectory / "circular_tee.events.jsonl").string()};
+      "--events", (eventsDirectory / "volume_mesh.events.jsonl").string()};
   std::vector<char*> forwardedArgv;
   for (std::string& argument : arguments) forwardedArgv.push_back(argument.data());
   return run_circular_tee_occ_stl_volume(
@@ -2014,9 +2021,11 @@ int run_circular_tee_generic_planar_cut_volume(int argc, char** argv) {
 
   const fs::path inputDirectory = caseDirectory / "input";
   const fs::path resultsDirectory = caseDirectory / "results";
+  const fs::path eventsDirectory = caseDirectory / "events";
   const fs::path cutDirectory = inputDirectory / "generic_planar_cut";
   fs::create_directories(inputDirectory);
   fs::create_directories(resultsDirectory);
+  fs::create_directories(eventsDirectory);
 
   const fs::path sourceGeometry = inputDirectory / "generic_planar_cut_source.geo";
   const fs::path sourceMesh = inputDirectory / "generic_planar_cut_source.surface.msh";
@@ -2078,7 +2087,7 @@ int run_circular_tee_generic_planar_cut_volume(int argc, char** argv) {
   volumeOptions.volumeMesh.meshFile = volumeMesh.string();
   volumeOptions.volumeMesh.workingDirectory = resultsDirectory.string();
   volumeOptions.volumeMesh.reportFile = (resultsDirectory / "circular_tee.report.json").string();
-  volumeOptions.volumeMesh.eventsFile = (resultsDirectory / "circular_tee.events.jsonl").string();
+  volumeOptions.volumeMesh.eventsFile = (eventsDirectory / "volume_mesh.events.jsonl").string();
 
   ONEFLOW::TjunctionContainmentOptions containment;
   containment.mainDiameter = 20.0;
@@ -2173,7 +2182,7 @@ int run_pipe_bend_occ_to_stl_case(int argc, char** argv) {
       resultsDirectory / "pipe_bend_90_degree.geo",
       volumeMeshFile,
       resultsDirectory / "pipe_bend_90_degree.report.json",
-      resultsDirectory / "pipe_bend_90_degree.events.jsonl",
+      eventsDirectory / "volume_mesh.events.jsonl",
       resultsDirectory / "occ_route.report.json"})
     fs::remove(stale);
 
@@ -2303,7 +2312,7 @@ int run_pipe_bend_occ_to_stl_case(int argc, char** argv) {
   volumeOptions.volumeMesh.reportFile =
       (resultsDirectory / "pipe_bend_90_degree.report.json").string();
   volumeOptions.volumeMesh.eventsFile =
-      (resultsDirectory / "pipe_bend_90_degree.events.jsonl").string();
+      (eventsDirectory / "volume_mesh.events.jsonl").string();
   volumeOptions.volumeMesh.implementationId = implementationId;
   volumeOptions.volumeMesh.stageId = "volume_mesh_generation";
   ONEFLOW::NativeVolumeMeshResult volumeResult;
