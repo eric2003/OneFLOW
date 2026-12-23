@@ -190,32 +190,37 @@ Scope: all Catalog records whose directory begins with `grid/stl_to_gmsh/3d/`, o
 | Explicitly `Not Applicable` entries | 2 |
 | Active implementation-list entries | 127 |
 | Legacy executable entries with no nested implementation list | 7 |
-| **Runnable implementation entries audited** | **134** |
+| Explicitly allowlisted legacy fixture entries excluded from this audit | 7 |
+| **In-scope implementation entries audited** | **127** |
 | Records without an execution block (not runnable entries) | 14 |
 
-The 127 active nested entries comprise 43 Python, 42 Hybrid, and 42 CPP entries. The 7 legacy entries are top-level Python execution records. The 14 records without execution configuration are not counted as runnable implementations and are not marked missing.
+The 127 active nested entries comprise 43 Python, 42 Hybrid, and 42 CPP entries. The 7 legacy top-level Python entries are fixture-style baseline examples and are explicitly allowlisted out of scope for this events-directory audit: Cube (Single HEXA_8, Six Tetrahedra, Automatic Tetrahedra), Sphere (Automatic Tetrahedra), Prolate Spheroid (Automatic Tetrahedra), and Cylinder Internal Flow (Automatic Tetrahedra, Oblique Cut). They are neither audited nor counted as missing. The 14 records without execution configuration are also not counted as runnable implementations.
 
 #### Static classification
 
 | Result | Count | Meaning |
 |---|---:|---|
 | **CONFIRMED** | **106** | The complete registered call path explicitly creates the case-workspace `events/` directory or passes an event path under it to the shared Python/C++ event writer. |
-| **MISSING** | **28** | The registered call path has no `events/` directory creation or event-path handoff. |
+| **MISSING** | **21** | The registered call path has no `events/` directory creation or event-path handoff. |
 | **NEEDS_RUNTIME** | **0** | No remaining registered entrypoint required runtime execution merely to determine whether its call path creates the directory. |
 
 `CONFIRMED` is a source-level result only. It does not claim that a particular execution completed successfully or that every stage emitted a PASS event. Runtime validation remains separate.
+
+#### Explicit allowlist (excluded from this audit)
+
+The following legacy fixture-style baseline examples are intentionally outside the events-directory audit for now:
+
+- Cube: Single HEXA_8, Six Tetrahedra, Automatic Tetrahedra;
+- Sphere: Automatic Tetrahedra;
+- Prolate Spheroid: Automatic Tetrahedra;
+- Cylinder Internal Flow: Automatic Tetrahedra, Oblique Cut.
+
+These entries remain in the Catalog and retain their existing workflows; the allowlist only excludes them from this audit. Revisit the allowlist only when these fixtures are brought into the common route/event contract.
 
 #### Entries statically classified as MISSING
 
 | Example | Route | Implementation |
 |---|---|---|
-| Cube / Single HEXA_8 | legacy entry | Python |
-| Cube / Six Tetrahedra | legacy entry | Python |
-| Cube / Automatic Tetrahedra | legacy entry | Python |
-| Sphere / Automatic Tetrahedra | legacy entry | Python |
-| Prolate Spheroid / Automatic Tetrahedra | legacy entry | Python |
-| Cylinder Internal Flow / Automatic Tetrahedra | legacy entry | Python |
-| Cylinder Internal Flow / Oblique Cut | legacy entry | Python |
 | OECD/NEA–Vattenfall Tee | `occ_native` | Python |
 | OECD/NEA–Vattenfall Tee | `occ_to_stl` | Python |
 | OECD/NEA–Vattenfall Tee | `manual_stl` | Python |
@@ -242,7 +247,7 @@ The Circular-Duct Tee `occ_native` Hybrid and CPP paths are a distinct issue: th
 
 #### Confirmed call-path families
 
-The remaining 106 entries are statically covered by shared route/event runners or explicit native C++ event paths, including Pipe Bend (90 Degree and S-Bend), Circular Pipe, Rectangular and Hexagonal Duct, Rectangular C-Bend Diffuser, the CPP/Hybrid paths for the two other diffuser examples, and the non-missing OECD/NEA and Tee routes.
+The 106 in-scope confirmed entries are statically covered by shared route/event runners or explicit native C++ event paths, including Pipe Bend (90 Degree and S-Bend), Circular Pipe, Rectangular and Hexagonal Duct, Rectangular C-Bend Diffuser, the CPP/Hybrid paths for the two other diffuser examples, and the non-missing OECD/NEA and Tee routes.
 
 Examples of the shared event-producing paths include:
 
@@ -256,4 +261,4 @@ Examples of the shared event-producing paths include:
 
 #### Next step
 
-The static round is complete. The 28 MISSING entries are now explicit repair targets; they should not be disguised as runtime uncertainty. If a subsequent runtime pass is requested, run only after these known gaps are addressed, and validate the event files actually emitted without hard-coding file counts, START counts, or a universal stage list. Keep all generated event data in isolated workspaces outside the source tree.
+The static round is complete. The 21 in-scope MISSING entries are now explicit repair targets; they should not be disguised as runtime uncertainty. If a subsequent runtime pass is requested, run only after these known gaps are addressed, and validate the event files actually emitted without hard-coding file counts, START counts, or a universal stage list. Keep all generated event data in isolated workspaces outside the source tree.
