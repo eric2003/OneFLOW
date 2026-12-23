@@ -305,6 +305,15 @@ class PipeTeeGeometryTest(unittest.TestCase):
         self.assertIn('default="4.1"', python_runner)
         self.assertIn('msh_version=args.msh_version', python_stl_runner)
 
+    def test_native_circular_tee_volume_event_paths_use_events_directory(self):
+        root = Path(__file__).resolve().parents[4]
+        cli = (root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
+        self.assertIn('const fs::path eventsDirectory = caseDirectory / "events";', cli)
+        self.assertGreaterEqual(
+            cli.count('(eventsDirectory / "volume_mesh.events.jsonl").string()'), 2
+        )
+        self.assertNotIn('(resultsDirectory / "circular_tee.events.jsonl").string()', cli)
+
     def test_cpp_route_uses_the_prebuilt_shared_geometry_cli(self):
         root = Path(__file__).resolve().parents[4]
         implementation_directory = (
