@@ -3988,7 +3988,7 @@ class HybridCppInventoryTest(unittest.TestCase):
             ]
             self.assertEqual(
                 len(hybrid_routes), 1,
-                f"{entry.get('id')}: every original C++ route needs exactly one Hybrid copy",
+                f"{entry.get('id')}: every CPP-target route needs exactly one separately registered Hybrid counterpart",
             )
             hybrid = hybrid_routes[0]
             option_ids = [item[0] for item in mesh_case_implementation_options(root, entry["id"])]
