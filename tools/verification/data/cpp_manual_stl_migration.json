@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "batch_id": "CPP_MANUAL_STL",
+  "target_language": "cpp",
+  "route": "manual_stl",
+  "status": "IN_PROGRESS",
+  "cases": [
+    {"id":"rectangular_c_bend_diffuser","status":"NOT_ASSESSED","known_cpp_pass_stages":[],"notes":"Awaiting route-level CORE stage inventory and runtime evidence."},
+    {"id":"rectangular_straight_diffuser","status":"NOT_ASSESSED","known_cpp_pass_stages":[],"notes":"Awaiting route-level CORE stage inventory; inspect any remaining Python validation CORE."},
+    {"id":"straight_circular_diffuser","status":"NOT_ASSESSED","known_cpp_pass_stages":[],"notes":"Existing C++ geometry work is not sufficient to establish Manual STL route completion."},
+    {"id":"hexagonal_duct","status":"NOT_ASSESSED","known_cpp_pass_stages":[],"notes":"Existing C++ geometry work is not sufficient to establish Manual STL route completion."},
+    {"id":"rectangular_duct","status":"NOT_ASSESSED","known_cpp_pass_stages":[],"notes":"Awaiting complete Manual STL runtime evidence."},
+    {"id":"pipe_bend/90_degree","status":"NOT_ASSESSED","known_cpp_pass_stages":[],"notes":"Existing Pipe Bend event contracts do not by themselves establish this route's complete runtime acceptance."},
+    {"id":"pipe_bend/s_bend","status":"NOT_ASSESSED","known_cpp_pass_stages":[],"notes":"Awaiting complete Manual STL runtime evidence."},
+    {"id":"pipe_tee/circular_duct","status":"NOT_ASSESSED","known_cpp_pass_stages":[],"notes":"Inspect the Manual STL route only; preserve its established route-specific behavior."},
+    {"id":"pipe_tee/oecd_nea_vattenfall","status":"PARTIAL","known_cpp_pass_stages":["manual_stl","source_geometry_producer","volume_mesh_generation","native_volume_mesh"],"notes":"User-provided runtime log shows CPP/PASS for these stages; mesh-format, Physical Groups, non-empty mesh, and native report acceptance still require confirmation."},
+    {"id":"pipe_tee/square_duct","status":"PARTIAL","known_cpp_pass_stages":["stl_to_gmsh"],"notes":"User-provided runtime evidence shows CPP/PASS; the legacy results-directory event path was normalized in commit a2df718 and requires a fresh run to verify events/ placement."}
+  ]
+}

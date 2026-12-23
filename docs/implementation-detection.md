@@ -55,9 +55,9 @@ component evidence, or unrelated files. Native C++ route entry points follow
 the same lifecycle contract through `refresh_route_event_directory()`.
 
 The shared native volume-mesh pipeline also canonicalizes legacy event paths
-that point directly into the <stl_to_gmsh>/results directory: its JSONL event
+that point directly into the stl_to_gmsh/results directory: its JSONL event
 file and implementation_execution.log are redirected together into the sibling
-<stl_to_gmsh>/events directory. Meshes and native validation reports remain
+stl_to_gmsh/events directory. Meshes and native validation reports remain
 in results. This keeps the event location consistent even when an older route
 adapter still supplies a result-directory event path.
 
@@ -146,3 +146,13 @@ Lifecycle status validation is strict: every `stage_start` must use
 or a missing end cannot be accepted as complete evidence. Invalid status
 combinations are reported as `INVALID`; absent or unfinished lifecycle pairs
 are `INCOMPLETE`.
+
+
+## CPP-target Manual STL migration
+
+The CPP-target Manual STL batch scope, per-case status, and acceptance policy
+are maintained in docs/cpp-manual-stl-migration.md. The regular Python Tooling
+CI validates the ledger contract; it does not rerun the full mesh-generation
+workflows for all cases. Runtime implementation logs and JSONL event files must
+remain in each selected implementation's stl_to_gmsh/events/ directory,
+separate from mesh and report files in results/.
