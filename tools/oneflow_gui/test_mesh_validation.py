@@ -4267,6 +4267,28 @@ class HybridCppInventoryTest(unittest.TestCase):
 
 
 
+    def test_target_kind_selects_workspace_when_component_is_omitted(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        from tools.oneflow_gui.mesh_validation import _catalog
+
+        catalog = _catalog(repository_root)
+        case_id = "stl_to_gmsh_variable_section_diffuser_occ_native"
+        entry = next(item for item in catalog["cases"] if item["id"] == case_id)
+        cpp = next(
+            item for item in entry["execution"]["implementations"]
+            if item["id"] == "native_cpp_geometry"
+        )
+        self.assertEqual(cpp.get("target_kind"), "cpp")
+        cpp.pop("workspace_component", None)
+        with mock.patch(
+            "tools.oneflow_gui.mesh_validation._catalog",
+            return_value=catalog,
+        ):
+            workspace = mesh_validation_workspace(
+                repository_root, case_id, implementation_id="native_cpp_geometry"
+            )
+        self.assertEqual(workspace.name, "cpp")
+
 class ImplementationKindCatalogSemanticsTest(unittest.TestCase):
     def test_native_cli_resolution_drops_unselected_python_launcher(self):
         from tools.oneflow_gui.mesh_validation import _resolve_mesh_execution
