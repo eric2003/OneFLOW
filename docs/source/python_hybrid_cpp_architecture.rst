@@ -41,9 +41,10 @@ Core decision
 
 Python and C++ are two independent implementation tracks for the same
 documented algorithm contracts. Hybrid is not a third algorithm
-implementation: it is a frozen, independently registered snapshot of the
-original C++ workflow at the split point. It starts with the same behavior as
-C++, then remains separate while C++ evolves.
+implementation: it is an independently registered baseline that records the
+historical workflow at the split point. It may share source files with CPP
+initially, but source equivalence and file-layout parity are not required.
+After the split, each route evolves independently.
 
 The CPP route keeps its stable Case ID and ``cpp/`` workspace from initial
 creation, even while Python-owned steps remain. Catalog ``kind`` identifies
