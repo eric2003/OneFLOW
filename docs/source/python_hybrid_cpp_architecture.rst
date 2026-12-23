@@ -59,9 +59,10 @@ Catalog migration fields make the distinction explicit:
 
 * ``kind`` is always the **current** implementation classification. It must
   describe the actual work performed by the complete route today.
-* ``target_kind`` is an optional migration destination. It is not a current
-  implementation declaration and must never be counted as a required or
-  available implementation kind.
+* ``target_kind`` is an optional migration destination. It does not replace
+  ``kind`` or describe the CORE languages observed in a run. It may be counted
+  when checking whether the intended target route is registered, but reports
+  must keep current classification and target registration as separate facts.
 * When ``kind`` differs from ``target_kind``, the implementation must declare
   ``migration.status``. During ``in_progress`` Hybrid-to-C++ migration,
   ``kind`` remains ``hybrid`` and ``work_languages`` remains
@@ -483,10 +484,13 @@ The architecture sample is established when:
 
 * every original C++ Case has a separate Hybrid counterpart, directory,
   runner/workspace where applicable, and GUI/catalog entry;
-* the initial C++ and Hybrid versions use equivalent source behavior,
-  parameters, commands, inputs, outputs, and acceptance criteria;
+* the initial CPP and Hybrid routes preserve the relevant external behavior,
+  parameters, commands, inputs, outputs, and acceptance contracts where they
+  represent the same workflow; this is behavioral evidence, not a source-file
+  or file-inventory equality requirement;
 * Python remains independently runnable as a reference where available;
-* Hybrid baseline checks prevent accidental drift while C++ changes;
+* Hybrid has its own regression checks to protect its baseline; those checks
+  do not compare its source files or file inventory with CPP;
 * at least one bounded algorithm module has independent Python and C++
   implementations using the same fixtures;
 * cross-validation checks contract, algorithm, and result/quality behavior;
