@@ -94,19 +94,19 @@ For catalogued implementations:
   kinds and not directory names. Do not rename them as part of a runner or
   directory cleanup without an explicit migration of saved selections and
   persisted reports.
-* ``work_languages`` explicitly lists the languages that perform
-  substantive OneFLOW-owned algorithms or data/workflow processing for this
+* ``work_languages`` explicitly lists the languages declared to perform
+  substantive OneFLOW-owned algorithms or data/workflow processing in this
   implementation. Third-party tools and libraries (Gmsh, OCC, CGNS, HDF5,
-  etc.) are not included.
-* ``kind`` is derived from ``work_languages``: ``["python"]`` means
-  ``python``; ``["cpp"]`` means ``cpp``; and ``["cpp", "python"]`` means
-  ``hybrid``. The Case implementation audit checks that the declared
-  ``kind`` matches this language ownership.
-* A Python script that only prepares paths/arguments and starts a C++ process,
-  then leaves the work and results to that process, does not make the route
-  Hybrid. It remains ``kind: cpp``. A script that performs Python algorithms,
-  generates or transforms mesh data, validates/processes results, or
-  otherwise shares substantive workflow work with C++ is ``kind: hybrid``.
+  etc.) are not included. This inventory may be mixed while a CPP-target route
+  is being migrated.
+* ``kind`` identifies the declared route category and GUI identity; it is not
+  derived from ``work_languages`` and is not proof of the language actually
+  executed. A CPP-target route remains ``kind: cpp`` while its inventory is
+  ``["cpp", "python"]``; a route intended to remain Hybrid is ``kind: hybrid``.
+* A Python script that only prepares paths/arguments and starts an independent
+  C++ process belongs to the CPP route. A script that performs substantive
+  Python CORE work alongside C++ may appear in a Hybrid route, but the actual
+  classification of each run must be verified from its CORE event records.
 * ``workspace_component`` identifies the on-disk implementation folder and must match the intended target: ``cpp`` for CPP, ``hybrid`` for Hybrid, and ``python`` for Python. When ``target_kind`` is present it determines this component; otherwise use the declared route target. It is not evidence of the language actually executed. A CPP-target route remains in ``cpp/`` even while its current CORE implementation is mixed.
 * ``runner`` identifies only the execution adapter. The default
   ``script`` runner uses a declared script; ``native_cli`` invokes a
