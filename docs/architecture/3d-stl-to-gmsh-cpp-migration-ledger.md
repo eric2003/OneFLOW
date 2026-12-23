@@ -142,7 +142,7 @@ A route's overall state is derived from this stage row:
 
 ## 7. Events-directory inventory audit (2026-12-23)
 
-Audit target: branch `hexin`, commit `2558428a38a63fd2ae39b2546701bd32a94f576a` (the 3-D implementation-registration commit).
+Audit target: branch `hexin`, commit `926cacbe97cf00e6717a56382a09e0410cb59e05`.
 
 ### 7.1 Repository-tree result
 
@@ -169,8 +169,91 @@ This is a source-level spot check only. It does **not** establish that every reg
 ### 7.3 Audit conclusion and required follow-up
 
 - The repository currently contains no checked-in runtime event directories. This is expected if those directories are generated only when a route executes.
-- The requested all-example runtime audit is **not yet verified** by the Git-tree scan. A missing tracked directory must not be reported as a missing runtime implementation.
-- The next verification must enumerate the registered 3-D example/route/implementation entries from the Catalog, execute each applicable entry in an isolated case workspace, and then assert that its workspace contains `events/` with valid event records for the stages actually executed. The check must validate event lifecycle pairing/status and implementation identity; it must not hard-code a JSONL file count, START count, or identical stage list across routes.
+- The first-round full static Catalog/call-graph audit is now recorded below. It determines which entrypoints explicitly create/use the runtime `events/` directory and which do not.
+- Runtime verification has **not** been run in this static round. Do not describe the static result as runtime PASS; keep any runtime-dependent claims separate.
 - Record unavailable prerequisites (for example, Gmsh) as `NOT RUN`, not PASS. Keep each run's logs and generated outputs outside the source tree.
 - After the runtime matrix is executed, replace this section's pending conclusion with the exact totals and list of missing example/route/implementation entries. Do not mark the all-example audit complete until that matrix has been checked.
 
+
+### 7.4 Full static Catalog and call-graph audit (2026-12-23)
+
+Scope: all Catalog records whose directory begins with `grid/stl_to_gmsh/3d/`, on `hexin` at the commit above. The audit follows the registered execution scripts, their shared route runners, and native C++ CLI paths. A thin Python launcher is not judged in isolation when it delegates to a shared runner.
+
+#### Catalog denominator
+
+| Item | Count |
+|---|---:|
+| 3-D Catalog records | 64 |
+| Records with an execution block | 50 |
+| Records with an explicit implementation list | 43 |
+| Entries in those implementation lists | 129 |
+| Explicitly `Not Applicable` entries | 2 |
+| Active implementation-list entries | 127 |
+| Legacy executable entries with no nested implementation list | 7 |
+| **Runnable implementation entries audited** | **134** |
+| Records without an execution block (not runnable entries) | 14 |
+
+The 127 active nested entries comprise 43 Python, 42 Hybrid, and 42 CPP entries. The 7 legacy entries are top-level Python execution records. The 14 records without execution configuration are not counted as runnable implementations and are not marked missing.
+
+#### Static classification
+
+| Result | Count | Meaning |
+|---|---:|---|
+| **CONFIRMED** | **106** | The complete registered call path explicitly creates the case-workspace `events/` directory or passes an event path under it to the shared Python/C++ event writer. |
+| **MISSING** | **28** | The registered call path has no `events/` directory creation or event-path handoff. |
+| **NEEDS_RUNTIME** | **0** | No remaining registered entrypoint required runtime execution merely to determine whether its call path creates the directory. |
+
+`CONFIRMED` is a source-level result only. It does not claim that a particular execution completed successfully or that every stage emitted a PASS event. Runtime validation remains separate.
+
+#### Entries statically classified as MISSING
+
+| Example | Route | Implementation |
+|---|---|---|
+| Cube / Single HEXA_8 | legacy entry | Python |
+| Cube / Six Tetrahedra | legacy entry | Python |
+| Cube / Automatic Tetrahedra | legacy entry | Python |
+| Sphere / Automatic Tetrahedra | legacy entry | Python |
+| Prolate Spheroid / Automatic Tetrahedra | legacy entry | Python |
+| Cylinder Internal Flow / Automatic Tetrahedra | legacy entry | Python |
+| Cylinder Internal Flow / Oblique Cut | legacy entry | Python |
+| OECD/NEA–Vattenfall Tee | `occ_native` | Python |
+| OECD/NEA–Vattenfall Tee | `occ_to_stl` | Python |
+| OECD/NEA–Vattenfall Tee | `manual_stl` | Python |
+| Square-Duct Tee | `manual_stl` | Python |
+| Square-Duct Tee | `occ_native` | Python |
+| Square-Duct Tee | `occ_to_stl` | Python |
+| Square-Duct Tee | `generic_planar_cut` | Python |
+| Circular-Duct Tee | `manual_stl` | Python |
+| Circular-Duct Tee | `occ_native` | Python |
+| Circular-Duct Tee | `occ_to_stl` | Python |
+| Circular-Duct Tee | `generic_planar_cut` | Python |
+| Circular-Duct Tee | `occ_native` | Hybrid |
+| Circular-Duct Tee | `occ_native` | CPP |
+| Straight Circular Diffuser | `manual_stl` | Python |
+| Straight Circular Diffuser | `occ_native` | Python |
+| Straight Circular Diffuser | `occ_to_stl` | Python |
+| Straight Circular Diffuser | `generic_planar_cut` | Python |
+| Rectangular Straight Diffuser | `manual_stl` | Python |
+| Rectangular Straight Diffuser | `occ_native` | Python |
+| Rectangular Straight Diffuser | `occ_to_stl` | Python |
+| Rectangular Straight Diffuser | `generic_planar_cut` | Python |
+
+The Circular-Duct Tee `occ_native` Hybrid and CPP paths are a distinct issue: their direct OCC-native CLI path does not create the route workspace's `events/` directory. The native volume pipeline may produce its default event JSONL beside the mesh under `results/`; that does not satisfy the required `case/events/` location.
+
+#### Confirmed call-path families
+
+The remaining 106 entries are statically covered by shared route/event runners or explicit native C++ event paths, including Pipe Bend (90 Degree and S-Bend), Circular Pipe, Rectangular and Hexagonal Duct, Rectangular C-Bend Diffuser, the CPP/Hybrid paths for the two other diffuser examples, and the non-missing OECD/NEA and Tee routes.
+
+Examples of the shared event-producing paths include:
+
+- `pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_route.py`;
+- `pipe_bend/s_bend/automatic_tetrahedra/run_s_bend_route.py`;
+- `straight_duct/rectangular_duct/run_case.py` and `straight_duct/hexagonal_duct/run_case.py`;
+- `variable_section_duct/rectangular_c_bend_diffuser/geometry/python/run_routes.py`;
+- `grid/stl_to_gmsh/run_variable_section_pipe_cpp_case.py` and `grid/stl_to_gmsh/run_rectangular_diffuser_cpp_case.py`;
+- `pipe_tee/circular_duct/automatic_tetrahedra/run_cpp_route.py` and the route-specific native C++ event paths;
+- the OECD/NEA C++ composite CLI, which creates the route `events/` directory and emits route/stage event records.
+
+#### Next step
+
+The static round is complete. The 28 MISSING entries are now explicit repair targets; they should not be disguised as runtime uncertainty. If a subsequent runtime pass is requested, run only after these known gaps are addressed, and validate the event files actually emitted without hard-coding file counts, START counts, or a universal stage list. Keep all generated event data in isolated workspaces outside the source tree.
