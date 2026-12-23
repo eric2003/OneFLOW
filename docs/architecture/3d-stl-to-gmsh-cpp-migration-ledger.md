@@ -139,3 +139,38 @@ A route's overall state is derived from this stage row:
 - Record the exact blocking stage and required adapter/API contract for every CPP PARTIAL, ADAPTER READY, or CORE GAP item.
 - Keep the ledger aligned with the implementation-event detector. Runtime event language is the source of truth for actual stage ownership; the ledger is the human-readable progress and acceptance view.
 - Keep target-directory naming separate from runtime classification: target kind selects `cpp/`, `hybrid/`, or `python/` at creation time; actual CORE event records determine the observed language. Never impose file-name, file-content, or runner parity between `cpp/` and `hybrid/`.
+
+## 7. Events-directory inventory audit (2026-12-23)
+
+Audit target: branch `hexin`, commit `2558428a38a63fd2ae39b2546701bd32a94f576a` (the 3-D implementation-registration commit).
+
+### 7.1 Repository-tree result
+
+A recursive Git tree scan of `grid/stl_to_gmsh/3d/` returned 693 entries, including 38 `automatic_tetrahedra/` directories and 35 README files. It found:
+
+- tracked `events/` directories: **0**;
+- tracked files below an `events/` directory: **0**.
+
+This is a source-tree inventory result, not proof that runtime event directories are missing. Git does not track empty directories, and runtime event evidence is expected to be written under each execution's case/work directory rather than committed beside source code. Therefore, do not add placeholder `.gitkeep` files to all source examples merely to make empty runtime directories visible in Git.
+
+### 7.2 Runtime contract and source inspection
+
+The event helper `tools/verification/implementation_events.py` creates the directory passed by the route and appends JSONL stage records plus `implementation_execution.log`. It does not select a universal directory itself; each route runner must pass the correct case-workspace path.
+
+Source inspection confirmed explicit `case_root / "events"` creation in at least these route implementations:
+
+- Pipe Bend / 90 Degree: `automatic_tetrahedra/run_pipe_bend_route.py`;
+- Pipe Bend / S-Bend: `automatic_tetrahedra/run_s_bend_route.py`;
+- Pipe Tee / Circular Duct: `automatic_tetrahedra/run_cpp_route.py` and `run_native_cpp_route.py`;
+- Rectangular C-Bend Diffuser route orchestration: `geometry/python/run_routes.py`.
+
+This is a source-level spot check only. It does **not** establish that every registered 3-D example and every applicable route creates its own runtime `events/` directory, nor that every execution emits complete START/END evidence.
+
+### 7.3 Audit conclusion and required follow-up
+
+- The repository currently contains no checked-in runtime event directories. This is expected if those directories are generated only when a route executes.
+- The requested all-example runtime audit is **not yet verified** by the Git-tree scan. A missing tracked directory must not be reported as a missing runtime implementation.
+- The next verification must enumerate the registered 3-D example/route/implementation entries from the Catalog, execute each applicable entry in an isolated case workspace, and then assert that its workspace contains `events/` with valid event records for the stages actually executed. The check must validate event lifecycle pairing/status and implementation identity; it must not hard-code a JSONL file count, START count, or identical stage list across routes.
+- Record unavailable prerequisites (for example, Gmsh) as `NOT RUN`, not PASS. Keep each run's logs and generated outputs outside the source tree.
+- After the runtime matrix is executed, replace this section's pending conclusion with the exact totals and list of missing example/route/implementation entries. Do not mark the all-example audit complete until that matrix has been checked.
+
