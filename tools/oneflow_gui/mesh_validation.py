@@ -70,7 +70,7 @@ def _normalize_implementation_event_directory(case_directory: Path) -> Path:
                 continue
             destination = events_directory / source.name
             if destination.exists():
-                with destination.open("a", encoding="utf-8", newline="\\n") as output:
+                with destination.open("a", encoding="utf-8", newline="\n") as output:
                     output.write(source.read_text(encoding="utf-8"))
                 source.unlink()
             else:
