@@ -57,8 +57,13 @@ the same lifecycle contract through `refresh_route_event_directory()`.
 The shared native volume-mesh pipeline also canonicalizes legacy event paths
 that point directly into the stl_to_gmsh/results directory: its JSONL event
 file and implementation_execution.log are redirected together into the sibling
-stl_to_gmsh/events directory. Meshes and native validation reports remain
-in results. This keeps the event location consistent even when an older route
+stl_to_gmsh/events directory. The Mesh-to-CFD GUI applies a final route-boundary
+normalization after the producer exits: it always ensures the case-level
+events/ directory exists and moves any direct *.events.jsonl files or
+implementation_execution.log left in input/ or results/ into that directory.
+If a same-named event stream already exists, records are appended rather than
+overwritten. Meshes and reports remain in results; input artifacts remain in
+input. This keeps the event location consistent even when an older route
 adapter still supplies a result-directory event path.
 
 This setup is performed once at the route boundary, not by each stage writer:
