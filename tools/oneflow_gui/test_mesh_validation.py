@@ -4206,14 +4206,23 @@ class HybridCppInventoryTest(unittest.TestCase):
         )
         entry = next(item for item in catalog["cases"] if item["id"] == "stl_to_gmsh_circular_pipe")
         implementations = entry["execution"]["implementations"]
-        self.assertEqual([item["id"] for item in implementations], ["hybrid"])
-        self.assertEqual(implementations[0]["kind"], "hybrid")
-        self.assertEqual(implementations[0]["workspace_component"], "hybrid")
-        self.assertEqual(entry["execution"]["script"], implementations[0]["script"])
-        runner = root / implementations[0]["script"]
-        self.assertTrue(runner.is_file())
-        source = runner.read_text(encoding="utf-8")
-        self.assertIn("run_pipe_bend_cpp_case", source)
+        self.assertEqual(
+            [item["id"] for item in implementations],
+            ["python_reference", "hybrid"],
+        )
+        python = implementations[0]
+        hybrid = implementations[1]
+        self.assertEqual(python["kind"], "python")
+        self.assertEqual(python["workspace_component"], "python")
+        self.assertEqual(hybrid["kind"], "hybrid")
+        self.assertEqual(hybrid["workspace_component"], "hybrid")
+        self.assertEqual(entry["execution"]["script"], python["script"])
+        python_runner = root / python["script"]
+        self.assertTrue(python_runner.is_file())
+        self.assertIn("generate_circular_pipe.py", python_runner.read_text(encoding="utf-8"))
+        hybrid_runner = root / hybrid["script"]
+        self.assertTrue(hybrid_runner.is_file())
+        self.assertIn("run_pipe_bend_cpp_case", hybrid_runner.read_text(encoding="utf-8"))
         shared_runner = root / "grid" / "stl_to_gmsh" / "run_pipe_geometry_case.py"
         shared_source = shared_runner.read_text(encoding="utf-8")
         self.assertIn("VOLUME_MESHER", shared_source)

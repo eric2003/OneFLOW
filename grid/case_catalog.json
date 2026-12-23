@@ -1239,10 +1239,17 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/circular_pipe/automatic_tetrahedra/run_circular_pipe_hybrid_case.py",
+        "script": "grid/stl_to_gmsh/3d/circular_pipe/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
+          {
+            "id": "python_reference",
+            "label": "Python Reference",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/circular_pipe/automatic_tetrahedra/python/run_case.py",
+            "workspace_component": "python"
+          },
           {
             "id": "hybrid",
             "label": "Hybrid",
