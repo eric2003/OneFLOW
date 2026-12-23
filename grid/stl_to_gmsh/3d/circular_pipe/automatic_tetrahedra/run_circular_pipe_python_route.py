@@ -81,7 +81,7 @@ def _volume_mesh(stl: Path, mesh: Path, gmsh: str, mesh_size: float,
 
 
 def _occ_geo(radius: float, length: float, mesh_size: float, msh_version: float) -> str:
-    eps = max(1.0e-7, length * 1.0e-8, radius * 1.0e-8)
+    eps = max(1.0e-4, radius * 1.0e-2)
     return "\n".join((
         'SetFactory("OpenCASCADE");',
         f"Mesh.MeshSizeMin = {mesh_size:.17g};",

@@ -40,12 +40,14 @@
           "verification_status": "not_run"
         },
         "hybrid": {
-          "status": "not_started",
-          "verification_status": "not_run"
+          "status": "partial",
+          "verification_status": "not_run",
+          "notes": "A shared Hybrid compatibility entry already uses the native C++ circular-pipe geometry CORE and the Python volume mesher. The four-route Hybrid implementation and its route-specific evidence remain to be completed."
         },
         "cpp": {
-          "status": "not_started",
-          "verification_status": "not_run"
+          "status": "partial",
+          "verification_status": "not_run",
+          "notes": "Native C++ source geometry exists, but the current circular-pipe runner delegates volume meshing to Python. This is not a pure CPP route."
         }
       },
       "stages": [
@@ -63,11 +65,13 @@
         },
         "hybrid": {
           "status": "not_started",
-          "verification_status": "not_run"
+          "verification_status": "not_run",
+          "notes": "No route-specific Hybrid implementation has been registered; the shared native C++ geometry capability may be reused where the route supports it."
         },
         "cpp": {
           "status": "not_started",
-          "verification_status": "not_run"
+          "verification_status": "not_run",
+          "notes": "No route-specific native C++ CORE implementation has been registered or verified for this route."
         }
       },
       "stages": [
@@ -85,11 +89,13 @@
         },
         "hybrid": {
           "status": "not_started",
-          "verification_status": "not_run"
+          "verification_status": "not_run",
+          "notes": "No route-specific Hybrid implementation has been registered; the shared native C++ geometry capability may be reused where the route supports it."
         },
         "cpp": {
           "status": "not_started",
-          "verification_status": "not_run"
+          "verification_status": "not_run",
+          "notes": "No route-specific native C++ CORE implementation has been registered or verified for this route."
         }
       },
       "stages": [
@@ -108,11 +114,13 @@
         },
         "hybrid": {
           "status": "not_started",
-          "verification_status": "not_run"
+          "verification_status": "not_run",
+          "notes": "No route-specific Hybrid implementation has been registered; the shared native C++ geometry capability may be reused where the route supports it."
         },
         "cpp": {
           "status": "not_started",
-          "verification_status": "not_run"
+          "verification_status": "not_run",
+          "notes": "No route-specific native C++ CORE implementation has been registered or verified for this route."
         }
       },
       "stages": [
