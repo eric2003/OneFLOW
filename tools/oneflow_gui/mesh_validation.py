@@ -49,6 +49,35 @@ def _catalog(root: Path) -> dict:
     return value
 
 
+def _normalize_implementation_event_directory(case_directory: Path) -> Path:
+    """Keep every route event stream in the case's single events/ directory.
+
+    Older adapters may still emit native diagnostic JSONL files beside meshes
+    in results/. Move only direct event records and the implementation log;
+    mesh/report artifacts, nested evidence, and unrelated files are untouched.
+    """
+    case_directory = Path(case_directory)
+    events_directory = case_directory / "events"
+    events_directory.mkdir(parents=True, exist_ok=True)
+    for source_directory in (case_directory / "results", case_directory / "input"):
+        if not source_directory.is_dir():
+            continue
+        for source in source_directory.iterdir():
+            if not source.is_file() or not (
+                source.name == "implementation_execution.log"
+                or source.name.endswith(".events.jsonl")
+            ):
+                continue
+            destination = events_directory / source.name
+            if destination.exists():
+                with destination.open("a", encoding="utf-8", newline="\\n") as output:
+                    output.write(source.read_text(encoding="utf-8"))
+                source.unlink()
+            else:
+                source.replace(destination)
+    return events_directory
+
+
 def _mesh_validation_entries(catalog: dict) -> list[dict]:
     """Return executable mesh Cases plus explicit validation-only mesh inputs."""
     cases = catalog.get("cases", [])
@@ -2568,6 +2597,9 @@ def run_mesh_validation(
             except (OSError, ValueError, json.JSONDecodeError, IndexError) as error:
                 status, message = "failed", f"CGNS geometry lineage verification failed: {error}"
 
+        if step.case_id == "stl_to_gmsh":
+            _normalize_implementation_event_directory(step.directory)
+
         output: list[str] = []
         process_result = None
         def emit(line: str) -> None:
@@ -2583,6 +2615,9 @@ def run_mesh_validation(
                 status, message = process_result.status, process_result.message
             except OSError as error:
                 status, message = "failed", str(error)
+            finally:
+                if step.case_id == "stl_to_gmsh":
+                    _normalize_implementation_event_directory(step.directory)
 
         if status == "succeeded" and step.case_id == "gmsh_to_cgns":
             try:
