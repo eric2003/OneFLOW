@@ -740,7 +740,11 @@ def build_mesh_validation_cases(
             None,
         )
         workspace_component = (
-            selected_variant.get("workspace_component", resolved_implementation_id)
+            (
+                selected_variant.get("workspace_component")
+                or selected_variant.get("target_kind")
+                or resolved_implementation_id
+            )
             if selected_variant is not None else None
         )
         if isinstance(workspace_component, str) and workspace_component:
@@ -900,7 +904,11 @@ def mesh_validation_workspace(
     selected = selection.implementation if selection is not None else None
     if selected is not None:
         selected_id = selection.implementation_id
-        workspace_component = selected.get("workspace_component", selected_id)
+        workspace_component = (
+            selected.get("workspace_component")
+            or selected.get("target_kind")
+            or selected_id
+        )
         if (
             not isinstance(workspace_component, str)
             or not workspace_component
@@ -914,7 +922,11 @@ def mesh_validation_workspace(
                 f"Invalid geometry implementation workspace component: "
                 f"{workspace_component!r}"
             )
-        if len(implementations) > 1 or "workspace_component" in selected:
+        if (
+            len(implementations) > 1
+            or "workspace_component" in selected
+            or "target_kind" in selected
+        ):
             implementation_component = workspace_component
     elif implementation_id is not None:
         raise ValueError(
