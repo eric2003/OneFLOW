@@ -1,62 +1,68 @@
 """Contract tests for the CPP-target Manual STL migration ledger."""
 from __future__ import annotations
 
-import json
+import copy
 import unittest
-from pathlib import Path
 
-
-REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-LEDGER_PATH = (
-    REPOSITORY_ROOT
-    / "tools"
-    / "verification"
-    / "data"
-    / "cpp_manual_stl_migration.json"
+from tools.verification.cpp_manual_stl_migration import (
+    EXPECTED_CASES,
+    load_ledger,
+    render_progress_report,
+    validate_ledger,
 )
-EXPECTED_CASES = {
-    "rectangular_c_bend_diffuser",
-    "rectangular_straight_diffuser",
-    "straight_circular_diffuser",
-    "hexagonal_duct",
-    "rectangular_duct",
-    "pipe_bend/90_degree",
-    "pipe_bend/s_bend",
-    "pipe_tee/circular_duct",
-    "pipe_tee/oecd_nea_vattenfall",
-    "pipe_tee/square_duct",
-}
-VALID_CASE_STATUSES = {"NOT_ASSESSED", "PARTIAL", "VERIFIED"}
 
 
 class CPPManualSTLMigrationLedgerTest(unittest.TestCase):
     def test_ledger_scope_and_status_contract(self) -> None:
-        ledger = json.loads(LEDGER_PATH.read_text(encoding="utf-8"))
-
+        ledger = load_ledger()
         self.assertEqual(ledger["schema_version"], 1)
         self.assertEqual(ledger["batch_id"], "CPP_MANUAL_STL")
         self.assertEqual(ledger["target_language"], "cpp")
         self.assertEqual(ledger["route"], "manual_stl")
-        self.assertIn(ledger["status"], {"IN_PROGRESS", "COMPLETED"})
+        self.assertEqual(len(ledger["cases"]), len(EXPECTED_CASES))
+        self.assertEqual({case["id"] for case in ledger["cases"]}, EXPECTED_CASES)
+        self.assertEqual(validate_ledger(ledger), [])
 
-        cases = ledger["cases"]
-        self.assertIsInstance(cases, list)
-        self.assertEqual(len(cases), len(EXPECTED_CASES))
-        self.assertEqual({case["id"] for case in cases}, EXPECTED_CASES)
+    def test_verified_does_not_mean_human_approved(self) -> None:
+        ledger = load_ledger()
+        case = copy.deepcopy(ledger["cases"][0])
+        case["status"] = "VERIFIED"
+        self.assertEqual(case["approval_status"], "PENDING")
+        self.assertEqual(validate_ledger({**ledger, "cases": [case] + ledger["cases"][1:]}),
+                         ["case inventory does not match the ten expected cases"])
 
-        for case in cases:
-            with self.subTest(case=case["id"]):
-                self.assertIn(case["status"], VALID_CASE_STATUSES)
-                self.assertIsInstance(case["known_cpp_pass_stages"], list)
-                self.assertIsInstance(case["notes"], str)
-                self.assertTrue(case["notes"].strip())
+    def test_approved_requires_verified_status_and_metadata(self) -> None:
+        ledger = load_ledger()
+        case = ledger["cases"][0]
+        case["approval_status"] = "APPROVED"
+        case["approval"] = {
+            "approved_by": "reviewer",
+            "approved_at": "2026-12-23T10:00:00Z",
+            "evidence_commit": "a" * 40,
+        }
+        errors = validate_ledger(ledger)
+        self.assertTrue(any("approval requires technical status VERIFIED" in e for e in errors))
 
-    def test_batch_cannot_be_completed_with_unverified_cases(self) -> None:
-        ledger = json.loads(LEDGER_PATH.read_text(encoding="utf-8"))
-        if ledger["status"] == "COMPLETED":
-            self.assertTrue(
-                all(case["status"] == "VERIFIED" for case in ledger["cases"])
-            )
+    def test_completed_requires_all_cases_verified_and_approved(self) -> None:
+        ledger = load_ledger()
+        ledger["status"] = "COMPLETED"
+        errors = validate_ledger(ledger)
+        self.assertTrue(any("batch COMPLETED requires all ten cases" in e for e in errors))
+
+    def test_pending_entries_cannot_carry_approval_metadata(self) -> None:
+        ledger = load_ledger()
+        ledger["cases"][0]["approval"]["approved_by"] = "someone"
+        errors = validate_ledger(ledger)
+        self.assertTrue(any("pending approval must not contain" in e for e in errors))
+
+    def test_report_is_read_only_and_separates_statuses(self) -> None:
+        ledger = load_ledger()
+        before = copy.deepcopy(ledger)
+        report = render_progress_report(ledger)
+        self.assertEqual(ledger, before)
+        self.assertIn("Technical status", report)
+        self.assertIn("Human approval", report)
+        self.assertIn("Automated verification cannot approve", report)
 
 
 if __name__ == "__main__":
