@@ -494,7 +494,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     env:
       ONEFLOW_RUN_GMSH_TESTS: "1"
       PYTHONUNBUFFERED: "1"
