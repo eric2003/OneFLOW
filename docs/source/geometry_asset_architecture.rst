@@ -86,9 +86,17 @@ Initial repository registry
 
 The registry is located at `grid/geometry/`:
 
-* `asset.schema.json` defines the versioned asset metadata contract.
-* `catalog.json` registers the initial unit sphere, 6:1 prolate spheroid and
-  cylinder internal-flow domain.
+* `asset.schema.json` defines the versioned asset metadata contract,
+  including multiple generator implementations for one geometry identity.
+* `catalog.json` registers 19 reusable assets: 15 three-dimensional assets
+  and 4 two-dimensional assets. These include the fixture primitives,
+  circular pipes, pipe bends, pipe tees, straight ducts and diffusers, plus
+  the planar square, adjacent-square, circular-obstacle and channel domains.
+* Every geometry Case under `grid/stl_to_gmsh/2d/` and
+  `grid/stl_to_gmsh/3d/` references its asset through
+  `geometry_asset_ids` in `grid/case_catalog.json`. The 82 Case entries
+  share 19 identities; they do not create duplicate assets for each route,
+  implementation language or mesh topology.
 * `README.md` explains registry ownership and boundaries.
 
 The initial entries refer to the existing deterministic generator
@@ -97,9 +105,20 @@ documentation in `stl_geometry_generation.rst`. This is provenance for the
 current reproducible generation path. It is explicitly not a claim that
 historical checked-in STL fixtures were emitted by that generator.
 
-The existing `grid/case_catalog.json` remains the runnable Case catalog.
-The registry does not replace it. Likewise, `grid/stl_to_gmsh/` remains a
-workflow and example collection rather than the canonical asset registry.
+The existing `grid/case_catalog.json` remains the Case catalog.
+Each geometry Case references one or more stable asset IDs through
+`geometry_asset_ids`; the array permits future multi-asset Cases. This field
+is the canonical identity link. Legacy `geometry_variant` values remain
+descriptive compatibility labels during migration. `geometry_source`
+continues to describe the route (manual STL, OCC Native, OCC-to-STL, etc.),
+while `geometry_provenance` and `geometry_stl_filename` remain
+Case/route-level evidence and filenames. Neither should be duplicated into
+the geometry identity registry as a separate asset.
+
+Likewise, `grid/stl_to_gmsh/` remains a workflow and example collection
+rather than the canonical asset registry. Route variants, implementation
+languages, STL tessellations, cuts and volume meshes are representations or
+workflow outputs of the referenced asset, not new geometry identities.
 
 Format and capability policy
 ----------------------------

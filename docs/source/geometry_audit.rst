@@ -23,7 +23,11 @@ failure uses the normal Python CLI error behavior.
 ## First-stage checks
 
 - Geometry asset IDs and executable case IDs are present and unique.
-- Asset generator source and tutorial references resolve inside the repository.
+- Every Case entry under `grid/stl_to_gmsh/2d/` and
+  `grid/stl_to_gmsh/3d/` declares non-empty `geometry_asset_ids`; every
+  referenced ID resolves to exactly one Geometry Catalog asset.
+- All declared singular and plural generator source paths, source
+  representation paths, and tutorial references resolve inside the repository.
 - Parametric asset definitions declare a parameter object.
 - Cases without an `execution` declaration are treated as non-executable
   catalog/navigation records and reported separately as skipped.

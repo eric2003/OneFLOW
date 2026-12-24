@@ -24,6 +24,22 @@ Every representation should be traceable to its asset definition and, where appl
 
 Historical fixtures with unknown original authorship or generator must remain marked as unknown; a newer reproducible generator must not be retroactively claimed as their source.
 
+## Case references
+
+`grid/geometry/catalog.json` is the single registry of reusable geometry identities. `grid/case_catalog.json` remains the registry of Cases and references those identities through `geometry_asset_ids`. The reference is an array so a future Case can legitimately depend on more than one asset; each current STL-to-Gmsh geometry Case has one reference.
+
+The current registry covers 19 assets: 15 three-dimensional definitions and 4 two-dimensional definitions. The 82 catalog entries under `grid/stl_to_gmsh/2d/` and `grid/stl_to_gmsh/3d/` share these identities across Python, Hybrid, C++, and geometry routes. A mesh-topology variant, implementation language, OCC route, STL export, planar cut, or volume mesh does not create a new geometry asset by itself.
+
+Case-level fields retain their distinct responsibilities:
+
+- `geometry_asset_ids` is the canonical link to reusable geometry identity.
+- `geometry_source` describes how that Case obtains or constructs its geometry (for example, `manual_stl` or `occ_native`); it is not an asset ID.
+- `geometry_variant` is retained as a legacy descriptive label during migration and is not the authoritative identity.
+- `geometry_provenance` describes the route-specific source/generation evidence and must not be mistaken for the asset's complete provenance.
+- `geometry_stl_filename` describes a route input/output filename, not a distinct geometry asset.
+
+Asset-level provenance supports both the existing singular `provenance.generator` field and `provenance.generators` for multiple known generator implementations. Unknown historical fixture origins remain explicitly unknown.
+
 ## Boundaries
 
 - `grid/case_catalog.json` remains the catalog of runnable development Cases.
