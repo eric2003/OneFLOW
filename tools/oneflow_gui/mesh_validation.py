@@ -43,6 +43,11 @@ _CFD_TEMPLATES = (
 DEFAULT_PIPE_TEE_OPERATING_MODE = "main_left_branch_inlets"
 
 
+def _catalog(repository_root: Path) -> dict:
+    """Backward-compatible catalog accessor for GUI callers and tests."""
+    return load_repository_catalog(repository_root)
+
+
 def _normalize_implementation_event_directory(case_directory: Path) -> Path:
     """Keep every route event stream in the case's single events/ directory.
 
@@ -378,7 +383,7 @@ def progressive_mesh_case_summaries(
     root = Path(repository_root).resolve()
     catalog_ids = {
         str(item["id"])
-        for item in _mesh_validation_entries(load_repository_catalog(root))
+        for item in _mesh_validation_entries(load_repository_catalog(root, validate=False))
         if isinstance(item, dict) and "id" in item
     }
     summaries = []

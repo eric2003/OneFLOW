@@ -21,14 +21,25 @@ CATALOG_SCHEMA = "oneflow.case-catalog"
 CASE_SCHEMA = "oneflow.case"
 
 
-def load_repository_catalog(repository_root: Path) -> dict[str, Any]:
+def load_repository_catalog(
+    repository_root: Path, *, validate: bool = True,
+) -> dict[str, Any]:
     """Load the Case Catalog associated with a repository root.
 
     Keep repository discovery at the boundary: standalone user projects should
     use their own manifest rather than assume they contain the repository grid.
+    Set validate=False only for callers that must inspect an entry's location
+    before validating the complete catalog.
     """
     root = Path(repository_root).expanduser().resolve()
-    return load_catalog(root / "grid" / "case_catalog.json")
+    catalog_path = root / "grid" / "case_catalog.json"
+    if validate:
+        return load_catalog(catalog_path)
+    with catalog_path.open("r", encoding="utf-8-sig") as stream:
+        catalog = json.load(stream)
+    if not isinstance(catalog, dict):
+        raise ValueError("Catalog root must be an object")
+    return catalog
 
 
 def load_catalog(catalog_path: Path) -> dict[str, Any]:
