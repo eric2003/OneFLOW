@@ -126,12 +126,30 @@ class PythonRuntimePolicyAuditTest(unittest.TestCase):
             self.assertEqual(len(violations), 1)
             self.assertIn("shared cache bootstrap", violations[0])
 
-    def test_accepts_grid_package_bootstrap_before_dynamic_loader(self):
+    def test_rejects_grid_import_without_repository_path_bootstrap(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             entry = root / "grid" / "stl_to_gmsh" / "3d" / "case" / "run_case.py"
             entry.parent.mkdir(parents=True)
             entry.write_text(
+                "import grid  # noqa: F401 -- package initialization applies the shared runtime bootstrap\\n"
+                "import runpy\\n"
+                "runpy.run_path('helper.py')\\n",
+                encoding="utf-8",
+            )
+            violations = find_dynamic_loader_violations(root)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("shared cache bootstrap", violations[0])
+
+    def test_accepts_grid_package_bootstrap_after_repository_path_setup(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            entry = root / "grid" / "stl_to_gmsh" / "3d" / "case" / "run_case.py"
+            entry.parent.mkdir(parents=True)
+            entry.write_text(
+                "REPOSITORY_ROOT = Path('/repo')\\n"
+                "if str(REPOSITORY_ROOT) not in sys.path:\\n"
+                "    sys.path.insert(0, str(REPOSITORY_ROOT))\\n"
                 "import grid  # noqa: F401 -- package initialization applies the shared runtime bootstrap\\n"
                 "import runpy\\n"
                 "runpy.run_path('helper.py')\\n",
