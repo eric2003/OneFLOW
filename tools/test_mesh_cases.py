@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from mesh_cases import load_catalog, validate_case, validate_profile
+from mesh_cases import load_catalog, load_repository_catalog, validate_case, validate_profile
 from case_lifecycle import validate_lifecycle_contract
 from verification.history_fixture_path_audit import find_stale_fixture_references
 
@@ -18,6 +18,10 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 
 
 class MeshCaseCatalogTest(unittest.TestCase):
+    def test_repository_catalog_loader_uses_explicit_repository_root(self) -> None:
+        catalog = load_repository_catalog(REPOSITORY_ROOT)
+        self.assertEqual(catalog, load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json"))
+
     def test_repository_catalog_entries_resolve(self) -> None:
         catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")
         self.assertGreaterEqual(len(catalog["cases"]), 4)

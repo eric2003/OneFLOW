@@ -31,7 +31,7 @@ from tools.oneflow_gui.workflow_plan import build_case_graph_plan
 from tools.oneflow_gui.workflow_process import ProcessResult, run_process
 from tools.oneflow_gui.workflow_runtime_overrides import apply_runtime_overrides
 from tools.case_lifecycle import validate_lifecycle_contract
-from tools.mesh_cases import load_catalog
+from tools.mesh_cases import load_repository_catalog
 from tools.oneflow_gui.implementation_selection import resolve_case_implementation
 from tools.oneflow_gui.path_utils import paths_equal
 
@@ -41,11 +41,6 @@ _CFD_TEMPLATES = (
 )
 
 DEFAULT_PIPE_TEE_OPERATING_MODE = "main_left_branch_inlets"
-
-
-def _catalog(root: Path) -> dict:
-    """Load the validated repository Case Catalog through its shared loader."""
-    return load_catalog(Path(root).resolve() / "grid" / "case_catalog.json")
 
 
 def _normalize_implementation_event_directory(case_directory: Path) -> Path:
@@ -90,7 +85,7 @@ def mesh_case_implementation_options(
     repository_root: Path, mesh_case_id: str,
 ) -> tuple[tuple[str, str, bool], ...]:
     """Return catalog-declared geometry producer choices for one mesh Case."""
-    catalog = _catalog(Path(repository_root).resolve())
+    catalog = load_repository_catalog(repository_root)
     entry = next(
         (item for item in _mesh_validation_entries(catalog)
          if item.get("id") == mesh_case_id),
@@ -167,7 +162,7 @@ def mesh_case_runtime_arguments(
     repository_root: Path, mesh_case_id: str, values: dict[str, Any],
 ) -> tuple[str, ...]:
     """Build optional runner arguments from catalog-declared runtime options."""
-    catalog = _catalog(Path(repository_root).resolve())
+    catalog = load_repository_catalog(repository_root)
     entry = next(
         (item for item in _mesh_validation_entries(catalog)
          if item.get("id") == mesh_case_id),
@@ -213,7 +208,7 @@ def mesh_case_implementation_language(
     repository_root: Path, mesh_case_id: str,
 ) -> str:
     """Return the declared language for a legacy single-producer mesh Case."""
-    catalog = _catalog(Path(repository_root).resolve())
+    catalog = load_repository_catalog(repository_root)
     entry = next(
         (item for item in _mesh_validation_entries(catalog)
          if item.get("id") == mesh_case_id),
@@ -331,7 +326,7 @@ def mesh_case_groups(
     repository_root: Path,
 ) -> tuple[tuple[str, tuple[tuple[str, str], ...]], ...]:
     """Group selectable geometry-producing mesh Cases by spatial dimension."""
-    entries = _mesh_validation_entries(_catalog(Path(repository_root).resolve()))
+    entries = _mesh_validation_entries(load_repository_catalog(repository_root))
     grouped: dict[int | None, list[tuple[str, str]]] = {2: [], 3: [], None: []}
     for item in entries:
         if item.get("group") != "STL to Gmsh":
@@ -383,7 +378,7 @@ def progressive_mesh_case_summaries(
     root = Path(repository_root).resolve()
     catalog_ids = {
         str(item["id"])
-        for item in _mesh_validation_entries(_catalog(root))
+        for item in _mesh_validation_entries(load_repository_catalog(root))
         if isinstance(item, dict) and "id" in item
     }
     summaries = []
@@ -408,7 +403,7 @@ def progressive_mesh_case_summaries(
 
 def mesh_case_choices(repository_root: Path) -> tuple[tuple[str, str], ...]:
     """List selectable geometry-producing STL-to-Gmsh Cases."""
-    entries = _mesh_validation_entries(_catalog(Path(repository_root).resolve()))
+    entries = _mesh_validation_entries(load_repository_catalog(repository_root))
     choices = tuple(
         (str(item["id"]), str(item.get("title", item["id"])))
         for item in entries
@@ -458,7 +453,7 @@ def mesh_case_requires_oneflow_executable(
 ) -> bool:
     """Whether the Case's currently declared workflow invokes OneFLOW."""
     root = Path(repository_root).resolve()
-    catalog = _catalog(root)
+    catalog = load_repository_catalog(root)
     entry = next(
         (item for item in _mesh_validation_entries(catalog) if item.get("id") == mesh_case_id),
         None,
@@ -509,7 +504,7 @@ def mesh_case_lifecycle_summary(
 ) -> dict | None:
     """Return validated lifecycle milestones for GUI discovery and status display."""
     root = Path(repository_root).resolve()
-    catalog = _catalog(root)
+    catalog = load_repository_catalog(root)
     entry = next(
         (item for item in _mesh_validation_entries(catalog) if item.get("id") == mesh_case_id),
         None,
@@ -612,7 +607,7 @@ def build_mesh_validation_cases(
 ) -> list[dict]:
     """Build the current STL -> Gmsh -> CGNS -> OneFLOW -> CFD route."""
     root = Path(repository_root).resolve()
-    catalog = _catalog(root)
+    catalog = load_repository_catalog(root)
     mesh = next((x for x in _mesh_validation_entries(catalog) if x.get("id") == mesh_case_id), None)
     if mesh is None:
         raise ValueError(f"Unknown mesh-generation Case: {mesh_case_id!r}")
@@ -806,7 +801,7 @@ def mesh_validation_workspace(
     """Return a Case-owned workspace keyed by geometry family, source and method."""
     root = Path(repository_root).resolve()
     entry = next(
-        (item for item in _mesh_validation_entries(_catalog(root)) if item.get("id") == mesh_case_id),
+        (item for item in _mesh_validation_entries(load_repository_catalog(root)) if item.get("id") == mesh_case_id),
         None,
     )
     if entry is None:
@@ -937,7 +932,7 @@ def mesh_validation_workspace(
     relative_case = Path(*case_directory.parts[1:])
     current_parts = relative_case.parts
     overlapping = False
-    for other in _mesh_validation_entries(_catalog(root)):
+    for other in _mesh_validation_entries(load_repository_catalog(root)):
         if other.get("id") == mesh_case_id:
             continue
         other_directory = Path(str(other.get("directory", "")))
@@ -2267,7 +2262,7 @@ def run_mesh_validation(
     if max_steps < 1:
         raise ValueError("CFD smoke-test steps must be at least one.")
 
-    catalog = _catalog(REPOSITORY_ROOT)
+    catalog = load_repository_catalog(REPOSITORY_ROOT)
     mesh_entry = next(
         (item for item in _mesh_validation_entries(catalog) if item.get("id") == mesh_case_id),
         None,

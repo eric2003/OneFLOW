@@ -15,16 +15,11 @@ from .path_utils import (
     relative_path_within,
 )
 from .user_data_paths import UserDataPaths
-from tools.mesh_cases import load_catalog
+from tools.mesh_cases import load_repository_catalog
 
 _PROJECT_SCHEMA = "oneflow.mesh-generation-project"
 _GENERIC_3D_VALIDATION_CASE = "stl_to_gmsh_generic_3d_mesh_handoff"
 _LEGACY_GENERIC_3D_VALIDATION_CASE = "stl_to_gmsh_python_prolate_spheroid_automatic_tetrahedra"
-
-
-def _catalog(root: Path) -> dict:
-    """Load the validated repository Case Catalog through its shared loader."""
-    return load_catalog(Path(root).resolve() / "grid" / "case_catalog.json")
 
 
 def _slug(value: str) -> str:
@@ -36,7 +31,7 @@ def _slug(value: str) -> str:
 
 def mesh_project_templates(repository_root: Path) -> tuple[tuple[str, str], ...]:
     """Return supported closed 3-D STL templates from the Case Catalog."""
-    entries = _catalog(repository_root).get("cases", [])
+    entries = load_repository_catalog(repository_root).get("cases", [])
     result = []
     for item in entries:
         if item.get("group") != "STL to Gmsh" or item.get("dimension") != 3:
@@ -51,7 +46,7 @@ def mesh_project_templates(repository_root: Path) -> tuple[tuple[str, str], ...]
 
 def _entry(repository_root: Path, case_id: str) -> dict:
     entry = next(
-        (item for item in _catalog(repository_root)["cases"] if item.get("id") == case_id),
+        (item for item in load_repository_catalog(repository_root)["cases"] if item.get("id") == case_id),
         None,
     )
     if (
