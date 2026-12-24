@@ -933,7 +933,7 @@ class MeshGenerationDialogTest(unittest.TestCase):
         dialog = StlToGmshDialog(self.repository_root)
         try:
             expected_stl = (
-                self.repository_root / "grid" / "stl_to_gmsh" / "3d"
+                self.repository_root / "grid" / "stl_to_gmsh" / "3d" / "fixtures"
                 / "cylinder_internal_flow" / "automatic_tetrahedra"
                 / "cpp" / "input" / "model.stl"
             )
@@ -2012,6 +2012,17 @@ class RectangularCBendStlToGmshPresetTest(unittest.TestCase):
         finally:
             dialog.close()
 
+
+
+def load_tests(
+    loader: unittest.TestLoader,
+    standard_tests: unittest.TestSuite,
+    pattern: str | None,
+) -> unittest.TestSuite:
+    """Run this module's GUI tests in isolated, ordered functional groups."""
+    from tools.oneflow_gui.mesh_generation_dialog_test_groups import build_grouped_test_suite
+
+    return build_grouped_test_suite()
 
 
 if __name__ == "__main__":

@@ -1921,7 +1921,7 @@ class StlToGmshDialog(QDialog):
         """Return the bundled STL, native validation Case and Python template Case."""
         if preset == "cylinder_internal_flow":
             case_directory = (
-                self._repository_root / "grid" / "stl_to_gmsh" / "3d"
+                self._repository_root / "grid" / "stl_to_gmsh" / "3d" / "fixtures"
                 / "cylinder_internal_flow" / "automatic_tetrahedra"
             )
             return (
