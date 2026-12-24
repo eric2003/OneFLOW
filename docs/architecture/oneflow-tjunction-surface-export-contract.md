@@ -141,8 +141,8 @@ The current Python reference adapter is
 
 ### MSH format policy
 
-- **Default:** MSH 4.1 is used when no format is specified for new surface and volume mesh generation.
-- **Compatibility:** MSH 2.2 remains readable and can be explicitly selected with `--msh-version 2.2` where a legacy consumer requires it.
+- **Default and production policy:** MSH 4.1 is used for all normal surface and volume mesh generation. Production route adapters must not select MSH 2.2.
+- **Backup compatibility:** MSH 2.2 readers and explicit `--msh-version 2.2` switches remain available for legacy-file recovery and external interoperability. They are not part of the normal OneFLOW route workflow; do not add new MSH 2.2 dependencies.
 - **Parsing contract:** Python and native C++ readers dispatch from the file header and map both ASCII formats into the same physical-group/triangle contract. Neither parser silently downgrades a mesh.
 - **Verification:** CI must exercise both formats, including sparse/non-contiguous entity tags in MSH 4.1 and explicit MSH 2.2 compatibility.
 

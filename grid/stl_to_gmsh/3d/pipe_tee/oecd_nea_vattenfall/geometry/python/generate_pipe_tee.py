@@ -348,7 +348,7 @@ def main() -> int:
     parser.add_argument("--source-surface-mesh-size", "--mesh-size", dest="source_surface_mesh_size", type=float, default=DEFAULTS["source_surface_mesh_size"])
     parser.add_argument("--operating-mode", choices=("main_left_branch_inlets", "main_inlets", "branch_inlet"), default="main_left_branch_inlets")
     parser.add_argument("--msh-version", choices=("2.2", "4.1"), default="4.1",
-                        help="source Gmsh surface mesh format; default is MSH 4.1; MSH 2.2 remains supported")
+                        help="source Gmsh surface mesh format; default is MSH 4.1; MSH 2.2 is an explicit backup compatibility mode only")
     parser.add_argument("--extract-msh", type=Path)
     parser.add_argument("--generator-kind", choices=("python", "cpp"), default="python")
     parser.add_argument("--generator-source", type=Path)
