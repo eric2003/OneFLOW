@@ -200,6 +200,48 @@ class GeometryAuditTest(unittest.TestCase):
             report["issues"],
         )
 
+
+    def test_case_geometry_asset_reference_must_resolve(self) -> None:
+        root = self._repository(cpp_script="cases/cpp_runner.py")
+        case_dir = root / "grid/stl_to_gmsh/3d/fixture"
+        case_dir.mkdir(parents=True)
+        catalog_path = root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["directory"] = "grid/stl_to_gmsh/3d/fixture"
+        catalog["cases"][0]["geometry_asset_ids"] = ["geometry.missing"]
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_repository(root)
+        self.assertTrue(any(
+            "references unknown geometry asset 'geometry.missing'" in issue
+            for issue in report["issues"]
+        ), report["issues"])
+
+    def test_executable_stl_case_requires_geometry_asset_reference(self) -> None:
+        root = self._repository(cpp_script="cases/cpp_runner.py")
+        case_dir = root / "grid/stl_to_gmsh/2d/square"
+        case_dir.mkdir(parents=True)
+        catalog_path = root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["directory"] = "grid/stl_to_gmsh/2d/square"
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_repository(root)
+        self.assertTrue(any(
+            "must declare geometry_asset_ids" in issue
+            for issue in report["issues"]
+        ), report["issues"])
+
+    def test_duplicate_case_geometry_asset_reference_fails(self) -> None:
+        root = self._repository(cpp_script="cases/cpp_runner.py")
+        catalog_path = root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["geometry_asset_ids"] = ["geometry.fixture", "geometry.fixture"]
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_repository(root)
+        self.assertTrue(any(
+            "geometry_asset_ids contains duplicate references" in issue
+            for issue in report["issues"]
+        ), report["issues"])
+
     def test_duplicate_asset_id_fails(self) -> None:
         root = self._repository(cpp_script="cases/cpp_runner.py")
         catalog_path = root / "grid/geometry/catalog.json"

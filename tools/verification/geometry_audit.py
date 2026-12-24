@@ -341,12 +341,66 @@ def _audit_case_catalog(
     return checked, skipped
 
 
+
+def _audit_case_geometry_references(root: Path, issues: list[str]) -> int:
+    """Validate the shared Geometry Asset -> Case Catalog reference contract."""
+    geometry_path = root / "grid/geometry/catalog.json"
+    case_path = root / "grid/case_catalog.json"
+    geometry_catalog = _load_json(geometry_path, "geometry catalog", issues)
+    case_catalog = _load_json(case_path, "case catalog", issues)
+    if geometry_catalog is None or case_catalog is None:
+        return 0
+    assets = geometry_catalog.get("assets", [])
+    cases = case_catalog.get("cases", [])
+    asset_ids = {
+        asset.get("id") for asset in assets
+        if isinstance(asset, dict) and isinstance(asset.get("id"), str)
+    }
+    checked = 0
+    for case in cases:
+        if not isinstance(case, dict):
+            continue
+        directory = case.get("directory", "")
+        is_geometry_case = (
+            isinstance(directory, str)
+            and directory.replace("\\\\", "/").startswith(
+                ("grid/stl_to_gmsh/2d/", "grid/stl_to_gmsh/3d/")
+            )
+            and "execution" in case
+        )
+        references = case.get("geometry_asset_ids")
+        case_id = str(case.get("id", "<missing-id>"))
+        if is_geometry_case and references is None:
+            issues.append(
+                f"{case_id}: executable STL-to-Gmsh case must declare geometry_asset_ids"
+            )
+            continue
+        if references is None:
+            continue
+        if not isinstance(references, list) or not references:
+            issues.append(f"{case_id}: geometry_asset_ids must be a non-empty array")
+            continue
+        if any(not isinstance(item, str) or not item.strip() for item in references):
+            issues.append(f"{case_id}: geometry_asset_ids entries must be non-empty strings")
+            continue
+        if len(references) != len(set(references)):
+            issues.append(f"{case_id}: geometry_asset_ids contains duplicate references")
+        for asset_id in references:
+            checked += 1
+            if asset_id not in asset_ids:
+                issues.append(
+                    f"{case_id}: references unknown geometry asset {asset_id!r}"
+                )
+    return checked
+
+
 def audit_repository(repository_root: Path, geometry: str | None = None) -> dict[str, Any]:
     """Return a stable, machine-readable static audit result."""
     root = Path(repository_root).resolve()
     issues: list[str] = []
     asset_count = _audit_asset_catalog(root, issues, geometry)
     case_count, cases_skipped = _audit_case_catalog(root, issues, geometry)
+    geometry_references_checked = _audit_case_geometry_references(root, issues)
     return {
         "schema": "oneflow.geometry-audit",
         "version": 1,
@@ -356,6 +410,7 @@ def audit_repository(repository_root: Path, geometry: str | None = None) -> dict
             "assets_checked": asset_count,
             "cases_checked": case_count,
             "cases_skipped_without_execution": cases_skipped,
+            "geometry_references_checked": geometry_references_checked,
             "issue_count": len(issues),
             "status": "FAIL" if issues else "PASS",
         },

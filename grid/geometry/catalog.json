@@ -370,6 +370,614 @@
         "geometry.cylinder.internal_flow",
         "geometry.pipe_bend.90_degree"
       ]
+    },
+    {
+      "schema": "oneflow.geometry-asset",
+      "version": 1,
+      "id": "geometry.cube.unit",
+      "name": "Unit Cube",
+      "description": "Axis-aligned unit cube used by the 3D mesh-conversion fixture cases.",
+      "dimension": 3,
+      "tags": [],
+      "definition": {
+        "kind": "analytic",
+        "equations": [],
+        "parameters": {
+          "bounds": [
+            [
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              1,
+              1
+            ]
+          ]
+        },
+        "notes": "The checked-in fixture coordinates span [0,1] on each Cartesian axis. Historical source/generator provenance remains unknown."
+      },
+      "provenance": {
+        "kind": "unknown",
+        "notes": "Geometry identity is shared by all Case routes and implementation languages. Route-specific tessellation and mesh settings are not part of this asset."
+      },
+      "representations": [
+        {
+          "role": "native_definition",
+          "format": "generator-defined-geometry",
+          "status": "source"
+        },
+        {
+          "role": "surface_mesh",
+          "format": "STL",
+          "path": "grid/stl_to_gmsh/3d/fixtures/cube/single_hex/python/input/model.stl",
+          "status": "source",
+          "notes": "Canonical historical fixture; other cube topology cases reuse the same geometric surface."
+        }
+      ],
+      "tutorials": [],
+      "related_assets": []
+    },
+    {
+      "schema": "oneflow.geometry-asset",
+      "version": 1,
+      "id": "geometry.pipe.circular_pipe",
+      "name": "Circular Pipe",
+      "description": "Straight circular pipe geometry used by the circular-pipe volume-mesh case.",
+      "dimension": 3,
+      "tags": [
+        "pipe",
+        "circular",
+        "internal-flow"
+      ],
+      "definition": {
+        "kind": "procedural",
+        "equations": [],
+        "parameters": {}
+      },
+      "provenance": {
+        "kind": "repository_example",
+        "generators": [
+          {
+            "name": "oneflow_circular_pipe_geometry",
+            "version": "1.0",
+            "source": "grid/stl_to_gmsh/3d/fixtures/circular_pipe/geometry/python/generate_circular_pipe.py",
+            "algorithm": "Parameterized circular pipe surface generation."
+          }
+        ],
+        "notes": "Geometry identity is shared by all Case routes and implementation languages. Route-specific tessellation and mesh settings are not part of this asset."
+      },
+      "representations": [
+        {
+          "role": "native_definition",
+          "format": "generator-defined-geometry",
+          "status": "source"
+        }
+      ],
+      "tutorials": [],
+      "related_assets": []
+    },
+    {
+      "schema": "oneflow.geometry-asset",
+      "version": 1,
+      "id": "geometry.pipe_bend.s_bend.constant_diameter",
+      "name": "Constant-Diameter S-Bend Pipe",
+      "description": "Circular pipe with an S-shaped centreline and constant cross-section.",
+      "dimension": 3,
+      "tags": [
+        "pipe-bend",
+        "s-bend",
+        "internal-flow"
+      ],
+      "definition": {
+        "kind": "procedural",
+        "equations": [],
+        "parameters": {}
+      },
+      "provenance": {
+        "kind": "repository_example",
+        "generators": [
+          {
+            "name": "oneflow_s_bend_geometry",
+            "version": "1.0",
+            "source": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/geometry/python/generate_s_bend.py",
+            "algorithm": "Swept circular section along an S-bend centreline."
+          }
+        ],
+        "notes": "Geometry identity is shared by all Case routes and implementation languages. Route-specific tessellation and mesh settings are not part of this asset."
+      },
+      "representations": [
+        {
+          "role": "native_definition",
+          "format": "generator-defined-geometry",
+          "status": "source"
+        }
+      ],
+      "tutorials": [],
+      "related_assets": []
+    },
+    {
+      "schema": "oneflow.geometry-asset",
+      "version": 1,
+      "id": "geometry.pipe_tee.square_duct",
+      "name": "Square-Duct T-Junction",
+      "description": "T-junction formed by a square main duct and perpendicular square branch duct.",
+      "dimension": 3,
+      "tags": [
+        "pipe-tee",
+        "t-junction",
+        "square-duct",
+        "internal-flow"
+      ],
+      "definition": {
+        "kind": "parametric",
+        "equations": [],
+        "parameters": {
+          "main_length": 4,
+          "branch_length": 2,
+          "cross_section": [
+            1,
+            1
+          ],
+          "main_axis": "+X",
+          "branch_axis": "+Z"
+        },
+        "notes": "Dimensions and axes follow the checked-in explicit planar-facet generator defaults; units are metres."
+      },
+      "provenance": {
+        "kind": "repository_example",
+        "generators": [
+          {
+            "name": "oneflow_square_tee_geometry",
+            "version": "1.0",
+            "source": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/geometry/python/generate_square_tee.py",
+            "algorithm": "Explicit planar facets for the square-duct T-junction; no Boolean intersection."
+          }
+        ],
+        "notes": "Geometry identity is shared by all Case routes and implementation languages. Route-specific tessellation and mesh settings are not part of this asset."
+      },
+      "representations": [
+        {
+          "role": "native_definition",
+          "format": "generator-defined-geometry",
+          "status": "source"
+        }
+      ],
+      "tutorials": [],
+      "related_assets": []
+    },
+    {
+      "schema": "oneflow.geometry-asset",
+      "version": 1,
+      "id": "geometry.pipe_tee.circular_duct",
+      "name": "Circular-Duct T-Junction",
+      "description": "Circular main pipe joined to a perpendicular circular branch pipe.",
+      "dimension": 3,
+      "tags": [
+        "pipe-tee",
+        "t-junction",
+        "circular-duct",
+        "internal-flow"
+      ],
+      "definition": {
+        "kind": "parametric",
+        "equations": [],
+        "parameters": {
+          "main_radius": 10,
+          "branch_radius": 8,
+          "main_length": 60,
+          "branch_length_from_main_axis": 40,
+          "main_axis": "+X",
+          "branch_axis": "+Z"
+        },
+        "notes": "The reference OCC definition uses millimetres; route-specific terminal extensions and mesh sizing are not geometry identity."
+      },
+      "provenance": {
+        "kind": "repository_example",
+        "generators": [
+          {
+            "name": "oneflow_circular_tee_occ",
+            "version": "1.0",
+            "source": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/geometry/python/circular_tee_occ.py",
+            "algorithm": "OpenCASCADE Boolean union of intersecting circular cylinders."
+          }
+        ],
+        "notes": "Geometry identity is shared by all Case routes and implementation languages. Route-specific tessellation and mesh settings are not part of this asset."
+      },
+      "representations": [
+        {
+          "role": "native_definition",
+          "format": "generator-defined-geometry",
+          "status": "source"
+        }
+      ],
+      "tutorials": [],
+      "related_assets": []
+    },
+    {
+      "schema": "oneflow.geometry-asset",
+      "version": 1,
+      "id": "geometry.straight_duct.rectangular_duct",
+      "name": "Straight Rectangular Duct",
+      "description": "Straight prismatic duct with a rectangular cross-section.",
+      "dimension": 3,
+      "tags": [
+        "straight-duct",
+        "rectangular-duct",
+        "internal-flow"
+      ],
+      "definition": {
+        "kind": "procedural",
+        "equations": [],
+        "parameters": {}
+      },
+      "provenance": {
+        "kind": "repository_example",
+        "generators": [
+          {
+            "name": "oneflow_rectangular_duct_geometry",
+            "version": "1.0",
+            "source": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/geometry/python/generate_rectangular_duct.py",
+            "algorithm": "Parameterized rectangular-section extrusion."
+          }
+        ],
+        "notes": "Geometry identity is shared by all Case routes and implementation languages. Route-specific tessellation and mesh settings are not part of this asset."
+      },
+      "representations": [
+        {
+          "role": "native_definition",
+          "format": "generator-defined-geometry",
+          "status": "source"
+        }
+      ],
+      "tutorials": [],
+      "related_assets": []
+    },
+    {
+      "schema": "oneflow.geometry-asset",
+      "version": 1,
+      "id": "geometry.straight_duct.hexagonal_duct",
+      "name": "Straight Hexagonal Duct",
+      "description": "Straight prismatic duct with a regular hexagonal cross-section.",
+      "dimension": 3,
+      "tags": [
+        "straight-duct",
+        "hexagonal-duct",
+        "internal-flow"
+      ],
+      "definition": {
+        "kind": "procedural",
+        "equations": [],
+        "parameters": {}
+      },
+      "provenance": {
+        "kind": "repository_example",
+        "generators": [
+          {
+            "name": "oneflow_hexagonal_duct_geometry",
+            "version": "1.0",
+            "source": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/geometry/python/generate_hexagonal_duct.py",
+            "algorithm": "Parameterized regular-hexagon extrusion."
+          }
+        ],
+        "notes": "Geometry identity is shared by all Case routes and implementation languages. Route-specific tessellation and mesh settings are not part of this asset."
+      },
+      "representations": [
+        {
+          "role": "native_definition",
+          "format": "generator-defined-geometry",
+          "status": "source"
+        }
+      ],
+      "tutorials": [],
+      "related_assets": []
+    },
+    {
+      "schema": "oneflow.geometry-asset",
+      "version": 1,
+      "id": "geometry.variable_section_duct.rectangular_c_bend_diffuser",
+      "name": "Rectangular C-Bend Diffuser",
+      "description": "Variable-section rectangular diffuser with a C-shaped flow path.",
+      "dimension": 3,
+      "tags": [
+        "diffuser",
+        "rectangular",
+        "c-bend",
+        "internal-flow"
+      ],
+      "definition": {
+        "kind": "procedural",
+        "equations": [],
+        "parameters": {}
+      },
+      "provenance": {
+        "kind": "repository_example",
+        "generators": [
+          {
+            "name": "oneflow_rectangular_c_bend_diffuser",
+            "version": "1.0",
+            "source": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/geometry/python/generate_c_bend.py",
+            "algorithm": "Swept rectangular sections along a curved centreline with expanding cross-section."
+          }
+        ],
+        "notes": "Geometry identity is shared by all Case routes and implementation languages. Route-specific tessellation and mesh settings are not part of this asset."
+      },
+      "representations": [
+        {
+          "role": "native_definition",
+          "format": "generator-defined-geometry",
+          "status": "source"
+        }
+      ],
+      "tutorials": [],
+      "related_assets": []
+    },
+    {
+      "schema": "oneflow.geometry-asset",
+      "version": 1,
+      "id": "geometry.variable_section_duct.rectangular_straight_diffuser",
+      "name": "Straight Rectangular Diffuser",
+      "description": "Straight diffuser with linearly expanding rectangular cross-section.",
+      "dimension": 3,
+      "tags": [
+        "diffuser",
+        "rectangular",
+        "straight",
+        "internal-flow"
+      ],
+      "definition": {
+        "kind": "parametric",
+        "equations": [],
+        "parameters": {
+          "inlet_length": 1,
+          "diffuser_length": 4,
+          "outlet_length": 1,
+          "inlet_width": 1,
+          "outlet_width": 2,
+          "inlet_height": 0.8,
+          "outlet_height": 1.2
+        },
+        "notes": "Default dimensions in metres from the Python geometry generator. Section division counts are representation-generation settings and are deliberately excluded."
+      },
+      "provenance": {
+        "kind": "repository_example",
+        "generators": [
+          {
+            "name": "oneflow_rectangular_straight_diffuser",
+            "version": "1.0",
+            "source": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/python/generate_diffuser.py",
+            "algorithm": "Linear interpolation of rectangular width and height along a straight diffuser."
+          }
+        ],
+        "notes": "Geometry identity is shared by all Case routes and implementation languages. Route-specific tessellation and mesh settings are not part of this asset."
+      },
+      "representations": [
+        {
+          "role": "native_definition",
+          "format": "generator-defined-geometry",
+          "status": "source"
+        }
+      ],
+      "tutorials": [],
+      "related_assets": []
+    },
+    {
+      "schema": "oneflow.geometry-asset",
+      "version": 1,
+      "id": "geometry.variable_section_duct.straight_circular_diffuser",
+      "name": "Straight Circular Diffuser",
+      "description": "Straight circular diffuser with a cosine-profile radius transition.",
+      "dimension": 3,
+      "tags": [
+        "diffuser",
+        "circular",
+        "straight",
+        "internal-flow"
+      ],
+      "definition": {
+        "kind": "parametric",
+        "equations": [],
+        "parameters": {
+          "inlet_diameter": 1,
+          "outlet_diameter": 2,
+          "inlet_length": 2,
+          "diffuser_length": 4,
+          "outlet_length": 2
+        },
+        "notes": "Default dimensions in metres from the Python geometry generator. Axial/circumferential division counts are representation-generation settings and are deliberately excluded."
+      },
+      "provenance": {
+        "kind": "repository_example",
+        "generators": [
+          {
+            "name": "oneflow_straight_circular_diffuser",
+            "version": "1.0",
+            "source": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/geometry/python/generate_diffuser.py",
+            "algorithm": "Cosine interpolation of radius along a straight diffuser."
+          }
+        ],
+        "notes": "Geometry identity is shared by all Case routes and implementation languages. Route-specific tessellation and mesh settings are not part of this asset."
+      },
+      "representations": [
+        {
+          "role": "native_definition",
+          "format": "generator-defined-geometry",
+          "status": "source"
+        }
+      ],
+      "tutorials": [],
+      "related_assets": []
+    },
+    {
+      "schema": "oneflow.geometry-asset",
+      "version": 1,
+      "id": "geometry.planar.square.unit",
+      "name": "Unit Square",
+      "description": "Unit-square planar geometry reused by single-quad, triangle, automatic-triangle and 2x2 mesh-layout cases.",
+      "dimension": 2,
+      "tags": [
+        "planar",
+        "square",
+        "2d",
+        "fixture"
+      ],
+      "definition": {
+        "kind": "analytic",
+        "equations": [],
+        "parameters": {
+          "bounds": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              1
+            ]
+          ]
+        },
+        "notes": "The same planar boundary geometry is reused across mesh-topology variants; cell layout and element count belong to each Case."
+      },
+      "provenance": {
+        "kind": "unknown",
+        "notes": "Geometry identity is shared by all Case routes and implementation languages. Route-specific tessellation and mesh settings are not part of this asset."
+      },
+      "representations": [
+        {
+          "role": "native_definition",
+          "format": "generator-defined-geometry",
+          "status": "source"
+        },
+        {
+          "role": "surface_mesh",
+          "format": "STL",
+          "path": "grid/stl_to_gmsh/2d/square/single_quad/python/input/model.stl",
+          "status": "source",
+          "notes": "Canonical checked-in 2D square surface; route-specific copies are not separate geometry assets."
+        }
+      ],
+      "tutorials": [],
+      "related_assets": []
+    },
+    {
+      "schema": "oneflow.geometry-asset",
+      "version": 1,
+      "id": "geometry.planar.two_adjacent_squares",
+      "name": "Two Adjacent Squares",
+      "description": "Planar domain formed by two adjacent square cells.",
+      "dimension": 2,
+      "tags": [
+        "planar",
+        "two-cells",
+        "2d"
+      ],
+      "definition": {
+        "kind": "procedural",
+        "equations": [],
+        "parameters": {},
+        "notes": "Geometric identity is the two-cell planar domain. Exact coordinate scale is retained in the canonical fixture rather than inferred here."
+      },
+      "provenance": {
+        "kind": "unknown",
+        "notes": "Geometry identity is shared by all Case routes and implementation languages. Route-specific tessellation and mesh settings are not part of this asset."
+      },
+      "representations": [
+        {
+          "role": "native_definition",
+          "format": "generator-defined-geometry",
+          "status": "source"
+        },
+        {
+          "role": "surface_mesh",
+          "format": "STL",
+          "path": "grid/stl_to_gmsh/2d/two_square_cells/python/input/model.stl",
+          "status": "source",
+          "notes": "Canonical checked-in planar fixture."
+        }
+      ],
+      "tutorials": [],
+      "related_assets": []
+    },
+    {
+      "schema": "oneflow.geometry-asset",
+      "version": 1,
+      "id": "geometry.planar.circle_obstacle",
+      "name": "Circular Obstacle in External Flow",
+      "description": "Circular obstacle boundary used by the 2D external-flow mesh cases; the far-field domain is a separate layout/configuration.",
+      "dimension": 2,
+      "tags": [
+        "planar",
+        "circle",
+        "external-flow",
+        "2d"
+      ],
+      "definition": {
+        "kind": "procedural",
+        "equations": [],
+        "parameters": {},
+        "notes": "The asset represents the circular obstacle, not the surrounding far-field layout."
+      },
+      "provenance": {
+        "kind": "unknown",
+        "notes": "Geometry identity is shared by all Case routes and implementation languages. Route-specific tessellation and mesh settings are not part of this asset."
+      },
+      "representations": [
+        {
+          "role": "native_definition",
+          "format": "generator-defined-geometry",
+          "status": "source"
+        },
+        {
+          "role": "surface_mesh",
+          "format": "STL",
+          "path": "grid/stl_to_gmsh/2d/circle_external_flow/python/input/model.stl",
+          "status": "source",
+          "notes": "Canonical checked-in obstacle boundary fixture."
+        }
+      ],
+      "tutorials": [],
+      "related_assets": []
+    },
+    {
+      "schema": "oneflow.geometry-asset",
+      "version": 1,
+      "id": "geometry.planar.channel_internal_flow",
+      "name": "2D Channel Internal-Flow Domain",
+      "description": "Planar rectangular channel domain used by the 2D internal-flow case.",
+      "dimension": 2,
+      "tags": [
+        "planar",
+        "channel",
+        "internal-flow",
+        "2d"
+      ],
+      "definition": {
+        "kind": "procedural",
+        "equations": [],
+        "parameters": {},
+        "notes": "The asset represents the channel geometry; mesh layout and element topology remain Case-level settings."
+      },
+      "provenance": {
+        "kind": "unknown",
+        "notes": "Geometry identity is shared by all Case routes and implementation languages. Route-specific tessellation and mesh settings are not part of this asset."
+      },
+      "representations": [
+        {
+          "role": "native_definition",
+          "format": "generator-defined-geometry",
+          "status": "source"
+        },
+        {
+          "role": "surface_mesh",
+          "format": "STL",
+          "path": "grid/stl_to_gmsh/2d/channel_internal_flow/python/input/model.stl",
+          "status": "source",
+          "notes": "Canonical checked-in channel fixture."
+        }
+      ],
+      "tutorials": [],
+      "related_assets": []
     }
   ]
 }

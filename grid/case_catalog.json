@@ -444,7 +444,10 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/run_python_case.py"
       },
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.square.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_square_two_triangles",
@@ -455,7 +458,10 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/run_python_case.py"
       },
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.square.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_square_automatic_triangles",
@@ -466,7 +472,10 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/run_python_case.py"
       },
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.square.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_two_square_cells",
@@ -477,7 +486,10 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/run_python_case.py"
       },
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.two_adjacent_squares"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_circle_external_flow",
@@ -488,7 +500,10 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/run_python_case.py"
       },
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.circle_obstacle"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_channel_internal_flow",
@@ -499,7 +514,10 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/run_python_case.py"
       },
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.channel_internal_flow"
+      ]
     },
     {
       "id": "stl_to_gmsh_cube_single_hex",
@@ -543,7 +561,10 @@
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
       },
-      "fixture": true
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cube.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_cube_six_tetrahedra",
@@ -587,7 +608,10 @@
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
       },
-      "fixture": true
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cube.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_cube_automatic_tetrahedra",
@@ -631,7 +655,10 @@
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
       },
-      "fixture": true
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cube.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_sphere_automatic_tetrahedra",
@@ -667,7 +694,10 @@
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
       "mesh_project_template": true,
-      "fixture": true
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.sphere.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_prolate_spheroid_automatic_tetrahedra",
@@ -703,7 +733,10 @@
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
       "mesh_project_template": true,
-      "fixture": true
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.spheroid.prolate_6_to_1"
+      ]
     },
     {
       "id": "stl_to_gmsh_cylinder_internal_flow_automatic_tetrahedra",
@@ -753,7 +786,10 @@
       },
       "mesh_project_template": true,
       "mesh_validation": "cfd_smoke",
-      "fixture": true
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cylinder.internal_flow"
+      ]
     },
     {
       "id": "stl_to_gmsh_cylinder_internal_flow_oblique_cut",
@@ -839,7 +875,10 @@
           "dimension": 3
         }
       ],
-      "fixture": true
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cylinder.internal_flow"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_bend_s_bend",
@@ -911,6 +950,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.pipe_bend.s_bend.constant_diameter"
       ]
     },
     {
@@ -979,7 +1021,10 @@
       "geometry_variant": "90_degree",
       "geometry_source": "generated_stl",
       "volume_mesh_method": "automatic_tetrahedra",
-      "operating_mode": "inlet_outlet"
+      "operating_mode": "inlet_outlet",
+      "geometry_asset_ids": [
+        "geometry.pipe_bend.90_degree"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_bend_90_degree_manual_stl",
@@ -1048,7 +1093,10 @@
       "geometry_variant": "90_degree",
       "geometry_source": "manual_stl",
       "volume_mesh_method": "automatic_tetrahedra",
-      "operating_mode": "inlet_outlet"
+      "operating_mode": "inlet_outlet",
+      "geometry_asset_ids": [
+        "geometry.pipe_bend.90_degree"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_bend_90_degree_occ_native",
@@ -1115,7 +1163,10 @@
       "geometry_variant": "90_degree",
       "geometry_source": "occ_native",
       "volume_mesh_method": "automatic_tetrahedra",
-      "operating_mode": "inlet_outlet"
+      "operating_mode": "inlet_outlet",
+      "geometry_asset_ids": [
+        "geometry.pipe_bend.90_degree"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_bend_90_degree_occ_to_stl",
@@ -1182,7 +1233,10 @@
       "geometry_variant": "90_degree",
       "geometry_source": "occ_to_stl",
       "volume_mesh_method": "automatic_tetrahedra",
-      "operating_mode": "inlet_outlet"
+      "operating_mode": "inlet_outlet",
+      "geometry_asset_ids": [
+        "geometry.pipe_bend.90_degree"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_bend_90_degree_generic_planar_cut",
@@ -1251,7 +1305,10 @@
       "geometry_variant": "90_degree",
       "geometry_source": "generic_planar_cut",
       "volume_mesh_method": "automatic_tetrahedra",
-      "operating_mode": "inlet_outlet"
+      "operating_mode": "inlet_outlet",
+      "geometry_asset_ids": [
+        "geometry.pipe_bend.90_degree"
+      ]
     },
     {
       "id": "stl_to_gmsh_circular_pipe",
@@ -1303,7 +1360,10 @@
         "asset_id": "geometry.pipe.circular_pipe",
         "notes": "Independent Python parametric cylindrical shell generator with checksum-bound wall, inflow and outflow regions."
       },
-      "fixture": true
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.pipe.circular_pipe"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
@@ -1399,7 +1459,10 @@
         "main_right",
         "branch"
       ],
-      "geometry_shape": "circular_duct"
+      "geometry_shape": "circular_duct",
+      "geometry_asset_ids": [
+        "geometry.pipe_tee.oecd_nea_vattenfall"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
@@ -1485,7 +1548,10 @@
         "main_right",
         "branch"
       ],
-      "geometry_shape": "circular_duct"
+      "geometry_shape": "circular_duct",
+      "geometry_asset_ids": [
+        "geometry.pipe_tee.oecd_nea_vattenfall"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl",
@@ -1577,7 +1643,10 @@
         "main_right",
         "branch"
       ],
-      "geometry_shape": "circular_duct"
+      "geometry_shape": "circular_duct",
+      "geometry_asset_ids": [
+        "geometry.pipe_tee.oecd_nea_vattenfall"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut",
@@ -1678,7 +1747,10 @@
         "main_right",
         "branch"
       ],
-      "geometry_shape": "circular_duct"
+      "geometry_shape": "circular_duct",
+      "geometry_asset_ids": [
+        "geometry.pipe_tee.oecd_nea_vattenfall"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_tee_square_duct",
@@ -1778,6 +1850,9 @@
         "main_left",
         "main_right",
         "branch"
+      ],
+      "geometry_asset_ids": [
+        "geometry.pipe_tee.square_duct"
       ]
     },
     {
@@ -1873,7 +1948,10 @@
         "kind": "generated",
         "generator": "Gmsh OpenCASCADE Box BooleanUnion",
         "notes": "The 4 x 1 x 1 m main duct and 1 x 1 x 3 m branch primitives are Boolean-unioned into one connected square-duct fluid volume and meshed directly without STL re-import."
-      }
+      },
+      "geometry_asset_ids": [
+        "geometry.pipe_tee.square_duct"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_tee_square_duct_occ_to_stl",
@@ -1968,7 +2046,10 @@
         "kind": "generated",
         "generator": "Gmsh OpenCASCADE BooleanUnion exported as STL",
         "notes": "The same OCC Boolean-unioned square-duct geometry is surface-meshed, exported to STL with checksum-bound wall, inlet/outlet and three-port subregions, then remeshed through the generic STL volume mesher."
-      }
+      },
+      "geometry_asset_ids": [
+        "geometry.pipe_tee.square_duct"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_tee_square_duct_generic_planar_cut",
@@ -2067,7 +2148,10 @@
         "generator": "OCC source surface + blind-input generic multi-plane STL cutter",
         "notes": "The cutter consumes only the exported closed STL and explicit terminal planes. It does not read the analytic geometry sidecar or source region manifest; exact source terminal caps are reused and wall/inflow/outflow groups are rebuilt from the cut output."
       },
-      "geometry_stl_filename": "generic_planar_cut_source.stl"
+      "geometry_stl_filename": "generic_planar_cut_source.stl",
+      "geometry_asset_ids": [
+        "geometry.pipe_tee.square_duct"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_tee_circular_duct_occ_native",
@@ -2180,6 +2264,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.pipe_tee.circular_duct"
       ]
     },
     {
@@ -2291,6 +2378,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.pipe_tee.circular_duct"
       ]
     },
     {
@@ -2402,6 +2492,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.pipe_tee.circular_duct"
       ]
     },
     {
@@ -2513,6 +2606,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.pipe_tee.circular_duct"
       ]
     },
     {
@@ -2589,6 +2685,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.pipe_bend.s_bend.constant_diameter"
       ]
     },
     {
@@ -2665,6 +2764,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.pipe_bend.s_bend.constant_diameter"
       ]
     },
     {
@@ -2740,6 +2842,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.pipe_bend.s_bend.constant_diameter"
       ]
     },
     {
@@ -2816,6 +2921,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.pipe_bend.s_bend.constant_diameter"
       ]
     },
     {
@@ -2898,6 +3006,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.variable_section_duct.straight_circular_diffuser"
       ]
     },
     {
@@ -2980,6 +3091,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.variable_section_duct.straight_circular_diffuser"
       ]
     },
     {
@@ -3057,6 +3171,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.variable_section_duct.straight_circular_diffuser"
       ]
     },
     {
@@ -3139,6 +3256,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.variable_section_duct.straight_circular_diffuser"
       ]
     },
     {
@@ -3216,6 +3336,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.straight_duct.rectangular_duct"
       ]
     },
     {
@@ -3290,6 +3413,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.straight_duct.rectangular_duct"
       ]
     },
     {
@@ -3364,6 +3490,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.straight_duct.rectangular_duct"
       ]
     },
     {
@@ -3438,6 +3567,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.straight_duct.rectangular_duct"
       ]
     },
     {
@@ -3528,6 +3660,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.variable_section_duct.rectangular_straight_diffuser"
       ]
     },
     {
@@ -3618,6 +3753,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.variable_section_duct.rectangular_straight_diffuser"
       ]
     },
     {
@@ -3703,6 +3841,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.variable_section_duct.rectangular_straight_diffuser"
       ]
     },
     {
@@ -3793,6 +3934,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.variable_section_duct.rectangular_straight_diffuser"
       ]
     },
     {
@@ -3871,6 +4015,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.variable_section_duct.rectangular_c_bend_diffuser"
       ]
     },
     {
@@ -3949,6 +4096,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.variable_section_duct.rectangular_c_bend_diffuser"
       ]
     },
     {
@@ -4035,6 +4185,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.variable_section_duct.rectangular_c_bend_diffuser"
       ]
     },
     {
@@ -4113,6 +4266,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.variable_section_duct.rectangular_c_bend_diffuser"
       ]
     },
     {
@@ -4191,6 +4347,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.straight_duct.hexagonal_duct"
       ]
     },
     {
@@ -4269,6 +4428,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.straight_duct.hexagonal_duct"
       ]
     },
     {
@@ -4347,6 +4509,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.straight_duct.hexagonal_duct"
       ]
     },
     {
@@ -4425,6 +4590,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.straight_duct.hexagonal_duct"
       ]
     }
   ],
