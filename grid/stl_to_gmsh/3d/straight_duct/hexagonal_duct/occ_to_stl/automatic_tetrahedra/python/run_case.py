@@ -13,6 +13,7 @@ REPOSITORY_ROOT = next(
 )
 if REPOSITORY_ROOT is None:
     raise RuntimeError("Cannot locate the OneFLOW repository root.")
+import grid  # noqa: F401 -- package initialization applies the shared runtime bootstrap
 SOURCE_RUNNER = REPOSITORY_ROOT / "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/occ_to_stl/automatic_tetrahedra/run_case.py"
 if not SOURCE_RUNNER.is_file():
     raise FileNotFoundError(f"Python route runner does not exist: {SOURCE_RUNNER}")

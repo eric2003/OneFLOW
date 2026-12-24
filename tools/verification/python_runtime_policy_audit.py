@@ -12,6 +12,8 @@ from tools.oneflow_gui.path_utils import relative_path_within
 _BOOTSTRAP_PATTERNS = (
     re.compile(r"sys\.dont_write_bytecode\s*=\s*True"),
     re.compile(r"configure_python_runtime\s*\("),
+    # Importing the grid package runs its shared __init__ bootstrap.
+    re.compile(r"^\s*import\s+grid\s+# noqa: F401\b.*$", re.MULTILINE),
 )
 _DYNAMIC_LOADER = re.compile(r"(?:spec_from_file_location|runpy\.run_path)\s*\(")
 

@@ -5,8 +5,7 @@ from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[7]
 if str(ROOT) not in sys.path: sys.path.insert(0,str(ROOT))
-from oneflow_python_runtime import configure_python_runtime
-configure_python_runtime()
+import grid  # noqa: F401 -- package initialization applies the shared runtime bootstrap
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.native_cpp_stl_volume_mesh import run_native_cpp_stl_volume_mesh

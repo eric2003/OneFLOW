@@ -14,8 +14,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[7]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from oneflow_python_runtime import configure_python_runtime
-configure_python_runtime()
+import grid  # noqa: F401 -- package initialization applies the shared runtime bootstrap
 GEOMETRY = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/geometry/python"
 if str(GEOMETRY) not in sys.path:
     sys.path.insert(0, str(GEOMETRY))
