@@ -400,7 +400,6 @@ def _audit_case_geometry_references(root: Path, issues: list[str]) -> int:
             and directory.replace("\\", "/").startswith(
                 ("grid/stl_to_gmsh/2d/", "grid/stl_to_gmsh/3d/")
             )
-            and "execution" in case
         )
         references = case.get("geometry_asset_ids")
         case_id = str(case.get("id", "<missing-id>"))

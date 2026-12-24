@@ -245,6 +245,24 @@ class GeometryAuditTest(unittest.TestCase):
             for issue in report["issues"]
         ), report["issues"])
 
+
+    def test_non_executable_geometry_catalog_entry_also_requires_asset_reference(self) -> None:
+        root = self._repository(cpp_script="cases/cpp_runner.py")
+        case_dir = root / "grid/stl_to_gmsh/3d/fixture"
+        case_dir.mkdir(parents=True)
+        catalog_path = root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        catalog["cases"] = [{
+            "id": "catalog_only_geometry",
+            "directory": "grid/stl_to_gmsh/3d/fixture",
+        }]
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_repository(root)
+        self.assertTrue(any(
+            "must declare geometry_asset_ids" in issue
+            for issue in report["issues"]
+        ), report["issues"])
+
     def test_duplicate_case_geometry_asset_reference_fails(self) -> None:
         root = self._repository(cpp_script="cases/cpp_runner.py")
         catalog_path = root / "grid/case_catalog.json"

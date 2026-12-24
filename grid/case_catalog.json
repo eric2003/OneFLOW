@@ -334,7 +334,10 @@
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.square.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_square_hybrid",
@@ -343,7 +346,10 @@
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.square.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_square_two_triangles",
@@ -352,7 +358,10 @@
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.square.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_square_two_triangles_hybrid",
@@ -361,7 +370,10 @@
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.square.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_square_automatic_triangles",
@@ -370,7 +382,10 @@
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.square.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_square_automatic_triangles_hybrid",
@@ -379,7 +394,10 @@
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.square.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_square_2x2",
@@ -388,7 +406,10 @@
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.square.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_square_2x2_hybrid",
@@ -397,7 +418,10 @@
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.square.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_two_square_cells",
@@ -406,7 +430,10 @@
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.two_adjacent_squares"
+      ]
     },
     {
       "id": "stl_to_gmsh_two_square_cells_hybrid",
@@ -415,7 +442,10 @@
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.two_adjacent_squares"
+      ]
     },
     {
       "id": "stl_to_gmsh_circle_external_flow",
@@ -424,7 +454,10 @@
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.circle_obstacle"
+      ]
     },
     {
       "id": "stl_to_gmsh_circle_external_flow_hybrid",
@@ -433,7 +466,10 @@
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.circle_obstacle"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_square",
@@ -531,7 +567,10 @@
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
       },
-      "fixture": true
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cube.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_cube_single_hex_hybrid",
@@ -545,7 +584,10 @@
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
       },
-      "fixture": true
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cube.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_cube_single_hex",
@@ -578,7 +620,10 @@
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
       },
-      "fixture": true
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cube.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_cube_six_tetrahedra_hybrid",
@@ -592,7 +637,10 @@
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
       },
-      "fixture": true
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cube.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_cube_six_tetrahedra",
@@ -625,7 +673,10 @@
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
       },
-      "fixture": true
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cube.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_cube_automatic_tetrahedra_hybrid",
@@ -639,7 +690,10 @@
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
       },
-      "fixture": true
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cube.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_cube_automatic_tetrahedra",
@@ -669,7 +723,10 @@
       "group": "STL to Gmsh",
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
-      "fixture": true
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.sphere.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_sphere_automatic_tetrahedra_hybrid",
@@ -680,7 +737,10 @@
       "group": "STL to Gmsh",
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
-      "fixture": true
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.sphere.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_sphere_automatic_tetrahedra",
@@ -708,7 +768,10 @@
       "group": "STL to Gmsh",
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
-      "fixture": true
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.spheroid.prolate_6_to_1"
+      ]
     },
     {
       "id": "stl_to_gmsh_prolate_spheroid_automatic_tetrahedra_hybrid",
@@ -719,7 +782,10 @@
       "group": "STL to Gmsh",
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
-      "fixture": true
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.spheroid.prolate_6_to_1"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_prolate_spheroid_automatic_tetrahedra",
@@ -752,7 +818,10 @@
         "asset_id": "geometry.cylinder.internal_flow"
       },
       "mesh_validation": "cfd_smoke",
-      "fixture": true
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cylinder.internal_flow"
+      ]
     },
     {
       "id": "stl_to_gmsh_cylinder_internal_flow_automatic_tetrahedra_hybrid",
@@ -768,7 +837,10 @@
         "asset_id": "geometry.cylinder.internal_flow"
       },
       "mesh_validation": "cfd_smoke",
-      "fixture": true
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cylinder.internal_flow"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_cylinder_internal_flow_automatic_tetrahedra",
@@ -816,7 +888,10 @@
           "dimension": 3
         }
       ],
-      "fixture": true
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cylinder.internal_flow"
+      ]
     },
     {
       "id": "stl_to_gmsh_cylinder_internal_flow_oblique_cut_hybrid",
@@ -843,7 +918,10 @@
           "dimension": 3
         }
       ],
-      "fixture": true
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cylinder.internal_flow"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_cylinder_internal_flow_oblique_cut",
