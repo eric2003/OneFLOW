@@ -297,6 +297,31 @@
         }
       },
       "additionalProperties": false
+    },
+    "parameter_sets": {
+      "type": "array",
+      "description": "Named parameter configurations for instances of this parametric geometry family; each path is repository-relative and resolves to a versioned configuration document.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "path"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
     }
   }
 }

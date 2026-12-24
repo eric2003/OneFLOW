@@ -883,15 +883,12 @@
         "kind": "parametric",
         "equations": [],
         "parameters": {
-          "inlet_length": 1,
-          "diffuser_length": 4,
-          "outlet_length": 1,
-          "inlet_width": 1,
-          "outlet_width": 2,
-          "inlet_height": 0.8,
-          "outlet_height": 1.2
+          "axis": "x",
+          "cross_section": "rectangular",
+          "interpolation": "linear",
+          "profile": "piecewise_linear_station_bounds"
         },
-        "notes": "Default dimensions in metres from the Python geometry generator. Section division counts are representation-generation settings and are deliberately excluded."
+        "notes": "Parametric family of straight X-aligned rectangular diffusers. Concrete geometries are named parameter sets referencing station-based configuration files; station coordinates and section bounds define the shape, while divisions_to_next and mesh_size are representation-generation controls."
       },
       "provenance": {
         "kind": "repository_example",
@@ -901,6 +898,12 @@
             "version": "1.0",
             "source": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/python/generate_diffuser.py",
             "algorithm": "Linear interpolation of rectangular width and height along a straight diffuser."
+          },
+          {
+            "name": "oneflow_rectangular_diffuser_configured_geometry",
+            "version": "1.0",
+            "source": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/python/rectangular_diffuser.py",
+            "algorithm": "Configuration-driven linear interpolation of rectangular station bounds; shared by OCC and swept-STL routes."
           }
         ],
         "notes": "Geometry identity is shared by all Case routes and implementation languages. Route-specific tessellation and mesh settings are not part of this asset."
@@ -917,7 +920,19 @@
       "units": {
         "length": "m",
         "coordinate_system": "Cartesian, right-handed; inlet-to-outlet axis +X"
-      }
+      },
+      "parameter_sets": [
+        {
+          "id": "generic",
+          "path": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/configs/generic.json",
+          "description": "Symmetric illustrative development geometry; not an experimental benchmark."
+        },
+        {
+          "id": "cherry_2008_diffuser_1",
+          "path": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/geometry/configs/cherry_2008_diffuser_1.json",
+          "description": "Literature-inspired Diffuser 1 configuration; repository documentation explicitly says exact experimental reconstruction is not yet confirmed."
+        }
+      ]
     },
     {
       "schema": "oneflow.geometry-asset",

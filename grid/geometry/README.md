@@ -90,3 +90,8 @@ name.
 ## Geometry parameters versus representation generation
 
 `definition.parameters` contains only values that change the physical shape or domain (for example, radius, length, section dimensions and centreline profile). `generation.surface_mesh.parameters` contains defaults that control how that shape is sampled into a surface representation (for example, circumferential, axial or arc divisions). A change to the latter produces a different representation, not a different Geometry Asset. Mesh size and volume-mesh settings remain in the relevant Case/route contracts.
+
+
+## Named parameter sets
+
+A parametric Geometry Asset may represent a reusable geometry family with multiple named configurations. `parameter_sets` links each configuration to its versioned source document instead of duplicating the geometry or registering each configuration as a new asset. The configuration remains authoritative for its instance dimensions and provenance; representation-only controls embedded in a legacy configuration must not be interpreted as geometry identity. For example, the straight rectangular diffuser has one generic development profile and one literature-inspired Cherry et al. profile under the same parametric family. The latter is not claimed as an exact experimental reconstruction until its geometry is confirmed against the paper.

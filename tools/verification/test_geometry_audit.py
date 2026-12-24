@@ -300,6 +300,36 @@ class GeometryAuditTest(unittest.TestCase):
             for issue in report["issues"]
         ), report["issues"])
 
+    def test_geometry_parameter_set_paths_are_audited(self) -> None:
+        root = self._repository(cpp_script="cases/cpp_runner.py")
+        catalog_path = root / "grid/geometry/catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        catalog["assets"][0]["parameter_sets"] = [{
+            "id": "generic",
+            "path": "cases/missing-geometry-parameters.json",
+        }]
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_repository(root)
+        self.assertTrue(any(
+            "parameter set generic: referenced file does not exist" in issue
+            for issue in report["issues"]
+        ), report["issues"])
+
+    def test_duplicate_geometry_parameter_set_ids_fail(self) -> None:
+        root = self._repository(cpp_script="cases/cpp_runner.py")
+        catalog_path = root / "grid/geometry/catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        catalog["assets"][0]["parameter_sets"] = [
+            {"id": "generic", "path": "geometry.md"},
+            {"id": "generic", "path": "geometry.md"},
+        ]
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_repository(root)
+        self.assertTrue(any(
+            "duplicate parameter set id generic" in issue
+            for issue in report["issues"]
+        ), report["issues"])
+
     def test_duplicate_asset_id_fails(self) -> None:
         root = self._repository(cpp_script="cases/cpp_runner.py")
         catalog_path = root / "grid/geometry/catalog.json"

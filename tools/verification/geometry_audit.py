@@ -115,6 +115,25 @@ def _audit_asset_catalog(root: Path, issues: list[str], selected: str | None) ->
                         root, representation_path,
                         f"{asset_id} representation {index}", issues
                     )
+        parameter_sets = asset.get("parameter_sets", [])
+        if not isinstance(parameter_sets, list):
+            issues.append(f"{asset_id}: parameter_sets must be an array")
+        else:
+            parameter_set_ids: set[str] = set()
+            for index, parameter_set in enumerate(parameter_sets):
+                if not isinstance(parameter_set, dict):
+                    issues.append(f"{asset_id}: parameter_sets entry {index} must be an object")
+                    continue
+                parameter_set_id = parameter_set.get("id")
+                if not isinstance(parameter_set_id, str) or not parameter_set_id.strip():
+                    issues.append(f"{asset_id}: parameter_sets entry {index} requires a non-empty id")
+                elif parameter_set_id in parameter_set_ids:
+                    issues.append(f"{asset_id}: duplicate parameter set id {parameter_set_id}")
+                else:
+                    parameter_set_ids.add(parameter_set_id)
+                parameter_set_path = parameter_set.get("path")
+                if parameter_set_path:
+                    _repository_file(root, parameter_set_path, f"{asset_id} parameter set {parameter_set_id}", issues)
         for doc in asset.get("tutorials", []):
             if isinstance(doc, str) and not doc.startswith(IGNORED_OUTPUT_PREFIXES):
                 _repository_file(root, doc, f"{asset_id} documentation", issues)
