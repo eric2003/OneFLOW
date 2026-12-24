@@ -214,12 +214,12 @@ def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh
 
     elif route in {"occ_native", "occ_to_stl"}:
         geo = input_dir / f"diffuser_{route}.geo"
-        msh_version = "4.1" if route == "occ_native" else "2.2"
+        msh_version = "4.1"
         command = [str(executable), "variable-section-pipe-occ-geo",
                    "--output", str(geo), "--mesh-size", str(mesh_size),
                    "--msh-version", msh_version, *_geometry_arguments(selected)]
         _run(command, label=f"C++ {route} OCC GEO generation")
-        mesh_format = "msh4" if route == "occ_native" else "msh4"
+        mesh_format = "msh4"
         surface_mesh = input_dir / "diffuser_occ_surface.msh"
         if route == "occ_to_stl":
             stl = input_dir / "diffuser_occ.stl"

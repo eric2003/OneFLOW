@@ -134,6 +134,15 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"diffuser_divisions"):
             build_stations(diffuser_divisions=1)
 
+    def test_cpp_occ_to_stl_route_requests_msh4_for_geo_and_surface_mesh(self):
+        runner = (ROOT / "grid/stl_to_gmsh/run_variable_section_pipe_cpp_case.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('msh_version = "4.1"', runner)
+        self.assertIn('mesh_format = "msh4"', runner)
+        self.assertNotIn('else "2.2"', runner)
+        self.assertNotIn('else "msh2"', runner)
+
     def test_occ_to_stl_uses_shared_msh4_reader_instead_of_local_parser(self):
         source = (GENERATOR / "occ_to_stl.py").read_text(encoding="utf-8")
         self.assertIn("from grid.stl_to_gmsh.gmsh_msh import read_surface_triangles", source)
