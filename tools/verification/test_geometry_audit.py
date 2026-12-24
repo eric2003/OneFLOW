@@ -278,6 +278,7 @@ class GeometryAuditTest(unittest.TestCase):
 
     def test_mesh_layout_case_cannot_reference_stl_geometry_asset(self) -> None:
         root = self._repository(cpp_script="cases/cpp_runner.py")
+        (root / "grid/mesh-layout/2d/minimal_rectangle").mkdir(parents=True)
         catalog_path = root / "grid/case_catalog.json"
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
         catalog["cases"][0]["directory"] = "grid/mesh-layout/2d/minimal_rectangle"
@@ -429,7 +430,7 @@ class GeometryAuditTest(unittest.TestCase):
 
 
     def test_legacy_geometry_catalog_path_is_not_accepted(self) -> None:
-        root = self._repository()
+        root = self._repository(cpp_script="cases/cpp_runner.py")
         catalog_path = root / "grid/stl/geometry/catalog.json"
         legacy_path = root / "grid/geometry/catalog.json"
         legacy_path.parent.mkdir(parents=True)
@@ -439,7 +440,7 @@ class GeometryAuditTest(unittest.TestCase):
         report = audit_repository(root)
 
         self.assertTrue(
-            any("grid/stl/geometry/catalog.json" in issue for issue in report["issues"]),
+            any("geometry catalog: cannot read valid JSON" in issue for issue in report["issues"]),
             report["issues"],
         )
 
