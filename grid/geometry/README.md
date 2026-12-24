@@ -28,7 +28,7 @@ Historical fixtures with unknown original authorship or generator must remain ma
 
 `grid/geometry/catalog.json` is the single registry of reusable geometry identities. `grid/case_catalog.json` remains the registry of Cases and references those identities through `geometry_asset_ids`. The reference is an array so a future Case can legitimately depend on more than one asset; each current STL-to-Gmsh geometry Case has one reference.
 
-The current registry covers 19 assets: 15 three-dimensional definitions and 4 two-dimensional definitions. The 82 catalog entries under `grid/stl_to_gmsh/2d/` and `grid/stl_to_gmsh/3d/` share these identities across Python, Hybrid, C++, and geometry routes. A mesh-topology variant, implementation language, OCC route, STL export, planar cut, or volume mesh does not create a new geometry asset by itself.
+The current registry contains 21 assets: 17 three-dimensional definitions and 4 two-dimensional definitions. All 82 catalog Cases under `grid/stl_to_gmsh/2d/` and `grid/stl_to_gmsh/3d/`, plus 9 geometry-bearing Cases under `grid/mesh-layout/`, reference these shared identities (91 Cases in total). A mesh-topology variant, implementation language, OCC route, STL export, planar cut, or volume mesh does not create a new geometry asset by itself. The counts describe current catalog coverage; the registries remain authoritative.
 
 Case-level fields retain their distinct responsibilities:
 
