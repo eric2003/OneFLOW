@@ -392,3 +392,29 @@ TEST(GmshMeshReaderTest, RejectsMsh22ElementsWithUnknownNodes) {
     bad.replace(marker, 8, "10 20 99");
     EXPECT_THROW(ONEFLOW::ReadGmsh22AsciiMesh(bad), std::runtime_error);
 }
+
+TEST(GmshMeshReaderTest, DispatchesSupportedAsciiVersionsFromMeshFormat) {
+    const auto parsed41 = ONEFLOW::ReadGmshAsciiMesh(msh41PhysicalGroups);
+    EXPECT_EQ(parsed41.version, "4.1");
+    EXPECT_EQ(parsed41.nodes.size(), 4u);
+    EXPECT_EQ(parsed41.elements.size(), 2u);
+
+    const auto parsed22 = ONEFLOW::ReadGmshAsciiMesh(mesh22);
+    EXPECT_EQ(parsed22.version, "2.2");
+    EXPECT_EQ(parsed22.nodes.size(), 4u);
+    EXPECT_EQ(parsed22.elements.size(), 2u);
+}
+
+TEST(GmshMeshReaderTest, RejectsBinaryAndUnsupportedVersionsInAutoDispatch) {
+    auto binary = msh41PhysicalGroups;
+    const auto binaryMarker = binary.find("4.1 0 8");
+    ASSERT_NE(binaryMarker, std::string::npos);
+    binary.replace(binaryMarker, 6, "4.1 1 8");
+    EXPECT_THROW(ONEFLOW::ReadGmshAsciiMesh(binary), std::runtime_error);
+
+    auto unsupported = msh41PhysicalGroups;
+    const auto versionMarker = unsupported.find("4.1 0 8");
+    ASSERT_NE(versionMarker, std::string::npos);
+    unsupported.replace(versionMarker, 6, "4.2 0 8");
+    EXPECT_THROW(ONEFLOW::ReadGmshAsciiMesh(unsupported), std::runtime_error);
+}

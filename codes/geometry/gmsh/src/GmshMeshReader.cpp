@@ -64,6 +64,22 @@ public:
  void end(std::size_t p,const std::string& s)const{if(p>=t.size()||t[p]!=s)throw std::runtime_error("Malformed Gmsh terminator "+s);}
 };
 }
+GmshMesh ReadGmshAsciiMesh(const std::string& content) {
+ Reader r(content);
+ std::size_t p=r.section("$MeshFormat");
+ const double version=r.r(p,"version");
+ const long long binary=r.i(p,"file type");
+ (void)r.i(p,"data size");
+ r.end(p,"$EndMeshFormat");
+ if(binary!=0)
+  throw std::runtime_error("Expected ASCII Gmsh MSH file");
+ if(version>=4.1&&version<4.2)
+  return ReadGmsh41AsciiMesh(content);
+ if(version==2.2)
+  return ReadGmsh22AsciiMesh(content);
+ throw std::runtime_error("Unsupported ASCII Gmsh MSH version: "+std::to_string(version));
+}
+
 GmshMesh ReadGmsh41AsciiMesh(const std::string& content) {
  Reader r(content); GmshMesh m; std::size_t p=r.section("$MeshFormat");
  double version=r.r(p,"version"); long long binary=r.i(p,"file type"),size=r.i(p,"data size");

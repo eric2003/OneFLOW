@@ -48,8 +48,12 @@ struct GmshMeshReadReport {
     double minimumTetrahedronMeanRatio{0.0};
     double maximumTetrahedronMeanRatio{0.0};
 };
-GmshMesh ReadGmsh22AsciiMesh(const std::string& content);
+// Automatically dispatch supported ASCII MSH files by their $MeshFormat version.
+GmshMesh ReadGmshAsciiMesh(const std::string& content);
+// Production format: strict Gmsh MSH 4.1 ASCII reader.
 GmshMesh ReadGmsh41AsciiMesh(const std::string& content);
+// Backup compatibility: strict legacy Gmsh MSH 2.2 ASCII reader.
+GmshMesh ReadGmsh22AsciiMesh(const std::string& content);
 GmshTetrahedralTopologyReport ValidateGmshTetrahedralTopology(const GmshMesh& mesh);
 GmshMeshReadReport BuildGmshMeshReadReport(const GmshMesh& mesh);
 std::string GmshMeshReadReportToJson(const GmshMeshReadReport& report);

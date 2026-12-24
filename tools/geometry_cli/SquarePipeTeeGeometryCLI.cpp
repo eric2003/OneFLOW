@@ -346,26 +346,7 @@ int RunOccExport(int argc,char** argv) {
         throw std::invalid_argument("square-tee-export requires --input and --output");
 
     const std::string meshText=ReadBytes(input);
-    const auto formatMarker=meshText.find("$MeshFormat");
-    if(formatMarker==std::string::npos)
-        throw std::runtime_error("Gmsh surface file has no $MeshFormat section");
-    std::istringstream format(meshText.substr(formatMarker+std::string("$MeshFormat").size()));
-    double version=0.0;
-    int fileType=0,dataSize=0;
-    if(!(format>>version>>fileType>>dataSize))
-        throw std::runtime_error("invalid Gmsh $MeshFormat record");
-    if(fileType!=0)
-        throw std::runtime_error("binary Gmsh MSH files are not supported; use ASCII MSH 4.1 or 2.2");
-    if(dataSize!=4&&dataSize!=8)
-        throw std::runtime_error("unsupported Gmsh floating-point data size");
-
-    ONEFLOW::GmshMesh mesh;
-    if(version>=4.0&&version<5.0)
-        mesh=ONEFLOW::ReadGmsh41AsciiMesh(meshText);
-    else if(version>=2.0&&version<4.0)
-        mesh=ONEFLOW::ReadGmsh22AsciiMesh(meshText);
-    else
-        throw std::runtime_error("unsupported Gmsh MSH version: "+std::to_string(version));
+    const ONEFLOW::GmshMesh mesh=ONEFLOW::ReadGmshAsciiMesh(meshText);
 
     OrientAndValidateSurfaceMesh(mesh);
     std::filesystem::create_directories(output.parent_path());
