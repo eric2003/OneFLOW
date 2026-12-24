@@ -30,6 +30,7 @@ from tools.oneflow_gui.workflow_plan import build_case_graph_plan
 from tools.oneflow_gui.workflow_process import ProcessResult, run_process
 from tools.oneflow_gui.workflow_runtime_overrides import apply_runtime_overrides
 from tools.case_lifecycle import validate_lifecycle_contract
+from tools.mesh_cases import load_catalog
 from tools.oneflow_gui.implementation_selection import resolve_case_implementation
 from tools.oneflow_gui.path_utils import paths_equal
 
@@ -45,11 +46,8 @@ PIPE_TEE_OPERATING_MODES = (
 
 
 def _catalog(root: Path) -> dict:
-    value = json.loads((root / "grid/case_catalog.json").read_text(encoding="utf-8"))
-    if value.get("schema") != "oneflow.case-catalog":
-        raise ValueError("Unsupported OneFLOW Case catalog.")
-    return value
-
+    """Load the validated repository Case Catalog through its shared loader."""
+    return load_catalog(Path(root).resolve() / "grid" / "case_catalog.json")
 
 def _normalize_implementation_event_directory(case_directory: Path) -> Path:
     """Keep every route event stream in the case's single events/ directory.
