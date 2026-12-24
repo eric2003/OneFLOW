@@ -61,12 +61,6 @@
   "entries": [],
   "baseline_implementations": [
     {
-      "case_id": "stl_to_gmsh_circular_pipe",
-      "implementation_id": "native_cpp_geometry",
-      "kind": "cpp",
-      "script": "grid/stl_to_gmsh/3d/fixtures/circular_pipe/automatic_tetrahedra/run_circular_pipe_cpp_case.py"
-    },
-    {
       "case_id": "stl_to_gmsh_hexagonal_duct_generic_planar_cut",
       "implementation_id": "legacy_python",
       "kind": "python",

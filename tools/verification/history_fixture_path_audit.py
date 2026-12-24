@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 
 _TEXT_SUFFIXES = {
-    ".bat", ".c", ".cmake", ".cpp", ".h", ".hpp", ".ini", ".json",
+    ".bat", ".c", ".cc", ".cmake", ".cpp", ".cxx", ".h", ".hpp", ".hxx", ".ini", ".json",
     ".md", ".ps1", ".py", ".rst", ".sh", ".toml", ".txt", ".xml",
     ".yml", ".yaml",
 }
@@ -32,8 +33,10 @@ def find_stale_fixture_references(repository_root: Path) -> list[str]:
     if not fixture_names:
         return ["missing canonical STL fixture directory: grid/stl_to_gmsh/3d/fixtures"]
 
-    legacy_prefixes = tuple(
-        f"grid/stl_to_gmsh/3d/{name}/" for name in fixture_names
+    fixture_pattern = re.compile(
+        r"grid/stl_to_gmsh/3d/(?:fixtures/)?(?:"
+        + "|".join(re.escape(name) for name in fixture_names)
+        + r")(?:/[A-Za-z0-9_.-]+)*"
     )
     violations: list[str] = []
     scan_roots = [root / relative for relative in _SCAN_ROOTS if (root / relative).is_dir()]
@@ -41,21 +44,36 @@ def find_stale_fixture_references(repository_root: Path) -> list[str]:
     for scan_root in scan_roots:
         candidates.extend(scan_root.rglob("*"))
     for path in sorted(candidates):
-            if not path.is_file() or path.suffix.lower() not in _TEXT_SUFFIXES:
-                continue
-            try:
-                source = path.read_text(encoding="utf-8")
-            except (OSError, UnicodeError):
-                continue
-            normalized = source.replace("\\", "/")
-            for line_number, line in enumerate(normalized.splitlines(), start=1):
-                if any(prefix in line for prefix in legacy_prefixes):
-                    try:
-                        relative = path.relative_to(root).as_posix()
-                    except ValueError:
-                        relative = str(path)
+        if not path.is_file() or path.suffix.lower() not in _TEXT_SUFFIXES:
+            continue
+        try:
+            source = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            continue
+        normalized = source.replace("\\", "/")
+        for line_number, line in enumerate(normalized.splitlines(), start=1):
+            for match in fixture_pattern.finditer(line):
+                reference = match.group(0).rstrip(".,;:)]}")
+                try:
+                    relative = path.relative_to(root).as_posix()
+                except ValueError:
+                    relative = str(path)
+                if "/fixtures/" not in reference:
                     violations.append(
-                        f"{relative}:{line_number}: reference uses a pre-fixtures path"
+                        f"{relative}:{line_number}: reference uses a pre-fixtures path: {reference}"
+                    )
+                    continue
+                target = (root / reference).resolve()
+                try:
+                    target.relative_to(root)
+                except ValueError:
+                    violations.append(
+                        f"{relative}:{line_number}: fixture reference escapes the repository: {reference}"
+                    )
+                    continue
+                if not target.exists():
+                    violations.append(
+                        f"{relative}:{line_number}: referenced fixture path does not exist: {reference}"
                     )
 
     catalog_path = root / "grid" / "case_catalog.json"
@@ -78,10 +96,24 @@ def find_stale_fixture_references(repository_root: Path) -> list[str]:
             violations.append(
                 f"grid/case_catalog.json: {entry.get('id')}: missing fixture Case directory {directory}"
             )
+        execution = entry.get("execution")
+        generates_input = isinstance(execution, dict) and execution.get("generates_input") is True
+        if entry.get("fixture") is True and not generates_input:
+            if not (case_path / "input" / "model.stl").is_file():
+                violations.append(
+                    f"grid/case_catalog.json: {entry.get('id')}: fixture STL is missing under {directory}"
+                )
         provenance = entry.get("geometry_provenance")
         manifest = provenance.get("manifest") if isinstance(provenance, dict) else None
         if isinstance(manifest, str):
             manifest_path = (root / manifest).resolve()
+            try:
+                manifest_path.relative_to(root)
+            except ValueError:
+                violations.append(
+                    f"grid/case_catalog.json: {entry.get('id')}: geometry manifest escapes the repository: {manifest}"
+                )
+                continue
             if not manifest_path.is_file():
                 violations.append(
                     f"grid/case_catalog.json: {entry.get('id')}: missing geometry manifest {manifest}"
