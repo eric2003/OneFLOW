@@ -2421,9 +2421,13 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         cpp_script = repository_root / cpp["script"]
         self.assertEqual(Path(command[1]).resolve(), cpp_script.resolve())
+        self.assertEqual(
+            cpp["script"], "grid/stl_to_gmsh/run_pipe_geometry_native_cpp_case.py"
+        )
+        self.assertEqual(cpp.get("geometry"), "s-bend")
         cpp_source = cpp_script.read_text(encoding="utf-8")
-        self.assertIn("run_s_bend_route", cpp_source)
-        self.assertIn('main("manual_stl", use_cpp_geometry=True)', cpp_source)
+        self.assertIn('"s-bend": "s_bend"', cpp_source)
+        self.assertIn('"mesh-stl-volume"', cpp_source)
 
         hybrid = implementations["hybrid"]
         hybrid_command = _mesh_case_command(
@@ -4184,8 +4188,15 @@ class HybridCppInventoryTest(unittest.TestCase):
                         self.assertIn("native_cpp_volume_mesh=True", cpp_source)
                         self.assertNotIn("native_cpp_volume_mesh", hybrid_source)
                     elif entry["id"] == "stl_to_gmsh_pipe_bend_s_bend_manual_stl":
-                        self.assertIn("run_s_bend_route", cpp_source)
-                        self.assertIn('main("manual_stl", use_cpp_geometry=True)', cpp_source)
+                        # The CPP Catalog entry delegates both source STL generation
+                        # and volume meshing to the shared native geometry runner.
+                        self.assertEqual(
+                            cpp.get("script"),
+                            "grid/stl_to_gmsh/run_pipe_geometry_native_cpp_case.py",
+                        )
+                        self.assertEqual(cpp.get("geometry"), "s-bend")
+                        self.assertIn('"s-bend": "s_bend"', cpp_source)
+                        self.assertIn('"mesh-stl-volume"', cpp_source)
                         self.assertEqual(hybrid_script.name, "run_case.py")
                     # No generic source-copy assertion here. The Hybrid runner is
                     # a frozen split-point baseline; CPP migration must not require
