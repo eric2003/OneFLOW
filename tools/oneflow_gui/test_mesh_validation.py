@@ -4186,7 +4186,7 @@ class HybridCppInventoryTest(unittest.TestCase):
                     elif entry["id"] == "stl_to_gmsh_pipe_bend_s_bend_manual_stl":
                         self.assertIn("run_s_bend_route", cpp_source)
                         self.assertIn('main("manual_stl", use_cpp_geometry=True)', cpp_source)
-                        self.assertEqual(hybrid_script.name, "run_pipe_geometry_hybrid_case.py")
+                        self.assertEqual(hybrid_script.name, "run_case.py")
                     # No generic source-copy assertion here. The Hybrid runner is
                     # a frozen split-point baseline; CPP migration must not require
                     # its source to track the evolving C++ implementation.
