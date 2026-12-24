@@ -2411,35 +2411,44 @@ class MeshValidationCatalogTest(unittest.TestCase):
             item for item in catalog["cases"]
             if item["id"] == "stl_to_gmsh_pipe_bend_s_bend_manual_stl"
         )
+        implementations = {
+            item["id"]: item for item in entry["execution"]["implementations"]
+        }
+        cpp = implementations["native_cpp_geometry"]
         command = _mesh_case_command(
             repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
             Path("stage"), implementation_id="native_cpp_geometry",
         )
-        self.assertEqual(
-            Path(command[1]).resolve(),
-            (repository_root / "grid/stl_to_gmsh/run_pipe_geometry_native_cpp_case.py").resolve(),
-        )
+        cpp_script = repository_root / cpp["script"]
+        self.assertEqual(Path(command[1]).resolve(), cpp_script.resolve())
+        cpp_source = cpp_script.read_text(encoding="utf-8")
+        self.assertIn("run_s_bend_route", cpp_source)
+        self.assertIn('main("manual_stl", use_cpp_geometry=True)', cpp_source)
+
+        hybrid = implementations["hybrid"]
         hybrid_command = _mesh_case_command(
             repository_root, entry, Path("OneFLOW.exe"), Path("gmsh"),
             Path("stage"), implementation_id="hybrid",
         )
         self.assertEqual(
             Path(hybrid_command[1]).resolve(),
-            (repository_root / "grid/stl_to_gmsh/run_pipe_geometry_hybrid_case.py").resolve(),
+            (repository_root / hybrid["script"]).resolve(),
         )
         self.assertEqual(
-            hybrid_command[hybrid_command.index("--geometry") + 1], "s-bend"
+            hybrid_command[hybrid_command.index("--geometry") + 1],
+            hybrid["geometry"],
         )
         hybrid_workspace = mesh_validation_workspace(
             repository_root, entry["id"], implementation_id="hybrid"
         )
         self.assertEqual(hybrid_workspace.parts[-1], "hybrid")
         geometry_index = command.index("--geometry")
-        self.assertEqual(command[geometry_index + 1], "s-bend")
+        self.assertEqual(command[geometry_index + 1], cpp["geometry"])
         cpp_workspace = mesh_validation_workspace(
             repository_root, entry["id"], implementation_id="native_cpp_geometry"
         )
         self.assertEqual(cpp_workspace.parts[-1], "cpp")
+
 
     def test_pipe_tee_runs_the_complete_three_dimensional_cfd_smoke_chain(self):
         repository_root = Path(__file__).resolve().parents[2]
@@ -4175,7 +4184,8 @@ class HybridCppInventoryTest(unittest.TestCase):
                         self.assertIn("native_cpp_volume_mesh=True", cpp_source)
                         self.assertNotIn("native_cpp_volume_mesh", hybrid_source)
                     elif entry["id"] == "stl_to_gmsh_pipe_bend_s_bend_manual_stl":
-                        self.assertIn('"s-bend"', cpp_source)
+                        self.assertIn("run_s_bend_route", cpp_source)
+                        self.assertIn('main("manual_stl", use_cpp_geometry=True)', cpp_source)
                         self.assertEqual(hybrid_script.name, "run_pipe_geometry_hybrid_case.py")
                     # No generic source-copy assertion here. The Hybrid runner is
                     # a frozen split-point baseline; CPP migration must not require
