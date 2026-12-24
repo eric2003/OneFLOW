@@ -1065,20 +1065,9 @@
               2,
               1
             ]
-          ],
-          "block_partition_x": 1,
-          "block_dimensions": [
-            [
-              1,
-              1
-            ],
-            [
-              1,
-              1
-            ]
           ]
         },
-        "notes": "Two unit squares joined along the full vertical edge, forming the exterior rectangular domain [0,2] x [0,1]. The internal interface and its node distribution are mesh-layout concerns."
+        "notes": "The exterior geometric domain is [0,2] x [0,1], formed by two adjacent unit squares. Internal block interfaces, partition locations and node distributions belong to the mesh-layout Case, not to this geometry asset."
       },
       "provenance": {
         "kind": "unknown",
