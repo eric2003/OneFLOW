@@ -97,8 +97,9 @@ Generic imported 3-D STL projects
 ---------------------------------
 
 A mesh project imported from an arbitrary STL uses the geometry-neutral
-``stl_to_gmsh_generic_3d_mesh_handoff`` validation entry. The entry is a 3-D
-mesh input profile, not a handoff-only route: after MSH4 inspection,
+``stl_to_gmsh_generic_3d_mesh_handoff`` validation profile internally. It is
+not a standalone selector option; the opened project supplies its MSH path
+explicitly. After MSH4 inspection,
 Gmsh-to-CGNS conversion and CGNS-to-OneFLOW native-grid ingestion, it continues
 into ``oneflow_cfd_solve``. The existing ``laminar_flat_plate`` CFD control
 Case is reused as the generic solver smoke setup, with ``dimension`` overridden
@@ -300,12 +301,12 @@ T-junction flow accuracy or reproduce the experimental benchmark.
 3-D internal-flow cylinder
 --------------------------
 
-The generated **3D Cylinder Internal Flow** mesh is available as an
-existing-mesh validation input. It is recorded in the catalog's separate
-``mesh_validation_inputs`` collection, not as a runnable Development Case. The dialog resolves
-``~/.oneflow/mesh-generation/cylinder_internal_flow/results/cylinder_internal_flow.msh``
-(or the equivalent Windows user-data path), copies it into the project's
-isolated ``validation/`` workspace, and runs the MSH4 inspection,
+Previously generated MSH files are not selectable as standalone
+**Existing Gmsh Mesh** entries in the Mesh-to-CFD selector. To validate an
+existing mesh, open its mesh project and invoke the project-scoped
+**Mesh-to-CFD Validation...** action. The GUI passes that project's exact MSH
+path explicitly, copies it into the isolated ``validation/`` workspace, and
+runs the MSH4 inspection,
 Gmsh-to-CGNS conversion, and CGNS-to-OneFLOW ingestion stages. It does not
 rerun STL/Gmsh generation or modify the source project mesh.
 

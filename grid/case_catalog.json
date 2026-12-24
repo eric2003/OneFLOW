@@ -4677,6 +4677,7 @@
   "mesh_validation_inputs": [
     {
       "id": "stl_to_gmsh_existing_mesh_3d_cylinder_internal_flow",
+      "mesh_validation_selectable": false,
       "title": "3D Cylinder Internal Flow (Generated MSH)",
       "directory": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow",
       "group": "STL to Gmsh",
@@ -4709,6 +4710,7 @@
     },
     {
       "id": "stl_to_gmsh_generic_3d_mesh_handoff",
+      "mesh_validation_selectable": false,
       "title": "Generic 3D STL Mesh Project (MSH to CGNS to OneFLOW)",
       "directory": "grid/stl_to_gmsh/3d/generic_surface_mesh",
       "group": "STL to Gmsh",
@@ -4722,6 +4724,7 @@
     },
     {
       "id": "stl_to_gmsh_oblique_cylinder_cut",
+      "mesh_validation_selectable": false,
       "title": "Oblique-cut Cylinder (Elliptical Inlet, Existing MSH)",
       "directory": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python",
       "group": "STL to Gmsh",

@@ -333,7 +333,7 @@ def _mesh_geometry_contract(entry: dict) -> dict:
 def mesh_case_groups(
     repository_root: Path,
 ) -> tuple[tuple[str, tuple[tuple[str, str], ...]], ...]:
-    """Group mesh producers and existing-mesh profiles by spatial dimension."""
+    """Group selectable geometry-producing mesh Cases by spatial dimension."""
     entries = _mesh_validation_entries(_catalog(Path(repository_root).resolve()))
     grouped: dict[int | None, list[tuple[str, str]]] = {2: [], 3: [], None: []}
     for item in entries:
@@ -341,7 +341,9 @@ def mesh_case_groups(
             continue
         if item.get("mesh_validation", True) is False:
             continue
-        if (item.get("execution") or {}).get("kind", "oneflow") not in {"oneflow", "python", "existing_mesh"}:
+        if item.get("mesh_validation_selectable", True) is False:
+            continue
+        if (item.get("execution") or {}).get("kind", "oneflow") not in {"oneflow", "python"}:
             continue
         dimension = item.get("dimension")
         if dimension not in (2, 3):
@@ -365,7 +367,7 @@ def mesh_case_groups(
         if grouped[dimension]
     )
     if not result:
-        raise ValueError("No supported STL-to-Gmsh or existing-mesh entries are registered.")
+        raise ValueError("No selectable STL-to-Gmsh producer Cases are registered.")
     return result
 
 
@@ -373,28 +375,11 @@ def mesh_case_groups(
 def mesh_case_group_categories(
     repository_root: Path,
 ) -> tuple[tuple[str, tuple[tuple[str, tuple[tuple[str, str], ...]], ...]], ...]:
-    """Separate generated STL-to-Gmsh Cases from pre-existing MSH inputs."""
-    catalog = _catalog(Path(repository_root).resolve())
-    entries = {
-        str(item["id"]): item
-        for item in _mesh_validation_entries(catalog)
-        if isinstance(item, dict) and "id" in item
-    }
-    result = []
-    for dimension, choices in mesh_case_groups(repository_root):
-        generated = []
-        existing = []
-        for choice in choices:
-            entry = entries.get(choice[0], {})
-            kind = (entry.get("execution") or {}).get("kind", "oneflow")
-            (existing if kind == "existing_mesh" else generated).append(choice)
-        categories = []
-        if generated:
-            categories.append(("STL to Gmsh", tuple(generated)))
-        if existing:
-            categories.append(("Existing Gmsh Mesh", tuple(existing)))
-        result.append((dimension, tuple(categories)))
-    return tuple(result)
+    """Group selectable geometry producers under the STL-to-Gmsh category."""
+    return tuple(
+        (dimension, (("STL to Gmsh", choices),))
+        for dimension, choices in mesh_case_groups(repository_root)
+    )
 
 def progressive_mesh_case_summaries(
     repository_root: Path,
@@ -427,14 +412,15 @@ def progressive_mesh_case_summaries(
 
 
 def mesh_case_choices(repository_root: Path) -> tuple[tuple[str, str], ...]:
-    """List supported STL-to-Gmsh producers and existing-mesh inputs."""
+    """List selectable geometry-producing STL-to-Gmsh Cases."""
     entries = _mesh_validation_entries(_catalog(Path(repository_root).resolve()))
     choices = tuple(
         (str(item["id"]), str(item.get("title", item["id"])))
         for item in entries
         if item.get("group") == "STL to Gmsh"
         and item.get("mesh_validation", True) is not False
-        and (item.get("execution") or {}).get("kind", "oneflow") in {"oneflow", "python", "existing_mesh"}
+        and item.get("mesh_validation_selectable", True) is not False
+        and (item.get("execution") or {}).get("kind", "oneflow") in {"oneflow", "python"}
     )
     if not choices:
         raise ValueError("No supported STL-to-Gmsh Cases are registered.")
@@ -2414,12 +2400,11 @@ def run_mesh_validation(
     elif operating_mode is not None:
         raise ValueError("Operating mode selection is only supported by a T-junction Case.")
     if source_mesh is None and mesh_execution.get("kind") == "existing_mesh":
-        existing_mesh_paths = existing_mesh_case_paths(REPOSITORY_ROOT, mesh_case_id)
-        if existing_mesh_paths is None:
-            raise ValueError(f"Existing-mesh Case {mesh_case_id!r} has no mesh path.")
-        source_mesh, default_project_directory = existing_mesh_paths
-        if project_directory is None:
-            project_directory = default_project_directory
+        raise ValueError(
+            f"Existing-mesh Case {mesh_case_id!r} requires an explicit MSH input. "
+            "Open the mesh project or pass --mesh-file; Mesh-to-CFD no longer "
+            "searches the Mesh Generation workspace for an implicit input."
+        )
 
     source_stl = None
     if project_directory is not None:

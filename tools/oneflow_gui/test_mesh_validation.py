@@ -1273,18 +1273,24 @@ class MeshValidationCatalogTest(unittest.TestCase):
             ("python_square", "One Square QUAD_4 Cell (Python)"),
             ("stl_to_gmsh_python_square_two_triangles", "Square with Two TRI_3 Cells (Python)"),
             ("stl_to_gmsh_python_square_automatic_triangles", "Square with Automatic TRI_3 Refinement (Python)"),
-            ("cylinder_existing_mesh", "3D Cylinder Internal Flow (Generated MSH)"),
             ("stl_to_gmsh_cylinder_internal_flow_oblique_cut", "Internal-flow Cylinder with Generic Oblique Cut (Native C++)"),
             ("stl_to_gmsh_python_cylinder_internal_flow_oblique_cut", "Internal-flow Cylinder with Generic Oblique Cut (Python)"),
         ))
-    def test_existing_cylinder_is_grouped_as_existing_gmsh_mesh_not_stl_producer(self):
-        groups = dict(mesh_case_group_categories(self.root))
-        categories = dict(groups["3D"])
-        self.assertIn("STL to Gmsh", categories)
-        self.assertEqual(
-            categories["Existing Gmsh Mesh"],
-            (("cylinder_existing_mesh", "3D Cylinder Internal Flow (Generated MSH)"),),
-        )
+    def test_existing_mesh_profiles_are_not_shown_in_the_case_selector(self):
+        choices = dict(mesh_case_choices(self.root))
+        self.assertNotIn("cylinder_existing_mesh", choices)
+        groups = dict(mesh_case_groups(self.root))
+        grouped_ids = {
+            case_id for dimension_choices in groups.values()
+            for case_id, _title in dimension_choices
+        }
+        self.assertNotIn("cylinder_existing_mesh", grouped_ids)
+        categories = mesh_case_group_categories(self.root)
+        self.assertTrue(all(
+            category == "STL to Gmsh"
+            for _dimension, entries in categories
+            for category, _choices in entries
+        ))
 
     def test_legacy_mesh_cases_are_grouped_by_declared_producer_language(self):
         repository_root = Path(__file__).resolve().parents[2]
@@ -2848,12 +2854,13 @@ class MeshValidationCatalogTest(unittest.TestCase):
 
     def test_existing_cylinder_mesh_is_a_3d_cfd_smoke_validation_entry(self):
         choices = dict(mesh_case_choices(self.root))
-        self.assertIn("cylinder_existing_mesh", choices)
+        self.assertNotIn("cylinder_existing_mesh", choices)
         groups = dict(mesh_case_groups(self.root))
-        self.assertIn(
-            ("cylinder_existing_mesh", "3D Cylinder Internal Flow (Generated MSH)"),
-            groups["3D"],
-        )
+        grouped_ids = {
+            case_id for dimension_choices in groups.values()
+            for case_id, _title in dimension_choices
+        }
+        self.assertNotIn("cylinder_existing_mesh", grouped_ids)
 
         steps = build_mesh_validation_cases(
             self.root, "cylinder_existing_mesh", "laminar_flat_plate"

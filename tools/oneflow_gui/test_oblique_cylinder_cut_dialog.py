@@ -18,7 +18,7 @@ class ObliqueCylinderCutDialogTest(unittest.TestCase):
 
     def test_oblique_mesh_is_registered_for_existing_mesh_validation(self):
         case_id = "stl_to_gmsh_oblique_cylinder_cut"
-        self.assertIn(case_id, {item[0] for item in mesh_case_choices(self.repository_root)})
+        self.assertNotIn(case_id, {item[0] for item in mesh_case_choices(self.repository_root)})
         steps = build_mesh_validation_cases(self.repository_root, case_id, "laminar_flat_plate")
         self.assertEqual([step["id"] for step in steps],
                          ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"])

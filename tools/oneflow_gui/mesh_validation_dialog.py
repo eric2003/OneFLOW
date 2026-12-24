@@ -31,7 +31,7 @@ from grid.stl_to_gmsh.run_report import write_run_report
 
 from .executable_discovery import executable_candidates
 from .mesh_validation import (
-    cfd_template_choices, existing_mesh_case_paths, mesh_case_group_categories,
+    cfd_template_choices, mesh_case_group_categories,
     mesh_case_implementation_language, mesh_case_implementation_options,
     mesh_case_runtime_arguments, mesh_case_lifecycle_summary,
     mesh_case_requires_oneflow_executable, progressive_mesh_case_summaries,
@@ -255,16 +255,15 @@ class MeshValidationDialog(QDialog):
             "Select geometry producers from separate Python, Hybrid, and C++ branches. "
             "Each branch lists only the routes it actually implements; selecting "
             "multiple branches runs independent Cases. "
-            "Existing Gmsh mesh "
-            "produced in the Mesh Generation workbench can also be selected. Cases with an "
-            "incremental lifecycle contract show their current verification "
-            "milestone beside the name; hover for implemented and planned stages. "
-            "Only stages in the declared milestone are executed. Cases without a "
-            "lifecycle contract retain the complete legacy workflow. Existing "
-            "meshes are listed separately under Existing Gmsh Mesh; for 3D meshes, "
-            "the consumer dimension is adjusted. A CFD smoke test is not a claim "
-            "of numerical accuracy. Re-running a Case clears only its previous "
-            "validation directory."
+            "Only geometry-producing Cases are selectable here. To validate an "
+            "already generated mesh, open that mesh project and use its "
+            "project-scoped Mesh-to-CFD action; the exact MSH file is passed "
+            "explicitly and is never discovered from the Mesh Generation workspace. "
+            "Cases with an incremental lifecycle contract show their current "
+            "verification milestone beside the name; hover for implemented and "
+            "planned stages. Only stages in the declared milestone are executed. "
+            "A CFD smoke test is not a claim of numerical accuracy. Re-running a "
+            "Case clears only its previous validation directory."
         )
         introduction.setWordWrap(True)
         layout.addWidget(introduction)
@@ -359,20 +358,12 @@ class MeshValidationDialog(QDialog):
                                     )
                                 producers.append((language, implementation_id, implementation_label))
                         else:
-                            entry_kind = (
-                                "existing_mesh"
-                                if category_label == "Existing Gmsh Mesh"
-                                else None
+                            # Older generated Cases predate explicit implementation
+                            # metadata. Preserve their declared producer language.
+                            language = mesh_case_implementation_language(
+                                self._repository_root, case_id
                             )
-                            if entry_kind:
-                                producers = [("Existing Mesh", None, "")]
-                            else:
-                                # Older catalog entries predate explicit implementation
-                                # metadata. Preserve their declared language/title.
-                                language = mesh_case_implementation_language(
-                                    self._repository_root, case_id
-                                )
-                                producers = [(language, None, "")]
+                            producers = [(language, None, "")]
 
                         for language, implementation_id, implementation_label in producers:
                             language_item = language_items.get(language)
@@ -949,7 +940,6 @@ class MeshValidationDialog(QDialog):
         if executable is not None and not executable.is_file():
             executable = None
         commands = []
-        missing_mesh_inputs: list[str] = []
         for case_id, title, implementation_id in selected_runs:
             arguments = [
                 sys.executable, "-m", "tools.oneflow_gui.mesh_validation",
@@ -979,20 +969,7 @@ class MeshValidationDialog(QDialog):
                 arguments.extend(["--mesh-file", str(self._mesh_file)])
                 if self._project_directory is not None:
                     arguments.extend(["--project-directory", str(self._project_directory)])
-            else:
-                existing_mesh_paths = existing_mesh_case_paths(
-                    self._repository_root, case_id
-                )
-                if existing_mesh_paths is not None:
-                    existing_mesh, project_directory = existing_mesh_paths
-                    if not existing_mesh.is_file():
-                        missing_mesh_inputs.append(f"{title}: {existing_mesh}")
-                        for item in self._case_items.get(case_id, []):
-                            if item.data(0, Qt.ItemDataRole.UserRole + 1) == implementation_id:
-                                item.setCheckState(0, Qt.CheckState.Unchecked)
-                        continue
-                    arguments.extend(["--mesh-file", str(existing_mesh)])
-                    arguments.extend(["--project-directory", str(project_directory)])
+
             implementation_label = ""
             if implementation_id is not None:
                 implementation_label = f" [{implementation_id}]"
@@ -1000,13 +977,6 @@ class MeshValidationDialog(QDialog):
                 f"Mesh-to-CFD: {title}{implementation_label}",
                 tuple(arguments), self._repository_root
             ))
-        if missing_mesh_inputs:
-            QMessageBox.warning(
-                self, "Generated mesh not available",
-                "The following existing-mesh inputs were skipped. Generate them "
-                "in Mesh Generation before selecting them:\n\n"
-                + "\n".join(missing_mesh_inputs),
-            )
         if not commands:
             return
         self.log_view.clear()
