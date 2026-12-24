@@ -60,7 +60,7 @@ def _unique_ids(items: list[Any], label: str, issues: list[str]) -> None:
 
 
 def _audit_asset_catalog(root: Path, issues: list[str], selected: str | None) -> int:
-    path = root / "grid/geometry/catalog.json"
+    path = root / "grid/stl/geometry/catalog.json"
     catalog = _load_json(path, "geometry catalog", issues)
     if catalog is None:
         return 0
@@ -408,7 +408,7 @@ def _audit_case_catalog(
 
 def _audit_case_geometry_references(root: Path, issues: list[str]) -> int:
     """Validate the shared Geometry Asset -> Case Catalog reference contract."""
-    geometry_path = root / "grid/geometry/catalog.json"
+    geometry_path = root / "grid/stl/geometry/catalog.json"
     case_path = root / "grid/case_catalog.json"
     geometry_catalog = _load_json(geometry_path, "geometry catalog", issues)
     case_catalog = _load_json(case_path, "case catalog", issues)

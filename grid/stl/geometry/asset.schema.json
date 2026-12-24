@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/eric2003/OneFLOW/blob/hexin/grid/geometry/asset.schema.json",
+  "$id": "https://github.com/eric2003/OneFLOW/blob/hexin/grid/stl/geometry/asset.schema.json",
   "title": "OneFLOW Geometry Asset",
   "description": "Format-independent geometry asset definition, provenance and representations.",
   "type": "object",

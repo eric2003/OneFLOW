@@ -427,7 +427,7 @@ cylinder; its validation is intentionally independent of the Python adapter.
 ## 3D curved pipe-bend geometry
 
 The first curved-pipe asset is registered as `geometry.pipe_bend.90_degree`
-in `grid/geometry/catalog.json`. Its independent Python and C++17 geometry
+in `grid/stl/geometry/catalog.json`. Its independent Python and C++17 geometry
 generators live under `3d/pipe_bend/90_degree/geometry/`. The Python generator
 writes a checksum-bound closed STL, wall/inflow/outflow patch STL files and a
 `region_manifest.json`; the existing generic region-aware volume-mesh route

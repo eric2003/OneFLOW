@@ -17,6 +17,21 @@ a foundational layout case. Add a new case when a new topology or discretization
 condition needs its own test evidence.
 
 
-## Geometry Asset relationship
+## Geometry and topology ownership
 
-A mesh-layout Case references the reusable exterior geometry through `geometry_asset_ids`; its layout file remains responsible for block decomposition, shared interfaces, boundary labels, point counts and spacing distributions. Different node distributions or block-topology demonstrations over the same exterior shape should reuse one Geometry Asset. For example, both minimal-rectangle layouts reference the unit-square asset, and both two-block planar interface layouts reference the two-adjacent-squares asset. Flat-plate layouts share a parametric domain asset with separate laminar and turbulent dimension parameter sets.
+A Mesh Layout Case owns its computational-domain geometry and its mesh
+topology. Case-local parameter files describe the domain dimensions; layout
+definitions describe block decomposition, shared interfaces, boundary labels,
+point counts and spacing distributions.
+
+Mesh Layout does not reference the STL-to-Gmsh geometry asset catalog at
+`grid/stl/geometry/catalog.json`. Mesh Layout Cases must not declare
+`geometry_asset_ids` from that catalog. Similar coordinates do not by
+themselves establish a shared geometry identity.
+
+The extracted flat-plate geometry parameter sets under
+`geometry/parameter_sets/flat_plate/` preserve geometry-only bounds and
+plate dimensions with their source-case provenance. They are reference
+metadata, not runtime inputs: the existing case-local `flat_plate.json`
+files remain authoritative for execution. These parameter sets deliberately
+exclude mesh distributions, point counts, block topology and boundary labels.

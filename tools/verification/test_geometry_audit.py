@@ -13,7 +13,7 @@ class GeometryAuditTest(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         root = Path(temporary.name)
-        (root / "grid/geometry").mkdir(parents=True)
+        (root / "grid/stl/geometry").mkdir(parents=True)
         (root / "cases").mkdir()
         (root / "cases/python_runner.py").write_text(
             "def main():\n    return 0\n", encoding="utf-8"
@@ -38,7 +38,7 @@ class GeometryAuditTest(unittest.TestCase):
             "execution": {"kind": "python", "script": "cases/python_runner.py",
                           "implementations": implementations},
         }
-        (root / "grid/geometry/catalog.json").write_text(
+        (root / "grid/stl/geometry/catalog.json").write_text(
             json.dumps({"assets": [asset]}), encoding="utf-8"
         )
         (root / "grid/case_catalog.json").write_text(
@@ -204,7 +204,7 @@ class GeometryAuditTest(unittest.TestCase):
 
     def test_geometry_catalog_validates_all_declared_generator_sources(self) -> None:
         root = self._repository(cpp_script="cases/cpp_runner.py")
-        catalog_path = root / "grid/geometry/catalog.json"
+        catalog_path = root / "grid/stl/geometry/catalog.json"
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
         catalog["assets"][0]["provenance"]["generators"] = [
             {"name": "missing-generator", "source": "cases/missing_generator.py"}
@@ -303,7 +303,7 @@ class GeometryAuditTest(unittest.TestCase):
 
     def test_geometry_generation_parameters_are_separate_from_definition(self) -> None:
         root = self._repository(cpp_script="cases/cpp_runner.py")
-        catalog_path = root / "grid/geometry/catalog.json"
+        catalog_path = root / "grid/stl/geometry/catalog.json"
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
         catalog["assets"][0]["generation"] = {
             "surface_mesh": {"parameters": {"axial_divisions": 16}}
@@ -314,7 +314,7 @@ class GeometryAuditTest(unittest.TestCase):
 
     def test_invalid_geometry_generation_parameters_fail(self) -> None:
         root = self._repository(cpp_script="cases/cpp_runner.py")
-        catalog_path = root / "grid/geometry/catalog.json"
+        catalog_path = root / "grid/stl/geometry/catalog.json"
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
         catalog["assets"][0]["generation"] = {
             "surface_mesh": {"parameters": []}
@@ -328,7 +328,7 @@ class GeometryAuditTest(unittest.TestCase):
 
     def test_geometry_parameter_set_paths_are_audited(self) -> None:
         root = self._repository(cpp_script="cases/cpp_runner.py")
-        catalog_path = root / "grid/geometry/catalog.json"
+        catalog_path = root / "grid/stl/geometry/catalog.json"
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
         catalog["assets"][0]["parameter_sets"] = [{
             "id": "generic",
@@ -343,7 +343,7 @@ class GeometryAuditTest(unittest.TestCase):
 
     def test_duplicate_geometry_parameter_set_ids_fail(self) -> None:
         root = self._repository(cpp_script="cases/cpp_runner.py")
-        catalog_path = root / "grid/geometry/catalog.json"
+        catalog_path = root / "grid/stl/geometry/catalog.json"
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
         catalog["assets"][0]["parameter_sets"] = [
             {"id": "generic", "path": "geometry.md"},
@@ -358,7 +358,7 @@ class GeometryAuditTest(unittest.TestCase):
 
     def test_duplicate_asset_id_fails(self) -> None:
         root = self._repository(cpp_script="cases/cpp_runner.py")
-        catalog_path = root / "grid/geometry/catalog.json"
+        catalog_path = root / "grid/stl/geometry/catalog.json"
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
         catalog["assets"].append(catalog["assets"][0])
         catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
@@ -427,6 +427,21 @@ class GeometryAuditTest(unittest.TestCase):
         report = audit_repository(root)
         self.assertTrue(any("invalid Python runner" in item for item in report["issues"]))
 
+
+    def test_legacy_geometry_catalog_path_is_not_accepted(self) -> None:
+        root = self._repository()
+        catalog_path = root / "grid/stl/geometry/catalog.json"
+        legacy_path = root / "grid/geometry/catalog.json"
+        legacy_path.parent.mkdir(parents=True)
+        legacy_path.write_text(catalog_path.read_text(encoding="utf-8"), encoding="utf-8")
+        catalog_path.unlink()
+
+        report = audit_repository(root)
+
+        self.assertTrue(
+            any("grid/stl/geometry/catalog.json" in issue for issue in report["issues"]),
+            report["issues"],
+        )
 
 if __name__ == "__main__":
     unittest.main()

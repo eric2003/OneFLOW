@@ -1,8 +1,7 @@
 {
-  "schema": "oneflow.geometry-parameter-set",
+  "schema": "oneflow.mesh-layout.geometry-parameter-set",
   "version": 1,
   "id": "flat_plate_laminar",
-  "geometry_asset_id": "geometry.planar.flat_plate_flow_domain",
   "units": "model units",
   "geometry": {
     "domain_bounds": [

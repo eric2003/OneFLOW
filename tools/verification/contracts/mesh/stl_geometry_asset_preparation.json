@@ -26,7 +26,7 @@
       "codes/geometry/stl/src/StlMeshIO.cpp",
       "codes/geometry/core/src/GridConversion.cpp",
       "tools/oneflow_gui/mesh_generation_dialog.py",
-      "grid/geometry/catalog.json"
+      "grid/stl/geometry/catalog.json"
     ],
     "case_paths": [
       "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/cpp/input/model.stl",
@@ -99,6 +99,6 @@
     "codes/geometry/stl/src/StlMeshIO.cpp",
     "codes/geometry/core/src/GridConversion.cpp",
     "tools/oneflow_gui/mesh_generation_dialog.py",
-    "grid/geometry/catalog.json"
+    "grid/stl/geometry/catalog.json"
   ]
 }

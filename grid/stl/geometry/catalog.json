@@ -994,7 +994,7 @@
       "version": 1,
       "id": "geometry.planar.square.unit",
       "name": "Unit Square",
-      "description": "Unit-square planar geometry reused by single-quad, triangle, automatic-triangle and 2x2 mesh-layout cases.",
+      "description": "Unit-square planar geometry used by the STL-to-Gmsh square examples; cell layout and element topology belong to each Case.",
       "dimension": 2,
       "tags": [
         "planar",
@@ -1067,7 +1067,7 @@
             ]
           ]
         },
-        "notes": "The exterior geometric domain is [0,2] x [0,1], formed by two adjacent unit squares. Internal block interfaces, partition locations and node distributions belong to the mesh-layout Case, not to this geometry asset."
+        "notes": "The exterior geometric domain is [0,2] x [0,1], formed by two adjacent unit squares. Internal block interfaces, partition locations and node distributions are mesh-topology concerns, not part of this geometric definition."
       },
       "provenance": {
         "kind": "unknown",

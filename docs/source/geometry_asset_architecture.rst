@@ -6,7 +6,9 @@ Purpose
 
 A geometry asset is not a file extension and is not synonymous with STL. It is
 the reusable identity and design intent of a geometric object, together with
-its definitions, provenance and available representations.
+its definitions, provenance and available representations. The repository
+catalog described here is currently owned by the STL-to-Gmsh workflow; it is
+not yet a repository-wide shared geometry identity registry.
 
 One asset may have several representations. For example, a sphere may be
 defined by an analytic equation, instantiated by a parameter set, represented
@@ -84,7 +86,7 @@ not filled with an assumed origin.
 Initial repository registry
 ---------------------------
 
-The registry is located at `grid/geometry/`:
+The STL-to-Gmsh geometry registry is located at `grid/stl/geometry/`:
 
 * `asset.schema.json` defines the versioned asset metadata contract,
   including multiple generator implementations for one geometry identity.
@@ -114,6 +116,11 @@ continues to describe the route (manual STL, OCC Native, OCC-to-STL, etc.),
 while `geometry_provenance` and `geometry_stl_filename` remain
 Case/route-level evidence and filenames. Neither should be duplicated into
 the geometry identity registry as a separate asset.
+
+`grid/mesh-layout/` owns its own computational-domain and mesh-layout
+definitions under `grid/mesh-layout/geometry/`; it does not reference this
+STL-to-Gmsh catalog. A shared identity registry will be considered only when
+there is demonstrated cross-workflow reuse.
 
 Likewise, `grid/stl_to_gmsh/` remains a workflow and example collection
 rather than the canonical asset registry. Route variants, implementation
