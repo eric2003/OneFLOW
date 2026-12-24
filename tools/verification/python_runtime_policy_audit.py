@@ -12,11 +12,11 @@ from tools.oneflow_gui.path_utils import relative_path_within
 _BOOTSTRAP_PATTERNS = (
     re.compile(r"sys\.dont_write_bytecode\s*=\s*True"),
     re.compile(r"configure_python_runtime\s*\("),
-    # The grid package can only be imported after its repository root is on sys.path.
+    # Match the actual root variable name rather than requiring one spelling.
     re.compile(
-        r"(?s)if\s+str\(REPOSITORY_ROOT\)\s+not\s+in\s+sys\.path\s*:"
-        r"\s*sys\.path\.insert\(0,\s*str\(REPOSITORY_ROOT\)\)\s*"
-        r"import\s+grid\s+# noqa: F401\b"
+        r"(?s)if\\s+str\\((?P<root>[A-Za-z_]\\w*)\\)\\s+not\\s+in\\s+sys\\.path\\s*:"
+        r"\\s*sys\\.path\\.insert\\(0,\\s*str\\((?P=root)\\)\\)\\s*"
+        r"import\\s+grid\\s+# noqa: F401\\b"
     ),
 )
 _DYNAMIC_LOADER = re.compile(r"(?:spec_from_file_location|runpy\.run_path)\s*\(")

@@ -19,23 +19,23 @@ class PythonRuntimePolicyAuditTest(unittest.TestCase):
             root = Path(temporary)
             (root / "grid" / "stl_to_gmsh").mkdir(parents=True)
             (root / "grid" / "__init__.py").write_text(
-                "configure_python_runtime()\\n", encoding="utf-8"
+                "configure_python_runtime()\n", encoding="utf-8"
             )
             (root / "tools").mkdir()
             (root / "tools" / "__init__.py").write_text(
-                "configure_python_runtime()\\n", encoding="utf-8"
+                "configure_python_runtime()\n", encoding="utf-8"
             )
             (root / ".gitignore").write_text(
-                "**/__pycache__/\\n*.py[cod]\\n.pytest_cache/\\n"
-                ".mypy_cache/\\n.ruff_cache/\\n",
+                "**/__pycache__/\n*.py[cod]\n.pytest_cache/\n"
+                ".mypy_cache/\n.ruff_cache/\n",
                 encoding="utf-8",
             )
             workflow = root / ".github" / "workflows" / "python-tools.yml"
             workflow.parent.mkdir(parents=True)
             workflow.write_text(
-                "env:\\n  ONEFLOW_HOME: ${{ github.workspace }}/../oneflow-user-data\\n"
-                "  PYTHONPYCACHEPREFIX: ${{ github.workspace }}/../oneflow-user-data/python/pycache\\n"
-                "run: python -m compileall .\\n",
+                "env:\n  ONEFLOW_HOME: ${{ github.workspace }}/../oneflow-user-data\n"
+                "  PYTHONPYCACHEPREFIX: ${{ github.workspace }}/../oneflow-user-data/python/pycache\n"
+                "run: python -m compileall .\n",
                 encoding="utf-8",
             )
             violations = find_repository_policy_violations(root)
@@ -49,23 +49,23 @@ class PythonRuntimePolicyAuditTest(unittest.TestCase):
             root = Path(temporary)
             (root / "grid" / "stl_to_gmsh").mkdir(parents=True)
             (root / "grid" / "__init__.py").write_text(
-                "configure_python_runtime()\\n", encoding="utf-8"
+                "configure_python_runtime()\n", encoding="utf-8"
             )
             (root / "tools").mkdir()
             (root / "tools" / "__init__.py").write_text(
-                "configure_python_runtime()\\n", encoding="utf-8"
+                "configure_python_runtime()\n", encoding="utf-8"
             )
             (root / ".gitignore").write_text(
-                "**/__pycache__/\\n*.py[cod]\\n.pytest_cache/\\n"
-                ".mypy_cache/\\n.ruff_cache/\\n",
+                "**/__pycache__/\n*.py[cod]\n.pytest_cache/\n"
+                ".mypy_cache/\n.ruff_cache/\n",
                 encoding="utf-8",
             )
             workflow = root / ".github" / "workflows" / "python-tools.yml"
             workflow.parent.mkdir(parents=True)
             workflow.write_text(
-                "shell: pwsh\\n$env:RUNNER_TEMP\\n$env:GITHUB_ENV\\n"
-                "ONEFLOW_HOME=$oneflowHome\\nPYTHONPYCACHEPREFIX=$pythonCache\\nRUFF_CACHE_DIR=$ruffCache\\n"
-                "run: python -m compileall .\\n",
+                "shell: pwsh\n$env:RUNNER_TEMP\n$env:GITHUB_ENV\n"
+                "ONEFLOW_HOME=$oneflowHome\nPYTHONPYCACHEPREFIX=$pythonCache\nRUFF_CACHE_DIR=$ruffCache\n"
+                "run: python -m compileall .\n",
                 encoding="utf-8",
             )
             self.assertEqual(find_repository_policy_violations(root), [])
@@ -132,9 +132,9 @@ class PythonRuntimePolicyAuditTest(unittest.TestCase):
             entry = root / "grid" / "stl_to_gmsh" / "3d" / "case" / "run_case.py"
             entry.parent.mkdir(parents=True)
             entry.write_text(
-                "import grid  # noqa: F401 -- package initialization applies the shared runtime bootstrap\\n"
-                "import runpy\\n"
-                "runpy.run_path('helper.py')\\n",
+                "import grid  # noqa: F401 -- package initialization applies the shared runtime bootstrap\n"
+                "import runpy\n"
+                "runpy.run_path('helper.py')\n",
                 encoding="utf-8",
             )
             violations = find_dynamic_loader_violations(root)
@@ -147,12 +147,12 @@ class PythonRuntimePolicyAuditTest(unittest.TestCase):
             entry = root / "grid" / "stl_to_gmsh" / "3d" / "case" / "run_case.py"
             entry.parent.mkdir(parents=True)
             entry.write_text(
-                "REPOSITORY_ROOT = Path('/repo')\\n"
-                "if str(REPOSITORY_ROOT) not in sys.path:\\n"
-                "    sys.path.insert(0, str(REPOSITORY_ROOT))\\n"
-                "import grid  # noqa: F401 -- package initialization applies the shared runtime bootstrap\\n"
-                "import runpy\\n"
-                "runpy.run_path('helper.py')\\n",
+                "ROOT = Path('/repo')\n"
+                "if str(ROOT) not in sys.path:\n"
+                "    sys.path.insert(0, str(ROOT))\n"
+                "import grid  # noqa: F401 -- package initialization applies the shared runtime bootstrap\n"
+                "import runpy\n"
+                "runpy.run_path('helper.py')\n",
                 encoding="utf-8",
             )
             self.assertEqual(find_dynamic_loader_violations(root), [])
