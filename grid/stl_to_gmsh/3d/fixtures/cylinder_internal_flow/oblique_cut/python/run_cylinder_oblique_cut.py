@@ -3,10 +3,40 @@
 from __future__ import annotations
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[7]
+def _repository_root() -> Path:
+    """Resolve the checkout by its identity markers, not this file's depth."""
+    configured = os.environ.get("ONEFLOW_REPOSITORY_ROOT", "").strip()
+    if configured:
+        candidate = Path(configured).expanduser().resolve()
+        if not (
+            (candidate / "oneflow_python_runtime.py").is_file()
+            and (candidate / "grid").is_dir()
+            and (candidate / "tools").is_dir()
+        ):
+            raise RuntimeError(
+                "ONEFLOW_REPOSITORY_ROOT does not identify a OneFLOW checkout: "
+                + str(candidate)
+            )
+        return candidate
+
+    for candidate in Path(__file__).resolve().parents:
+        if (
+            (candidate / "oneflow_python_runtime.py").is_file()
+            and (candidate / "grid").is_dir()
+            and (candidate / "tools").is_dir()
+        ):
+            return candidate
+    raise RuntimeError(
+        "Could not locate the OneFLOW repository root from this script. "
+        "Set ONEFLOW_REPOSITORY_ROOT to the checkout directory."
+    )
+
+
+ROOT = _repository_root()
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 _previous_dont_write_bytecode = sys.dont_write_bytecode

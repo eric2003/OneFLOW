@@ -25,15 +25,26 @@ class WorkflowProcessTest(unittest.TestCase):
         self.addCleanup(self._temporary_directory.cleanup)
         self._cwd = Path(self._temporary_directory.name)
 
-    def _run(self, code: str, cancelled=lambda: False):
+    def _run(self, code: str, cancelled=lambda: False, env=None):
         output: list[str] = []
         result = run_process(
             [sys.executable, "-S", "-c", code],
             cwd=self._cwd,
             on_output=output.append,
             is_cancelled=cancelled,
+            env=env,
         )
         return result, output
+
+    def test_explicit_child_environment_is_passed_to_process(self) -> None:
+        environment = os.environ.copy()
+        environment["ONEFLOW_PROCESS_ENV_TEST"] = "visible"
+        result, output = self._run(
+            "import os; print(os.environ['ONEFLOW_PROCESS_ENV_TEST'])",
+            env=environment,
+        )
+        self.assertEqual(result.status, "succeeded")
+        self.assertIn("visible", output)
 
     def test_success_streams_output_and_reports_success(self) -> None:
         result, output = self._run("print('mesh ready')")

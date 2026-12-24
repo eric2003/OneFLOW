@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import subprocess
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -49,6 +49,7 @@ def run_process(
     cwd: Path,
     on_output: Callable[[str], None],
     is_cancelled: Callable[[], bool],
+    env: Mapping[str, str] | None = None,
 ) -> ProcessResult:
     """Run a command, stream merged output, and support cooperative cancellation."""
     command = validate_process_command(command)
@@ -56,6 +57,7 @@ def run_process(
     process = subprocess.Popen(
         command,
         cwd=str(cwd),
+        env=env,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,

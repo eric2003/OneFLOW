@@ -73,3 +73,44 @@ def configure_python_runtime(
     os.environ["PYTHONPYCACHEPREFIX"] = str(cache_root)
     sys.pycache_prefix = str(cache_root)
     return cache_root
+
+
+def python_subprocess_environment(
+    repository_root: Path,
+    *,
+    environ: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """Build a child environment that can import this OneFLOW checkout.
+
+    Python does not inherit its parent's sys.path. Repository-managed child
+    processes therefore receive an explicit PYTHONPATH and a validated root
+    hint, independent of their stage-specific working directory.
+    """
+    root = Path(repository_root).expanduser().resolve()
+    if not (
+        (root / "oneflow_python_runtime.py").is_file()
+        and (root / "grid").is_dir()
+        and (root / "tools").is_dir()
+    ):
+        raise ValueError(f"Not a valid OneFLOW repository root: {root}")
+
+    source = os.environ if environ is None else environ
+    child_environment = dict(source)
+    entries = child_environment.get("PYTHONPATH", "").split(os.pathsep)
+    normalized_root = os.path.normcase(str(root))
+    already_present = False
+    for entry in entries:
+        if not entry:
+            continue
+        try:
+            normalized_entry = os.path.normcase(str(Path(entry).expanduser().resolve()))
+        except (OSError, RuntimeError, ValueError):
+            continue
+        if normalized_entry == normalized_root:
+            already_present = True
+            break
+    if not already_present:
+        entries.insert(0, str(root))
+    child_environment["PYTHONPATH"] = os.pathsep.join(entry for entry in entries if entry)
+    child_environment["ONEFLOW_REPOSITORY_ROOT"] = str(root)
+    return child_environment

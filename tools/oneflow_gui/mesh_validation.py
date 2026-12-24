@@ -18,6 +18,8 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
 
+from oneflow_python_runtime import python_subprocess_environment
+
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.run_report import build_run_report, format_run_summary, stage_result, write_run_report
 from tools.oneflow_gui.user_data_paths import UserDataPaths
@@ -2620,8 +2622,13 @@ def run_mesh_validation(
                 print(f"[{step.case_id}] {line}", flush=True)
         if not status:
             try:
-                process_result = run_process(command, cwd=step.directory, on_output=emit,
-                                              is_cancelled=lambda: False)
+                child_environment = None
+                if command and Path(command[0]).resolve() == Path(sys.executable).resolve():
+                    child_environment = python_subprocess_environment(REPOSITORY_ROOT)
+                process_result = run_process(
+                    command, cwd=step.directory, on_output=emit,
+                    is_cancelled=lambda: False, env=child_environment,
+                )
                 status, message = process_result.status, process_result.message
             except OSError as error:
                 status, message = "failed", str(error)

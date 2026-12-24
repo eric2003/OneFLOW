@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from oneflow_python_runtime import _is_relative_to
+from oneflow_python_runtime import _is_relative_to, python_subprocess_environment
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
@@ -60,6 +60,25 @@ class PythonRuntimeBootstrapTest(unittest.TestCase):
             text=True,
         )
         return root, Path(completed.stdout.strip()).resolve(), home.resolve()
+
+    def test_child_environment_exports_repository_root_without_losing_pythonpath(self):
+        existing = str(Path.home() / "custom-python")
+        environment = python_subprocess_environment(
+            REPOSITORY_ROOT, environ={"PYTHONPATH": existing, "KEEP_ME": "yes"}
+        )
+        entries = environment["PYTHONPATH"].split(os.pathsep)
+        self.assertEqual(Path(entries[0]).resolve(), REPOSITORY_ROOT.resolve())
+        self.assertEqual(entries[1], existing)
+        self.assertEqual(
+            Path(environment["ONEFLOW_REPOSITORY_ROOT"]).resolve(),
+            REPOSITORY_ROOT.resolve(),
+        )
+        self.assertEqual(environment["KEEP_ME"], "yes")
+
+    def test_child_environment_rejects_a_directory_without_repository_markers(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.assertRaisesRegex(ValueError, "valid OneFLOW repository root"):
+                python_subprocess_environment(Path(temporary))
 
     def test_grid_module_entry_uses_oneflow_home_cache_and_leaves_no_source_cache(self):
         root, cache, home = self._run_isolated_import("grid.stl_to_gmsh")
