@@ -508,6 +508,20 @@ target_link_libraries ( OneFLOW_Geometry
         nlohmann_json::nlohmann_json
 )
 
+# Gmsh CLI integration is a separate execution layer: reading MSH files and
+# using the geometry kernel do not require the external Gmsh executable.
+add_library ( OneFLOW_GmshTools STATIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/src/GmshMshConverter.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/io/src/ProcessRunner.cpp
+)
+target_include_directories ( OneFLOW_GmshTools
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/geometry/gmsh/include
+        ${CMAKE_CURRENT_SOURCE_DIR}/io/include
+)
+target_compile_features ( OneFLOW_GmshTools PUBLIC cxx_std_20 )
+target_link_libraries ( OneFLOW_GmshTools PUBLIC OneFLOW_Geometry )
+
 # Reusable analytic geometry constructors are part of the geometry kernel.
 target_sources ( OneFLOW_Geometry PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/geometry/constructors/src/PipeGeometryConstructors.cpp
@@ -544,9 +558,9 @@ add_executable ( OneFLOW_Geometry_CLI
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/SquarePipeTeeGeometryCLI.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../tools/geometry_cli/SquarePipeTeeGeometryCLI.h
     ${CMAKE_CURRENT_SOURCE_DIR}/../grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/geometry/cpp/generate_pipe_tee.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/io/src/ProcessRunner.cpp
 )
 target_link_libraries ( OneFLOW_Geometry_CLI PRIVATE OneFLOW_Geometry )
+target_link_libraries ( OneFLOW_Geometry_CLI PRIVATE OneFLOW_GmshTools )
 target_link_libraries ( OneFLOW_Geometry_CLI PRIVATE nlohmann_json::nlohmann_json )
 target_compile_features ( OneFLOW_Geometry_CLI PRIVATE cxx_std_20 )
 target_include_directories ( OneFLOW_Geometry_CLI PRIVATE
@@ -659,7 +673,7 @@ endif()
 set ( PRJ_SYSTEM_DIR ${PRJ_ROOT_DIR}/system/ )
 set ( PRJ_DOCUMENT_DIR ${PRJ_ROOT_DIR}/docs/ )
 
-install ( TARGETS ${PROJECT_NAME} OneFLOW_Geometry OneFLOW_Geometry_CLI ${USER_LIBS} ${THIRD_LIBRARIES}
+install ( TARGETS ${PROJECT_NAME} OneFLOW_Geometry OneFLOW_GmshTools OneFLOW_Geometry_CLI ${USER_LIBS} ${THIRD_LIBRARIES}
     RUNTIME DESTINATION bin 
     LIBRARY DESTINATION lib
     ARCHIVE DESTINATION lib

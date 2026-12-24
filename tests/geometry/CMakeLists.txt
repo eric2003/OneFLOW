@@ -311,6 +311,19 @@ else()
         ONEFLOW_ENABLE_GMSH_INTEGRATION_TESTS=0)
 endif()
 add_oneflow_gtest(ProcessRunnerTest ProcessRunnerTest.cpp)
+
+add_executable(GmshMshConverterTest GmshMshConverterTest.cpp)
+target_link_libraries(GmshMshConverterTest PRIVATE OneFLOW_GmshTools GTest::gtest_main)
+target_compile_definitions(GmshMshConverterTest PRIVATE
+    ONEFLOW_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
+find_program(ONEFLOW_GMSH_EXECUTABLE NAMES gmsh gmsh.exe)
+if (ONEFLOW_GMSH_EXECUTABLE)
+    target_compile_definitions(GmshMshConverterTest PRIVATE
+        ONEFLOW_GMSH_EXECUTABLE="${ONEFLOW_GMSH_EXECUTABLE}"
+    )
+endif()
+gtest_discover_tests(GmshMshConverterTest DISCOVERY_MODE PRE_TEST)
 add_oneflow_gtest(StlVertexWeldingTest StlVertexWeldingTest.cpp)
 add_oneflow_gtest(StlSurfaceSweepTest StlSurfaceSweepTest.cpp)
 add_executable(PipeGeometryConstructorsTest PipeGeometryConstructorsTest.cpp)
