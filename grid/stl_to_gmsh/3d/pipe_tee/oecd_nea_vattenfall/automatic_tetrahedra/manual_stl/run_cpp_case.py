@@ -13,7 +13,7 @@ for item in (ROOT, PARENT):
     if str(item) not in sys.path:
         sys.path.insert(0, str(item))
 
-from run_pipe_tee_cpp_stl_case import main
+from run_pipe_tee_cpp_stl_case import main, run_case
 
 if __name__ == "__main__":
     raise SystemExit(main("manual_stl"))
