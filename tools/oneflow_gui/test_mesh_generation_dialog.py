@@ -1541,6 +1541,13 @@ class MeshGenerationDialogTest(unittest.TestCase):
             output = Path(directory) / "generic-cut"
             dialog = GenericSurfaceCutDialog(self.repository_root)
             try:
+                expected_cylinder = (
+                    self.repository_root / "grid" / "stl_to_gmsh" / "3d" / "fixtures"
+                    / "cylinder_internal_flow" / "automatic_tetrahedra" / "python"
+                    / "input" / "model.stl"
+                )
+                self.assertEqual(Path(dialog.input_stl.text()), expected_cylinder)
+                self.assertTrue(expected_cylinder.is_file())
                 dialog.output_directory.setText(str(output))
                 command = dialog._command()
                 self.assertIn("grid.stl_import.cut_surface_cli", command)
