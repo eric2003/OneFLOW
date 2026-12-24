@@ -8,10 +8,68 @@ from pathlib import Path
 
 from tools.verification.python_runtime_policy_audit import (
     find_dynamic_loader_violations,
+    find_repository_policy_violations,
 )
 
 
 class PythonRuntimePolicyAuditTest(unittest.TestCase):
+
+    def test_requires_runner_temp_for_workflow_runtime_data(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "grid" / "stl_to_gmsh").mkdir(parents=True)
+            (root / "grid" / "__init__.py").write_text(
+                "configure_python_runtime()\\n", encoding="utf-8"
+            )
+            (root / "tools").mkdir()
+            (root / "tools" / "__init__.py").write_text(
+                "configure_python_runtime()\\n", encoding="utf-8"
+            )
+            (root / ".gitignore").write_text(
+                "**/__pycache__/\\n*.py[cod]\\n.pytest_cache/\\n"
+                ".mypy_cache/\\n.ruff_cache/\\n",
+                encoding="utf-8",
+            )
+            workflow = root / ".github" / "workflows" / "python-tools.yml"
+            workflow.parent.mkdir(parents=True)
+            workflow.write_text(
+                "env:\\n  ONEFLOW_HOME: ${{ github.workspace }}/../oneflow-user-data\\n"
+                "  PYTHONPYCACHEPREFIX: ${{ github.workspace }}/../oneflow-user-data/python/pycache\\n"
+                "run: python -m compileall .\\n",
+                encoding="utf-8",
+            )
+            violations = find_repository_policy_violations(root)
+            self.assertTrue(
+                any("RUNNER_TEMP" in item for item in violations),
+                violations,
+            )
+
+    def test_accepts_runner_temp_runtime_environment(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "grid" / "stl_to_gmsh").mkdir(parents=True)
+            (root / "grid" / "__init__.py").write_text(
+                "configure_python_runtime()\\n", encoding="utf-8"
+            )
+            (root / "tools").mkdir()
+            (root / "tools" / "__init__.py").write_text(
+                "configure_python_runtime()\\n", encoding="utf-8"
+            )
+            (root / ".gitignore").write_text(
+                "**/__pycache__/\\n*.py[cod]\\n.pytest_cache/\\n"
+                ".mypy_cache/\\n.ruff_cache/\\n",
+                encoding="utf-8",
+            )
+            workflow = root / ".github" / "workflows" / "python-tools.yml"
+            workflow.parent.mkdir(parents=True)
+            workflow.write_text(
+                "shell: pwsh\\n$env:RUNNER_TEMP\\n$env:GITHUB_ENV\\n"
+                "ONEFLOW_HOME=$oneflowHome\\nPYTHONPYCACHEPREFIX=$pythonCache\\n"
+                "run: python -m compileall .\\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(find_repository_policy_violations(root), [])
+
     def test_rejects_dynamic_loader_before_cache_bootstrap(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

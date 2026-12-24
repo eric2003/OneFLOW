@@ -69,10 +69,21 @@ def find_repository_policy_violations(repository_root: Path) -> list[str]:
     workflow_root = root / ".github" / "workflows"
     for workflow in sorted(workflow_root.glob("*.yml")):
         text = workflow.read_text(encoding="utf-8")
-        if "compileall" in text and "PYTHONPYCACHEPREFIX:" not in text:
+        if "compileall" not in text:
+            continue
+        relative = workflow.relative_to(root)
+        if "RUNNER_TEMP" not in text or "GITHUB_ENV" not in text:
             violations.append(
-                f"{workflow.relative_to(root)}: compileall has no external "
-                "PYTHONPYCACHEPREFIX configuration"
+                f"{relative}: compileall must use runner-temporary runtime directories"
+            )
+        if "PYTHONPYCACHEPREFIX=" not in text or "ONEFLOW_HOME=" not in text:
+            violations.append(
+                f"{relative}: runner setup must export both ONEFLOW_HOME and "
+                "PYTHONPYCACHEPREFIX before Python execution"
+            )
+        if "${{ github.workspace }}/../oneflow-user-data" in text:
+            violations.append(
+                f"{relative}: CI runtime data must use RUNNER_TEMP, not a checkout-relative path"
             )
     return violations
 

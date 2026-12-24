@@ -386,15 +386,16 @@ Python bytecode and source-tree isolation
 
 OneFLOW configures Python bytecode storage before importing application packages. The shared bootstrap is ``oneflow_python_runtime.py`` and is applied by the ``grid`` and ``tools`` package entry points as well as direct STL-to-Gmsh route wrappers that load sibling modules with ``importlib``.
 
-The cache root is:
+The default user-data root is resolved dynamically from the current account's home directory; no developer name or machine-specific path is embedded in the project:
 
-* ``ONEFLOW_HOME/python/pycache`` when ``ONEFLOW_HOME`` is configured with an absolute path;
-* ``~/.oneflow/python/pycache`` otherwise;
-* an explicit ``PYTHONPYCACHEPREFIX`` takes precedence over both.
+* Windows: ``%USERPROFILE%\\.oneflow\\python\\pycache\\``;
+* Linux and macOS: ``$HOME/.oneflow/python/pycache/``.
 
-The cache root must be outside the repository. Relative ``ONEFLOW_HOME`` values fall back to the user's default ``~/.oneflow`` directory. A cache prefix that resolves inside the source checkout is rejected rather than silently creating source-tree artifacts.
+In code, this is ``Path.home() / ".oneflow" / "python" / "pycache"``. An absolute ``ONEFLOW_HOME`` overrides the default root and places the cache below ``ONEFLOW_HOME/python/pycache``. A relative ``ONEFLOW_HOME`` is not interpreted relative to the checkout; it falls back to the current user's default ``~/.oneflow`` root. An explicit ``PYTHONPYCACHEPREFIX`` has highest precedence. The resolved cache root must be outside the repository; a prefix inside the source checkout is rejected.
 
-CI sets ``ONEFLOW_HOME`` and ``PYTHONPYCACHEPREFIX`` to runner-temporary locations, including for ``compileall``. The source-artifact audit checks for ``__pycache__``, ``*.pyc``, ``*.pyo``, pytest, mypy, and Ruff cache artifacts. After upgrading an existing checkout, remove historical artifacts once with:
+GitHub Actions uses a separate per-job location under the runner-provided ``RUNNER_TEMP``. The workflow creates that directory and exports both ``ONEFLOW_HOME`` and ``PYTHONPYCACHEPREFIX`` through ``GITHUB_ENV`` before Python setup, installation, compilation, or tests. This works with both Windows and Ubuntu hosted runners and does not depend on a particular runner username or checkout path. The runner's temporary storage is isolated from the checkout and is discarded with the hosted job environment.
+
+The source-artifact audit checks for ``__pycache__``, ``*.pyc``, ``*.pyo``, pytest, mypy, and Ruff cache artifacts. After upgrading an existing checkout, remove historical artifacts once with:
 
 .. code-block:: console
 
