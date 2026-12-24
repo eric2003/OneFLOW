@@ -78,7 +78,7 @@ class RectangularDiffuserCppTests(unittest.TestCase):
                 self.assertIn(f'"{route}"', runner)
         self.assertIn('"rectangular-diffuser-occ-geo"', runner)
         self.assertIn('"cut"', runner)
-        self.assertIn("export_msh2_surface", runner)
+        self.assertIn("export_msh4_surface", runner)
         self.assertIn("native_cpp_geometry_and_cut_kernel", runner)
 
     def test_generic_planar_cut_uses_compact_windows_safe_source_paths(self):

@@ -195,7 +195,7 @@ class RectangularStraightDiffuserGeometryTest(unittest.TestCase):
         case_root = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
         route_sources = {
             "occ_native": ("build_occ_geo", "inspect_msh4"),
-            "occ_to_stl": ("export_msh2_surface", "generate_volume_mesh"),
+            "occ_to_stl": ("export_msh4_surface", "generate_volume_mesh"),
             "manual_stl": ("generate_stl", "generate_volume_mesh"),
             "generic_planar_cut": ("cut_surface_main", "generate_stl"),
         }

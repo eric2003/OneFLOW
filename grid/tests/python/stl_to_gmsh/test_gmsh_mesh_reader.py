@@ -120,6 +120,17 @@ class GmshMeshReaderTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unsupported MSH2 surface element type 22"):
             self.read_fixture(content)
 
+
+    def test_rejects_high_order_triangle_in_requested_msh41_surface_group(self):
+        content = MSH41.replace("2 11 2 1", "2 11 9 1")
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        path = Path(temporary.name) / "high_order_surface41.msh"
+        path.write_text(content, encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "unsupported MSH4 surface element type 9"):
+            read_msh41_surface(path, ("wall", "main_left"))
+
+
     def test_rejects_missing_required_physical_group(self):
         content = MSH2.replace("$PhysicalNames\n2\n", "$PhysicalNames\n1\n").replace('2 2 "main_left"\n', "")
         with self.assertRaisesRegex(ValueError, "required MSH2 Physical Surface groups are empty"):

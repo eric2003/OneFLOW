@@ -520,7 +520,7 @@ test alone does not promote a route to `READY`.
 The first four-route Gmsh integration run exposed three independent issues. A follow-up run then showed that Gmsh does not populate the assumed `pipe[0]` / `pipe[1]` array for this `Extrude Using Wire` construction; that intermediate approach was removed before acceptance:
 
 - OCC Native had empty inlet/outlet Physical Groups because near-zero-width `Surface In BoundingBox` queries did not reliably select the sweep end caps. The route now preserves the source disk as the inlet cap, discovers the outlet cap with a finite geometric tolerance, and obtains the swept volume from the OCC model. The wall is the remaining volume boundary. This avoids deleting the source cap and avoids an uninitialized extrusion-array reference.
-- OCC -> STL requested MSH2 on the command line while its GEO file explicitly selected MSH 4.1. The GEO contract now explicitly requests MSH 2.2 for the intermediate surface mesh consumed by the MSH2 parser; OCC Native continues to emit MSH 4.1.
+- The OCC -> STL route now generates its intermediate surface mesh as MSH 4.1, matching the GEO contract and the shared MSH4-aware surface parser. MSH 2.2 remains available only as a legacy input-compatibility format.
 - Generic Planar Cut now uses the same controlled Gmsh settings as the existing generic-cut robustness test: one thread, zero 3-D random perturbation and random seed 1. These settings make the route comparison controlled; they do not relax PLC, topology, element or Physical Group validation.
 
 These changes address the observed failures but are not considered verified until the Windows and Ubuntu Gmsh integration jobs pass again. The full CGNS -> OneFLOW -> two-step CFD smoke matrix remains a separate acceptance step.

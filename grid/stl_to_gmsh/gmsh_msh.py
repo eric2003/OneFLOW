@@ -106,7 +106,7 @@ def _msh4_entities(tokens: list[str]) -> dict[tuple[int, int], list[int]]:
     return result
 
 
-def _read_msh4(tokens: list[str]):
+def _read_msh4(tokens: list[str], required_groups: set[str] | None = None):
     names = _physical_names(tokens)
     entities = _msh4_entities(tokens) if "$Entities" in tokens else {}
     pos = _section(tokens, "Nodes")
@@ -174,6 +174,14 @@ def _read_msh4(tokens: list[str]):
             names[(dim, tag)] for tag in entities.get((dim, entity), [])
             if (dim, tag) in names
         ]
+        selected_group_names = [
+            name for name in group_names
+            if required_groups is None or name in required_groups
+        ]
+        if dim == 2 and selected_group_names and element_type != 2:
+            raise GmshMshError(
+                f"unsupported MSH4 surface element type {element_type} in required Physical Surface"
+            )
         for _ in range(count):
             element_tag, pos = _integer(tokens, pos, "element tag")
             if element_tag <= 0 or element_tag in seen:
@@ -197,7 +205,7 @@ def _read_msh4(tokens: list[str]):
     return nodes, groups
 
 
-def _read_msh2(tokens: list[str]):
+def _read_msh2(tokens: list[str], required_groups: set[str] | None = None):
     names = _physical_names(tokens)
     pos = _section(tokens, "Nodes")
     count, pos = _integer(tokens, pos, "node count")
@@ -232,21 +240,27 @@ def _read_msh2(tokens: list[str]):
         arity = _ELEMENT_NODE_COUNTS.get(element_type)
         if arity is None:
             raise GmshMshError(f"unsupported Gmsh element type {element_type}")
+        name = names.get((2, element_tags[0])) if element_tags else None
+        if (
+            required_groups is not None
+            and name in required_groups
+            and element_type in {2, 3, 9, 10, 16, 20, 21, 22, 23, 24, 25}
+            and element_type != 2
+        ):
+            raise GmshMshError(f"unsupported MSH2 surface element type {element_type}")
         node_tags = []
         for _ in range(arity):
             node_tag, pos = _integer(tokens, pos, "element node tag")
             if node_tag not in nodes:
                 raise GmshMshError(f"element references unknown node tag {node_tag}")
             node_tags.append(node_tag)
-        if element_type == 2 and element_tags:
-            name = names.get((2, element_tags[0]))
-            if name:
-                groups.setdefault(name, []).append(tuple(node_tags))
+        if element_type == 2 and name:
+            groups.setdefault(name, []).append(tuple(node_tags))
     _end(tokens, pos, "Elements")
     return nodes, groups
 
 
-def read_surface_triangles(path: Path):
+def read_surface_triangles(path: Path, required_groups=None):
     """Return (node coordinates, named TRI_3 patches, MSH version)."""
     try:
         tokens = shlex.split(Path(path).read_text(encoding="utf-8"), comments=False, posix=True)
@@ -263,10 +277,10 @@ def read_surface_triangles(path: Path):
     if binary != 0 or data_size not in (4, 8):
         raise GmshMshError("only ASCII Gmsh MSH files are supported")
     if 4.1 <= version < 4.2:
-        nodes, groups = _read_msh4(tokens)
+        nodes, groups = _read_msh4(tokens, set(required_groups) if required_groups is not None else None)
         version_text = "4.1"
     elif 2.0 <= version < 3.0:
-        nodes, groups = _read_msh2(tokens)
+        nodes, groups = _read_msh2(tokens, set(required_groups) if required_groups is not None else None)
         version_text = f"{version:g}"
     else:
         raise GmshMshError(f"unsupported Gmsh MSH version {version:g}")

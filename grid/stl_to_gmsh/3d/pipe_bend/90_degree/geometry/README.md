@@ -118,7 +118,7 @@ S-bend route taxonomy:
 - **OCC Native** writes an inspectable `.geo` file, asks Gmsh's OpenCASCADE
   kernel to sweep the circular profile, and meshes the volume directly to
   MSH4. It does not create or consume an STL file.
-- **OCC → STL** builds the same OCC solid, creates a classified MSH2 surface
+- **OCC → STL** builds the same OCC solid, creates a classified MSH 4.1 surface
   mesh, exports `closed_surface.stl` plus the `wall`, `inflow` and
   `outflow` patch files and checksum-bound region manifest, then invokes
   the shared region-aware STL volume mesher.

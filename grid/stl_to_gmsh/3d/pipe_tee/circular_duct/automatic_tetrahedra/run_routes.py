@@ -555,7 +555,7 @@ def _run_generic_planar_cut(
     source_surface.unlink(missing_ok=True)
     stage_started = time.perf_counter()
     source_meshing = _run(
-        [gmsh, str(geometry_file), "-2", "-format", "msh2", "-o", str(surface_msh)],
+        [gmsh, str(geometry_file), "-2", "-format", "msh4", "-o", str(surface_msh)],
         "Generic Planar Cut OCC source-surface meshing",
         inputs,
     )
@@ -677,7 +677,7 @@ def run_route(
         surface_msh.unlink(missing_ok=True)
         surface_file.unlink(missing_ok=True)
         gmsh_report = _run(
-            [executable, str(geometry_file), "-2", "-format", "msh2", "-o", str(surface_msh)],
+            [executable, str(geometry_file), "-2", "-format", "msh4", "-o", str(surface_msh)],
             "OCC surface meshing (shared by OCC-to-STL and temporary Manual STL alias)", root,
         )
         exported = export_surface(surface_msh, surface_file, operating_mode)

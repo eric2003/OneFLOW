@@ -1,8 +1,8 @@
-"""Shared Gmsh MSH2 surface-region parsing and binary STL export.
+"""Shared Gmsh MSH surface-region parsing and deterministic binary-STL export.
 
 Geometry-specific runners own their geometry manifests and route semantics.
-This module owns the repeated, geometry-independent conversion of named
-MSH2 TRI_3 physical surfaces into a closed STL and per-region STL artifacts.
+This module owns the geometry-independent conversion of named TRI_3 physical
+surfaces from ASCII MSH 4.1 (preferred) or legacy MSH 2.x into STL artifacts.
 """
 from __future__ import annotations
 
@@ -13,91 +13,50 @@ import struct
 from pathlib import Path
 from typing import Iterable
 
+from grid.stl_to_gmsh.gmsh_msh import GmshMshError, read_surface_triangles
+
 
 def sha256_file(path: Path) -> str:
     """Return the SHA-256 digest of a file."""
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def read_msh2_surface_regions(
+def read_msh_surface_regions(
     path: Path, region_names: Iterable[str]
 ) -> tuple[dict[int, tuple[float, float, float]], dict[str, list[tuple[int, int, int]]]]:
-    """Read named physical TRI_3 regions from an ASCII Gmsh MSH2 surface mesh."""
+    """Read named TRI_3 physical regions from an ASCII MSH 4.1 or legacy MSH 2.x file."""
     requested = tuple(region_names)
     if not requested or len(set(requested)) != len(requested):
         raise ValueError("region_names must contain unique, non-empty names")
     if any(not isinstance(name, str) or not name.strip() for name in requested):
         raise ValueError("region_names must contain unique, non-empty names")
 
-    lines = path.read_text(encoding="utf-8", errors="strict").splitlines()
-    physical_names: dict[tuple[int, int], str] = {}
-    nodes: dict[int, tuple[float, float, float]] = {}
-    grouped = {name: [] for name in requested}
-    index = 0
-    while index < len(lines):
-        marker = lines[index].strip()
-        if marker == "$PhysicalNames":
-            count = int(lines[index + 1])
-            end = index + 2 + count
-            if end >= len(lines) or lines[end].strip() != "$EndPhysicalNames":
-                raise ValueError("Malformed MSH2 PhysicalNames section")
-            for line in lines[index + 2:end]:
-                dimension, tag, name = line.split(maxsplit=2)
-                physical_names[(int(dimension), int(tag))] = name.strip().strip('"')
-            index = end + 1
-        elif marker == "$Nodes":
-            count = int(lines[index + 1])
-            end = index + 2 + count
-            if end >= len(lines) or lines[end].strip() != "$EndNodes":
-                raise ValueError("Malformed MSH2 Nodes section")
-            for line in lines[index + 2:end]:
-                fields = line.split()
-                if len(fields) != 4:
-                    raise ValueError("Malformed MSH2 node record")
-                node_id = int(fields[0])
-                if node_id in nodes:
-                    raise ValueError(f"Duplicate MSH2 node id: {node_id}")
-                nodes[node_id] = tuple(map(float, fields[1:4]))
-            index = end + 1
-        elif marker == "$Elements":
-            count = int(lines[index + 1])
-            end = index + 2 + count
-            if end >= len(lines) or lines[end].strip() != "$EndElements":
-                raise ValueError("Malformed MSH2 Elements section")
-            for line in lines[index + 2:end]:
-                fields = list(map(int, line.split()))
-                if len(fields) < 3:
-                    raise ValueError("Malformed MSH2 element record")
-                element_type, tag_count = fields[1], fields[2]
-                if tag_count < 1 or len(fields) < 3 + tag_count:
-                    raise ValueError("Malformed MSH2 element tags")
-                if element_type != 2:
-                    continue
-                physical_tag = fields[3]
-                name = physical_names.get((2, physical_tag))
-                if name not in grouped:
-                    continue
-                node_ids = tuple(fields[3 + tag_count:])
-                if len(node_ids) != 3:
-                    raise ValueError(
-                        f"Physical surface {name!r} contains a non-TRI_3 element"
-                    )
-                missing_nodes = [node_id for node_id in node_ids if node_id not in nodes]
-                if missing_nodes:
-                    raise ValueError(
-                        f"Physical surface {name!r} references missing nodes: {missing_nodes}"
-                    )
-                grouped[name].append(node_ids)
-            index = end + 1
-        else:
-            index += 1
+    try:
+        nodes, parsed_groups, version = read_surface_triangles(Path(path), required_groups=requested)
+    except (GmshMshError, OSError, UnicodeError) as error:
+        raise ValueError(f"Cannot read Gmsh surface mesh {path}: {error}") from error
 
-    if not nodes:
-        raise ValueError("OCC surface MSH2 contains no nodes")
+    grouped: dict[str, list[tuple[int, int, int]]] = {
+        name: list(parsed_groups.get(name, ())) for name in requested
+    }
+    for name, faces in grouped.items():
+        for face in faces:
+            if len(face) != 3:
+                raise ValueError(
+                    f"Physical surface {name!r} in MSH {version} contains a non-TRI_3 element"
+                )
+            missing = [node_id for node_id in face if node_id not in nodes]
+            if missing:
+                raise ValueError(
+                    f"Physical surface {name!r} references missing nodes: {missing}"
+                )
+
     empty = [name for name, faces in grouped.items() if not faces]
     if empty:
         counts = {name: len(faces) for name, faces in grouped.items()}
-        raise ValueError(f"OCC surface MSH2 is missing named regions {empty}: {counts}")
+        raise ValueError(
+            f"Gmsh MSH {version} is missing named regions {empty}: {counts}"
+        )
     return nodes, grouped
 
 
@@ -138,7 +97,7 @@ def write_binary_stl(
             stream.write(struct.pack("<12fH", *normal, *a, *b, *c, 0))
 
 
-def export_msh2_surface_regions(
+def export_msh_surface_regions(
     surface_mesh: Path,
     output_stl: Path,
     region_names: Iterable[str],
@@ -147,7 +106,7 @@ def export_msh2_surface_regions(
 ) -> dict:
     """Export a closed STL, one STL per named region, and a hashed manifest."""
     names = tuple(region_names)
-    nodes, grouped = read_msh2_surface_regions(surface_mesh, names)
+    nodes, grouped = read_msh_surface_regions(surface_mesh, names)
     all_faces = [face for name in names for face in grouped[name]]
     write_binary_stl(output_stl, nodes, all_faces, "closed-fluid-domain", header_prefix=header_prefix)
 
@@ -179,3 +138,9 @@ def export_msh2_surface_regions(
         "region_triangle_counts": {name: len(grouped[name]) for name in names},
         "closed_surface_sha256": manifest["closed_surface_sha256"],
     }
+
+
+# Compatibility aliases: existing geometry runners can migrate independently
+# without keeping a second MSH2-specific parser implementation.
+read_msh2_surface_regions = read_msh_surface_regions
+export_msh2_surface_regions = export_msh_surface_regions

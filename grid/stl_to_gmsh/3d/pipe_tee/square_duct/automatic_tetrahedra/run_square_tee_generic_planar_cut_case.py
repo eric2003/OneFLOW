@@ -262,7 +262,7 @@ def run_case(case_directory: Path, gmsh: str, mesh_size: float = DEFAULT_MESH_SI
 
     print("Generic Planar Cut: generate coarse source surface mesh", flush=True)
     started = time.perf_counter()
-    source_meshing = _run([executable, str(source_geo), "-2", "-format", "msh2", "-o", str(source_msh)],
+    source_meshing = _run([executable, str(source_geo), "-2", "-format", "msh4", "-o", str(source_msh)],
                           "Square-duct OCC source-surface meshing", inputs)
     timings["source_surface_meshing"] = time.perf_counter() - started
 

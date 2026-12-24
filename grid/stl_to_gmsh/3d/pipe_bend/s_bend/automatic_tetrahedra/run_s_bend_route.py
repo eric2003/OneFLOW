@@ -25,8 +25,8 @@ if str(GEOMETRY_DIR) not in sys.path:
 
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.surface_mesh_export import (
-    export_msh2_surface_regions,
-    read_msh2_surface_regions,
+    export_msh_surface_regions,
+    read_msh_surface_regions,
     sha256_file,
     write_binary_stl,
 )
@@ -176,8 +176,8 @@ def _run_gmsh(
     return time.perf_counter() - started
 
 
-def _parse_msh2_surface(path: Path):
-    nodes, grouped = read_msh2_surface_regions(path, ("wall", "inflow", "outflow"))
+def _parse_msh_surface(path: Path):
+    nodes, grouped = read_msh_surface_regions(path, ("wall", "inflow", "outflow"))
     return nodes, [(name, face) for name, faces in grouped.items() for face in faces]
 
 
@@ -186,7 +186,7 @@ def _write_stl(path: Path, nodes: dict, faces: list[tuple[int, int, int]], label
 
 
 def export_occ_surface(msh: Path, output_stl: Path) -> dict:
-    artifacts = export_msh2_surface_regions(
+    artifacts = export_msh_surface_regions(
         msh, output_stl, ("wall", "inflow", "outflow"),
         header_prefix="OneFLOW S-bend OCC export",
     )
@@ -480,7 +480,7 @@ def run_case(
 
     if route in {"occ_native", "occ_to_stl"}:
         geo = input_dir / "s_bend_occ.geo"
-        msh_version = 2.2 if route == "occ_to_stl" else 4.1
+        msh_version = 4.1
         with _implementation_stage(
             events_dir, implementation_id, "source_geometry_generation",
             "cpp" if geometry_executable is not None else "python",
@@ -557,7 +557,7 @@ def run_case(
             ):
                 stale_surface.unlink(missing_ok=True)
             _run_gmsh(
-                executable, geo, surface_msh, 2, "msh2",
+                executable, geo, surface_msh, 2, "msh4",
                 timeout_seconds=route_timeout_seconds,
             )
             if geometry_executable is None:
@@ -570,7 +570,7 @@ def run_case(
                 export_command = [
                     str(geometry_executable), "export-named-surface-msh",
                     "--mesh", str(surface_msh), "--output", str(stl),
-                    "--msh-version", "2.2",
+                    "--msh-version", "4.1",
                     "--map-group", "wall=wall",
                     "--map-group", "inflow=inflow:inlet_port",
                     "--map-group", "outflow=outflow:outlet_port",

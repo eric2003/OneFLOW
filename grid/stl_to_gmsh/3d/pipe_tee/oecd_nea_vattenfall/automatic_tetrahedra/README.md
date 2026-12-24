@@ -31,7 +31,7 @@ benchmark (NEA/CSNI/R(2011)5, 2011):
 
 The fluid domain is the Boolean union of the two cylindrical bores. The
 main pipe axis is +X, the branch inlet axis is +Z, and the origin is at the
-centreline intersection. The source surface MSH2 and final MSH4 preserve
+centreline intersection. The source surface MSH 4.1 and final MSH 4.1 preserve
 dimension-2 `wall` plus three mode-specific port groups (for example
 `main_left_inflow`, `branch_inflow` and `main_right_outflow` in
 `main_left_branch_inlets` mode), plus the dimension-3 `fluid_domain` group.

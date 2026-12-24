@@ -212,7 +212,7 @@ def export_surface(msh: Path, output: Path, *, generator_kind: str = "python",
     if operating_mode not in {"main_left_branch_inlets", "main_inlets", "branch_inlet"}:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
     # Keep OECD-specific physical-group parsing and analytic checks above.
-    # Convert MSH2 node-index faces to coordinate triangles, then delegate all
+    # Convert Gmsh MSH node-index faces to coordinate triangles, then delegate all
     # region/port STL artifacts and the region manifest to the shared exporter.
     def coordinate_faces(faces: list[tuple[int, int, int]]) -> list[tuple[tuple[float, float, float], ...]]:
         return [tuple(nodes[node_id] for node_id in face) for face in faces]

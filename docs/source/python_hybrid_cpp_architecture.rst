@@ -535,7 +535,7 @@ been freshly executed in this audit.
    * - OCC Native
      - OCC geometry script generation and Gmsh invocation in
        ``geometry/cpp/generate_pipe_tee.cpp``.
-     - Python MSH2-to-STL extraction/region export through
+     - Python MSH4.1-to-STL extraction/region export (MSH2.2 retained for legacy input) through
        ``geometry/python/generate_pipe_tee.py``; Python direct-OCC
        volume-mesh workflow through ``mesh_occ_volume``.
      - **Mixed C++/Python baseline**

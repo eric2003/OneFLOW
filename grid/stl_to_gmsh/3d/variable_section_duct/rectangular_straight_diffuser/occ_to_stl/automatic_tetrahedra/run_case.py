@@ -20,7 +20,7 @@ if str(GEOMETRY) not in sys.path:
 
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
-from occ_surface_export import export_msh2_surface
+from occ_surface_export import export_msh4_surface
 from rectangular_diffuser import build_occ_geo, load_config
 
 EXPECTED_GROUPS = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")}
@@ -81,16 +81,16 @@ def run_case(
         route_report_path,
     ):
         stale.unlink(missing_ok=True)
-    command = [executable, str(geo), "-2", "-format", "msh2", "-o", str(surface_mesh)]
+    command = [executable, str(geo), "-2", "-format", "msh4", "-o", str(surface_mesh)]
     try:
         surface_result = subprocess.run(command, check=True, capture_output=True, text=True)
     except subprocess.CalledProcessError as error:
         detail = error.stderr or error.stdout or str(error)
         raise RuntimeError(f"OCC surface meshing failed: {detail[-5000:]}") from error
     if not surface_mesh.is_file() or surface_mesh.stat().st_size == 0:
-        raise RuntimeError("Gmsh did not create a non-empty OCC surface MSH2 file")
+        raise RuntimeError("Gmsh did not create a non-empty OCC surface MSH4 file")
 
-    export_report = export_msh2_surface(
+    export_report = export_msh4_surface(
         surface_mesh,
         stl,
         asset_id=f"geometry.variable_section_duct.{config['id']}",

@@ -221,7 +221,7 @@ def run_case(
             ROOT,
         )
     if not source_msh.is_file() or source_msh.stat().st_size == 0:
-        raise RuntimeError(f"Native C++ OCC source MSH2 is missing or empty: {source_msh}")
+        raise RuntimeError(f"Native C++ OCC source MSH 4.1 is missing or empty: {source_msh}")
     timings["native_cpp_occ_surface_generation"] = time.perf_counter() - started
 
     started = time.perf_counter()

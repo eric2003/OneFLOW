@@ -60,7 +60,7 @@ shared runner:
 
 - **OCC Native**: C++ writes an inspectable OpenCASCADE `.geo` model from the
   shared cosine-profile station contract; Gmsh directly generates MSH4.
-- **OCC → STL**: the same C++ OCC model is surface-meshed as MSH2, exported to
+- **OCC → STL**: the same C++ OCC model is surface-meshed as MSH 4.1, exported to
   named-region STL, then passed through the shared region-aware volume mesher.
 - **Manual STL**: C++ writes the independently swept shell and provenance;
   the named-region STL then uses the shared native C++ `mesh-stl-volume`

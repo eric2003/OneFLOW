@@ -2195,7 +2195,7 @@ int run_pipe_bend_occ_to_stl_case(int argc, char** argv) {
     const auto geometryResult = ONEFLOW::RunProcess(
         executable.string(),
         {"pipe-bend-occ-geo", "--output", geometryFile.string(),
-         "--mesh-size", std::to_string(meshSize), "--msh-version", "2.2"},
+         "--mesh-size", std::to_string(meshSize), "--msh-version", mshVersion},
         repositoryRoot.string());
     if (!geometryResult.started || geometryResult.exitCode != 0)
       throw std::runtime_error("Native C++ Pipe Bend OCC geometry generation failed: " +
@@ -2203,7 +2203,7 @@ int run_pipe_bend_occ_to_stl_case(int argc, char** argv) {
 
     const auto surfaceResult = ONEFLOW::RunProcess(
         gmshExecutable,
-        {geometryFile.string(), "-2", "-format", "msh2", "-o", surfaceMeshFile.string()},
+        {geometryFile.string(), "-2", "-format", mshVersion == "4.1" ? "msh4" : "msh2", "-o", surfaceMeshFile.string()},
         caseDirectory.string());
     if (!surfaceResult.started || surfaceResult.exitCode != 0)
       throw std::runtime_error("Gmsh Pipe Bend OCC surface meshing failed: " +
@@ -2223,7 +2223,7 @@ int run_pipe_bend_occ_to_stl_case(int argc, char** argv) {
     const std::string content{
         std::istreambuf_iterator<char>{input}, std::istreambuf_iterator<char>{}};
     if (input.bad()) throw std::runtime_error("Failed reading Pipe Bend OCC surface MSH");
-    const ONEFLOW::GmshMesh mesh = ONEFLOW::ReadGmsh22AsciiMesh(content);
+    const ONEFLOW::GmshMesh mesh = mshVersion == "4.1" ? ONEFLOW::ReadGmsh41AsciiMesh(content) : ONEFLOW::ReadGmsh22AsciiMesh(content);
     ONEFLOW::ExportNamedSurfaceMesh(mesh, stlFile.string(), {
         {"wall", "wall", ""},
         {"inflow", "inflow", "inlet_port"},

@@ -1169,5 +1169,21 @@ class PipeBendGeometryTest(unittest.TestCase):
                 {"inlet_port": "inflow", "outlet_port": "outflow"},
             )
 
+    def test_native_cpp_occ_to_stl_defaults_to_msh41_and_dispatches_legacy_by_version(self):
+        source = (
+            ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
+        ).read_text(encoding="utf-8")
+        start = source.index("int run_pipe_bend_occ_to_stl_case")
+        end = source.index("\n} // namespace", start)
+        route_source = source[start:end]
+        self.assertIn('std::string mshVersion = "4.1";', route_source)
+        self.assertIn('"--msh-version", mshVersion', route_source)
+        self.assertIn('mshVersion == "4.1" ? "msh4" : "msh2"', route_source)
+        self.assertIn(
+            'mshVersion == "4.1" ? ONEFLOW::ReadGmsh41AsciiMesh(content) : ONEFLOW::ReadGmsh22AsciiMesh(content)',
+            route_source,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

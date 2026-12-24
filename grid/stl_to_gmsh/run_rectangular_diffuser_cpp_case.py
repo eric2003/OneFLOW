@@ -199,12 +199,12 @@ def run_case(case_directory: Path, *, route: str, gmsh: str,
         command = [str(executable), "rectangular-diffuser-occ-geo",
                    "--config", str(runtime_config), "--output", str(geo)]
         _run(command, label="C++ OCC-to-STL geometry generation")
-        gmsh_command = [gmsh, str(geo), "-2", "-format", "msh2", "-o", str(surface_mesh)]
+        gmsh_command = [gmsh, str(geo), "-2", "-format", "msh4", "-o", str(surface_mesh)]
         _run(gmsh_command, label="Gmsh OCC surface meshing")
         geometry_dir = CASE / "geometry/python"
         sys.path.insert(0, str(geometry_dir))
-        from occ_surface_export import export_msh2_surface
-        export_report = export_msh2_surface(
+        from occ_surface_export import export_msh4_surface
+        export_report = export_msh4_surface(
             surface_mesh, stl,
             asset_id=f"geometry.variable_section_duct.{config['id']}",
             geometry_name="straight_rectangular_diffuser",

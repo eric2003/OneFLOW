@@ -221,7 +221,7 @@ SurfaceData read_surface(const std::filesystem::path& mshPath,
   }
   for (const char* name : {"wall", "main_left", "main_right", "branch"}) {
     if (!physicalTags.count(name))
-      throw std::runtime_error(std::string("MSH2 is missing required port Physical Surface '") + name + "'");
+      throw std::runtime_error(std::string("Gmsh MSH is missing required port Physical Surface '") + name + "'");
     data.groups.emplace(name, Faces{});
   }
   for (const auto& element : mesh.elements) {
@@ -241,7 +241,7 @@ SurfaceData read_surface(const std::filesystem::path& mshPath,
       for (std::size_t corner = 0; corner < 3; ++corner) {
         const auto node = mesh.nodeTagToIndex.find(element.nodeTags[corner]);
         if (node == mesh.nodeTagToIndex.end())
-          throw std::runtime_error("MSH2 surface element references an unknown node");
+          throw std::runtime_error("Gmsh MSH surface element references an unknown node");
         triangle[corner] = mesh.nodes.at(node->second).coordinates;
         if (name == "wall") data.wallNodeTags.insert(element.nodeTags[corner]);
       }

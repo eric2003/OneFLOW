@@ -32,12 +32,12 @@ four routes. All dimensions and mesh sizes are in millimetres.
   coplanar terminal caps are reused, and all three named port subregions are
   retained in the cut result.
 
-The OCC MSH2 parser and orientation validation remain Circular-Duct-specific.
+The OCC MSH4.1 parser and orientation validation remain Circular-Duct-specific.
 After the port triangles are converted to coordinates, the route delegates
 closed STL serialization, aggregate `wall`/`inflow`/`outflow` patches,
 named port STL files and the checksum-bound `region_manifest.json` to
 `grid/stl_to_gmsh/pipe_tee_surface_export_contract.py`. The geometry sidecar
-records the OCC dimensions, MSH2 hash and refinement level.
+records the OCC dimensions, MSH4.1 hash and refinement level.
 
 All STL-derived routes use the shared region-aware volume mesher with
 `reparametrize`. The cutter reads only the source STL and its three plane

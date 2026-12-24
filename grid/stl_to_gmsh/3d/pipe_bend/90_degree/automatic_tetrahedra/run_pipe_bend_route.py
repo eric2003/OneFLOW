@@ -14,8 +14,8 @@ from tools.verification.implementation_events import (
     ImplementationStageEvent, prepare_implementation_event_directory,
 )
 from grid.stl_to_gmsh.surface_mesh_export import (
-    export_msh2_surface_regions,
-    read_msh2_surface_regions,
+    export_msh_surface_regions,
+    read_msh_surface_regions,
     sha256_file,
     write_binary_stl,
 )
@@ -166,8 +166,8 @@ def _validate_volume_mesh_with_event(
         return _validate_volume_mesh(mesh)
 
 
-def _parse_msh2(path: Path):
-    return read_msh2_surface_regions(path, ("wall", "inflow", "outflow"))
+def _parse_msh_surface(path: Path):
+    return read_msh_surface_regions(path, ("wall", "inflow", "outflow"))
 
 
 def _write_stl(path: Path, nodes: dict, faces: list[tuple[int, int, int]], label: str) -> None:
@@ -175,7 +175,7 @@ def _write_stl(path: Path, nodes: dict, faces: list[tuple[int, int, int]], label
 
 
 def _export_occ_surface(surface_msh: Path, stl: Path) -> dict:
-    artifacts = export_msh2_surface_regions(
+    artifacts = export_msh_surface_regions(
         surface_msh, stl, ("wall", "inflow", "outflow"),
         header_prefix="OneFLOW 90-degree OCC surface",
     )
@@ -226,7 +226,7 @@ def run_case(case_directory: Path, *, gmsh: str, route: str, mesh_size: float = 
             implementation_id=implementation_id,
             module="run_pipe_bend_route",
         ):
-            geo.write_text(build_occ_geo(mesh_size, 4.1 if route == "occ_native" else 2.2), encoding="ascii")
+            geo.write_text(build_occ_geo(mesh_size, 4.1), encoding="ascii")
     elif route == "occ_native" and geometry_executable is not None:
         source_events = events_dir / "source_geometry_generation.events.jsonl"
         command = [
@@ -242,7 +242,7 @@ def run_case(case_directory: Path, *, gmsh: str, route: str, mesh_size: float = 
         command = [
             str(geometry_executable), "pipe-bend-occ-geo", "--output", str(geo),
             "--mesh-size", str(mesh_size),
-            "--msh-version", "4.1" if route == "occ_native" else "2.2",
+            "--msh-version", "4.1",
         ]
         with ImplementationStageEvent(
             events_dir / "source_geometry_generation.events.jsonl",
@@ -297,7 +297,7 @@ def run_case(case_directory: Path, *, gmsh: str, route: str, mesh_size: float = 
         stl = input_dir / "pipe_bend_90_degree_occ.stl"
         for stale in (surface_msh, stl, stl.with_suffix(".geometry.json"), input_dir / "region_manifest.json"):
             stale.unlink(missing_ok=True)
-        _run_gmsh(executable, geo, surface_msh, 2, "msh2")
+        _run_gmsh(executable, geo, surface_msh, 2, "msh4")
         with ImplementationStageEvent(
             events_dir / "surface_export.events.jsonl",
             "surface_export",
