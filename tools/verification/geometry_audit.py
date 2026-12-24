@@ -9,7 +9,9 @@ import argparse
 import ast
 import json
 import sys
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
+
+from tools.oneflow_gui.path_utils import PathStyle, PathSyntaxPolicy, relative_path_within
 from typing import Any
 
 
@@ -28,18 +30,27 @@ def _load_json(path: Path, label: str, issues: list[str]) -> dict[str, Any] | No
     return value
 
 
-def _repository_file(root: Path, relative: str, label: str, issues: list[str]) -> Path | None:
+def _repository_path(
+    root: Path, relative: Any, label: str, issues: list[str], *, kind: str
+) -> Path | None:
+    """Resolve a repository-relative file or directory using shared path rules."""
     if not isinstance(relative, str) or not relative.strip():
-        issues.append(f"{label}: expected a non-empty repository-relative path")
+        issues.append(f"{label}: expected a non-empty repository-relative {kind}")
         return None
-    candidate = (root / relative).resolve()
+    normalized = relative.replace("\\", "/")
+    if PathSyntaxPolicy.classify(normalized) is not PathStyle.RELATIVE:
+        issues.append(f"{label}: {kind} must be repository-relative: {relative}")
+        return None
+    candidate = (root / normalized).resolve()
     try:
-        candidate.relative_to(root)
+        relative_path_within(candidate, root)
     except ValueError:
-        issues.append(f"{label}: path escapes repository: {relative}")
+        issues.append(f"{label}: {kind} escapes repository: {relative}")
         return None
-    if not candidate.is_file():
-        issues.append(f"{label}: referenced file does not exist: {relative}")
+    exists = candidate.is_file() if kind == "file" else candidate.is_dir()
+    if not exists:
+        noun = "referenced file" if kind == "file" else "case directory"
+        issues.append(f"{label}: {noun} does not exist: {relative}")
         return None
     return candidate
 
@@ -96,7 +107,7 @@ def _audit_asset_catalog(root: Path, issues: list[str], selected: str | None) ->
                 continue
             source = generator.get("source")
             if source:
-                _repository_file(root, source, f"{asset_id} generator", issues)
+                _repository_path(root, source, f"{asset_id} generator", issues, kind="file")
         representations = asset.get("representations", [])
         if not isinstance(representations, list):
             issues.append(f"{asset_id}: representations must be an array")
@@ -111,9 +122,9 @@ def _audit_asset_catalog(root: Path, issues: list[str], selected: str | None) ->
                     and representation_path
                     and not representation_path.startswith(IGNORED_OUTPUT_PREFIXES)
                 ):
-                    _repository_file(
+                    _repository_path(
                         root, representation_path,
-                        f"{asset_id} representation {index}", issues
+                        f"{asset_id} representation {index}", issues, kind="file"
                     )
         parameter_sets = asset.get("parameter_sets", [])
         if not isinstance(parameter_sets, list):
@@ -133,10 +144,10 @@ def _audit_asset_catalog(root: Path, issues: list[str], selected: str | None) ->
                     parameter_set_ids.add(parameter_set_id)
                 parameter_set_path = parameter_set.get("path")
                 if parameter_set_path:
-                    _repository_file(root, parameter_set_path, f"{asset_id} parameter set {parameter_set_id}", issues)
+                    _repository_path(root, parameter_set_path, f"{asset_id} parameter set {parameter_set_id}", issues, kind="file")
         for doc in asset.get("tutorials", []):
             if isinstance(doc, str) and not doc.startswith(IGNORED_OUTPUT_PREFIXES):
-                _repository_file(root, doc, f"{asset_id} documentation", issues)
+                _repository_path(root, doc, f"{asset_id} documentation", issues, kind="file")
         definition = asset.get("definition")
         if not isinstance(definition, dict):
             issues.append(f"{asset_id}: missing definition object")
@@ -154,28 +165,6 @@ def _audit_asset_catalog(root: Path, issues: list[str], selected: str | None) ->
                     elif not isinstance(surface_mesh.get("parameters", {}), dict):
                         issues.append(f"{asset_id}: generation.surface_mesh.parameters must be an object")
     return checked
-
-
-def _repository_directory(root: Path, relative: str, label: str, issues: list[str]) -> Path | None:
-    if not isinstance(relative, str) or not relative.strip():
-        issues.append(f"{label}: expected a non-empty repository-relative directory")
-        return None
-    normalized = relative.replace("\\", "/")
-    windows_path = PureWindowsPath(normalized)
-    candidate_path = Path(normalized)
-    if candidate_path.is_absolute() or windows_path.is_absolute() or ".." in candidate_path.parts:
-        issues.append(f"{label}: directory must stay inside repository: {relative}")
-        return None
-    candidate = (root / candidate_path).resolve()
-    try:
-        candidate.relative_to(root.resolve())
-    except ValueError:
-        issues.append(f"{label}: directory escapes repository: {relative}")
-        return None
-    if not candidate.is_dir():
-        issues.append(f"{label}: case directory does not exist: {relative}")
-        return None
-    return candidate
 
 
 
@@ -274,7 +263,7 @@ def _audit_case_catalog(
             continue
 
         checked += 1
-        _repository_directory(root, case.get("directory"), f"{case_id}", issues)
+        _repository_path(root, case.get("directory"), f"{case_id}", issues, kind="directory")
         execution = case.get("execution")
         if not isinstance(execution, dict):
             issues.append(f"{case_id}: execution must be an object")
@@ -296,7 +285,7 @@ def _audit_case_catalog(
             if kind not in ("python", "hybrid", "cpp"):
                 issues.append(f"{case_id}: unsupported {label} implementation kind {kind!r}")
                 return None
-            resolved = _repository_file(root, script, f"{case_id} {label} runner", issues)
+            resolved = _repository_path(root, script, f"{case_id} {label} runner", issues, kind="file")
             if resolved is None:
                 return None
             normalized = str(script).replace("\\", "/")
@@ -312,7 +301,7 @@ def _audit_case_catalog(
             return normalized
 
         if explicit_implementations and execution.get("script"):
-            _repository_file(root, execution.get("script"), f"{case_id} default runner", issues)
+            _repository_path(root, execution.get("script"), f"{case_id} default runner", issues, kind="file")
 
         cpp_scripts: list[tuple[str, str]] = []
         declared_kinds: set[str] = set()
@@ -366,7 +355,7 @@ def _audit_case_catalog(
                 if not isinstance(command, str) or not command or any(not (character.islower() or character.isdigit() or character == "-") for character in command):
                     issues.append(f"{case_id}: native_cli implementation {implementation_id} must declare a valid command")
                     continue
-                cli_source = _repository_file(root, "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp", f"{case_id} native C++ CLI dispatch", issues)
+                cli_source = _repository_path(root, "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp", f"{case_id} native C++ CLI dispatch", issues, kind="file")
                 if cli_source is not None and f'"{command}"' not in cli_source.read_text(encoding="utf-8", errors="replace"):
                     issues.append(f"{case_id}: native C++ CLI command {command!r} is not registered in OneFLOW_Geometry_CLI.cpp")
                 continue
