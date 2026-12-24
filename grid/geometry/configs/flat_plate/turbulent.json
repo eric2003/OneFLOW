@@ -1,0 +1,38 @@
+{
+  "schema": "oneflow.geometry-parameter-set",
+  "version": 1,
+  "id": "flat_plate_turbulent",
+  "geometry_asset_id": "geometry.planar.flat_plate_flow_domain",
+  "units": "model units",
+  "geometry": {
+    "domain_bounds": [
+      [
+        -0.35,
+        0
+      ],
+      [
+        2,
+        1
+      ]
+    ],
+    "plate_segment": [
+      [
+        0,
+        0
+      ],
+      [
+        2,
+        0
+      ]
+    ],
+    "upstream_distance": 0.35,
+    "plate_length": 2,
+    "domain_height": 1
+  },
+  "provenance": {
+    "source_cases": [
+      "grid/mesh-layout/2d/turbulent_flat_plate"
+    ],
+    "notes": "Dimensions extracted from the checked-in turbulent flat-plate layout points and flat_plate.json. Tanh spacing, point counts and boundary labels are excluded."
+  }
+}

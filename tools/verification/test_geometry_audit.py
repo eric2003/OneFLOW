@@ -263,6 +263,20 @@ class GeometryAuditTest(unittest.TestCase):
             for issue in report["issues"]
         ), report["issues"])
 
+    def test_mesh_layout_case_requires_geometry_asset_reference(self) -> None:
+        root = self._repository(cpp_script="cases/cpp_runner.py")
+        catalog_path = root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["directory"] = "grid/mesh-layout/2d/minimal_rectangle"
+        catalog["cases"][0]["group"] = "Mesh Layout"
+        catalog["cases"][0].pop("geometry_asset_ids", None)
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_repository(root)
+        self.assertTrue(any(
+            "geometry case must declare geometry_asset_ids" in issue
+            for issue in report["issues"]
+        ), report["issues"])
+
     def test_duplicate_case_geometry_asset_reference_fails(self) -> None:
         root = self._repository(cpp_script="cases/cpp_runner.py")
         catalog_path = root / "grid/case_catalog.json"

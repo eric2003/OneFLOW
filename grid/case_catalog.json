@@ -10,7 +10,10 @@
       "profile": "case.json",
       "layout": "grid/minimalRectangleLayout.txt",
       "group": "Mesh Layout",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.square.unit"
+      ]
     },
     {
       "id": "minimal_rectangle_vertical_midpoints",
@@ -20,7 +23,10 @@
       "profile": "case.json",
       "layout": "grid/minimalRectangleVerticalMidpointsLayout.txt",
       "group": "Mesh Layout",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.square.unit"
+      ]
     },
     {
       "id": "minimal_cube",
@@ -30,7 +36,10 @@
       "profile": "case.json",
       "layout": "grid/minimalCubeLayout.txt",
       "group": "Mesh Layout",
-      "dimension": 3
+      "dimension": 3,
+      "geometry_asset_ids": [
+        "geometry.cube.unit"
+      ]
     },
     {
       "id": "two_blocks_shared_face_corners_only",
@@ -40,7 +49,10 @@
       "profile": "case.json",
       "layout": "grid/twoConnectedCubesLayout.txt",
       "group": "Mesh Layout",
-      "dimension": 3
+      "dimension": 3,
+      "geometry_asset_ids": [
+        "geometry.volume.rectangular_prism.2x1x1"
+      ]
     },
     {
       "id": "two_blocks_shared_edge_endpoints_only",
@@ -50,7 +62,10 @@
       "profile": "case.json",
       "layout": "grid/twoBlocksSharedEdgeEndpointsOnlyLayout.txt",
       "group": "Mesh Layout",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.two_adjacent_squares"
+      ]
     },
     {
       "id": "two_blocks_shared_edge_one_interior_node",
@@ -60,7 +75,10 @@
       "profile": "case.json",
       "layout": "grid/twoConnectedSquaresLayout.txt",
       "group": "Mesh Layout",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.two_adjacent_squares"
+      ]
     },
     {
       "id": "mesh_workflow",
@@ -97,7 +115,10 @@
       "profile": "case.json",
       "layout": "grid/laminarFlatPlateLayout.txt",
       "group": "Mesh Layout",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.flat_plate_flow_domain"
+      ]
     },
     {
       "id": "laminar_flat_plate_10_edges",
@@ -107,7 +128,10 @@
       "profile": "case.json",
       "layout": "grid/laminarFlatPlate10EdgeLayout.txt",
       "group": "Mesh Layout",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.flat_plate_flow_domain"
+      ]
     },
     {
       "id": "turbulent_flat_plate",
@@ -117,7 +141,10 @@
       "profile": "case.json",
       "layout": "grid/turbulentFlatPlateLayout.txt",
       "group": "Mesh Layout",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.flat_plate_flow_domain"
+      ]
     },
     {
       "id": "stl_ascii_basic",

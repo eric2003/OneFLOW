@@ -425,17 +425,22 @@ def _audit_case_geometry_references(root: Path, issues: list[str]) -> int:
         if not isinstance(case, dict):
             continue
         directory = case.get("directory", "")
-        is_geometry_case = (
-            isinstance(directory, str)
-            and directory.replace("\\", "/").startswith(
-                ("grid/stl_to_gmsh/2d/", "grid/stl_to_gmsh/3d/")
-            )
+        normalized_directory = (
+            directory.replace("\\", "/") if isinstance(directory, str) else ""
         )
+        is_geometry_case = normalized_directory.startswith(
+            ("grid/stl_to_gmsh/2d/", "grid/stl_to_gmsh/3d/")
+        )
+        is_mesh_layout_case = (
+            normalized_directory.startswith("grid/mesh-layout/")
+            or case.get("group") == "Mesh Layout"
+        )
+        requires_geometry_reference = is_geometry_case or is_mesh_layout_case
         references = case.get("geometry_asset_ids")
         case_id = str(case.get("id", "<missing-id>"))
-        if is_geometry_case and references is None:
+        if requires_geometry_reference and references is None:
             issues.append(
-                f"{case_id}: executable STL-to-Gmsh case must declare geometry_asset_ids"
+                f"{case_id}: geometry case must declare geometry_asset_ids"
             )
             continue
         if references is None:

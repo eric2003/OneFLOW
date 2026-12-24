@@ -95,3 +95,10 @@ name.
 ## Named parameter sets
 
 A parametric Geometry Asset may represent a reusable geometry family with multiple named configurations. `parameter_sets` links each configuration to its versioned source document instead of duplicating the geometry or registering each configuration as a new asset. The configuration remains authoritative for its instance dimensions and provenance; representation-only controls embedded in a legacy configuration must not be interpreted as geometry identity. For example, the straight rectangular diffuser has one generic development profile and one literature-inspired Cherry et al. profile under the same parametric family. The latter is not claimed as an exact experimental reconstruction until its geometry is confirmed against the paper.
+
+
+## Mesh-layout and format-test boundaries
+
+Geometry-bearing Cases under `grid/mesh-layout/` also reference the shared asset registry through `geometry_asset_ids`. The layout files remain authoritative for block topology, internal interfaces, boundary labels, node counts and spacing distributions; these are not duplicated into Geometry Asset definitions. The minimal rectangle variants share `geometry.planar.square.unit`; the two-block planar variants share `geometry.planar.two_adjacent_squares`; the minimal cube references `geometry.cube.unit`; and the flat-plate layouts share one parametric domain asset with named laminar/turbulent dimension sets. The two-block 3D layout references the 2:1:1 exterior rectangular-prism asset; its internal block split remains Case-level topology.
+
+A Case is not a geometry asset merely because it contains coordinates or a mesh file. In particular, `grid/stl_import/` examples test STL parsing, numeric formatting, vertex welding and surface diagnostics. Their tiny triangle/square fixtures are test inputs for file-format and topology behavior, not reusable physical geometry identities, so they do not receive Geometry Asset IDs.

@@ -178,3 +178,8 @@ failure rules for blind-input plane cutting are maintained in
 before changing plane classification or clipping tolerances. The document
 separates case-defined plane placement from numerical classification
 tolerance and records the staged implementation/verification sequence.
+
+
+## Why STL import fixtures are not Geometry Assets
+
+The cases in this directory are format and parser tests. ASCII versus binary encoding, CRLF line endings, scientific notation, truncated binary records, degenerate facets, weld tolerance and non-planar triangle coordinates exercise reader/validator behavior. Their fixture meshes are deliberately small inputs, not reusable application geometry definitions. They therefore remain owned by the STL import test suite and are not registered as Geometry Assets. If a future test uses a real reusable geometry, it should reference that existing asset rather than create a duplicate fixture asset.
