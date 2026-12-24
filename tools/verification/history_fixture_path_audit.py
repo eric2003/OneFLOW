@@ -47,7 +47,7 @@ def find_stale_fixture_references(repository_root: Path) -> list[str]:
                 source = path.read_text(encoding="utf-8")
             except (OSError, UnicodeError):
                 continue
-            normalized = source.replace("\\\\", "/")
+            normalized = source.replace("\\", "/")
             for line_number, line in enumerate(normalized.splitlines(), start=1):
                 if any(prefix in line for prefix in legacy_prefixes):
                     try:

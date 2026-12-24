@@ -11,6 +11,7 @@ from pathlib import Path
 
 from mesh_cases import load_catalog, validate_case, validate_profile
 from case_lifecycle import validate_lifecycle_contract
+from tools.verification.history_fixture_path_audit import find_stale_fixture_references
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
@@ -48,6 +49,10 @@ class MeshCaseCatalogTest(unittest.TestCase):
             for error in validate_case(REPOSITORY_ROOT, entry)
         ]
         self.assertEqual(errors, [])
+
+    def test_historical_fixture_paths_resolve_without_legacy_references(self) -> None:
+        violations = find_stale_fixture_references(REPOSITORY_ROOT)
+        self.assertEqual(violations, [])
 
     def test_multi_implementation_case_rejects_legacy_default(self) -> None:
         catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")

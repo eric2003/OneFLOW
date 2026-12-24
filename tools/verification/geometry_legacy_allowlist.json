@@ -298,7 +298,7 @@
       "case_id": "stl_to_gmsh_python_cylinder_internal_flow_oblique_cut",
       "implementation_id": "legacy_python",
       "kind": "python",
-      "script": "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python/run_cylinder_oblique_cut.py"
+      "script": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python/run_cylinder_oblique_cut.py"
     },
     {
       "case_id": "stl_to_gmsh_python_prolate_spheroid_automatic_tetrahedra",

@@ -13,6 +13,10 @@ REPOSITORY_ROOT = next(
 )
 if REPOSITORY_ROOT is None:
     raise RuntimeError("Cannot locate the OneFLOW repository root.")
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
+from oneflow_python_runtime import configure_python_runtime
+configure_python_runtime()
 SOURCE_RUNNER = REPOSITORY_ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/manual_stl/automatic_tetrahedra/run_case.py"
 if not SOURCE_RUNNER.is_file():
     raise FileNotFoundError(f"Python route runner does not exist: {SOURCE_RUNNER}")
