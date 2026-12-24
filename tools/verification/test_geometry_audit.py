@@ -201,6 +201,21 @@ class GeometryAuditTest(unittest.TestCase):
         )
 
 
+
+    def test_geometry_catalog_validates_all_declared_generator_sources(self) -> None:
+        root = self._repository(cpp_script="cases/cpp_runner.py")
+        catalog_path = root / "grid/geometry/catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        catalog["assets"][0]["provenance"]["generators"] = [
+            {"name": "missing-generator", "source": "cases/missing_generator.py"}
+        ]
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_repository(root)
+        self.assertTrue(any(
+            "geometry.fixture generator: referenced file does not exist" in issue
+            for issue in report["issues"]
+        ), report["issues"])
+
     def test_case_geometry_asset_reference_must_resolve(self) -> None:
         root = self._repository(cpp_script="cases/cpp_runner.py")
         case_dir = root / "grid/stl_to_gmsh/3d/fixture"

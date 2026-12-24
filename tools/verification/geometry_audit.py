@@ -77,10 +77,44 @@ def _audit_asset_catalog(root: Path, issues: list[str], selected: str | None) ->
         if selected and selected not in asset_id:
             continue
         checked += 1
-        generator = asset.get("provenance", {}).get("generator", {})
-        source = generator.get("source") if isinstance(generator, dict) else None
-        if source:
-            _repository_file(root, source, f"{asset_id} generator", issues)
+        provenance = asset.get("provenance", {})
+        if not isinstance(provenance, dict):
+            issues.append(f"{asset_id}: provenance must be an object")
+            provenance = {}
+        generators = []
+        legacy_generator = provenance.get("generator")
+        if legacy_generator is not None:
+            generators.append(legacy_generator)
+        declared_generators = provenance.get("generators", [])
+        if not isinstance(declared_generators, list):
+            issues.append(f"{asset_id}: provenance.generators must be an array")
+        else:
+            generators.extend(declared_generators)
+        for index, generator in enumerate(generators):
+            if not isinstance(generator, dict):
+                issues.append(f"{asset_id}: generator entry {index} must be an object")
+                continue
+            source = generator.get("source")
+            if source:
+                _repository_file(root, source, f"{asset_id} generator", issues)
+        representations = asset.get("representations", [])
+        if not isinstance(representations, list):
+            issues.append(f"{asset_id}: representations must be an array")
+        else:
+            for index, representation in enumerate(representations):
+                if not isinstance(representation, dict):
+                    issues.append(f"{asset_id}: representation entry {index} must be an object")
+                    continue
+                representation_path = representation.get("path")
+                if (
+                    isinstance(representation_path, str)
+                    and representation_path
+                    and not representation_path.startswith(IGNORED_OUTPUT_PREFIXES)
+                ):
+                    _repository_file(
+                        root, representation_path,
+                        f"{asset_id} representation {index}", issues
+                    )
         for doc in asset.get("tutorials", []):
             if isinstance(doc, str) and not doc.startswith(IGNORED_OUTPUT_PREFIXES):
                 _repository_file(root, doc, f"{asset_id} documentation", issues)
@@ -363,7 +397,7 @@ def _audit_case_geometry_references(root: Path, issues: list[str]) -> int:
         directory = case.get("directory", "")
         is_geometry_case = (
             isinstance(directory, str)
-            and directory.replace("\\\\", "/").startswith(
+            and directory.replace("\\", "/").startswith(
                 ("grid/stl_to_gmsh/2d/", "grid/stl_to_gmsh/3d/")
             )
             and "execution" in case
