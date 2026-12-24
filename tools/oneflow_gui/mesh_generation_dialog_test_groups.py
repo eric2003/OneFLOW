@@ -138,7 +138,7 @@ class _MeshGenerationDialogGroupRunner(unittest.TestCase):
             ]
             command = [sys.executable, "-m", "unittest", "-v", *test_names]
             print(
-                f"\\n=== Mesh Generation Workbench group {index}/{len(TEST_GROUPS)}: "
+                f"\n=== Mesh Generation Workbench group {index}/{len(TEST_GROUPS)}: "
                 f"{group_name} ({len(test_names)} tests) ===",
                 flush=True,
             )
@@ -146,23 +146,15 @@ class _MeshGenerationDialogGroupRunner(unittest.TestCase):
                 completed = subprocess.run(
                     command,
                     cwd=REPOSITORY_ROOT,
-                    text=True,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
                     timeout=GROUP_TIMEOUT_SECONDS,
                     check=False,
                 )
             except subprocess.TimeoutExpired as error:
-                output = error.stdout or ""
-                if isinstance(output, bytes):
-                    output = output.decode("utf-8", errors="replace")
-                print(output, end="" if output.endswith("\\n") else "\\n", flush=True)
                 self.fail(
                     f"Group {index} ({group_name}) exceeded "
                     f"{GROUP_TIMEOUT_SECONDS}s; later groups were not started."
                 )
 
-            print(completed.stdout, end="" if completed.stdout.endswith("\\n") else "\\n", flush=True)
             if completed.returncode != 0:
                 self.fail(
                     f"Group {index} ({group_name}) failed with exit code "
