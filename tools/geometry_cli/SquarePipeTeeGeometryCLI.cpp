@@ -346,7 +346,7 @@ int RunOccExport(int argc,char** argv) {
         throw std::invalid_argument("square-tee-export requires --input and --output");
 
     const std::string meshText=ReadBytes(input);
-    const ONEFLOW::GmshMesh mesh=ONEFLOW::ReadGmshAsciiMesh(meshText);
+    ONEFLOW::GmshMesh mesh=ONEFLOW::ReadGmshAsciiMesh(meshText);
 
     OrientAndValidateSurfaceMesh(mesh);
     std::filesystem::create_directories(output.parent_path());
