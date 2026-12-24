@@ -17,7 +17,7 @@ def main() -> int:
     parser.add_argument("--volume-mesh-size", type=float, default=0.05)
     parser.add_argument("--source-surface-mesh-size", type=float, default=0.03)
     parser.add_argument("--msh-version", choices=("2.2", "4.1"), default="4.1",
-                        help="source surface mesh format; default is MSH 4.1; MSH 2.2 remains supported")
+                        help="source surface mesh format; default is MSH 4.1; MSH 2.2 is an explicit backup compatibility mode only")
     parser.add_argument(
         "--operating-mode",
         choices=tuple(OPERATING_MODES),

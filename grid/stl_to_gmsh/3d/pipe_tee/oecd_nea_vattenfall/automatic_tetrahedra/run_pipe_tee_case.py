@@ -238,7 +238,7 @@ def main() -> int:
     parser.add_argument("--operating-mode", choices=tuple(OPERATING_MODES), default="main_left_branch_inlets")
     parser.add_argument("--meshing-route", choices=("direct_occ", "stl"), default="direct_occ")
     parser.add_argument("--msh-version", choices=("2.2", "4.1"), default="4.1",
-                        help="source surface mesh format; default is MSH 4.1; MSH 2.2 remains supported")
+                        help="source surface mesh format; default is MSH 4.1; MSH 2.2 is an explicit backup compatibility mode only")
     args = parser.parse_args()
     try:
         mesh = run_case(

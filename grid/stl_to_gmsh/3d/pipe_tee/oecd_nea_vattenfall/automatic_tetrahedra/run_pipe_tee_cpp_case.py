@@ -111,7 +111,7 @@ def main() -> int:
     )
     parser.add_argument("--meshing-route", choices=("direct_occ", "stl"), default="direct_occ")
     parser.add_argument("--msh-version", choices=("2.2", "4.1"), default="4.1",
-                        help="native C++ source surface mesh format; default is MSH 4.1; MSH 2.2 remains supported")
+                        help="native C++ source surface mesh format; default is MSH 4.1; MSH 2.2 is an explicit backup compatibility mode only")
     parser.add_argument("--executable", type=Path, help="prebuilt OneFLOW_Geometry_CLI executable")
     args = parser.parse_args()
     try:

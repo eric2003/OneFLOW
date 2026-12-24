@@ -451,12 +451,11 @@ end distances are 1220 mm on the main pipe and 693 mm on the branch. The referen
 the main inlet and 6 L/s at 36 °C in the branch inlet.
 
 The Python reference and native C++17 geometry driver both use
-Gmsh/OpenCASCADE to form the Boolean-union fluid domain. Both providers now
-expose an explicit `--msh-version 2.2|4.1` selector and understand ASCII MSH
-2.2 and 4.1 surface meshes through equivalent physical-group contracts.
-**This is an additive capability only:** both interfaces continue to default
-to MSH 2.2, preserving the established workflow. No route is switched to MSH
-4.1 by this change.
+Gmsh/OpenCASCADE to form the Boolean-union fluid domain. Both providers
+default to Gmsh MSH 4.1 for source-surface generation and expose an explicit
+`--msh-version 2.2` compatibility option for legacy-file recovery or
+external interoperability. MSH 2.2 is not selected by normal route
+adapters and is not part of the standard production workflow.
 
 The OECD analytic validator checks the three port planes, circular
 areas/radii, wall-cylinder membership and removal of internal overlap faces.
