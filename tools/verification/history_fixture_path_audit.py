@@ -3,16 +3,39 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 
 
 _TEXT_SUFFIXES = {
-    ".bat", ".c", ".cc", ".cmake", ".cpp", ".cxx", ".h", ".hpp", ".hxx", ".ini", ".json",
-    ".md", ".ps1", ".py", ".rst", ".sh", ".toml", ".txt", ".xml",
-    ".yml", ".yaml",
+    ".bat", ".bib", ".c", ".cc", ".cfg", ".cmake", ".conf", ".cpp", ".cxx",
+    ".csv", ".f", ".f77", ".f90", ".f95", ".for", ".h", ".hpp", ".hxx",
+    ".htm", ".html", ".in", ".ini", ".ipynb", ".jl", ".json", ".jsonl",
+    ".md", ".ps1", ".py", ".properties", ".rst", ".sh", ".slurm", ".tex",
+    ".toml", ".txt", ".xml", ".yml", ".yaml",
 }
-_SCAN_ROOTS = (".github", "docs", "grid", "tests", "tools")
+_PRUNED_DIRECTORIES = {
+    ".git", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".venv",
+    "__pycache__", "build", "dist", "node_modules", "venv",
+}
+
+
+def _iter_repository_text_files(repository_root: Path):
+    """Yield supported text files from every repository directory.
+
+    Build products, VCS internals, and interpreter/tool caches are excluded;
+    source, tests, examples, GUI, scripts, documentation, and data contracts
+    are all included regardless of their top-level directory.
+    """
+    for current, directories, filenames in os.walk(repository_root):
+        directories[:] = sorted(
+            name for name in directories if name not in _PRUNED_DIRECTORIES
+        )
+        for filename in sorted(filenames):
+            path = Path(current) / filename
+            if path.suffix.lower() in _TEXT_SUFFIXES or not path.suffix:
+                yield path
 
 
 def _fixture_names(repository_root: Path) -> tuple[str, ...]:
@@ -52,13 +75,7 @@ def find_stale_fixture_references(repository_root: Path) -> list[str]:
         if isinstance(item, dict) and isinstance(item.get("script"), str)
     }
     violations: list[str] = []
-    scan_roots = [root / relative for relative in _SCAN_ROOTS if (root / relative).is_dir()]
-    candidates = [path for path in root.iterdir() if path.is_file()]
-    for scan_root in scan_roots:
-        candidates.extend(scan_root.rglob("*"))
-    for path in sorted(candidates):
-        if not path.is_file() or path.suffix.lower() not in _TEXT_SUFFIXES:
-            continue
+    for path in _iter_repository_text_files(root):
         try:
             source = path.read_text(encoding="utf-8")
         except (OSError, UnicodeError):
