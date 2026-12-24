@@ -56,7 +56,6 @@ class StlToGmshCaseTest(unittest.TestCase):
             "3d/fixtures/cube/automatic_tetrahedra/cpp": ("3d/fixtures/cube/automatic_tetrahedra/cpp", "cube_automatic_tetrahedra.msh"),
             "3d/fixtures/prolate_spheroid/automatic_tetrahedra/cpp": ("3d/fixtures/prolate_spheroid/automatic_tetrahedra/cpp", "prolate_spheroid_automatic_tetrahedra.msh"),
     "3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/cpp": ("3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/cpp", "cylinder_internal_flow_automatic_tetrahedra.msh"),
-            "3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/cpp": ("3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/cpp", "cylinder_internal_flow_automatic_tetrahedra.msh"),
         })
         self.assertEqual(PYTHON_CASES, {
             "2d/square/single_quad/python": "2d/square/single_quad/python",
