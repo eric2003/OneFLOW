@@ -203,24 +203,24 @@ cylinder are documented in [STL geometry generation](../../docs/source/stl_geome
 | Native C++ | 2d/square_2x2/cpp | 2 x 2 | 9 | 4 QUAD_4 | 8 |
 | Native C++ | 2d/two_square_cells/cpp | 2 x 1 | 6 | 2 QUAD_4 | 6 |
 | Native C++ | 2d/circle_external_flow/cpp | Unstructured | Gmsh-generated | TRI_3 | Boundary groups |
-| Native C++ | 3d/cube/single_hex/cpp | 1 x 1 x 1 | 8 | 1 HEXA_8 | 6 QUAD_4 |
-| Native C++ | 3d/cube/six_tetrahedra/cpp | Fixed | 8 | 6 TETRA_4 | 12 TRI_3 |
-| Native C++ | 3d/cube/automatic_tetrahedra/cpp | Automatic | Gmsh-generated | TETRA_4 | Triangular boundary |
-| Native C++ | 3d/sphere/automatic_tetrahedra/cpp | Automatic | Gmsh-generated | TETRA_4 | Closed wall surface |
-| Native C++ | 3d/prolate_spheroid/automatic_tetrahedra/cpp | Automatic | Gmsh-generated | TETRA_4 | Closed wall surface |
-| Native C++ | 3d/cylinder_internal_flow/automatic_tetrahedra/cpp | Automatic | Gmsh OCC cylinder | TETRA_4 | Wall, inflow and outflow |
+| Native C++ | 3d/fixtures/cube/single_hex/cpp | 1 x 1 x 1 | 8 | 1 HEXA_8 | 6 QUAD_4 |
+| Native C++ | 3d/fixtures/cube/six_tetrahedra/cpp | Fixed | 8 | 6 TETRA_4 | 12 TRI_3 |
+| Native C++ | 3d/fixtures/cube/automatic_tetrahedra/cpp | Automatic | Gmsh-generated | TETRA_4 | Triangular boundary |
+| Native C++ | 3d/fixtures/sphere/automatic_tetrahedra/cpp | Automatic | Gmsh-generated | TETRA_4 | Closed wall surface |
+| Native C++ | 3d/fixtures/prolate_spheroid/automatic_tetrahedra/cpp | Automatic | Gmsh-generated | TETRA_4 | Closed wall surface |
+| Native C++ | 3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/cpp | Automatic | Gmsh OCC cylinder | TETRA_4 | Wall, inflow and outflow |
 | Python | 2d/square/single_quad/python | 1 x 1 | 4 | 1 QUAD_4 | 4 |
 | Python | 2d/square/two_triangles/python | 1 x 1 | 4 | 2 TRI_3 | 4 |
 | Python | 2d/square/automatic_triangles/python | Automatic | Gmsh-generated | TRI_3 | Subdivided boundary |
 | Python | 2d/two_square_cells/python | 2 x 1 | 6 | 2 QUAD_4 | 6 |
 | Python | 2d/circle_external_flow/python | Unstructured | Gmsh-generated | TRI_3 | Boundary groups |
 | Python | 2d/channel_internal_flow/python | 20 x 5 | 126 | 100 QUAD_4 | 50 |
-| Python | 3d/cube/single_hex/python | 1 x 1 x 1 | 8 | 1 HEXA_8 | 6 QUAD_4 |
-| Python | 3d/cube/six_tetrahedra/python | Fixed | 8 | 6 TETRA_4 | 12 TRI_3 |
-| Python | 3d/cube/automatic_tetrahedra/python | Automatic | Gmsh-generated | TETRA_4 | Triangular boundary |
-| Python | 3d/sphere/automatic_tetrahedra/python | Automatic | Gmsh-generated | TETRA_4 | Closed wall surface |
-| Python | 3d/prolate_spheroid/automatic_tetrahedra/python | Automatic | Gmsh-generated | TETRA_4 | Closed wall surface |
-| Python | 3d/cylinder_internal_flow/automatic_tetrahedra/python | Automatic | Gmsh-generated | TETRA_4 | Wall, inflow and outflow |
+| Python | 3d/fixtures/cube/single_hex/python | 1 x 1 x 1 | 8 | 1 HEXA_8 | 6 QUAD_4 |
+| Python | 3d/fixtures/cube/six_tetrahedra/python | Fixed | 8 | 6 TETRA_4 | 12 TRI_3 |
+| Python | 3d/fixtures/cube/automatic_tetrahedra/python | Automatic | Gmsh-generated | TETRA_4 | Triangular boundary |
+| Python | 3d/fixtures/sphere/automatic_tetrahedra/python | Automatic | Gmsh-generated | TETRA_4 | Closed wall surface |
+| Python | 3d/fixtures/prolate_spheroid/automatic_tetrahedra/python | Automatic | Gmsh-generated | TETRA_4 | Closed wall surface |
+| Python | 3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/python | Automatic | Gmsh-generated | TETRA_4 | Wall, inflow and outflow |
 
 For the square Cases, the STL describes the outer domain boundary. The
 single-quad and two-triangle variants use the same STL and 1 x 1 transfinite
@@ -368,7 +368,7 @@ Tests use temporary output directories. The structured native Cases support
 one connected, axis-aligned rectangular XY boundary and QUAD_4 layouts. The
 native circle external-flow Case additionally supports one closed planar STL
 body loop inside a rectangular outer domain, producing a triangular fluid
-region with a hole. The three 3d/cube/* pairs remain the structured 3-D volume prototypes and are
+region with a hole. The three 3d/fixtures/cube/* pairs remain the structured 3-D volume prototypes and are
 restricted to the same axis-aligned cube STL. They progress from one HEXA_8
 cell, to a fixed six-TETRA_4 decomposition, to an automatic tetrahedral mesh.
 The separate 6:1 prolate-spheroid pair exercises the generic closed, connected,
@@ -382,17 +382,17 @@ The former root-level `script/run.py` workflow was removed because it wrote gene
 
 ## 3D cube volume-mesh progression
 
-The `3d/cube/` family holds one axis-aligned cube STL and six semantic boundary
+The `3d/fixtures/cube/` family holds one axis-aligned cube STL and six semantic boundary
 patches constant while changing only the volume-mesh strategy. Start with
 `single_hex` for one HEXA_8 cell, continue to `six_tetrahedra` for an exact
 six-cell tetrahedral decomposition, and then use `automatic_tetrahedra` to
 let Gmsh choose an unstructured tetrahedral volume mesh. See
-[`3d/cube/README.md`](cube/README.md) for each Case's acceptance contract.
+[`3d/fixtures/cube/README.md`](cube/README.md) for each Case's acceptance contract.
 
 
 ## 3D unit-sphere volume-mesh progression
 
-The `3d/sphere/automatic_tetrahedra` native and Python Cases use one byte-identical,
+The `3d/fixtures/sphere/automatic_tetrahedra` native and Python Cases use one byte-identical,
 watertight unit-sphere STL (center `(0, 0, 0)`, radius `1`). Gmsh classifies
 the curved STL facets, reconstructs parametrizable patches, creates one closed
 surface loop and meshes its interior with first-order tetrahedra. The runner
@@ -405,7 +405,7 @@ Group and the interior is `fluid_domain`. See the 3D volume cases in
 
 ## 3D internal-flow cylinder asset
 
-The `3d/cylinder_internal_flow/automatic_tetrahedra` Case pair is the
+The `3d/fixtures/cylinder_internal_flow/automatic_tetrahedra` Case pair is the
 canonical internal-flow cylinder entry in the grid database. Native C++ and
 Python reference Cases use the same analytic definition, radius/length and
 48 x 16 surface discretization. Each representation carries its own checked-in
@@ -561,7 +561,7 @@ should identify the opening patch as an inlet or outlet independently of the
 wall patch.
 
 The checked-in tree is currently transitional: the established cylinder is
-at `3d/cylinder_internal_flow/`, while the bend and T-junction are at
+at `3d/fixtures/cylinder_internal_flow/`, while the bend and T-junction are at
 `3d/pipe_bend/` and `3d/pipe_tee/`. Do not add more internal-flow cases at
 the 3-D root. These existing paths are retained temporarily because they are
 referenced by the case catalog, GUI presets, tests, lifecycle contracts and
