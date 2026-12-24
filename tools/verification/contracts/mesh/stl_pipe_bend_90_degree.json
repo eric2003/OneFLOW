@@ -165,9 +165,9 @@
     },
     {
       "kind": "python_test",
-      "reference": "MeshValidationCatalogTest.test_existing_mesh_case_resolves_only_inside_user_mesh_workspace",
+      "reference": "MeshValidationCatalogTest.test_existing_mesh_validation_uses_project_validation_directory_without_run_stamp",
       "status": "linked_not_executed",
-      "scope": "tools/oneflow_gui/test_mesh_validation.py; verifies discovery of completed pipe-bend projects by geometry ID and safe project-relative MSH paths."
+      "scope": "tools/oneflow_gui/test_mesh_validation.py; Confirms existing-mesh validation uses the stable validation directory inside its owning project rather than creating a run-stamped workspace."
     },
     {
       "kind": "python_test",

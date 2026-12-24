@@ -1419,7 +1419,6 @@ class MeshValidationCatalogTest(unittest.TestCase):
             [case_id for case_id, _title in groups[1][1]],
             [
                 "native_cube", "python_cube", "native_sphere", "python_sphere",
-                "cylinder_existing_mesh",
                 "stl_to_gmsh_cylinder_internal_flow_oblique_cut",
                 "stl_to_gmsh_python_cylinder_internal_flow_oblique_cut",
             ],

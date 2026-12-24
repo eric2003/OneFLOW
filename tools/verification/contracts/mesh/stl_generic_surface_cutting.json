@@ -119,9 +119,9 @@
     },
     {
       "kind": "python_test",
-      "reference": "ObliqueCylinderCutDialogTest.test_oblique_mesh_is_registered_for_existing_mesh_validation",
+      "reference": "ObliqueCylinderCutDialogTest.test_oblique_mesh_profile_is_project_scoped_not_a_selector_option",
       "status": "not_run",
-      "scope": "tools/oneflow_gui/test_oblique_cylinder_cut_dialog.py; Confirms the oblique-cut reference mesh is catalogued and resolves to the shared four-stage MSH-to-CGNS-to-OneFLOW-to-CFD workflow."
+      "scope": "tools/oneflow_gui/test_oblique_cylinder_cut_dialog.py; Confirms the oblique-cut profile is excluded from the general selector while still resolving to the shared four-stage MSH-to-CGNS-to-OneFLOW-to-CFD workflow."
     },
     {
       "kind": "python_test",
