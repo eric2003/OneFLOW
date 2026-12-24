@@ -1112,6 +1112,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         (self.root / "test/cfd/plateuns2dslau2/script").mkdir(parents=True)
         (self.root / "grid/case_catalog.json").write_text(json.dumps({
             "schema": "oneflow.case-catalog",
+            "version": 1,
             "cases": [
                 {"id": "stl_to_gmsh_square", "title": "One Square QUAD_4 Cell",
                  "directory": "grid/stl_to_gmsh/2d/square/single_quad/cpp", "group": "STL to Gmsh", "dimension": 2},
