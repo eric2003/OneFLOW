@@ -20,7 +20,7 @@ if str(GEOMETRY) not in sys.path:
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from occ_native import write_occ_geo
-from occ_to_stl import export_msh2_surface
+from occ_to_stl import export_msh4_surface
 
 EXPECTED_GROUPS = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")}
 
@@ -51,7 +51,7 @@ def run_case(case_directory: Path, gmsh: str, mesh_size: float = 0.15) -> Path:
     input_dir, results_dir = case_root / "input", case_root / "results"
     input_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)
-    geo = write_occ_geo(input_dir / "diffuser_occ_to_stl.geo", mesh_size, msh_version=2.2)
+    geo = write_occ_geo(input_dir / "diffuser_occ_to_stl.geo", mesh_size, msh_version=4.1)
     surface_msh = input_dir / "diffuser_occ_surface.msh"
     stl = input_dir / "diffuser_occ.stl"
     mesh = results_dir / "diffuser.msh"
@@ -61,15 +61,15 @@ def run_case(case_directory: Path, gmsh: str, mesh_size: float = 0.15) -> Path:
                   mesh.with_suffix(".report.json"), route_report_path):
         stale.unlink(missing_ok=True)
 
-    command = [executable, str(geo), "-2", "-format", "msh2", "-o", str(surface_msh)]
+    command = [executable, str(geo), "-2", "-format", "msh4", "-o", str(surface_msh)]
     try:
         surface_result = subprocess.run(command, check=True, capture_output=True, text=True)
     except subprocess.CalledProcessError as error:
         detail = error.stderr or error.stdout or str(error)
         raise RuntimeError(f"OCC surface meshing failed: {detail[-5000:]}") from error
     if not surface_msh.is_file() or surface_msh.stat().st_size == 0:
-        raise RuntimeError("Gmsh returned success but did not create an OCC surface MSH2 file")
-    export_report = export_msh2_surface(surface_msh, stl)
+        raise RuntimeError("Gmsh returned success but did not create an OCC surface MSH4.1 file")
+    export_report = export_msh4_surface(surface_msh, stl)
     volume_report = generate_volume_mesh(stl, mesh, executable, mesh_size, mesh_size)
     if volume_report.get("validated") is not True:
         raise RuntimeError("OCC-to-STL generic volume meshing did not pass the shared mesh contract")

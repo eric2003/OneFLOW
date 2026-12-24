@@ -219,7 +219,7 @@ def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh
                    "--output", str(geo), "--mesh-size", str(mesh_size),
                    "--msh-version", msh_version, *_geometry_arguments(selected)]
         _run(command, label=f"C++ {route} OCC GEO generation")
-        mesh_format = "msh4" if route == "occ_native" else "msh2"
+        mesh_format = "msh4" if route == "occ_native" else "msh4"
         surface_mesh = input_dir / "diffuser_occ_surface.msh"
         if route == "occ_to_stl":
             stl = input_dir / "diffuser_occ.stl"
@@ -240,8 +240,8 @@ def run_case(case_directory: Path, *, route: str = "manual_stl", gmsh: str, mesh
             occ_to_stl_module = _load_geometry_module(
                 "oneflow_straight_circular_diffuser_occ_to_stl", "occ_to_stl.py"
             )
-            export_msh2_surface = occ_to_stl_module.export_msh2_surface
-            export_report = export_msh2_surface(surface_mesh, stl)
+            export_msh4_surface = occ_to_stl_module.export_msh4_surface
+            export_report = export_msh4_surface(surface_mesh, stl)
             volume_report = generate_volume_mesh(stl, mesh, gmsh_executable, mesh_size, mesh_size)
             if volume_report.get("validated") is not True:
                 raise RuntimeError("C++ OCC-to-STL failed the shared volume-mesh contract")

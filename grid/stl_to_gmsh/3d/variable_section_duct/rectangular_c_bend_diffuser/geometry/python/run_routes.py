@@ -53,7 +53,7 @@ def _export_occ_surface(surface_msh, stl):
     spec=importlib.util.spec_from_file_location("oneflow_c_bend_occ_surface_export",DIFFUSER_GEOMETRY)
     if spec is None or spec.loader is None: raise RuntimeError("Cannot load shared OCC region exporter")
     module=importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
-    return module.export_msh2_surface(surface_msh,stl)
+    return module.export_msh4_surface(surface_msh,stl)
 
 def _cut_manual_surface(source, output_dir, planes):
     from grid.stl_import.cut_surface_cli import main as cut_main
@@ -117,13 +117,13 @@ def run_route(
         geometry_file=inputs/"rectangular_c_bend_occ_to_stl.geo"
         with _implementation_stage(events_directory,implementation_id,"source_geometry_generation","cpp" if geometry_executable is not None else "python","OneFLOW_Geometry_CLI" if geometry_executable is not None else "run_routes.build_occ_geo"):
             if geometry_executable is None:
-                geometry_file.write_text(build_occ_geo(mesh_size,msh_version=2.2),encoding="utf-8")
+                geometry_file.write_text(build_occ_geo(mesh_size,msh_version=4.1),encoding="utf-8")
             else:
-                _run([str(geometry_executable),"rectangular-c-bend-diffuser-occ-geo","--config",str(CONTRACT_PATH),"--output",str(geometry_file),"--mesh-size",str(mesh_size),"--msh-version","2.2"],"Native C++ OCC GEO generation",ROOT)
+                _run([str(geometry_executable),"rectangular-c-bend-diffuser-occ-geo","--config",str(CONTRACT_PATH),"--output",str(geometry_file),"--mesh-size",str(mesh_size),"--msh-version","4.1"],"Native C++ OCC GEO generation",ROOT)
         surface_msh=inputs/"rectangular_c_bend_occ_surface.msh"
         surface_file=inputs/"rectangular_c_bend_occ.stl"
         surface_msh.unlink(missing_ok=True); surface_file.unlink(missing_ok=True)
-        gmsh_report=_run([executable,str(geometry_file),"-2","-format","msh2","-o",str(surface_msh)],"OCC surface meshing",root)
+        gmsh_report=_run([executable,str(geometry_file),"-2","-format","msh4","-o",str(surface_msh)],"OCC surface meshing",root)
         with _implementation_stage(events_directory,implementation_id,"surface_stl_export","python","run_routes._export_occ_surface"):
             surface_export=_export_occ_surface(surface_msh,surface_file)
         with _implementation_stage(events_directory,implementation_id,"volume_mesh_generation","python","grid.stl_to_gmsh.generate_volume_mesh"):

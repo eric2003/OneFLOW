@@ -134,6 +134,14 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"diffuser_divisions"):
             build_stations(diffuser_divisions=1)
 
+    def test_occ_to_stl_uses_shared_msh4_reader_instead_of_local_parser(self):
+        source = (GENERATOR / "occ_to_stl.py").read_text(encoding="utf-8")
+        self.assertIn("from grid.stl_to_gmsh.gmsh_msh import read_surface_triangles", source)
+        self.assertIn("def export_msh4_surface", source)
+        self.assertNotIn("def export_msh2_surface", source)
+        self.assertNotIn('"$Nodes"', source)
+        self.assertNotIn('"$Elements"', source)
+
     def test_occ_native_geo_is_direct_opencascade_loft_with_named_groups(self):
         build_occ_geo = load_diffuser_geometry_module(
             "oneflow_diffuser_occ_native_test", GENERATOR / "occ_native.py"
@@ -141,6 +149,7 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
         geo = build_occ_geo(mesh_size=0.2)
         self.assertIn('SetFactory("OpenCASCADE")', geo)
         self.assertIn("ThruSections(1)", geo)
+        self.assertIn("Mesh.MshFileVersion = 4.1;", geo)
         self.assertIn('Physical Surface("wall", 1)', geo)
         self.assertIn('Physical Surface("inflow", 2)', geo)
         self.assertIn('Physical Surface("outflow", 3)', geo)
@@ -195,6 +204,7 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
             report = json.loads(mesh.with_suffix(".route-report.json").read_text(encoding="utf-8"))
             self.assertTrue(report["validated"])
             self.assertEqual(report["route"], "occ_to_stl")
+            self.assertEqual(report["surface_export"]["surface_mesh_format"], "4.1")
             self.assertEqual(
                 set(report["surface_export"]["region_triangle_counts"]),
                 {"wall", "inflow", "outflow"},
