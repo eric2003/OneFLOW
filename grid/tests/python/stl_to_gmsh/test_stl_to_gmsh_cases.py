@@ -854,7 +854,7 @@ class StlToGmshCaseTest(unittest.TestCase):
         if gmsh is None:
             self.skipTest("Gmsh executable is not available")
         source = (
-            ROOT / "grid/stl_to_gmsh/3d/cylinder_internal_flow"
+            ROOT / "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow"
             / "automatic_tetrahedra/python"
         )
         with tempfile.TemporaryDirectory() as temporary:
