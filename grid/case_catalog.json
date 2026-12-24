@@ -4505,5 +4505,51 @@
       ],
       "fixture": true
     }
-  ]
+  ],
+  "implementation_audit": {
+    "schema": "oneflow.geometry-implementation-audit-checkpoint",
+    "version": 1,
+    "scope": "grid/stl_to_gmsh/3d/",
+    "audit_type": "static",
+    "status": "INCOMPLETE",
+    "audited_ref": "hexin",
+    "audited_commit": "6443dda2d9ac2f5b2e9b39bad4b4b7a004ec0a94",
+    "audited_at": "2026-12-24",
+    "inventory": {
+      "catalog_entries": 64,
+      "fixture_entries": 22,
+      "formal_route_entries": 42,
+      "modern_implementation_registrations": 43,
+      "legacy_or_earlier_registrations": 21
+    },
+    "static_checks": {
+      "declared_executable_implementations": 132,
+      "declared_not_applicable_implementations": 2,
+      "missing_declared_runner_or_cli_paths": 0,
+      "runner_layout_mismatches_observed": 0,
+      "native_cli_command_registration_mismatches_observed": 0,
+      "runtime_core_language_verified": false,
+      "numerical_or_mesh_acceptance_verified": false
+    },
+    "ci_evidence": {
+      "workflow": "OneFLOW CI - Python Tooling",
+      "run_id": 51481721475,
+      "geometry_implementation_audit_unit_tests": {
+        "linux": "PASS (33 tests)",
+        "windows": "PASS (33 tests)"
+      },
+      "report_generation": {
+        "linux": "FAIL (exit code 1)",
+        "windows": "FAIL (exit code 1)"
+      },
+      "detailed_structural_findings": "PENDING_REPORT_RECONCILIATION"
+    },
+    "findings": [
+      "The top-level S-bend entry explicitly marks Hybrid and CPP as Not Applicable; route-specific S-bend Cases carry those implementations.",
+      "The 22 fixture entries are exempt from the four-production-route requirement, but their registered paths and applicable regression tests remain in scope.",
+      "Static path and native CLI command checks observed no missing executable entry paths or command-registration mismatches.",
+      "The repository audit report generation currently exits nonzero on Linux and Windows; the generated report findings must be reconciled before this checkpoint can be marked complete."
+    ],
+    "interpretation": "Static registration and source-tree checks do not establish successful execution, runtime CORE language, pure-CPP completion, or numerical acceptance. Do not treat this checkpoint as a completed audit."
+  }
 }
