@@ -72,13 +72,13 @@ class MeshCaseCatalogTest(unittest.TestCase):
             example = root / "example" / "legacy_fixture_reference.py"
             example.parent.mkdir(parents=True)
             example.write_text(
-                "fixture = 'grid/stl_to_gmsh/3d/cube/automatic_tetrahedra\\n'",
+                "fixture = '" + "/".join(("grid", "stl_to_gmsh", "3d", "cube", "automatic_tetrahedra")) + "\\n",
                 encoding="utf-8",
             )
             system = root / "system" / "legacy_fixture_reference.f90"
             system.parent.mkdir(parents=True)
             system.write_text(
-                "character(*) :: fixture = 'grid/stl_to_gmsh/3d/cube/input/model.stl'\\n",
+                "character(*) :: fixture = '" + "/".join(("grid", "stl_to_gmsh", "3d", "cube", "input", "model.stl")) + "'\\n",
                 encoding="utf-8",
             )
 
