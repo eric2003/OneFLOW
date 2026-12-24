@@ -71,8 +71,8 @@ jobs:
     name: Python tooling (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     env:
-      ONEFLOW_HOME: ${{ runner.temp }}/oneflow-user-data
-      PYTHONPYCACHEPREFIX: ${{ runner.temp }}/oneflow-user-data/python/pycache
+      ONEFLOW_HOME: ${{ github.workspace }}/../oneflow-user-data
+      PYTHONPYCACHEPREFIX: ${{ github.workspace }}/../oneflow-user-data/python/pycache
     strategy:
       fail-fast: false
       matrix:
