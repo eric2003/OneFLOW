@@ -24,7 +24,7 @@ quadrilateral or hexahedral output.
 Run the registered native and Python Cases from the repository root:
 
 ```sh
-python grid/stl_to_gmsh/develop_test/run_cases.py --oneflow-executable build/bin/Debug/OneFLOW.exe --gmsh gmsh
+python grid/stl_to_gmsh/run_cases.py --oneflow-executable build/bin/Debug/OneFLOW.exe --gmsh gmsh
 ```
 
 The runner stages all Cases outside the source tree under the user's
