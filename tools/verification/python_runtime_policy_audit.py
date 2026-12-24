@@ -14,9 +14,9 @@ _BOOTSTRAP_PATTERNS = (
     re.compile(r"configure_python_runtime\s*\("),
     # Match the actual root variable name rather than requiring one spelling.
     re.compile(
-        r"(?s)if\\s+str\\((?P<root>[A-Za-z_]\\w*)\\)\\s+not\\s+in\\s+sys\\.path\\s*:"
-        r"\\s*sys\\.path\\.insert\\(0,\\s*str\\((?P=root)\\)\\)\\s*"
-        r"import\\s+grid\\s+# noqa: F401\\b"
+        r"(?s)if\s+str\((?P<root>[A-Za-z_]\w*)\)\s+not\s+in\s+sys\.path\s*:"
+        r"\s*sys\.path\.insert\(0,\s*str\((?P=root)\)\)\s*"
+        r"import\s+grid\s+# noqa: F401\b"
     ),
 )
 _DYNAMIC_LOADER = re.compile(r"(?:spec_from_file_location|runpy\.run_path)\s*\(")
