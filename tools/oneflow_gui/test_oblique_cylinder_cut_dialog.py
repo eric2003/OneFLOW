@@ -16,7 +16,7 @@ class ObliqueCylinderCutDialogTest(unittest.TestCase):
         cls.application = QApplication.instance() or QApplication([])
         cls.repository_root = Path(__file__).resolve().parents[2]
 
-    def test_oblique_mesh_is_registered_for_existing_mesh_validation(self):
+    def test_oblique_mesh_profile_is_project_scoped_not_a_selector_option(self):
         case_id = "stl_to_gmsh_oblique_cylinder_cut"
         self.assertNotIn(case_id, {item[0] for item in mesh_case_choices(self.repository_root)})
         steps = build_mesh_validation_cases(self.repository_root, case_id, "laminar_flat_plate")

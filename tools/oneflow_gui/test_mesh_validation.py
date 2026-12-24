@@ -1315,10 +1315,14 @@ class MeshValidationCatalogTest(unittest.TestCase):
         repository_root = Path(__file__).resolve().parents[2]
         case_id = "stl_to_gmsh_existing_mesh_3d_cylinder_internal_flow"
         choices = dict(mesh_case_choices(repository_root))
-        self.assertIn(case_id, choices)
+        self.assertNotIn(case_id, choices)
 
         groups = dict(mesh_case_groups(repository_root))
-        self.assertIn(case_id, {item[0] for item in groups["3D"]})
+        grouped_ids = {
+            item[0] for dimension_choices in groups.values()
+            for item in dimension_choices
+        }
+        self.assertNotIn(case_id, grouped_ids)
 
         catalog = json.loads(
             (repository_root / "grid/case_catalog.json").read_text(encoding="utf-8")
@@ -1327,6 +1331,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             item for item in catalog["mesh_validation_inputs"] if item["id"] == case_id
         )
         self.assertEqual(entry["mesh_validation"], "cfd_smoke")
+        self.assertFalse(entry["mesh_validation_selectable"])
         steps = build_mesh_validation_cases(
             repository_root, case_id, "laminar_flat_plate"
         )

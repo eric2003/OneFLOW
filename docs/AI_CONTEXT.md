@@ -2717,3 +2717,16 @@ Starting `hexin` HEAD: `c8448eef8`.
 - The source changes and tests are committed. Exact-commit Gmsh/CI execution is
   still pending; do not mark the corrected C-bend CPP path accepted until the
   updated integration test passes.
+
+
+## 2026-12-24 continuation: remove standalone Existing Gmsh Mesh choices
+
+- Mesh-to-CFD Validation now lists geometry-producing Python, Hybrid and C++
+  Cases only. The former standalone Existing Gmsh Mesh selector entries are
+  retained as internal catalog profiles for project-scoped handoff, but are
+  marked `mesh_validation_selectable: false` and are not shown in the selector.
+- An already generated mesh is validated only through its opened mesh project;
+  the project-scoped action passes the exact MSH path explicitly. The GUI and
+  CLI no longer search `UserDataPaths.mesh_generation` for an implicit MSH.
+- This removes the accidental dependency on stale files under
+  `~/.oneflow/mesh-generation` when selecting Python-only geometry producers.
