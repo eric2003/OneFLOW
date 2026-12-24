@@ -38,6 +38,19 @@ def find_stale_fixture_references(repository_root: Path) -> list[str]:
         + "|".join(re.escape(name) for name in fixture_names)
         + r")(?:/[A-Za-z0-9_.-]+)*"
     )
+    # Baseline script strings are immutable implementation identities, not
+    # live paths in the current checkout. Keep their historical meaning while
+    # auditing all active source, test, GUI, Catalog, documentation and CI paths.
+    compatibility_path = root / "tools" / "verification" / "geometry_legacy_allowlist.json"
+    try:
+        compatibility = json.loads(compatibility_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        compatibility = {}
+    historical_script_identities = {
+        item["script"]
+        for item in compatibility.get("baseline_implementations", [])
+        if isinstance(item, dict) and isinstance(item.get("script"), str)
+    }
     violations: list[str] = []
     scan_roots = [root / relative for relative in _SCAN_ROOTS if (root / relative).is_dir()]
     candidates = [path for path in root.iterdir() if path.is_file()]
@@ -58,6 +71,11 @@ def find_stale_fixture_references(repository_root: Path) -> list[str]:
                     relative = path.relative_to(root).as_posix()
                 except ValueError:
                     relative = str(path)
+                if (
+                    relative == "tools/verification/geometry_legacy_allowlist.json"
+                    and reference in historical_script_identities
+                ):
+                    continue
                 if "/fixtures/" not in reference:
                     violations.append(
                         f"{relative}:{line_number}: reference uses a pre-fixtures path: {reference}"
