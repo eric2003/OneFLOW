@@ -7,6 +7,8 @@ import os
 import shutil
 from pathlib import Path
 
+from tools.oneflow_gui.path_utils import relative_path_within
+
 
 CACHE_DIRECTORIES = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
 CACHE_SUFFIXES = {".pyc", ".pyo"}
@@ -30,6 +32,14 @@ def find_source_artifacts(repository_root: Path) -> list[Path]:
             if path.suffix.lower() in CACHE_SUFFIXES or name == ".coverage":
                 found.append(path)
     return sorted(found)
+
+
+def relative_source_artifact_path(path: Path, repository_root: Path) -> Path:
+    """Render a path relative to the checkout using filesystem identity.
+
+    Path.relative_to compares spellings and fails for Windows long/8.3 aliases.
+    """
+    return relative_path_within(path, repository_root)
 
 
 def clean_source_artifacts(repository_root: Path) -> list[Path]:
@@ -57,7 +67,7 @@ def main() -> int:
     if remaining:
         print("Python runtime artifacts found in the source tree:")
         for path in remaining:
-            print(f"  {path.relative_to(args.root.resolve())}")
+            print(f"  {relative_source_artifact_path(path, args.root)}")
         return 1
     print("PASS: no Python bytecode or tool-cache artifacts in the source tree.")
     return 0

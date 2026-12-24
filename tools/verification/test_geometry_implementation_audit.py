@@ -33,9 +33,9 @@ class GeometryImplementationAuditTest(unittest.TestCase):
             "tools/geometry_cli/RectangularDuctGeometryCLI.cpp"):
             (root / relative).write_text("// fixture\n", encoding="utf-8")
         (root / "codes/geometry/stl/include/GeometryHash.h").write_text(
-            "ComputeSha256()\\n", encoding="utf-8")
+            "ComputeSha256()\n", encoding="utf-8")
         (root / "codes/geometry/stl/src/GeometryHash.cpp").write_text(
-            "ComputeSha256()\\n", encoding="utf-8")
+            "ComputeSha256()\n", encoding="utf-8")
         (root / "codes/geometry/constructors/include/PipeGeometryConstructors.h").write_text(
             "BuildPipeBendSurface() BuildSBendCenterline() BuildSBendSurface() BuildCircularPipeSurface()\n",
             encoding="utf-8")
@@ -43,17 +43,17 @@ class GeometryImplementationAuditTest(unittest.TestCase):
             "BuildPipeBendSurface() BuildSBendCenterline() BuildSBendSurface() BuildCircularPipeSurface()\n",
             encoding="utf-8")
         (root / "codes/geometry/constructors/include/RectangularDuctGeometryConstructors.h").write_text(
-            "BuildRectangularDuctSurface()\\n", encoding="utf-8")
+            "BuildRectangularDuctSurface()\n", encoding="utf-8")
         (root / "codes/geometry/constructors/src/RectangularDuctGeometryConstructors.cpp").write_text(
-            "BuildRectangularDuctSurface()\\n", encoding="utf-8")
+            "BuildRectangularDuctSurface()\n", encoding="utf-8")
         (root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").write_text(
             "BuildPipeBendSurface BuildSBendCenterline BuildSBendSurface "
-            "BuildCircularPipeSurface occ-geo\\n", encoding="utf-8")
+            "BuildCircularPipeSurface occ-geo\n", encoding="utf-8")
         (root / "tools/geometry_cli/RectangularDuctGeometryCLI.cpp").write_text(
-            "BuildRectangularDuctSurface\\n", encoding="utf-8")
+            "BuildRectangularDuctSurface\n", encoding="utf-8")
         (root / "codes/CMakeLists.txt").write_text(
             "GeometryHash.cpp RectangularDuctGeometryConstructors.cpp "
-            "RectangularDuctGeometryCLI.cpp OneFLOW_Geometry_CLI.cpp StlSurfaceSweep.cpp StlSurfaceCut.cpp PipeGeometryConstructors.cpp\\n"
+            "RectangularDuctGeometryCLI.cpp OneFLOW_Geometry_CLI.cpp StlSurfaceSweep.cpp StlSurfaceCut.cpp PipeGeometryConstructors.cpp\n"
             "add_library ( OneFLOW_Geometry\nadd_executable ( OneFLOW_Geometry_CLI\n"
             "target_link_libraries ( OneFLOW_Geometry_CLI PRIVATE OneFLOW_Geometry )\n", encoding="utf-8")
         py = "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/python/run_case.py"
@@ -180,7 +180,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         hybrid_path = root / hybrid_runner
         hybrid_path.parent.mkdir(parents=True, exist_ok=True)
         hybrid_path.write_text(
-            "import subprocess\\nsubprocess.run(['OneFLOW_Geometry_CLI', 's-bend'])\\n",
+            "import subprocess\nsubprocess.run(['OneFLOW_Geometry_CLI', 's-bend'])\n",
             encoding="utf-8",
         )
         implementation.update({
@@ -286,7 +286,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
         cli = root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
         cli.write_text(
-            cli.read_text(encoding="utf-8") + 'if (command == "s-bend") return run_s_bend();\\n',
+            cli.read_text(encoding="utf-8") + 'if (command == "s-bend") return run_s_bend();\n',
             encoding="utf-8",
         )
         report = audit_geometry_implementations(root)
@@ -306,7 +306,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
         cli = root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
         cli.write_text(
-            cli.read_text(encoding="utf-8") + 'if (command == "s-bend") return run_s_bend();\\n',
+            cli.read_text(encoding="utf-8") + 'if (command == "s-bend") return run_s_bend();\n',
             encoding="utf-8",
         )
         report = audit_geometry_implementations(root)
@@ -333,7 +333,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
         cli = root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
         cli.write_text(
-            cli.read_text(encoding="utf-8") + 'if (command == "s-bend") return run_s_bend();\\n',
+            cli.read_text(encoding="utf-8") + 'if (command == "s-bend") return run_s_bend();\n',
             encoding="utf-8",
         )
         report = audit_geometry_implementations(root)
@@ -391,7 +391,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         catalog = json.loads(path.read_text(encoding="utf-8"))
         shared = root / "grid/stl_to_gmsh/3d/shared_runner/run_shared_case.py"
         shared.parent.mkdir(parents=True)
-        shared.write_text("def main(): return 0\\n", encoding="utf-8")
+        shared.write_text("def main(): return 0\n", encoding="utf-8")
         catalog["cases"][0]["execution"]["implementations"][0]["script"] = (
             "grid/stl_to_gmsh/3d/shared_runner/run_shared_case.py"
         )
@@ -406,7 +406,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         root = self._repository()
         shared = root / "grid/stl_to_gmsh/3d/shared_runner/run_shared_case.py"
         shared.parent.mkdir(parents=True)
-        shared.write_text("def main(): return 0\\n", encoding="utf-8")
+        shared.write_text("def main(): return 0\n", encoding="utf-8")
         path = root / "grid/case_catalog.json"
         catalog = json.loads(path.read_text(encoding="utf-8"))
         catalog["cases"][0]["execution"]["shared_runner_scripts"] = [
@@ -439,7 +439,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
             "directory": "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp",
         }
         (root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/run_case.py").write_text(
-            "import subprocess\\nsubprocess.run(['OneFLOW_Geometry_CLI'])\\n", encoding="utf-8")
+            "import subprocess\nsubprocess.run(['OneFLOW_Geometry_CLI'])\n", encoding="utf-8")
         path.write_text(json.dumps(catalog), encoding="utf-8")
         report = audit_geometry_implementations(root)
         self.assertEqual(report["formal_omissions"], [
@@ -676,6 +676,60 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         failed = audit_geometry_implementations(root)
         self.assertEqual(failed["summary"]["status"], "FAIL")
         self.assertTrue(any("runner is missing" in issue for issue in failed["structural_issues"]))
+    def test_runpy_run_path_resolves_indexed_parent_shared_runner(self):
+        root = self._repository()
+        case_root = root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra"
+        shared_runner = case_root / "run_cpp_case.py"
+        shared_runner.write_text(
+            "import subprocess\nsubprocess.run(['OneFLOW_Geometry_CLI', 's-bend'])\n",
+            encoding="utf-8",
+        )
+        wrapper = case_root / "cpp" / "run_case.py"
+        wrapper.write_text(
+            "from pathlib import Path\n"
+            "import runpy\n"
+            "RUNNER_PATH = Path(__file__).resolve().parents[1] / 'run_cpp_case.py'\n"
+            "runpy.run_path(str(RUNNER_PATH), run_name='__main__')\n",
+            encoding="utf-8",
+        )
+        catalog_path = root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["execution"]["implementations"][1]["script"] = wrapper.relative_to(root).as_posix()
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["summary"]["status"], "PASS", report["structural_issues"])
+        cpp = next(item for item in report["cases"][0]["implementations"] if item["id"] == "cpp")
+        self.assertEqual(cpp["native_dispatch"], "CONNECTED")
+
+    def test_runpy_run_path_resolves_repository_root_shared_runner(self):
+        root = self._repository()
+        case_root = root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra"
+        shared_runner = root / "grid/stl_to_gmsh/shared_native_runner.py"
+        shared_runner.parent.mkdir(parents=True, exist_ok=True)
+        shared_runner.write_text(
+            "import subprocess\nsubprocess.run(['OneFLOW_Geometry_CLI', 's-bend'])\n",
+            encoding="utf-8",
+        )
+        wrapper = case_root / "cpp" / "run_case.py"
+        wrapper.write_text(
+            "from pathlib import Path\n"
+            "import runpy\n"
+            "REPOSITORY_ROOT = Path(__file__).resolve().parents[6]\n"
+            "RUNNER_PATH = REPOSITORY_ROOT / 'grid/stl_to_gmsh/shared_native_runner.py'\n"
+            "runpy.run_path(str(RUNNER_PATH), run_name='__main__')\n",
+            encoding="utf-8",
+        )
+        catalog_path = root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["execution"]["implementations"][1]["script"] = wrapper.relative_to(root).as_posix()
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["summary"]["status"], "PASS", report["structural_issues"])
+        cpp = next(item for item in report["cases"][0]["implementations"] if item["id"] == "cpp")
+        self.assertEqual(cpp["native_dispatch"], "CONNECTED")
+
 
 if __name__ == "__main__":
     unittest.main()

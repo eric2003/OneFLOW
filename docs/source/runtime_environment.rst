@@ -384,7 +384,14 @@ assessment. Capabilities without declared requirements remain not assessed.
 Python bytecode and source-tree isolation
 ------------------------------------------
 
-OneFLOW configures Python bytecode storage before importing application packages. The shared bootstrap is ``oneflow_python_runtime.py`` and is applied by the ``grid`` and ``tools`` package entry points as well as direct STL-to-Gmsh route wrappers that load sibling modules with ``importlib``.
+Python chooses the bytecode destination for a module before executing that module's
+code. Therefore a package ``__init__.py`` cannot retroactively redirect its own
+first ``.pyc`` write. To guarantee that no first-import cache is written into a
+checkout, set ``PYTHONPYCACHEPREFIX`` in the process environment before starting
+Python. The shared runtime bootstrap (``oneflow_python_runtime.py``) then
+validates the selected location and applies it to subsequent imports; ``grid``
+and ``tools`` package entry points and direct STL-to-Gmsh dynamic loaders use
+that same policy. CI exports the cache environment before any Python command.
 
 The default user-data root is resolved dynamically from the current account's home directory; no developer name or machine-specific path is embedded in the project:
 
@@ -393,7 +400,40 @@ The default user-data root is resolved dynamically from the current account's ho
 
 In code, this is ``Path.home() / ".oneflow" / "python" / "pycache"``. An absolute ``ONEFLOW_HOME`` overrides the default root and places the cache below ``ONEFLOW_HOME/python/pycache``. A relative ``ONEFLOW_HOME`` is not interpreted relative to the checkout; it falls back to the current user's default ``~/.oneflow`` root. An explicit ``PYTHONPYCACHEPREFIX`` has highest precedence. The resolved cache root must be outside the repository; a prefix inside the source checkout is rejected.
 
-GitHub Actions uses a separate per-job location under the runner-provided ``RUNNER_TEMP``. The workflow creates that directory and exports both ``ONEFLOW_HOME`` and ``PYTHONPYCACHEPREFIX`` through ``GITHUB_ENV`` before Python setup, installation, compilation, or tests. This works with both Windows and Ubuntu hosted runners and does not depend on a particular runner username or checkout path. The runner's temporary storage is isolated from the checkout and is discarded with the hosted job environment.
+For a local shell, export the values before invoking Python. In PowerShell:
+
+.. code-block:: powershell
+
+   if (-not $env:ONEFLOW_HOME) {
+       $env:ONEFLOW_HOME = Join-Path $HOME ".oneflow"
+   }
+   if (-not $env:PYTHONPYCACHEPREFIX) {
+       $env:PYTHONPYCACHEPREFIX = Join-Path $env:ONEFLOW_HOME "python/pycache"
+   }
+   if (-not $env:RUFF_CACHE_DIR) {
+       $env:RUFF_CACHE_DIR = Join-Path $env:ONEFLOW_HOME "python/ruff-cache"
+   }
+   python -m tools.oneflow_gui
+
+On Linux and macOS:
+
+.. code-block:: console
+
+   export ONEFLOW_HOME="${ONEFLOW_HOME:-$HOME/.oneflow}"
+   export PYTHONPYCACHEPREFIX="${PYTHONPYCACHEPREFIX:-$ONEFLOW_HOME/python/pycache}"
+   export RUFF_CACHE_DIR="${RUFF_CACHE_DIR:-$ONEFLOW_HOME/python/ruff-cache}"
+   python -m tools.oneflow_gui
+
+Ruff uses the separate ``RUFF_CACHE_DIR`` location under the same user-data
+root (``python/ruff-cache`` by default). The preflight passes this location
+explicitly to Ruff and rejects any cache directory inside the checkout.
+
+All Python-bearing GitHub Actions workflows use a separate per-job location
+under runner-provided ``RUNNER_TEMP``. They export ``ONEFLOW_HOME``,
+``PYTHONPYCACHEPREFIX``, and ``RUFF_CACHE_DIR`` through ``GITHUB_ENV`` before
+any Python command, including dependency installation, tests, and validation.
+installation, compilation, or tests. This works with Windows and Ubuntu
+hosted runners without depending on runner usernames or checkout paths.
 
 The source-artifact audit checks for ``__pycache__``, ``*.pyc``, ``*.pyo``, pytest, mypy, and Ruff cache artifacts. After upgrading an existing checkout, remove historical artifacts once with:
 
@@ -401,4 +441,4 @@ The source-artifact audit checks for ``__pycache__``, ``*.pyc``, ``*.pyo``, pyte
 
    python -m tools.verification.python_source_artifact_audit --clean
 
-Then run the same command without ``--clean`` to verify that the source tree is clean. ``.gitignore`` is defense in depth only; runtime isolation is provided by the interpreter bootstrap and the process environment.
+Then run the same command without ``--clean`` to verify that the source tree is clean. ``.gitignore`` is defense in depth only. The process environment is the only reliable way to redirect the first package cache; the bootstrap validates that policy and applies it to subsequent imports.

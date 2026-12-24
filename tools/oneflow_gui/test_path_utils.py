@@ -96,7 +96,7 @@ class PathUtilsTest(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "nt", "Windows 8.3 aliases only")
     def test_paths_equal_handles_windows_short_path_alias(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
+        with tempfile.TemporaryDirectory(prefix="oneflow-long-path-alias-", dir=str(Path.home())) as temporary:
             long_directory = Path(temporary)
             buffer = ctypes.create_unicode_buffer(32768)
             get_short_path = ctypes.windll.kernel32.GetShortPathNameW

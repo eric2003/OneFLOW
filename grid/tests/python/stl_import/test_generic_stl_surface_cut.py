@@ -25,12 +25,12 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
     def setUp(self):
         root = Path(__file__).resolve().parents[4]
         self.stl = (
-            root / "grid" / "stl_to_gmsh" / "3d" / "cylinder_internal_flow"
+            root / "grid" / "stl_to_gmsh" / "3d" / "fixtures" / "cylinder_internal_flow"
             / "automatic_tetrahedra" / "python" / "input" / "model.stl"
         )
         self.source = read_stl(self.stl)
         self.case_directory = (
-            root / "grid" / "stl_to_gmsh" / "3d" / "cylinder_internal_flow"
+            root / "grid" / "stl_to_gmsh" / "3d" / "fixtures" / "cylinder_internal_flow"
             / "oblique_cut" / "python"
         )
         self.case_config = json.loads(
@@ -629,7 +629,7 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
 
         root = Path(__file__).resolve().parents[4]
         source = (
-            root / "grid" / "stl_to_gmsh" / "3d" / "prolate_spheroid"
+            root / "grid" / "stl_to_gmsh" / "3d" / "fixtures" / "prolate_spheroid"
             / "automatic_tetrahedra" / "python" / "input" / "model.stl"
         )
         gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")

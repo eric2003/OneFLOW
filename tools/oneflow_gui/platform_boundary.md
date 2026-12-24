@@ -65,11 +65,11 @@ claims, and terminal updates across processes.
 
 ## Current exception inventory
 
-The current baseline records historical implementation sites with narrowly stated responsibilities. Python bytecode cache layout is data in `PlatformProfile`; the launcher bootstrap only applies the selected root and configures the interpreter cache prefix.
+The current baseline records historical implementation sites with narrowly stated responsibilities. Python bytecode cache layout is data in `PlatformProfile`; the process launcher must export `PYTHONPYCACHEPREFIX` before Python starts, while the shared bootstrap validates and reapplies the selected root for subsequent imports.
 
 | Module | Current responsibility |
 | --- | --- |
-| `oneflow_python_runtime.py`, `grid/__init__.py`, and `tools/__init__.py` | Configure `PYTHONPYCACHEPREFIX` before importing project submodules; use `ONEFLOW_HOME/python/pycache` or `~/.oneflow/python/pycache`, and reject source-tree cache roots. |\n| `__main__.py` | Reapply the shared Python runtime bootstrap for direct GUI launch; it does not select a separate cache convention. |
+| `oneflow_python_runtime.py`, `grid/__init__.py`, and `tools/__init__.py` | Validate/apply `PYTHONPYCACHEPREFIX` for subsequent imports; process launchers must set it before interpreter startup to redirect the first package bytecode write. Use `ONEFLOW_HOME/python/pycache` or `~/.oneflow/python/pycache`, and reject source-tree cache roots. |\n| `__main__.py` | Reapply the shared Python runtime bootstrap for direct GUI launch; it does not select a separate cache convention. |
 | `process_control.py` | Own process-group creation, Windows Job Objects, and process-tree termination. |
 | `runtime_platform.py` | Normalize host-platform identifiers for runtime capability services; unknown platforms remain distinct and fail closed. |
 | `process_identity.py` | Own stable process-start identity tokens (Linux boot ID + procfs start ticks, Windows process creation FILETIME, and macOS libproc start timestamp); unsupported platforms fail closed. |
@@ -202,8 +202,17 @@ This distinction is required for correct handling of symlink escapes, Windows
 case behavior, and 8.3 aliases. A lexical string comparison must not replace
 these checks for security-sensitive workspace boundaries.
 
-The next refactoring should make these responsibilities explicit without
-changing their semantics or introducing a monolithic platform service:
+Any code that needs a relative path after a containment check must use
+`relative_path_within(path, root)`, not `Path.relative_to(root)`. The latter
+compares path spellings and can fail when one value uses a Windows long path
+(for example, `C:\\Users\\runneradmin`) and the other uses its 8.3 alias
+(`C:\\Users\\RUNNER~1`). The shared helper walks existing ancestors and
+compares filesystem identity, then handles missing descendants using the
+host's path normalization. Audit output, diagnostics, and tests follow the
+same rule; they must not reintroduce lexical relative-path comparisons.
+
+The existing path utility keeps these responsibilities explicit without
+introducing a monolithic platform service:
 
 1. **Path syntax policy** classifies and validates the representation, including
    relative, POSIX-absolute, and Windows-absolute forms. It is deterministic
@@ -224,7 +233,14 @@ These are composable interfaces, not four competing path models. All routes
 must preserve the same high-level operations—classify, resolve, compare,
 contain, and persist—while concrete syntax, case rules, symlink behavior, and
 native APIs remain implementation details of the relevant policy. Existing
-module-level functions remain compatibility entry points during migration.
+module-level functions remain compatibility entry points. The source-artifact audit, geometry implementation audit, implementation
+evidence scanner, preflight, and test-inventory discovery use filesystem
+identity rather than lexical relative-path checks. Both importlib file loaders
+and runpy path loaders must configure the external cache before loading local
+modules. The geometry implementation audit uses the same path
+identity interface when resolving runner files and local dynamic call chains.
+Regression tests exercise real Windows 8.3 aliases when the host filesystem
+provides them.
 
 Acceptance requirements for the implementation are: table-driven tests for all
 semantic categories; explicit-base tests for relative paths; host-independent

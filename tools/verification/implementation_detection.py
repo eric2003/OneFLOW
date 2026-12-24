@@ -8,6 +8,8 @@ import argparse
 import json
 from collections import defaultdict
 from pathlib import Path
+
+from tools.oneflow_gui.path_utils import relative_path_within
 from typing import Any
 
 EVENT_SCHEMA = "oneflow.execution-stage-event"
@@ -219,7 +221,7 @@ def scan_implementation_logs(root: Path, expected_stages: set[str] | None = None
             report["issues"].append("event file contains multiple root execution identities")
             report["status"] = "INVALID"
         else:
-            relative_parts = path.relative_to(root).parts
+            relative_parts = relative_path_within(path, root).parts
             implementation_parts = {"cpp", "hybrid", "python"}
             matching = [
                 index for index, part in enumerate(relative_parts[:-1])

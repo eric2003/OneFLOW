@@ -10,11 +10,19 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.dont_write_bytecode = True
 
 ROOT = Path(__file__).resolve().parents[6]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+# Configure the external cache before importing project modules.
+_oneflow_previous_dont_write_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True
+try:
+    from oneflow_python_runtime import configure_python_runtime
+    configure_python_runtime()
+finally:
+    sys.dont_write_bytecode = _oneflow_previous_dont_write_bytecode
 
 from grid.stl_to_gmsh.pipe_tee_square_occ import (
     OPERATING_MODES, expected_physical_groups,

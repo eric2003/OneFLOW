@@ -64,7 +64,7 @@ class PythonRuntimePolicyAuditTest(unittest.TestCase):
             workflow.parent.mkdir(parents=True)
             workflow.write_text(
                 "shell: pwsh\\n$env:RUNNER_TEMP\\n$env:GITHUB_ENV\\n"
-                "ONEFLOW_HOME=$oneflowHome\\nPYTHONPYCACHEPREFIX=$pythonCache\\n"
+                "ONEFLOW_HOME=$oneflowHome\\nPYTHONPYCACHEPREFIX=$pythonCache\\nRUFF_CACHE_DIR=$ruffCache\\n"
                 "run: python -m compileall .\\n",
                 encoding="utf-8",
             )
@@ -97,6 +97,57 @@ class PythonRuntimePolicyAuditTest(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertEqual(find_dynamic_loader_violations(root), [])
+
+    def test_rejects_runpy_loader_before_cache_bootstrap(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            entry = root / "grid" / "stl_to_gmsh" / "3d" / "case" / "run_case.py"
+            entry.parent.mkdir(parents=True)
+            entry.write_text(
+                "import runpy\nrunpy.run_path('helper.py')\n",
+                encoding="utf-8",
+            )
+            violations = find_dynamic_loader_violations(root)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("shared cache bootstrap", violations[0])
+
+    def test_rejects_grid_import_as_a_dynamic_loader_bootstrap(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            entry = root / "grid" / "stl_to_gmsh" / "3d" / "case" / "run_case.py"
+            entry.parent.mkdir(parents=True)
+            entry.write_text(
+                "from grid.stl_import.reader import read_stl\n"
+                "import runpy\n"
+                "runpy.run_path('helper.py')\n",
+                encoding="utf-8",
+            )
+            violations = find_dynamic_loader_violations(root)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("shared cache bootstrap", violations[0])
+
+    def test_accepts_runpy_loader_after_shared_bootstrap(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            entry = root / "grid" / "stl_to_gmsh" / "3d" / "case" / "run_case.py"
+            entry.parent.mkdir(parents=True)
+            entry.write_text(
+                "from oneflow_python_runtime import configure_python_runtime\n"
+                "configure_python_runtime()\n"
+                "import runpy\n"
+                "runpy.run_path('helper.py')\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(find_dynamic_loader_violations(root), [])
+
+    def test_requires_filesystem_identity_for_source_artifact_audit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            audit = root / "tools" / "verification" / "python_source_artifact_audit.py"
+            audit.parent.mkdir(parents=True)
+            audit.write_text("relative_path_within(path, root)\npath.relative_to(root)\n", encoding="utf-8")
+            violations = find_repository_policy_violations(root)
+            self.assertTrue(any("relative_path_within" in item for item in violations), violations)
 
 
 if __name__ == "__main__":

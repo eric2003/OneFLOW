@@ -7,6 +7,12 @@ import sys
 from pathlib import Path
 from typing import Any
 
+_REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+if str(_REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPOSITORY_ROOT))
+
+from tools.oneflow_gui.path_utils import is_path_within, relative_path_within
+
 try:
     from .geometry_compatibility_policy import (
         implementation_is_legacy, is_exempt, cpp_migration_is_exempt, load_geometry_compatibility_policy,
@@ -36,7 +42,7 @@ def _repo_file(root: Path, relative: Any) -> Path | None:
         return None
     candidate = (root / relative.replace("\\", "/")).resolve()
     try:
-        candidate.relative_to(root.resolve())
+        relative_path_within(candidate, root)
     except ValueError:
         return None
     return candidate if candidate.is_file() else None
@@ -83,7 +89,7 @@ def _native_kernel_status(root: Path) -> dict[str, Any]:
         (root / "codes/geometry/gmsh/src").resolve(),
     )
     unregistered_sources = [
-        source.relative_to(root).as_posix()
+        relative_path_within(source, root).as_posix()
         for source in [*kernel_sources, *cli_sources]
         if source.name not in cmake_text
         and not any(
@@ -197,7 +203,7 @@ def _discovered_runner_kinds(case_directory: Path) -> list[str]:
             runner.name.startswith("run_") and runner.name.endswith("_case.py")
         ):
             continue
-        parts = case_parts | {part.lower() for part in runner.relative_to(case_directory).parts}
+        parts = case_parts | {part.lower() for part in relative_path_within(runner, case_directory).parts}
         if "hybrid" in parts:
             kinds.add("hybrid")
         elif "cpp" in parts:
@@ -217,7 +223,7 @@ def _runner_layout(root: Path, case: dict[str, Any], implementation: dict[str, A
     if isinstance(declared_directory, str) and declared_directory.strip():
         expected = (root / declared_directory.replace("\\", "/")).resolve()
         try:
-            script_file.relative_to(expected)
+            relative_path_within(script_file, expected)
         except ValueError:
             return "MISMATCH"
 
@@ -225,7 +231,7 @@ def _runner_layout(root: Path, case: dict[str, Any], implementation: dict[str, A
     if isinstance(case_directory, str):
         case_root = (root / case_directory.replace("\\", "/")).resolve()
         try:
-            relative_to_case = script_file.relative_to(case_root)
+            relative_to_case = relative_path_within(script_file, case_root)
         except ValueError:
             relative_to_case = None
 
@@ -242,7 +248,7 @@ def _runner_layout(root: Path, case: dict[str, Any], implementation: dict[str, A
                     case_root if case_root.name == component else case_root / component
                 )
                 try:
-                    script_file.relative_to(component_root)
+                    relative_path_within(script_file, component_root)
                     return "LOCAL"
                 except ValueError:
                     pass
@@ -277,6 +283,50 @@ def _supports_shared_cpp_mode(source: str) -> bool:
         and "subprocess.run" in source
     )
 
+
+
+
+def _resolve_runpy_path(
+    root: Path, current_file: Path, expression: ast.expr,
+    assigned_path_expressions: dict[str, ast.expr],
+) -> Path | None:
+    """Resolve the common local Path(...) / runpy.run_path wrapper forms."""
+    if (
+        isinstance(expression, ast.Call)
+        and isinstance(expression.func, ast.Name)
+        and expression.func.id == "str"
+        and expression.args
+    ):
+        expression = expression.args[0]
+    if isinstance(expression, ast.Name):
+        expression = assigned_path_expressions.get(expression.id, expression)
+    if not (
+        isinstance(expression, ast.BinOp)
+        and isinstance(expression.op, ast.Div)
+        and isinstance(expression.right, ast.Constant)
+        and isinstance(expression.right.value, str)
+    ):
+        return None
+
+    base_expression = expression.left
+    base: Path | None = None
+    if isinstance(base_expression, ast.Name) and base_expression.id in {"ROOT", "REPOSITORY_ROOT"}:
+        base = root
+    elif (
+        isinstance(base_expression, ast.Subscript)
+        and isinstance(base_expression.value, ast.Attribute)
+        and base_expression.value.attr == "parents"
+        and isinstance(base_expression.slice, ast.Constant)
+        and isinstance(base_expression.slice.value, int)
+    ):
+        try:
+            base = current_file.resolve().parents[base_expression.slice.value]
+        except IndexError:
+            return None
+    if base is None:
+        return None
+    resolved = (base / expression.right.value).resolve()
+    return resolved if is_path_within(resolved, root) and resolved.is_file() else None
 
 
 def _imported_python_sources(root: Path, entry: Path) -> list[str]:
@@ -330,6 +380,22 @@ def _imported_python_sources(root: Path, entry: Path) -> list[str]:
             elif (
                 isinstance(node, ast.Call)
                 and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "runpy"
+                and node.func.attr == "run_path"
+                and node.args
+            ):
+                # Route wrappers commonly delegate to a shared implementation
+                # with runpy.run_path(str(RUNNER_PATH)). Follow that local file
+                # so native-dispatch validation sees the actual CORE runner.
+                resolved = _resolve_runpy_path(
+                    root, path, node.args[0], assigned_path_expressions
+                )
+                if resolved is not None and resolved not in visited:
+                    pending.append(resolved)
+            elif (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
                 and node.func.attr == "spec_from_file_location"
                 and len(node.args) >= 2
             ):
@@ -371,7 +437,7 @@ def _imported_python_sources(root: Path, entry: Path) -> list[str]:
                                 continue
                             resolved = (base / candidate.right.value).resolve()
                             try:
-                                resolved.relative_to(root.resolve())
+                                relative_path_within(resolved, root)
                             except ValueError:
                                 continue
                             if resolved.is_file() and resolved not in visited:
@@ -382,7 +448,7 @@ def _imported_python_sources(root: Path, entry: Path) -> list[str]:
             module_path = Path(*module.split("."))
             for base in (path.parent, *path.parents):
                 try:
-                    base.relative_to(root)
+                    relative_path_within(base, root)
                 except ValueError:
                     continue
                 candidates = (
@@ -481,7 +547,7 @@ def _discover_geometry_runner_directories(root: Path, catalog: dict[str, Any]) -
             if candidate.name in {"python", "cpp"}:
                 candidate = candidate.parent
             discovered.add(candidate)
-    return sorted(item.relative_to(root).as_posix() for item in discovered)
+    return sorted(relative_path_within(item, root).as_posix() for item in discovered)
 
 
 def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
@@ -510,7 +576,7 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
         )
         case_dir = (root / directory.replace("\\", "/")).resolve()
         try:
-            case_dir.relative_to(root)
+            relative_path_within(case_dir, root)
         except ValueError:
             structural_issues.append(f"{case_id}: case directory escapes repository: {directory}")
             continue

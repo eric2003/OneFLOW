@@ -13,6 +13,17 @@ REPOSITORY_ROOT = next(
 )
 if REPOSITORY_ROOT is None:
     raise RuntimeError("Cannot locate the OneFLOW repository root.")
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
+
+# Configure the external cache before importing project modules or loading a local runner.
+_oneflow_previous_dont_write_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True
+try:
+    from oneflow_python_runtime import configure_python_runtime
+    configure_python_runtime()
+finally:
+    sys.dont_write_bytecode = _oneflow_previous_dont_write_bytecode
 
 RUNNER = REPOSITORY_ROOT / "grid/stl_to_gmsh/run_pipe_geometry_hybrid_case.py"
 if not RUNNER.is_file():

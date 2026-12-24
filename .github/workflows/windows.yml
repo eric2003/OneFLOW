@@ -47,6 +47,17 @@ jobs:
       # Checkout the repository.
       - uses: actions/checkout@v7
 
+      - name: Configure runner-local OneFLOW Python cache directories
+        shell: pwsh
+        run: |
+          $oneflowHome = Join-Path $env:RUNNER_TEMP "oneflow-user-data"
+          $pythonCache = Join-Path $oneflowHome "python/pycache"
+          $ruffCache = Join-Path $oneflowHome "python/ruff-cache"
+          New-Item -ItemType Directory -Force -Path $pythonCache, $ruffCache | Out-Null
+          "ONEFLOW_HOME=$oneflowHome" >> $env:GITHUB_ENV
+          "PYTHONPYCACHEPREFIX=$pythonCache" >> $env:GITHUB_ENV
+          "RUFF_CACHE_DIR=$ruffCache" >> $env:GITHUB_ENV
+
       # Cache the final HDF5, CGNS, and METIS installation trees.
       #
       # MPI is still installed as a system dependency and will be optimized

@@ -29,11 +29,19 @@ def bytecode_cache_root(
 
 
 def _is_relative_to(path: Path, parent: Path) -> bool:
-    try:
-        path.relative_to(parent)
-        return True
-    except ValueError:
-        return False
+    """Compare containment by filesystem identity, including Windows 8.3 aliases."""
+    current = path.resolve()
+    boundary = parent.resolve()
+    while True:
+        try:
+            if os.path.samefile(current, boundary):
+                return True
+        except (OSError, ValueError, TypeError):
+            pass
+        next_parent = current.parent
+        if next_parent == current:
+            return False
+        current = next_parent
 
 
 def configure_python_runtime(
@@ -65,29 +73,3 @@ def configure_python_runtime(
     os.environ["PYTHONPYCACHEPREFIX"] = str(cache_root)
     sys.pycache_prefix = str(cache_root)
     return cache_root
-
-
-def remove_source_bytecode(cached_path: str | None, source_path: str) -> None:
-    """Remove the bootstrap module's own cache, written before its code ran."""
-    if not cached_path:
-        return
-    repository_root = Path(__file__).resolve().parent
-    cache_file = Path(cached_path)
-    try:
-        resolved = cache_file.resolve()
-    except OSError:
-        return
-    if not _is_relative_to(resolved, repository_root):
-        return
-    try:
-        resolved.unlink(missing_ok=True)
-        if resolved.parent.name == "__pycache__":
-            resolved.parent.rmdir()
-    except OSError:
-        # A concurrent interpreter may be using the same cache directory.
-        pass
-
-
-# Python compiles this bootstrap before executing it. Remove that one initial
-# in-tree cache after the external prefix has been configured by the importer.
-remove_source_bytecode(globals().get("__cached__"), __file__)

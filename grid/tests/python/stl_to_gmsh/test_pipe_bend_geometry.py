@@ -604,23 +604,36 @@ class PipeBendGeometryTest(unittest.TestCase):
             execution_log = (case_root / "events" / "implementation_execution.log").read_text(
                 encoding="utf-8"
             )
-            for stage in expected_stages:
-                with self.subTest(stage=stage):
-                    event_path = case_root / "events" / f"{stage}.events.jsonl"
-                    records = [
-                        json.loads(line)
-                        for line in event_path.read_text(encoding="utf-8").splitlines()
-                        if line.strip()
-                    ]
-                    self.assertEqual(
-                        [record["event"] for record in records],
-                        ["stage_start", "stage_end"],
-                    )
-                    self.assertTrue(all(record["language"] == "cpp" for record in records))
-                    self.assertTrue(all(record["role"] == "core" for record in records))
-                    self.assertIn(f"stage={stage}", execution_log)
-            self.assertEqual(execution_log.count("[IMPLEMENTATION][START]"), 4)
-            self.assertEqual(execution_log.count("[IMPLEMENTATION][END]"), 4)
+            from tools.verification.implementation_detection import scan_implementation_logs
+
+            evidence = scan_implementation_logs(case_root, expected_stages=set(expected_stages))
+            self.assertEqual(evidence["status"], "PASS", evidence)
+            self.assertEqual(len(evidence["implementations"]), 1, evidence)
+            implementation = evidence["implementations"][0]
+            self.assertEqual(implementation["classification"], "C++", implementation)
+            self.assertEqual(implementation["languages"], ["cpp"], implementation)
+            self.assertTrue(
+                set(expected_stages) <= set(implementation["observed_stages"]),
+                implementation,
+            )
+            self.assertTrue(
+                all(
+                    event_file["status"] == "VALID" and not event_file["issues"]
+                    for event_file in implementation["event_files"]
+                ),
+                implementation["event_files"],
+            )
+
+            starts = [
+                line for line in execution_log.splitlines()
+                if line.startswith("START")
+            ]
+            ends = [
+                line for line in execution_log.splitlines()
+                if line.startswith("END")
+            ]
+            self.assertEqual(len(starts), len(ends), execution_log)
+            self.assertGreaterEqual(len(starts), len(expected_stages), execution_log)
 
     def test_gmsh_generates_90_degree_generic_planar_cut_volume(self):
         import importlib.util

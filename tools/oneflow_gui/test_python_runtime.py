@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import os
 import shutil
 import subprocess
@@ -9,6 +10,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+from oneflow_python_runtime import _is_relative_to
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
@@ -36,6 +39,14 @@ class PythonRuntimeBootstrapTest(unittest.TestCase):
         environment["PYTHONPATH"] = str(root)
         if extra_environment:
             environment.update(extra_environment)
+        # Python chooses the cache destination before the first package's
+        # __init__.py executes. Set the prefix in the child environment first.
+        if not environment.get("PYTHONPYCACHEPREFIX"):
+            configured_home = environment.get("ONEFLOW_HOME", "").strip()
+            cache_home = Path(configured_home).expanduser() if configured_home else home / ".oneflow"
+            if configured_home and not cache_home.is_absolute():
+                cache_home = home / ".oneflow"
+            environment["PYTHONPYCACHEPREFIX"] = str(cache_home / "python" / "pycache")
         completed = subprocess.run(
             [
                 sys.executable,
@@ -73,6 +84,23 @@ class PythonRuntimeBootstrapTest(unittest.TestCase):
             )
             self.assertEqual(cache, user_root.resolve() / "python" / "pycache")
             self.assertEqual(list(root.rglob("__pycache__")), [])
+
+    @unittest.skipUnless(os.name == "nt", "Windows 8.3 aliases only")
+    def test_cache_checkout_containment_recognizes_windows_short_path_alias(self):
+        with tempfile.TemporaryDirectory(prefix="oneflow-cache-boundary-", dir=str(Path.home())) as temporary:
+            long_root = Path(temporary)
+            buffer = ctypes.create_unicode_buffer(32768)
+            get_short_path = ctypes.windll.kernel32.GetShortPathNameW
+            get_short_path.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint]
+            get_short_path.restype = ctypes.c_uint
+            length = get_short_path(str(long_root), buffer, len(buffer))
+            if not length or length >= len(buffer):
+                self.skipTest("Windows did not provide an 8.3 short path")
+            short_root = Path(buffer.value)
+            if os.path.normcase(str(short_root)) == os.path.normcase(str(long_root)):
+                self.skipTest("8.3 short names are disabled for this temporary directory")
+            self.assertTrue(_is_relative_to(short_root / "cache" / "pycache", long_root))
+            self.assertFalse(_is_relative_to(Path(temporary).parent / "outside", long_root))
 
 
 if __name__ == "__main__":

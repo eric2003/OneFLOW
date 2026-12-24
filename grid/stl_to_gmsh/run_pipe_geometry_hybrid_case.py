@@ -16,6 +16,15 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
 
+# Configure the external cache before importing project modules.
+_oneflow_previous_dont_write_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True
+try:
+    from oneflow_python_runtime import configure_python_runtime
+    configure_python_runtime()
+finally:
+    sys.dont_write_bytecode = _oneflow_previous_dont_write_bytecode
+
 from tools.oneflow_gui.executable_discovery import discover_geometry_executable as _discover_geometry_executable
 from tools.verification.implementation_events import (
     ImplementationStageEvent, prepare_implementation_event_directory,

@@ -15,6 +15,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+
+# Configure the external cache before loading sibling modules dynamically.
+_previous_dont_write_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True
+try:
+    from oneflow_python_runtime import configure_python_runtime
+    configure_python_runtime()
+finally:
+    sys.dont_write_bytecode = _previous_dont_write_bytecode
 CASE = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser"
 GEOMETRY = CASE / "geometry/python"
 

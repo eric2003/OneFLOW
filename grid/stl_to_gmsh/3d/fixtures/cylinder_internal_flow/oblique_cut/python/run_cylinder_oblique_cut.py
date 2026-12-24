@@ -9,6 +9,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[6]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+_previous_dont_write_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True
+try:
+    from oneflow_python_runtime import configure_python_runtime
+    configure_python_runtime()
+finally:
+    sys.dont_write_bytecode = _previous_dont_write_bytecode
+from tools.oneflow_gui.path_utils import is_path_within
 from grid.stl_import.cut_surface_cli import main as cut_surface_main
 from grid.stl_to_gmsh.generate_volume_mesh import discover_gmsh, generate
 from tools.oneflow_gui.user_data_paths import UserDataPaths
@@ -19,11 +27,7 @@ DEFAULT_OUTPUT = UserDataPaths.discover().mesh_generation / "cylinder_oblique_cu
 
 def run_case(case_directory: Path, output_directory: Path, gmsh: str) -> dict:
     case, output = case_directory.expanduser().resolve(), output_directory.expanduser().resolve()
-    try:
-        output.relative_to(ROOT)
-    except ValueError:
-        pass
-    else:
+    if is_path_within(output, ROOT):
         raise ValueError(f"Generated files must stay outside the source repository: {output}")
     # Prefer assets staged inside the selected implementation workspace.
     # The parent-level location remains a source-tree compatibility fallback.

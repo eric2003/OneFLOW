@@ -6,13 +6,14 @@ import argparse
 import re
 from pathlib import Path
 
+from tools.oneflow_gui.path_utils import relative_path_within
+
 
 _BOOTSTRAP_PATTERNS = (
     re.compile(r"sys\.dont_write_bytecode\s*=\s*True"),
     re.compile(r"configure_python_runtime\s*\("),
-    re.compile(r"(?:from|import)\s+(?:grid|tools)(?:[.\s]|$)"),
 )
-_SPEC_LOADER = re.compile(r"spec_from_file_location\s*\(")
+_DYNAMIC_LOADER = re.compile(r"(?:spec_from_file_location|runpy\.run_path)\s*\(")
 
 
 def find_dynamic_loader_violations(repository_root: Path) -> list[str]:
@@ -27,7 +28,7 @@ def find_dynamic_loader_violations(repository_root: Path) -> list[str]:
         try:
             source = path.read_text(encoding="utf-8")
         except (OSError, UnicodeError) as error:
-            violations.append(f"{path.relative_to(root)}: cannot read source: {error}")
+            violations.append(f"{relative_path_within(path, root)}: cannot read source: {error}")
             continue
 
         is_entrypoint = (
@@ -39,13 +40,13 @@ def find_dynamic_loader_violations(repository_root: Path) -> list[str]:
         if not is_entrypoint:
             continue
 
-        loader = _SPEC_LOADER.search(source)
+        loader = _DYNAMIC_LOADER.search(source)
         if loader is None:
             continue
         prefix = source[: loader.start()]
         if not any(pattern.search(prefix) for pattern in _BOOTSTRAP_PATTERNS):
             violations.append(
-                f"{path.relative_to(root)}: dynamic local loader runs before "
+                f"{relative_path_within(path, root)}: dynamic local loader runs before "
                 "the shared cache bootstrap"
             )
     return violations
@@ -66,20 +67,45 @@ def find_repository_policy_violations(repository_root: Path) -> list[str]:
         if required not in ignore_text:
             violations.append(f".gitignore: missing cache defense rule {required}")
 
+    path_identity_contracts = (
+        "tools/verification/python_source_artifact_audit.py",
+        "tools/verification/geometry_implementation_audit.py",
+        "tools/verification/implementation_detection.py",
+        "tools/verification/preflight.py",
+        "tools/oneflow_gui/test_inventory.py",
+    )
+    for relative in path_identity_contracts:
+        path = root / relative
+        if path.is_file() and (
+            "relative_path_within" not in path.read_text(encoding="utf-8")
+            or ".relative_to(" in path.read_text(encoding="utf-8")
+        ):
+            violations.append(
+                f"{relative}: path boundaries must use relative_path_within, "
+                "not lexical Path.relative_to comparisons"
+            )
+
+    preflight = root / "tools" / "oneflow_gui" / "preflight.py"
+    if preflight.is_file():
+        preflight_source = preflight.read_text(encoding="utf-8")
+        if "--cache-dir" not in preflight_source or "RUFF_CACHE_DIR" not in preflight_source or "is_path_within" not in preflight_source:
+            violations.append("preflight.py: Ruff cache must be directed outside the source checkout")
+
     workflow_root = root / ".github" / "workflows"
     for workflow in sorted(workflow_root.glob("*.yml")):
         text = workflow.read_text(encoding="utf-8")
-        if "compileall" not in text:
+        uses_python = any(marker in text for marker in ("setup-python", "python ", "python3 "))
+        if not uses_python:
             continue
-        relative = workflow.relative_to(root)
+        relative = relative_path_within(workflow, root)
         if "RUNNER_TEMP" not in text or "GITHUB_ENV" not in text:
             violations.append(
-                f"{relative}: compileall must use runner-temporary runtime directories"
+                f"{relative}: Python execution must use runner-temporary runtime directories"
             )
-        if "PYTHONPYCACHEPREFIX=" not in text or "ONEFLOW_HOME=" not in text:
+        if "PYTHONPYCACHEPREFIX=" not in text or "ONEFLOW_HOME=" not in text or "RUFF_CACHE_DIR=" not in text:
             violations.append(
                 f"{relative}: runner setup must export both ONEFLOW_HOME and "
-                "PYTHONPYCACHEPREFIX before Python execution"
+                "PYTHONPYCACHEPREFIX, and RUFF_CACHE_DIR before Python execution"
             )
         if "${{ github.workspace }}/../oneflow-user-data" in text:
             violations.append(
@@ -98,7 +124,7 @@ def main() -> int:
         for item in violations:
             print(f"  {item}")
         return 1
-    print("PASS: Python entry points, package bootstraps, CI compileall and ignore rules are consistent.")
+    print("PASS: Python entry points, package bootstraps, CI runtime directories and ignore rules are consistent.")
     return 0
 
 
