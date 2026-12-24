@@ -89,7 +89,8 @@ class StraightHexagonalDuctTest(unittest.TestCase):
             ])
             script = ROOT / entry["execution"]["script"]
             self.assertTrue(script.is_file(), script)
-            self.assertTrue((script.parent / "expected.json").is_file())
+            expected_manifest = ROOT / entry["directory"] / "expected.json"
+            self.assertTrue(expected_manifest.is_file(), expected_manifest)
             self.assertEqual(
                 {item[0] for item in mesh_case_implementation_options(ROOT, entry["id"])},
                 {"python_reference", "hybrid", "native_cpp_geometry"},

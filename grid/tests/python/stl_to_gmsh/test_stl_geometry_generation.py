@@ -88,7 +88,6 @@ class StlGeometryGenerationTest(unittest.TestCase):
 
 
     def test_canonical_cylinder_fixture_matches_geometry_generator_defaults(self) -> None:
-        repository_root = Path(__file__).resolve().parents[4]
         fixture = (
             THREE_D_FIXTURE_ROOT / "cylinder_internal_flow"
             / "automatic_tetrahedra/python/input/model.stl"
