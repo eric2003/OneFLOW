@@ -49,7 +49,6 @@ License
 #include <map>
 #include <set>
 #include <limits>
-#include <unordered_set>
 #include <vector>
 #include <utility>
 #include <stdexcept>
