@@ -208,14 +208,16 @@ class MeshCaseCatalogTest(unittest.TestCase):
     def test_native_cylinder_fixture_checksum_and_patch_partition(self) -> None:
         attributes = (REPOSITORY_ROOT / ".gitattributes").read_text(encoding="utf-8")
         self.assertIn("*.stl -text", attributes.splitlines())
-        case_dir = (
-            REPOSITORY_ROOT / "grid/stl_to_gmsh/3d/cylinder_internal_flow"
-            / "automatic_tetrahedra/cpp"
+        catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")
+        entry = next(
+            case for case in catalog["cases"]
+            if case["id"] == "stl_to_gmsh_cylinder_internal_flow_automatic_tetrahedra"
         )
-        stl = case_dir / "input/model.stl"
-        manifest = json.loads(
-            stl.with_suffix(".geometry.json").read_text(encoding="utf-8")
-        )
+        case_dir = REPOSITORY_ROOT / entry["directory"]
+        stl = case_dir / "input" / "model.stl"
+        manifest_path = REPOSITORY_ROOT / entry["geometry_provenance"]["manifest"]
+        self.assertEqual(manifest_path, stl.with_suffix(".geometry.json"))
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         self.assertEqual(
             hashlib.sha256(stl.read_bytes()).hexdigest(),
             manifest["stl_sha256"],
@@ -833,10 +835,14 @@ class MeshCaseCatalogTest(unittest.TestCase):
             (case_dir / "expected.json").write_text("{}", encoding="utf-8")
             runner = cpp_dir / "run_case.py"
             runner.write_text("def main(): return 0\\n", encoding="utf-8")
+            entry_runner = case_dir / "run_case.py"
+            entry_runner.write_text("def main(): return 0\\n", encoding="utf-8")
             entry = {
                 "id": "sample",
                 "directory": "grid/sample",
                 "execution": {
+                    "kind": "python",
+                    "script": "grid/sample/run_case.py",
                     "generates_input": False,
                     "implementations": [{
                         "id": "cpp_target",
