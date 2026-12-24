@@ -313,6 +313,7 @@ def run_case(
         events_directory=events_dir, implementation_id=implementation_id,
         case_directory=case, input_directory=input_dir,
         geometry_executable=geometry_executable,
+        generate_volume_mesh=route != "occ_native",
         native_cpp_volume_mesh=native_cpp_volume_mesh,
         native_cpp_wall_patch_count=1,
     )

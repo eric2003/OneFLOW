@@ -76,7 +76,7 @@ def generate_and_validate_volume_mesh(
             "feature_angle_degrees": 40.0,
         }
 
-    if generate_volume_mesh and not native_cpp_volume_mesh:
+    if not native_cpp_volume_mesh:
         with ImplementationStageEvent(
             events_directory / "mesh_validation.events.jsonl",
             "mesh_validation", language="python",
