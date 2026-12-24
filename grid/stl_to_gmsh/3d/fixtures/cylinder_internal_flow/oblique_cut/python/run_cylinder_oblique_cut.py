@@ -6,7 +6,7 @@ import json
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[6]
+ROOT = Path(__file__).resolve().parents[7]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 _previous_dont_write_bytecode = sys.dont_write_bytecode
