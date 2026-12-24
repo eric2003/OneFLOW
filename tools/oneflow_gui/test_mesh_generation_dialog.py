@@ -846,7 +846,7 @@ class MeshGenerationDialogTest(unittest.TestCase):
         try:
             self.assertEqual(
                 Path(dialog.stl_path.text()),
-                self.repository_root / "grid" / "stl_to_gmsh" / "3d" / "sphere"
+                self.repository_root / "grid" / "stl_to_gmsh" / "3d" / "fixtures" / "sphere"
                 / "automatic_tetrahedra" / "python" / "input" / "model.stl",
             )
             self.assertTrue(Path(dialog.stl_path.text()).is_file())
@@ -868,7 +868,7 @@ class MeshGenerationDialogTest(unittest.TestCase):
         dialog = StlToGmshDialog(self.repository_root)
         try:
             spheroid_stl = (
-                self.repository_root / "grid" / "stl_to_gmsh" / "3d"
+                self.repository_root / "grid" / "stl_to_gmsh" / "3d" / "fixtures"
                 / "prolate_spheroid" / "automatic_tetrahedra" / "python"
                 / "input" / "model.stl"
             )

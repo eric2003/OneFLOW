@@ -24,7 +24,7 @@ from tools.oneflow_gui.gmsh_runtime import probe_gmsh  # noqa: E402
 
 
 DEFAULT_SPHERE_STL = (
-    ROOT / "grid" / "stl_to_gmsh" / "3d" / "sphere"
+    ROOT / "grid" / "stl_to_gmsh" / "3d" / "fixtures" / "sphere"
     / "automatic_tetrahedra" / "python" / "input" / "model.stl"
 )
 DEFAULT_MESH_SIZE = 0.20

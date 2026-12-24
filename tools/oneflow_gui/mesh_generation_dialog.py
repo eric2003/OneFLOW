@@ -1932,7 +1932,7 @@ class StlToGmshDialog(QDialog):
         if preset not in {"sphere", "prolate_spheroid"}:
             return None
         case_directory = (
-            self._repository_root / "grid" / "stl_to_gmsh" / "3d" / preset
+            self._repository_root / "grid" / "stl_to_gmsh" / "3d" / "fixtures" / preset
             / "automatic_tetrahedra"
         )
         stl = case_directory / "python" / "input" / "model.stl"
