@@ -34,9 +34,11 @@ def read_msh_surface(
 ) -> tuple[Nodes, SurfaceGroups]:
     """Read required TRI_3 physical surfaces from ASCII MSH 4.1 or legacy MSH 2.2."""
     required = _required_groups(required_groups)
+    mesh_path = Path(path)
+    version = _mesh_version(mesh_path)
     try:
         nodes, parsed_groups, version = read_surface_triangles(
-            Path(path), required_groups=required
+            mesh_path, required_groups=required
         )
     except GmshMshError as error:
         if "only ASCII Gmsh MSH files are supported" in str(error):
@@ -61,21 +63,19 @@ def read_msh_surface(
 
 def read_msh2_surface(path: Path, required_groups: Iterable[str]) -> tuple[Nodes, SurfaceGroups]:
     """Compatibility entry point restricted to ASCII MSH 2.2."""
-    nodes, groups = read_msh_surface(path, required_groups)
     version = _mesh_version(path)
     if version != "2.2":
         raise ValueError(
             f"Only ASCII Gmsh MSH 2.2 is supported by this reader; found {version}"
         )
-    return nodes, groups
+    return read_msh_surface(path, required_groups)
 
 
 def read_msh41_surface(path: Path, required_groups: Iterable[str]) -> tuple[Nodes, SurfaceGroups]:
     """Compatibility entry point restricted to ASCII MSH 4.1."""
-    nodes, groups = read_msh_surface(path, required_groups)
     version = _mesh_version(path)
     if version != "4.1":
         raise ValueError(
             f"Only ASCII Gmsh MSH 4.1 is supported by this reader; found {version}"
         )
-    return nodes, groups
+    return read_msh_surface(path, required_groups)

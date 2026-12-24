@@ -209,8 +209,12 @@ def _read_msh2(tokens: list[str], required_groups: set[str] | None = None):
     names = _physical_names(tokens)
     pos = _section(tokens, "Nodes")
     count, pos = _integer(tokens, pos, "node count")
+    if count < 0:
+        raise GmshMshError("negative MSH Nodes count")
     nodes = {}
     for _ in range(count):
+        if pos < len(tokens) and tokens[pos] == "$EndNodes":
+            raise GmshMshError("MSH Nodes count does not match declared count")
         tag, pos = _integer(tokens, pos, "node tag")
         if pos + 3 > len(tokens):
             raise GmshMshError("truncated node record")
@@ -226,8 +230,12 @@ def _read_msh2(tokens: list[str], required_groups: set[str] | None = None):
 
     pos = _section(tokens, "Elements")
     count, pos = _integer(tokens, pos, "element count")
+    if count < 0:
+        raise GmshMshError("negative MSH Elements count")
     groups = {}
     for _ in range(count):
+        if pos < len(tokens) and tokens[pos] == "$EndElements":
+            raise GmshMshError("MSH Elements count does not match declared count")
         _tag, pos = _integer(tokens, pos, "element tag")
         element_type, pos = _integer(tokens, pos, "element type")
         tag_count, pos = _integer(tokens, pos, "element tag count")

@@ -106,9 +106,11 @@ class GmshMeshReaderTest(unittest.TestCase):
         path.write_text(MSH2, encoding="utf-8")
         return path
 
-    def test_rejects_msh4_and_binary_formats(self):
-        with self.assertRaisesRegex(ValueError, "Only ASCII Gmsh MSH 2.2"):
-            self.read_fixture(MSH2.replace("2.2 0 8", "4.1 0 8"))
+    def test_msh2_compatibility_reader_rejects_msh41_before_parsing(self):
+        with self.assertRaisesRegex(ValueError, "Only ASCII Gmsh MSH 2.2.*found 4.1"):
+            self.read_fixture(MSH41)
+
+    def test_rejects_binary_msh22(self):
         with self.assertRaisesRegex(ValueError, "Only ASCII Gmsh MSH 2.2"):
             self.read_fixture(MSH2.replace("2.2 0 8", "2.2 1 8"))
 

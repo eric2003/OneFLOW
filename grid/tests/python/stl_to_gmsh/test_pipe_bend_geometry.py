@@ -1174,7 +1174,7 @@ class PipeBendGeometryTest(unittest.TestCase):
             ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
         ).read_text(encoding="utf-8")
         start = source.index("int run_pipe_bend_occ_to_stl_case")
-        end = source.index("\n} // namespace", start)
+        end = source.index("\nint run_mesh_stl_volume", start)
         route_source = source[start:end]
         self.assertIn('std::string mshVersion = "4.1";', route_source)
         self.assertIn('"--msh-version", mshVersion', route_source)
