@@ -57,11 +57,14 @@ class MeshCaseCatalogTest(unittest.TestCase):
     def test_historical_fixture_audit_scans_all_repository_top_level_directories(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / "grid" / "stl_to_gmsh" / "3d" / "fixtures" / "cube").mkdir(parents=True)
+            fixture_dir = root / "grid" / "stl_to_gmsh" / "3d" / "fixtures" / "cube"
+            fixture_dir.mkdir(parents=True)
             (root / "grid" / "case_catalog.json").write_text(
                 json.dumps({"cases": []}), encoding="utf-8"
             )
-            compatibility = root / "tools" / "verification" / "geometry_legacy_allowlist.json"
+            compatibility = (
+                root / "tools" / "verification" / "geometry_legacy_allowlist.json"
+            )
             compatibility.parent.mkdir(parents=True)
             compatibility.write_text(
                 json.dumps({"baseline_implementations": []}), encoding="utf-8"
@@ -82,8 +85,12 @@ class MeshCaseCatalogTest(unittest.TestCase):
             violations = find_stale_fixture_references(root)
 
             self.assertEqual(len(violations), 2, violations)
-            self.assertTrue(any("example/legacy_fixture_reference.py" in item for item in violations))
-            self.assertTrue(any("system/legacy_fixture_reference.f90" in item for item in violations))
+            self.assertTrue(
+                any("example/legacy_fixture_reference.py" in item for item in violations)
+            )
+            self.assertTrue(
+                any("system/legacy_fixture_reference.f90" in item for item in violations)
+            )
 
     def test_multi_implementation_case_rejects_legacy_default(self) -> None:
         catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")

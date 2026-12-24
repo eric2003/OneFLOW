@@ -10,10 +10,11 @@ from pathlib import Path
 
 _TEXT_SUFFIXES = {
     ".bat", ".bib", ".c", ".cc", ".cfg", ".cmake", ".conf", ".cpp", ".cxx",
-    ".csv", ".f", ".f77", ".f90", ".f95", ".for", ".h", ".hpp", ".hxx",
-    ".htm", ".html", ".in", ".ini", ".ipynb", ".jl", ".json", ".jsonl",
-    ".md", ".ps1", ".py", ".properties", ".rst", ".sh", ".slurm", ".tex",
-    ".toml", ".txt", ".xml", ".yml", ".yaml",
+    ".bak", ".csv", ".f", ".f03", ".f08", ".f77", ".f90", ".f95", ".for",
+    ".h", ".hpp", ".hxx", ".hip", ".htm", ".html", ".in", ".inc", ".ini",
+    ".ipynb", ".jl", ".json", ".jsonl", ".lay", ".m", ".md", ".msh",
+    ".ps1", ".py", ".properties", ".plt", ".rst", ".sh", ".slurm", ".tex",
+    ".toml", ".ts", ".txt", ".ui", ".xml", ".yml", ".yaml",
 }
 _PRUNED_DIRECTORIES = {
     ".git", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".venv",
