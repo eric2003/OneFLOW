@@ -26,6 +26,7 @@ def _catalog(root: Path) -> dict:
     """Load the validated repository Case Catalog through its shared loader."""
     return load_catalog(Path(root).resolve() / "grid" / "case_catalog.json")
 
+
 def _slug(value: str) -> str:
     result = re.sub(r"[^A-Za-z0-9_-]+", "_", value.strip()).strip("_")
     if not result:
