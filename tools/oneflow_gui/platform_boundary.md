@@ -69,7 +69,7 @@ The current baseline records historical implementation sites with narrowly state
 
 | Module | Current responsibility |
 | --- | --- |
-| `__main__.py` | Apply the cache root supplied by `runtime_platform.py` and configure `PYTHONPYCACHEPREFIX`; it does not select an OS convention. |
+| `oneflow_python_runtime.py`, `grid/__init__.py`, and `tools/__init__.py` | Configure `PYTHONPYCACHEPREFIX` before importing project submodules; use `ONEFLOW_HOME/python/pycache` or `~/.oneflow/python/pycache`, and reject source-tree cache roots. |\n| `__main__.py` | Reapply the shared Python runtime bootstrap for direct GUI launch; it does not select a separate cache convention. |
 | `process_control.py` | Own process-group creation, Windows Job Objects, and process-tree termination. |
 | `runtime_platform.py` | Normalize host-platform identifiers for runtime capability services; unknown platforms remain distinct and fail closed. |
 | `process_identity.py` | Own stable process-start identity tokens (Linux boot ID + procfs start ticks, Windows process creation FILETIME, and macOS libproc start timestamp); unsupported platforms fail closed. |

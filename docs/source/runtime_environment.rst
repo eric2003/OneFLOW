@@ -379,3 +379,25 @@ evidence; ``not_detected`` and ``query_failed`` are unknown rather than proof
 that the library is absent. Missing required dependencies block the declared
 capability, while missing or unknown optional dependencies produce a degraded
 assessment. Capabilities without declared requirements remain not assessed.
+
+
+Python bytecode and source-tree isolation
+------------------------------------------
+
+OneFLOW configures Python bytecode storage before importing application packages. The shared bootstrap is ``oneflow_python_runtime.py`` and is applied by the ``grid`` and ``tools`` package entry points as well as direct STL-to-Gmsh route wrappers that load sibling modules with ``importlib``.
+
+The cache root is:
+
+* ``ONEFLOW_HOME/python/pycache`` when ``ONEFLOW_HOME`` is configured with an absolute path;
+* ``~/.oneflow/python/pycache`` otherwise;
+* an explicit ``PYTHONPYCACHEPREFIX`` takes precedence over both.
+
+The cache root must be outside the repository. Relative ``ONEFLOW_HOME`` values fall back to the user's default ``~/.oneflow`` directory. A cache prefix that resolves inside the source checkout is rejected rather than silently creating source-tree artifacts.
+
+CI sets ``ONEFLOW_HOME`` and ``PYTHONPYCACHEPREFIX`` to runner-temporary locations, including for ``compileall``. The source-artifact audit checks for ``__pycache__``, ``*.pyc``, ``*.pyo``, pytest, mypy, and Ruff cache artifacts. After upgrading an existing checkout, remove historical artifacts once with:
+
+.. code-block:: console
+
+   python -m tools.verification.python_source_artifact_audit --clean
+
+Then run the same command without ``--clean`` to verify that the source tree is clean. ``.gitignore`` is defense in depth only; runtime isolation is provided by the interpreter bootstrap and the process environment.

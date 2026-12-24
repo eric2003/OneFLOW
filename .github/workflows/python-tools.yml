@@ -17,12 +17,15 @@ on:
       - "tools/geometry_cli/**"
       - "grid/stl_import/**"
       - "grid/stl_to_gmsh/**"
+      - "grid/__init__.py"
       - "codes/CMakeLists.txt"
       - "codes/geometry/**"
       - "grid/tests/**"
       - "tests/fixtures/**"
       - "tools/test_mesh_cases.py"
       - "tools/oneflow_gui/**"
+      - "tools/__init__.py"
+      - "oneflow_python_runtime.py"
       - "tools/verification/**"
       - "tools/requirements-gui.txt"
       - "tools/requirements-lint.txt"
@@ -41,12 +44,15 @@ on:
       - "tools/geometry_cli/**"
       - "grid/stl_import/**"
       - "grid/stl_to_gmsh/**"
+      - "grid/__init__.py"
       - "codes/CMakeLists.txt"
       - "codes/geometry/**"
       - "grid/tests/**"
       - "tests/fixtures/**"
       - "tools/test_mesh_cases.py"
       - "tools/oneflow_gui/**"
+      - "tools/__init__.py"
+      - "oneflow_python_runtime.py"
       - "tools/verification/**"
       - "tools/requirements-gui.txt"
       - "tools/requirements-lint.txt"
@@ -64,6 +70,9 @@ jobs:
   python-tools:
     name: Python tooling (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    env:
+      ONEFLOW_HOME: ${{ runner.temp }}/oneflow-user-data
+      PYTHONPYCACHEPREFIX: ${{ runner.temp }}/oneflow-user-data/python/pycache
     strategy:
       fail-fast: false
       matrix:
@@ -488,6 +497,9 @@ jobs:
       - name: Test workspace persistence and editor paths
         run: python -m unittest tools.oneflow_gui.test_workspace_repository tools.oneflow_gui.test_workspace_dialog
 
+
+      - name: Audit Python source-tree artifacts
+        run: python -m tools.verification.python_source_artifact_audit
 
   generic-stl-gmsh-integration:
     name: Generic STL volume meshing (${{ matrix.os }})

@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import os
-import sys
 from pathlib import Path
 from typing import Mapping
 
 from .runtime_platform import bytecode_cache_root
+from oneflow_python_runtime import configure_python_runtime
 
 
 def _bytecode_cache_root(
@@ -23,16 +22,8 @@ def _bytecode_cache_root(
 
 
 def _configure_bytecode_cache() -> None:
-    """Keep Python bytecode caches outside the source tree."""
-    configured = os.environ.get("PYTHONPYCACHEPREFIX")
-    cache_root = (
-        Path(configured).expanduser()
-        if configured
-        else _bytecode_cache_root()
-    ).resolve()
-    cache_root.mkdir(parents=True, exist_ok=True)
-    os.environ["PYTHONPYCACHEPREFIX"] = str(cache_root)
-    sys.pycache_prefix = str(cache_root)
+    """Apply the repository-wide Python runtime/cache contract."""
+    configure_python_runtime()
 
 
 if __name__ == "__main__":
