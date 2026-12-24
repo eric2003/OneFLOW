@@ -275,6 +275,31 @@ class GeometryAuditTest(unittest.TestCase):
             for issue in report["issues"]
         ), report["issues"])
 
+    def test_geometry_generation_parameters_are_separate_from_definition(self) -> None:
+        root = self._repository(cpp_script="cases/cpp_runner.py")
+        catalog_path = root / "grid/geometry/catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        catalog["assets"][0]["generation"] = {
+            "surface_mesh": {"parameters": {"axial_divisions": 16}}
+        }
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_repository(root)
+        self.assertEqual(report["summary"]["status"], "PASS", report["issues"])
+
+    def test_invalid_geometry_generation_parameters_fail(self) -> None:
+        root = self._repository(cpp_script="cases/cpp_runner.py")
+        catalog_path = root / "grid/geometry/catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        catalog["assets"][0]["generation"] = {
+            "surface_mesh": {"parameters": []}
+        }
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_repository(root)
+        self.assertTrue(any(
+            "generation.surface_mesh.parameters must be an object" in issue
+            for issue in report["issues"]
+        ), report["issues"])
+
     def test_duplicate_asset_id_fails(self) -> None:
         root = self._repository(cpp_script="cases/cpp_runner.py")
         catalog_path = root / "grid/geometry/catalog.json"

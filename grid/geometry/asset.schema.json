@@ -277,6 +277,26 @@
     },
     "metadata": {
       "type": "object"
+    },
+    "generation": {
+      "type": "object",
+      "description": "Default settings for generating concrete representations; these do not change geometry identity.",
+      "properties": {
+        "surface_mesh": {
+          "type": "object",
+          "properties": {
+            "parameters": {
+              "type": "object",
+              "description": "Representation-only sampling and tessellation settings."
+            },
+            "notes": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

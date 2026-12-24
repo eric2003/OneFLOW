@@ -123,6 +123,17 @@ def _audit_asset_catalog(root: Path, issues: list[str], selected: str | None) ->
             issues.append(f"{asset_id}: missing definition object")
         elif not isinstance(definition.get("parameters"), dict):
             issues.append(f"{asset_id}: definition.parameters must be an object")
+        generation = asset.get("generation")
+        if generation is not None:
+            if not isinstance(generation, dict):
+                issues.append(f"{asset_id}: generation must be an object")
+            else:
+                surface_mesh = generation.get("surface_mesh")
+                if surface_mesh is not None:
+                    if not isinstance(surface_mesh, dict):
+                        issues.append(f"{asset_id}: generation.surface_mesh must be an object")
+                    elif not isinstance(surface_mesh.get("parameters", {}), dict):
+                        issues.append(f"{asset_id}: generation.surface_mesh.parameters must be an object")
     return checked
 
 

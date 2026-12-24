@@ -20,7 +20,7 @@ The catalog must not imply that every format is currently readable, writable, or
 
 ## Provenance and derivation
 
-Every representation should be traceable to its asset definition and, where applicable, to a generator, tutorial/example, source revision and parent representation. Generated artifacts should record their parameters, units, generator version and content checksum in a sidecar manifest or equivalent metadata. A derived mesh must retain a link to the exact geometry representation from which it was created.
+Every representation should be traceable to its asset definition and, where applicable, to a generator, tutorial/example, source revision and parent representation. Generated artifacts should record their parameters, units, generator version and content checksum in a sidecar manifest or equivalent metadata. Geometry-defining dimensions belong in `definition.parameters`; tessellation and sampling controls belong in the separate `generation.surface_mesh.parameters` object. Changing a surface division count must not create a new geometry identity. A derived mesh must retain a link to the exact geometry representation from which it was created.
 
 Historical fixtures with unknown original authorship or generator must remain marked as unknown; a newer reproducible generator must not be retroactively claimed as their source.
 
@@ -85,3 +85,8 @@ cmake --build build --config Debug --target OneFLOW_Geometry
 The former target name `OneFLOWGeometry` is retired. CMake target names,
 binary names, runner discovery and tests use the same `OneFLOW_Geometry_CLI`
 name.
+
+
+## Geometry parameters versus representation generation
+
+`definition.parameters` contains only values that change the physical shape or domain (for example, radius, length, section dimensions and centreline profile). `generation.surface_mesh.parameters` contains defaults that control how that shape is sampled into a surface representation (for example, circumferential, axial or arc divisions). A change to the latter produces a different representation, not a different Geometry Asset. Mesh size and volume-mesh settings remain in the relevant Case/route contracts.

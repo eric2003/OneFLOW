@@ -169,11 +169,9 @@
         ],
         "parameters": {
           "radius": 1,
-          "length": 4,
-          "circumferential_divisions": 48,
-          "axial_divisions": 16
+          "length": 4
         },
-        "notes": "Radius and length define the analytic geometry; divisions control only the surface discretization. Patches are wall, inflow and outflow."
+        "notes": "Radius and length define the analytic geometry. Surface divisions are stored separately as representation-generation settings. Patches are wall, inflow and outflow."
       },
       "provenance": {
         "kind": "generated",
@@ -224,7 +222,16 @@
       "tutorials": [
         "docs/source/stl_geometry_generation.rst"
       ],
-      "related_assets": []
+      "related_assets": [],
+      "generation": {
+        "surface_mesh": {
+          "parameters": {
+            "circumferential_divisions": 48,
+            "axial_divisions": 16
+          },
+          "notes": "Default sampling for the canonical 48 x 16 fixture; divisions belong to the STL representation, not the cylinder definition."
+        }
+      }
     },
     {
       "schema": "oneflow.geometry-asset",
@@ -432,9 +439,16 @@
         "internal-flow"
       ],
       "definition": {
-        "kind": "procedural",
-        "equations": [],
-        "parameters": {}
+        "kind": "parametric",
+        "equations": [
+          "0 <= x <= L",
+          "y^2 + z^2 = R^2"
+        ],
+        "parameters": {
+          "radius": 0.5,
+          "length": 3
+        },
+        "notes": "Straight circular fluid domain with axis along +X. Radius and length define geometry; ring and axial counts control only the surface representation."
       },
       "provenance": {
         "kind": "repository_example",
@@ -456,7 +470,20 @@
         }
       ],
       "tutorials": [],
-      "related_assets": []
+      "related_assets": [],
+      "units": {
+        "length": "m",
+        "coordinate_system": "Cartesian, right-handed; cylinder axis +X; inlet at x=0"
+      },
+      "generation": {
+        "surface_mesh": {
+          "parameters": {
+            "circumferential_divisions": 48,
+            "axial_divisions": 24
+          },
+          "notes": "Default sampling from generate_circular_pipe.py; change these without changing the analytic asset identity."
+        }
+      }
     },
     {
       "schema": "oneflow.geometry-asset",
@@ -471,9 +498,20 @@
         "internal-flow"
       ],
       "definition": {
-        "kind": "procedural",
-        "equations": [],
-        "parameters": {}
+        "kind": "parametric",
+        "equations": [
+          "C1(phi) = (Rc sin(phi), Rc (1-cos(phi)), 0), 0 <= phi <= theta",
+          "C2(phi) continues with opposite curvature through the same angle theta",
+          "P = C + r cos(alpha) N + r sin(alpha) B"
+        ],
+        "parameters": {
+          "radius": 0.5,
+          "centerline_radius": 5,
+          "inlet_length": 3,
+          "outlet_length": 3,
+          "arc_angle_degrees": 30
+        },
+        "notes": "Constant-radius circular section swept along two opposite circular centreline arcs, with straight inlet and outlet extensions. Sampling counts are representation settings."
       },
       "provenance": {
         "kind": "repository_example",
@@ -495,7 +533,22 @@
         }
       ],
       "tutorials": [],
-      "related_assets": []
+      "related_assets": [],
+      "units": {
+        "length": "m",
+        "coordinate_system": "Cartesian, right-handed; inlet tangent +X; S-bend lies in X-Y plane"
+      },
+      "generation": {
+        "surface_mesh": {
+          "parameters": {
+            "circumferential_divisions": 48,
+            "arc_divisions": 24,
+            "inlet_divisions": 12,
+            "outlet_divisions": 12
+          },
+          "notes": "Default station counts from generate_s_bend.py; not part of the physical centreline or cross-section."
+        }
+      }
     },
     {
       "schema": "oneflow.geometry-asset",
@@ -545,7 +598,11 @@
         }
       ],
       "tutorials": [],
-      "related_assets": []
+      "related_assets": [],
+      "units": {
+        "length": "m",
+        "coordinate_system": "Cartesian, right-handed; main axis +X, branch axis +Z"
+      }
     },
     {
       "schema": "oneflow.geometry-asset",
@@ -593,7 +650,11 @@
         }
       ],
       "tutorials": [],
-      "related_assets": []
+      "related_assets": [],
+      "units": {
+        "length": "mm",
+        "coordinate_system": "Cartesian, right-handed; main axis +X, branch axis +Z; OCC reference dimensions in millimetres"
+      }
     },
     {
       "schema": "oneflow.geometry-asset",
@@ -608,9 +669,18 @@
         "internal-flow"
       ],
       "definition": {
-        "kind": "procedural",
-        "equations": [],
-        "parameters": {}
+        "kind": "parametric",
+        "equations": [
+          "0 <= x <= L",
+          "-W/2 <= y <= W/2",
+          "-H/2 <= z <= H/2"
+        ],
+        "parameters": {
+          "length": 4,
+          "width": 1,
+          "height": 0.8
+        },
+        "notes": "Constant rectangular cross-section swept along the X axis. Axial divisions control only surface sampling."
       },
       "provenance": {
         "kind": "repository_example",
@@ -632,7 +702,19 @@
         }
       ],
       "tutorials": [],
-      "related_assets": []
+      "related_assets": [],
+      "units": {
+        "length": "m",
+        "coordinate_system": "Cartesian, right-handed; duct axis +X; section dimensions along Y and Z"
+      },
+      "generation": {
+        "surface_mesh": {
+          "parameters": {
+            "axial_divisions": 16
+          },
+          "notes": "Default axial sampling from the Case stage contract."
+        }
+      }
     },
     {
       "schema": "oneflow.geometry-asset",
@@ -647,9 +729,17 @@
         "internal-flow"
       ],
       "definition": {
-        "kind": "procedural",
-        "equations": [],
-        "parameters": {}
+        "kind": "parametric",
+        "equations": [
+          "0 <= x <= L",
+          "regular hexagonal section with across-flats distance A"
+        ],
+        "parameters": {
+          "length": 4,
+          "across_flats": 1,
+          "section": "regular_hexagon"
+        },
+        "notes": "Regular hexagonal section swept along the X axis. Axial divisions control only surface sampling."
       },
       "provenance": {
         "kind": "repository_example",
@@ -671,7 +761,19 @@
         }
       ],
       "tutorials": [],
-      "related_assets": []
+      "related_assets": [],
+      "units": {
+        "length": "m",
+        "coordinate_system": "Cartesian, right-handed; duct axis +X; hexagonal section in Y-Z plane"
+      },
+      "generation": {
+        "surface_mesh": {
+          "parameters": {
+            "axial_divisions": 16
+          },
+          "notes": "Default axial sampling from generate_hexagonal_duct.py."
+        }
+      }
     },
     {
       "schema": "oneflow.geometry-asset",
@@ -687,9 +789,48 @@
         "internal-flow"
       ],
       "definition": {
-        "kind": "procedural",
-        "equations": [],
-        "parameters": {}
+        "kind": "parametric",
+        "equations": [
+          "C(theta) = (Rc sin(theta), Rc (1-cos(theta)), 0)",
+          "s = Rc theta; width(s), height(s) are piecewise-linear through station_width_height_pairs"
+        ],
+        "parameters": {
+          "centerline_radius": 0.382,
+          "arc_angles_degrees": [
+            22.5,
+            22.5,
+            22.5,
+            22.5
+          ],
+          "station_width_height_pairs": [
+            [
+              0,
+              0.05,
+              0.1
+            ],
+            [
+              0.15001104920891262,
+              0.0625,
+              0.1
+            ],
+            [
+              0.30002209841782523,
+              0.075,
+              0.1
+            ],
+            [
+              0.45003314762673785,
+              0.0875,
+              0.1
+            ],
+            [
+              0.6000441968356505,
+              0.1,
+              0.1
+            ]
+          ]
+        },
+        "notes": "90-degree curved rectangular diffuser. The centreline radius and piecewise-linear section stations define the geometry; per-segment arc divisions are representation sampling only."
       },
       "provenance": {
         "kind": "repository_example",
@@ -711,7 +852,19 @@
         }
       ],
       "tutorials": [],
-      "related_assets": []
+      "related_assets": [],
+      "units": {
+        "length": "m",
+        "coordinate_system": "Cartesian, right-handed; inlet tangent +X; centreline turns through +90 degrees in X-Y plane; section height along +Z"
+      },
+      "generation": {
+        "surface_mesh": {
+          "parameters": {
+            "arc_divisions_per_segment": 8
+          },
+          "notes": "Default centreline sampling from the mesh contract; does not alter the physical geometry."
+        }
+      }
     },
     {
       "schema": "oneflow.geometry-asset",
@@ -760,7 +913,11 @@
         }
       ],
       "tutorials": [],
-      "related_assets": []
+      "related_assets": [],
+      "units": {
+        "length": "m",
+        "coordinate_system": "Cartesian, right-handed; inlet-to-outlet axis +X"
+      }
     },
     {
       "schema": "oneflow.geometry-asset",
@@ -807,7 +964,11 @@
         }
       ],
       "tutorials": [],
-      "related_assets": []
+      "related_assets": [],
+      "units": {
+        "length": "m",
+        "coordinate_system": "Cartesian, right-handed; inlet-to-outlet axis +X"
+      }
     },
     {
       "schema": "oneflow.geometry-asset",
