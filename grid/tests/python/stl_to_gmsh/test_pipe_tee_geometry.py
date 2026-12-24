@@ -402,6 +402,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
     def test_oecd_manual_stl_alias_runs_through_native_cpp_pipeline(self):
         import runpy
 
+        from grid.stl_to_gmsh.converter import inspect_msh4
         from tools.oneflow_gui.executable_discovery import discover_geometry_executable
 
         try:
