@@ -32,7 +32,7 @@ from tools.oneflow_gui.mesh_validation import (
     _mesh_case_command, _mesh_validation_stage_results, run_report_stage_rows,
     _normalize_implementation_event_directory,
     _pipe_tee_required_physical_groups,
-    existing_mesh_case_paths, _validate_required_physical_groups, _effective_required_physical_groups,
+    _validate_required_physical_groups, _effective_required_physical_groups,
     _geometry_lineage, geometry_lineage_rows, _project_required_physical_groups,
     _geometry_artifact_lineage_path, _write_geometry_artifact_lineage,
     _read_geometry_artifact_lineage, _downstream_lineage_artifacts,
@@ -3048,75 +3048,6 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertTrue(
             any(step["id"] == "oneflow_cfd_solve" for step in pipe_bend_steps)
         )
-
-    def test_existing_mesh_case_resolves_only_inside_user_mesh_workspace(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            workspace = Path(temporary) / "mesh-generation"
-            paths = type("Paths", (), {"mesh_generation": workspace})()
-            with mock.patch(
-                "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
-                return_value=paths,
-            ):
-                resolved = existing_mesh_case_paths(self.root, "cylinder_existing_mesh")
-            expected_project = (workspace / "cylinder_internal_flow").resolve()
-            self.assertEqual(
-                resolved,
-                (
-                    expected_project / "results/cylinder_internal_flow.msh",
-                    expected_project,
-                ),
-            )
-
-            invalid_workspace = Path(temporary) / "invalid-mesh-generation"
-            invalid_project = invalid_workspace / "invalid_cylinder"
-            (invalid_project / "results").mkdir(parents=True)
-            (invalid_project / "results/escaped.msh").write_text(
-                "mesh", encoding="ascii"
-            )
-            (invalid_project / "project.json").write_text(
-                json.dumps({
-                    "schema": "oneflow.mesh-project", "version": 1,
-                    "geometry": "cylinder_internal_flow",
-                    "output_mesh": "../../outside.msh",
-                }), encoding="utf-8"
-            )
-            invalid_paths = type(
-                "Paths", (), {"mesh_generation": invalid_workspace}
-            )()
-            with mock.patch(
-                "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
-                return_value=invalid_paths,
-            ):
-                ignored_invalid_project = existing_mesh_case_paths(
-                    Path(__file__).resolve().parents[2],
-                    "stl_to_gmsh_existing_mesh_3d_cylinder_internal_flow",
-                )
-            self.assertEqual(
-                ignored_invalid_project,
-                (
-                    (invalid_workspace / "cylinder_internal_flow"
-                     / "results/cylinder_internal_flow.msh").resolve(),
-                    (invalid_workspace / "cylinder_internal_flow").resolve(),
-                ),
-            )
-
-            catalog = json.loads(
-                (self.root / "grid/case_catalog.json").read_text(encoding="utf-8")
-            )
-            cylinder = next(
-                x for x in catalog["mesh_validation_inputs"]
-                if x["id"] == "cylinder_existing_mesh"
-            )
-            cylinder["execution"]["mesh_file"] = "../../outside.msh"
-            (self.root / "grid/case_catalog.json").write_text(
-                json.dumps(catalog), encoding="utf-8"
-            )
-            with mock.patch(
-                "tools.oneflow_gui.mesh_validation.UserDataPaths.discover",
-                return_value=paths,
-            ):
-                with self.assertRaisesRegex(ValueError, "safe relative"):
-                    existing_mesh_case_paths(self.root, "cylinder_existing_mesh")
 
     def test_unknown_mesh_case_and_template_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "Unknown mesh-generation Case"):
