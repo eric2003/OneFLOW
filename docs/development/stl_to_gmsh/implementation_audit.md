@@ -142,8 +142,8 @@ been reconciled. Do not copy unverified findings into a completion ledger.
 ## Historical fixture scope
 
 The historical 3-D reference assets are grouped in
-`grid/stl_to_gmsh/3d/fixtures/` and registered in
-`grid/case_catalog.json` under the `STL to Gmsh Fixtures` group. Their case
+`grid/stl_to_gmsh/3d/fixtures/` and marked with `fixture: true` in
+`grid/case_catalog.json`. Their existing GUI `group` values are preserved. Their case
 IDs are explicitly listed as `fixture_case_ids` in
 `tools/verification/geometry_legacy_allowlist.json`.
 

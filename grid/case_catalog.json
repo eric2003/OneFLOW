@@ -507,12 +507,13 @@
       "directory": "grid/stl_to_gmsh/3d/fixtures/cube/single_hex/cpp",
       "profile": null,
       "layout": null,
-      "group": "STL to Gmsh Fixtures",
+      "group": "STL to Gmsh",
       "dimension": 3,
       "geometry_provenance": {
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
-      }
+      },
+      "fixture": true
     },
     {
       "id": "stl_to_gmsh_cube_single_hex_hybrid",
@@ -520,18 +521,19 @@
       "directory": "grid/stl_to_gmsh/3d/fixtures/cube/single_hex/hybrid",
       "profile": null,
       "layout": null,
-      "group": "STL to Gmsh Fixtures",
+      "group": "STL to Gmsh",
       "dimension": 3,
       "geometry_provenance": {
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
-      }
+      },
+      "fixture": true
     },
     {
       "id": "stl_to_gmsh_python_cube_single_hex",
       "title": "STL to Gmsh: Cube with One HEXA_8 Cell (Python)",
       "directory": "grid/stl_to_gmsh/3d/fixtures/cube/single_hex/python",
-      "group": "STL to Gmsh Fixtures",
+      "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
         "script": "grid/stl_to_gmsh/run_python_case.py"
@@ -540,7 +542,8 @@
       "geometry_provenance": {
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
-      }
+      },
+      "fixture": true
     },
     {
       "id": "stl_to_gmsh_cube_six_tetrahedra",
@@ -548,12 +551,13 @@
       "directory": "grid/stl_to_gmsh/3d/fixtures/cube/six_tetrahedra/cpp",
       "profile": null,
       "layout": null,
-      "group": "STL to Gmsh Fixtures",
+      "group": "STL to Gmsh",
       "dimension": 3,
       "geometry_provenance": {
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
-      }
+      },
+      "fixture": true
     },
     {
       "id": "stl_to_gmsh_cube_six_tetrahedra_hybrid",
@@ -561,18 +565,19 @@
       "directory": "grid/stl_to_gmsh/3d/fixtures/cube/six_tetrahedra/hybrid",
       "profile": null,
       "layout": null,
-      "group": "STL to Gmsh Fixtures",
+      "group": "STL to Gmsh",
       "dimension": 3,
       "geometry_provenance": {
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
-      }
+      },
+      "fixture": true
     },
     {
       "id": "stl_to_gmsh_python_cube_six_tetrahedra",
       "title": "STL to Gmsh: Cube with Six TETRA_4 Cells (Python)",
       "directory": "grid/stl_to_gmsh/3d/fixtures/cube/six_tetrahedra/python",
-      "group": "STL to Gmsh Fixtures",
+      "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
         "script": "grid/stl_to_gmsh/run_python_case.py"
@@ -581,7 +586,8 @@
       "geometry_provenance": {
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
-      }
+      },
+      "fixture": true
     },
     {
       "id": "stl_to_gmsh_cube_automatic_tetrahedra",
@@ -589,12 +595,13 @@
       "directory": "grid/stl_to_gmsh/3d/fixtures/cube/automatic_tetrahedra/cpp",
       "profile": null,
       "layout": null,
-      "group": "STL to Gmsh Fixtures",
+      "group": "STL to Gmsh",
       "dimension": 3,
       "geometry_provenance": {
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
-      }
+      },
+      "fixture": true
     },
     {
       "id": "stl_to_gmsh_cube_automatic_tetrahedra_hybrid",
@@ -602,18 +609,19 @@
       "directory": "grid/stl_to_gmsh/3d/fixtures/cube/automatic_tetrahedra/hybrid",
       "profile": null,
       "layout": null,
-      "group": "STL to Gmsh Fixtures",
+      "group": "STL to Gmsh",
       "dimension": 3,
       "geometry_provenance": {
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
-      }
+      },
+      "fixture": true
     },
     {
       "id": "stl_to_gmsh_python_cube_automatic_tetrahedra",
       "title": "STL to Gmsh: Cube with Automatic TETRA_4 Refinement (Python)",
       "directory": "grid/stl_to_gmsh/3d/fixtures/cube/automatic_tetrahedra/python",
-      "group": "STL to Gmsh Fixtures",
+      "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
         "script": "grid/stl_to_gmsh/run_python_case.py"
@@ -622,7 +630,8 @@
       "geometry_provenance": {
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
-      }
+      },
+      "fixture": true
     },
     {
       "id": "stl_to_gmsh_sphere_automatic_tetrahedra",
@@ -630,9 +639,10 @@
       "directory": "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/cpp",
       "profile": null,
       "layout": null,
-      "group": "STL to Gmsh Fixtures",
+      "group": "STL to Gmsh",
       "dimension": 3,
-      "mesh_validation": "cfd_smoke"
+      "mesh_validation": "cfd_smoke",
+      "fixture": true
     },
     {
       "id": "stl_to_gmsh_sphere_automatic_tetrahedra_hybrid",
@@ -640,22 +650,24 @@
       "directory": "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/hybrid",
       "profile": null,
       "layout": null,
-      "group": "STL to Gmsh Fixtures",
+      "group": "STL to Gmsh",
       "dimension": 3,
-      "mesh_validation": "cfd_smoke"
+      "mesh_validation": "cfd_smoke",
+      "fixture": true
     },
     {
       "id": "stl_to_gmsh_python_sphere_automatic_tetrahedra",
       "title": "STL to Gmsh: Unit Sphere with Automatic TETRA_4 Volume Mesh (Python)",
       "directory": "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/python",
-      "group": "STL to Gmsh Fixtures",
+      "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
         "script": "grid/stl_to_gmsh/run_python_case.py"
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
-      "mesh_project_template": true
+      "mesh_project_template": true,
+      "fixture": true
     },
     {
       "id": "stl_to_gmsh_prolate_spheroid_automatic_tetrahedra",
@@ -663,9 +675,10 @@
       "directory": "grid/stl_to_gmsh/3d/fixtures/prolate_spheroid/automatic_tetrahedra/cpp",
       "profile": null,
       "layout": null,
-      "group": "STL to Gmsh Fixtures",
+      "group": "STL to Gmsh",
       "dimension": 3,
-      "mesh_validation": "cfd_smoke"
+      "mesh_validation": "cfd_smoke",
+      "fixture": true
     },
     {
       "id": "stl_to_gmsh_prolate_spheroid_automatic_tetrahedra_hybrid",
@@ -673,22 +686,24 @@
       "directory": "grid/stl_to_gmsh/3d/fixtures/prolate_spheroid/automatic_tetrahedra/hybrid",
       "profile": null,
       "layout": null,
-      "group": "STL to Gmsh Fixtures",
+      "group": "STL to Gmsh",
       "dimension": 3,
-      "mesh_validation": "cfd_smoke"
+      "mesh_validation": "cfd_smoke",
+      "fixture": true
     },
     {
       "id": "stl_to_gmsh_python_prolate_spheroid_automatic_tetrahedra",
       "title": "STL to Gmsh: 6:1 Prolate Spheroid with Automatic TETRA_4 Volume Mesh (Python)",
       "directory": "grid/stl_to_gmsh/3d/fixtures/prolate_spheroid/automatic_tetrahedra/python",
-      "group": "STL to Gmsh Fixtures",
+      "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
         "script": "grid/stl_to_gmsh/run_python_case.py"
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
-      "mesh_project_template": true
+      "mesh_project_template": true,
+      "fixture": true
     },
     {
       "id": "stl_to_gmsh_cylinder_internal_flow_automatic_tetrahedra",
@@ -696,14 +711,15 @@
       "directory": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/cpp",
       "profile": null,
       "layout": null,
-      "group": "STL to Gmsh Fixtures",
+      "group": "STL to Gmsh",
       "dimension": 3,
       "geometry_provenance": {
         "kind": "generated",
         "manifest": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/cpp/input/model.geometry.json",
         "asset_id": "geometry.cylinder.internal_flow"
       },
-      "mesh_validation": "cfd_smoke"
+      "mesh_validation": "cfd_smoke",
+      "fixture": true
     },
     {
       "id": "stl_to_gmsh_cylinder_internal_flow_automatic_tetrahedra_hybrid",
@@ -711,20 +727,21 @@
       "directory": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/hybrid",
       "profile": null,
       "layout": null,
-      "group": "STL to Gmsh Fixtures",
+      "group": "STL to Gmsh",
       "dimension": 3,
       "geometry_provenance": {
         "kind": "generated",
         "manifest": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/cpp/input/model.geometry.json",
         "asset_id": "geometry.cylinder.internal_flow"
       },
-      "mesh_validation": "cfd_smoke"
+      "mesh_validation": "cfd_smoke",
+      "fixture": true
     },
     {
       "id": "stl_to_gmsh_python_cylinder_internal_flow_automatic_tetrahedra",
       "title": "Internal-flow Cylinder with Automatic TETRA_4 Mesh (Python)",
       "directory": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/python",
-      "group": "STL to Gmsh Fixtures",
+      "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
         "script": "grid/stl_to_gmsh/run_python_case.py"
@@ -735,13 +752,14 @@
         "manifest": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/python/input/model.geometry.json"
       },
       "mesh_project_template": true,
-      "mesh_validation": "cfd_smoke"
+      "mesh_validation": "cfd_smoke",
+      "fixture": true
     },
     {
       "id": "stl_to_gmsh_cylinder_internal_flow_oblique_cut",
       "title": "Internal-flow Cylinder with Generic Oblique Cut (Native C++)",
       "directory": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/cpp",
-      "group": "STL to Gmsh Fixtures",
+      "group": "STL to Gmsh",
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
       "required_physical_groups": [
@@ -761,13 +779,14 @@
           "name": "fluid_domain",
           "dimension": 3
         }
-      ]
+      ],
+      "fixture": true
     },
     {
       "id": "stl_to_gmsh_cylinder_internal_flow_oblique_cut_hybrid",
       "title": "Internal-flow Cylinder with Generic Oblique Cut (Hybrid)",
       "directory": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/hybrid",
-      "group": "STL to Gmsh Fixtures",
+      "group": "STL to Gmsh",
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
       "required_physical_groups": [
@@ -787,13 +806,14 @@
           "name": "fluid_domain",
           "dimension": 3
         }
-      ]
+      ],
+      "fixture": true
     },
     {
       "id": "stl_to_gmsh_python_cylinder_internal_flow_oblique_cut",
       "title": "Internal-flow Cylinder with Generic Oblique Cut (Python)",
       "directory": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python",
-      "group": "STL to Gmsh Fixtures",
+      "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python/run_cylinder_oblique_cut.py",
@@ -818,7 +838,8 @@
           "name": "fluid_domain",
           "dimension": 3
         }
-      ]
+      ],
+      "fixture": true
     },
     {
       "id": "stl_to_gmsh_pipe_bend_s_bend",
@@ -1235,8 +1256,8 @@
     {
       "id": "stl_to_gmsh_circular_pipe",
       "title": "Straight Circular Pipe",
-      "directory": "grid/stl_to_gmsh/3d/fixtures/circular_pipe/automatic_tetrahedra/python",
-      "group": "STL to Gmsh Fixtures",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/circular_pipe/automatic_tetrahedra",
+      "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
         "script": "grid/stl_to_gmsh/3d/fixtures/circular_pipe/automatic_tetrahedra/python/run_case.py",
@@ -1281,7 +1302,8 @@
         "generator": "oneflow_circular_pipe_python_geometry",
         "asset_id": "geometry.pipe.circular_pipe",
         "notes": "Independent Python parametric cylindrical shell generator with checksum-bound wall, inflow and outflow regions."
-      }
+      },
+      "fixture": true
     },
     {
       "id": "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",

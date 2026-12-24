@@ -24,8 +24,10 @@ class CircularPipeFixtureTest(unittest.TestCase):
         entries = [case for case in catalog["cases"] if case["id"].startswith("stl_to_gmsh_circular_pipe")]
         self.assertEqual([case["id"] for case in entries], ["stl_to_gmsh_circular_pipe"])
         case = entries[0]
-        self.assertEqual(case["group"], "STL to Gmsh Fixtures")
-        self.assertEqual(case["directory"], "grid/stl_to_gmsh/3d/fixtures/circular_pipe/automatic_tetrahedra/python")
+        self.assertEqual(case["group"], "STL to Gmsh")
+        self.assertIs(case["fixture"], True)
+        self.assertEqual(case["directory"], "grid/stl_to_gmsh/3d/fixtures/circular_pipe/automatic_tetrahedra")
+        self.assertTrue((ROOT / case["directory"] / "expected.json").is_file())
         self.assertEqual(case["execution"]["kind"], "python")
         self.assertEqual(
             case["execution"]["script"],
