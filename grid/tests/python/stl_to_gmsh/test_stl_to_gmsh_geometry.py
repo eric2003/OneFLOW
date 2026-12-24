@@ -330,7 +330,7 @@ $EndElements
 
 
     def test_six_to_one_prolate_spheroid_uses_generic_closed_surface_path(self):
-        sphere_case = ROOT / "grid" / "stl_to_gmsh" / "3d" / "sphere" / "automatic_tetrahedra" / "python"
+        sphere_case = THREE_D_FIXTURE_ROOT / "sphere" / "automatic_tetrahedra" / "python"
         sphere_triangles = read_stl(sphere_case / "input" / "model.stl")
         # Stretch the unit-sphere reference mesh along its major axis and
         # contract both transverse axes: a/b = 3/0.5 = 6.
@@ -387,7 +387,7 @@ $EndElements
             self.assertIn('Physical Volume("fluid_domain")', generated)
 
     def test_unit_sphere_geo_uses_stl_classification_and_one_volume(self):
-        case = ROOT / "grid" / "stl_to_gmsh" / "3d" / "sphere" / "automatic_tetrahedra" / "python"
+        case = THREE_D_FIXTURE_ROOT / "sphere" / "automatic_tetrahedra" / "python"
         with tempfile.TemporaryDirectory() as temp:
             geo = Path(temp) / "sphere.geo"
             report = convert(
@@ -411,7 +411,7 @@ $EndElements
         self.assertFalse((case / "results").exists())
 
     def test_unit_sphere_geo_supports_independent_mesh_size_bounds(self):
-        case = ROOT / "grid" / "stl_to_gmsh" / "3d" / "sphere" / "automatic_tetrahedra" / "python"
+        case = THREE_D_FIXTURE_ROOT / "sphere" / "automatic_tetrahedra" / "python"
         with tempfile.TemporaryDirectory() as temporary:
             sidecar = Path(temporary) / "layout.json"
             geo = Path(temporary) / "sphere.geo"
@@ -432,7 +432,7 @@ $EndElements
         gmsh = shutil.which("gmsh")
         if not gmsh:
             self.skipTest("Gmsh executable is not installed")
-        source = ROOT / "grid" / "stl_to_gmsh" / "3d" / "sphere" / "automatic_tetrahedra" / "python" / "input" / "model.stl"
+        source = THREE_D_FIXTURE_ROOT / "sphere" / "automatic_tetrahedra" / "python" / "input" / "model.stl"
         runner = ROOT / "grid" / "stl_to_gmsh" / "generate_volume_mesh.py"
         with tempfile.TemporaryDirectory() as temporary:
             output = Path(temporary) / "sphere.msh"
@@ -460,7 +460,7 @@ $EndElements
         gmsh = shutil.which("gmsh")
         if not gmsh:
             self.skipTest("Gmsh executable is not installed")
-        source = ROOT / "grid" / "stl_to_gmsh" / "3d" / "sphere" / "automatic_tetrahedra" / "python"
+        source = THREE_D_FIXTURE_ROOT / "sphere" / "automatic_tetrahedra" / "python"
         source_stl = (source / "input/model.stl").read_bytes()
         counts = []
         with tempfile.TemporaryDirectory() as temp:
@@ -534,7 +534,7 @@ $EndElements
 
 
     def test_cube_volume_mesh_strategies_keep_the_same_geometry_and_distinct_topology(self):
-        root = ROOT / "grid" / "stl_to_gmsh" / "3d" / "cube"
+        root = THREE_D_FIXTURE_ROOT / "cube"
         gmsh = shutil.which("gmsh")
         cases = {
             "single_hex": ("axis_aligned_cube_single_hex", 1, True),
@@ -591,7 +591,7 @@ $EndElements
 
 
     def test_cube_volume_mesh_strategies_keep_the_same_geometry_and_distinct_topology(self):
-        root = ROOT / "grid" / "stl_to_gmsh" / "3d" / "cube"
+        root = THREE_D_FIXTURE_ROOT / "cube"
         gmsh = shutil.which("gmsh")
         cases = {
             "single_hex": "axis_aligned_cube_single_hex",
@@ -646,7 +646,7 @@ $EndElements
                     self.assertEqual(summary["hexahedron_elements"], 0)
 
     def test_cube_single_hex_rejects_incomplete_boundary_groups(self):
-        case = ROOT / "grid" / "stl_to_gmsh" / "3d/fixtures/cube/single_hex" / "python"
+        case = THREE_D_FIXTURE_ROOT / "cube" / "single_hex" / "python"
         config = json.loads(
             (case / "script" / "layout.json").read_text(encoding="utf-8")
         )

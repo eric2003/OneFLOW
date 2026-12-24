@@ -387,7 +387,7 @@ patches constant while changing only the volume-mesh strategy. Start with
 `single_hex` for one HEXA_8 cell, continue to `six_tetrahedra` for an exact
 six-cell tetrahedral decomposition, and then use `automatic_tetrahedra` to
 let Gmsh choose an unstructured tetrahedral volume mesh. See
-[`3d/fixtures/cube/README.md`](cube/README.md) for each Case's acceptance contract.
+[`3d/fixtures/cube/README.md`](3d/fixtures/cube/README.md) for each Case's acceptance contract.
 
 
 ## 3D unit-sphere volume-mesh progression
