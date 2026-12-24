@@ -2724,7 +2724,7 @@ Starting `hexin` HEAD: `c8448eef8`.
 - Mesh-to-CFD Validation now lists geometry-producing Python, Hybrid and C++
   Cases only. The former standalone Existing Gmsh Mesh selector entries are
   retained as internal catalog profiles for project-scoped handoff, but are
-  marked `mesh_validation_selectable: false` and are not shown in the selector.
+  classified as `execution.kind: existing_mesh` and are not shown in the selector.
 - An already generated mesh is validated only through its opened mesh project;
   the project-scoped action passes the exact MSH path explicitly. The GUI and
   CLI no longer search `UserDataPaths.mesh_generation` for an implicit MSH.

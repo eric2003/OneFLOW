@@ -1331,7 +1331,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
             item for item in catalog["mesh_validation_inputs"] if item["id"] == case_id
         )
         self.assertEqual(entry["mesh_validation"], "cfd_smoke")
-        self.assertFalse(entry["mesh_validation_selectable"])
+        self.assertEqual(entry["execution"]["kind"], "existing_mesh")
         steps = build_mesh_validation_cases(
             repository_root, case_id, "laminar_flat_plate"
         )

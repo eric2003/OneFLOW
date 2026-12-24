@@ -341,8 +341,6 @@ def mesh_case_groups(
             continue
         if item.get("mesh_validation", True) is False:
             continue
-        if item.get("mesh_validation_selectable", True) is False:
-            continue
         if (item.get("execution") or {}).get("kind", "oneflow") not in {"oneflow", "python"}:
             continue
         dimension = item.get("dimension")
@@ -419,7 +417,6 @@ def mesh_case_choices(repository_root: Path) -> tuple[tuple[str, str], ...]:
         for item in entries
         if item.get("group") == "STL to Gmsh"
         and item.get("mesh_validation", True) is not False
-        and item.get("mesh_validation_selectable", True) is not False
         and (item.get("execution") or {}).get("kind", "oneflow") in {"oneflow", "python"}
     )
     if not choices:
