@@ -402,6 +402,12 @@ jobs:
       - name: Test Python runtime cache isolation and source artifact audit
         if: always()
         run: python -m unittest tools.oneflow_gui.test_python_runtime tools.verification.test_python_source_artifact_audit
+      - name: Test Python runtime policy audit
+        if: always()
+        run: python -m unittest tools.verification.test_python_runtime_policy_audit
+      - name: Run Python runtime policy audit
+        if: always()
+        run: python -m tools.verification.python_runtime_policy_audit
       - name: Test cross-platform executable discovery
         run: python -m unittest tools.oneflow_gui.test_executable_discovery
       - name: Test process tree lifecycle

@@ -15,6 +15,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+if str(REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY_ROOT))
+from oneflow_python_runtime import configure_python_runtime
+configure_python_runtime()
+
 
 def write_two_triangle_rectangle(path: Path, width: float = 10.0, height: float = 4.0) -> None:
     """Write a minimal ASCII STL rectangle consisting of exactly two facets."""
