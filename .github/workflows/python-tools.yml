@@ -86,14 +86,6 @@ jobs:
           New-Item -ItemType Directory -Force -Path $pythonCache | Out-Null
           "ONEFLOW_HOME=$oneflowHome" >> $env:GITHUB_ENV
           "PYTHONPYCACHEPREFIX=$pythonCache" >> $env:GITHUB_ENV
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
       - uses: ./.github/actions/setup-python
         with:
           profile: tooling
