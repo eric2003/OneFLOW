@@ -262,16 +262,16 @@ def run_case(
 
             stl = cut_dir / "closed_surface.stl"
 
-        summary, wall_patch_report = generate_and_validate_volume_mesh(
-            source_stl=stl, mesh_file=mesh, gmsh_executable=executable,
-            mesh_size=mesh_size, gmsh_algorithm_3d=gmsh_algorithm_3d,
-            region_surface_topology=region_surface_topology,
-            events_directory=events_dir, implementation_id=implementation_id,
-            case_directory=case, input_directory=input_dir,
-            geometry_executable=geometry_executable,
-            native_cpp_volume_mesh=native_cpp_volume_mesh,
-            native_cpp_wall_patch_count=4,
-        )
+    summary, wall_patch_report = generate_and_validate_volume_mesh(
+        source_stl=stl, mesh_file=mesh, gmsh_executable=executable,
+        mesh_size=mesh_size, gmsh_algorithm_3d=gmsh_algorithm_3d,
+        region_surface_topology=region_surface_topology,
+        events_directory=events_dir, implementation_id=implementation_id,
+        case_directory=case, input_directory=input_dir,
+        geometry_executable=geometry_executable,
+        native_cpp_volume_mesh=native_cpp_volume_mesh,
+        native_cpp_wall_patch_count=4,
+    )
 
     result = {
         "schema": "oneflow.straight-rectangular-duct.route-validation",

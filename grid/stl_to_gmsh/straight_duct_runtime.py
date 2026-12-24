@@ -28,6 +28,7 @@ def generate_and_validate_volume_mesh(
     case_directory: Path,
     input_directory: Path,
     geometry_executable: Path | None,
+    generate_volume_mesh: bool,
     native_cpp_volume_mesh: bool,
     native_cpp_wall_patch_count: int,
 ) -> tuple[dict, dict]:
@@ -37,7 +38,8 @@ def generate_and_validate_volume_mesh(
     owned by each duct. This function centralizes only their identical
     volume-mesh, event, physical-group validation, and wall-patch accounting.
     """
-    if native_cpp_volume_mesh:
+    wall_patch_report = None
+    if generate_volume_mesh and native_cpp_volume_mesh:
         _, summary = run_native_cpp_stl_volume_mesh(
             geometry_executable, source_stl,
             input_directory / "region_manifest.json", mesh_file,
@@ -49,7 +51,7 @@ def generate_and_validate_volume_mesh(
             "strategy": "native_cpp_classify_reparametrize",
             "feature_angle_degrees": 40.0,
         }
-    else:
+    elif generate_volume_mesh:
         with ImplementationStageEvent(
             events_directory / "volume_mesh_generation.events.jsonl",
             "volume_mesh_generation", language="python",
@@ -74,7 +76,7 @@ def generate_and_validate_volume_mesh(
             "feature_angle_degrees": 40.0,
         }
 
-    if not native_cpp_volume_mesh:
+    if generate_volume_mesh and not native_cpp_volume_mesh:
         with ImplementationStageEvent(
             events_directory / "mesh_validation.events.jsonl",
             "mesh_validation", language="python",
