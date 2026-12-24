@@ -4431,7 +4431,7 @@
     {
       "id": "stl_to_gmsh_existing_mesh_3d_cylinder_internal_flow",
       "title": "3D Cylinder Internal Flow (Generated MSH)",
-      "directory": "grid/stl_to_gmsh/3d/cylinder_internal_flow",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow",
       "group": "STL to Gmsh",
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -4457,7 +4457,8 @@
           "name": "fluid_domain",
           "dimension": 3
         }
-      ]
+      ],
+      "fixture": true
     },
     {
       "id": "stl_to_gmsh_generic_3d_mesh_handoff",
@@ -4501,7 +4502,8 @@
           "name": "fluid_domain",
           "dimension": 3
         }
-      ]
+      ],
+      "fixture": true
     }
   ]
 }
