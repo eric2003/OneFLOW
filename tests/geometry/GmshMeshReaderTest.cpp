@@ -409,12 +409,12 @@ TEST(GmshMeshReaderTest, RejectsBinaryAndUnsupportedVersionsInAutoDispatch) {
     auto binary = msh41PhysicalGroups;
     const auto binaryMarker = binary.find("4.1 0 8");
     ASSERT_NE(binaryMarker, std::string::npos);
-    binary.replace(binaryMarker, 6, "4.1 1 8");
+    binary.replace(binaryMarker, 7, "4.1 1 8");
     EXPECT_THROW(ONEFLOW::ReadGmshAsciiMesh(binary), std::runtime_error);
 
     auto unsupported = msh41PhysicalGroups;
     const auto versionMarker = unsupported.find("4.1 0 8");
     ASSERT_NE(versionMarker, std::string::npos);
-    unsupported.replace(versionMarker, 6, "4.2 0 8");
+    unsupported.replace(versionMarker, 7, "4.2 0 8");
     EXPECT_THROW(ONEFLOW::ReadGmshAsciiMesh(unsupported), std::runtime_error);
 }
