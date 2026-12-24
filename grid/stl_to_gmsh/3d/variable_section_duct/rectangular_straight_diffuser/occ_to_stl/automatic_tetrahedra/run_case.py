@@ -73,7 +73,7 @@ def run_case(
     volume_mesh = results_dir / "rectangular_straight_diffuser.msh"
     route_report_path = results_dir / "rectangular_straight_diffuser.route-report.json"
 
-    geo.write_text(build_occ_geo(config, float(size), msh_version=2.2), encoding="utf-8")
+    geo.write_text(build_occ_geo(config, float(size), msh_version=4.1), encoding="utf-8")
     for stale in (
         surface_mesh, stl, stl.with_suffix(".geometry.json"),
         input_dir / "region_manifest.json", volume_mesh,

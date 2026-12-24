@@ -279,5 +279,12 @@ class RectangularStraightDiffuserGeometryTest(unittest.TestCase):
             geometry = json.loads(result["manifest"].read_text())
             self.assertEqual(geometry["asset_id"], "geometry.variable_section_duct.rectangular_straight_diffuser")
 
+    def test_occ_to_stl_route_uses_msh41_consistently(self):
+        route = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_to_stl/automatic_tetrahedra/run_case.py"
+        source = route.read_text(encoding="utf-8")
+        self.assertIn("build_occ_geo(config, float(size), msh_version=4.1)", source)
+        self.assertIn('"-format", "msh4"', source)
+
+
 if __name__ == "__main__":
     unittest.main()
