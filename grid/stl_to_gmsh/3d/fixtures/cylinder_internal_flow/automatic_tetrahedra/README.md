@@ -51,7 +51,7 @@ Before using the analytic manifest or any patch indices, inspect the Python
 Case's `input/model.stl` as an unknown triangle surface:
 
 ```powershell
-python grid/stl_import/inspect.py --input grid/stl_to_gmsh/3d/cylinder_internal_flow/automatic_tetrahedra/python/input/model.stl --output "$env:USERPROFILE/.oneflow/grid-development/stl-inspection/cylinder_internal_flow/stage_a_report.json"
+python grid/stl_import/inspect.py --input grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/python/input/model.stl --output "$env:USERPROFILE/.oneflow/grid-development/stl-inspection/cylinder_internal_flow/stage_a_report.json"
 ```
 
 This Stage A command reads only `model.stl`. It must not read

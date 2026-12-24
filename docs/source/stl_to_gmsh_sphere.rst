@@ -98,10 +98,10 @@ Implementations
 The two registered implementations are:
 
 * Native C++:
-  ``grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/cpp``
+  ``grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/cpp``
   Runs through the standard OneFLOW Grid task and C++ Geometry conversion.
 * Python reference:
-  ``grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/python``
+  ``grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/python``
   Uses ``grid/stl_to_gmsh/converter.py`` and the shared STL surface
   utilities. It is an independent reference implementation, not a replacement
   for the native C++ path.
@@ -120,9 +120,9 @@ different densities from exactly the same surface:
 
 .. code-block:: console
 
-   python grid/stl_to_gmsh/generate_volume_mesh.py --stl grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/python/input/model.stl --output "$HOME/.oneflow/mesh-generation/sphere_coarse.msh" --mesh-size 0.40
-   python grid/stl_to_gmsh/generate_volume_mesh.py --stl grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/python/input/model.stl --output "$HOME/.oneflow/mesh-generation/sphere_medium.msh" --mesh-size 0.20
-   python grid/stl_to_gmsh/generate_volume_mesh.py --stl grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/python/input/model.stl --output "$HOME/.oneflow/mesh-generation/sphere_fine.msh" --mesh-size 0.10
+   python grid/stl_to_gmsh/generate_volume_mesh.py --stl grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/python/input/model.stl --output "$HOME/.oneflow/mesh-generation/sphere_coarse.msh" --mesh-size 0.40
+   python grid/stl_to_gmsh/generate_volume_mesh.py --stl grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/python/input/model.stl --output "$HOME/.oneflow/mesh-generation/sphere_medium.msh" --mesh-size 0.20
+   python grid/stl_to_gmsh/generate_volume_mesh.py --stl grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/python/input/model.stl --output "$HOME/.oneflow/mesh-generation/sphere_fine.msh" --mesh-size 0.10
 
 To bound Gmsh's characteristic length instead of using one target value:
 
@@ -141,18 +141,18 @@ run the OneFLOW Grid task:
 
 .. code-block:: powershell
 
-   $case = Join-Path $env:USERPROFILE ".oneflow/mesh-layout-test/grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/cpp"
+   $case = Join-Path $env:USERPROFILE ".oneflow/mesh-layout-test/grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/cpp"
    New-Item -ItemType Directory -Force (Split-Path $case) | Out-Null
-   Copy-Item -Recurse -Force "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/cpp" $case
+   Copy-Item -Recurse -Force "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/cpp" $case
    build/bin/Debug/OneFLOW.exe r $case
 
 For the Python reference implementation, use a separate staging directory:
 
 .. code-block:: powershell
 
-   $case = Join-Path $env:USERPROFILE ".oneflow/mesh-layout-test/grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/python"
+   $case = Join-Path $env:USERPROFILE ".oneflow/mesh-layout-test/grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/python"
    New-Item -ItemType Directory -Force (Split-Path $case) | Out-Null
-   Copy-Item -Recurse -Force "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/python" $case
+   Copy-Item -Recurse -Force "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/python" $case
    python grid/stl_to_gmsh/run_python_case.py --case-directory $case --gmsh gmsh
 
 The generated mesh and validation report are written under the staged Case's
@@ -165,9 +165,9 @@ staging root and the built executable path, commonly
 
 .. code-block:: bash
 
-   case="$HOME/.oneflow/mesh-layout-test/grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/cpp"
+   case="$HOME/.oneflow/mesh-layout-test/grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/cpp"
    mkdir -p "$(dirname "$case")"
-   cp -a grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/cpp "$case"
+   cp -a grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/cpp "$case"
    build/bin/OneFLOW r "$case"
 
 To run the registered STL-to-Gmsh producer suite, including both sphere

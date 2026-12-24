@@ -199,15 +199,15 @@
         {
           "role": "surface_mesh",
           "format": "STL",
-          "path": "grid/stl_to_gmsh/3d/cylinder_internal_flow/automatic_tetrahedra/python/input/model.stl",
+          "path": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/python/input/model.stl",
           "status": "source",
           "generator": "oneflow_stl_geometry",
-          "notes": "Canonical, version-controlled 48 x 16 surface fixture. Companion checksum and patch metadata: grid/stl_to_gmsh/3d/cylinder_internal_flow/automatic_tetrahedra/python/input/model.geometry.json. The Geometry Library can still generate custom parameterized variants into the user workspace."
+          "notes": "Canonical, version-controlled 48 x 16 surface fixture. Companion checksum and patch metadata: grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/python/input/model.geometry.json. The Geometry Library can still generate custom parameterized variants into the user workspace."
         },
         {
           "role": "surface_mesh",
           "format": "STL (ASCII)",
-          "path": "grid/stl_to_gmsh/3d/cylinder_internal_flow/automatic_tetrahedra/cpp/input/model.stl",
+          "path": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/cpp/input/model.stl",
           "status": "source",
           "generator": "oneflow_stl_geometry",
           "sha256": "23b63318e39db077d1c314c126f7b831435132ec5ef334f34ba137b3f7c7dbee",

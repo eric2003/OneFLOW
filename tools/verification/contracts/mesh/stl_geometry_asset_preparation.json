@@ -29,10 +29,10 @@
       "grid/geometry/catalog.json"
     ],
     "case_paths": [
-      "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/cpp/input/model.stl",
-      "grid/stl_to_gmsh/3d/prolate_spheroid/automatic_tetrahedra/cpp/input/model.stl",
-      "grid/stl_to_gmsh/3d/cylinder_internal_flow/automatic_tetrahedra/cpp/input/model.stl",
-      "grid/stl_to_gmsh/3d/cylinder_internal_flow/automatic_tetrahedra/cpp/input/model.geometry.json",
+      "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/cpp/input/model.stl",
+      "grid/stl_to_gmsh/3d/fixtures/prolate_spheroid/automatic_tetrahedra/cpp/input/model.stl",
+      "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/cpp/input/model.stl",
+      "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/cpp/input/model.geometry.json",
       "grid/case_catalog.json"
     ]
   },

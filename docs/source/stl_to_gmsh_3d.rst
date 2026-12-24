@@ -19,19 +19,19 @@ Progression
    * - Case
      - Expected volume mesh
      - Construction contract
-   * - ``3d/cube/single_hex``
+   * - ``3d/fixtures/cube/single_hex``
      - 1 HEXA_8, 6 QUAD_4 boundary faces
      - Axis-aligned cube, transfinite curves/surfaces/volume and recombination.
-   * - ``3d/cube/six_tetrahedra``
+   * - ``3d/fixtures/cube/six_tetrahedra``
      - 6 TETRA_4, 12 TRI_3 boundary facets
      - Same cube, exact fixed tetrahedral decomposition.
-   * - ``3d/cube/automatic_tetrahedra``
+   * - ``3d/fixtures/cube/automatic_tetrahedra``
      - Gmsh-generated TETRA_4 count
      - Same cube, automatic unstructured volume meshing.
-   * - ``3d/sphere/automatic_tetrahedra``
+   * - ``3d/fixtures/sphere/automatic_tetrahedra``
      - Gmsh-generated TETRA_4 count
      - Unit sphere, classify STL facets, reconstruct surface patches and mesh the enclosed volume.
-   * - ``3d/cylinder_internal_flow/automatic_tetrahedra``
+   * - ``3d/fixtures/cylinder_internal_flow/automatic_tetrahedra``
      - Gmsh-generated TETRA_4 count
      - Parameterized circular cylinder; preserve separate wall, inlet-cap and outlet-cap Physical Surfaces.
 

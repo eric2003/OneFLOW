@@ -26,12 +26,12 @@
       "tools/oneflow_gui/workflow_graph_runner.py"
     ],
     "case_paths": [
-      "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/cpp/input/model.stl",
-      "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/cpp/script/layout.json",
-      "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/cpp/script/grid.txt",
-      "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/python/input/model.stl",
-      "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/python/script/layout.json",
-      "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/python/expected.json",
+      "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/cpp/input/model.stl",
+      "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/cpp/script/layout.json",
+      "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/cpp/script/grid.txt",
+      "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/python/input/model.stl",
+      "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/python/script/layout.json",
+      "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/python/expected.json",
       "grid/case_catalog.json"
     ]
   },
@@ -40,7 +40,7 @@
       "docs/source/stl_to_gmsh_commands.rst",
       "docs/source/stl_to_gmsh_sphere.rst",
       "docs/source/stl_to_gmsh_3d.rst",
-      "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/README.md",
+      "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/README.md",
       "grid/stl_to_gmsh/README.md",
       "docs/source/contract_workbench_information_architecture.rst"
     ]

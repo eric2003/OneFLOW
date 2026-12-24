@@ -289,7 +289,7 @@ jobs:
           $cutRoot = Join-Path $env:RUNNER_TEMP "oneflow-generic-curved-shell-cut"
           $stageRoot = Join-Path $env:RUNNER_TEMP "oneflow-generic-curved-shell-validation"
 
-          $sourceStl = Join-Path $env:GITHUB_WORKSPACE "grid/stl_to_gmsh/3d/prolate_spheroid/automatic_tetrahedra/python/input/model.stl"
+          $sourceStl = Join-Path $env:GITHUB_WORKSPACE "grid/stl_to_gmsh/3d/fixtures/prolate_spheroid/automatic_tetrahedra/python/input/model.stl"
           python -m grid.stl_import.cut_surface_cli --input $sourceStl --output-directory $cutRoot --inlet-point -2.5 0 0 --inlet-normal 1 0 0 --outlet-point 2.5 0 0 --outlet-normal 1 0 0
           if ($LASTEXITCODE -ne 0) { throw "Generic STL cutting failed." }
 

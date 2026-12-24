@@ -371,7 +371,7 @@ TEST(StlSurfaceCutTest, CutsBlindCylinderFixtureAndMeasuresObliqueEllipse)
 #ifdef ONEFLOW_SOURCE_DIR
     const std::filesystem::path sourcePath =
         std::filesystem::path(ONEFLOW_SOURCE_DIR) /
-        "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python/input/model.stl";
+        "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python/input/model.stl";
     const auto source = ONEFLOW::StlMeshReader::Read(sourcePath.string());
     ONEFLOW::StlSurfaceCutOptions options;
     options.inlet.point = {-1.2, 0.0, 0.0};

@@ -138,3 +138,19 @@ classification rules, not findings of failure:
 The initial full audit is not marked complete until the scanner and its tests
 have been executed against the current `hexin` checkout and the findings have
 been reconciled. Do not copy unverified findings into a completion ledger.
+
+## Historical fixture scope
+
+The historical 3-D reference assets are grouped in
+`grid/stl_to_gmsh/3d/fixtures/` and registered in
+`grid/case_catalog.json` under the `STL to Gmsh Fixtures` group. Their case
+IDs are explicitly listed as `fixture_case_ids` in
+`tools/verification/geometry_legacy_allowlist.json`.
+
+Fixture classification is not a test bypass. Catalog paths, declared runner
+locations, and applicable geometry/mesh regression tests remain checked.
+Fixtures are not required to provide the four production generation routes
+(Manual STL, OCC Native, OCC-to-STL, and Generic Planar Cut).
+
+The runtime workspace `.oneflow/mesh-validation/` is outside the source
+fixture tree and is not an input to the 3-D source implementation inventory.

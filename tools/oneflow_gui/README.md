@@ -542,7 +542,7 @@ cylinder currently has a Python reference Case using its region-aware analytic
 OpenCASCADE handoff, plus a dedicated existing-mesh entry in the 3-D
 Mesh-to-CFD Validation tree. Its standard 48 x 16 STL and companion manifest
 are shared with the Geometry Library and are stored under
-`grid/stl_to_gmsh/3d/cylinder_internal_flow/`. Custom cylinder variants can
+`grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/`. Custom cylinder variants can
 still be generated into the user workspace. The spheroid's wall-only Physical
 Group makes its downstream run a mesh-handoff/runtime smoke test, not an
 external-flow accuracy benchmark.

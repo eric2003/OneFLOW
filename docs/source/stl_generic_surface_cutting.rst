@@ -317,7 +317,7 @@ Current scope and limitations
 * The primary generic reference input is a blind three-port rectangular
   T-junction STL fixture under `tests/fixtures/geometry`; the canonical
   cylinder STL under
-  grid/stl_to_gmsh/3d/cylinder_internal_flow/automatic_tetrahedra/python/input
+  grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/python/input
   remains the oblique two-plane reference.
 * The test deliberately reads only model.stl. It does not read the analytic
   geometry manifest or patch-triangle indices.
@@ -449,7 +449,7 @@ Oblique cylinder inlet reference case
 -------------------------------------
 
 The standard reference case is stored under
-``grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python``.
+``grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python``.
 It reuses the canonical closed cylinder STL as a blind triangle-shell input;
 there is deliberately no geometry sidecar for the cutting operation.
 
@@ -472,7 +472,7 @@ Run the complete cut and Gmsh volume-mesh example from the repository root:
 
 .. code-block:: console
 
-   python grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python/run_cylinder_oblique_cut.py --gmsh gmsh
+   python grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python/run_cylinder_oblique_cut.py --gmsh gmsh
 
 The runner writes generated geometry and mesh artifacts below the user's
 ``.oneflow/mesh-generation/cylinder_oblique_cut`` directory. It retains
@@ -502,7 +502,7 @@ Native Case Execution
 The native case is registered as
 ``stl_to_gmsh_cylinder_internal_flow_oblique_cut`` in
 ``grid/case_catalog.json``. It is a normal OneFLOW C++ Case under
-``grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/cpp``, not a
+``grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/cpp``, not a
 standalone utility. It can be selected in Run Development Cases or directly
 in Mesh-to-CFD Validation. The validation workflow stages the Case in the
 user's OneFLOW workspace, stages the shared parent-level cut configuration,
@@ -511,9 +511,9 @@ through MSH → CGNS → OneFLOW grid → CFD smoke test.
 
 The Python reference entry is separately registered as
 ``stl_to_gmsh_python_cylinder_internal_flow_oblique_cut``. Its runner is
-``grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python/run_cylinder_oblique_cut.py``.
+``grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python/run_cylinder_oblique_cut.py``.
 Both implementations read the common
-``grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/script/cutting.json``.
+``grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/script/cutting.json``.
 
 The native OneFLOW parameters are:
 

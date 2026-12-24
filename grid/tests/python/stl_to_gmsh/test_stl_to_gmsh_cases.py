@@ -51,12 +51,12 @@ class StlToGmshCaseTest(unittest.TestCase):
             "2d/circle_external_flow/cpp": (
                 "2d/circle_external_flow/cpp", "circle_external_flow.msh"
             ),
-            "3d/cube/single_hex/cpp": ("3d/cube/single_hex/cpp", "cube_single_hex.msh"),
-            "3d/cube/six_tetrahedra/cpp": ("3d/cube/six_tetrahedra/cpp", "cube_six_tetrahedra.msh"),
-            "3d/cube/automatic_tetrahedra/cpp": ("3d/cube/automatic_tetrahedra/cpp", "cube_automatic_tetrahedra.msh"),
-            "3d/prolate_spheroid/automatic_tetrahedra/cpp": ("3d/prolate_spheroid/automatic_tetrahedra/cpp", "prolate_spheroid_automatic_tetrahedra.msh"),
-    "3d/cylinder_internal_flow/automatic_tetrahedra/cpp": ("3d/cylinder_internal_flow/automatic_tetrahedra/cpp", "cylinder_internal_flow_automatic_tetrahedra.msh"),
-            "3d/cylinder_internal_flow/automatic_tetrahedra/cpp": ("3d/cylinder_internal_flow/automatic_tetrahedra/cpp", "cylinder_internal_flow_automatic_tetrahedra.msh"),
+            "3d/fixtures/cube/single_hex/cpp": ("3d/fixtures/cube/single_hex/cpp", "cube_single_hex.msh"),
+            "3d/fixtures/cube/six_tetrahedra/cpp": ("3d/fixtures/cube/six_tetrahedra/cpp", "cube_six_tetrahedra.msh"),
+            "3d/fixtures/cube/automatic_tetrahedra/cpp": ("3d/fixtures/cube/automatic_tetrahedra/cpp", "cube_automatic_tetrahedra.msh"),
+            "3d/fixtures/prolate_spheroid/automatic_tetrahedra/cpp": ("3d/fixtures/prolate_spheroid/automatic_tetrahedra/cpp", "prolate_spheroid_automatic_tetrahedra.msh"),
+    "3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/cpp": ("3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/cpp", "cylinder_internal_flow_automatic_tetrahedra.msh"),
+            "3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/cpp": ("3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/cpp", "cylinder_internal_flow_automatic_tetrahedra.msh"),
         })
         self.assertEqual(PYTHON_CASES, {
             "2d/square/single_quad/python": "2d/square/single_quad/python",
@@ -65,19 +65,19 @@ class StlToGmshCaseTest(unittest.TestCase):
             "2d/two_square_cells/python": "2d/two_square_cells/python",
             "2d/circle_external_flow/python": "2d/circle_external_flow/python",
             "2d/channel_internal_flow/python": "2d/channel_internal_flow/python",
-            "3d/cube/single_hex/python": "3d/cube/single_hex/python",
-            "3d/cube/six_tetrahedra/python": "3d/cube/six_tetrahedra/python",
-            "3d/cube/automatic_tetrahedra/python": "3d/cube/automatic_tetrahedra/python",
-            "3d/prolate_spheroid/automatic_tetrahedra/python": "3d/prolate_spheroid/automatic_tetrahedra/python",
-            "3d/cylinder_internal_flow/automatic_tetrahedra/python": "3d/cylinder_internal_flow/automatic_tetrahedra/python",
+            "3d/fixtures/cube/single_hex/python": "3d/fixtures/cube/single_hex/python",
+            "3d/fixtures/cube/six_tetrahedra/python": "3d/fixtures/cube/six_tetrahedra/python",
+            "3d/fixtures/cube/automatic_tetrahedra/python": "3d/fixtures/cube/automatic_tetrahedra/python",
+            "3d/fixtures/prolate_spheroid/automatic_tetrahedra/python": "3d/fixtures/prolate_spheroid/automatic_tetrahedra/python",
+            "3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/python": "3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/python",
         })
 
     def test_cube_cases_are_registered_and_staged_for_both_implementations(self):
         native = self.entries["stl_to_gmsh_cube_single_hex"]
         python = self.entries["stl_to_gmsh_python_cube_single_hex"]
-        self.assertEqual(native["directory"], "grid/stl_to_gmsh/3d/cube/single_hex/cpp")
+        self.assertEqual(native["directory"], "grid/stl_to_gmsh/3d/fixtures/cube/single_hex/cpp")
         self.assertNotIn("execution", native)
-        self.assertEqual(python["directory"], "grid/stl_to_gmsh/3d/cube/single_hex/python")
+        self.assertEqual(python["directory"], "grid/stl_to_gmsh/3d/fixtures/cube/single_hex/python")
         self.assertEqual(python["execution"]["kind"], "python")
         self.assertEqual(validate_case(ROOT, native), [])
         self.assertEqual(validate_case(ROOT, python), [])
@@ -102,12 +102,12 @@ class StlToGmshCaseTest(unittest.TestCase):
                 "zmax": "symmetry",
             },
         )
-        self.assertIn("3d/cube/single_hex/cpp", NATIVE_CASES)
-        self.assertIn("3d/cube/single_hex/python", PYTHON_CASES)
-        self.assertIn("3d/cube/six_tetrahedra/cpp", NATIVE_CASES)
-        self.assertIn("3d/cube/six_tetrahedra/python", PYTHON_CASES)
-        self.assertIn("3d/cube/automatic_tetrahedra/cpp", NATIVE_CASES)
-        self.assertIn("3d/cube/automatic_tetrahedra/python", PYTHON_CASES)
+        self.assertIn("3d/fixtures/cube/single_hex/cpp", NATIVE_CASES)
+        self.assertIn("3d/fixtures/cube/single_hex/python", PYTHON_CASES)
+        self.assertIn("3d/fixtures/cube/six_tetrahedra/cpp", NATIVE_CASES)
+        self.assertIn("3d/fixtures/cube/six_tetrahedra/python", PYTHON_CASES)
+        self.assertIn("3d/fixtures/cube/automatic_tetrahedra/cpp", NATIVE_CASES)
+        self.assertIn("3d/fixtures/cube/automatic_tetrahedra/python", PYTHON_CASES)
         for entry in (native, python):
             self.assertTrue((ROOT / entry["directory"] / "input/model.stl").is_file())
             self.assertTrue((ROOT / entry["directory"] / "script/layout.json").is_file())
@@ -117,8 +117,8 @@ class StlToGmshCaseTest(unittest.TestCase):
         for suffix in ("six_tetrahedra", "automatic_tetrahedra"):
             native = self.entries[f"stl_to_gmsh_cube_{suffix}"]
             python = self.entries[f"stl_to_gmsh_python_cube_{suffix}"]
-            self.assertEqual(native["directory"], f"grid/stl_to_gmsh/3d/cube/{suffix}/cpp")
-            self.assertEqual(python["directory"], f"grid/stl_to_gmsh/3d/cube/{suffix}/python")
+            self.assertEqual(native["directory"], f"grid/stl_to_gmsh/3d/fixtures/cube/{suffix}/cpp")
+            self.assertEqual(python["directory"], f"grid/stl_to_gmsh/3d/fixtures/cube/{suffix}/python")
             self.assertNotIn("execution", native)
             self.assertEqual(python["execution"]["kind"], "python")
             self.assertEqual(validate_case(ROOT, native), [])
@@ -148,11 +148,11 @@ class StlToGmshCaseTest(unittest.TestCase):
         python = self.entries["stl_to_gmsh_python_sphere_automatic_tetrahedra"]
         self.assertEqual(
             native["directory"],
-            "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/cpp",
+            "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/cpp",
         )
         self.assertEqual(
             python["directory"],
-            "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/python",
+            "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/python",
         )
         self.assertNotIn("execution", native)
         self.assertEqual(python["execution"]["kind"], "python")
@@ -184,8 +184,8 @@ class StlToGmshCaseTest(unittest.TestCase):
         self.assertFalse((python_dir / "results").exists())
         self.assertEqual(REFINEMENT_LEVELS, {"coarse": 0.40, "medium": 0.20, "fine": 0.10})
         self.assertEqual(SPHERE_REFINEMENT_CASES, {
-            "cpp": "3d/sphere/automatic_tetrahedra/cpp",
-            "python": "3d/sphere/automatic_tetrahedra/python",
+            "cpp": "3d/fixtures/sphere/automatic_tetrahedra/cpp",
+            "python": "3d/fixtures/sphere/automatic_tetrahedra/python",
         })
 
     def test_prolate_spheroid_native_and_python_cases_share_one_geometry_contract(self):
@@ -193,11 +193,11 @@ class StlToGmshCaseTest(unittest.TestCase):
         python = self.entries["stl_to_gmsh_python_prolate_spheroid_automatic_tetrahedra"]
         self.assertEqual(
             native["directory"],
-            "grid/stl_to_gmsh/3d/prolate_spheroid/automatic_tetrahedra/cpp",
+            "grid/stl_to_gmsh/3d/fixtures/prolate_spheroid/automatic_tetrahedra/cpp",
         )
         self.assertEqual(
             python["directory"],
-            "grid/stl_to_gmsh/3d/prolate_spheroid/automatic_tetrahedra/python",
+            "grid/stl_to_gmsh/3d/fixtures/prolate_spheroid/automatic_tetrahedra/python",
         )
         self.assertNotIn("execution", native)
         self.assertEqual(python["execution"]["kind"], "python")
@@ -222,8 +222,8 @@ class StlToGmshCaseTest(unittest.TestCase):
         self.assertEqual(layout["reference_geometry"]["volume"], 3.141592653589793)
         grid = (native_dir / "script/grid.txt").read_text(encoding="utf-8")
         self.assertIn('string targetGridFileName = "results/prolate_spheroid_automatic_tetrahedra.msh";', grid)
-        self.assertIn("3d/prolate_spheroid/automatic_tetrahedra/cpp", NATIVE_CASES)
-        self.assertIn("3d/prolate_spheroid/automatic_tetrahedra/python", PYTHON_CASES)
+        self.assertIn("3d/fixtures/prolate_spheroid/automatic_tetrahedra/cpp", NATIVE_CASES)
+        self.assertIn("3d/fixtures/prolate_spheroid/automatic_tetrahedra/python", PYTHON_CASES)
         self.assertFalse((native_dir / "results").exists())
         self.assertFalse((python_dir / "results").exists())
 
@@ -231,7 +231,7 @@ class StlToGmshCaseTest(unittest.TestCase):
         case = self.entries["stl_to_gmsh_python_cylinder_internal_flow_automatic_tetrahedra"]
         self.assertEqual(
             case["directory"],
-            "grid/stl_to_gmsh/3d/cylinder_internal_flow/automatic_tetrahedra/python",
+            "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/python",
         )
         self.assertEqual(case["execution"]["kind"], "python")
         self.assertEqual(validate_case(ROOT, case), [])
@@ -257,7 +257,7 @@ class StlToGmshCaseTest(unittest.TestCase):
         )
         self.assertFalse((case_dir / "results").exists())
         self.assertIn(
-            "3d/cylinder_internal_flow/automatic_tetrahedra/python",
+            "3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/python",
             PYTHON_CASES,
         )
 
@@ -269,16 +269,16 @@ class StlToGmshCaseTest(unittest.TestCase):
 
         self.assertEqual(
             native["directory"],
-            "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/cpp",
+            "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/cpp",
         )
         self.assertNotIn("execution", native)
         self.assertEqual(
             python["directory"],
-            "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python",
+            "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python",
         )
         self.assertEqual(
             python["execution"]["script"],
-            "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python/run_cylinder_oblique_cut.py",
+            "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python/run_cylinder_oblique_cut.py",
         )
         self.assertEqual(python["execution"]["kind"], "python")
         self.assertEqual(validate_case(ROOT, native), [])
@@ -755,7 +755,7 @@ class StlToGmshCaseTest(unittest.TestCase):
         gmsh = _manual_gmsh()
         if gmsh is None:
             self.skipTest("Gmsh executable is not available")
-        source = ROOT / "grid/stl_to_gmsh/3d/cube/single_hex/python"
+        source = ROOT / "grid/stl_to_gmsh/3d/fixtures/cube/single_hex/python"
         with tempfile.TemporaryDirectory() as temporary:
             staged = Path(temporary) / "cube_single_hex"
             shutil.copytree(source, staged)
@@ -789,7 +789,7 @@ class StlToGmshCaseTest(unittest.TestCase):
         gmsh = _manual_gmsh()
         if gmsh is None:
             self.skipTest("Gmsh executable is not available")
-        source = ROOT / "grid/stl_to_gmsh/3d/prolate_spheroid/automatic_tetrahedra/python"
+        source = ROOT / "grid/stl_to_gmsh/3d/fixtures/prolate_spheroid/automatic_tetrahedra/python"
         with tempfile.TemporaryDirectory() as temporary:
             staged = Path(temporary) / "prolate_spheroid"
             shutil.copytree(source, staged)

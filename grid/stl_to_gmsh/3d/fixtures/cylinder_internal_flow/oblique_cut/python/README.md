@@ -27,7 +27,7 @@ the generic cutter must not read or use them.
 From the repository root:
 
 ```console
-python grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python/run_cylinder_oblique_cut.py --gmsh gmsh
+python grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python/run_cylinder_oblique_cut.py --gmsh gmsh
 ```
 
 The runner reads the shared `../script/cutting.json`, calls the generic STL plane cutter,

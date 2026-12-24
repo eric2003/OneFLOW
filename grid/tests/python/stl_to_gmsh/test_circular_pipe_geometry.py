@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
-GENERATOR = ROOT / "grid/stl_to_gmsh/3d/circular_pipe/geometry/python/generate_circular_pipe.py"
+GENERATOR = ROOT / "grid/stl_to_gmsh/3d/fixtures/circular_pipe/geometry/python/generate_circular_pipe.py"
 SPEC = importlib.util.spec_from_file_location("oneflow_circular_pipe_python_generator", GENERATOR)
 assert SPEC and SPEC.loader
 MODULE = importlib.util.module_from_spec(SPEC)

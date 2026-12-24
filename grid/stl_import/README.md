@@ -54,13 +54,13 @@ outlet semantics, call Gmsh, or modify the source geometry.
 On Windows PowerShell:
 
 ```powershell
-python grid/stl_import/inspect.py --input grid/stl_to_gmsh/3d/cylinder_internal_flow/automatic_tetrahedra/python/input/model.stl --output "$env:USERPROFILE/.oneflow/grid-development/stl-inspection/cylinder_internal_flow/stage_a_report.json"
+python grid/stl_import/inspect.py --input grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/python/input/model.stl --output "$env:USERPROFILE/.oneflow/grid-development/stl-inspection/cylinder_internal_flow/stage_a_report.json"
 ```
 
 On Linux:
 
 ```sh
-python grid/stl_import/inspect.py --input grid/stl_to_gmsh/3d/cylinder_internal_flow/automatic_tetrahedra/python/input/model.stl --output "$HOME/.oneflow/grid-development/stl-inspection/cylinder_internal_flow/stage_a_report.json"
+python grid/stl_import/inspect.py --input grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/python/input/model.stl --output "$HOME/.oneflow/grid-development/stl-inspection/cylinder_internal_flow/stage_a_report.json"
 ```
 
 The regression test runs this same CLI against the checked-in STL and checks

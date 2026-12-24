@@ -640,5 +640,42 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         self.assertEqual(report["cases"][0]["implementations"][1]["native_build_status"],
                          "COMPILED_AT_RUNTIME")
 
+
+    def test_fixture_case_is_classified_without_disabling_runner_validation(self):
+        root = self._repository()
+        catalog_path = root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        case = catalog["cases"][0]
+        policy = {
+            "schema": "oneflow.geometry-legacy-allowlist",
+            "version": 1,
+            "baseline_ref": None,
+            "baseline_case_ids": [case["id"]],
+            "fixture_case_ids": [case["id"]],
+            "baseline_implementations": [
+                {
+                    "case_id": case["id"],
+                    "implementation_id": item["id"],
+                    "kind": item["kind"],
+                    "script": item["script"],
+                }
+                for item in case["execution"]["implementations"]
+            ],
+            "entries": [],
+            "cpp_migration_exemptions": [],
+        }
+        policy_path = root / "tools/verification/geometry_legacy_allowlist.json"
+        policy_path.parent.mkdir(parents=True, exist_ok=True)
+        policy_path.write_text(json.dumps(policy), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["cases"][0]["classification"], "FIXTURE")
+        self.assertEqual(report["summary"]["fixture_cases"], 1)
+        self.assertEqual(report["summary"]["status"], "PASS", report["structural_issues"])
+
+        (root / case["execution"]["implementations"][0]["script"]).unlink()
+        failed = audit_geometry_implementations(root)
+        self.assertEqual(failed["summary"]["status"], "FAIL")
+        self.assertTrue(any("runner is missing" in issue for issue in failed["structural_issues"]))
+
 if __name__ == "__main__":
     unittest.main()

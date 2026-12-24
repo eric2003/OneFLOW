@@ -1102,12 +1102,12 @@ class MeshValidationCatalogTest(unittest.TestCase):
         (self.root / "grid/stl_to_gmsh/2d/square/automatic_triangles/cpp/script").mkdir(parents=True)
         (self.root / "grid/stl_to_gmsh/2d/square/automatic_triangles/python").mkdir(parents=True)
         (self.root / "grid/stl_to_gmsh/2d/circle_external_flow/cpp/script").mkdir(parents=True)
-        (self.root / "grid/stl_to_gmsh/3d/cube/single_hex/cpp/script").mkdir(parents=True)
-        (self.root / "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/cpp/script").mkdir(parents=True)
-        (self.root / "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/python/script").mkdir(parents=True)
+        (self.root / "grid/stl_to_gmsh/3d/fixtures/cube/single_hex/cpp/script").mkdir(parents=True)
+        (self.root / "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/cpp/script").mkdir(parents=True)
+        (self.root / "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/python/script").mkdir(parents=True)
         (self.root / "grid/stl_to_gmsh/3d/cylinder_internal_flow").mkdir(parents=True)
-        (self.root / "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/cpp/script").mkdir(parents=True)
-        (self.root / "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python").mkdir(parents=True)
+        (self.root / "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/cpp/script").mkdir(parents=True)
+        (self.root / "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python").mkdir(parents=True)
         (self.root / "grid/stl_to_gmsh/2d/square/single_quad/python").mkdir(parents=True)
         (self.root / "test/cfd/plateuns2dslau2/script").mkdir(parents=True)
         (self.root / "grid/case_catalog.json").write_text(json.dumps({
@@ -1128,17 +1128,17 @@ class MeshValidationCatalogTest(unittest.TestCase):
                  "directory": "grid/stl_to_gmsh/2d/circle_external_flow/cpp",
                  "group": "STL to Gmsh", "dimension": 2},
                 {"id": "native_cube", "title": "Cube Single Hex (Native C++)",
-                 "directory": "grid/stl_to_gmsh/3d/cube/single_hex/cpp",
+                 "directory": "grid/stl_to_gmsh/3d/fixtures/cube/single_hex/cpp",
                  "group": "STL to Gmsh", "dimension": 3},
                 {"id": "python_cube", "title": "Cube Single Hex (Python)",
-                 "directory": "grid/stl_to_gmsh/3d/cube/single_hex/python",
+                 "directory": "grid/stl_to_gmsh/3d/fixtures/cube/single_hex/python",
                  "group": "STL to Gmsh", "dimension": 3,
                  "execution": {"kind": "python", "script": "grid/stl_to_gmsh/run_python_case.py"}},
                 {"id": "native_sphere", "title": "Unit Sphere Automatic Tetrahedra (Native C++)",
-                 "directory": "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/cpp",
+                 "directory": "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/cpp",
                  "group": "STL to Gmsh", "dimension": 3, "mesh_validation": "cfd_smoke"},
                 {"id": "python_sphere", "title": "Unit Sphere Automatic Tetrahedra (Python)",
-                 "directory": "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/python",
+                 "directory": "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/python",
                  "group": "STL to Gmsh", "dimension": 3,
                  "execution": {"kind": "python", "script": "grid/stl_to_gmsh/run_python_case.py"},
                  "mesh_validation": "cfd_smoke"},
@@ -1182,14 +1182,14 @@ class MeshValidationCatalogTest(unittest.TestCase):
             cylinder_input,
             {"id": "stl_to_gmsh_cylinder_internal_flow_oblique_cut",
              "title": "Internal-flow Cylinder with Generic Oblique Cut (Native C++)",
-             "directory": "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/cpp",
+             "directory": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/cpp",
              "group": "STL to Gmsh", "dimension": 3, "mesh_validation": "cfd_smoke"},
             {"id": "stl_to_gmsh_python_cylinder_internal_flow_oblique_cut",
              "title": "Internal-flow Cylinder with Generic Oblique Cut (Python)",
-             "directory": "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python",
+             "directory": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python",
              "group": "STL to Gmsh", "dimension": 3, "mesh_validation": "cfd_smoke",
              "execution": {"kind": "python",
-                           "script": "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python/run_cylinder_oblique_cut.py",
+                           "script": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python/run_cylinder_oblique_cut.py",
                            "output_directory_argument": "--output-directory"}},
         ]
         catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
@@ -1199,25 +1199,25 @@ class MeshValidationCatalogTest(unittest.TestCase):
         (self.root / "grid/stl_to_gmsh/2d/circle_external_flow/cpp/script/grid.txt").write_text(
             'string targetGridFileName = "results/circle_external_flow.msh";\n',
             encoding="utf-8")
-        (self.root / "grid/stl_to_gmsh/3d/cube/single_hex/cpp/script/grid.txt").write_text(
+        (self.root / "grid/stl_to_gmsh/3d/fixtures/cube/single_hex/cpp/script/grid.txt").write_text(
             'string sourceGridFileName = "input/model.stl";\n'
             'string targetGridFileName = "results/cube_single_hex.msh";\n', encoding="utf-8")
-        (self.root / "grid/stl_to_gmsh/3d/cube/single_hex/cpp/script/layout.json").write_text(
+        (self.root / "grid/stl_to_gmsh/3d/fixtures/cube/single_hex/cpp/script/layout.json").write_text(
             json.dumps({"mesh_dimension": 3}), encoding="utf-8")
-        (self.root / "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/cpp/script/grid.txt").write_text(
+        (self.root / "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/cpp/script/grid.txt").write_text(
             'string targetGridFileName = "results/sphere_automatic_tetrahedra.msh";\n',
             encoding="utf-8")
-        (self.root / "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/cpp/script/layout.json").write_text(
+        (self.root / "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/cpp/script/layout.json").write_text(
             json.dumps({"mesh_dimension": 3}), encoding="utf-8")
-        (self.root / "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/python/expected.json").write_text(
+        (self.root / "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/python/expected.json").write_text(
             json.dumps({"artifact": {"mesh_file": "sphere_automatic_tetrahedra.msh"}}),
             encoding="utf-8")
-        (self.root / "grid/stl_to_gmsh/3d/cylinder_internal_flow/expected.json").write_text(
+        (self.root / "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/expected.json").write_text(
             json.dumps({"artifact": {"mesh_file": "cylinder_internal_flow.msh"}}),
             encoding="utf-8")
-        (self.root / "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/cpp/script/grid.txt").write_text(
+        (self.root / "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/cpp/script/grid.txt").write_text(
             'string targetGridFileName = "results/cylinder_oblique_cut.msh";\n', encoding="utf-8")
-        (self.root / "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python/expected.json").write_text(
+        (self.root / "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python/expected.json").write_text(
             json.dumps({"artifact": {"mesh_file": "cylinder_oblique_cut.msh"}}), encoding="utf-8")
         (self.root / "grid/stl_to_gmsh/2d/square/single_quad/cpp/script/grid.txt").write_text(
             'string targetGridFileName = "results/square.msh";\n', encoding="utf-8")
@@ -1424,7 +1424,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         python_output_entry = {
             "execution": {
                 "kind": "python",
-                "script": "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python/run_cylinder_oblique_cut.py",
+                "script": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python/run_cylinder_oblique_cut.py",
                 "output_directory_argument": "--output-directory",
             }
         }
@@ -2510,7 +2510,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertEqual([item["id"] for item in cases],
                          ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow",
                           "oneflow_cfd_solve"])
-        self.assertEqual(cases[0]["directory"], "grid/stl_to_gmsh/3d/cube/single_hex/cpp")
+        self.assertEqual(cases[0]["directory"], "grid/stl_to_gmsh/3d/fixtures/cube/single_hex/cpp")
         self.assertEqual(cases[0]["runtime_directory"], "stl_to_gmsh")
         self.assertEqual(cases[3]["directory"], "test/cfd/plateuns2dslau2")
         self.assertEqual(cases[3]["runtime_directory"], "oneflow_cfd_solve")
@@ -2562,7 +2562,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertEqual([item["id"] for item in python], expected_steps)
         self.assertEqual(
             native[0]["directory"],
-            "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/cpp",
+            "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/cpp",
         )
         self.assertEqual(
             native[0]["outputs"][0]["path"],
@@ -2570,7 +2570,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         self.assertEqual(
             python[0]["directory"],
-            "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/python",
+            "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/python",
         )
         self.assertEqual(
             python[0]["outputs"][0]["path"],
@@ -2606,7 +2606,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertEqual([item["id"] for item in python], expected_steps)
         self.assertEqual(
             native[0]["directory"],
-            "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/cpp",
+            "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/cpp",
         )
         self.assertEqual(
             native[0]["outputs"][0]["path"],
@@ -2614,7 +2614,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         )
         self.assertEqual(
             python[0]["directory"],
-            "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python",
+            "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python",
         )
         self.assertEqual(
             python[0]["outputs"][0]["path"],
@@ -2624,7 +2624,7 @@ class MeshValidationCatalogTest(unittest.TestCase):
         self.assertEqual(native[3]["directory"], "test/cfd/plateuns2dslau2")
 
     def test_python_cube_single_hex_runs_the_complete_cfd_smoke_chain(self):
-        cube_dir = self.root / "grid/stl_to_gmsh/3d/cube/single_hex/python"
+        cube_dir = self.root / "grid/stl_to_gmsh/3d/fixtures/cube/single_hex/python"
         (cube_dir / "script").mkdir(parents=True, exist_ok=True)
         (cube_dir / "script/layout.json").write_text(
             json.dumps({"mesh_dimension": 3}), encoding="utf-8"

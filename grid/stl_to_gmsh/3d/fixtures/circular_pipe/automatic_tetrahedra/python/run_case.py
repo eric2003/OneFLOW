@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-REPOSITORY_ROOT = Path(__file__).resolve().parents[6]
+REPOSITORY_ROOT = Path(__file__).resolve().parents[7]
 if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
 
@@ -16,8 +16,8 @@ from tools.verification.implementation_events import (
     prepare_implementation_event_directory,
 )
 
-REPOSITORY_ROOT = Path(__file__).resolve().parents[6]
-GENERATOR = REPOSITORY_ROOT / "grid/stl_to_gmsh/3d/circular_pipe/geometry/python/generate_circular_pipe.py"
+REPOSITORY_ROOT = Path(__file__).resolve().parents[7]
+GENERATOR = REPOSITORY_ROOT / "grid/stl_to_gmsh/3d/fixtures/circular_pipe/geometry/python/generate_circular_pipe.py"
 VOLUME_MESHER = REPOSITORY_ROOT / "grid/stl_to_gmsh/generate_volume_mesh.py"
 
 

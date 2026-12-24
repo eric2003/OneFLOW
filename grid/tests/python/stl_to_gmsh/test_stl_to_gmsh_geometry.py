@@ -645,7 +645,7 @@ $EndElements
                     self.assertEqual(summary["hexahedron_elements"], 0)
 
     def test_cube_single_hex_rejects_incomplete_boundary_groups(self):
-        case = ROOT / "grid" / "stl_to_gmsh" / "3d/cube/single_hex" / "python"
+        case = ROOT / "grid" / "stl_to_gmsh" / "3d/fixtures/cube/single_hex" / "python"
         config = json.loads(
             (case / "script" / "layout.json").read_text(encoding="utf-8")
         )

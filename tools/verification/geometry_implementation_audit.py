@@ -504,7 +504,10 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
         if not isinstance(directory, str) or not directory.replace("\\", "/").startswith(GEOMETRY_CASE_PREFIX):
             continue
         case_id = str(case.get("id", "<missing-id>"))
-        case_classification = "LEGACY" if case_id in compatibility["_baseline_case_ids"] else "STRICT_NEW"
+        case_classification = (
+            "FIXTURE" if case_id in compatibility["_fixture_case_ids"]
+            else ("LEGACY" if case_id in compatibility["_baseline_case_ids"] else "STRICT_NEW")
+        )
         case_dir = (root / directory.replace("\\", "/")).resolve()
         try:
             case_dir.relative_to(root)
@@ -759,13 +762,16 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
             "allowlist_missing": compatibility.get("allowlist_missing", False),
             "allowlist_entries": len(compatibility.get("entries", [])),
             "active_exemptions": sum(len(item.get("exemptions", [])) for item in compatibility.get("entries", [])),
+            "fixture_cases": sum(item.get("classification") == "FIXTURE" for item in inventory),
             "legacy_cases": sum(item.get("classification") == "LEGACY" for item in inventory),
             "strict_new_cases": sum(item.get("classification") == "STRICT_NEW" for item in inventory),
             "legacy_implementations": sum(impl.get("classification") == "LEGACY" for item in inventory for impl in item.get("implementations", [])),
             "strict_new_implementations": sum(impl.get("classification") == "STRICT_NEW" for item in inventory for impl in item.get("implementations", [])),
         },
         "summary": {
-            "cases_scanned": len(inventory), "catalog_records_without_execution": skipped,
+            "cases_scanned": len(inventory),
+            "fixture_cases": sum(item.get("classification") == "FIXTURE" for item in inventory),
+            "catalog_records_without_execution": skipped,
             "formal_missing_declarations": len(formal_omissions), "explicitly_unimplemented": len(unimplemented), "not_applicable": len(not_applicable),
             "structural_issue_count": len(set(structural_issues)), "native_build_registration_gaps": len(build_registration_gaps), "native_kernel_status": kernel["status"],
             "unregistered_geometry_directories": len(unregistered_directories),
@@ -778,6 +784,7 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
         "interpretation": {
             "formal_omission": "A discovered implementation kind has no catalog declaration.",
             "implementation_kind": "The catalog kind is the declared route category; target_kind identifies its migration destination and workspace. Actual CORE languages and completion are verified from implementation event records.",
+            "fixture": "Fixture classification is a scope label only; declared runners and their paths remain subject to normal structural validation. It does not disable functional tests.",
             "migration": "Only an explicitly listed current-kind to cpp target mismatch is temporarily accepted; Python and Hybrid continue to be audited as their current kinds.",
             "not_implemented": "The catalog explicitly declares the implementation unavailable; this is not a missing declaration.",
             "implemented_static_connection": "The runner exists and native adapter is statically recognizable; runtime correctness is not implied.",
@@ -803,6 +810,7 @@ def main(argv: list[str] | None = None) -> int:
         lines = [
             "OneFLOW Geometry Implementation Audit", f"Status: {summary['status']}",
             f"Cases scanned: {summary['cases_scanned']}",
+            f"Fixture cases: {summary['fixture_cases']}",
             f"Formal missing declarations: {summary['formal_missing_declarations']}",
             f"Explicitly not implemented: {summary['explicitly_unimplemented']}",
             f"Structural issues: {summary['structural_issue_count']}",

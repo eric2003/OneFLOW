@@ -10,7 +10,7 @@ import struct
 from collections import Counter
 from pathlib import Path
 
-REPOSITORY_ROOT = Path(__file__).resolve().parents[6]
+REPOSITORY_ROOT = Path(__file__).resolve().parents[7]
 DEFAULT_PARAMETERS = {
     "radius": 0.5,
     "length": 3.0,

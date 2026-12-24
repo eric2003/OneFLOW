@@ -106,7 +106,7 @@ class MeshProjectTest(unittest.TestCase):
         source = self.home / "prepared_case"
         (source / "input").mkdir(parents=True)
         (source / "script").mkdir()
-        stl = self.repository_root / "grid/stl_to_gmsh/3d/prolate_spheroid/automatic_tetrahedra/python/input/model.stl"
+        stl = self.repository_root / "grid/stl_to_gmsh/3d/fixtures/prolate_spheroid/automatic_tetrahedra/python/input/model.stl"
         (source / "input/model.stl").write_bytes(stl.read_bytes())
         (source / "script/layout.json").write_text(
             json.dumps({"mesh_dimension": 3, "mesh_size": 0.15, "boundary_name": "body", "surface_name": "fluid"}),
@@ -469,7 +469,7 @@ class MeshProjectTest(unittest.TestCase):
         project_root = self.home / "legacy_project"
         input_directory = project_root / "input"
         input_directory.mkdir(parents=True)
-        source = self.repository_root / "grid/stl_to_gmsh/3d/prolate_spheroid/automatic_tetrahedra/python/input/model.stl"
+        source = self.repository_root / "grid/stl_to_gmsh/3d/fixtures/prolate_spheroid/automatic_tetrahedra/python/input/model.stl"
         (input_directory / "model.stl").write_bytes(source.read_bytes())
         manifest = {
             "schema": "oneflow.mesh-generation-project",
@@ -490,7 +490,7 @@ class MeshProjectTest(unittest.TestCase):
         self.assertEqual(saved["mesh_case_id"], expected)
 
     def test_import_stl_copies_database_geometry_into_independent_project(self) -> None:
-        source = self.repository_root / "grid/stl_to_gmsh/3d/prolate_spheroid/automatic_tetrahedra/python/input/model.stl"
+        source = self.repository_root / "grid/stl_to_gmsh/3d/fixtures/prolate_spheroid/automatic_tetrahedra/python/input/model.stl"
         project = create_mesh_project_from_stl(self.repository_root, source, "imported_spheroid")
         self.assertTrue(project["stl_path"].is_file())
         self.assertNotEqual(project["stl_path"], source)
