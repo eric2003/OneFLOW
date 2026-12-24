@@ -15,22 +15,16 @@ from .path_utils import (
     relative_path_within,
 )
 from .user_data_paths import UserDataPaths
+from tools.mesh_cases import load_catalog
 
 _PROJECT_SCHEMA = "oneflow.mesh-generation-project"
 _GENERIC_3D_VALIDATION_CASE = "stl_to_gmsh_generic_3d_mesh_handoff"
 _LEGACY_GENERIC_3D_VALIDATION_CASE = "stl_to_gmsh_python_prolate_spheroid_automatic_tetrahedra"
 
 
-def _catalog(repository_root: Path) -> dict:
-    value = json.loads(
-        (Path(repository_root).resolve() / "grid/case_catalog.json").read_text(
-            encoding="utf-8"
-        )
-    )
-    if value.get("schema") != "oneflow.case-catalog":
-        raise ValueError("Unsupported OneFLOW Case catalog.")
-    return value
-
+def _catalog(root: Path) -> dict:
+    """Load the validated repository Case Catalog through its shared loader."""
+    return load_catalog(Path(root).resolve() / "grid" / "case_catalog.json")
 
 def _slug(value: str) -> str:
     result = re.sub(r"[^A-Za-z0-9_-]+", "_", value.strip()).strip("_")
