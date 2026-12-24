@@ -21,6 +21,7 @@ if str(REPOSITORY_ROOT) not in sys.path:
 from oneflow_python_runtime import python_subprocess_environment
 
 from grid.stl_to_gmsh.converter import inspect_msh4
+from grid.stl_to_gmsh.pipe_tee_surface_regions import OPERATING_MODES as PIPE_TEE_OPERATING_MODES
 from grid.stl_to_gmsh.run_report import build_run_report, format_run_summary, stage_result, write_run_report
 from tools.oneflow_gui.user_data_paths import UserDataPaths
 from tools.oneflow_gui.executable_discovery import discover_geometry_executable
@@ -40,9 +41,6 @@ _CFD_TEMPLATES = (
 )
 
 DEFAULT_PIPE_TEE_OPERATING_MODE = "main_left_branch_inlets"
-PIPE_TEE_OPERATING_MODES = (
-    "main_left_branch_inlets", "main_inlets", "branch_inlet",
-)
 
 
 def _catalog(root: Path) -> dict:
@@ -1864,17 +1862,11 @@ def _mesh_validation_stage_results(result, *, existing_mesh: bool = False) -> di
 
 def _pipe_tee_required_physical_groups(operating_mode: str) -> list[dict]:
     """Return the exact port and volume groups required for a T-junction mode."""
-    boundaries = {
-        "main_left_branch_inlets": (
-            "main_left_inflow", "branch_inflow", "main_right_outflow",
-        ),
-        "main_inlets": ("main_left_inflow", "main_right_inflow", "branch_outflow"),
-        "branch_inlet": ("main_left_outflow", "main_right_outflow", "branch_inflow"),
-    }
     try:
-        names = boundaries[operating_mode]
+        port_roles = PIPE_TEE_OPERATING_MODES[operating_mode]
     except KeyError as error:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode!r}") from error
+    names = tuple(subregion for _region, subregion in port_roles.values())
     return [
         {"name": "wall", "dimension": 2},
         *({"name": name, "dimension": 2} for name in names),
