@@ -1075,7 +1075,7 @@ class PipeTeeGeometryTest(unittest.TestCase):
                 ).read_text(encoding="utf-8").splitlines()
                 if line.strip()
             ]
-            direct_stages = {event["stage"]: event["status"] for event in direct_events}
+            direct_stages = {event["event_name"]: event["status"] for event in direct_events}
             self.assertEqual(direct_stages["gmsh_completed"], "PASS")
             self.assertEqual(direct_stages["physical_groups_validated"], "PASS")
             self.assertEqual(direct_stages["geometry_containment_validated"], "PASS")
