@@ -48,7 +48,7 @@ class PythonRuntimeBootstrapTest(unittest.TestCase):
             capture_output=True,
             text=True,
         )
-        return root, Path(completed.stdout.strip()), home
+        return root, Path(completed.stdout.strip()).resolve(), home.resolve()
 
     def test_grid_module_entry_uses_oneflow_home_cache_and_leaves_no_source_cache(self):
         root, cache, home = self._run_isolated_import("grid.stl_to_gmsh")
@@ -71,7 +71,7 @@ class PythonRuntimeBootstrapTest(unittest.TestCase):
             root, cache, _ = self._run_isolated_import(
                 "grid", {"ONEFLOW_HOME": str(user_root)}
             )
-            self.assertEqual(cache, user_root / "python" / "pycache")
+            self.assertEqual(cache, user_root.resolve() / "python" / "pycache")
             self.assertEqual(list(root.rglob("__pycache__")), [])
 
 
