@@ -49,6 +49,7 @@ def _catalog(root: Path) -> dict:
     """Load the validated repository Case Catalog through its shared loader."""
     return load_catalog(Path(root).resolve() / "grid" / "case_catalog.json")
 
+
 def _normalize_implementation_event_directory(case_directory: Path) -> Path:
     """Keep every route event stream in the case's single events/ directory.
 
