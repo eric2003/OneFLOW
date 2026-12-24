@@ -21,18 +21,15 @@ if str(GEO) not in sys.path:
 
 from generate_hexagonal_duct import generate
 from grid.stl_import.cut_surface_cli import main as cut_main
-from grid.stl_to_gmsh.mesh_validation import validate_msh4_mesh
 from grid.stl_to_gmsh.planar_cut import linear_duct_cut_arguments
-from grid.stl_to_gmsh.generate_volume_mesh import generate as mesh_stl
 from grid.stl_to_gmsh.gmsh_msh import GmshMshError, read_surface_triangles
-from grid.stl_to_gmsh.native_cpp_stl_volume_mesh import run_native_cpp_stl_volume_mesh
 from grid.stl_to_gmsh.swept_surface import write_binary_stl
+from grid.stl_to_gmsh.straight_duct_runtime import generate_and_validate_volume_mesh
 from tools.verification.implementation_events import (
     ImplementationStageEvent, prepare_implementation_event_directory,
 )
 from grid.stl_import.surface import _weld_vertices
 
-GROUPS = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")}
 SURFACE_GROUPS = ("wall", "inflow", "outflow")
 
 
@@ -309,48 +306,16 @@ def run_case(
 
             stl = cut_dir / "closed_surface.stl"
 
-        if native_cpp_volume_mesh:
-            _, summary = run_native_cpp_stl_volume_mesh(
-                geometry_executable, stl, input_dir / "region_manifest.json",
-                mesh, executable, mesh_size, events_directory=events_dir,
-                implementation_id=implementation_id, working_directory=case,
-            )
-            wall_patch_report = {
-                "patch_count": 1,
-                "strategy": "native_cpp_classify_reparametrize",
-                "feature_angle_degrees": 40.0,
-            }
-        else:
-            with ImplementationStageEvent(
-                events_dir / "volume_mesh_generation.events.jsonl", "volume_mesh_generation",
-                language="python", implementation_id=implementation_id, module="grid.stl_to_gmsh.generate_volume_mesh",
-            ):
-                report = mesh_stl(
-                    stl, mesh, executable, mesh_size, mesh_size,
-                    gmsh_num_threads=1, gmsh_algorithm_3d=gmsh_algorithm_3d,
-                    gmsh_random_factor_3d=0.0, gmsh_random_seed=1,
-                    gmsh_timeout_seconds=120.0,
-                    region_surface_topology=region_surface_topology,
-                )
-
-            if report.get("validated") is not True:
-                raise RuntimeError("Region-aware STL mesher did not validate")
-            generated_wall_patches = report["geometry_validation"].get(
-                "region_subregion_counts", {}
-            ).get("wall", 0)
-            wall_patch_report = {
-                "patch_count": max(1, generated_wall_patches),
-                "strategy": "automatic_feature_angle",
-                "feature_angle_degrees": 40.0,
-            }
-
-    if not (native_cpp_volume_mesh and route == "manual_stl"):
-        with ImplementationStageEvent(
-            events_dir / "mesh_validation.events.jsonl", "mesh_validation",
-            language="python", implementation_id=implementation_id,
-            module="grid.stl_to_gmsh.mesh_validation",
-        ):
-            summary = validate_msh4_mesh(mesh, GROUPS)
+        summary, wall_patch_report = generate_and_validate_volume_mesh(
+            source_stl=stl, mesh_file=mesh, gmsh_executable=executable,
+            mesh_size=mesh_size, gmsh_algorithm_3d=gmsh_algorithm_3d,
+            region_surface_topology=region_surface_topology,
+            events_directory=events_dir, implementation_id=implementation_id,
+            case_directory=case, input_directory=input_dir,
+            geometry_executable=geometry_executable,
+            native_cpp_volume_mesh=native_cpp_volume_mesh,
+            native_cpp_wall_patch_count=1,
+        )
 
     result = {
         "schema": "oneflow.straight-hexagonal-duct.route-validation",
