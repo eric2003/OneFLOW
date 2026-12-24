@@ -11,7 +11,7 @@ from pathlib import Path
 
 from mesh_cases import load_catalog, validate_case, validate_profile
 from case_lifecycle import validate_lifecycle_contract
-from tools.verification.history_fixture_path_audit import find_stale_fixture_references
+from verification.history_fixture_path_audit import find_stale_fixture_references
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]

@@ -36,11 +36,11 @@ def find_stale_fixture_references(repository_root: Path) -> list[str]:
         f"grid/stl_to_gmsh/3d/{name}/" for name in fixture_names
     )
     violations: list[str] = []
-    for relative_root in _SCAN_ROOTS:
-        scan_root = root / relative_root
-        if not scan_root.exists():
-            continue
-        for path in sorted(scan_root.rglob("*")):
+    scan_roots = [root / relative for relative in _SCAN_ROOTS if (root / relative).is_dir()]
+    candidates = [path for path in root.iterdir() if path.is_file()]
+    for scan_root in scan_roots:
+        candidates.extend(scan_root.rglob("*"))
+    for path in sorted(candidates):
             if not path.is_file() or path.suffix.lower() not in _TEXT_SUFFIXES:
                 continue
             try:
