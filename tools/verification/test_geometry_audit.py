@@ -269,6 +269,7 @@ class GeometryAuditTest(unittest.TestCase):
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
         catalog["cases"][0]["directory"] = "grid/mesh-layout/2d/minimal_rectangle"
         catalog["cases"][0]["group"] = "Mesh Layout"
+        (root / "grid/mesh-layout/2d/minimal_rectangle").mkdir(parents=True)
         catalog["cases"][0].pop("geometry_asset_ids", None)
         catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
         report = audit_repository(root)
