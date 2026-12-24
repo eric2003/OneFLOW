@@ -2,6 +2,7 @@ from __future__ import annotations
 import json, shutil, struct, subprocess, tempfile, unittest
 from pathlib import Path
 import sys
+from grid.tests.python.stl_to_gmsh.fixture_paths import THREE_D_FIXTURE_ROOT
 from grid.stl_to_gmsh.converter import (
     Stl2DError, _validate_tetrahedral_boundary, _weld_vertices,
     build_geo, convert, extract_boundary, inspect_msh4, read_stl,
@@ -315,7 +316,7 @@ $EndElements
         self.assertEqual(quality["worst_elements"][0]["element_tag"], 5)
 
     def test_unit_sphere_stl_is_closed_outward_and_genus_zero(self):
-        case = ROOT / "grid" / "stl_to_gmsh" / "3d" / "sphere" / "automatic_tetrahedra" / "python"
+        case = THREE_D_FIXTURE_ROOT / "sphere" / "automatic_tetrahedra" / "python"
         triangles = read_stl(case / "input" / "model.stl")
         report = validate_closed_genus_zero_surface(triangles, 1.0e-10)
         self.assertEqual(report["triangles"], 1280)
@@ -508,7 +509,7 @@ $EndElements
         self.assertFalse((source / "results").exists())
 
     def test_cube_single_hex_uses_layout_boundary_groups_for_all_six_faces(self):
-        case = ROOT / "grid" / "stl_to_gmsh" / "3d" / "cube" / "single_hex" / "python"
+        case = THREE_D_FIXTURE_ROOT / "cube" / "single_hex" / "python"
         with tempfile.TemporaryDirectory() as temp:
             geo = Path(temp) / "cube_single_hex.geo"
             report = convert(

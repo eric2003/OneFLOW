@@ -12,6 +12,7 @@ from pathlib import Path
 
 from grid.stl_to_gmsh.generate_stl_geometry import generate_geometry
 from grid.stl_to_gmsh.converter import convert
+from grid.tests.python.stl_to_gmsh.fixture_paths import THREE_D_FIXTURE_ROOT
 
 
 class StlGeometryGenerationTest(unittest.TestCase):
@@ -89,7 +90,7 @@ class StlGeometryGenerationTest(unittest.TestCase):
     def test_canonical_cylinder_fixture_matches_geometry_generator_defaults(self) -> None:
         repository_root = Path(__file__).resolve().parents[4]
         fixture = (
-            repository_root / "grid/stl_to_gmsh/3d/cylinder_internal_flow"
+            THREE_D_FIXTURE_ROOT / "cylinder_internal_flow"
             / "automatic_tetrahedra/python/input/model.stl"
         )
         fixture_manifest = fixture.with_suffix(".geometry.json")

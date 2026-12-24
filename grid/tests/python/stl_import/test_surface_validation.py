@@ -3,6 +3,7 @@ import math
 import unittest
 from grid.stl_import.surface import StlGeometryError
 from grid.stl_import.validation import analyze_surface
+from grid.tests.python.stl_to_gmsh.fixture_paths import THREE_D_FIXTURE_ROOT
 
 
 def tetrahedron(scale=1.0):
@@ -111,8 +112,8 @@ class StlSurfaceValidationTest(unittest.TestCase):
 
         repository_root = Path(__file__).resolve().parents[4]
         source = (
-            repository_root
-            / "grid" / "stl_to_gmsh" / "3d" / "cylinder_internal_flow"
+            THREE_D_FIXTURE_ROOT
+            / "cylinder_internal_flow"
             / "automatic_tetrahedra" / "python" / "input" / "model.stl"
         )
         inspector = repository_root / "grid" / "stl_import" / "inspect.py"
