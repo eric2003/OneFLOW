@@ -26,7 +26,7 @@ Historical fixtures with unknown original authorship or generator must remain ma
 
 ## Case references
 
-`grid/geometry/catalog.json` is the registry of reusable geometry identities used by `grid/stl_to_gmsh/`. `grid/case_catalog.json` remains the registry of runnable Cases and STL-to-Gmsh Cases reference these identities through `geometry_asset_ids`. The reference is an array so a Case can legitimately depend on more than one asset; each current STL-to-Gmsh geometry Case has one reference. Mesh Layout Cases do not reference this registry.
+`grid/stl/geometry/catalog.json` is the registry of reusable geometry identities used by `grid/stl_to_gmsh/`. `grid/case_catalog.json` remains the registry of runnable Cases and STL-to-Gmsh Cases reference these identities through `geometry_asset_ids`. The reference is an array so a Case can legitimately depend on more than one asset; each current STL-to-Gmsh geometry Case has one reference. Mesh Layout Cases do not reference this registry.
 
 The current registry contains 19 assets: 15 three-dimensional definitions and 4 two-dimensional definitions. All 82 catalog Cases under `grid/stl_to_gmsh/2d/` and `grid/stl_to_gmsh/3d/` reference these identities. A mesh-topology variant, implementation language, OCC route, STL export, planar cut, or volume mesh does not create a new geometry asset by itself. These counts describe current STL-to-Gmsh catalog coverage; the registries remain authoritative.
 
@@ -43,9 +43,9 @@ Asset-level provenance supports both the existing singular `provenance.generator
 ## Boundaries
 
 - `grid/case_catalog.json` remains the catalog of runnable development Cases.
-- `grid/geometry/catalog.json` is the catalog of reusable geometric assets for the STL-to-Gmsh workflow.
+- `grid/stl/geometry/catalog.json` is the catalog of reusable geometric assets for the STL-to-Gmsh workflow.
 - `grid/stl_to_gmsh/` remains the mesh-generation workflow and its examples; it consumes and produces representations registered in the geometry catalog.
-- `grid/mesh-layout/` has a separate geometry and topology contract. Its computational domains, blocks, interfaces, boundary labels, node counts and spacing distributions are not registered in `grid/geometry/catalog.json`.
+- `grid/mesh-layout/geometry/` owns Mesh Layout domain definitions and parameter sets; `grid/mesh-layout/` Cases own their blocks, interfaces, boundary labels, node counts and spacing distributions. They do not reference `grid/stl/geometry/catalog.json`.
 - Runtime artifacts belong in the user's OneFLOW workspace, not in this source-controlled registry.
 
 The repository catalog is read-only reference metadata. User-imported assets are stored separately under ``~/.oneflow/geometry-library/assets/`` (or ``ONEFLOW_HOME``), with content-derived IDs and SHA-256 checksums. The current non-STL importer registers STEP/STP, IGES/IGS, BREP, OBJ, PLY, XYZ, PTS, PCD and OneFLOW ``.implicit.json`` files without parsing them. A successful registration is not proof of geometric validity, preview support, or meshing support. Those capabilities require explicit format adapters and per-format verification.
