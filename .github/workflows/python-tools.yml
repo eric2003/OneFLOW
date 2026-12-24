@@ -399,6 +399,8 @@ jobs:
         run: python -m unittest tools.oneflow_gui.test_test_runner tools.oneflow_gui.test_test_inventory
       - name: Test GUI launcher configuration
         run: python -m unittest tools.oneflow_gui.test_launcher
+      - name: Test Python runtime cache isolation and source artifact audit
+        run: python -m unittest tools.oneflow_gui.test_python_runtime tools.verification.test_python_source_artifact_audit
       - name: Test cross-platform executable discovery
         run: python -m unittest tools.oneflow_gui.test_executable_discovery
       - name: Test process tree lifecycle
