@@ -522,9 +522,9 @@ or running one does not overwrite another implementation's evidence.
 
 The **Python only**, **Hybrid only**, and **C++ only** shortcuts select exactly
 the corresponding branch. **All implementations** selects all available
-branches. Existing Gmsh meshes remain in their own **Existing Gmsh Mesh**
-category and are not mislabeled as geometry producers. All three producer
-branches continue to use the shared downstream MSH4 inspection,
+branches. Existing MSH files are not selector entries; open a mesh
+project to invoke its project-scoped validation action with the exact MSH path.
+All three producer branches continue to use the shared downstream MSH4 inspection,
 Gmsh-to-CGNS conversion, CGNS-to-OneFLOW ingestion, and bounded CFD smoke
 stages.
 
