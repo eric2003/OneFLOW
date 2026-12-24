@@ -8,6 +8,8 @@ import argparse
 import json
 from collections import defaultdict
 from pathlib import Path
+
+from tools.oneflow_gui.path_utils import relative_path_within
 from typing import Any
 
 EVENT_SCHEMA = "oneflow.execution-stage-event"
@@ -23,7 +25,9 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
     identities: set[str] = set()
     modules: set[str] = set()
     stages: set[str] = set()
-    lifecycle_events: list[str] = []
+    lifecycle_events: dict[str, list[str]] = defaultdict(list)
+    failed_stages: set[str] = set()
+    interrupted_stages: set[str] = set()
     execution_contexts: dict[str, dict[str, str]] = {}
     hard_invalid = False
     missing_contract = False
@@ -85,7 +89,28 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
                 issues.append(f"line {line_number}: invalid event kind {event_kind!r}")
                 hard_invalid = True
             elif event_kind in {"stage_start", "stage_end"}:
-                lifecycle_events.append(event_kind)
+                lifecycle_stage = event.get("stage_id", event.get("stage"))
+                outcome = event.get("status")
+                if event_kind == "stage_start" and outcome != "RUNNING":
+                    issues.append(
+                        f"line {line_number}: stage_start must have status RUNNING"
+                    )
+                    hard_invalid = True
+                elif event_kind == "stage_end" and outcome not in {"PASS", "FAIL", "INTERRUPTED"}:
+                    issues.append(
+                        f"line {line_number}: stage_end has invalid terminal status {outcome!r}"
+                    )
+                    hard_invalid = True
+                if isinstance(lifecycle_stage, str) and lifecycle_stage.strip():
+                    lifecycle_events[lifecycle_stage].append(event_kind)
+                    if event_kind == "stage_end":
+                        if outcome == "FAIL":
+                            failed_stages.add(lifecycle_stage)
+                        elif outcome == "INTERRUPTED":
+                            interrupted_stages.add(lifecycle_stage)
+                else:
+                    issues.append(f"line {line_number}: lifecycle event has no stage identity")
+                    missing_contract = True
         if not isinstance(language, str) or language not in LANGUAGES:
             issues.append(f"line {line_number}: missing or invalid language")
             missing_contract = True
@@ -118,31 +143,37 @@ def inspect_event_file(path: Path) -> dict[str, Any]:
     if len(execution_contexts) > 1:
         issues.append("event file contains multiple execution identities")
         hard_invalid = True
-    if lifecycle_events:
-        starts = lifecycle_events.count("stage_start")
-        ends = lifecycle_events.count("stage_end")
+    for lifecycle_stage, events in sorted(lifecycle_events.items()):
+        starts = events.count("stage_start")
+        ends = events.count("stage_end")
         if starts != 1 or ends != 1:
             issues.append(
-                "stage lifecycle is incomplete or duplicated "
+                f"stage {lifecycle_stage!r} lifecycle is incomplete or duplicated "
                 f"(stage_start={starts}, stage_end={ends})"
             )
             missing_contract = True
-        elif lifecycle_events.index("stage_end") < lifecycle_events.index("stage_start"):
-            issues.append("stage_end occurs before stage_start")
+        elif events.index("stage_end") < events.index("stage_start"):
+            issues.append(f"stage {lifecycle_stage!r} ends before it starts")
             hard_invalid = True
     if len(identities) > 1:
         issues.append("conflicting implementation_id values in one event file")
         hard_invalid = True
+    for stage in sorted(failed_stages):
+        issues.append(f"stage {stage!r} ended with FAIL")
+    for stage in sorted(interrupted_stages):
+        issues.append(f"stage {stage!r} ended with INTERRUPTED")
     if hard_invalid:
         status = "INVALID"
-    elif missing_contract or not languages or not event_count:
+    elif missing_contract or failed_stages or interrupted_stages or not languages or not event_count:
         status = "LEGACY_NO_TRACE" if not languages else "INCOMPLETE"
     else:
         status = "VALID"
     return {
         "path": str(path), "status": status,
         "languages": sorted(languages), "modules": sorted(modules), "implementation_ids": sorted(identities),
-        "stages": sorted(stages), "events": event_count, "issues": issues,
+        "stages": sorted(stages), "failed_stages": sorted(failed_stages),
+        "interrupted_stages": sorted(interrupted_stages),
+        "events": event_count, "issues": issues,
         "execution_contexts": list(execution_contexts.values()),
     }
 
@@ -158,8 +189,8 @@ def classify_languages(languages: set[str]) -> str:
     return "Hybrid"
 
 
-def scan_implementation_logs(root: Path) -> dict[str, Any]:
-    """Scan all event logs below root and aggregate by event-file directory."""
+def scan_implementation_logs(root: Path, expected_stages: set[str] | None = None) -> dict[str, Any]:
+    """Scan event logs and optionally verify a caller-declared route stage contract."""
     root = Path(root).expanduser().resolve()
     if not root.is_dir():
         return {"root": str(root), "status": "INVALID", "implementations": [],
@@ -190,7 +221,7 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
             report["issues"].append("event file contains multiple root execution identities")
             report["status"] = "INVALID"
         else:
-            relative_parts = path.relative_to(root).parts
+            relative_parts = relative_path_within(path, root).parts
             implementation_parts = {"cpp", "hybrid", "python"}
             matching = [
                 index for index, part in enumerate(relative_parts[:-1])
@@ -226,6 +257,14 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
         invalid = [report for report in reports if report["status"] == "INVALID"]
         incomplete = [report for report in reports
                       if report["status"] in {"INCOMPLETE", "LEGACY_NO_TRACE"}]
+        incomplete.extend(
+            {"reason": f"CORE stage {stage} failed"}
+            for report in reports for stage in report.get("failed_stages", [])
+        )
+        incomplete.extend(
+            {"reason": f"CORE stage {stage} was interrupted"}
+            for report in reports for stage in report.get("interrupted_stages", [])
+        )
         implementation_ids = {
             identifier for report in reports
             for identifier in report.get("implementation_ids", [])
@@ -289,6 +328,12 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
                 current_id = next_parent
         if len(implementation_ids) > 1 and not execution_nodes:
             invalid.append({"reason": "conflicting implementation_id values across legacy stage logs"})
+        observed_stages = {stage for report in reports for stage in report.get("stages", [])}
+        missing_stages = sorted((expected_stages or set()) - observed_stages)
+        incomplete.extend(
+            {"reason": f"required CORE stage has no event evidence: {stage}"}
+            for stage in missing_stages
+        )
         classification = classify_languages(all_languages)
         if invalid:
             status = "INVALID"
@@ -304,6 +349,9 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
             "languages": sorted(all_languages),
             "modules": sorted({module for report in reports for module in report.get("modules", [])}),
             "implementation_ids": sorted(implementation_ids),
+            "observed_stages": sorted(observed_stages),
+            "missing_stages": missing_stages,
+            "required_stages": sorted(expected_stages or set()),
             "event_files": reports,
             "execution_graph": bool(execution_nodes),
             "execution_graph_issues": [
@@ -317,6 +365,10 @@ def scan_implementation_logs(root: Path) -> dict[str, Any]:
     ]
     if not files:
         diagnostics.append(f"No *.events.jsonl files found under {root}")
+        diagnostics.extend(
+            f"required CORE stage has no event evidence: {stage}"
+            for stage in sorted(expected_stages or set())
+        )
     for item in results:
         diagnostics.extend(
             f"{item['implementation_directory']}: {issue}"
@@ -344,8 +396,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("root", type=Path, help="Run-output or project directory to scan recursively")
     parser.add_argument("--json", action="store_true", help="Print machine-readable JSON")
+    parser.add_argument("--expected-stage", action="append", default=[],
+                        help="Required CORE stage; repeat for each stage in the route contract")
     args = parser.parse_args(argv)
-    report = scan_implementation_logs(args.root)
+    report = scan_implementation_logs(args.root, set(args.expected_stage))
     if args.json:
         print(json.dumps(report, indent=2, ensure_ascii=False))
     else:

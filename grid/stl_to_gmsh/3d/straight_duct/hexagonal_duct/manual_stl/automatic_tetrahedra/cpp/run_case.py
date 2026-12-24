@@ -13,4 +13,4 @@ if str(ROUTE_ROOT) not in sys.path:
 from run_case import main
 
 if __name__ == "__main__":
-    raise SystemExit(main("manual_stl", use_cpp_geometry=True))
+    raise SystemExit(main("manual_stl", use_cpp_geometry=True, use_native_cpp_mesher=True))

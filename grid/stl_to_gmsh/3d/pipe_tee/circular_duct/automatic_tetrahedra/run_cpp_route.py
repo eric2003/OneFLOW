@@ -26,7 +26,9 @@ from cut_planes import build_circular_tee_cut_planes
 from route_validation import validate_mesh as _validate_mesh
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
-from tools.verification.implementation_events import ImplementationStageEvent
+from tools.verification.implementation_events import (
+    ImplementationStageEvent, prepare_implementation_event_directory,
+)
 
 
 ROUTES = ("occ_to_stl", "manual_stl", "generic_planar_cut")
@@ -93,12 +95,13 @@ def _native_cut_command(
     request = {
         "schema": "oneflow.generic-multi-plane-cut-request",
         "version": 1,
-        "planes": planes,
-        "region_assignments": [
+        "planes": [
             {
-                "plane_name": plane["name"],
-                "subregion_name": region_mapping[plane["name"]][1],
-                "parent_region": region_mapping[plane["name"]][0],
+                **plane,
+                "boundary": {
+                    "subregion_name": region_mapping[plane["name"]][1],
+                    "parent_region": region_mapping[plane["name"]][0],
+                },
             }
             for plane in planes
         ],
@@ -170,7 +173,7 @@ def run_case(
     inputs.mkdir(parents=True, exist_ok=True)
     results.mkdir(parents=True, exist_ok=True)
     events_directory = root / "events"
-    events_directory.mkdir(parents=True, exist_ok=True)
+    prepare_implementation_event_directory(events_directory)
     implementation_id = f"stl_to_gmsh.circular_duct.{route}"
 
     generic = route == "generic_planar_cut"

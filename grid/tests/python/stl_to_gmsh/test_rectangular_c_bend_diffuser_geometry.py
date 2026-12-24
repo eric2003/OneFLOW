@@ -145,6 +145,20 @@ class RectangularCBendGeometryTest(unittest.TestCase):
                 self.assertEqual(groups,expected,route)
                 self.assertGreater(report["mesh_summary"]["tetrahedron_elements"],0,route)
                 self.assertGreater(report["mesh_summary"]["triangle_elements"],0,route)
+                if route=="manual_stl":
+                    native_report=report["native_volume_mesh_report"]
+                    self.assertEqual(native_report["status"],"success")
+                    self.assertTrue(native_report["validated"])
+                    implementation_id="stl_to_gmsh.variable_section_duct.rectangular_c_bend_diffuser.manual_stl"
+                    for stage in ("source_stl_generation","volume_mesh_generation"):
+                        with self.subTest(native_cpp_stage=stage):
+                            event_path=Path(temp)/"events"/f"{stage}.events.jsonl"
+                            events=[json.loads(line) for line in event_path.read_text(encoding="utf-8").splitlines()]
+                            self.assertEqual({event["language"] for event in events},{"cpp"})
+                            self.assertEqual({event["role"] for event in events},{"core"})
+                            self.assertEqual({event["implementation_id"] for event in events},{implementation_id})
+                            self.assertIn("PASS",{event["status"] for event in events if event["event"]=="stage_end"})
+                    self.assertFalse((Path(temp)/"events"/"mesh_validation.events.jsonl").exists())
 
 
     def test_cpp_builder_matches_python_contract_and_analytic_volume(self):
@@ -214,5 +228,11 @@ class RectangularCBendGeometryTest(unittest.TestCase):
         ):
             self.assertIn(f'"{stage}"', source)
         self.assertIn('"cpp" if geometry_executable is not None else "python"', source)
+        self.assertIn("run_native_cpp_stl_volume_mesh", source)
+        self.assertIn("native_cpp_volume_mesh", source)
+        cpp_adapter=(ROOT/"grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/manual_stl/automatic_tetrahedra/cpp/run_case.py").read_text(encoding="utf-8")
+        hybrid_adapter=(ROOT/"grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/manual_stl/automatic_tetrahedra/hybrid/run_case.py").read_text(encoding="utf-8")
+        self.assertIn("native_cpp_volume_mesh=True", cpp_adapter)
+        self.assertNotIn("native_cpp_volume_mesh", hybrid_adapter)
 
 if __name__=="__main__": unittest.main()

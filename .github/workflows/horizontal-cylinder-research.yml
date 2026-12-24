@@ -27,9 +27,19 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - name: Configure runner-local OneFLOW Python cache directories
+        shell: bash
+        run: |
+          oneflow_home="$RUNNER_TEMP/oneflow-user-data"
+          python_cache="$oneflow_home/python/pycache"
+          ruff_cache="$oneflow_home/python/ruff-cache"
+          mkdir -p "$python_cache" "$ruff_cache"
+          echo "ONEFLOW_HOME=$oneflow_home" >> "$GITHUB_ENV"
+          echo "PYTHONPYCACHEPREFIX=$python_cache" >> "$GITHUB_ENV"
+          echo "RUFF_CACHE_DIR=$ruff_cache" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup-python
         with:
-          python-version: "3.11"
+          profile: research
       - name: Install Gmsh runtime dependency
         run: |
           sudo apt-get update
@@ -63,7 +73,7 @@ jobs:
             --routes force_parametrizable_patches classifier_default make_simply_connected_topology
       - name: Upload STL remeshing comparison evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: circular-tee-stl-remeshing-comparison
           path: ${{ runner.temp }}/stl-remeshing/

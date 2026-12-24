@@ -26,10 +26,10 @@
       "grid/stl_to_gmsh/converter.py",
       "grid/stl_to_gmsh/generate_volume_mesh.py",
       "tools/oneflow_gui/mesh_project.py",
-      "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/script/cutting.json",
-      "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/cpp/script/grid.txt",
-      "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/cpp/script/layout.json",
-      "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python/run_cylinder_oblique_cut.py",
+      "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/script/cutting.json",
+      "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/cpp/script/grid.txt",
+      "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/cpp/script/layout.json",
+      "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python/run_cylinder_oblique_cut.py",
       "tools/oneflow_gui/oblique_cylinder_cut_dialog.py",
       "tools/oneflow_gui/mesh_validation.py",
       "grid/case_catalog.json",
@@ -143,9 +143,9 @@
   "documentation": {
     "paths": [
       "docs/source/stl_generic_surface_cutting.rst",
-      "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/script/cutting.json",
-      "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python/README.md",
-      "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/cpp/README.md",
+      "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/script/cutting.json",
+      "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python/README.md",
+      "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/cpp/README.md",
       "tools/oneflow_gui/oblique_cylinder_cut_dialog.py",
       "tools/oneflow_gui/mesh_validation.py",
       "grid/case_catalog.json"

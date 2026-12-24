@@ -233,7 +233,9 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
         "C++ Gmsh integration is enabled in the dedicated geometry CI job",
     )
     def test_cpp_manual_stl_route_matches_python_and_generates_valid_gmsh_volume_mesh(self):
-        from grid.stl_to_gmsh.run_variable_section_pipe_cpp_case import run_case
+        from grid.stl_to_gmsh.run_variable_section_pipe_cpp_case import (
+            _compare_manual_cpp_with_python, generate_python_reference, run_case,
+        )
 
         with tempfile.TemporaryDirectory() as temp:
             mesh = run_case(
@@ -241,6 +243,7 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
                 gmsh=shutil.which("gmsh"),
                 mesh_size=0.25,
                 executable=Path(os.environ["ONEFLOW_GEOMETRY_EXECUTABLE"]),
+                native_cpp_volume_mesh=True,
             )
             self.assertTrue(mesh.is_file())
             self.assertEqual(mesh.name, "diffuser.msh")
@@ -248,7 +251,18 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
                 mesh.with_suffix(".route-report.json").read_text(encoding="utf-8")
             )
             self.assertTrue(report["validated"])
-            self.assertTrue(report["python_reference_parity"]["matched"])
+            cpp_manifest = json.loads(
+                (Path(temp) / "input" / "diffuser_manual_cpp.geometry.json")
+                .read_text(encoding="utf-8")
+            )
+            with tempfile.TemporaryDirectory(dir=Path(temp) / "input") as reference_dir:
+                python_reference = generate_python_reference(Path(reference_dir) / "reference.stl")
+            parity = _compare_manual_cpp_with_python(
+                cpp_manifest, python_reference, cpp_manifest["parameters"]
+            )
+            self.assertTrue(parity["matched"])
+            self.assertIsNone(report["python_reference_parity"])
+            self.assertTrue(report["volume_mesh_report"].endswith(".volume-mesh.report.json"))
             self.assertEqual(report["route"], "manual_stl")
             groups = {
                 (item["dimension"], item["name"])
@@ -259,6 +273,14 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
                 {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")},
             )
             self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+            events = [
+                json.loads(line)
+                for line in (Path(temp) / "events" / "volume_mesh_generation.events.jsonl")
+                .read_text(encoding="utf-8").splitlines()
+            ]
+            self.assertTrue(events)
+            self.assertTrue(all(event["language"] == "cpp" for event in events))
+            self.assertFalse((Path(temp) / "events" / "mesh_validation.events.jsonl").exists())
 
     @unittest.skipUnless(
         os.environ.get("ONEFLOW_RUN_GMSH_TESTS") == "1"
@@ -275,6 +297,7 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
                 mesh = run_case(
                     Path(temporary), route=route, gmsh=shutil.which("gmsh"),
                     mesh_size=0.25, executable=executable,
+                    native_cpp_volume_mesh=(route == "manual_stl"),
                 )
                 self.assertTrue(mesh.is_file())
                 report = json.loads(
@@ -292,7 +315,8 @@ class StraightCircularDiffuserGeometryTest(unittest.TestCase):
                 )
                 self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
                 if route == "manual_stl":
-                    self.assertTrue(report["python_reference_parity"]["matched"])
+                    self.assertIsNone(report["python_reference_parity"])
+                    self.assertTrue(report["volume_mesh_report"].endswith(".volume-mesh.report.json"))
                 elif route == "occ_to_stl":
                     self.assertEqual(
                         set(report["artifacts"]["surface_export_report"]["region_triangle_counts"]),

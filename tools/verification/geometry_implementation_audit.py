@@ -7,6 +7,12 @@ import sys
 from pathlib import Path
 from typing import Any
 
+_REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+if str(_REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPOSITORY_ROOT))
+
+from tools.oneflow_gui.path_utils import is_path_within, relative_path_within
+
 try:
     from .geometry_compatibility_policy import (
         implementation_is_legacy, is_exempt, cpp_migration_is_exempt, load_geometry_compatibility_policy,
@@ -36,7 +42,7 @@ def _repo_file(root: Path, relative: Any) -> Path | None:
         return None
     candidate = (root / relative.replace("\\", "/")).resolve()
     try:
-        candidate.relative_to(root.resolve())
+        relative_path_within(candidate, root)
     except ValueError:
         return None
     return candidate if candidate.is_file() else None
@@ -83,7 +89,7 @@ def _native_kernel_status(root: Path) -> dict[str, Any]:
         (root / "codes/geometry/gmsh/src").resolve(),
     )
     unregistered_sources = [
-        source.relative_to(root).as_posix()
+        relative_path_within(source, root).as_posix()
         for source in [*kernel_sources, *cli_sources]
         if source.name not in cmake_text
         and not any(
@@ -197,7 +203,7 @@ def _discovered_runner_kinds(case_directory: Path) -> list[str]:
             runner.name.startswith("run_") and runner.name.endswith("_case.py")
         ):
             continue
-        parts = case_parts | {part.lower() for part in runner.relative_to(case_directory).parts}
+        parts = case_parts | {part.lower() for part in relative_path_within(runner, case_directory).parts}
         if "hybrid" in parts:
             kinds.add("hybrid")
         elif "cpp" in parts:
@@ -217,7 +223,7 @@ def _runner_layout(root: Path, case: dict[str, Any], implementation: dict[str, A
     if isinstance(declared_directory, str) and declared_directory.strip():
         expected = (root / declared_directory.replace("\\", "/")).resolve()
         try:
-            script_file.relative_to(expected)
+            relative_path_within(script_file, expected)
         except ValueError:
             return "MISMATCH"
 
@@ -225,38 +231,43 @@ def _runner_layout(root: Path, case: dict[str, Any], implementation: dict[str, A
     if isinstance(case_directory, str):
         case_root = (root / case_directory.replace("\\", "/")).resolve()
         try:
-            script_file.relative_to(case_root)
+            relative_to_case = relative_path_within(script_file, case_root)
         except ValueError:
-            pass
-        else:
+            relative_to_case = None
+
+        if relative_to_case is not None:
             kind = implementation.get("kind")
-            hybrid_directory = case_root / "hybrid"
-            if (
-                implementation.get("id") == "hybrid"
-                or implementation.get("workspace_component") == "hybrid"
-            ):
+            target_kind = implementation.get("target_kind")
+            component = (
+                implementation.get("workspace_component")
+                or target_kind
+                or ("cpp" if kind == "native_cpp_cli" else kind)
+            )
+            if component in {"python", "hybrid", "cpp"}:
+                component_root = (
+                    case_root if case_root.name == component else case_root / component
+                )
                 try:
-                    script_file.relative_to(hybrid_directory)
+                    relative_path_within(script_file, component_root)
                     return "LOCAL"
                 except ValueError:
-                    if "hybrid" in script_file.stem.lower():
-                        return "LOCAL"
-                    if implementation.get("shared_runner") is True or script_path.startswith("grid/stl_to_gmsh/"):
-                        return "SHARED"
+                    pass
+
+                # A sibling language directory is never a valid substitute
+                # for the selected target workspace. Shared adapters may live
+                # at the Case root, but must not be mistaken for another route.
+                if relative_to_case.parts and relative_to_case.parts[0].lower() in {
+                    "python", "hybrid", "cpp"
+                }:
                     return "MISMATCH"
-            python_directory, cpp_directory = case_root / "python", case_root / "cpp"
-            if python_directory.is_dir() and cpp_directory.is_dir() and kind in {"python", "cpp"}:
-                expected = case_root / kind
-                try:
-                    script_file.relative_to(expected)
-                    return "LOCAL"
-                except ValueError:
-                    source = script_file.read_text(encoding="utf-8", errors="replace")
-                    # A single Python adapter may intentionally dispatch both
-                    # languages, but only when the C++ branch is explicit.
-                    if kind == "cpp" and _supports_shared_cpp_mode(source):
-                        return "SHARED_LANGUAGE_DISPATCH"
-                    return "MISMATCH"
+                if implementation.get("shared_runner") is True or script_path.startswith(
+                    "grid/stl_to_gmsh/"
+                ):
+                    return "SHARED"
+                source = script_file.read_text(encoding="utf-8", errors="replace")
+                if component == "cpp" and _supports_shared_cpp_mode(source):
+                    return "SHARED_LANGUAGE_DISPATCH"
+                return "MISMATCH"
             return "LOCAL"
 
     if implementation.get("shared_runner") is True or script_path.startswith("grid/stl_to_gmsh/"):
@@ -272,6 +283,50 @@ def _supports_shared_cpp_mode(source: str) -> bool:
         and "subprocess.run" in source
     )
 
+
+
+
+def _resolve_runpy_path(
+    root: Path, current_file: Path, expression: ast.expr,
+    assigned_path_expressions: dict[str, ast.expr],
+) -> Path | None:
+    """Resolve the common local Path(...) / runpy.run_path wrapper forms."""
+    if (
+        isinstance(expression, ast.Call)
+        and isinstance(expression.func, ast.Name)
+        and expression.func.id == "str"
+        and expression.args
+    ):
+        expression = expression.args[0]
+    if isinstance(expression, ast.Name):
+        expression = assigned_path_expressions.get(expression.id, expression)
+    if not (
+        isinstance(expression, ast.BinOp)
+        and isinstance(expression.op, ast.Div)
+        and isinstance(expression.right, ast.Constant)
+        and isinstance(expression.right.value, str)
+    ):
+        return None
+
+    base_expression = expression.left
+    base: Path | None = None
+    if isinstance(base_expression, ast.Name) and base_expression.id in {"ROOT", "REPOSITORY_ROOT"}:
+        base = root
+    elif (
+        isinstance(base_expression, ast.Subscript)
+        and isinstance(base_expression.value, ast.Attribute)
+        and base_expression.value.attr == "parents"
+        and isinstance(base_expression.slice, ast.Constant)
+        and isinstance(base_expression.slice.value, int)
+    ):
+        try:
+            base = current_file.resolve().parents[base_expression.slice.value]
+        except IndexError:
+            return None
+    if base is None:
+        return None
+    resolved = (base / expression.right.value).resolve()
+    return resolved if is_path_within(resolved, root) and resolved.is_file() else None
 
 
 def _imported_python_sources(root: Path, entry: Path) -> list[str]:
@@ -325,6 +380,22 @@ def _imported_python_sources(root: Path, entry: Path) -> list[str]:
             elif (
                 isinstance(node, ast.Call)
                 and isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id == "runpy"
+                and node.func.attr == "run_path"
+                and node.args
+            ):
+                # Route wrappers commonly delegate to a shared implementation
+                # with runpy.run_path(str(RUNNER_PATH)). Follow that local file
+                # so native-dispatch validation sees the actual CORE runner.
+                resolved = _resolve_runpy_path(
+                    root, path, node.args[0], assigned_path_expressions
+                )
+                if resolved is not None and resolved not in visited:
+                    pending.append(resolved)
+            elif (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
                 and node.func.attr == "spec_from_file_location"
                 and len(node.args) >= 2
             ):
@@ -366,7 +437,7 @@ def _imported_python_sources(root: Path, entry: Path) -> list[str]:
                                 continue
                             resolved = (base / candidate.right.value).resolve()
                             try:
-                                resolved.relative_to(root.resolve())
+                                relative_path_within(resolved, root)
                             except ValueError:
                                 continue
                             if resolved.is_file() and resolved not in visited:
@@ -377,7 +448,7 @@ def _imported_python_sources(root: Path, entry: Path) -> list[str]:
             module_path = Path(*module.split("."))
             for base in (path.parent, *path.parents):
                 try:
-                    base.relative_to(root)
+                    relative_path_within(base, root)
                 except ValueError:
                     continue
                 candidates = (
@@ -476,7 +547,7 @@ def _discover_geometry_runner_directories(root: Path, catalog: dict[str, Any]) -
             if candidate.name in {"python", "cpp"}:
                 candidate = candidate.parent
             discovered.add(candidate)
-    return sorted(item.relative_to(root).as_posix() for item in discovered)
+    return sorted(relative_path_within(item, root).as_posix() for item in discovered)
 
 
 def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
@@ -499,10 +570,13 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
         if not isinstance(directory, str) or not directory.replace("\\", "/").startswith(GEOMETRY_CASE_PREFIX):
             continue
         case_id = str(case.get("id", "<missing-id>"))
-        case_classification = "LEGACY" if case_id in compatibility["_baseline_case_ids"] else "STRICT_NEW"
+        case_classification = (
+            "FIXTURE" if case_id in compatibility["_fixture_case_ids"]
+            else ("LEGACY" if case_id in compatibility["_baseline_case_ids"] else "STRICT_NEW")
+        )
         case_dir = (root / directory.replace("\\", "/")).resolve()
         try:
-            case_dir.relative_to(root)
+            relative_path_within(case_dir, root)
         except ValueError:
             structural_issues.append(f"{case_id}: case directory escapes repository: {directory}")
             continue
@@ -562,6 +636,27 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
             target_kind = implementation.get("target_kind")
             migration = implementation.get("migration")
             work_languages = implementation.get("work_languages")
+            workspace_component = implementation.get("workspace_component")
+            expected_component = target_kind or (
+                "cpp" if kind == "native_cpp_cli" else kind
+            )
+            if target_kind is not None and workspace_component is None:
+                structural_issues.append(
+                    f"{case_id}/{implementation_id}: workspace_component is required "
+                    f"for target_kind {target_kind!r}"
+                )
+            elif workspace_component is not None:
+                if workspace_component not in {"python", "hybrid", "cpp"}:
+                    structural_issues.append(
+                        f"{case_id}/{implementation_id}: unsupported workspace_component "
+                        f"{workspace_component!r}"
+                    )
+                elif workspace_component != expected_component:
+                    structural_issues.append(
+                        f"{case_id}/{implementation_id}: workspace_component "
+                        f"{workspace_component!r} must match intended target "
+                        f"{expected_component!r}"
+                    )
             language_set = set(work_languages) if isinstance(work_languages, list) else set()
             if target_kind == "cpp" and language_set == {"cpp"}:
                 kind = "cpp"
@@ -733,13 +828,16 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
             "allowlist_missing": compatibility.get("allowlist_missing", False),
             "allowlist_entries": len(compatibility.get("entries", [])),
             "active_exemptions": sum(len(item.get("exemptions", [])) for item in compatibility.get("entries", [])),
+            "fixture_cases": sum(item.get("classification") == "FIXTURE" for item in inventory),
             "legacy_cases": sum(item.get("classification") == "LEGACY" for item in inventory),
             "strict_new_cases": sum(item.get("classification") == "STRICT_NEW" for item in inventory),
             "legacy_implementations": sum(impl.get("classification") == "LEGACY" for item in inventory for impl in item.get("implementations", [])),
             "strict_new_implementations": sum(impl.get("classification") == "STRICT_NEW" for item in inventory for impl in item.get("implementations", [])),
         },
         "summary": {
-            "cases_scanned": len(inventory), "catalog_records_without_execution": skipped,
+            "cases_scanned": len(inventory),
+            "fixture_cases": sum(item.get("classification") == "FIXTURE" for item in inventory),
+            "catalog_records_without_execution": skipped,
             "formal_missing_declarations": len(formal_omissions), "explicitly_unimplemented": len(unimplemented), "not_applicable": len(not_applicable),
             "structural_issue_count": len(set(structural_issues)), "native_build_registration_gaps": len(build_registration_gaps), "native_kernel_status": kernel["status"],
             "unregistered_geometry_directories": len(unregistered_directories),
@@ -751,7 +849,8 @@ def audit_geometry_implementations(repository_root: Path) -> dict[str, Any]:
         "structural_issues": sorted(set(structural_issues)),
         "interpretation": {
             "formal_omission": "A discovered implementation kind has no catalog declaration.",
-            "implementation_kind": "The implementation kind is its current execution classification; target_kind is a migration destination, not a current implementation declaration.",
+            "implementation_kind": "The catalog kind is the declared route category; target_kind identifies its migration destination and workspace. Actual CORE languages and completion are verified from implementation event records.",
+            "fixture": "Fixture classification is a scope label only; declared runners and their paths remain subject to normal structural validation. It does not disable functional tests.",
             "migration": "Only an explicitly listed current-kind to cpp target mismatch is temporarily accepted; Python and Hybrid continue to be audited as their current kinds.",
             "not_implemented": "The catalog explicitly declares the implementation unavailable; this is not a missing declaration.",
             "implemented_static_connection": "The runner exists and native adapter is statically recognizable; runtime correctness is not implied.",
@@ -777,6 +876,7 @@ def main(argv: list[str] | None = None) -> int:
         lines = [
             "OneFLOW Geometry Implementation Audit", f"Status: {summary['status']}",
             f"Cases scanned: {summary['cases_scanned']}",
+            f"Fixture cases: {summary['fixture_cases']}",
             f"Formal missing declarations: {summary['formal_missing_declarations']}",
             f"Explicitly not implemented: {summary['explicitly_unimplemented']}",
             f"Structural issues: {summary['structural_issue_count']}",

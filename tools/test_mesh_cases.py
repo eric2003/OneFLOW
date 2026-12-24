@@ -11,6 +11,7 @@ from pathlib import Path
 
 from mesh_cases import load_catalog, validate_case, validate_profile
 from case_lifecycle import validate_lifecycle_contract
+from verification.history_fixture_path_audit import find_stale_fixture_references
 
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
@@ -48,6 +49,48 @@ class MeshCaseCatalogTest(unittest.TestCase):
             for error in validate_case(REPOSITORY_ROOT, entry)
         ]
         self.assertEqual(errors, [])
+
+    def test_historical_fixture_paths_resolve_without_legacy_references(self) -> None:
+        violations = find_stale_fixture_references(REPOSITORY_ROOT)
+        self.assertEqual(violations, [])
+
+    def test_historical_fixture_audit_scans_all_repository_top_level_directories(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fixture_dir = root / "grid" / "stl_to_gmsh" / "3d" / "fixtures" / "cube"
+            fixture_dir.mkdir(parents=True)
+            (root / "grid" / "case_catalog.json").write_text(
+                json.dumps({"cases": []}), encoding="utf-8"
+            )
+            compatibility = (
+                root / "tools" / "verification" / "geometry_legacy_allowlist.json"
+            )
+            compatibility.parent.mkdir(parents=True)
+            compatibility.write_text(
+                json.dumps({"baseline_implementations": []}), encoding="utf-8"
+            )
+            example = root / "example" / "legacy_fixture_reference.py"
+            example.parent.mkdir(parents=True)
+            example.write_text(
+                "fixture = '" + "/".join(("grid", "stl_to_gmsh", "3d", "cube", "automatic_tetrahedra")) + "\\n",
+                encoding="utf-8",
+            )
+            system = root / "system" / "legacy_fixture_reference.f90"
+            system.parent.mkdir(parents=True)
+            system.write_text(
+                "character(*) :: fixture = '" + "/".join(("grid", "stl_to_gmsh", "3d", "cube", "input", "model.stl")) + "'\\n",
+                encoding="utf-8",
+            )
+
+            violations = find_stale_fixture_references(root)
+
+            self.assertEqual(len(violations), 2, violations)
+            self.assertTrue(
+                any("example/legacy_fixture_reference.py" in item for item in violations)
+            )
+            self.assertTrue(
+                any("system/legacy_fixture_reference.f90" in item for item in violations)
+            )
 
     def test_multi_implementation_case_rejects_legacy_default(self) -> None:
         catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")
@@ -203,14 +246,16 @@ class MeshCaseCatalogTest(unittest.TestCase):
     def test_native_cylinder_fixture_checksum_and_patch_partition(self) -> None:
         attributes = (REPOSITORY_ROOT / ".gitattributes").read_text(encoding="utf-8")
         self.assertIn("*.stl -text", attributes.splitlines())
-        case_dir = (
-            REPOSITORY_ROOT / "grid/stl_to_gmsh/3d/cylinder_internal_flow"
-            / "automatic_tetrahedra/cpp"
+        catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")
+        entry = next(
+            case for case in catalog["cases"]
+            if case["id"] == "stl_to_gmsh_cylinder_internal_flow_automatic_tetrahedra"
         )
-        stl = case_dir / "input/model.stl"
-        manifest = json.loads(
-            stl.with_suffix(".geometry.json").read_text(encoding="utf-8")
-        )
+        case_dir = REPOSITORY_ROOT / entry["directory"]
+        stl = case_dir / "input" / "model.stl"
+        manifest_path = REPOSITORY_ROOT / entry["geometry_provenance"]["manifest"]
+        self.assertEqual(manifest_path, stl.with_suffix(".geometry.json"))
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         self.assertEqual(
             hashlib.sha256(stl.read_bytes()).hexdigest(),
             manifest["stl_sha256"],
@@ -817,6 +862,47 @@ class MeshCaseCatalogTest(unittest.TestCase):
         self.assertEqual(errors, ["sample: case profile root must be an object"])
 
 
+    def test_cpp_target_uses_cpp_workspace_while_current_kind_is_hybrid(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            case_dir = root / "grid" / "sample"
+            cpp_dir = case_dir / "cpp"
+            cpp_dir.mkdir(parents=True)
+            (case_dir / "input").mkdir()
+            (case_dir / "input" / "model.stl").write_text("solid fixture\\nendsolid fixture\\n", encoding="ascii")
+            (case_dir / "expected.json").write_text("{}", encoding="utf-8")
+            runner = cpp_dir / "run_case.py"
+            runner.write_text("def main(): return 0\\n", encoding="utf-8")
+            entry_runner = case_dir / "run_case.py"
+            entry_runner.write_text("def main(): return 0\\n", encoding="utf-8")
+            entry = {
+                "id": "sample",
+                "directory": "grid/sample",
+                "execution": {
+                    "kind": "python",
+                    "script": "grid/sample/run_case.py",
+                    "generates_input": False,
+                    "implementations": [{
+                        "id": "cpp_target",
+                        "kind": "hybrid",
+                        "target_kind": "cpp",
+                        "workspace_component": "cpp",
+                        "migration": {"status": "in_progress"},
+                        "script": "grid/sample/cpp/run_case.py",
+                    }],
+                },
+            }
+            self.assertEqual(validate_case(root, entry), [])
+
+            invalid = json.loads(json.dumps(entry))
+            invalid["execution"]["implementations"][0]["workspace_component"] = "hybrid"
+            errors = validate_case(root, invalid)
+            self.assertTrue(
+                any("workspace_component must match target_kind 'cpp'" in error
+                    for error in errors),
+                errors,
+            )
+
     def test_native_cli_runner_is_valid_without_a_python_script(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -857,8 +943,8 @@ class MeshCaseCatalogTest(unittest.TestCase):
             self.assertTrue(any("native_cli runner requires kind 'cpp'" in error for error in errors), errors)
 
 
-class HybridCaseDirectoryParityTest(unittest.TestCase):
-    def test_every_catalogued_cpp_only_case_has_an_exact_hybrid_directory_copy(self) -> None:
+class HybridCaseDirectoryContractTest(unittest.TestCase):
+    def test_every_catalogued_cpp_only_case_has_an_independent_hybrid_directory(self) -> None:
         catalog = load_catalog(REPOSITORY_ROOT / "grid" / "case_catalog.json")
         cases = catalog["cases"]
         cpp_only = [
@@ -879,16 +965,19 @@ class HybridCaseDirectoryParityTest(unittest.TestCase):
 
                 cpp_directory = REPOSITORY_ROOT / cpp_entry["directory"]
                 hybrid_directory = REPOSITORY_ROOT / hybrid_entry["directory"]
-                cpp_files = {
-                    path.relative_to(cpp_directory).as_posix(): path.read_bytes()
-                    for path in cpp_directory.rglob("*") if path.is_file()
-                }
-                hybrid_files = {
-                    path.relative_to(hybrid_directory).as_posix(): path.read_bytes()
-                    for path in hybrid_directory.rglob("*") if path.is_file()
-                }
-                self.assertEqual(cpp_files.keys(), hybrid_files.keys())
-                self.assertEqual(cpp_files, hybrid_files)
+                self.assertTrue(cpp_directory.is_dir(), cpp_entry["id"])
+                self.assertTrue(hybrid_directory.is_dir(), cpp_entry["id"])
+                self.assertNotEqual(
+                    cpp_directory.resolve(), hybrid_directory.resolve(), cpp_entry["id"]
+                )
+                self.assertTrue(
+                    any(path.is_file() for path in cpp_directory.rglob("*")),
+                    cpp_entry["id"],
+                )
+                self.assertTrue(
+                    any(path.is_file() for path in hybrid_directory.rglob("*")),
+                    hybrid_entry["id"],
+                )
 
 
 

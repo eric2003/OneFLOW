@@ -1,7 +1,16 @@
+# Build products and runtime artifacts must stay out of the source tree.
 **/build/*
 oneflow_bin/*
 **/project_tmp/*
-**/__pycache__/*
+
+# Python bytecode and test/tool caches.
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
 
 # Generated test outputs and local report drafts.
 #test/**/results/*

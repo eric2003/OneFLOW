@@ -30,6 +30,7 @@ License
 #include "GridTypes.h"
 
 #include <iostream>
+#include <stdexcept>
 #include <iomanip>
 #include <utility>
 #include <vector>
@@ -105,6 +106,7 @@ bool BC::IsWallBc( int bcType )
 
 int GmshPhysicalNameToCgnsBcType( const std::string & physicalName )
 {
+#ifdef ENABLE_CGNS
     std::string key;
     for ( unsigned char ch : physicalName )
     {
@@ -137,10 +139,15 @@ int GmshPhysicalNameToCgnsBcType( const std::string & physicalName )
         return static_cast< int >( CGNS_ENUMV( BCWall ) );
 
     return static_cast< int >( CGNS_ENUMV( BCTypeUserDefined ) );
+#else
+    (void)physicalName;
+    throw std::runtime_error( "CGNS support is disabled" );
+#endif
 }
 
 void BcTypeMap::Init()
 {
+#ifdef ENABLE_CGNS
     using IntPair = std::pair< int, int >;
 
     cgns2OneFlow.insert( IntPair( CGNS_ENUMV( BCTypeUserDefined       ), BC::GENERIC_2       ) );
@@ -179,10 +186,15 @@ void BcTypeMap::Init()
     oneFlow2Cgns.insert( IntPair( BC::GENERIC_1    , CGNS_ENUMV( BCGeneral         ) ) );
     oneFlow2Cgns.insert( IntPair( BC::GENERIC_2    , CGNS_ENUMV( BCTypeUserDefined ) ) );
     oneFlow2Cgns.insert( IntPair( BC::GENERIC_3    , CGNS_ENUMV( BCTypeUserDefined ) ) );
+#else
+    cgns2OneFlow.clear();
+    oneFlow2Cgns.clear();
+#endif
 }
 
 int BcTypeMap::OneFlow2Cgns( int oneflow_bctype ) const
 {
+#ifdef ENABLE_CGNS
     auto iter = oneFlow2Cgns.find( oneflow_bctype );
     int cgns_bctype = BCTypeUserDefined;
     if ( iter != oneFlow2Cgns.end() )
@@ -190,6 +202,10 @@ int BcTypeMap::OneFlow2Cgns( int oneflow_bctype ) const
         cgns_bctype = iter->second;
     }
     return cgns_bctype;
+#else
+    (void)oneflow_bctype;
+    return -1;
+#endif
 }
 
 int BcTypeMap::Cgns2OneFlow( int cgns_bctype ) const
@@ -215,6 +231,7 @@ namespace
 {
 const char * CgnsBcTypeName( int bcType )
 {
+#ifdef ENABLE_CGNS
     if ( bcType < 0 || bcType >= NofValidBCTypes )
     {
         return "UnknownCGNS";
@@ -222,6 +239,10 @@ const char * CgnsBcTypeName( int bcType )
 
     const char * typeName = BCTypeName[ bcType ];
     return typeName ? typeName : "UnknownCGNS";
+#else
+    (void)bcType;
+    return "CGNS_DISABLED";
+#endif
 }
 
 const char * OneFlowBcTypeName( int bcType )

@@ -14,7 +14,10 @@ if str(REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(REPOSITORY_ROOT))
 
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
-from tools.verification.implementation_events import ImplementationStageEvent
+from tools.verification.implementation_events import (
+    ImplementationStageEvent, prepare_implementation_event_directory,
+    refresh_implementation_event_directory,
+)
 
 GEOMETRY_GENERATOR = (
     REPOSITORY_ROOT
@@ -45,7 +48,7 @@ def prepare_cut_surface(
     source_stl = source_directory / "pipe_bend_90_degree_source.stl"
     planes_file = input_directory / "generic_planar_cut_planes.json"
     events_directory = input_directory.parent / "events"
-    events_directory.mkdir(parents=True, exist_ok=True)
+    prepare_implementation_event_directory(events_directory)
     planes = [
         {
             "name": "inlet",
@@ -200,8 +203,7 @@ def run_case(
         stale.unlink(missing_ok=True)
 
     events_directory = case_directory / "events"
-    if events_directory.exists():
-        shutil.rmtree(events_directory)
+    refresh_implementation_event_directory(events_directory)
     prepared = prepare_cut_surface(
         input_directory, implementation=implementation, executable=executable
     )

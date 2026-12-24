@@ -49,6 +49,35 @@ def _catalog(root: Path) -> dict:
     return value
 
 
+def _normalize_implementation_event_directory(case_directory: Path) -> Path:
+    """Keep every route event stream in the case's single events/ directory.
+
+    Older adapters may still emit native diagnostic JSONL files beside meshes
+    in results/. Move only direct event records and the implementation log;
+    mesh/report artifacts, nested evidence, and unrelated files are untouched.
+    """
+    case_directory = Path(case_directory)
+    events_directory = case_directory / "events"
+    events_directory.mkdir(parents=True, exist_ok=True)
+    for source_directory in (case_directory / "results", case_directory / "input", case_directory):
+        if not source_directory.is_dir():
+            continue
+        for source in source_directory.iterdir():
+            if not source.is_file() or not (
+                source.name == "implementation_execution.log"
+                or source.name.endswith(".events.jsonl")
+            ):
+                continue
+            destination = events_directory / source.name
+            if destination.exists():
+                with destination.open("a", encoding="utf-8", newline="\n") as output:
+                    output.write(source.read_text(encoding="utf-8"))
+                source.unlink()
+            else:
+                source.replace(destination)
+    return events_directory
+
+
 def _mesh_validation_entries(catalog: dict) -> list[dict]:
     """Return executable mesh Cases plus explicit validation-only mesh inputs."""
     cases = catalog.get("cases", [])
@@ -740,7 +769,11 @@ def build_mesh_validation_cases(
             None,
         )
         workspace_component = (
-            selected_variant.get("workspace_component", resolved_implementation_id)
+            (
+                selected_variant.get("workspace_component")
+                or selected_variant.get("target_kind")
+                or resolved_implementation_id
+            )
             if selected_variant is not None else None
         )
         if isinstance(workspace_component, str) and workspace_component:
@@ -750,13 +783,23 @@ def build_mesh_validation_cases(
                 variant_directory = mesh_dir / workspace_component
             else:
                 variant_directory = mesh_dir
-            if variant_directory.is_dir() and (variant_directory / "expected.json").is_file():
+            shared_manifest = mesh_dir / "expected.json"
+            if variant_directory.is_dir() and (
+                (variant_directory / "expected.json").is_file()
+                or shared_manifest.is_file()
+            ):
+                # Stage only the selected implementation. A route-level manifest
+                # may be shared without copying it into each language directory.
                 mesh_dir = variant_directory
                 mesh_directory = mesh_dir.relative_to(root).as_posix()
     if implementation == "oneflow":
         msh = _setting(mesh_dir / "script/grid.txt", "targetGridFileName")
     else:
         expected_path = mesh_dir / "expected.json"
+        if not expected_path.is_file():
+            shared_expected_path = mesh_dir.parent / "expected.json"
+            if shared_expected_path.is_file():
+                expected_path = shared_expected_path
         if not expected_path.is_file():
             # Older/local catalogs may point at a geometry-family directory
             # while the executable Python Case lives in a nested workflow
@@ -900,7 +943,11 @@ def mesh_validation_workspace(
     selected = selection.implementation if selection is not None else None
     if selected is not None:
         selected_id = selection.implementation_id
-        workspace_component = selected.get("workspace_component", selected_id)
+        workspace_component = (
+            selected.get("workspace_component")
+            or selected.get("target_kind")
+            or selected_id
+        )
         if (
             not isinstance(workspace_component, str)
             or not workspace_component
@@ -914,7 +961,11 @@ def mesh_validation_workspace(
                 f"Invalid geometry implementation workspace component: "
                 f"{workspace_component!r}"
             )
-        if len(implementations) > 1 or "workspace_component" in selected:
+        if (
+            len(implementations) > 1
+            or "workspace_component" in selected
+            or "target_kind" in selected
+        ):
             implementation_component = workspace_component
     elif implementation_id is not None:
         raise ValueError(
@@ -2556,6 +2607,9 @@ def run_mesh_validation(
             except (OSError, ValueError, json.JSONDecodeError, IndexError) as error:
                 status, message = "failed", f"CGNS geometry lineage verification failed: {error}"
 
+        if step.case_id == "stl_to_gmsh":
+            _normalize_implementation_event_directory(step.directory)
+
         output: list[str] = []
         process_result = None
         def emit(line: str) -> None:
@@ -2571,6 +2625,9 @@ def run_mesh_validation(
                 status, message = process_result.status, process_result.message
             except OSError as error:
                 status, message = "failed", str(error)
+            finally:
+                if step.case_id == "stl_to_gmsh":
+                    _normalize_implementation_event_directory(step.directory)
 
         if status == "succeeded" and step.case_id == "gmsh_to_cgns":
             try:

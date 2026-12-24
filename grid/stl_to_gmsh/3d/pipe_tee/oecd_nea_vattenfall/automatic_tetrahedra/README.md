@@ -195,7 +195,11 @@ geometry dimensions from this benchmark file and orchestrate the existing
 native C++ geometry producer, cutter, and volume-mesh pipeline directly. The
 GUI does not invoke a Python runner or compile a case-specific executable for
 these C++ choices. The Python and Hybrid selections continue to use their
-existing runners. The benchmark-specific Manual STL C++ command deliberately
+existing runners. The compatibility Python entry points under the route-specific
+`cpp/` workspaces also delegate to these same composite C++ route commands;
+they do not separately launch geometry and volume-meshing subcommands. This
+keeps direct CLI use and GUI use on the same route lifecycle and prevents
+per-stage C++ evidence from being written into `results/`. The benchmark-specific Manual STL C++ command deliberately
 delegates to the same C++ OCC-to-STL producer, matching the documented
 temporary Manual STL alias; it is not an independent hand-built STL
 implementation.
@@ -217,17 +221,34 @@ Python converter. The Manual STL C++ entry point is intentionally an alias of
 that same C++ OCC-to-STL route for this benchmark only. The Generic Planar Cut
 C++ entry point generates its source OCC shell with the same native C++ CLI
 and performs one blind-input `cut-three` operation with the native C++
-STL surface cutter. The CLI composes three validated uses of its reusable
-two-plane primitive: the first creates the two main-pipe caps, the second
-creates the branch cap, and the third verifies/reuses the main-right and
-branch caps. The final wall, aggregate CFD regions and three named port
-patches are assembled natively; no Python surface-cut or patch-assembly
+STL surface cutter. The CLI submits all three terminal planes in one canonical
+multi-plane cut request to the same shared native C++ cutting implementation
+used for other plane counts. The number and coordinates of planes are request
+data; two-plane, three-plane and larger requests do not select separate
+geometry algorithms. The final wall, aggregate CFD regions and three named
+port patches are assembled natively; no Python surface-cut or patch-assembly
 algorithm is invoked. Its cut-inset factor is exposed identically to Python
 (default 0.5; zero for exact end-face tests). The C++ OCC-to-STL and Manual
-STL aliases now use the native classified STL pipeline; Generic Planar Cut
-still awaits its own native volume-meshing integration. All routes retain
-the same benchmark dimensions and independent source/volume mesh-size
-semantics as their Python counterparts.
+STL aliases use the native classified STL pipeline. Generic Planar Cut also
+uses the native classified STL volume-meshing pipeline after its native
+multi-plane cut and independent surface validation; it no longer waits for a
+separate volume-meshing integration. All four C++ route commands are composed
+by one shared native route orchestrator. Their differences are the selected
+stage sequence and parameters, not separate case-specific implementations.
+
+The runtime event directory is created under each route's external case
+workspace. The shared C++ orchestrator records a route-level lifecycle and
+per-stage JSONL evidence. OCC Native records source geometry production and
+native OCC volume meshing. OCC-to-STL records source geometry production and
+native STL volume meshing. The OECD Manual STL command is an explicit alias of
+OCC-to-STL and must be reported as such, not as an independent STL algorithm.
+Generic Planar Cut records source production, the common native multi-plane
+cut, cut-surface export, blind-input surface validation, independent shell
+inspection, and native STL volume meshing. These records describe actual CORE
+work; the Python GUI/launcher layer does not change the implementation
+language classification. A CPP classification requires valid C++ CORE events
+for all expected stages. It is not by itself evidence that the downstream
+Gmsh-to-CGNS, CGNS-to-OneFLOW, or CFD stages have passed.
 
 
 

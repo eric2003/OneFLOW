@@ -76,44 +76,55 @@ def _run_multi_plane(args, source_path: Path, output: Path) -> dict:
             "multi-plane volume-mesh input must be closed; enable cap generation "
             "or supply a complete set of reusable source caps"
         )
+    # Canonical v1 stores each boundary on its plane. The former top-level
+    # array and legacy per-plane fields remain readable for compatibility.
     assignments = document.get("region_assignments")
-    if assignments is None:
-        # Backward-compatible reader for existing v1 case files. New
-        # configurations keep geometry and physical-region mapping separate.
-        assignments = [
-            {
-                "plane_name": plane["name"],
-                "subregion_name": plane.get("subregion", plane["name"]),
-                "parent_region": plane.get("parent_region"),
-            }
-            for plane in planes if "parent_region" in plane or "subregion" in plane
-        ]
-    if not isinstance(assignments, list):
-        raise ValueError("region_assignments must be a JSON array")
-    plane_names = {plane["name"] for plane in planes}
     assignment_by_plane = {}
     cap_regions = {}
-    for assignment in assignments:
-        if not isinstance(assignment, dict):
-            raise ValueError("every region assignment must be an object")
-        plane_name = assignment.get("plane_name")
-        subregion = assignment.get("subregion_name")
-        parent = assignment.get("parent_region")
-        if plane_name not in plane_names:
-            raise ValueError(f"region assignment references unknown plane: {plane_name}")
-        if not isinstance(subregion, str) or not subregion:
-            raise ValueError("region assignment subregion_name must be a non-empty string")
-        if not isinstance(parent, str) or not parent:
-            raise ValueError(f"{plane_name} must map to a non-empty parent_region")
-        if plane_name in assignment_by_plane:
-            raise ValueError(f"duplicate region assignment for plane: {plane_name}")
-        if subregion in cap_regions:
-            raise ValueError(f"duplicate multi-plane subregion name: {subregion}")
-        assignment_by_plane[plane_name] = subregion
-        cap_regions[subregion] = parent
+    if assignments is not None:
+        if any("boundary" in plane for plane in planes):
+            raise ValueError("do not mix nested plane boundaries and region_assignments")
+        if not isinstance(assignments, list):
+            raise ValueError("region_assignments must be a JSON array")
+        for assignment in assignments:
+            if not isinstance(assignment, dict):
+                raise ValueError("every region assignment must be an object")
+            plane_name = assignment.get("plane_name")
+            subregion = assignment.get("subregion_name")
+            parent = assignment.get("parent_region")
+            if plane_name not in {plane["name"] for plane in planes}:
+                raise ValueError(f"region assignment references unknown plane: {plane_name}")
+            if not isinstance(subregion, str) or not subregion:
+                raise ValueError("region assignment subregion_name must be a non-empty string")
+            if not isinstance(parent, str) or not parent:
+                raise ValueError(f"{plane_name} must map to a non-empty parent_region")
+            if plane_name in assignment_by_plane:
+                raise ValueError(f"duplicate region assignment for plane: {plane_name}")
+            assignment_by_plane[plane_name] = subregion
+            cap_regions[subregion] = parent
+    else:
+        for plane in planes:
+            boundary = plane.get("boundary")
+            if boundary is None and ("subregion" in plane or "parent_region" in plane):
+                if "subregion" not in plane or "parent_region" not in plane:
+                    raise ValueError("legacy plane region fields must be provided together")
+                boundary = {"subregion_name": plane["subregion"], "parent_region": plane["parent_region"]}
+            if not isinstance(boundary, dict):
+                raise ValueError(f"plane {plane.get('name')} requires a boundary object")
+            subregion = boundary.get("subregion_name")
+            parent = boundary.get("parent_region")
+            if not isinstance(subregion, str) or not subregion:
+                raise ValueError("boundary subregion_name must be a non-empty string")
+            if not isinstance(parent, str) or not parent:
+                raise ValueError("boundary parent_region must be a non-empty string")
+            assignment_by_plane[plane["name"]] = subregion
+            cap_regions[subregion] = parent
+    plane_names = {plane["name"] for plane in planes}
     if set(assignment_by_plane) != plane_names:
         missing = sorted(plane_names - set(assignment_by_plane))
         raise ValueError("every volume-mesh cut plane needs a region assignment: " + ", ".join(missing))
+    if len(cap_regions) != len(assignment_by_plane):
+        raise ValueError("multi-plane subregion names must be unique")
     cap_triangles = {
         assignment_by_plane[plane["name"]]: result["cap_triangles"][plane["name"]]
         for plane in planes

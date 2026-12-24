@@ -544,10 +544,17 @@ class SBendGeometryTest(unittest.TestCase):
         for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"):
             with self.subTest(route=route), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
-                mesh_path = run_case(
-                    root / route, gmsh, route, 0.30,
-                    geometry_executable=geometry_executable,
-                )
+                if route == "manual_stl":
+                    from grid.stl_to_gmsh import run_pipe_geometry_native_cpp_case as native_runner
+                    mesh_path = native_runner.run_case(
+                        root / route, gmsh=gmsh, mesh_size=0.30,
+                        executable=geometry_executable, geometry="s-bend",
+                    )
+                else:
+                    mesh_path = run_case(
+                        root / route, gmsh, route, 0.30,
+                        geometry_executable=geometry_executable,
+                    )
                 self.assertTrue(mesh_path.is_file())
                 summary = inspect_msh4(mesh_path)
                 self.assertGreater(summary["tetrahedron_elements"], 0)
@@ -564,25 +571,21 @@ class SBendGeometryTest(unittest.TestCase):
                 expected_events = {
                     "occ_native": {
                         "source_geometry_generation": "cpp",
-                        "mesh_validation": "python",
+                        "mesh_validation": "cpp",
                     },
                     "occ_to_stl": {
                         "source_geometry_generation": "cpp",
-                        "surface_stl_export": "python",
-                        "volume_mesh_generation": "python",
-                        "mesh_validation": "python",
+                        "surface_stl_export": "cpp",
+                        "volume_mesh_generation": "cpp",
                     },
                     "manual_stl": {
                         "source_stl_generation": "cpp",
-                        "volume_mesh_generation": "python",
-                        "mesh_validation": "python",
+                        "volume_mesh_generation": "cpp",
                     },
                     "generic_planar_cut": {
                         "source_stl_generation": "cpp",
                         "surface_cut": "cpp",
-                        "surface_validation": "python",
-                        "volume_mesh_generation": "python",
-                        "mesh_validation": "python",
+                        "volume_mesh_generation": "cpp",
                     },
                 }[route]
                 for stage_id, expected_language in expected_events.items():
@@ -593,8 +596,9 @@ class SBendGeometryTest(unittest.TestCase):
                         for line in event_path.read_text(encoding="utf-8").splitlines()
                         if line.strip()
                     ]
-                    self.assertEqual([record["language"] for record in records], [expected_language, expected_language])
-                    self.assertEqual([record["event"] for record in records], ["stage_start", "stage_end"])
+                    self.assertTrue(all(record["language"] == expected_language for record in records))
+                    self.assertEqual(records[0]["event"], "stage_start")
+                    self.assertEqual(records[-1]["event"], "stage_end")
                     self.assertTrue(all(record["implementation_id"] == f"stl_to_gmsh.s_bend.{route}" for record in records))
 
                 if route == "generic_planar_cut":
@@ -718,7 +722,7 @@ class SBendGeometryTest(unittest.TestCase):
 
     def test_s_bend_native_cpp_routes_are_registered_without_per_case_builders(self):
         catalog = json.loads((ROOT / "grid/case_catalog.json").read_text(encoding="utf-8"))
-        for route in ("occ_native", "occ_to_stl", "generic_planar_cut"):
+        for route in ("occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"):
             case_id = f"stl_to_gmsh_pipe_bend_s_bend_{route}"
             entry = next(item for item in catalog["cases"] if item["id"] == case_id)
             implementation = next(
@@ -726,8 +730,15 @@ class SBendGeometryTest(unittest.TestCase):
                 if item["id"] == "native_cpp_geometry"
             )
             self.assertEqual(implementation["status"], "Implemented")
-            self.assertTrue(implementation["script"].endswith("/cpp/run_case.py"))
             self.assertTrue((ROOT / implementation["script"]).is_file())
+            if route == "manual_stl":
+                self.assertEqual(
+                    implementation["script"],
+                    "grid/stl_to_gmsh/run_pipe_geometry_native_cpp_case.py",
+                )
+                self.assertEqual(implementation["geometry"], "s-bend")
+            else:
+                self.assertTrue(implementation["script"].endswith("/cpp/run_case.py"))
 
     def test_invalid_parameters_are_rejected(self):
         with self.assertRaisesRegex(ValueError,"centerline_radius must exceed"): build_surface(centerline_radius=.4)

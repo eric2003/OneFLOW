@@ -43,8 +43,8 @@ The cutter itself must not restrict the number or names of boundary roles.
 Canonical request format
 ------------------------
 
-The version-1 JSON request keeps geometric plane definitions separate from
-physical-region assignments. A minimal three-port request has this shape:
+The version-1 JSON request stores geometry and boundary meaning together in
+each plane record. A minimal three-port request has this shape:
 
 .. code-block:: json
 
@@ -56,46 +56,43 @@ physical-region assignments. A minimal three-port request has this shape:
          "name": "main_left",
          "point": [-1.15, 0.0, 0.0],
          "normal": [1.0, 0.0, 0.0],
-         "keep_positive": true
+         "keep_positive": true,
+         "boundary": {
+           "subregion_name": "main_left_inflow",
+           "parent_region": "inflow"
+         }
        },
        {
          "name": "main_right",
          "point": [1.15, 0.0, 0.0],
          "normal": [1.0, 0.0, 0.0],
-         "keep_positive": false
+         "keep_positive": false,
+         "boundary": {
+           "subregion_name": "main_right_outflow",
+           "parent_region": "outflow"
+         }
        },
        {
          "name": "branch",
          "point": [0.0, 0.0, 0.643],
          "normal": [0.0, 0.0, 1.0],
-         "keep_positive": false
-       }
-     ],
-     "region_assignments": [
-       {
-         "plane_name": "main_left",
-         "subregion_name": "main_left_inflow",
-         "parent_region": "inflow"
-       },
-       {
-         "plane_name": "main_right",
-         "subregion_name": "main_right_outflow",
-         "parent_region": "outflow"
-       },
-       {
-         "plane_name": "branch",
-         "subregion_name": "branch_inflow",
-         "parent_region": "inflow"
+         "keep_positive": false,
+         "boundary": {
+           "subregion_name": "branch_inflow",
+           "parent_region": "inflow"
+         }
        }
      ],
      "tolerance": 1.0e-7,
      "generate_caps": true
    }
 
-A plane record contains only geometry and retention information. A
-`region_assignments` record maps the resulting cap to an application-defined
-subregion and parent region. One request can therefore use different parent
-region names without changing its plane definitions or the cutter.
+Each plane owns zero or one boundary record. Geometry-only in-memory requests
+may omit boundary records on every plane; volume-mesh JSON requests require
+one boundary record per plane. Partial mappings and mixed old/new
+representations are rejected. The former top-level `region_assignments` array
+and legacy per-plane `subregion` / `parent_region` fields remain readable for
+compatibility, but new Python and C++ writers emit only the nested form.
 
 The C++ `cut-request` command reads this format directly.
 `cut-three` is a T-junction compatibility adapter that accepts the same
@@ -320,7 +317,7 @@ Current scope and limitations
 * The primary generic reference input is a blind three-port rectangular
   T-junction STL fixture under `tests/fixtures/geometry`; the canonical
   cylinder STL under
-  grid/stl_to_gmsh/3d/cylinder_internal_flow/automatic_tetrahedra/python/input
+  grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/python/input
   remains the oblique two-plane reference.
 * The test deliberately reads only model.stl. It does not read the analytic
   geometry manifest or patch-triangle indices.
@@ -452,7 +449,7 @@ Oblique cylinder inlet reference case
 -------------------------------------
 
 The standard reference case is stored under
-``grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python``.
+``grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python``.
 It reuses the canonical closed cylinder STL as a blind triangle-shell input;
 there is deliberately no geometry sidecar for the cutting operation.
 
@@ -475,7 +472,7 @@ Run the complete cut and Gmsh volume-mesh example from the repository root:
 
 .. code-block:: console
 
-   python grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python/run_cylinder_oblique_cut.py --gmsh gmsh
+   python grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python/run_cylinder_oblique_cut.py --gmsh gmsh
 
 The runner writes generated geometry and mesh artifacts below the user's
 ``.oneflow/mesh-generation/cylinder_oblique_cut`` directory. It retains
@@ -505,7 +502,7 @@ Native Case Execution
 The native case is registered as
 ``stl_to_gmsh_cylinder_internal_flow_oblique_cut`` in
 ``grid/case_catalog.json``. It is a normal OneFLOW C++ Case under
-``grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/cpp``, not a
+``grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/cpp``, not a
 standalone utility. It can be selected in Run Development Cases or directly
 in Mesh-to-CFD Validation. The validation workflow stages the Case in the
 user's OneFLOW workspace, stages the shared parent-level cut configuration,
@@ -514,9 +511,9 @@ through MSH → CGNS → OneFLOW grid → CFD smoke test.
 
 The Python reference entry is separately registered as
 ``stl_to_gmsh_python_cylinder_internal_flow_oblique_cut``. Its runner is
-``grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python/run_cylinder_oblique_cut.py``.
+``grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python/run_cylinder_oblique_cut.py``.
 Both implementations read the common
-``grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/script/cutting.json``.
+``grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/script/cutting.json``.
 
 The native OneFLOW parameters are:
 
@@ -574,3 +571,99 @@ The GUI must show the actual reconstruction strategy and report its input
 region triangle counts alongside output Physical Surface element counts. Do
 not present this experimental route as passed until those diagnostics and
 the downstream smoke test have succeeded.
+
+
+Shared C++ execution boundary
+-----------------------------
+
+All native C++ case adapters must stop at the data boundary: they derive the
+case-specific plane points, normals, retained half-spaces, region assignments,
+and numerically justified tolerance, then construct one `StlCutRequest`.
+They must not implement their own polygon clipping, cap generation, or
+independent closed-shell acceptance logic.
+
+The canonical entry point is `ONEFLOW::ExecuteStlCutRequest` in
+`StlSurfaceCut.h`. It validates the typed request, dispatches to the single
+`PlaneSetStlCutter` implementation, and, when caps are requested, requires a
+closed genus-zero shell with consistent outward orientation. The number of
+planes is request data: two-plane, three-port, and larger requests all follow
+the same execution path. `LegacyTwoPlaneStlCutter`,
+`CutStlSurfaceBetweenPlanes`, and legacy CLI flags are compatibility adapters,
+not alternate algorithms.
+
+Case adapters may retain genuinely different geometry calculations (for
+example, a bend centerline or a tee branch location). Those calculations
+produce plane data and their nested `boundary` records. Artifact
+naming/report metadata remains in `StlCutExportOptions`; neither changes the
+cutter. The shared
+`ExportStlCutResult` remains the artifact writer. New and migrated C++ routes
+must use the canonical execution entry point before invoking that writer.
+
+The native C++ regression `UsesOnePlaneSetKernelForTwoThreeAndFourDisjointPorts`
+exercises the canonical entry point with increasing plane counts and verifies
+the same closed-shell and orientation contract. A case is not considered
+migrated merely because it links the shared library: its actual C++ execution
+path must call the common entry point and preserve its expected region
+assignments and exported artifacts.
+
+
+GridConversion uses the same request and execution contract
+-----------------------------------------------------------
+
+The native GridConversion STL-to-volume-mesh adapter accepts the versioned
+multi-plane request without a two-plane limit. It requires one region
+assignment per configured plane and at least one assigned `inflow` and one
+assigned `outflow` cap, because those are the downstream physical groups
+required by this conversion route. Multiple inlet or outlet ports are
+aggregated into their parent region by the shared exporter. The adapter calls
+`ExecuteStlCutRequest`; it does not select a cutter based on the plane count.
+
+
+The two-plane C++ compatibility API `CutStlSurfaceBetweenPlanes` and the
+`LegacyTwoPlaneStlCutter` now delegate through the same
+`ExecuteStlCutRequest` entry point as generic and multi-port case routes.
+Their two-plane input shape is retained only for source compatibility; it does
+not select a separate clipping or topology-validation implementation.
+
+
+Version-1 report compatibility
+-------------------------------
+
+For the legacy one-inlet/one-outlet request shape, GridConversion continues to
+emit the established summary keys (``inlet_plane_name``,
+``outlet_plane_name``, cap triangle counts, and loop vertex counts) alongside
+the generalized ``cutting_planes`` map and aggregate plane counts. This keeps
+existing report consumers working while the request is migrated.
+
+For multi-port requests, those singular inlet/outlet fields are intentionally
+omitted because they would be ambiguous. Consumers should use each named entry
+in ``cutting_planes`` and the ``inflow_plane_count`` /
+``outflow_plane_count`` values instead. The report schema remains version 1;
+no consumer needs to infer a single inlet or outlet from an arbitrary plane
+list.
+
+
+Canonical per-plane boundary records
+------------------------------------
+
+The canonical v1 JSON writer places boundary identity directly on each plane:
+
+.. code-block:: json
+
+   {
+     "name": "main_left",
+     "point": [-2.0, 0.0, 0.0],
+     "normal": [1.0, 0.0, 0.0],
+     "keep_positive": true,
+     "boundary": {
+       "subregion_name": "main_left_inflow",
+       "parent_region": "inflow"
+     }
+   }
+
+Every plane in a volume-mesh request must contain exactly one ``boundary``
+record. The canonical writer does not emit a parallel ``region_assignments``
+array. This keeps geometric plane data and its associated boundary identity
+together through request serialization and validation. The C++ JSON reader
+retains legacy input compatibility, but new case adapters, tests, and generated
+request files must use the nested form.

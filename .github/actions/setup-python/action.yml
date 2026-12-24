@@ -1,0 +1,21 @@
+name: Set up Python from the shared toolchain configuration
+description: Resolve the Python version for a named toolchain profile and configure actions/setup-python
+inputs:
+  profile:
+    description: Toolchain profile from .github/toolchain-versions.json
+    required: false
+    default: tooling
+runs:
+  using: composite
+  steps:
+    - name: Resolve configured Python version
+      id: python-version
+      shell: pwsh
+      env:
+        PYTHON_PROFILE: ${{ inputs.profile }}
+      run: |
+        & "$env:GITHUB_WORKSPACE/.github/scripts/get-toolchain-version.ps1" -Profile "$env:PYTHON_PROFILE" -Tool "python" -OutputFile "$env:GITHUB_OUTPUT"
+    - name: Install configured Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: ${{ steps.python-version.outputs.version }}

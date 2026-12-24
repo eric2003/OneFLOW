@@ -33,9 +33,9 @@ class GeometryImplementationAuditTest(unittest.TestCase):
             "tools/geometry_cli/RectangularDuctGeometryCLI.cpp"):
             (root / relative).write_text("// fixture\n", encoding="utf-8")
         (root / "codes/geometry/stl/include/GeometryHash.h").write_text(
-            "ComputeSha256()\\n", encoding="utf-8")
+            "ComputeSha256()\n", encoding="utf-8")
         (root / "codes/geometry/stl/src/GeometryHash.cpp").write_text(
-            "ComputeSha256()\\n", encoding="utf-8")
+            "ComputeSha256()\n", encoding="utf-8")
         (root / "codes/geometry/constructors/include/PipeGeometryConstructors.h").write_text(
             "BuildPipeBendSurface() BuildSBendCenterline() BuildSBendSurface() BuildCircularPipeSurface()\n",
             encoding="utf-8")
@@ -43,17 +43,17 @@ class GeometryImplementationAuditTest(unittest.TestCase):
             "BuildPipeBendSurface() BuildSBendCenterline() BuildSBendSurface() BuildCircularPipeSurface()\n",
             encoding="utf-8")
         (root / "codes/geometry/constructors/include/RectangularDuctGeometryConstructors.h").write_text(
-            "BuildRectangularDuctSurface()\\n", encoding="utf-8")
+            "BuildRectangularDuctSurface()\n", encoding="utf-8")
         (root / "codes/geometry/constructors/src/RectangularDuctGeometryConstructors.cpp").write_text(
-            "BuildRectangularDuctSurface()\\n", encoding="utf-8")
+            "BuildRectangularDuctSurface()\n", encoding="utf-8")
         (root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").write_text(
             "BuildPipeBendSurface BuildSBendCenterline BuildSBendSurface "
-            "BuildCircularPipeSurface occ-geo\\n", encoding="utf-8")
+            "BuildCircularPipeSurface occ-geo\n", encoding="utf-8")
         (root / "tools/geometry_cli/RectangularDuctGeometryCLI.cpp").write_text(
-            "BuildRectangularDuctSurface\\n", encoding="utf-8")
+            "BuildRectangularDuctSurface\n", encoding="utf-8")
         (root / "codes/CMakeLists.txt").write_text(
             "GeometryHash.cpp RectangularDuctGeometryConstructors.cpp "
-            "RectangularDuctGeometryCLI.cpp OneFLOW_Geometry_CLI.cpp StlSurfaceSweep.cpp StlSurfaceCut.cpp PipeGeometryConstructors.cpp\\n"
+            "RectangularDuctGeometryCLI.cpp OneFLOW_Geometry_CLI.cpp StlSurfaceSweep.cpp StlSurfaceCut.cpp PipeGeometryConstructors.cpp\n"
             "add_library ( OneFLOW_Geometry\nadd_executable ( OneFLOW_Geometry_CLI\n"
             "target_link_libraries ( OneFLOW_Geometry_CLI PRIVATE OneFLOW_Geometry )\n", encoding="utf-8")
         py = "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/python/run_case.py"
@@ -127,6 +127,131 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         self.assertEqual(implementation["target_kind"], "cpp")
         self.assertEqual(implementation["migration_status"], "in_progress")
 
+    def test_cpp_target_workspace_is_selected_even_while_current_kind_is_hybrid(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        implementation = catalog["cases"][0]["execution"]["implementations"][1]
+        implementation.update({
+            "kind": "hybrid",
+            "workspace_component": "cpp",
+            "target_kind": "cpp",
+            "migration": {"status": "in_progress"},
+            "work_languages": ["cpp", "python"],
+        })
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        policy = {
+            "schema": "oneflow.geometry-legacy-allowlist",
+            "version": 1,
+            "baseline_ref": None,
+            "baseline_case_ids": [],
+            "baseline_implementations": [],
+            "entries": [],
+            "cpp_migration_exemptions": [{
+                "case_id": "fixture_geometry",
+                "implementation_id": "cpp",
+                "current_kind": "hybrid",
+                "target_kind": "cpp",
+                "reason": "Fixture migration.",
+            }],
+        }
+        policy_path = root / "tools/verification/geometry_legacy_allowlist.json"
+        policy_path.parent.mkdir(parents=True, exist_ok=True)
+        policy_path.write_text(json.dumps(policy), encoding="utf-8")
+
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["summary"]["status"], "PASS", report["structural_issues"])
+        implementation_result = next(
+            item for item in report["cases"][0]["implementations"]
+            if item["id"] == "cpp"
+        )
+        self.assertEqual(implementation_result["kind"], "hybrid")
+        self.assertEqual(implementation_result["target_kind"], "cpp")
+        self.assertEqual(implementation_result["layout"], "LOCAL")
+
+    def test_cpp_target_runner_in_hybrid_directory_is_rejected(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        implementation = catalog["cases"][0]["execution"]["implementations"][1]
+        hybrid_runner = (
+            "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/hybrid/run_case.py"
+        )
+        hybrid_path = root / hybrid_runner
+        hybrid_path.parent.mkdir(parents=True, exist_ok=True)
+        hybrid_path.write_text(
+            "import subprocess\nsubprocess.run(['OneFLOW_Geometry_CLI', 's-bend'])\n",
+            encoding="utf-8",
+        )
+        implementation.update({
+            "kind": "hybrid",
+            "workspace_component": "cpp",
+            "target_kind": "cpp",
+            "migration": {"status": "in_progress"},
+            "work_languages": ["cpp", "python"],
+            "script": hybrid_runner,
+        })
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        policy = {
+            "schema": "oneflow.geometry-legacy-allowlist",
+            "version": 1,
+            "baseline_ref": None,
+            "baseline_case_ids": [],
+            "baseline_implementations": [],
+            "entries": [],
+            "cpp_migration_exemptions": [{
+                "case_id": "fixture_geometry",
+                "implementation_id": "cpp",
+                "current_kind": "hybrid",
+                "target_kind": "cpp",
+                "reason": "Fixture migration.",
+            }],
+        }
+        policy_path = root / "tools/verification/geometry_legacy_allowlist.json"
+        policy_path.parent.mkdir(parents=True, exist_ok=True)
+        policy_path.write_text(json.dumps(policy), encoding="utf-8")
+
+        report = audit_geometry_implementations(root)
+        self.assertTrue(
+            any(
+                "runner does not match runner_directory" in issue
+                for issue in report["structural_issues"]
+            ),
+            report["structural_issues"],
+        )
+
+    def test_workspace_component_must_match_declared_target(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        implementation = catalog["cases"][0]["execution"]["implementations"][1]
+        implementation.update({
+            "target_kind": "cpp",
+            "workspace_component": "hybrid",
+        })
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertTrue(
+            any("workspace_component 'hybrid' must match intended target 'cpp'" in issue
+                for issue in report["structural_issues"]),
+            report["structural_issues"],
+        )
+
+    def test_declared_target_requires_an_explicit_workspace_component(self):
+        root = self._repository()
+        path = root / "grid/case_catalog.json"
+        catalog = json.loads(path.read_text(encoding="utf-8"))
+        implementation = catalog["cases"][0]["execution"]["implementations"][1]
+        implementation["target_kind"] = "cpp"
+        implementation.pop("workspace_component", None)
+        path.write_text(json.dumps(catalog), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertTrue(
+            any("workspace_component is required for target_kind 'cpp'" in issue
+                for issue in report["structural_issues"]),
+            report["structural_issues"],
+        )
+
     def test_cpp_work_language_completes_migration_without_status_flag(self):
         root = self._repository()
         path = root / "grid/case_catalog.json"
@@ -135,6 +260,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         cpp.update({
             "kind": "hybrid",
             "target_kind": "cpp",
+            "workspace_component": "cpp",
             "migration": {"status": "in_progress"},
             "work_languages": ["cpp"],
         })
@@ -160,7 +286,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
         cli = root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
         cli.write_text(
-            cli.read_text(encoding="utf-8") + 'if (command == "s-bend") return run_s_bend();\\n',
+            cli.read_text(encoding="utf-8") + 'if (command == "s-bend") return run_s_bend();\n',
             encoding="utf-8",
         )
         report = audit_geometry_implementations(root)
@@ -180,7 +306,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
         cli = root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
         cli.write_text(
-            cli.read_text(encoding="utf-8") + 'if (command == "s-bend") return run_s_bend();\\n',
+            cli.read_text(encoding="utf-8") + 'if (command == "s-bend") return run_s_bend();\n',
             encoding="utf-8",
         )
         report = audit_geometry_implementations(root)
@@ -207,7 +333,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
         cli = root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
         cli.write_text(
-            cli.read_text(encoding="utf-8") + 'if (command == "s-bend") return run_s_bend();\\n',
+            cli.read_text(encoding="utf-8") + 'if (command == "s-bend") return run_s_bend();\n',
             encoding="utf-8",
         )
         report = audit_geometry_implementations(root)
@@ -265,7 +391,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         catalog = json.loads(path.read_text(encoding="utf-8"))
         shared = root / "grid/stl_to_gmsh/3d/shared_runner/run_shared_case.py"
         shared.parent.mkdir(parents=True)
-        shared.write_text("def main(): return 0\\n", encoding="utf-8")
+        shared.write_text("def main(): return 0\n", encoding="utf-8")
         catalog["cases"][0]["execution"]["implementations"][0]["script"] = (
             "grid/stl_to_gmsh/3d/shared_runner/run_shared_case.py"
         )
@@ -280,7 +406,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         root = self._repository()
         shared = root / "grid/stl_to_gmsh/3d/shared_runner/run_shared_case.py"
         shared.parent.mkdir(parents=True)
-        shared.write_text("def main(): return 0\\n", encoding="utf-8")
+        shared.write_text("def main(): return 0\n", encoding="utf-8")
         path = root / "grid/case_catalog.json"
         catalog = json.loads(path.read_text(encoding="utf-8"))
         catalog["cases"][0]["execution"]["shared_runner_scripts"] = [
@@ -313,7 +439,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
             "directory": "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp",
         }
         (root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra/cpp/run_case.py").write_text(
-            "import subprocess\\nsubprocess.run(['OneFLOW_Geometry_CLI'])\\n", encoding="utf-8")
+            "import subprocess\nsubprocess.run(['OneFLOW_Geometry_CLI'])\n", encoding="utf-8")
         path.write_text(json.dumps(catalog), encoding="utf-8")
         report = audit_geometry_implementations(root)
         self.assertEqual(report["formal_omissions"], [
@@ -444,7 +570,7 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         self.assertTrue(any("runner does not match" in item
                             for item in report["structural_issues"]))
 
-    def test_shared_python_cpp_dispatch_is_valid_language_layout(self):
+    def test_cpp_target_cannot_use_python_workspace_even_with_cpp_dispatch(self):
         root = self._repository()
         path = root / "grid/case_catalog.json"
         catalog = json.loads(path.read_text(encoding="utf-8"))
@@ -455,11 +581,19 @@ class GeometryImplementationAuditTest(unittest.TestCase):
             "if implementation == 'cpp': subprocess.run(['OneFLOW_Geometry_CLI'])\n",
             encoding="utf-8",
         )
-        catalog["cases"][0]["execution"]["implementations"][1]["script"] = shared_script
+        implementation = catalog["cases"][0]["execution"]["implementations"][1]
+        implementation.update({
+            "target_kind": "cpp",
+            "workspace_component": "cpp",
+            "script": shared_script,
+        })
         path.write_text(json.dumps(catalog), encoding="utf-8")
         report = audit_geometry_implementations(root)
-        self.assertFalse(any("runner does not match" in item
-                             for item in report["structural_issues"]))
+        self.assertTrue(
+            any("runner does not match runner_directory" in item
+                for item in report["structural_issues"]),
+            report["structural_issues"],
+        )
 
     def test_runner_directory_contract_is_checked_when_declared(self):
         root = self._repository()
@@ -505,6 +639,97 @@ class GeometryImplementationAuditTest(unittest.TestCase):
         self.assertEqual(report["build_registration_gaps"][0]["case_id"], "fixture_geometry")
         self.assertEqual(report["cases"][0]["implementations"][1]["native_build_status"],
                          "COMPILED_AT_RUNTIME")
+
+
+    def test_fixture_case_is_classified_without_disabling_runner_validation(self):
+        root = self._repository()
+        catalog_path = root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        case = catalog["cases"][0]
+        policy = {
+            "schema": "oneflow.geometry-legacy-allowlist",
+            "version": 1,
+            "baseline_ref": None,
+            "baseline_case_ids": [case["id"]],
+            "fixture_case_ids": [case["id"]],
+            "baseline_implementations": [
+                {
+                    "case_id": case["id"],
+                    "implementation_id": item["id"],
+                    "kind": item["kind"],
+                    "script": item["script"],
+                }
+                for item in case["execution"]["implementations"]
+            ],
+            "entries": [],
+            "cpp_migration_exemptions": [],
+        }
+        policy_path = root / "tools/verification/geometry_legacy_allowlist.json"
+        policy_path.parent.mkdir(parents=True, exist_ok=True)
+        policy_path.write_text(json.dumps(policy), encoding="utf-8")
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["cases"][0]["classification"], "FIXTURE")
+        self.assertEqual(report["summary"]["fixture_cases"], 1)
+        self.assertEqual(report["summary"]["status"], "PASS", report["structural_issues"])
+
+        (root / case["execution"]["implementations"][0]["script"]).unlink()
+        failed = audit_geometry_implementations(root)
+        self.assertEqual(failed["summary"]["status"], "FAIL")
+        self.assertTrue(any("runner is missing" in issue for issue in failed["structural_issues"]))
+    def test_runpy_run_path_resolves_indexed_parent_shared_runner(self):
+        root = self._repository()
+        case_root = root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra"
+        shared_runner = case_root / "run_cpp_case.py"
+        shared_runner.write_text(
+            "import subprocess\nsubprocess.run(['OneFLOW_Geometry_CLI', 's-bend'])\n",
+            encoding="utf-8",
+        )
+        wrapper = case_root / "cpp" / "run_case.py"
+        wrapper.write_text(
+            "from pathlib import Path\n"
+            "import runpy\n"
+            "RUNNER_PATH = Path(__file__).resolve().parents[1] / 'run_cpp_case.py'\n"
+            "runpy.run_path(str(RUNNER_PATH), run_name='__main__')\n",
+            encoding="utf-8",
+        )
+        catalog_path = root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["execution"]["implementations"][1]["script"] = wrapper.relative_to(root).as_posix()
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["summary"]["status"], "PASS", report["structural_issues"])
+        cpp = next(item for item in report["cases"][0]["implementations"] if item["id"] == "cpp")
+        self.assertEqual(cpp["native_dispatch"], "CONNECTED")
+
+    def test_runpy_run_path_resolves_repository_root_shared_runner(self):
+        root = self._repository()
+        case_root = root / "grid/stl_to_gmsh/3d/fixture/automatic_tetrahedra"
+        shared_runner = root / "grid/stl_to_gmsh/shared_native_runner.py"
+        shared_runner.parent.mkdir(parents=True, exist_ok=True)
+        shared_runner.write_text(
+            "import subprocess\nsubprocess.run(['OneFLOW_Geometry_CLI', 's-bend'])\n",
+            encoding="utf-8",
+        )
+        wrapper = case_root / "cpp" / "run_case.py"
+        wrapper.write_text(
+            "from pathlib import Path\n"
+            "import runpy\n"
+            "REPOSITORY_ROOT = Path(__file__).resolve().parents[6]\n"
+            "RUNNER_PATH = REPOSITORY_ROOT / 'grid/stl_to_gmsh/shared_native_runner.py'\n"
+            "runpy.run_path(str(RUNNER_PATH), run_name='__main__')\n",
+            encoding="utf-8",
+        )
+        catalog_path = root / "grid/case_catalog.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        catalog["cases"][0]["execution"]["implementations"][1]["script"] = wrapper.relative_to(root).as_posix()
+        catalog_path.write_text(json.dumps(catalog), encoding="utf-8")
+
+        report = audit_geometry_implementations(root)
+        self.assertEqual(report["summary"]["status"], "PASS", report["structural_issues"])
+        cpp = next(item for item in report["cases"][0]["implementations"] if item["id"] == "cpp")
+        self.assertEqual(cpp["native_dispatch"], "CONNECTED")
+
 
 if __name__ == "__main__":
     unittest.main()

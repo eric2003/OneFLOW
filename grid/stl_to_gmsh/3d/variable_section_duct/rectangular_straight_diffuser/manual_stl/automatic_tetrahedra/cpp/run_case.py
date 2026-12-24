@@ -9,4 +9,4 @@ if str(ROOT) not in sys.path:
 from grid.stl_to_gmsh.run_rectangular_diffuser_cpp_case import main
 
 if __name__ == "__main__":
-    raise SystemExit(main("manual_stl"))
+    raise SystemExit(main("manual_stl", native_cpp_volume_mesh=True))

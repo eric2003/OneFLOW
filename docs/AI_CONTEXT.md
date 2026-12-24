@@ -1,5 +1,56 @@
+## 2026-12-22 continuation: filesystem identity in cross-platform Gmsh validation
+
+Starting `hexin` HEAD: `687cd4dc058b6ef2ef2b09d1a3824b5a15c65391`.
+
+- The preceding Windows and macOS Python-tooling failure came from comparing the
+  spelling of a Gmsh executable path rather than the filesystem object it identified.
+  Windows 8.3 aliases (such as `RUNNER~1` / `runneradmin`) and macOS
+  `/var` / `/private/var` aliases are known platform behavior, not exceptional CI
+  conditions.
+- The durable path contract already lives in
+  `docs/DEVELOPMENT_PRINCIPLES.md`: use filesystem identity for existing paths,
+  and use the owning path utility for normalized-path policy and missing descendants.
+- The Gmsh preflight regression now checks `Path.samefile()`; the shared path utility
+  already has a Windows 8.3 alias test. This continuation removes a duplicate
+  same-named Gmsh version test and adds coverage for resolved filesystem aliases.
+- The relevant tests are registered in the existing Python test runner. No new
+  platform-specific runtime branch or GUI dependency is introduced.
+- Validation status for this slice: source and test changes are prepared; local execution
+  is unavailable in this GitHub-only editing session. Exact-commit Actions results remain
+  pending and must be checked separately.
+
+Next: inspect the exact-commit Windows, macOS, and Linux Python-tooling results. If
+another path assertion fails, classify whether it tests spelling, normalization,
+containment, or filesystem identity before changing it.
+
+---
+
 <!-- Entry point. Added 2026-11-08 so a fresh session finds the right mainline,
      the fixed cluster paths and the trap list before reading 600 lines of history. -->
+
+## 2026-12-21 continuation: bring macOS CI to full Ubuntu parity
+
+Starting `hexin` HEAD: `81f0f44e44a33ab23381a9464aa090094f8a49a2`.
+
+- The previous macOS workflow was a GUI/contract-focused job with a partial native
+  geometry build. It did not mirror Ubuntu's complete default build/install, CTest,
+  Python mesh/export/contract suites, installed OneFLOW regression, pinned Gmsh
+  integration, OECD/NEA native C++ route acceptance, or opt-in S-bend Mesh-to-CFD graph.
+- The updated macOS workflow carries the Ubuntu validation graph forward, adapting
+  Apple Clang, Homebrew dependency paths, macOS dynamic-library loading, and the pinned
+  Gmsh macOS application bundle. Existing macOS GUI smoke checks remain included.
+- The shared Gmsh setup action now supports macOS with architecture-matched Gmsh 4.15.2
+  DMGs, checksum verification, and cache reuse.
+- Status at documentation update: workflow definitions implemented; macOS runtime
+  execution and exact-commit Actions results remain unverified until CI completes.
+- Deferred: source-file dependency metadata refactor. This parity slice does not broaden
+  optional-dependency condition compilation beyond enabling the same MPI/CGNS/METIS
+  feature set as Ubuntu.
+
+Next: inspect exact-commit macOS logs and fix concrete platform-specific failures without
+weakening or dropping Ubuntu-equivalent validation stages.
+
+---
 
 ## Start here (checked 2026-11-19)
 
@@ -2209,3 +2260,460 @@ Based on the current `hexin` source after the 2026-11-02 integration slice:
 - Added the CFL ramp to the Run Control group and updated the catalog and GUI search tests.
 
 Validation status: test declarations and source links are checked into the catalog, but they remain `linked_not_executed`. No local Windows/MSVC build, CTest, or Python GUI/catalog test run is claimed for this slice. The latest queried GitHub combined status and PR-associated workflow list did not yet expose checks for the exact final commit. Re-run the focused policy test, Contract Workbench/catalog tests, and full Debug CTest on the exact `hexin` revision before promoting execution evidence.
+
+## 2026-12-21 continuation: keep optional METIS types out of CPU-only builds
+
+Starting `hexin` HEAD: `9123cf5cbd9fc01f81537aba8fd97c3b703b023d`.
+
+- The macOS CI configured with `METIS_ENABLE=OFF` and
+  `CGNS_ENABLE=OFF`, then failed while compiling
+  `GridWorkflow.cpp`: `Partition.h` exposed `std::vector<idx_t>`
+  even though `idx_t` was only declared by the conditionally included
+  METIS header. This was an optional-dependency type leak, not a path-contract
+  failure.
+- `PartitionIndex` now aliases METIS `idx_t` when METIS is enabled and
+  uses the project-independent integer representation otherwise. The
+  structured partition path uses this type in both configurations.
+- METIS-only headers and graph-partition calls are guarded by
+  `ENABLE_METIS`. A build without METIS now emits a clear runtime error if
+  graph partitioning is requested, while structured partitioning remains
+  available.
+- Regression evidence: the existing macOS CPU-only GeometryCore build is the
+  discriminating compile test; it previously failed at `Partition.h`.
+  The 449 Python tests in the same workflow had passed before the native build
+  step. The fix itself still requires a new macOS build/CI result.
+
+Mainline relation: this is a cross-platform build-contract correction needed
+to keep the macOS workflow aligned with the Windows/Linux CPU build and to
+allow the Mesh-to-CFD native geometry/CLI checks to execute on macOS. It does
+not change the path comparison behavior tested by the triggering commit.
+
+Next action: validate the exact fix commit with the macOS CPU-only build and
+the existing Windows/Linux workflows; then resume the shared Mesh-to-CFD
+implementation-contract checks.
+
+## 2026-12-21 continuation: isolate CGNS-only conversion code from CPU-only builds
+
+Starting `hexin` HEAD: `41ba639852044e4f3b6d828deda086003d33e523`.
+
+- The macOS run `50804331940` passed Python package compilation, shared GUI/runtime
+  contracts, Qt Workbench initialization, and CMake configuration. The native build
+  then failed in `GridConversion.cpp`: CGNS BC enum constants were unavailable and
+  CGNS classes were only forward-declared because `CGNS_ENABLE=OFF`.
+- The failure exposed a wider source-boundary issue: the GeometryCore test target
+  unconditionally compiled the legacy CGNS conversion dispatcher, SU2/Plot3D CGNS
+  adapters, CGNS unstructured writer/model, and CGNS test utility even when CGNS was
+  disabled. These sources are not needed by the independent native geometry library
+  and CLI.
+- The correction makes those translation units conditional on `CGNS_ENABLE`. A
+  dedicated no-CGNS conversion entry point remains linkable and reports that legacy
+  grid conversion requires CGNS. CGNS boundary mapping APIs now fail explicitly or
+  return their unavailable sentinel in a no-CGNS build; they no longer reference
+  CGNS enums unconditionally. The CGNS-only BC mapping test is registered only when
+  CGNS is enabled.
+- The follow-up source audit also isolated the CGNS-backed `GridElem` importer and
+  the `ScalarGrid`/`ScalarZone` adapter chain (which requires both CGNS and METIS).
+  `GridGroup` keeps its normal grid path and reports a clear error if its optional
+  scalar test-grid path is requested without both dependencies. The Plot3D-only cavity
+  output path remains available when CGNS is disabled. Core element-topology code uses
+  project-owned element identifiers with the stable CGNS 4.4 numeric mapping; this
+  preserves topology registry behavior without importing CGNS I/O types.
+- CPU-only regression tests verify the unavailable conversion diagnostic, unavailable
+  boundary mapping, and stable element IDs. The macOS workflow is the discriminating
+  build because it deliberately disables both METIS and CGNS while still building
+  the native geometry/CLI targets.
+
+Mainline relation: this is the next cross-platform build-contract fix after the
+METIS optional-type leak. It keeps macOS CPU-only validation aligned with Windows
+and Linux configurations and is required before the OECD/NEA four-route native
+C++ acceptance stages can run. It does not alter mesh algorithms or CFD behavior.
+
+Validation status: the exact CPU-only build still needs CI execution; no local macOS
+build is claimed. Verify that native CLI smoke, Mesh-to-CFD implementation contracts,
+OECD route catalog, CTest, and documentation tests execute rather than being skipped.
+
+
+
+## 2026-12-21 continuation: apply optional CGNS/METIS boundaries to production targets
+
+Starting `hexin` HEAD: `060902395780bf8c5c6430b5f8b672330b0a907a`.
+
+The completed macOS run `50807268971` exposed a remaining no-CGNS compile leak:
+`ClassicGridGeneration.cpp` included `CgnsTest.h` unconditionally, and that
+public header names CGNS's `cgsize_t`. The classic generator dispatch now
+includes and invokes the CGNS test implementation only when `ENABLE_CGNS`
+is defined. The stable generation ID remains in the dispatch table; in a
+no-CGNS build it fails explicitly with a diagnostic. A focused regression test
+covers that disabled path.
+
+The completed Linux run `50807268967` exposed a separate target-boundary error:
+source discovery placed both `GridConversion.cpp` and
+`GridConversionUnavailable.cpp` in `OneFLOW_RuntimeObjects`, producing a
+duplicate definition of `ONEFLOW::ConvertGrid`. The production source list
+now selects exactly one implementation: the real dispatcher when CGNS is
+enabled, or the unavailable stub when CGNS is disabled. It also excludes the
+known CGNS adapters outside `codes/cgns` and the legacy scalar partition
+chain when its CGNS/METIS pair is incomplete.
+
+This is a production-target correction, not just a GeometryCore test fix.
+The prior change had conditioned several test sources but had not applied the
+same boundary to the dynamically discovered production source list.
+
+Mainline relation: this closes the next cross-platform build-contract gap
+required before macOS can proceed from native CLI compilation to Mesh-to-CFD
+and OECD/NEA route acceptance. It does not change mesh-generation algorithms
+or CFD numerics.
+
+Validation evidence before this fix:
+- macOS `50807268971`: GUI/runtime contracts and CMake configure passed;
+  native build failed at `ClassicGridGeneration.cpp` due to `cgsize_t`.
+- Linux `50807268967`: CMake build reached link and failed because both
+  `ConvertGrid` implementations were linked.
+- Windows `50807268851` was still running when inspected; its result is not
+  inferred from the macOS/Linux failures.
+
+Validation after this fix is pending new CI runs. Do not mark the optional
+CGNS/METIS build matrix verified until the production build and relevant
+GeometryCore tests pass with the optional libraries disabled and enabled.
+
+## 2026-12-22 continuation: use native volume meshing for S-bend STL routes
+
+Starting `hexin` HEAD: `82f48233e`.
+
+- The S-bend CPP `manual_stl` and `generic_planar_cut` routes now send their STL
+  and region manifest to the existing `mesh-stl-volume` C++ command with
+  `--triangle-provenance`, report/events paths, and the standard implementation
+  identity/stage contract. Python Reference and Hybrid route behavior is retained.
+- The report must say `validated: true` and `status: success`; the resulting MSH
+  is inspected for the route report. The route stage event now identifies C++ as
+  the volume mesh generator.
+- Verified: the opt-in Gmsh integration test
+  `grid.tests.python.stl_to_gmsh.test_s_bend_geometry.SBendGeometryTest.test_all_s_bend_native_cpp_routes_generate_valid_volume_meshes`
+  passed (1 test, 26.159 s), including real Gmsh execution for both changed routes.
+  The Manual STL case produced and validated its mesh. This is local evidence,
+  not exact-commit CI evidence.
+- Remaining gap: add an independently rotated oblique-port fixture to prove the
+  orientation-independent classification contract, then check cross-case OECD
+  compatibility with the legacy option disabled.
+
+Next: add and run the rotated-port regression fixture against the shared C++
+pipeline before broadening this route pattern to other cases.
+
+---
+
+## 2026-12-22 continuation: move S-bend OCC mesh validation into C++
+
+Starting `hexin` HEAD: `82f48233e` (the preceding local S-bend changes remain
+uncommitted in the same delivery batch).
+
+- The `occ_native` path previously ran Gmsh from Python and then called
+  `_validate_native_mesh`. The 90-degree pipe-bend route already demonstrates the
+  shared `mesh-volume` command, including exact required Physical Groups.
+- S-bend OCC Native now uses `mesh-volume` to generate and validate the mesh in
+  one C++ pipeline call. It requires `wall:2`, `inflow:2`, `outflow:2`, and
+  `fluid_domain:3`, checks the C++ report, and records detailed C++ events under
+  `mesh_validation.events.jsonl`. Python-only invocations retain their previous
+  route behavior.
+- Verified with real Gmsh: the opt-in
+  `test_all_s_bend_native_cpp_routes_generate_valid_volume_meshes` passed (1 test,
+  25.637 s). It covers the OCC Native change and the previously converted Manual
+  STL and Generic Planar Cut routes. `git diff --check` remains clean.
+
+Next: add an independently rotated oblique-port regression fixture; this is still
+needed to establish arbitrary-orientation classification beyond the current cases.
+
+---
+
+## 2026-12-22 continuation: use native volume meshing for S-bend OCC-to-STL
+
+Starting `hexin` HEAD: `e0f881b85`.
+
+- The `occ_to_stl` route had retained Python volume generation and a separate
+  Python mesh-validation stage although it already produced the STL and region
+  manifest accepted by the shared native STL volume pipeline.
+- Added `_run_native_stl_volume_mesh` as the shared adapter for all three S-bend
+  STL routes. It passes each manifest to `mesh-stl-volume` with triangle
+  provenance, validates the C++ report, and records C++ stage events.
+- Verified with real Gmsh: the opt-in all-route integration test passed (1 test,
+  25.720 s). It confirms OCC-to-STL volume generation is CPP and no Python mesh
+  validation event is emitted for that route.
+
+Next: complete the independently rotated oblique-port regression fixture; it is
+still needed to verify arbitrary-orientation classification independently.
+
+---
+
+## 2026-12-22 continuation: move S-bend OCC surface export into shared C++
+
+Starting `hexin` HEAD: `e0f881b85`.
+
+- Reused `ExportNamedSurfaceMesh` from `TjunctionSurfaceExporter` through a new
+  generic CLI operation, `export-named-surface-msh`. The command accepts MSH 2.2
+  or 4.1 input, maps named Physical Groups to regions/subregions, and emits the
+  implementation stage events from C++.
+- S-bend OCC-to-STL now uses that command to write the closed STL, region STLs,
+  and `region_manifest.json`. Python still writes the case-specific geometry
+  metadata sidecar after export; it no longer performs surface CORE export.
+- The command-line build initially hit MSVC C1902 (Program database manager
+  mismatch). The subsequent user-reported Visual Studio build completed; the
+  rebuilt CLI timestamp is newer than the source, and `--help` lists the new
+  command.
+- Verified with the rebuilt CLI and real Gmsh:
+  `test_all_s_bend_native_cpp_routes_generate_valid_volume_meshes` passed (1 test,
+  28.554 s). The integration test checks that OCC-to-STL export and volume mesh
+  generation are CPP stages and validates the resulting Physical Groups.
+- Python regression `grid.tests.python.stl_to_gmsh.test_s_bend_geometry` passed
+  31 tests with 5 opt-in Gmsh tests skipped in its non-integration run.
+
+Next: add the independently rotated oblique-port regression fixture, then verify
+the OECD route with the legacy provenance option disabled.
+
+---
+
+## 2026-12-22 continuation: expose the S-bend Manual STL CPP route
+
+Starting `hexin` HEAD: `843420295`.
+
+- A user event trace showed C++ Manual STL source generation followed by Python
+  volume meshing. The CPP adapter existed, but `grid/case_catalog.json` still
+  registered `native_cpp_geometry` to `run_pipe_geometry_case.py`, which is the
+  C++ source plus Python volume-meshing route. This differed from 90-degree Pipe
+  Bend Manual STL, whose catalog points at `run_pipe_geometry_native_cpp_case.py`.
+- Corrected the S-bend catalog to select its dedicated
+  `manual_stl/automatic_tetrahedra/cpp/run_case.py` adapter. Added catalog
+  regression coverage for all four S-bend CPP routes and retained the adapter
+  contract test. The opt-in all-route real-Gmsh test invokes the Manual STL CPP
+  adapter and verifies its CPP volume-stage events.
+- Verified: all-route Gmsh integration passed (1 test, 29.499 s); adapter
+  contract test passed; Python compile and diff checks passed. The ordinary
+  S-bend suite also passed 31 tests with 5 opt-in integration tests skipped.
+
+Next: add the independent rotated oblique-port regression fixture.
+
+---
+
+## 2026-12-23 continuation: move Hexagonal Duct Manual STL volume work to C++
+
+Starting `hexin` HEAD: `10d5c1324`.
+
+- The Hexagonal Duct Manual STL catalog's Native C++ adapter previously generated
+  the STL through OneFLOW_Geometry_CLI but then called the Python region-aware
+  volume mesher and Python MSH validator. Its Hybrid adapter shared the same
+  `main()` entry point, so the migration now uses an explicit CPP-only flag;
+  Hybrid and Python Reference retain their existing meshing path.
+- The CPP Manual STL route sends its generated STL and checksum-bound region
+  manifest to the existing `mesh-stl-volume` command, writes report and event
+  artifacts, requires `validated: true` and `status: success`, and uses the
+  native report for the route mesh summary. The native pipeline checks named
+  Physical Groups and tetrahedral mesh topology. The axis-aligned cap selector
+  remains suitable for this straight X-axis duct; this change does not expand
+  the pipeline's port-plane selection contract.
+- Verified: `test_straight_hexagonal_duct` passed (11 tests). A direct Windows
+  end-to-end run with the built Debug CLI and Gmsh 4.15.2 passed; source STL
+  generation and volume mesh events both report `language=cpp`, and the native
+  report has `status=success` and `validated=true`. This did not rebuild the CLI
+  because only Python and Markdown changed.
+- The Mesh-to-CFD Tests dialog uses the same `native_cpp_geometry` implementation
+  ID. Its command builder resolves the catalog to the `cpp/run_case.py` adapter
+  and passes `--geometry-executable`; a regression assertion now covers this
+  GUI producer-command boundary. A user log still showing the old Python volume
+  stage and `run_hexagonal_duct_route` module does not match the current command
+  contract and should be treated as evidence from an older/different runtime
+  until a fresh GUI run records its launched command.
+
+Next: inspect another Manual STL case with the same runner/manifest contract and
+only generalize shared code when its geometry-specific needs fit the established
+pipeline.
+
+---
+
+## 2026-12-23 continuation: reuse native STL meshing for Rectangular Duct Manual STL
+
+Starting `hexin` HEAD: `e25455874`.
+
+- Straight Rectangular Duct had the same gap as Hexagonal Duct: its Native C++
+  Manual STL adapter generated the named-region STL in C++, then used Python for
+  volume meshing and mesh validation. Its Hybrid implementation remains separate.
+- Added `grid/stl_to_gmsh/native_cpp_stl_volume_mesh.py` as the shared adapter
+  for `mesh-stl-volume`, report/status checking, implementation events, and the
+  route-compatible mesh summary. Both straight-duct Manual STL C++ routes now
+  use it. The rectangular route retains its four-wall-patch report contract.
+- Added real-route event/report assertions and updated the rectangular duct
+  route documentation. This reuses the established classified-shell pipeline;
+  it does not extend arbitrary oblique port selection.
+- Verified on Windows with the existing Debug CLI and Gmsh 4.15.2: Hexagonal
+  Manual STL reported 1,319 TETRA_4 elements and Rectangular Manual STL reported
+  1,230; both emitted C++ source and volume events and native success/validated
+  reports. The combined `test_straight_hexagonal_duct` and
+  `test_straight_rectangular_duct` suites passed (22 tests). No C++ rebuild was
+  needed; changes are Python, test, and Markdown only.
+
+Next: run the targeted rectangular and hexagonal duct suites plus native CLI/Gmsh
+Manual STL integrations, then record exact outcomes.
+
+---
+
+## 2026-12-23 continuation: migrate diffuser Manual STL meshing to native C++
+
+Starting `hexin` HEAD: `a9a41d519`.
+
+- The Straight Circular Diffuser C++ Manual STL migration generated the
+  cosine-profile shell through OneFLOW_Geometry_CLI and checked its geometry
+  against a Python reference, but still invoked Python volume meshing and MSH
+  validation. It now uses the shared native C++ STL pipeline. Runtime Python
+  parity was moved into the regression test, so this Manual STL entry is now a
+  true Native C++ producer in the catalog.
+- The CPP migration adapter now routes only its Manual STL volume stage through
+  the shared native C++ STL helper. Python Reference and Hybrid continue using
+  the Python mesher. Source generation and volume generation emit CPP stage
+  events; native status and mesh metrics feed the existing route report.
+- Verified with the Debug CLI and Gmsh 4.15.2: Manual STL passed Python surface
+  parity and C++ volume validation with 4,701 TETRA_4 elements. Both event files
+  report CPP PASS; no Python mesh-validation event is emitted. Targeted unit
+  and route integration tests passed: 16 tests, including all four native C++
+  Gmsh routes. The expanded run exposed and fixed geometry-module imports that
+  leaked the geometry directory into global `sys.path`; imports now load from
+  their owning files without contaminating other route tests.
+- The GUI categorizes each runnable option by the catalog `kind`; migration
+  progress is separate metadata. In-progress C++ routes were incorrectly
+  tagged `hybrid`, so the GUI placed them beside the real Hybrid option and
+  left the C++ category empty. Kept the completed Manual STL route as `cpp`
+  and changed the seven in-progress C++ targets to `kind: cpp`, labeled
+  `C++ (migration in progress)`. Each target stays runnable, its actual
+  Hybrid counterpart stays in Hybrid, and event logs continue to show which
+  stages run in C++ or Python. No special GUI filtering is needed.
+- Verified the Tests dialog registration contract: the diffuser Manual STL now
+  exposes exactly Python, Hybrid and Native C++ choices. The full
+  `tools.oneflow_gui.test_mesh_validation` suite passed (138 tests, 1 skipped).
+  Diffuser route registration checks now require each in-progress C++ target
+  to appear alongside Python and Hybrid. Inventory tests preserve the
+  intentional native mesher split for rectangular and hexagonal Manual STL
+  routes. `py_compile` and `git diff --check` passed. The previously recorded
+  real-Gmsh diffuser route suite passed 18 tests; the catalog/UI correction
+  does not alter those runners.
+
+Next: continue the native migration one coherent Manual STL route at a time;
+keep its C++ catalog option visible throughout and use stage events to record
+which work remains Python-backed.
+
+---
+
+## 2026-12-23 continuation: verify C-bend and finish rectangular diffuser Manual STL C++
+
+Starting `hexin` HEAD: `1ebc4854a`.
+
+- Verified the rectangular C-bend diffuser's existing native C++ route with
+  real Gmsh. `grid.tests.python.stl_to_gmsh.test_rectangular_c_bend_diffuser_geometry`
+  passed all 13 tests, including its opt-in integration test across all four
+  native C++ route adapters and exact boundary Physical Groups.
+- The Straight Rectangular Diffuser Manual STL C++ adapter still shared the
+  Hybrid entry point and used Python volume meshing. Added an explicit
+  CPP-only native-volume flag to its shared runner, routed that path through
+  `run_native_cpp_stl_volume_mesh`, and retained Python meshing for Hybrid.
+  The C++ catalog entry now reports only `cpp` work and no longer carries an
+  in-progress migration marker. Source and volume stages emit CPP events; the
+  route report records the validated native volume report.
+- Verified with the existing Windows Debug CLI and Gmsh 4.15.2:
+  `grid.tests.python.stl_to_gmsh.test_rectangular_diffuser_cpp` passed all 9
+  tests. Its real-Gmsh route test ran all four CPP routes; the Manual STL
+  route emitted CPP PASS events for source generation and volume meshing and
+  produced a validated mesh with the expected Physical Groups. No C++ rebuild
+  was needed because this slice changes Python, catalog, tests, and docs.
+
+Next: inspect and verify the circular-duct and OECD/NEA/Vattenfall pipe-tee
+Manual STL native CLI routes, keeping the circular duct's temporary OCC-to-STL
+alias explicit in any success claim.
+
+---
+
+## 2026-12-22 continuation: share the 90-degree and S-bend native runner
+
+Starting `hexin` HEAD: `843420295`.
+
+- After correcting the S-bend catalog target, compared the route contracts with
+  the 90-degree Manual STL implementation. The geometries need different names
+  and only S-bend needs triangle-provenance mapping; generation and native volume
+  meshing use the same CLI contract.
+- Extended `run_pipe_geometry_native_cpp_case.py` to accept `s-bend` and enable
+  `--triangle-provenance` for that geometry. The S-bend catalog now points to
+  this shared runner with `geometry: "s-bend"`; removed the temporary dedicated
+  adapter so both Manual STL cases use the same interface.
+- Verified with real Gmsh: the all-route S-bend integration passed (1 test,
+  25.301 s). Its Manual STL stage log shows C++ source generation and C++ native
+  volume meshing; the volume report validates four Physical Groups and 2,247
+  TETRA_4 elements. Catalog/adapter regression tests and `git diff --check` pass.
+
+Next: add the independent rotated oblique-port regression fixture.
+
+---
+
+
+---
+
+## 2026-12-23 continuation: close Square T-junction Manual STL C++ evidence gap
+
+Starting `hexin` HEAD: `002154fc6`.
+
+- The Square Duct Manual STL route already used native C++ for analytic surface
+  construction, shared named-region export, `mesh-stl-volume`, and analytic
+  MSH boundary validation. Unlike the straight-duct and diffuser migrations,
+  its route adapter did not pass an implementation-event contract to the native
+  volume command and did not record source/validation stage events.
+- The native route now refreshes its case-level event directory once, records
+  `source_stl_generation` and `mesh_validation` as CPP CORE lifecycles, and
+  passes `--implementation-events`, `--implementation-id`, and
+  `--stage-id volume_mesh_generation` to the native C++ volume pipeline. The
+  native report must explicitly return `status=success` and
+  `validated=true`; the route report preserves that report for acceptance.
+- Added a real-Gmsh integration test that checks MSH4 tetrahedra, exact
+  mode-specific Physical Groups, native volume and analytic-boundary reports,
+  and CPP START/END PASS evidence for all three CORE stages.
+- This change is committed, but its new integration test has not yet been run
+  against the local Windows Debug CLI or exact-commit CI. Do not mark Square
+  Manual STL accepted until that test passes.
+
+### Manual STL CPP migration ledger (the ten requested examples)
+
+| Case | Current implementation/evidence state |
+|---|---|
+| `rectangular_c_bend_diffuser` | C++ source plus the new CPP-only native C++ volume path; the previous 13-test suite did not prove CPP-only volume execution, so the new stage-event integration must pass before acceptance. |
+| `rectangular_straight_diffuser` | CPP-only adapter selects native C++ volume pipeline; prior real-Gmsh four-route suite passed (9 tests). |
+| `straight_circular_diffuser` | CPP-only native STL volume path; prior real-Gmsh route/parity suite passed (16 tests). |
+| `hexagonal_duct` | CPP-only native STL volume path; prior Windows Debug/Gmsh integration and 11-test suite passed. |
+| `rectangular_duct` | CPP-only native STL volume path; prior Windows Debug/Gmsh integration and combined 22-test straight-duct suite passed. |
+| `pipe_bend/90_degree` | Shared native Pipe Bend C++ runner; prior Manual STL source/volume event contract and integration coverage recorded. |
+| `pipe_bend/s_bend` | Shared native C++ runner with triangle-provenance handling; prior real-Gmsh all-route integration passed. |
+| `pipe_tee/circular_duct` | Native C++ OCC-to-STL alias by explicit design; Manual STL is not an independent analytic source. Native volume/Physical Group test exists; exact-current-commit rerun remains required. |
+| `pipe_tee/oecd_nea_vattenfall` | Native C++ OCC-to-STL alias by explicit benchmark-specific design; native composite CLI and real-Gmsh regression test exist; exact-current-commit rerun remains required. |
+| `pipe_tee/square_duct` | Native C++ Manual STL, volume, and analytic validation paths; complete three-stage event test added in this change; execution pending. |
+
+The two circular T-junction aliases are not counted as independent Manual STL
+geometry implementations. Their acceptance is limited to the agreed native
+C++ OCC-to-STL alias contract. Python Reference and Hybrid implementations are
+unchanged by this batch.
+
+
+---
+
+## 2026-12-23 follow-up: complete the C-bend Manual STL CPP volume migration
+
+Starting `hexin` HEAD: `c8448eef8`.
+
+- Re-inspection of the actual route call chain found that, at the starting
+  revision for this migration step, the C-bend `cpp` and `hybrid` adapters
+  had identical source and both called the shared runner with a C++ geometry
+  executable, but `manual_stl` still called Python `generate_volume_mesh`.
+  This is a historical observation, not a requirement to keep CPP and Hybrid
+  files identical. The earlier four-route integration test therefore proved
+  mesh correctness, not a pure-C++ Manual STL route.
+- Added an explicit `native_cpp_volume_mesh` selection to the shared C-bend
+  runner. Only the `cpp` adapter enables it; Hybrid keeps the Python volume
+  mesher. The CPP path now uses `run_native_cpp_stl_volume_mesh`, emits the
+  native `volume_mesh_generation` lifecycle, and does not execute Python
+  `mesh_validation`.
+- Added a C-bend integration assertion for CPP source/volume events and native
+  report status, and recorded `work_languages=["cpp"]` for the CPP Manual
+  STL implementation while Hybrid remains `["cpp", "python"]`.
+- The source changes and tests are committed. Exact-commit Gmsh/CI execution is
+  still pending; do not mark the corrected C-bend CPP path accepted until the
+  updated integration test passes.

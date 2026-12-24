@@ -26,22 +26,30 @@ License
 
 #include <array>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace ONEFLOW {
 
+struct StlCutBoundary
+{
+    std::string subregionName;
+    std::string parentRegion;
+};
+
 struct StlCutPlane
 {
     std::array<double, 3> point{};
     std::array<double, 3> normal{1.0, 0.0, 0.0};
-    // Retain the positive signed-distance half-space when true.
     bool keepPositive{true};
-    // Appended to preserve existing aggregate initializers.
     std::string name;
+    std::optional<StlCutBoundary> boundary;
 };
 
+// Compatibility projection for adapters that still consume plane-keyed records.
+// It is not stored separately in StlCutRequest.
 struct StlRegionAssignment
 {
     std::string planeName;
@@ -52,7 +60,6 @@ struct StlRegionAssignment
 struct StlCutRequest
 {
     std::vector<StlCutPlane> planes;
-    std::vector<StlRegionAssignment> regionAssignments;
     // Legacy tolerance retained until the numerical policy is split into
     // separately named welding, classification and intersection tolerances.
     double tolerance{1.0e-8};
@@ -60,10 +67,9 @@ struct StlCutRequest
 
     void Validate() const;
 };
-
-// Read the versioned, source-independent generic-multi-plane-cut-request JSON
-// contract. Geometry and region assignments are parsed separately into typed
-// request fields; region semantics are never passed into the clipping kernel.
+void SetStlCutRegionAssignments(StlCutRequest&, const std::vector<StlRegionAssignment>&);
+std::vector<StlRegionAssignment> GetStlCutRegionAssignments(const StlCutRequest&);
+// New JSON nests boundary semantics in each plane; the former parallel array remains readable.
 StlCutRequest ReadStlCutRequestJson(const std::string& fileName);
 
 struct StlSurfaceCutOptions
@@ -117,6 +123,16 @@ public:
 // Compatibility entry point. All plane counts are handled by the same
 // generic PlaneSet kernel; this function does not contain a separate cutter.
 StlCutResult CutStlSurfaceByPlanes(
+    const StlMesh& source,
+    const StlCutRequest& request);
+
+// Canonical C++ execution entry point for every case adapter, regardless
+// of whether the request contains two, three, four, or more planes. Case code
+// supplies only geometry-specific plane data and region assignments; plane
+// count is request data, never an algorithm-selection decision. This function
+// validates the request, executes the sole PlaneSet kernel, and enforces the
+// closed-fluid shell contract whenever end caps are requested.
+StlCutResult ExecuteStlCutRequest(
     const StlMesh& source,
     const StlCutRequest& request);
 

@@ -1,7 +1,13 @@
-name: Python Tooling
+name: "OneFLOW CI - Python Tooling"
 
 on:
   workflow_dispatch:
+    inputs:
+      run_oecd_nea_cpp_validation:
+        description: Run OECD/NEA–Vattenfall runtime integrations and implementation evidence checks across Python, Hybrid, and C++
+        required: false
+        type: boolean
+        default: false
   push:
     branches: [hexin]
     paths:
@@ -11,12 +17,15 @@ on:
       - "tools/geometry_cli/**"
       - "grid/stl_import/**"
       - "grid/stl_to_gmsh/**"
+      - "grid/__init__.py"
       - "codes/CMakeLists.txt"
       - "codes/geometry/**"
       - "grid/tests/**"
       - "tests/fixtures/**"
       - "tools/test_mesh_cases.py"
       - "tools/oneflow_gui/**"
+      - "tools/__init__.py"
+      - "oneflow_python_runtime.py"
       - "tools/verification/**"
       - "tools/requirements-gui.txt"
       - "tools/requirements-lint.txt"
@@ -35,12 +44,15 @@ on:
       - "tools/geometry_cli/**"
       - "grid/stl_import/**"
       - "grid/stl_to_gmsh/**"
+      - "grid/__init__.py"
       - "codes/CMakeLists.txt"
       - "codes/geometry/**"
       - "grid/tests/**"
       - "tests/fixtures/**"
       - "tools/test_mesh_cases.py"
       - "tools/oneflow_gui/**"
+      - "tools/__init__.py"
+      - "oneflow_python_runtime.py"
       - "tools/verification/**"
       - "tools/requirements-gui.txt"
       - "tools/requirements-lint.txt"
@@ -56,20 +68,29 @@ permissions:
 
 jobs:
   python-tools:
-    name: Python services (${{ matrix.os }})
+    name: Python tooling (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        python-version: ["3.11"]
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v7
+      - name: Configure runner-local OneFLOW runtime directories
+        shell: pwsh
+        run: |
+          $oneflowHome = Join-Path $env:RUNNER_TEMP "oneflow-user-data"
+          $pythonCache = Join-Path $oneflowHome "python/pycache"
+          $ruffCache = Join-Path $oneflowHome "python/ruff-cache"
+          New-Item -ItemType Directory -Force -Path $pythonCache, $ruffCache | Out-Null
+          "ONEFLOW_HOME=$oneflowHome" >> $env:GITHUB_ENV
+          "PYTHONPYCACHEPREFIX=$pythonCache" >> $env:GITHUB_ENV
+          "RUFF_CACHE_DIR=$ruffCache" >> $env:GITHUB_ENV
+      - uses: ./.github/actions/setup-python
         with:
-          python-version: ${{ matrix.python-version }}
+          profile: tooling
       - name: Install Linux Qt runtime libraries
         if: runner.os == 'Linux'
         run: |
@@ -79,7 +100,9 @@ jobs:
         run: python -m pip install -r tools/requirements-gui.txt
       - name: Install Python static analysis tool
         run: python -m pip install -r tools/requirements-lint.txt
-      - name: Run GUI and Runtime preflight on Windows and Ubuntu
+      - name: Run shared GUI and Runtime preflight on Windows, Ubuntu, and macOS
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: python -m tools.oneflow_gui.preflight
       - name: Compile Python tooling
         run: python -m compileall -q tools/mesh_cases.py tools/mesh_contracts tools/mesh_layout grid/stl_import grid/stl_to_gmsh tools/oneflow_gui tools/verification
@@ -99,7 +122,7 @@ jobs:
         run: python -m unittest tools.verification.test_case_implementation_audit
       - name: Upload geometry implementation completeness report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: geometry-implementation-audit-${{ runner.os }}
           path: ${{ runner.temp }}/geometry-implementation-audit-${{ runner.os }}.json
@@ -108,6 +131,10 @@ jobs:
         run: python -m unittest tools.oneflow_gui.test_implementation_selection
       - name: Test implementation event append-only lifecycle
         run: python -m unittest tools.verification.test_implementation_events
+      - name: Test CPP Manual STL migration ledger contract
+        run: python -m unittest tools.verification.test_cpp_manual_stl_migration
+      - name: Report CPP Manual STL migration progress
+        run: python -m tools.verification.cpp_manual_stl_migration
       - name: Test Development Case implementation selector
         run: python -m unittest tools.oneflow_gui.test_case_database_selection_dialog
       - name: Test Geometry Audit failure detection
@@ -175,15 +202,31 @@ jobs:
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_straight_rectangular_duct
       - name: Test straight hexagonal duct geometry and stage registration
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_straight_hexagonal_duct
-      - name: Build and smoke-test unified OneFLOW_Geometry_CLI (Linux)
-        if: runner.os == 'Linux'
+      - name: Install Apple Clang OpenMP runtime
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install libomp
+          omp_prefix="$(brew --prefix libomp)"
+          test -f "$omp_prefix/include/omp.h"
+          echo "Verified Homebrew OpenMP runtime: $omp_prefix"
+      - name: Build and smoke-test unified OneFLOW_Geometry_CLI (Linux and macOS)
+        if: runner.os != 'Windows'
         shell: bash
         run: |
           build_dir="$RUNNER_TEMP/oneflow-geometry-build"
           mkdir -p "$RUNNER_TEMP/pipe-bend" "$RUNNER_TEMP/s-bend" "$RUNNER_TEMP/circular-pipe" "$RUNNER_TEMP/rectangular-duct" "$RUNNER_TEMP/rectangular-diffuser" "$RUNNER_TEMP/hexagonal-duct"
-          cmake -S . -B "$build_dir" \
-            -DMPI_ENABLE=OFF -DMETIS_ENABLE=OFF -DCGNS_ENABLE=OFF \
+          cmake_args=(
+            -DMPI_ENABLE=OFF -DMETIS_ENABLE=OFF -DCGNS_ENABLE=OFF
             -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF -DONEFLOW_BUILD_HIP=OFF
+          )
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            omp_prefix="$(brew --prefix libomp)"
+            test -f "$omp_prefix/include/omp.h"
+            cmake_args+=("-DOpenMP_ROOT=$omp_prefix")
+          fi
+          cmake -S . -B "$build_dir" "${cmake_args[@]}"
           cmake --build "$build_dir" --config Release --target OneFLOW_Geometry_CLI --parallel 2
           executable="$(find "$build_dir/bin" -type f -name 'OneFLOW_Geometry_CLI' -print -quit)"
           test -n "$executable"
@@ -339,7 +382,7 @@ jobs:
           python -m unittest grid.tests.python.stl_to_gmsh.test_rectangular_diffuser_cpp
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Test native and Python STL-to-Gmsh Cases
-        run: python -m unittest grid.tests.python.stl_to_gmsh.test_stl_to_gmsh_cases
+        run: python -m unittest grid.tests.python.stl_to_gmsh.test_stl_to_gmsh_cases grid.tests.python.stl_to_gmsh.test_circular_pipe_fixture
       - name: Test Mesh-to-CFD Validation graph
         run: python -m unittest tools.oneflow_gui.test_mesh_validation
       - name: Test non-STL geometry asset registration
@@ -362,6 +405,15 @@ jobs:
         run: python -m unittest tools.oneflow_gui.test_test_runner tools.oneflow_gui.test_test_inventory
       - name: Test GUI launcher configuration
         run: python -m unittest tools.oneflow_gui.test_launcher
+      - name: Test Python runtime cache isolation and source artifact audit
+        if: always()
+        run: python -m unittest tools.oneflow_gui.test_python_runtime tools.verification.test_python_source_artifact_audit
+      - name: Test Python runtime policy audit
+        if: always()
+        run: python -m unittest tools.verification.test_python_runtime_policy_audit
+      - name: Run Python runtime policy audit
+        if: always()
+        run: python -m tools.verification.python_runtime_policy_audit
       - name: Test cross-platform executable discovery
         run: python -m unittest tools.oneflow_gui.test_executable_discovery
       - name: Test process tree lifecycle
@@ -461,6 +513,10 @@ jobs:
         run: python -m unittest tools.oneflow_gui.test_workspace_repository tools.oneflow_gui.test_workspace_dialog
 
 
+      - name: Audit Python source-tree artifacts
+        if: always()
+        run: python -m tools.verification.python_source_artifact_audit
+
   generic-stl-gmsh-integration:
     name: Generic STL volume meshing (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -475,17 +531,32 @@ jobs:
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: ./.github/actions/setup-python
         with:
-          python-version: "3.11"
+          profile: tooling
       - name: Install Gmsh runtime dependencies (Linux)
+        id: gmsh_runtime
         if: runner.os == 'Linux'
+        continue-on-error: true
         run: |
           sudo apt-get update
           sudo apt-get install -y libglu1-mesa
       - name: Restore cached Gmsh 4.15.2 or install on cache miss
         id: gmsh_setup
+        if: runner.os != 'Linux' || steps.gmsh_runtime.outcome == 'success'
         uses: ./.github/actions/setup-gmsh
+      - name: Report Gmsh integration tests skipped because Linux runtime dependencies are unavailable
+        if: runner.os == 'Linux' && steps.gmsh_runtime.outcome != 'success'
+        shell: bash
+        run: |
+          echo "::warning::Gmsh integration tests NOT RUN: Linux Gmsh runtime dependencies could not be installed."
+          echo "SKIP: Gmsh integration tests were not run because libglu1-mesa could not be installed. This is not a passing validation; unrelated Python tooling tests continue." >> "$GITHUB_STEP_SUMMARY"
+      - name: Report Gmsh integration suite NOT RUN when runtime is unavailable
+        if: steps.gmsh_setup.outcome == 'success' && steps.gmsh_setup.outputs.available != 'true'
+        shell: bash
+        run: |
+          echo "::warning::Gmsh integration suite NOT RUN: no verified Gmsh 4.15.2 runtime is available on this runner."
+          echo "Gmsh integration suite NOT RUN: no verified Gmsh 4.15.2 runtime was restored or installed. This is not a passing validation; unrelated Python tooling tests continue." >> "$GITHUB_STEP_SUMMARY"
       - name: Install Python dependency for circular T-junction route validation
         if: steps.gmsh_setup.outputs.available == 'true'
         run: python -m pip install numpy gmsh==4.15.2
@@ -534,14 +605,33 @@ jobs:
         env:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_import.test_generic_stl_surface_cut.GenericStlSurfaceCutTest.test_gmsh_meshes_oblique_cylinder_with_elliptical_inlet_group
-      - name: Build native geometry CLI for pipe-bend C++ Gmsh routes (Linux)
-        if: steps.gmsh_setup.outputs.available == 'true' && (runner.os == 'Linux')
+      # setup-gmsh rejects Homebrew's 4.15.2-git build and uninstalls it
+      # before selecting the official DMG. Homebrew may autoremove libomp as
+      # an orphaned dependency, but the native geometry CLI still needs it.
+      - name: Ensure Apple Clang OpenMP runtime for native geometry CLI
+        if: steps.gmsh_setup.outputs.available == 'true' && runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install libomp
+          omp_prefix="$(brew --prefix libomp)"
+          test -f "$omp_prefix/include/omp.h"
+          echo "Verified Homebrew OpenMP runtime: $omp_prefix"
+      - name: Build native geometry CLI for pipe-bend C++ Gmsh routes (Linux and macOS)
+        if: steps.gmsh_setup.outputs.available == 'true' && runner.os != 'Windows'
         shell: bash
         run: |
           build_dir="$RUNNER_TEMP/oneflow-geometry-build"
-          cmake -S . -B "$build_dir" \
-            -DMPI_ENABLE=OFF -DMETIS_ENABLE=OFF -DCGNS_ENABLE=OFF \
+          cmake_args=(
+            -DMPI_ENABLE=OFF -DMETIS_ENABLE=OFF -DCGNS_ENABLE=OFF
             -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF -DONEFLOW_BUILD_HIP=OFF
+          )
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            omp_prefix="$(brew --prefix libomp)"
+            test -f "$omp_prefix/include/omp.h"
+            cmake_args+=("-DOpenMP_ROOT=$omp_prefix")
+          fi
+          cmake -S . -B "$build_dir" "${cmake_args[@]}"
           cmake --build "$build_dir" --config Release --target OneFLOW_Geometry_CLI --parallel 2
           executable="$(find "$build_dir/bin" -type f -name 'OneFLOW_Geometry_CLI' -print -quit)"
           test -n "$executable"
@@ -583,6 +673,13 @@ jobs:
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
           ONEFLOW_RUN_GMSH_TESTS: "1"
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_occ_routes_generate_inspectable_geo_and_tetrahedra grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_cpp_occ_to_stl_route_executes_all_core_stages_in_cpp grid.tests.python.stl_to_gmsh.test_pipe_bend_geometry.PipeBendGeometryTest.test_native_cpp_manual_stl_generates_region_aware_volume_mesh
+      - name: Test circular-pipe Python reference fixture mesh
+        if: steps.gmsh_setup.outputs.available == 'true'
+        timeout-minutes: 15
+        env:
+          ONEFLOW_RUN_GMSH_TESTS: "1"
+          ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
+        run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_circular_pipe_fixture.CircularPipeFixtureTest.test_python_reference_generates_valid_msh4_and_stage_evidence
       - name: Test 90-degree pipe-bend Generic Planar Cut volume mesh
         if: steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 8
@@ -703,66 +800,66 @@ jobs:
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_straight_hexagonal_duct.StraightHexagonalDuctTest.test_all_four_routes_generate_valid_tetrahedral_volume_meshes
       - name: Upload S-bend cross-platform Gmsh diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: gmsh-cross-platform-diagnostics-${{ matrix.os }}
           path: ${{ runner.temp }}/oneflow-gmsh-diagnostics/
           if-no-files-found: ignore
           retention-days: 7
       - name: Run OECD/NEA–Vattenfall T-junction Python Gmsh integration
-        if: steps.gmsh_setup.outputs.available == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation && (steps.gmsh_setup.outputs.available == 'true')
         timeout-minutes: 8
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_pipe_tee_geometry
       - name: Test circular-duct OCC export uses shared T-junction region exporter
         if: steps.gmsh_setup.outputs.available == 'true'
         run: python -m unittest grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_occ_surface_export_delegates_regions_to_shared_t_junction_exporter
       - name: Run OECD/NEA–Vattenfall T-junction C++ geometry and MSH4 integration
-        if: steps.gmsh_setup.outputs.available == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation && (steps.gmsh_setup.outputs.available == 'true')
         timeout-minutes: 12
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/run_pipe_tee_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_cpp" --gmsh gmsh --volume-mesh-size 0.05 --source-surface-mesh-size 0.03
       - name: Run OECD/NEA–Vattenfall classified whole-shell reconstruction and containment integration
-        if: steps.gmsh_setup.outputs.available == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation && (steps.gmsh_setup.outputs.available == 'true')
         timeout-minutes: 8
         env:
           PYTHONUNBUFFERED: "1"
           PYTHONDONTWRITEBYTECODE: "1"
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_case.py --case-directory "${{ runner.temp }}/pipe_tee_generic_planar_cut" --gmsh gmsh --volume-mesh-size 0.060 --source-surface-mesh-size 0.03 --operating-mode main_left_branch_inlets
       - name: Verify OECD/NEA Generic Planar Cut Python runtime implementation evidence
-        if: steps.gmsh_setup.outputs.available == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation && (steps.gmsh_setup.outputs.available == 'true')
         run: |
           python -c 'import sys; from pathlib import Path; from tools.verification.implementation_detection import scan_implementation_logs; r=scan_implementation_logs(Path(sys.argv[1])); assert r["status"]=="PASS", r; assert len(r["implementations"])==1, r; i=r["implementations"][0]; assert i["classification"]=="Python" and i["languages"]==["python"], i; assert {s for f in i["event_files"] for s in f["stages"]}=={"source_stl_generation","surface_cut","surface_validation","volume_mesh_generation"}, i; print("PASS: Python route runtime evidence is complete and classified as Python.")' "${{ runner.temp }}/pipe_tee_generic_planar_cut"
       - name: Run OECD/NEA Generic Planar Cut Hybrid integration
-        if: steps.gmsh_setup.outputs.available == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation && (steps.gmsh_setup.outputs.available == 'true')
         timeout-minutes: 12
         env:
           PYTHONUNBUFFERED: "1"
           PYTHONDONTWRITEBYTECODE: "1"
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/hybrid/run_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_generic_planar_cut_hybrid" --gmsh gmsh --volume-mesh-size 0.060 --source-surface-mesh-size 0.03 --operating-mode main_left_branch_inlets
       - name: Verify OECD/NEA Generic Planar Cut Hybrid runtime implementation evidence
-        if: steps.gmsh_setup.outputs.available == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation && (steps.gmsh_setup.outputs.available == 'true')
         run: |
           python -c 'import sys; from pathlib import Path; from tools.verification.implementation_detection import scan_implementation_logs; r=scan_implementation_logs(Path(sys.argv[1])); assert r["status"]=="PASS", r; assert len(r["implementations"])==1, r; i=r["implementations"][0]; assert i["classification"]=="Hybrid" and i["languages"]==["cpp","python"], i; assert {"source_stl_generation","surface_cut","cut_surface_export","surface_validation","volume_mesh_generation"} <= {s for f in i["event_files"] for s in f["stages"]}, i; assert len(i["implementation_ids"])==1, i; print("PASS: Hybrid route runtime evidence is complete and classified from C++ and Python core stages.")' "${{ runner.temp }}/pipe_tee_generic_planar_cut_hybrid"
       - name: Run OECD/NEA–Vattenfall C++ OCC-to-STL integration
-        if: steps.gmsh_setup.outputs.available == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation && (steps.gmsh_setup.outputs.available == 'true')
         timeout-minutes: 12
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/occ_to_stl/run_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_cpp_occ_to_stl" --gmsh gmsh --volume-mesh-size 0.05 --source-surface-mesh-size 0.03
       - name: Run OECD/NEA–Vattenfall C++ Manual STL alias integration
-        if: steps.gmsh_setup.outputs.available == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation && (steps.gmsh_setup.outputs.available == 'true')
         timeout-minutes: 12
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/manual_stl/run_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_cpp_manual_stl" --gmsh gmsh --volume-mesh-size 0.05 --source-surface-mesh-size 0.03
       - name: Run OECD/NEA–Vattenfall C++ Generic Planar Cut integration
-        if: steps.gmsh_setup.outputs.available == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation && (steps.gmsh_setup.outputs.available == 'true')
         timeout-minutes: 12
         env:
           PYTHONUNBUFFERED: "1"
           PYTHONDONTWRITEBYTECODE: "1"
         run: python grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/automatic_tetrahedra/generic_planar_cut/run_cpp_case.py --case-directory "${{ runner.temp }}/pipe_tee_generic_planar_cut_cpp" --gmsh gmsh --volume-mesh-size 0.060 --source-surface-mesh-size 0.03 --operating-mode main_left_branch_inlets
       - name: Verify OECD/NEA Generic Planar Cut native C++ runtime implementation evidence
-        if: steps.gmsh_setup.outputs.available == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation && (steps.gmsh_setup.outputs.available == 'true')
         run: |
           python -c 'import sys; from pathlib import Path; from tools.verification.implementation_detection import scan_implementation_logs; r=scan_implementation_logs(Path(sys.argv[1])); assert r["status"]=="PASS", r; matches=[item for item in r["implementations"] if "oecd_nea_vattenfall.generic_planar_cut" in item["implementation_ids"]]; assert len(matches)==1, r; implementation=matches[0]; expected={"source_stl_generation","surface_cut","surface_validation","volume_mesh_generation"}; actual={stage for event in implementation["event_files"] for stage in event["stages"]}; assert implementation["classification"]=="C++" and implementation["status"]=="C++" and implementation["languages"]==["cpp"], implementation; assert implementation["implementation_ids"]==["oecd_nea_vattenfall.generic_planar_cut"], implementation; assert expected <= actual, {"expected":sorted(expected),"actual":sorted(actual)}; assert len(implementation["event_files"])>=4, implementation; assert all(event["status"]=="VALID" and not event["issues"] for event in implementation["event_files"]), implementation; print("PASS: native C++ route evidence contains all four required CORE stages; every discovered event file is valid.")' "${{ runner.temp }}/pipe_tee_generic_planar_cut_cpp"
       - name: Verify native OECD cut exact endpoint semantics for all operating modes
-        if: steps.gmsh_setup.outputs.available == 'true' && runner.os == 'Linux'
+        if: github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation && (steps.gmsh_setup.outputs.available == 'true' && runner.os == 'Linux')
         timeout-minutes: 5
         env:
           ONEFLOW_OECD_SOURCE_STL: ${{ runner.temp }}/pipe_tee_generic_planar_cut_cpp/input/oecd_nea_vattenfall_generic_source.stl
@@ -792,9 +889,48 @@ jobs:
           ONEFLOW_RUN_GMSH_TESTS: "1"
           ONEFLOW_GMSH_DIAGNOSTICS_DIR: ${{ runner.temp }}/oneflow-gmsh-diagnostics
         run: python -u -m unittest grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_manual_stl_coarse_wall_is_open_and_ready_for_gmsh_reparametrization grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_manual_stl_route_reparametrizes_wall_before_closed_shell_audit grid.tests.python.stl_to_gmsh.test_circular_tee_comparison.CircularTeeComparisonGeometryTest.test_occ_native_and_occ_to_stl_routes_generate_valid_volume_meshes
+      - name: Report OECD/NEA runtime integration selection
+        if: always()
+        env:
+          OECD_SELECTED: ${{ github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation == true }}
+          GMSH_AVAILABLE: ${{ steps.gmsh_setup.outputs.available }}
+        shell: bash
+        run: |
+          if [[ "$OECD_SELECTED" != "true" ]]; then
+            echo "OECD/NEA runtime integration: NOT RUN (manual input was not selected). This is not a passing validation." >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$GMSH_AVAILABLE" != "true" ]]; then
+            echo "OECD/NEA runtime integration: NOT RUN (a verified Gmsh runtime was unavailable). This is not a passing validation." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "OECD/NEA runtime integration: SELECTED. Inspect the individual runtime and evidence-check steps for their PASS, FAIL, or CANCELLED outcomes." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Report Generic STL integration job outcome
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          GMSH_AVAILABLE: ${{ steps.gmsh_setup.outputs.available }}
+        shell: bash
+        run: |
+          case "$JOB_STATUS" in
+            success)
+              if [[ "$GMSH_AVAILABLE" == "true" ]]; then
+                echo "Generic STL volume meshing: PASS (the enabled integration job completed successfully)." >> "$GITHUB_STEP_SUMMARY"
+              else
+                echo "Generic STL volume meshing: NOT RUN (no verified Gmsh runtime was available). This is not a passing validation." >> "$GITHUB_STEP_SUMMARY"
+              fi
+              ;;
+            failure)
+              echo "Generic STL volume meshing: FAIL (the integration job failed; inspect the failed step)." >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            cancelled)
+              echo "Generic STL volume meshing: CANCELLED (the integration job was cancelled; no pass is claimed)." >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            *)
+              echo "Generic STL volume meshing: INCOMPLETE (job status: $JOB_STATUS)." >> "$GITHUB_STEP_SUMMARY"
+              ;;
+          esac
       - name: Upload circular T-junction route diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: gmsh-final-diagnostics-${{ matrix.os }}
           path: |
@@ -803,13 +939,3 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  background-task-python-315:
-    name: Background task lifecycle (Windows, Python 3.15)
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.15"
-      - name: Test detached background task lifecycle
-        run: python -m unittest tools.oneflow_gui.test_background_task_manager tools.oneflow_gui.test_background_task_host

@@ -145,17 +145,19 @@ def bytecode_cache_root(
     home: Path | None = None,
     platform_name: str | None = None,
 ) -> Path:
-    """Resolve the OS-conventional Python cache root from a platform profile."""
+    """Resolve the shared cache below ONEFLOW_HOME or ~/.oneflow on every OS."""
     environment = os.environ if environ is None else environ
     home_path = Path.home() if home is None else Path(home)
-    profile = platform_profile(platform_name)
-    base: Path | None = None
-    variable = profile.bytecode_cache_environment
-    configured = environment.get(variable, "") if variable else ""
+    profile = platform_profile(platform_name)  # Preserve fail-closed platform validation.
+    configured = environment.get("ONEFLOW_HOME", "").strip()
     if configured:
         candidate = Path(configured).expanduser()
-        if not profile.bytecode_cache_environment_requires_absolute or candidate.is_absolute():
-            base = candidate
-    if base is None:
-        base = home_path / profile.bytecode_cache_home_fallback
-    return base / profile.bytecode_cache_suffix
+        if profile.is_windows:
+            from pathlib import PureWindowsPath
+            is_absolute = PureWindowsPath(configured).is_absolute()
+        else:
+            is_absolute = candidate.is_absolute()
+        base = candidate if is_absolute else home_path / ".oneflow"
+    else:
+        base = home_path / ".oneflow"
+    return base / "python" / "pycache"

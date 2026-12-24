@@ -54,10 +54,11 @@ Python:
 
 C++:
 
-* `StlCutRequest`, `StlCutResult`, `StlRegionAssignment`, and
-  `StlCutPlaneResult` are the typed request/result contract. Plane geometry
-  (point, normal, retained half-space) is stored separately from the
-  plane-to-subregion/parent-region assignments.
+* `StlCutRequest`, `StlCutPlane`, `StlCutBoundary`, `StlCutResult`, and
+  `StlCutPlaneResult` form the typed request/result contract. Each plane owns
+  its optional subregion/parent-region boundary record. The former
+  `StlRegionAssignment` shape remains only as a compatibility projection for
+  adapters and legacy inputs; it is not a parallel request field.
 * `PlaneSetStlCutter` is the only C++ clipping core. The compatibility
   `StlSurfaceCutOptions` / `CutStlSurfaceBetweenPlanes()` API adapts its
   two legacy planes into a `StlCutRequest`; it does not contain a second
@@ -65,8 +66,11 @@ C++:
   strategy and delegates through that adapter.
 * `ReadStlCutRequestJson()` reads the versioned
   `oneflow.generic-multi-plane-cut-request` v1 document. Its canonical form
-  keeps `planes` and `region_assignments` as separate arrays. Legacy
-  per-plane region fields remain readable during migration.
+  stores a `boundary` object inside each plane and requires one boundary per
+  plane. The former parallel `region_assignments` array and legacy per-plane
+  region fields remain readable as compatibility formats. Python and C++
+  writers emit the same nested representation. In-memory geometry-only requests
+  may omit all assignments, but partial assignments are invalid.
 * `run_cut()` adapts the old two-plane CLI flags to the typed request.
   `cut-three` is now a three-port T-junction adapter: it accepts the same
   JSON request as well as its legacy point/normal and geometry-parameter
@@ -80,14 +84,106 @@ C++:
   when their mesh contract requires them. The region-manifest validator
   verifies a complete partition across the configured region set.
 * `GridConversion.cpp` reads the canonical JSON request and invokes
-  `PlaneSetStlCutter` plus the shared exporter. Its legacy integration
-  deliberately remains a two-plane adapter requiring one `inflow` and one
-  `outflow` assignment.
+  `ExecuteStlCutRequest()` plus the shared exporter. It does not call the
+  clipping strategy directly. Its legacy integration deliberately remains a
+  two-plane adapter requiring one `inflow` and one `outflow` assignment.
 * Native tests cover legacy two-plane parity, JSON request parsing,
   shared export, arbitrary parent-region names, source-cap reuse, and
-  multi-plane closed-shell topology. Runtime qualification of the OECD/NEA,
-  Circular Tee, and Square Tee JSON-driven routes remains a CI acceptance
-  task; code migration alone is not evidence that every route has passed.
+  multi-plane closed-shell topology. The three-port blind-tee fixture also
+  runs through `ExecuteStlCutRequest()`, exercising the same production
+  boundary used by case adapters. The production two-plane compatibility
+  API is also checked against `ExecuteStlCutRequest()` so legacy result fields
+  cannot drift from the canonical request path.
+* Runtime qualification is tracked separately from code migration. CI has
+  exercised the OECD/NEA native C++ STL-to-Gmsh surface/volume path and its
+  shared validator evidence; this does not by itself qualify all four OECD/NEA
+  routes, the Circular Tee and Square Tee routes, or the downstream CGNS and
+  CFD stages. Each route must retain its own end-to-end evidence.
+
+Relationship to the Mesh-to-CFD mainline
+-----------------------------------------
+
+This framework is shared geometry infrastructure on the `hexin` development
+mainline, not a separate case-specific project. Its purpose is to make the
+`stl_to_gmsh` stage consistent across cases while leaving the downstream
+`gmsh_to_cgns`, `cgns_to_oneflow`, and `oneflow_cfd_solve` stages on their common
+validation path. Case adapters contribute geometry-derived plane parameters
+and boundary mappings; the shared cutter and exporter own surface processing.
+
+Acceptance therefore has two levels: native unit/contract tests prove the
+shared request and geometry behavior, while each route's Mesh-to-CFD evidence
+proves that its real CORE implementation uses the shared infrastructure and
+produces usable downstream mesh and CFD inputs. A passing library test or a
+single OECD/NEA route is not evidence that every case or route is complete.
+
+Plane-count unification contract
+---------------------------------
+
+The native C++ production contract is one `StlCutRequest` and one
+`ExecuteStlCutRequest()` entry point for every supported plane count. A
+two-plane duct, a three-port T-junction, and a request with four or more
+disjoint ports differ only in the plane records and region assignments passed
+by their case adapters. They do not select different clipping algorithms.
+
+All case adapters must follow the same boundary:
+
+#. Construct each named plane record with its point, normal, retained
+   half-space, and boundary semantics.
+#. Call `ExecuteStlCutRequest()` once with that request.
+#. Pass the returned `StlCutResult` to `ExportStlCutResult()` for the common
+   closed-surface, per-port, aggregate-region, manifest, and report outputs.
+
+`run_cut`, `cut-three`, `cut-request`, the two-plane compatibility API, and
+`GridConversion` are adapters around this contract. `cut-three` may retain
+T-junction-specific checks for its three required port names and CFD region
+mapping, but those checks must not introduce another clipping or cap-building
+implementation. Likewise, the legacy two-plane API may preserve its old
+argument/result shape, but it must delegate to the same production entry
+point.
+
+The native regression `UsesOnePlaneSetKernelForTwoThreeAndFourDisjointPorts`
+now exercises `ExecuteStlCutRequest()` for plane counts 2, 3, and 4. This
+checks the production boundary, including request validation and the
+closed-shell acceptance rule, rather than testing the internal strategy in
+isolation. It does not replace runtime qualification of each example route:
+each C++ route still needs its own Mesh-to-CFD evidence and must be classified
+from actual CORE implementation events.
+
+Runtime implementation evidence
+--------------------------------
+
+The OECD/NEA–Vattenfall native C++ composite route writes its implementation
+evidence below the selected route's case output directory. The root route
+lifecycle is written to ``events/<route>.events.jsonl``. Component stages
+write their own ``*.events.jsonl`` files in the same ``events`` directory;
+for Generic Planar Cut these include the cut/export, STL shell inspection,
+and STL volume-mesh adapter stages. The native volume mesher also writes its
+mesh-operation event stream with its report in the results directory. These
+files are complementary: the root event identifies the route execution, while
+component event files identify the actual work performed.
+
+Each stage event stream must contain one ``stage_start`` and one
+``stage_end`` record, with ``language``, ``role``, ``stage``,
+``implementation_id`` and terminal ``status``. A failed stage must close with
+``FAIL``; a missing terminal event is incomplete evidence, not a pass.
+Console output and ``implementation_execution.log`` are useful diagnostics,
+but the machine-readable ``*.events.jsonl`` files are the detector input.
+
+The implementation detector groups evidence by execution identity when the
+version-2 execution context is present, or by the first implementation
+directory marker for legacy version-1 evidence. Directory names are grouping
+hints only: the detected language comes from actual ``role=core`` events.
+Python launch/orchestration code that merely starts an independent native C++
+pipeline does not make the route Hybrid. Hybrid requires both Python and C++
+to perform CORE stages. Likewise, a route directory named ``cpp`` is not
+proof of a C++ implementation.
+
+For acceptance, run the detector against the complete route output directory
+and retain the report alongside the route artifacts. A C++ classification is
+necessary but not sufficient: the route must also pass the common downstream
+mesh conversion, CGNS ingestion, and OneFLOW CFD solve. The four OECD/NEA
+routes are assessed separately; the documented Manual STL alias is not
+evidence of an independently authored STL source.
 
 The Python reference remains an independent implementation for
 cross-validation. It is not the C++ production core. Keep its request and
@@ -97,10 +193,10 @@ detect behavioral drift.
 Architecture principles
 -----------------------
 
-1. **Separate geometry from boundary meaning.** A plane defines only its
-   point, normal, and retained half-space. A separate region-assignment list
-   maps plane names to subregion names and parent-region names. The cutter
-   does not know CFD vocabulary.
+1. **Keep geometry and boundary meaning in one plane record.** A plane owns
+   its point, normal, retained half-space, and optional boundary semantics.
+   Geometry-only requests may omit all boundary records; mesh-ready requests
+   require one per plane. The cutter does not interpret CFD vocabulary.
 2. **Keep the algorithm independent of the source geometry family.** No
    cylinder, tee, bend, OCC, or source-manifest special cases belong in the
    generic cutter.
@@ -282,21 +378,29 @@ Wire-format compatibility
 -------------------------
 
 The Python and C++ configuration readers use
-`oneflow.generic-multi-plane-cut-request` version 1. Plane records contain
-only geometry fields (`name`, `point`, `normal`, `keep_positive`).
-Physical-region naming is declared independently in the top-level
-`region_assignments` array. Each assignment contains `plane_name`,
-`subregion_name`, and `parent_region`. The readers temporarily accept the
-older per-plane `subregion`/`parent_region` fields as a migration
-compatibility format; new writers must emit only the separated form.
+`oneflow.generic-multi-plane-cut-request` version 1. The canonical request
+stores boundary identity inside the plane it describes. A volume-mesh request
+must provide exactly one `boundary` object per plane, with
+`subregion_name` and `parent_region`. The canonical Python writer does not
+emit a parallel `region_assignments` array.
+
+The C++ reader retains compatibility with the former top-level
+`region_assignments` array and older per-plane `subregion` /
+`parent_region` fields. These are input adapters only; new case adapters,
+generated request files, tests, and documentation use the nested form.
+Geometry-only in-memory requests may omit all boundary records, but a partial
+set is invalid. This distinction lets the cutter remain independent of CFD
+roles while requiring complete boundary identity whenever the result is
+exported as a volume-mesh-ready region partition.
 
 The top-level `tolerance` and `generate_caps` values are configuration
 defaults. Explicit CLI options override them; otherwise the JSON values are
 used, followed by documented compatibility defaults. This precedence is
 tested by the Python CLI regression suite. The C++ JSON reader parses the same
-v1 fields into the typed request. The C++ `PlaneSetStlCutter` accepts a
-plane list. A shared three-port T-shaped fixture now qualifies the native and
-Python geometry kernels against the same input STL and named plane contract.
+canonical v1 fields into the typed request. The C++ `PlaneSetStlCutter`
+accepts a plane list. A shared three-port T-shaped fixture qualifies the native
+and Python geometry kernels against the same input STL and named plane
+contract.
 
 A representative configuration is:
 
@@ -312,36 +416,31 @@ A representative configuration is:
          "name": "main_left",
          "point": [0.0, 0.0, 0.0],
          "normal": [1.0, 0.0, 0.0],
-         "keep_positive": true
+         "keep_positive": true,
+         "boundary": {
+           "subregion_name": "main_left_inflow",
+           "parent_region": "inflow"
+         }
        },
        {
          "name": "branch",
          "point": [0.0, 0.0, 0.0],
          "normal": [0.0, 1.0, 0.0],
-         "keep_positive": true
+         "keep_positive": true,
+         "boundary": {
+           "subregion_name": "branch_inflow",
+           "parent_region": "inflow"
+         }
        },
        {
          "name": "main_right",
          "point": [2.0, 0.0, 0.0],
          "normal": [1.0, 0.0, 0.0],
-         "keep_positive": false
-       }
-     ],
-     "region_assignments": [
-       {
-         "plane_name": "main_left",
-         "subregion_name": "main_left_inflow",
-         "parent_region": "inflow"
-       },
-       {
-         "plane_name": "branch",
-         "subregion_name": "branch_inflow",
-         "parent_region": "inflow"
-       },
-       {
-         "plane_name": "main_right",
-         "subregion_name": "main_right_outflow",
-         "parent_region": "outflow"
+         "keep_positive": false,
+         "boundary": {
+           "subregion_name": "main_right_outflow",
+           "parent_region": "outflow"
+         }
        }
      ]
    }
@@ -496,3 +595,21 @@ configuration examples, and verification instructions in the same change as
 any behavior or public-contract change. Any deviation should be justified by
 a concrete algorithm, data-contract, or integration requirement and covered
 by tests.
+
+
+Canonical native C++ multi-plane execution
+------------------------------------------
+
+All C++ STL-cut entry points converge on
+`ONEFLOW::ExecuteStlCutRequest(const StlMesh&, const StlCutRequest&)`.
+This includes the generic JSON command, the two-plane and three-port CLI
+compatibility adapters, GridConversion's STL-to-volume-mesh stage, and the
+legacy two-plane C++ API. Compatibility APIs preserve their historical input
+shape and output fields, but delegate execution and the common closed-shell
+acceptance contract to this entry point.
+
+The case-specific layer may derive plane geometry and map each plane to a
+physical region. It may not impose an algorithm selected by plane count.
+GridConversion accepts any number of assigned planes while retaining its
+downstream requirement for at least one `inflow` and one `outflow` region;
+multiple ports with the same parent are aggregated by the shared exporter.

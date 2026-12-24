@@ -24,7 +24,9 @@ License
 #include "StructuredPartition.h"
 
 #include <memory>
+#ifdef ENABLE_METIS
 #include "metis.h"
+#endif
 #include "Zone.h"
 #include "ZoneState.h"
 #include "UnsGrid.h"
@@ -129,15 +131,21 @@ void G2LMapping::GenerateGC2Z( UnsGrid & ggrid )
         return;
     }
 
-    int nCells  = ggrid.nCells;
-    int nFaces  = ggrid.nFaces;
-    int nBFaces = ggrid.nBFaces;
+#ifdef ENABLE_METIS
+    const int nCells = ggrid.nCells;
+    const int nFaces = ggrid.nFaces;
+    const int nBFaces = ggrid.nBFaces;
 
-    std::vector<idx_t> xadj  ( ggrid.nCells + 1 );
-    std::vector<idx_t> adjncy( 2 * ( nFaces - nBFaces ) );
+    std::vector<PartitionIndex> xadj( ggrid.nCells + 1 );
+    std::vector<PartitionIndex> adjncy( 2 * ( nFaces - nBFaces ) );
 
     this->GetXadjAdjncy( ggrid, xadj, adjncy );
     this->PartByMetis( nCells, xadj, adjncy );
+#else
+    Fatal(
+        "METIS partitioning is unavailable in this build. "
+        "Enable METIS or select structured partitioning.\n" );
+#endif
 }
 
 void G2LMapping::PartByStructured( UnsGrid & ggrid )
@@ -177,7 +185,7 @@ void G2LMapping::PartByStructured( UnsGrid & ggrid )
     gc2lzone.resize( static_cast< std::size_t >( nCells ) );
     for ( int cell = 0; cell < nCells; ++ cell )
     {
-        gc2lzone[ cell ] = static_cast< idx_t >( zoneOfCell[ cell ] );
+        gc2lzone[ cell ] = static_cast< PartitionIndex >( zoneOfCell[ cell ] );
     }
 
     std::cout << "Structured partition: " << split.nx << " x " << split.ny

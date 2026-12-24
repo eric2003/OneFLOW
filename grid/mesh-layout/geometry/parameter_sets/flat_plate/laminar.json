@@ -1,0 +1,38 @@
+{
+  "schema": "oneflow.mesh-layout.geometry-parameter-set",
+  "version": 1,
+  "id": "flat_plate_laminar",
+  "units": "model units",
+  "geometry": {
+    "domain_bounds": [
+      [
+        -2,
+        0
+      ],
+      [
+        2,
+        4
+      ]
+    ],
+    "plate_segment": [
+      [
+        0,
+        0
+      ],
+      [
+        2,
+        0
+      ]
+    ],
+    "upstream_distance": 2,
+    "plate_length": 2,
+    "domain_height": 4
+  },
+  "provenance": {
+    "source_cases": [
+      "grid/mesh-layout/2d/laminar_flat_plate",
+      "grid/mesh-layout/2d/laminar_flat_plate_10_edges"
+    ],
+    "notes": "Dimensions extracted from the checked-in flat-plate layout points and flat_plate.json. Mesh distributions, point counts and boundary labels are excluded."
+  }
+}

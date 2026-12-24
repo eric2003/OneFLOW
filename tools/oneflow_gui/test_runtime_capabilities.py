@@ -42,7 +42,7 @@ class RuntimeCapabilityServiceTest(unittest.TestCase):
             self.assertEqual(first.oneflow.status, "available")
             self.assertEqual(first.geometry_cli.status, "available")
             self.assertEqual(first.gmsh.status, "available")
-            self.assertEqual(first.gmsh.version, "Gmsh 4.15.2")
+            self.assertEqual(first.gmsh.version, "4.15.2")
             self.assertEqual(first.user_data_root, (root / "user-data").resolve())
             self.assertIs(service.snapshot(), first)
             with self.assertRaises(TypeError):
@@ -51,6 +51,34 @@ class RuntimeCapabilityServiceTest(unittest.TestCase):
             second = service.refresh()
             self.assertIsNot(second, first)
             self.assertEqual(calls, {"runtime": 2, "process": 4})
+
+    def test_gmsh_version_contract_is_numeric_on_all_supported_platforms(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            solver, geometry, gmsh = (root / name for name in ("OneFLOW", "GeometryCLI", "gmsh"))
+            for path in (solver, geometry, gmsh):
+                path.write_text("placeholder", encoding="utf-8")
+
+            for platform_name in ("windows", "linux", "darwin"):
+                with self.subTest(platform=platform_name):
+                    def process_runner(command, **kwargs):
+                        output = "Gmsh 4.15.2" if command[-1] == "-version" else "pipe-bend\\ns-bend"
+                        return subprocess.CompletedProcess(command, 0, stdout=output, stderr="")
+
+                    service = RuntimeCapabilityService(
+                        root,
+                        executable_provider=lambda: solver,
+                        environ={},
+                        platform_name=platform_name,
+                        runtime_query=lambda path: self._document(),
+                        geometry_discoverer=lambda *args, **kwargs: geometry,
+                        gmsh_discoverer=lambda *args, **kwargs: gmsh,
+                        process_runner=process_runner,
+                    )
+                    snapshot = service.snapshot()
+                    self.assertEqual(snapshot.platform_key, platform_name)
+                    self.assertEqual(snapshot.gmsh.status, "available")
+                    self.assertEqual(snapshot.gmsh.version, "4.15.2")
 
     def test_missing_tools_and_incompatible_user_root_remain_distinct(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

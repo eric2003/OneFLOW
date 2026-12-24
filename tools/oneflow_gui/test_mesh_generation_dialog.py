@@ -846,7 +846,7 @@ class MeshGenerationDialogTest(unittest.TestCase):
         try:
             self.assertEqual(
                 Path(dialog.stl_path.text()),
-                self.repository_root / "grid" / "stl_to_gmsh" / "3d" / "sphere"
+                self.repository_root / "grid" / "stl_to_gmsh" / "3d" / "fixtures" / "sphere"
                 / "automatic_tetrahedra" / "python" / "input" / "model.stl",
             )
             self.assertTrue(Path(dialog.stl_path.text()).is_file())
@@ -868,7 +868,7 @@ class MeshGenerationDialogTest(unittest.TestCase):
         dialog = StlToGmshDialog(self.repository_root)
         try:
             spheroid_stl = (
-                self.repository_root / "grid" / "stl_to_gmsh" / "3d"
+                self.repository_root / "grid" / "stl_to_gmsh" / "3d" / "fixtures"
                 / "prolate_spheroid" / "automatic_tetrahedra" / "python"
                 / "input" / "model.stl"
             )
@@ -933,7 +933,7 @@ class MeshGenerationDialogTest(unittest.TestCase):
         dialog = StlToGmshDialog(self.repository_root)
         try:
             expected_stl = (
-                self.repository_root / "grid" / "stl_to_gmsh" / "3d"
+                self.repository_root / "grid" / "stl_to_gmsh" / "3d" / "fixtures"
                 / "cylinder_internal_flow" / "automatic_tetrahedra"
                 / "cpp" / "input" / "model.stl"
             )
@@ -1541,6 +1541,13 @@ class MeshGenerationDialogTest(unittest.TestCase):
             output = Path(directory) / "generic-cut"
             dialog = GenericSurfaceCutDialog(self.repository_root)
             try:
+                expected_cylinder = (
+                    self.repository_root / "grid" / "stl_to_gmsh" / "3d" / "fixtures"
+                    / "cylinder_internal_flow" / "automatic_tetrahedra" / "python"
+                    / "input" / "model.stl"
+                )
+                self.assertEqual(Path(dialog.input_stl.text()), expected_cylinder)
+                self.assertTrue(expected_cylinder.is_file())
                 dialog.output_directory.setText(str(output))
                 command = dialog._command()
                 self.assertIn("grid.stl_import.cut_surface_cli", command)
@@ -2012,6 +2019,17 @@ class RectangularCBendStlToGmshPresetTest(unittest.TestCase):
         finally:
             dialog.close()
 
+
+
+def load_tests(
+    loader: unittest.TestLoader,
+    standard_tests: unittest.TestSuite,
+    pattern: str | None,
+) -> unittest.TestSuite:
+    """Run this module's GUI tests in isolated, ordered functional groups."""
+    from tools.oneflow_gui.mesh_generation_dialog_test_groups import build_grouped_test_suite
+
+    return build_grouped_test_suite()
 
 
 if __name__ == "__main__":

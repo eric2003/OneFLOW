@@ -48,7 +48,7 @@ class GenericSurfaceCutDialog(QDialog):
         form = QFormLayout()
         self.input_stl = QLineEdit()
         cylinder = (
-            self._repository_root / "grid" / "stl_to_gmsh" / "3d"
+            self._repository_root / "grid" / "stl_to_gmsh" / "3d" / "fixtures"
             / "cylinder_internal_flow" / "automatic_tetrahedra" / "python"
             / "input" / "model.stl"
         )

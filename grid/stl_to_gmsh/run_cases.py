@@ -28,15 +28,15 @@ NATIVE_CASES = {
     "2d/square_2x2/cpp": ("2d/square_2x2/cpp", "square_2x2.msh"),
     "2d/two_square_cells/cpp": ("2d/two_square_cells/cpp", "two_square_cells.msh"),
     "2d/circle_external_flow/cpp": ("2d/circle_external_flow/cpp", "circle_external_flow.msh"),
-    "3d/cube/single_hex/cpp": ("3d/cube/single_hex/cpp", "cube_single_hex.msh"),
-    "3d/cube/six_tetrahedra/cpp": ("3d/cube/six_tetrahedra/cpp", "cube_six_tetrahedra.msh"),
-    "3d/cube/automatic_tetrahedra/cpp": ("3d/cube/automatic_tetrahedra/cpp", "cube_automatic_tetrahedra.msh"),
-    "3d/cylinder_internal_flow/automatic_tetrahedra/cpp": (
-        "3d/cylinder_internal_flow/automatic_tetrahedra/cpp",
+    "3d/fixtures/cube/single_hex/cpp": ("3d/fixtures/cube/single_hex/cpp", "cube_single_hex.msh"),
+    "3d/fixtures/cube/six_tetrahedra/cpp": ("3d/fixtures/cube/six_tetrahedra/cpp", "cube_six_tetrahedra.msh"),
+    "3d/fixtures/cube/automatic_tetrahedra/cpp": ("3d/fixtures/cube/automatic_tetrahedra/cpp", "cube_automatic_tetrahedra.msh"),
+    "3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/cpp": (
+        "3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/cpp",
         "cylinder_internal_flow_automatic_tetrahedra.msh",
     ),
-    "3d/prolate_spheroid/automatic_tetrahedra/cpp": (
-        "3d/prolate_spheroid/automatic_tetrahedra/cpp",
+    "3d/fixtures/prolate_spheroid/automatic_tetrahedra/cpp": (
+        "3d/fixtures/prolate_spheroid/automatic_tetrahedra/cpp",
         "prolate_spheroid_automatic_tetrahedra.msh",
     ),
 }
@@ -47,14 +47,14 @@ PYTHON_CASES = {
     "2d/two_square_cells/python": "2d/two_square_cells/python",
     "2d/circle_external_flow/python": "2d/circle_external_flow/python",
     "2d/channel_internal_flow/python": "2d/channel_internal_flow/python",
-    "3d/cube/single_hex/python": "3d/cube/single_hex/python",
-    "3d/cube/six_tetrahedra/python": "3d/cube/six_tetrahedra/python",
-    "3d/cube/automatic_tetrahedra/python": "3d/cube/automatic_tetrahedra/python",
-    "3d/prolate_spheroid/automatic_tetrahedra/python": (
-        "3d/prolate_spheroid/automatic_tetrahedra/python"
+    "3d/fixtures/cube/single_hex/python": "3d/fixtures/cube/single_hex/python",
+    "3d/fixtures/cube/six_tetrahedra/python": "3d/fixtures/cube/six_tetrahedra/python",
+    "3d/fixtures/cube/automatic_tetrahedra/python": "3d/fixtures/cube/automatic_tetrahedra/python",
+    "3d/fixtures/prolate_spheroid/automatic_tetrahedra/python": (
+        "3d/fixtures/prolate_spheroid/automatic_tetrahedra/python"
     ),
-    "3d/cylinder_internal_flow/automatic_tetrahedra/python": (
-        "3d/cylinder_internal_flow/automatic_tetrahedra/python"
+    "3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/python": (
+        "3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/python"
     ),
 }
 
@@ -64,8 +64,8 @@ REFINEMENT_LEVELS = {
     "fine": 0.10,
 }
 SPHERE_REFINEMENT_CASES = {
-    "cpp": "3d/sphere/automatic_tetrahedra/cpp",
-    "python": "3d/sphere/automatic_tetrahedra/python",
+    "cpp": "3d/fixtures/sphere/automatic_tetrahedra/cpp",
+    "python": "3d/fixtures/sphere/automatic_tetrahedra/python",
 }
 
 

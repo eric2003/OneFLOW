@@ -72,7 +72,6 @@ set ( INCLUDE_DIRS
 set ( SRC_DIRS
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridGeneration.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridWorkflow.cpp
-    ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridConversion.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/gmsh/src/GmshMeshReader.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/stl/src/GeometryHash.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/stl/src/StlMeshIO.cpp
@@ -85,11 +84,8 @@ set ( SRC_DIRS
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridLayout.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridMediator.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/DomainInp.cpp
-    ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/Su2Grid.cpp
-    # Shared unstructured mesh model and CGNS writer used by Gmsh and SU2 adapters.
-    ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/UnstructuredMeshData.cpp
-    ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/UnstructuredCgnsZoneWriter.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/Plot3D.cpp
+    # Shared unstructured mesh model and CGNS writer used by Gmsh and SU2 adapters.
     ${CMAKE_SOURCE_DIR}/codes/partition/src/Partition.cpp
     ${CMAKE_SOURCE_DIR}/codes/partition/src/StructuredPartition.cpp
     ${CMAKE_SOURCE_DIR}/codes/basic/src/Word.cpp
@@ -110,7 +106,6 @@ set ( SRC_DIRS
     ${CMAKE_SOURCE_DIR}/codes/special/src/Cavity.cpp
     ${CMAKE_SOURCE_DIR}/codes/special/src/Rae2822.cpp
     ${CMAKE_SOURCE_DIR}/codes/special/src/Cylinder.cpp
-    ${CMAKE_SOURCE_DIR}/codes/special/src/CgnsTest.cpp
     ${CMAKE_SOURCE_DIR}/codes/special/src/GridMachine.cpp
     ${CMAKE_SOURCE_DIR}/codes/special/src/GridLayoutParser.cpp
     ${CMAKE_SOURCE_DIR}/codes/special/src/Transfinite.cpp
@@ -169,7 +164,6 @@ set ( SRC_DIRS
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridInfoWriter.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridInfoSnapshotAdapter.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridInfoJsonWriter.cpp
-    ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridElem.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/StrGrid.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/BcRecord.cpp
     ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/PointLocator.cpp
@@ -208,11 +202,34 @@ set ( SRC_DIRS
     ${CMAKE_SOURCE_DIR}/codes/main/src/SimuBase.cpp
     ${CMAKE_SOURCE_DIR}/codes/parallel/src/BasicParallel.cpp
     ${CMAKE_SOURCE_DIR}/codes/parallel/src/Parallel.cpp
-    ${CMAKE_SOURCE_DIR}/codes/scalar/src/ScalarZone.cpp
-    ${CMAKE_SOURCE_DIR}/codes/scalar/src/ScalarGrid.cpp
     ${CMAKE_SOURCE_DIR}/codes/scalar/src/ScalarCgns.cpp
     ${CMAKE_SOURCE_DIR}/codes/scalar/src/ScalarIFace.cpp
 )
+
+# The legacy conversion dispatcher and its serializers require CGNS. Keep them
+# out of CPU-only builds; the native geometry library/CLI has no CGNS dependency.
+if (CGNS_ENABLE)
+    list(APPEND SRC_DIRS
+        ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridConversion.cpp
+        ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridElem.cpp
+        ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/Su2Grid.cpp
+        ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/UnstructuredMeshData.cpp
+        ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/UnstructuredCgnsZoneWriter.cpp
+        ${CMAKE_SOURCE_DIR}/codes/special/src/CgnsTest.cpp
+    )
+else()
+    list(APPEND SRC_DIRS
+        ${CMAKE_SOURCE_DIR}/codes/geometry/core/src/GridConversionUnavailable.cpp
+    )
+endif()
+
+# ScalarGrid combines CGNS serialization with METIS partitioning.
+if (CGNS_ENABLE AND METIS_ENABLE)
+    list(APPEND SRC_DIRS
+        ${CMAKE_SOURCE_DIR}/codes/scalar/src/ScalarZone.cpp
+        ${CMAKE_SOURCE_DIR}/codes/scalar/src/ScalarGrid.cpp
+    )
+endif()
 
 # ==============================================================================
 # 3. Build a shared static library to avoid recompiling core sources for each test
@@ -307,7 +324,9 @@ target_compile_definitions(GmshMeshReaderTest PRIVATE ONEFLOW_SOURCE_DIR="${CMAK
 add_oneflow_gtest(GridInfoSnapshotTest GridInfoSnapshotTest.cpp)
 add_oneflow_gtest(GridElemLifecycleTest GridElemLifecycleTest.cpp)
 add_oneflow_gtest(ScalarIFaceLifecycleTest ScalarIFaceLifecycleTest.cpp)
-add_oneflow_gtest(ScalarGridTopologyTest ScalarGridTopologyTest.cpp)
+if (CGNS_ENABLE AND METIS_ENABLE)
+    add_oneflow_gtest(ScalarGridTopologyTest ScalarGridTopologyTest.cpp)
+endif()
 
 add_oneflow_gtest(GridLayoutParserTest GridLayoutParserTest.cpp)
 add_oneflow_gtest(GridLayoutGenerationTest GridLayoutGenerationTest.cpp)
@@ -320,7 +339,9 @@ add_oneflow_gtest(ElementHomeTest ElementHomeTest.cpp)
 add_oneflow_gtest(FaceSearchBasicTest FaceSearchBasicTest.cpp)
 add_oneflow_gtest(FaceSolverStageTest FaceSolverStageTest.cpp)
 add_oneflow_gtest(RegionNameRegistryTest RegionNameRegistryTest.cpp)
-add_oneflow_gtest(BcTypeMapTest BcTypeMapTest.cpp)
+if (CGNS_ENABLE)
+    add_oneflow_gtest(BcTypeMapTest BcTypeMapTest.cpp)
+endif()
 add_oneflow_gtest(FaceTopoReorderLinkTest FaceTopoReorderLinkTest.cpp)
 add_oneflow_gtest(HXLookupTest HXLookupTest.cpp)
 add_oneflow_gtest(BcClassificationTest BcClassificationTest.cpp)

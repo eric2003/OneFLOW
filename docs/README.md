@@ -157,3 +157,16 @@ Useful related entry points:
 The top-level index answers what the system contains, why it is organized this
 way, how its main flows work, and where the risks are. Topic documents explain
 the algorithms, contracts, and implementation details.
+
+
+## CI workflow architecture
+
+The CI entry points, validation tiers, and workflow modularization plan are documented in [CI Workflow Architecture](CI_WORKFLOW_ARCHITECTURE.md).
+
+## Cross-platform Python Tooling and GUI contracts
+
+Windows, Ubuntu, and macOS share the matrix in `.github/workflows/python-tools.yml`. It owns Python tooling, GUI/Runtime contracts, the Qt Workbench startup smoke test without native-tool probing, and related geometry-tool tests. GUI contracts are not a macOS-only workflow.
+
+The startup check is implemented in `tools.oneflow_gui.test_workbench_startup`, included by `tools.oneflow_gui.runtime_contracts`, and run on all three platforms through `tools.oneflow_gui.preflight`. It uses an isolated user-data directory and Qt's offscreen platform plugin to verify that the Workbench can be constructed without eagerly probing native tools.
+
+The macOS native CI continues to own Apple Clang, CMake/C++ builds, native tests, and Mesh-to-CFD validation. Removing duplicate GUI contract steps does not remove macOS native validation.

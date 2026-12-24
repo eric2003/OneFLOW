@@ -25,7 +25,7 @@ def load_geometry_compatibility_policy(repository_root: Path) -> dict[str, Any]:
         return {
             "baseline_ref": None, "baseline_case_ids": [], "baseline_implementations": [],
             "entries": [], "allowlist_missing": True,
-            "_baseline_case_ids": set(), "_baseline_implementations": set(),
+            "_baseline_case_ids": set(), "_fixture_case_ids": set(), "_baseline_implementations": set(),
             "_entries_by_identity": {},
         }
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
@@ -35,6 +35,11 @@ def load_geometry_compatibility_policy(repository_root: Path) -> dict[str, Any]:
     if policy.get("version") != 1:
         raise ValueError(f"{path}: unsupported geometry compatibility allowlist version")
     case_ids = policy.get("baseline_case_ids")
+    fixture_case_ids = policy.get("fixture_case_ids", [])
+    if not isinstance(fixture_case_ids, list) or not all(isinstance(item, str) and item for item in fixture_case_ids):
+        raise ValueError(f"{path}: fixture_case_ids must be a list of non-empty IDs")
+    if len(fixture_case_ids) != len(set(fixture_case_ids)):
+        raise ValueError(f"{path}: duplicate fixture case ID")
     implementations = policy.get("baseline_implementations")
     entries = policy.get("entries")
     cpp_migrations = policy.get("cpp_migration_exemptions", [])
@@ -102,6 +107,7 @@ def load_geometry_compatibility_policy(repository_root: Path) -> dict[str, Any]:
     policy["_cpp_migration_by_identity"] = cpp_migration_by_identity
 
     policy["_baseline_case_ids"] = set(case_ids)
+    policy["_fixture_case_ids"] = set(fixture_case_ids)
     policy["_baseline_implementations"] = baseline
     policy["_entries_by_identity"] = {
         (entry["case_id"], entry.get("implementation_id", "*")): set(entry["exemptions"])

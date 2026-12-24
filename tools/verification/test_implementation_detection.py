@@ -40,6 +40,7 @@ class ImplementationDetectionTest(unittest.TestCase):
                       stage="surface_cut"),
             ]
             cpp_records[0]["event"] = "stage_start"
+            cpp_records[0]["status"] = "RUNNING"
             cpp_records[1]["event"] = "stage_end"
             cpp_path.write_text("".join(json.dumps(item) + "\n" for item in cpp_records),
                                 encoding="utf-8")
@@ -77,26 +78,69 @@ class ImplementationDetectionTest(unittest.TestCase):
                 with ImplementationStageEvent(path, "volume_mesh_generation", implementation_id="test.implementation", module="tests.fixture_stage"):
                     raise RuntimeError("stage failure")
             result = inspect_event_file(path)
-            self.assertEqual(result["status"], "VALID")
+            self.assertEqual(result["status"], "INCOMPLETE")
+            self.assertEqual(result["failed_stages"], ["volume_mesh_generation"])
+            self.assertTrue(any("ended with FAIL" in issue for issue in result["issues"]))
             records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
             self.assertEqual(records[-1]["status"], "FAIL")
+
+    def test_multiple_sequential_stage_lifecycles_in_one_event_file_are_valid(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "events.events.jsonl"
+            records = []
+            for stage in ("source_stl_generation", "surface_validation", "volume_mesh_generation"):
+                started = event(stage=stage, status="RUNNING")
+                started["event"] = "stage_start"
+                ended = event(stage=stage, status="PASS")
+                ended["event"] = "stage_end"
+                records.extend((started, ended))
+            path.write_text(
+                "".join(json.dumps(record) + "\n" for record in records),
+                encoding="utf-8",
+            )
+            result = inspect_event_file(path)
+            self.assertEqual(result["status"], "VALID")
+            self.assertEqual(
+                result["stages"],
+                ["source_stl_generation", "surface_validation", "volume_mesh_generation"],
+            )
+
+    def test_one_stage_cannot_be_started_twice_without_a_distinct_event_stream(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "events.events.jsonl"
+            records = []
+            for event_kind, status in (
+                ("stage_start", "RUNNING"),
+                ("stage_start", "RUNNING"),
+                ("stage_end", "PASS"),
+            ):
+                record = event(status=status)
+                record["event"] = event_kind
+                records.append(record)
+            path.write_text(
+                "".join(json.dumps(record) + "\n" for record in records),
+                encoding="utf-8",
+            )
+            result = inspect_event_file(path)
+            self.assertEqual(result["status"], "INCOMPLETE")
+            self.assertTrue(any("duplicated" in issue for issue in result["issues"]))
 
     def test_stage_lifecycle_missing_end_is_incomplete(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "events.events.jsonl"
-            started = event()
+            started = event(status="RUNNING")
             started["event"] = "stage_start"
             path.write_text(json.dumps(started) + "\n", encoding="utf-8")
             result = inspect_event_file(path)
             self.assertEqual(result["status"], "INCOMPLETE")
-            self.assertTrue(any("stage lifecycle" in issue for issue in result["issues"]))
+            self.assertTrue(any("lifecycle is incomplete or duplicated" in issue for issue in result["issues"]))
 
     def test_stage_lifecycle_start_and_end_is_valid(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "events.events.jsonl"
-            started = event()
+            started = event(status="RUNNING")
             started["event"] = "stage_start"
-            ended = event()
+            ended = event(status="PASS")
             ended["event"] = "stage_end"
             ended["status"] = "PASS"
             path.write_text(
@@ -535,6 +579,174 @@ class ImplementationDetectionTest(unittest.TestCase):
                            for issue in evidence["issues"])
                 ]
                 self.assertEqual(len(child_reports), 1)
+
+
+
+    def test_failed_core_stage_cannot_be_reported_as_pass(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = root / "route" / "cpp" / "events" / "volume.events.jsonl"
+            path.parent.mkdir(parents=True)
+            records = []
+            for event_kind, status in (("stage_start", "RUNNING"), ("stage_end", "FAIL")):
+                record = event("cpp", stage="volume_mesh_generation", status=status)
+                record["event"] = event_kind
+                records.append(record)
+            path.write_text("".join(json.dumps(item) + "\n" for item in records),
+                            encoding="utf-8")
+            inspected = inspect_event_file(path)
+            self.assertEqual(inspected["status"], "INCOMPLETE")
+            self.assertEqual(inspected["failed_stages"], ["volume_mesh_generation"])
+            report = scan_implementation_logs(root)
+            self.assertEqual(report["status"], "DIAGNOSTICS_REQUIRED")
+            self.assertEqual(report["implementations"][0]["classification"], "C++")
+            self.assertEqual(report["implementations"][0]["status"], "INCOMPLETE")
+            self.assertTrue(any("CORE stage volume_mesh_generation failed" in item
+                                for item in report["diagnostics"]))
+
+    def test_interrupted_core_stage_cannot_be_reported_as_pass(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = root / "route" / "cpp" / "events" / "volume.events.jsonl"
+            path.parent.mkdir(parents=True)
+            records = []
+            for event_kind, status in (("stage_start", "RUNNING"), ("stage_end", "INTERRUPTED")):
+                record = event("cpp", stage="volume_mesh_generation", status=status)
+                record["event"] = event_kind
+                records.append(record)
+            path.write_text("".join(json.dumps(item) + "\n" for item in records),
+                            encoding="utf-8")
+            inspected = inspect_event_file(path)
+            self.assertEqual(inspected["status"], "INCOMPLETE")
+            self.assertEqual(inspected["interrupted_stages"], ["volume_mesh_generation"])
+            report = scan_implementation_logs(root)
+            self.assertEqual(report["status"], "DIAGNOSTICS_REQUIRED")
+            self.assertEqual(report["implementations"][0]["status"], "INCOMPLETE")
+            self.assertTrue(any("CORE stage volume_mesh_generation was interrupted" in item
+                                for item in report["diagnostics"]))
+
+    def test_declared_route_contract_reports_missing_core_stages(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            event_dir = root / "occ_to_stl" / "cpp" / "events"
+            event_dir.mkdir(parents=True)
+            path = event_dir / "surface_export.events.jsonl"
+            with ImplementationStageEvent(
+                path, "surface_export", language="cpp", implementation_id="oecd_nea_vattenfall.occ_to_stl",
+                module="tools.verification.test_implementation_detection",
+            ):
+                pass
+
+            report = scan_implementation_logs(
+                root, {"source_geometry_generation", "surface_export",
+                       "surface_validation", "volume_mesh_generation"}
+            )
+            implementation = report["implementations"][0]
+            self.assertEqual(report["status"], "DIAGNOSTICS_REQUIRED")
+            self.assertEqual(implementation["classification"], "C++")
+            self.assertEqual(implementation["status"], "INCOMPLETE")
+            self.assertEqual(
+                implementation["missing_stages"],
+                ["source_geometry_generation", "surface_validation", "volume_mesh_generation"],
+            )
+            self.assertTrue(any(
+                "required CORE stage has no event evidence: surface_validation" in item
+                for item in report["diagnostics"]
+            ))
+
+    def test_unconfigured_scan_keeps_language_only_semantics(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = root / "manual_stl" / "cpp" / "events" / "volume.events.jsonl"
+            with ImplementationStageEvent(
+                path, "volume_mesh_generation", language="cpp", implementation_id="oecd_nea_vattenfall.manual_stl",
+                module="tools.verification.test_implementation_detection",
+            ):
+                pass
+            report = scan_implementation_logs(root)
+            self.assertEqual(report["status"], "PASS")
+            self.assertEqual(report["implementations"][0]["classification"], "C++")
+            self.assertEqual(report["implementations"][0]["missing_stages"], [])
+
+
+
+    def test_lifecycle_status_contract_rejects_invalid_start_and_end_statuses(self):
+        cases = (
+            (("stage_start", "PASS"), ("stage_end", "PASS")),
+            (("stage_start", "RUNNING"), ("stage_end", "RUNNING")),
+            (("stage_start", "RUNNING"), ("stage_end", "UNKNOWN")),
+        )
+        for lifecycle in cases:
+            with self.subTest(lifecycle=lifecycle), tempfile.TemporaryDirectory() as temporary:
+                path = Path(temporary) / "events.events.jsonl"
+                records = []
+                for event_kind, status in lifecycle:
+                    record = event("cpp", stage="surface_validation", status=status)
+                    record["event"] = event_kind
+                    records.append(record)
+                path.write_text(
+                    "".join(json.dumps(item) + "\n" for item in records),
+                    encoding="utf-8",
+                )
+                report = inspect_event_file(path)
+                self.assertEqual(report["status"], "INVALID")
+
+    def test_end_without_start_is_incomplete(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "events.events.jsonl"
+            record = event("cpp", stage="surface_validation", status="PASS")
+            record["event"] = "stage_end"
+            path.write_text(json.dumps(record) + "\n", encoding="utf-8")
+            report = inspect_event_file(path)
+            self.assertEqual(report["status"], "INCOMPLETE")
+
+    def test_scanner_accepts_one_or_many_arbitrarily_named_event_streams(self):
+        for stream_count in (1, 3):
+            with self.subTest(stream_count=stream_count):
+                with tempfile.TemporaryDirectory() as temporary:
+                    root = Path(temporary)
+                    event_dir = (
+                        root / "pipe_bend" / "90_degree" / "occ_to_stl"
+                        / "automatic_tetrahedra" / "main_left_branch_inlets"
+                        / "cpp" / "stl_to_gmsh" / "events"
+                    )
+                    event_dir.mkdir(parents=True)
+                    stages = (
+                        "source_geometry_generation",
+                        "surface_export",
+                        "volume_mesh_generation",
+                    )
+                    for index, stage in enumerate(stages):
+                        if stream_count == 1:
+                            path = event_dir / "producer_bundle.events.jsonl"
+                        else:
+                            path = event_dir / f"producer_part_{index}.events.jsonl"
+                        records = []
+                        for kind, status in (
+                            ("stage_start", "RUNNING"),
+                            ("stage_end", "PASS"),
+                        ):
+                            record = event(
+                                "cpp",
+                                implementation_id="pipe_bend.90_degree.occ_to_stl",
+                                stage=stage,
+                                status=status,
+                            )
+                            record["event"] = kind
+                            records.append(record)
+                        with path.open("a", encoding="utf-8") as stream:
+                            stream.write(
+                                "".join(json.dumps(record) + "\n" for record in records)
+                            )
+
+                    report = scan_implementation_logs(root, expected_stages=set(stages))
+                    self.assertEqual(report["event_file_count"], stream_count)
+                    self.assertEqual(len(report["implementations"]), 1)
+                    implementation = report["implementations"][0]
+                    self.assertEqual(implementation["classification"], "C++")
+                    self.assertEqual(implementation["status"], "C++")
+                    self.assertEqual(set(implementation["observed_stages"]), set(stages))
+                    self.assertEqual(len(implementation["event_files"]), stream_count)
 
 
 

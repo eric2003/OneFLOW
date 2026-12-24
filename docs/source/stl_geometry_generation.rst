@@ -31,7 +31,7 @@ The GUI entry is Mesh Generation -> Generate STL Geometry. User-generated STL
 variants and their companion .geometry.json manifests are written to the user
 workspace, not to the source tree. The canonical internal-flow cylinder is now
 also a version-controlled standard asset under
-grid/stl_to_gmsh/3d/cylinder_internal_flow/automatic_tetrahedra, following the
+grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra, following the
 same Case-database convention as the cube and sphere. Native C++ and Python
 reference Cases share the same analytic asset ID, dimensions and patch-index
 contract. Their STL files use separate ASCII/binary serializations with
@@ -304,6 +304,6 @@ Related mesh cases
 * :doc:`stl_to_gmsh_3d` — 3-D closed-shell volume meshing and acceptance limits.
 * :doc:`stl_to_gmsh_sphere` — current unit-sphere Case.
 * :doc:`stl_to_gmsh_prolate_spheroid` — current 6:1 spheroid Case.
-* `grid/stl_to_gmsh/3d/cylinder_internal_flow/automatic_tetrahedra/README.md` — canonical internal-flow cylinder asset and reference Case.
+* `grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/README.md` — canonical internal-flow cylinder asset and reference Case.
 * :doc:`stl_pipe_bend` — first curved-pipe geometry asset and its current verification boundary.
 * :doc:`stl_to_gmsh_commands` — direct closed-STL-to-volume-mesh command.

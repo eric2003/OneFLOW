@@ -55,14 +55,15 @@ executable; they do not compile geometry source files on every run.
 |---|---|---|
 | `occ_native` | Reads the station configuration and writes the OCC loft GEO | Gmsh creates and validates the MSH4 volume mesh |
 | `occ_to_stl` | Writes the same OCC loft GEO | Gmsh creates the OCC surface mesh; the shared region-aware exporter writes STL; the shared volume mesher creates MSH4 |
-| `manual_stl` | Builds the independent closed rectangular sweep and named STL patches | The shared region-aware volume mesher creates MSH4 |
+| `manual_stl` | Builds the independent closed rectangular sweep and named STL patches | Native C++ `mesh-stl-volume` creates and validates MSH4; Hybrid retains the Python region-aware mesher |
 | `generic_planar_cut` | Builds an independent untrimmed source STL and calls the shared C++ blind-input plane-cut kernel | The shared volume mesher creates MSH4 from the cut shell |
 
 The C++ route runner validates the same four non-empty Physical Groups as the
-Python route and writes a route-validation report. Geometry construction and
-surface cutting are native C++; Gmsh orchestration and format-conversion
-adapters remain shared pipeline services rather than duplicated per-case
-implementations.
+Python route and writes a route-validation report. The Manual STL C++ adapter
+records source generation and volume-mesh stages under `events/`; both stages
+are reported as C++. The Hybrid adapter continues to use the Python volume
+mesher. Geometry construction and surface cutting are shared pipeline services
+rather than duplicated per-case implementations.
 
 The generic planar cutter receives only the source STL and the two plane
 definitions. It does not read the analytic configuration or geometry sidecar.

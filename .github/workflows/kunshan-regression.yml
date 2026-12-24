@@ -35,7 +35,7 @@ jobs:
       KUNSHAN_CI_CONFIG: ${{ secrets.KUNSHAN_CI_CONFIG }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Check trusted branch
         shell: bash
@@ -194,7 +194,7 @@ jobs:
 
       - name: Upload regression report
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: kunshan-regression-${{ github.run_id }}-${{ github.run_attempt }}
           path: artifacts/kunshan

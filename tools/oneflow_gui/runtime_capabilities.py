@@ -23,6 +23,7 @@ class RuntimeProbe:
     name: str
     status: str
     path: Path | None = None
+    # Canonical machine-readable version: numeric major.minor.patch only.
     version: str | None = None
     detail: str | None = None
 
@@ -204,13 +205,28 @@ class RuntimeCapabilityService:
         return self._probe_command("Geometry CLI", path, ("list",))
 
     def _probe_gmsh(self, environment: Mapping[str, str]) -> RuntimeProbe:
-        try:
-            path = self._gmsh_discoverer(environment, platform_name=self._platform_name)
-        except (OSError, RuntimeError, ValueError) as error:
-            return RuntimeProbe("Gmsh", "failed", detail=str(error))
-        if path is None:
-            return RuntimeProbe("Gmsh", "not_found", detail="Gmsh was not discovered.")
-        return self._probe_command("Gmsh", path, ("-version",))
+        from .gmsh_runtime import probe_gmsh
+
+        result = probe_gmsh(
+            environ=environment,
+            platform_name=self._platform_name,
+            discoverer=self._gmsh_discoverer,
+            process_runner=self._process_runner,
+            timeout=self._probe_timeout,
+        )
+        if result.status == "UNAVAILABLE":
+            return RuntimeProbe("Gmsh", "not_found", detail=result.detail)
+        if result.status == "FAIL":
+            return RuntimeProbe(
+                "Gmsh", "failed", path=result.path,
+                version=result.version, detail=result.detail,
+            )
+        # Preserve the shared numeric version contract; product labels belong
+        # to presentation code, not runtime evidence.
+        return RuntimeProbe(
+            "Gmsh", "available", path=result.path, version=result.version,
+            detail="Verified required Gmsh version 4.15.2.",
+        )
 
 
 __all__ = ["RuntimeCapabilityService", "RuntimeCapabilitySnapshot", "RuntimeProbe"]

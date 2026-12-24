@@ -81,7 +81,7 @@ benchmark.
 Run the isolated producer Cases from the repository root:
 
 ```powershell
-python grid/stl_to_gmsh/develop_test/run_cases.py --oneflow-executable build/bin/Debug/OneFLOW.exe --gmsh gmsh
+python grid/stl_to_gmsh/run_cases.py --oneflow-executable build/bin/Debug/OneFLOW.exe --gmsh gmsh
 ```
 
 The development runner stages inputs under `%USERPROFILE%/.oneflow` on

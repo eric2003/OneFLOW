@@ -1319,7 +1319,7 @@ bool UnitElement::IsBasicCellElementType( int elementType ) const
     if ( ONEFLOW::IsOneD() )
     {
         bool results = false;
-        if ( elementType == ONEFLOW::CGNS_ENUMV( BAR_2 ) )
+        if ( elementType == ONEFLOW::BAR_2 )
         {
             results = true;
         }
@@ -1328,11 +1328,11 @@ bool UnitElement::IsBasicCellElementType( int elementType ) const
     else if ( ONEFLOW::IsTwoD() )
     {
         bool results = false;
-        if ( elementType == ONEFLOW::CGNS_ENUMV( TRI_3 ) )
+        if ( elementType == ONEFLOW::TRI_3 )
         {
             results = true;
         }
-        else if ( elementType == ONEFLOW::CGNS_ENUMV( QUAD_4 ) )
+        else if ( elementType == ONEFLOW::QUAD_4 )
         {
             results = true;
         }

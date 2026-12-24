@@ -71,7 +71,7 @@ class GeometryLibraryDialog(QDialog):
             self.details.setPlainText("No geometry assets are registered yet.")
 
     def _load_assets(self) -> list[dict]:
-        catalog_path = self._repository_root / "grid" / "geometry" / "catalog.json"
+        catalog_path = self._repository_root / "grid" / "stl" / "geometry" / "catalog.json"
         try:
             catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
             if catalog.get("schema") != "oneflow.geometry-catalog":

@@ -413,7 +413,7 @@ StlSurfaceCutResult CutStlSurfaceBetweenPlanes(
     request.generateCaps = options.capBoundaries;
     request.Validate();
 
-    const StlCutResult generic = PlaneSetStlCutter().Execute(source, request);
+    const StlCutResult generic = ExecuteStlCutRequest(source, request);
     const auto& inlet = generic.planeResults.at(request.planes[0].name);
     const auto& outlet = generic.planeResults.at(request.planes[1].name);
 
@@ -643,6 +643,20 @@ StlCutResult PlaneSetStlCutter::Execute(
     return CutStlSurfaceByPlanes(source, request);
 }
 
+StlCutResult ExecuteStlCutRequest(
+    const StlMesh& source,
+    const StlCutRequest& request)
+{
+    request.Validate();
+    StlCutResult result = PlaneSetStlCutter().Execute(source, request);
+    if (request.generateCaps &&
+        (!result.topology.IsClosedGenusZeroShell() ||
+         !result.topology.HasConsistentOutwardOrientation()))
+        throw std::runtime_error(
+            "multi-plane STL cut did not produce one closed, outward-oriented fluid shell");
+    return result;
+}
+
 void StlCutRequest::Validate() const
 {
     if (planes.empty())
@@ -666,16 +680,62 @@ void StlCutRequest::Validate() const
     }
 
     std::set<std::string> subregionNames;
-    for (const StlRegionAssignment& assignment : regionAssignments)
+    std::size_t assignedPlaneCount = 0;
+    for (const StlCutPlane& plane : planes)
     {
-        if (!names.contains(assignment.planeName))
-            throw std::invalid_argument("STL region assignment references an unknown plane");
-        if (assignment.subregionName.empty() || assignment.parentRegion.empty() ||
-            !subregionNames.insert(assignment.subregionName).second)
-            throw std::invalid_argument("STL region assignments require unique non-empty names");
+        if (!plane.boundary) continue;
+        ++assignedPlaneCount;
+        if (plane.boundary->subregionName.empty() ||
+            plane.boundary->parentRegion.empty() ||
+            !subregionNames.insert(plane.boundary->subregionName).second)
+            throw std::invalid_argument(
+                "STL cut boundaries require unique non-empty region names");
     }
+    if (assignedPlaneCount != 0 && assignedPlaneCount != planes.size())
+        throw std::invalid_argument(
+            "STL cut boundaries must be assigned to every plane or to none");
 }
 
+void SetStlCutRegionAssignments(
+    StlCutRequest& request,
+    const std::vector<StlRegionAssignment>& assignments)
+{
+    for (StlCutPlane& plane : request.planes)
+        plane.boundary.reset();
+
+    std::map<std::string, StlCutPlane*> planesByName;
+    for (StlCutPlane& plane : request.planes)
+        planesByName.emplace(plane.name, &plane);
+
+    for (const StlRegionAssignment& assignment : assignments)
+    {
+        const auto plane = planesByName.find(assignment.planeName);
+        if (plane == planesByName.end())
+            throw std::invalid_argument(
+                "Unknown STL cut plane: " + assignment.planeName);
+        if (plane->second->boundary)
+            throw std::invalid_argument(
+                "Duplicate STL cut plane region assignment");
+        plane->second->boundary = StlCutBoundary{
+            assignment.subregionName, assignment.parentRegion};
+    }
+    request.Validate();
+}
+
+std::vector<StlRegionAssignment> GetStlCutRegionAssignments(
+    const StlCutRequest& request)
+{
+    std::vector<StlRegionAssignment> assignments;
+    for (const StlCutPlane& plane : request.planes)
+    {
+        if (!plane.boundary) continue;
+        assignments.push_back({
+            plane.name,
+            plane.boundary->subregionName,
+            plane.boundary->parentRegion});
+    }
+    return assignments;
+}
 StlCutRequest ReadStlCutRequestJson(const std::string& fileName)
 {
     std::ifstream input(fileName);
@@ -723,46 +783,44 @@ StlCutRequest ReadStlCutRequestJson(const std::string& fileName)
         plane.point = readVector(item.at("point"), "point");
         plane.normal = readVector(item.at("normal"), "normal");
         plane.keepPositive = item.value("keep_positive", true);
+        const bool hasBoundary = item.contains("boundary");
+        const bool hasLegacySubregion = item.contains("subregion");
+        const bool hasLegacyParent = item.contains("parent_region");
+        if (hasBoundary && (hasLegacySubregion || hasLegacyParent))
+            throw std::invalid_argument(
+                "A cut plane cannot mix boundary and legacy region fields");
+        if (hasLegacySubregion != hasLegacyParent)
+            throw std::invalid_argument(
+                "A legacy cut plane must specify both subregion and parent_region, or neither");
+        if (hasBoundary)
+        {
+            const auto& boundary = item.at("boundary");
+            if (!boundary.is_object())
+                throw std::invalid_argument("A cut plane boundary must be an object");
+            plane.boundary = StlCutBoundary{
+                boundary.at("subregion_name").get<std::string>(),
+                boundary.at("parent_region").get<std::string>()};
+        }
+        else if (hasLegacySubregion)
+        {
+            plane.boundary = StlCutBoundary{
+                item.at("subregion").get<std::string>(),
+                item.at("parent_region").get<std::string>()};
+        }
         request.planes.push_back(plane);
-
     }
-
-    // Canonical v1 keeps physical-region naming independent from plane
-    // geometry. The per-plane fields remain readable as a compatibility
-    // adapter for existing case configurations during migration.
-    if (document.contains("region_assignments"))
-    {
-        if (!document["region_assignments"].is_array())
-            throw std::invalid_argument("region_assignments must be a JSON array");
-        for (const nlohmann::json& item : document["region_assignments"])
-        {
-            if (!item.is_object())
-                throw std::invalid_argument("Every STL region assignment must be a JSON object");
-            request.regionAssignments.push_back({
-                item.at("plane_name").get<std::string>(),
-                item.at("subregion_name").get<std::string>(),
-                item.at("parent_region").get<std::string>()
-            });
-        }
+    if (document.contains("region_assignments")) {
+        if (std::any_of(request.planes.begin(), request.planes.end(),
+                        [](const StlCutPlane& p) { return p.boundary.has_value(); }))
+            throw std::invalid_argument("Do not mix nested boundary and legacy region_assignments");
+        std::vector<StlRegionAssignment> assignments;
+        for (const auto& item : document.at("region_assignments"))
+            assignments.push_back({item.at("plane_name").get<std::string>(),
+                item.at("subregion_name").get<std::string>(), item.at("parent_region").get<std::string>()});
+        SetStlCutRegionAssignments(request, assignments);
     }
-    else
-    {
-        for (const nlohmann::json& item : document["planes"])
-        {
-            const bool hasSubregion = item.contains("subregion");
-            const bool hasParent = item.contains("parent_region");
-            if (hasSubregion != hasParent)
-                throw std::invalid_argument(
-                    "A legacy cut plane must specify both subregion and parent_region, or neither");
-            if (hasSubregion)
-                request.regionAssignments.push_back({
-                    item.at("name").get<std::string>(),
-                    item.at("subregion").get<std::string>(),
-                    item.at("parent_region").get<std::string>()
-                });
-        }
-    }
-
+    if (GetStlCutRegionAssignments(request).size() != request.planes.size())
+        throw std::invalid_argument("STL cut request JSON requires one boundary assignment for every plane");
     request.Validate();
     return request;
 }
@@ -779,7 +837,7 @@ StlCutResult LegacyTwoPlaneStlCutter::Execute(
     // Preserve the legacy strategy entry point while routing directly to the
     // sole geometry implementation. Plane count is request data, not an
     // algorithm-selection decision.
-    return PlaneSetStlCutter().Execute(source, request);
+    return ExecuteStlCutRequest(source, request);
 }
 
 } // namespace ONEFLOW

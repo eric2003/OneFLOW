@@ -23,7 +23,11 @@ failure uses the normal Python CLI error behavior.
 ## First-stage checks
 
 - Geometry asset IDs and executable case IDs are present and unique.
-- Asset generator source and tutorial references resolve inside the repository.
+- Every Case entry under `grid/stl_to_gmsh/2d/` and
+  `grid/stl_to_gmsh/3d/` declares non-empty `geometry_asset_ids`; every
+  referenced ID resolves to exactly one Geometry Catalog asset.
+- All declared singular and plural generator source paths, source
+  representation paths, and tutorial references resolve inside the repository.
 - Parametric asset definitions declare a parameter object.
 - Cases without an `execution` declaration are treated as non-executable
   catalog/navigation records and reported separately as skipped.
@@ -46,29 +50,38 @@ cannot be selected for execution.
 
 A case may declare `required_implementation_kinds`, for example
 `["python", "cpp"]`, to state which implementation routes the case provides.
-An implementation `kind` is its current execution classification;
-`target_kind`, when present, records its intended destination. The separate
-`runner` field is `script` or `native_cli`. Runner and kind are independent:
-a native CLI may host a mixed implementation, while a script may be only a
-thin launcher for native C++.
+An implementation `kind` is its declared route category and GUI identity,
+not evidence of the languages actually executed. `target_kind`, when present,
+records the migration destination and determines `workspace_component`.
+`work_languages` describes the declared CORE language inventory and may remain
+`["cpp", "python"]` while a CPP-target route is migrating. The separate
+`runner` field is `script` or `native_cli`; a script may be only a thin launcher
+for native C++. Actual runtime classification is established from CORE event
+records.
 
-A current/target mismatch is accepted only when the target is `cpp` and the
-exact case/implementation pair is listed in `cpp_migration_exemptions` in
-`geometry_legacy_allowlist.json`. This exemption covers only the temporary
-kind mismatch; the implementation is still audited using its current kind.
-Python and Hybrid routes receive no general exemption, and mismatches targeting
-Python or Hybrid fail. When actual work languages become exactly `["cpp"]`,
-the audit treats the effective current kind as `cpp`, so the mismatch no
-longer needs an exemption.
+When a route's declared `kind` differs from its `target_kind`, the mismatch
+is accepted only when the target is `cpp` and the exact case/implementation
+pair is listed in `cpp_migration_exemptions` in
+`geometry_legacy_allowlist.json`. The exemption covers the declared route-kind
+transition only; it does not alter the required target workspace or substitute
+for runtime event evidence. Python and Hybrid targets receive no general
+exemption. Once the migration declaration is promoted, remove the exemption.
 
-Required route completeness counts a declared `target_kind` as the route being
-migrated toward, while reports retain the implementation's current
-classification.
+Required route completeness may count a declared `target_kind` as the intended
+route being migrated toward, while reports retain the implementation's current
+classification. The target also determines `workspace_component` at creation:
+CPP targets use `cpp/`, Hybrid targets use `hybrid/`, and Python targets use
+`python/`. A CPP target stays in `cpp/` while its current implementation is
+still mixed. Runner-layout validation must use this target workspace, not infer
+the directory from the current execution `kind`. The target directory is not
+evidence of runtime language; CORE event records remain authoritative.
 
 A shared Python adapter may serve Python and C++ implementation entries only
-when its AST exposes `--implementation` choices for both modes, accepts an
-`implementation` argument, and dispatches the C++ branch through
-`subprocess.run`. A shared runner with a C++ catalog label but no detectable
+when it is explicitly declared as a shared runner, exposes `--implementation`
+choices for both modes, accepts an `implementation` argument, and dispatches
+the C++ branch through `subprocess.run`. A CPP-target route must not borrow a
+runner from the sibling `python/` or `hybrid/` workspace; its own route
+entrypoint remains in `cpp/`. A shared runner with a C++ catalog label but no detectable
 C++ dispatch is rejected. This is a source-level check, not proof that the
 native command exists, compiles, or succeeds.
 

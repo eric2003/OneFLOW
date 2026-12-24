@@ -217,9 +217,27 @@ class PipeTeeGeometryTest(unittest.TestCase):
         generic_cpp = (base / "generic_planar_cut/run_cpp_case.py").read_text(encoding="utf-8")
         generic_hybrid = (base / "generic_planar_cut/hybrid/run_cpp_case.py").read_text(encoding="utf-8")
         generic_python = (base / "generic_planar_cut/run_case.py").read_text(encoding="utf-8")
-        self.assertIn('"mesh-stl-volume"', stl_runner)
-        self.assertIn('"--surface-angle-degrees", "40"', stl_runner)
-        self.assertIn('"--curve-angle-degrees", "180"', stl_runner)
+        # STL and OCC compatibility routes are parameter selectors for the
+        # native C++ composite orchestrator; low-level meshing options belong
+        # to the C++ implementation, not this Python launcher.
+        for command in (
+            '"oecd-nea-vattenfall-occ-native-case"',
+            '"oecd-nea-vattenfall-occ-to-stl-case"',
+            '"oecd-nea-vattenfall-manual-stl-alias-case"',
+        ):
+            self.assertIn(command, stl_runner)
+        for argument in (
+            '"--case-directory"',
+            '"--gmsh"',
+            '"--mesh-size"',
+            '"--volume-mesh-size"',
+            '"--operating-mode"',
+            '"--msh-version"',
+        ):
+            self.assertIn(argument, stl_runner)
+        self.assertIn("subprocess.run(command, cwd=ROOT, check=True, timeout=1800)", stl_runner)
+        self.assertIn('f"{route}.route-report.json"', stl_runner)
+        self.assertIn('evidence.get("native_volume_mesh_report", {}).get("validated")', stl_runner)
         self.assertNotIn("generate_volume_mesh", stl_runner)
         native_cli = (ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
         self.assertIn('argv[1])=="mesh-stl-volume"', native_cli)
@@ -287,6 +305,15 @@ class PipeTeeGeometryTest(unittest.TestCase):
         self.assertIn('default="4.1"', python_runner)
         self.assertIn('msh_version=args.msh_version', python_stl_runner)
 
+    def test_native_circular_tee_volume_event_paths_use_events_directory(self):
+        root = Path(__file__).resolve().parents[4]
+        cli = (root / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp").read_text(encoding="utf-8")
+        self.assertIn('const fs::path eventsDirectory = caseDirectory / "events";', cli)
+        self.assertGreaterEqual(
+            cli.count('(eventsDirectory / "volume_mesh.events.jsonl").string()'), 2
+        )
+        self.assertNotIn('(resultsDirectory / "circular_tee.events.jsonl").string()', cli)
+
     def test_cpp_route_uses_the_prebuilt_shared_geometry_cli(self):
         root = Path(__file__).resolve().parents[4]
         implementation_directory = (
@@ -315,10 +342,23 @@ class PipeTeeGeometryTest(unittest.TestCase):
             "The static audit must follow the explicit importlib path to the shared native runner.",
         )
         self.assertIn("discover_geometry_executable", shared_runner)
-        self.assertIn('"oecd-nea-vattenfall-tee"', shared_runner)
-        self.assertIn('"--generator-source"', shared_runner)
-        self.assertIn('"mesh-volume"', shared_runner)
-        self.assertIn('"--exact-physical-groups"', shared_runner)
+        for command in (
+            '"oecd-nea-vattenfall-occ-native-case"',
+            '"oecd-nea-vattenfall-occ-to-stl-case"',
+            '"oecd-nea-vattenfall-manual-stl-alias-case"',
+        ):
+            self.assertIn(command, shared_runner)
+        self.assertIn('"--case-directory"', shared_runner)
+        self.assertIn('"--volume-mesh-size"', shared_runner)
+        self.assertNotIn('"oecd-nea-vattenfall-tee"', shared_runner)
+        self.assertNotIn('"mesh-volume"', shared_runner)
+        self.assertNotIn('"mesh-stl-volume"', shared_runner)
+        # The native composite CLI owns route event preparation and writes
+        # stage records under case/events/, never beside result meshes.
+        self.assertIn('caseDirectory / "events"', cli)
+        self.assertIn("refresh_route_event_directory(eventsDirectory);", cli)
+        self.assertIn('std::string containmentTolerance = genericPlanarCut ? "1.0e-6" : "auto";', cli)
+        self.assertIn('eventsDirectory / (sourceStageId + ".events.jsonl")', cli)
         self.assertNotIn("discover_compiler", runner)
         self.assertNotIn("def build(", runner)
         self.assertIn("RunOECDNEAVattenfallTeeCommand", cli)
@@ -339,8 +379,12 @@ class PipeTeeGeometryTest(unittest.TestCase):
         self.assertIn('{"main_right", "main_right_outflow"}', native_source)
         self.assertIn('{"branch", "branch_inflow"}', native_source)
         self.assertIn("read_surface(msh, operatingMode)", native_source)
-        self.assertIn("mode_port_groups", shared_runner)
-        self.assertIn("mode_port_groups[operating_mode]", shared_runner)
+        # Port-group construction is now owned by the native C++ route;
+        # the shared Python runner forwards the selected operating mode.
+        self.assertIn('"--operating-mode"', shared_runner)
+        self.assertIn('"main_left_branch_inlets", "main_inlets", "branch_inlet"', shared_runner)
+        self.assertIn("command_names[route]", shared_runner)
+        self.assertIn("evidence.get(\"route\") != route", shared_runner)
         self.assertNotIn("build_geometry_contract", shared_runner)
         self.assertNotIn("--tjunction-containment-tolerance", shared_runner)
         self.assertNotIn("--python", shared_runner)
@@ -350,6 +394,45 @@ class PipeTeeGeometryTest(unittest.TestCase):
         self.assertIn("--extractor", hybrid_runner)
         self.assertIn("EXTRACTOR", hybrid_runner)
         self.assertIn("OECDNEAVattenfallTeeGeometryCLI.h", cmake)
+
+    @unittest.skipUnless(
+        shutil.which("gmsh"),
+        "Gmsh is required for the native Manual STL integration test",
+    )
+    def test_oecd_manual_stl_alias_runs_through_native_cpp_pipeline(self):
+        import runpy
+
+        from tools.oneflow_gui.executable_discovery import discover_geometry_executable
+
+        try:
+            executable = discover_geometry_executable(ROOT)
+        except FileNotFoundError:
+            self.skipTest("OneFLOW_Geometry_CLI has not been built")
+        runner = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/"
+            "automatic_tetrahedra/manual_stl/run_cpp_case.py"
+        )
+        namespace = runpy.run_path(str(runner))
+        with tempfile.TemporaryDirectory() as temporary:
+            case_directory = Path(temporary)
+            mesh = namespace["run_case"](
+                case_directory, gmsh=shutil.which("gmsh"),
+                volume_mesh_size=0.05, source_surface_mesh_size=0.03,
+                operating_mode="main_left_branch_inlets", meshing_route="stl",
+                executable=executable,
+                implementation_id="oecd_nea_vattenfall.manual_stl",
+            )
+            summary = inspect_msh4(mesh)
+            self.assertGreater(summary["tetrahedron_elements"], 0)
+            route_report = json.loads(
+                (case_directory / "results" / "manual_stl.route-report.json")
+                .read_text(encoding="utf-8")
+            )
+            self.assertEqual(route_report["route"], "manual_stl")
+            self.assertTrue(route_report["validated"])
+            self.assertTrue(route_report["temporary_alias"])
+            self.assertEqual(route_report["aliased_route"], "occ_to_stl")
+            self.assertTrue(route_report["native_volume_mesh_report"]["validated"])
 
     def test_geo_definition_has_boolean_union_and_separate_inlet_surface_regions(self):
         text = MODULE._geo_text(MODULE.DEFAULTS)
@@ -985,9 +1068,11 @@ class PipeTeeGeometryTest(unittest.TestCase):
             )
             direct_events = [
                 json.loads(line)
-                for line in cpp_direct_mesh.with_suffix(".events.jsonl").read_text(
-                    encoding="utf-8"
-                ).splitlines()
+                for line in (
+                    cpp_direct_mesh.parent.parent
+                    / "events"
+                    / "native_volume_mesh.events.jsonl"
+                ).read_text(encoding="utf-8").splitlines()
                 if line.strip()
             ]
             direct_stages = {event["stage"]: event["status"] for event in direct_events}

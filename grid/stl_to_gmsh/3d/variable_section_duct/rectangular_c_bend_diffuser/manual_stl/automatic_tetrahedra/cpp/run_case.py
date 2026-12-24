@@ -9,4 +9,4 @@ if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
 if str(GEOMETRY) not in sys.path:sys.path.insert(0,str(GEOMETRY))
 from tools.oneflow_gui.executable_discovery import discover_geometry_executable
 from run_cpp_route import main
-if __name__=="__main__":raise SystemExit(main("manual_stl",discover_geometry_executable))
+if __name__=="__main__":raise SystemExit(main("manual_stl",discover_geometry_executable,native_cpp_volume_mesh=True))

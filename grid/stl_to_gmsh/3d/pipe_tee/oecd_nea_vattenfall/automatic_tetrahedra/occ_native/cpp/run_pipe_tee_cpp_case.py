@@ -8,7 +8,14 @@ on sys.path, causing a recursive self-import.
 from __future__ import annotations
 
 import importlib.util
+import sys
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[8]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from oneflow_python_runtime import configure_python_runtime
+configure_python_runtime()
 
 SHARED_RUNNER = Path(__file__).resolve().parents[2] / "run_pipe_tee_cpp_case.py"
 SPEC = importlib.util.spec_from_file_location(

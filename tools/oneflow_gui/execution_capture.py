@@ -17,6 +17,18 @@ from ..verification.execution_records import (
 )
 
 
+def _platform_description() -> str:
+    """Describe the host without platform.architecture()'s subprocess probe.
+
+    Python 3.15's macOS platform.architecture() path can receive text from
+    subprocess.check_output() and then attempt a bytes-only decode. The
+    system/release/machine fields provide the execution evidence needed here
+    without invoking that fragile helper.
+    """
+    values = (platform.system(), platform.release(), platform.machine())
+    return "-".join(value.strip() for value in values if value and value.strip())
+
+
 def _git_value(repository_root: Path, *arguments: str) -> str:
     try:
         result = subprocess.run(
@@ -137,7 +149,7 @@ def capture_python_unittest_execution(
         commit=_git_value(root, "rev-parse", "HEAD"),
         branch=_git_value(root, "branch", "--show-current"),
         configuration=configuration,
-        platform=platform.platform(),
+        platform=_platform_description(),
         runtime_version="Python " + platform.python_version(),
         working_directory=str(command.working_directory.resolve()),
         contract_ids=_declared_contract_ids(root, source_path),
@@ -248,7 +260,7 @@ def capture_workflow_execution(
                 commit=commit,
                 branch=branch,
                 configuration=configuration,
-                platform=platform.platform(),
+                platform=_platform_description(),
                 runtime_version="Python " + platform.python_version(),
                 working_directory=str(step.get("working_directory") or ""),
                 contract_ids=contract_ids,
@@ -375,7 +387,7 @@ def capture_case_execution(
         commit=commit,
         branch=branch,
         configuration=configuration,
-        platform=platform.platform(),
+        platform=_platform_description(),
         runtime_version="Python " + platform.python_version(),
         working_directory=str(run_data.get("working_directory") or ""),
         contract_ids=contract_ids,

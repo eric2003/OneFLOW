@@ -8,17 +8,6 @@ from pathlib import Path
 from typing import Any
 
 
-def _kind_for_work_languages(languages: list[str]) -> str | None:
-    normalized = set(languages)
-    if normalized == {"python"}:
-        return "python"
-    if normalized == {"cpp"}:
-        return "cpp"
-    if normalized == {"python", "cpp"}:
-        return "hybrid"
-    return None
-
-
 def _catalog_issues(catalog: dict[str, Any]) -> list[str]:
     issues: list[str] = []
     for section in ("cases", "mesh_validation_inputs"):
@@ -48,10 +37,9 @@ def _catalog_issues(catalog: dict[str, Any]) -> list[str]:
                     if requires_work_languages:
                         issues.append(
                             f"{entry.get('id', '<unknown>')}/{implementation_id}: "
-                            "work_languages is required to substantiate implementation kind"
+                            "work_languages is required to describe the CORE language inventory"
                         )
-                    continue
-                if (
+                elif (
                     not isinstance(languages, list)
                     or not languages
                     or not all(
@@ -64,19 +52,37 @@ def _catalog_issues(catalog: dict[str, Any]) -> list[str]:
                         f"{entry.get('id', '<unknown>')}/{implementation_id}: "
                         "work_languages must be a non-empty unique list containing only python/cpp"
                     )
-                    continue
-                expected_kind = _kind_for_work_languages(languages)
-                if expected_kind is None:
+                elif set(languages) not in ({"python"}, {"cpp"}, {"python", "cpp"}):
                     issues.append(
                         f"{entry.get('id', '<unknown>')}/{implementation_id}: "
                         f"unsupported work_languages combination: {languages}"
                     )
-                elif implementation.get("kind") != expected_kind:
+
+                target_kind = implementation.get("target_kind")
+                if target_kind is not None and target_kind not in {"python", "hybrid", "cpp"}:
                     issues.append(
                         f"{entry.get('id', '<unknown>')}/{implementation_id}: "
-                        f"kind={implementation.get('kind')!r} conflicts with "
-                        f"work_languages={languages!r}; expected {expected_kind!r}"
+                        f"unsupported target_kind: {target_kind!r}"
                     )
+                workspace_component = implementation.get("workspace_component")
+                expected_component = target_kind or implementation.get("kind")
+                if target_kind is not None and workspace_component is None:
+                    issues.append(
+                        f"{entry.get('id', '<unknown>')}/{implementation_id}: "
+                        "workspace_component is required when target_kind is declared"
+                    )
+                elif workspace_component is not None:
+                    if workspace_component not in {"python", "hybrid", "cpp"}:
+                        issues.append(
+                            f"{entry.get('id', '<unknown>')}/{implementation_id}: "
+                            f"unsupported workspace_component: {workspace_component!r}"
+                        )
+                    elif workspace_component != expected_component:
+                        issues.append(
+                            f"{entry.get('id', '<unknown>')}/{implementation_id}: "
+                            f"workspace_component={workspace_component!r}; "
+                            f"expected target workspace {expected_component!r}"
+                        )
             if len(implementations) < 2:
                 continue
             defaults = [

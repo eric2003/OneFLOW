@@ -23,7 +23,10 @@ from grid.stl_import.cut_request import write_multi_plane_cut_request
 from grid.stl_to_gmsh.converter import inspect_msh4
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.pipe_tee_square_occ import OPERATING_MODES
-from tools.verification.implementation_events import ImplementationStageEvent
+from tools.verification.implementation_events import (
+    ImplementationStageEvent,
+    refresh_implementation_event_directory,
+)
 GENERATOR_PATH = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/geometry/python/generate_pipe_tee.py"
 _GENERATOR_SPEC = importlib.util.spec_from_file_location(
     "oneflow_oecd_pipe_tee_generator", GENERATOR_PATH,
@@ -312,8 +315,8 @@ def run_case(
         if set(cut_manifest.get("regions", {})) != {"wall", "inflow", "outflow"}:
             raise RuntimeError("Generic Planar Cut did not preserve wall/inflow/outflow regions")
         expected_subregions = {
-            assignment["subregion_name"]
-            for assignment in cut_request["region_assignments"]
+            plane["boundary"]["subregion_name"]
+            for plane in cut_request["planes"]
         }
         if set(cut_manifest.get("subregions", {})) != expected_subregions:
             raise RuntimeError(

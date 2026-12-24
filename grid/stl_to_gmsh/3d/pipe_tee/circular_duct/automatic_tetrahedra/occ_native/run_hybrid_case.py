@@ -17,6 +17,15 @@ for entry in (ROOT, PARENT, GEOMETRY):
     if str(entry) not in sys.path:
         sys.path.insert(0, str(entry))
 
+# Configure the external cache before importing project modules.
+_oneflow_previous_dont_write_bytecode = sys.dont_write_bytecode
+sys.dont_write_bytecode = True
+try:
+    from oneflow_python_runtime import configure_python_runtime
+    configure_python_runtime()
+finally:
+    sys.dont_write_bytecode = _oneflow_previous_dont_write_bytecode
+
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
 from grid.stl_to_gmsh.pipe_tee_surface_regions import OPERATING_MODES
 from route_validation import validate_mesh as _validate_mesh
@@ -38,6 +47,8 @@ def run_case(case_directory: Path, *, gmsh: str, mesh_size: float = DEFAULT_MESH
     root = Path(case_directory).expanduser().resolve()
     if root == ROOT or ROOT in root.parents:
         raise ValueError("Generated Circular T-junction assets must stay outside the source tree.")
+    events_directory = root / "events"
+    events_directory.mkdir(parents=True, exist_ok=True)
     inputs, results = root / "input", root / "results"
     inputs.mkdir(parents=True, exist_ok=True)
     results.mkdir(parents=True, exist_ok=True)

@@ -25,8 +25,11 @@ from grid.stl_to_gmsh.mesh_validation import validate_msh4_mesh
 from grid.stl_to_gmsh.planar_cut import linear_duct_cut_arguments
 from grid.stl_to_gmsh.generate_volume_mesh import generate as mesh_stl
 from grid.stl_to_gmsh.gmsh_msh import GmshMshError, read_surface_triangles
+from grid.stl_to_gmsh.native_cpp_stl_volume_mesh import run_native_cpp_stl_volume_mesh
 from grid.stl_to_gmsh.swept_surface import write_binary_stl
-from tools.verification.implementation_events import ImplementationStageEvent
+from tools.verification.implementation_events import (
+    ImplementationStageEvent, prepare_implementation_event_directory,
+)
 from grid.stl_import.surface import _weld_vertices
 
 GROUPS = {(2, "wall"), (2, "inflow"), (2, "outflow"), (3, "fluid_domain")}
@@ -186,9 +189,12 @@ def run_case(
     route: str = "manual_stl", gmsh_algorithm_3d: int = 4,
     region_surface_topology: str = "reparametrize",
     geometry_executable: Path | None = None,
+    native_cpp_volume_mesh: bool = False,
 ) -> Path:
     if not math.isfinite(mesh_size) or mesh_size <= 0:
         raise ValueError("mesh_size must be positive")
+    if native_cpp_volume_mesh and (route != "manual_stl" or geometry_executable is None):
+        raise ValueError("native C++ volume meshing requires the Manual STL CPP route")
     if route not in {"occ_native", "occ_to_stl", "manual_stl", "generic_planar_cut"}:
         raise ValueError(route)
 
@@ -197,7 +203,7 @@ def run_case(
     input_dir.mkdir(parents=True, exist_ok=True)
     output_dir.mkdir(parents=True, exist_ok=True)
     events_dir = case / "events"
-    events_dir.mkdir(parents=True, exist_ok=True)
+    prepare_implementation_event_directory(events_dir)
     implementation_id = f"stl_to_gmsh.straight_duct.hexagonal_duct.{route}"
     mesh = output_dir / "hexagonal_duct.msh"
     geo = input_dir / "hexagonal_duct.geo"
@@ -267,7 +273,8 @@ def run_case(
         else:
             with ImplementationStageEvent(
                 events_dir / "source_stl_generation.events.jsonl", "source_stl_generation",
-                language="cpp" if geometry_executable is not None else "python", implementation_id=implementation_id, module="run_hexagonal_duct_route",
+                language="cpp" if geometry_executable is not None else "python", implementation_id=implementation_id,
+                module="OneFLOW_Geometry_CLI" if geometry_executable is not None else "run_hexagonal_duct_route",
             ):
                 if geometry_executable is None:
                     generate(stl, **load_parameters())
@@ -302,35 +309,48 @@ def run_case(
 
             stl = cut_dir / "closed_surface.stl"
 
-        with ImplementationStageEvent(
-            events_dir / "volume_mesh_generation.events.jsonl", "volume_mesh_generation",
-            language="python", implementation_id=implementation_id, module="grid.stl_to_gmsh.generate_volume_mesh",
-        ):
-            report = mesh_stl(
-                stl, mesh, executable, mesh_size, mesh_size,
-                gmsh_num_threads=1, gmsh_algorithm_3d=gmsh_algorithm_3d,
-                gmsh_random_factor_3d=0.0, gmsh_random_seed=1,
-                gmsh_timeout_seconds=120.0,
-                region_surface_topology=region_surface_topology,
+        if native_cpp_volume_mesh:
+            _, summary = run_native_cpp_stl_volume_mesh(
+                geometry_executable, stl, input_dir / "region_manifest.json",
+                mesh, executable, mesh_size, events_directory=events_dir,
+                implementation_id=implementation_id, working_directory=case,
             )
+            wall_patch_report = {
+                "patch_count": 1,
+                "strategy": "native_cpp_classify_reparametrize",
+                "feature_angle_degrees": 40.0,
+            }
+        else:
+            with ImplementationStageEvent(
+                events_dir / "volume_mesh_generation.events.jsonl", "volume_mesh_generation",
+                language="python", implementation_id=implementation_id, module="grid.stl_to_gmsh.generate_volume_mesh",
+            ):
+                report = mesh_stl(
+                    stl, mesh, executable, mesh_size, mesh_size,
+                    gmsh_num_threads=1, gmsh_algorithm_3d=gmsh_algorithm_3d,
+                    gmsh_random_factor_3d=0.0, gmsh_random_seed=1,
+                    gmsh_timeout_seconds=120.0,
+                    region_surface_topology=region_surface_topology,
+                )
 
-        if report.get("validated") is not True:
-            raise RuntimeError("Region-aware STL mesher did not validate")
-        generated_wall_patches = report["geometry_validation"].get(
-            "region_subregion_counts", {}
-        ).get("wall", 0)
-        wall_patch_report = {
-            "patch_count": max(1, generated_wall_patches),
-            "strategy": "automatic_feature_angle",
-            "feature_angle_degrees": 40.0,
-        }
+            if report.get("validated") is not True:
+                raise RuntimeError("Region-aware STL mesher did not validate")
+            generated_wall_patches = report["geometry_validation"].get(
+                "region_subregion_counts", {}
+            ).get("wall", 0)
+            wall_patch_report = {
+                "patch_count": max(1, generated_wall_patches),
+                "strategy": "automatic_feature_angle",
+                "feature_angle_degrees": 40.0,
+            }
 
-    with ImplementationStageEvent(
-        events_dir / "mesh_validation.events.jsonl", "mesh_validation",
-        language="python", implementation_id=implementation_id,
-        module="grid.stl_to_gmsh.mesh_validation",
-    ):
-        summary = validate_msh4_mesh(mesh, GROUPS)
+    if not (native_cpp_volume_mesh and route == "manual_stl"):
+        with ImplementationStageEvent(
+            events_dir / "mesh_validation.events.jsonl", "mesh_validation",
+            language="python", implementation_id=implementation_id,
+            module="grid.stl_to_gmsh.mesh_validation",
+        ):
+            summary = validate_msh4_mesh(mesh, GROUPS)
 
     result = {
         "schema": "oneflow.straight-hexagonal-duct.route-validation",
@@ -354,7 +374,8 @@ def run_case(
     return mesh
 
 
-def main(route: str | None = None, *, use_cpp_geometry: bool = False) -> int:
+def main(route: str | None = None, *, use_cpp_geometry: bool = False,
+         use_native_cpp_mesher: bool = False) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--case-directory", type=Path, required=True)
     parser.add_argument("--gmsh", required=True)
@@ -376,7 +397,8 @@ def main(route: str | None = None, *, use_cpp_geometry: bool = False) -> int:
                     f"OneFLOWGeometry executable does not exist: {geometry_executable}"
                 )
         run_case(args.case_directory, args.gmsh, args.mesh_size, selected_route,
-                 geometry_executable=geometry_executable)
+                 geometry_executable=geometry_executable,
+                 native_cpp_volume_mesh=use_native_cpp_mesher)
     except (ValueError, OSError, RuntimeError, subprocess.CalledProcessError) as exc:
         parser.exit(2, f"Hexagonal duct route failed: {exc}\\n")
     return 0

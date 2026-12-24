@@ -49,9 +49,9 @@ remain valid after remeshing.
 
 The Python Tooling workflow has two distinct classes of jobs:
 
-1. `Python services` (Windows and Linux), which run the broad Python and GUI
+1. `Python services` (Windows, Ubuntu, and macOS), which run the broad Python and GUI
    test suite.
-2. `Generic STL volume meshing` (Windows and Linux), which installs Gmsh
+2. `Generic STL volume meshing` (Windows, Ubuntu, and macOS), which installs Gmsh
    4.15.2 and runs real Gmsh integration tests, including the S-bend routes.
 
 The regular `OneFLOW_Windows_CI` and `OneFLOW_Linux_CI` workflows are also
@@ -61,12 +61,12 @@ green Actions run as evidence for a particular geometry route.
 
 The Generic STL volume-meshing matrix explicitly invokes
 `SBendGeometryTest.test_gmsh_generates_remeshed_s_bend_volume_from_unified_shell`
-on both Windows and Linux. The test is separate from the four established
+on Windows, Ubuntu, and macOS. The test is separate from the four established
 routes, has its own eight-minute step timeout, and uses the same Gmsh 4.15.2
 installation and diagnostic artifact directory. A green four-route step does
 not imply that this experimental unified-shell route ran; inspect its dedicated
-step result. The Python-services job intentionally runs the same test module
-without enabling Gmsh integration tests, so it covers the fast geometry and
+step result. The Python-tooling jobs intentionally run the same test module
+without enabling Gmsh integration tests, so they cover the fast geometry and
 manifest contracts without duplicating the expensive Gmsh run.
 
 The current Python Tooling Gmsh matrix uses Python 3.11, Gmsh 4.15.2,
@@ -420,6 +420,40 @@ the final rollback commits: they were already present in the earlier
 not prove that every earlier S-bend version failed. Earlier passing versions
 must be identified by the exact workflow, job, commit, test name, and
 diagnostics; a passing core CI run is not a substitute.
+
+### Cross-platform S-bend OCC-to-STL divergence: run 50981848153
+
+Run [50981848153](https://github.com/eric2003/OneFLOW/actions/runs/50981848153)
+provides a direct three-platform comparison of
+`test_all_s_bend_routes_generate_valid_volume_meshes`:
+
+- Ubuntu and Windows both passed all four routes, including `occ_to_stl`.
+  Both used the official Gmsh **4.15.2** release binary.
+- macOS passed `occ_native`, `manual_stl`, and `generic_planar_cut`, but
+  failed `occ_to_stl` during Gmsh 3-D tetrahedralization. The failure was
+  `PLC Error: A segment and a facet intersect`; the generated surface
+  geometry passed the shared STL topology checks and had 1,006 triangles,
+  Euler characteristic 2, and positive signed volume.
+- macOS used the Homebrew executable labelled **4.15.2-git**, whereas the
+  other two platforms used the exact **4.15.2** release. The source GEO,
+  surface export route, mesh-size request (0.30), and OneFLOW code path were
+  otherwise the same.
+
+This is a meaningful runtime-build mismatch and explains why the earlier
+Homebrew metadata exception was too permissive: a formula's stable version
+does not prove that its compiled executable is the exact release binary.
+The current correction rejects `4.15.2-git` and lets macOS fall back to the
+architecture-matched, checksum-verified official DMG. The Homebrew download
+cache remains available, but an incompatible executable cannot satisfy the
+pinned runtime contract.
+
+The build-label difference is a strong candidate for the platform divergence,
+not yet a proven sole cause. Re-run the same S-bend integration test on macOS
+with the official binary before changing STL topology, triangle density,
+Gmsh algorithms, or tolerances. If the official binary still fails, compare
+the preserved OCC surface MSH/STL/GEO artifacts and Gmsh output before making
+a geometry-level change. Do not weaken acceptance or mask this route as SKIP
+when the exact runtime is available.
 
 ## Historical implementation decisions and their evidence level
 

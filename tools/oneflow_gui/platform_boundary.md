@@ -65,11 +65,11 @@ claims, and terminal updates across processes.
 
 ## Current exception inventory
 
-The current baseline records historical implementation sites with narrowly stated responsibilities. Python bytecode cache layout is data in `PlatformProfile`; the launcher bootstrap only applies the selected root and configures the interpreter cache prefix.
+The current baseline records historical implementation sites with narrowly stated responsibilities. Python bytecode cache layout is data in `PlatformProfile`; the process launcher must export `PYTHONPYCACHEPREFIX` before Python starts, while the shared bootstrap validates and reapplies the selected root for subsequent imports.
 
 | Module | Current responsibility |
 | --- | --- |
-| `__main__.py` | Apply the cache root supplied by `runtime_platform.py` and configure `PYTHONPYCACHEPREFIX`; it does not select an OS convention. |
+| `oneflow_python_runtime.py`, `grid/__init__.py`, and `tools/__init__.py` | Validate/apply `PYTHONPYCACHEPREFIX` for subsequent imports; process launchers must set it before interpreter startup to redirect the first package bytecode write. Use `ONEFLOW_HOME/python/pycache` or `~/.oneflow/python/pycache`, and reject source-tree cache roots. |\n| `__main__.py` | Reapply the shared Python runtime bootstrap for direct GUI launch; it does not select a separate cache convention. |
 | `process_control.py` | Own process-group creation, Windows Job Objects, and process-tree termination. |
 | `runtime_platform.py` | Normalize host-platform identifiers for runtime capability services; unknown platforms remain distinct and fail closed. |
 | `process_identity.py` | Own stable process-start identity tokens (Linux boot ID + procfs start ticks, Windows process creation FILETIME, and macOS libproc start timestamp); unsupported platforms fail closed. |
@@ -102,7 +102,17 @@ This is a static architectural guard, not proof that every GUI feature works on 
 
 ## Cross-platform execution coverage
 
-The selected GUI/runtime contract suite is defined once in `tools/oneflow_gui/runtime_contracts.py` and executed on Windows and Ubuntu by the Python services matrix, and on macOS by the dedicated GUI workflow. This keeps the tested contract set aligned across operating systems. Host-specific integration checks inside the suite may skip when their native API is unavailable; platform-independent tests inject the target platform explicitly.
+The selected GUI/runtime contract suite is defined once in `tools/oneflow_gui/runtime_contracts.py` and executed by the same Python Tooling matrix on Windows, Ubuntu, and macOS with Python 3.15. The matrix also runs the shared Python tooling, geometry contract, and native geometry CLI checks on all three operating systems; the CLI build uses the common Unix shell path on Ubuntu/macOS and the MSVC path on Windows.
+
+The Gmsh volume-meshing integration job uses the same three operating systems and Python 3.15. Its setup action installs or restores the pinned Gmsh 4.15.2 runtime on each platform, verifies the executable version, and only then enables the integration steps. Linux-only runtime packages and Windows-only MSVC environment setup remain narrowly conditional; they do not change the shared test inventory.
+
+Tool versions are centrally configured in `.github/toolchain-versions.json` using a two-level `profile → tool → version` structure. A profile describes a workflow purpose (for example, `tooling`, `docs`, or `research`); a tool key identifies the software (for example, `python`, `gmsh`, or `cmake`). The shared `.github/scripts/get-toolchain-version.ps1` resolver validates both keys and returns the configured version. Software-specific setup actions call this resolver for their own tool key, so identical profile names cannot collide. The Python setup action currently consumes this shared resolver; Gmsh and CMake entries are centralized for subsequent adoption by their setup steps without changing their existing platform installation behavior in this migration. The `tooling` profile remains the cross-platform application and geometry validation baseline (Python 3.15), while `docs` and `research` retain their separate Python compatibility choices. Updating a profile/tool entry changes all consumers of that entry.
+
+Execution evidence records describe the host using the standard-library `platform.system()`, `platform.release()`, and `platform.machine()` values. These calls are explicitly reviewed in the platform-boundary baseline because they provide descriptive metadata only; they do not select OS behavior or implement a platform capability. They deliberately avoid `platform.architecture()`: Python 3.15's macOS implementation can pass text returned by its executable-inspection subprocess into a bytes-only decode path. The evidence format needs a stable host description, not an executable bitness probe, so this avoids a runtime-specific failure without reducing the recorded platform identity. A regression test asserts that capture does not call `platform.architecture()`.
+
+The Development Case selector's Qt tests run each native-widget scenario in an isolated process so a Qt crash is attributed to one test. Windows retains `QT_FATAL_WARNINGS=1` after pointing Qt at the installed Windows font directory. macOS uses a selective Qt message handler: ownership and object/thread-lifecycle warnings remain fatal, while the benign CoreText `Sans Serif` family-alias diagnostic emitted during first item-view construction is recorded without aborting the process. This is a test-harness portability rule; it does not weaken the selector's layout, delegate, or implementation-selection assertions.
+
+Host-specific integration checks inside the GUI/runtime suite may skip when their native API is unavailable; platform-independent tests inject the target platform explicitly.
 
 
 ## Feature-level contract coverage
@@ -192,8 +202,17 @@ This distinction is required for correct handling of symlink escapes, Windows
 case behavior, and 8.3 aliases. A lexical string comparison must not replace
 these checks for security-sensitive workspace boundaries.
 
-The next refactoring should make these responsibilities explicit without
-changing their semantics or introducing a monolithic platform service:
+Any code that needs a relative path after a containment check must use
+`relative_path_within(path, root)`, not `Path.relative_to(root)`. The latter
+compares path spellings and can fail when one value uses a Windows long path
+(for example, `C:\\Users\\runneradmin`) and the other uses its 8.3 alias
+(`C:\\Users\\RUNNER~1`). The shared helper walks existing ancestors and
+compares filesystem identity, then handles missing descendants using the
+host's path normalization. Audit output, diagnostics, and tests follow the
+same rule; they must not reintroduce lexical relative-path comparisons.
+
+The existing path utility keeps these responsibilities explicit without
+introducing a monolithic platform service:
 
 1. **Path syntax policy** classifies and validates the representation, including
    relative, POSIX-absolute, and Windows-absolute forms. It is deterministic
@@ -214,7 +233,14 @@ These are composable interfaces, not four competing path models. All routes
 must preserve the same high-level operations—classify, resolve, compare,
 contain, and persist—while concrete syntax, case rules, symlink behavior, and
 native APIs remain implementation details of the relevant policy. Existing
-module-level functions remain compatibility entry points during migration.
+module-level functions remain compatibility entry points. The source-artifact audit, geometry implementation audit, implementation
+evidence scanner, preflight, and test-inventory discovery use filesystem
+identity rather than lexical relative-path checks. Both importlib file loaders
+and runpy path loaders must configure the external cache before loading local
+modules. The geometry implementation audit uses the same path
+identity interface when resolving runner files and local dynamic call chains.
+Regression tests exercise real Windows 8.3 aliases when the host filesystem
+provides them.
 
 Acceptance requirements for the implementation are: table-driven tests for all
 semantic categories; explicit-base tests for relative paths; host-independent

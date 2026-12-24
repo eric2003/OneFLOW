@@ -12,6 +12,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from tools.oneflow_gui.path_utils import relative_path_within
+
 from tools.verification.cmake_test_catalog import (
     discover_cmake_test_targets_by_source,
 )
@@ -64,7 +66,7 @@ def _cpp_tests(
             macro, suite, name = match.groups()
             identity = ("GoogleTest", suite, name)
             link = links.get(identity, {})
-            source_relative = path.relative_to(repository_root).as_posix()
+            source_relative = relative_path_within(path, repository_root).as_posix()
             cmake_targets = cmake_targets_by_source.get(source_relative, ())
             if not cmake_targets:
                 ctest_registration = "target_not_found"
@@ -135,8 +137,8 @@ def _python_tests(repository_root: Path) -> list[dict[str, Any]]:
                 tree = ast.parse(source, filename=str(path))
             except (OSError, UnicodeDecodeError, SyntaxError):
                 continue
-            module_name = ".".join(path.relative_to(repository_root).with_suffix("").parts)
-            relative_source = path.relative_to(repository_root).as_posix()
+            module_name = ".".join(relative_path_within(path, repository_root).with_suffix("").parts)
+            relative_source = relative_path_within(path, repository_root).as_posix()
             for node in tree.body:
                 if isinstance(node, ast.ClassDef):
                     for method in node.body:
@@ -197,7 +199,7 @@ def audit_python_test_registry(
             except (OSError, UnicodeDecodeError, SyntaxError):
                 continue
             if _has_python_test_declarations(tree):
-                discovered.add(path.relative_to(root).as_posix())
+                discovered.add(relative_path_within(path, root).as_posix())
 
     registered: set[str] = set()
     for _label, arguments in command_entries:
@@ -216,7 +218,7 @@ def audit_python_test_registry(
                 search_root = (root / start_dir).resolve()
                 if search_root.is_dir():
                     registered.update(
-                        path.relative_to(root).as_posix()
+                        relative_path_within(path, root).as_posix()
                         for path in search_root.rglob(pattern)
                         if path.is_file()
                     )
@@ -225,12 +227,12 @@ def audit_python_test_registry(
                     *unittest_arguments[0].split(".")
                 ).with_suffix(".py")
                 if module_path.is_file():
-                    registered.add(module_path.relative_to(root).as_posix())
+                    registered.add(relative_path_within(module_path, root).as_posix())
         elif arguments:
             script_path = (root / arguments[0]).resolve()
             if script_path.is_file():
                 try:
-                    registered.add(script_path.relative_to(root).as_posix())
+                    registered.add(relative_path_within(script_path, root).as_posix())
                 except ValueError:
                     pass
 

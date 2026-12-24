@@ -14,6 +14,13 @@ _PACKAGE_ROOT = Path(__file__).resolve().parent
 _PLATFORM_ACCESS_BASELINE: dict[str, set[str]] = {
     "process_identity.py": {"import:ctypes", "ctypes.WinDLL"},
     "runtime_platform.py": {"sys.platform", "os.name"},
+    # Execution evidence uses portable standard-library host descriptors; it
+    # does not branch behavior by platform or select platform capabilities.
+    "execution_capture.py": {
+        "platform.system",
+        "platform.release",
+        "platform.machine",
+    },
     "process_control.py": {
         "import:ctypes",
         "ctypes.WinDLL",

@@ -356,7 +356,7 @@ class PipeBendGeometryTest(unittest.TestCase):
             self.assertEqual({item["language"] for item in volume_records}, {"cpp"})
             self.assertEqual({item["module"] for item in volume_records}, {"NativeVolumeMeshPipeline"})
             self.assertEqual(len(commands), 2)
-            self.assertTrue(all(command[0] == str(executable) for command in commands))
+            self.assertTrue(all(Path(command[0]).samefile(executable) for command in commands))
             self.assertEqual(commands[1][1], "mesh-stl-volume")
             self.assertIn("--region-manifest", commands[1])
             self.assertEqual(
@@ -469,7 +469,7 @@ class PipeBendGeometryTest(unittest.TestCase):
             self.assertEqual(
                 {path.name for path in events.glob("*.events.jsonl")},
                 {"source_geometry_generation.events.jsonl", "surface_export.events.jsonl",
-                 "volume_mesh_generation.events.jsonl"},
+                 "volume_mesh_generation.events.jsonl", "surface_validation.events.jsonl"},
             )
 
     @unittest.skipUnless(
@@ -604,23 +604,36 @@ class PipeBendGeometryTest(unittest.TestCase):
             execution_log = (case_root / "events" / "implementation_execution.log").read_text(
                 encoding="utf-8"
             )
-            for stage in expected_stages:
-                with self.subTest(stage=stage):
-                    event_path = case_root / "events" / f"{stage}.events.jsonl"
-                    records = [
-                        json.loads(line)
-                        for line in event_path.read_text(encoding="utf-8").splitlines()
-                        if line.strip()
-                    ]
-                    self.assertEqual(
-                        [record["event"] for record in records],
-                        ["stage_start", "stage_end"],
-                    )
-                    self.assertTrue(all(record["language"] == "cpp" for record in records))
-                    self.assertTrue(all(record["role"] == "core" for record in records))
-                    self.assertIn(f"stage={stage}", execution_log)
-            self.assertEqual(execution_log.count("[IMPLEMENTATION][START]"), 4)
-            self.assertEqual(execution_log.count("[IMPLEMENTATION][END]"), 4)
+            from tools.verification.implementation_detection import scan_implementation_logs
+
+            evidence = scan_implementation_logs(case_root, expected_stages=set(expected_stages))
+            self.assertEqual(evidence["status"], "PASS", evidence)
+            self.assertEqual(len(evidence["implementations"]), 1, evidence)
+            implementation = evidence["implementations"][0]
+            self.assertEqual(implementation["classification"], "C++", implementation)
+            self.assertEqual(implementation["languages"], ["cpp"], implementation)
+            self.assertTrue(
+                set(expected_stages) <= set(implementation["observed_stages"]),
+                implementation,
+            )
+            self.assertTrue(
+                all(
+                    event_file["status"] == "VALID" and not event_file["issues"]
+                    for event_file in implementation["event_files"]
+                ),
+                implementation["event_files"],
+            )
+
+            # The human-readable execution summary uses tagged records,
+            # not bare START/END prefixes.  Its lifecycle may also contain
+            # nested implementation records for one stage, so do not impose
+            # a fixed event count here.  The JSONL scanner above is the
+            # authoritative contract: it validates each event file's schema,
+            # stage lifecycle, and required stage coverage.
+            starts = execution_log.count("[IMPLEMENTATION][START]")
+            ends = execution_log.count("[IMPLEMENTATION][END]")
+            self.assertGreater(starts, 0, execution_log)
+            self.assertEqual(starts, ends, execution_log)
 
     def test_gmsh_generates_90_degree_generic_planar_cut_volume(self):
         import importlib.util
@@ -1011,6 +1024,26 @@ class PipeBendGeometryTest(unittest.TestCase):
             shared.run_case(Path("unused"), gmsh="gmsh", mesh_size=0)
 
 
+    def test_pipe_bend_native_event_artifacts_use_the_single_events_directory(self):
+        helper = (
+            ROOT / "grid/stl_to_gmsh/native_cpp_stl_volume_mesh.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn('events_path = events_directory / "volume_mesh.events.jsonl"', helper)
+        self.assertNotIn('mesh.with_suffix(".volume-mesh.events.jsonl")', helper)
+
+        generic_cpp = (
+            ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/"
+            "generic_planar_cut/automatic_tetrahedra/cpp/run_case.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn('"--events", str(events_directory / "volume_mesh.events.jsonl")', generic_cpp)
+        self.assertNotIn('str(results_directory / "volume_mesh.events.jsonl")', generic_cpp)
+
+        native_cli = (
+            ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
+        ).read_text(encoding="utf-8")
+        self.assertIn('(eventsDirectory / "volume_mesh.events.jsonl").string()', native_cli)
+        self.assertNotIn('(resultsDirectory / "pipe_bend_90_degree.events.jsonl").string()', native_cli)
+
     def test_occ_to_stl_cpp_runner_is_a_thin_native_cli_launcher(self):
         runner_path = (
             ROOT / "grid/stl_to_gmsh/3d/pipe_bend/90_degree/occ_to_stl/"
@@ -1066,24 +1099,67 @@ class PipeBendGeometryTest(unittest.TestCase):
                 (case_directory / "results" / "occ_route.report.json").read_text()
             )["validated"])
             events_dir = case_directory / "events"
-            records = [
-                json.loads(line)
-                for line in (events_dir / "implementation_events.jsonl").read_text().splitlines()
-            ]
-            expected = [
+            expected = {
                 "source_geometry_generation", "surface_export",
                 "surface_validation", "volume_mesh_generation",
+            }
+            event_paths = sorted(events_dir.glob("*.events.jsonl"))
+            self.assertTrue(event_paths, "No implementation event streams were written")
+            records = [
+                json.loads(line)
+                for event_path in event_paths
+                for line in event_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
             ]
-            self.assertEqual(
-                [item["stage"] for item in records if item["event"] == "stage_start"],
-                expected,
-            )
-            self.assertEqual(len(records), 8)
             self.assertTrue(all(item["language"] == "cpp" for item in records))
             self.assertTrue(all(item["role"] == "core" for item in records))
-            execution_log = (events_dir / "implementation_execution.log").read_text()
-            self.assertEqual(execution_log.count("[IMPLEMENTATION][START]"), 4)
-            self.assertEqual(execution_log.count("[IMPLEMENTATION][END]"), 4)
+            stages = {
+                stage: [item for item in records if item.get("stage_id", item["stage"]) == stage]
+                for stage in expected
+            }
+            self.assertEqual(
+                {stage for stage, items in stages.items() if items},
+                expected,
+                "Every required route stage must be present across the event streams",
+            )
+            for stage, items in stages.items():
+                with self.subTest(stage=stage):
+                    lifecycle = [
+                        item for item in items
+                        if item.get("event") in {"stage_start", "stage_end"}
+                    ]
+                    self.assertEqual(
+                        [item["event"] for item in lifecycle],
+                        ["stage_start", "stage_end"],
+                        "Each CORE stage must have one paired lifecycle; internal "
+                        "stage_event diagnostics may appear between lifecycle records.",
+                    )
+                    self.assertEqual(lifecycle[0]["status"], "RUNNING")
+                    self.assertEqual(lifecycle[1]["status"], "PASS")
+                    self.assertTrue(
+                        all(item.get("event") == "stage_event" for item in items
+                            if item not in lifecycle),
+                        "Non-lifecycle records must use the stage_event kind.",
+                    )
+            from tools.verification.implementation_detection import inspect_event_file
+            for event_path in event_paths:
+                event_report = inspect_event_file(event_path)
+                self.assertEqual(event_report["status"], "VALID", event_report["issues"])
+                self.assertEqual(event_report["languages"], ["cpp"])
+            import re
+            execution_log = (events_dir / "implementation_execution.log").read_text(
+                encoding="utf-8"
+            )
+            logged_starts = re.findall(
+                r"\[IMPLEMENTATION\]\[START\].*?stage=([^\s]+)",
+                execution_log,
+            )
+            logged_ends = re.findall(
+                r"\[IMPLEMENTATION\]\[END\].*?stage=([^\s]+)",
+                execution_log,
+            )
+            self.assertCountEqual(logged_starts, expected)
+            self.assertCountEqual(logged_ends, expected)
             manifest = json.loads(
                 (case_directory / "input" / "region_manifest.json").read_text()
             )

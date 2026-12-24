@@ -56,10 +56,15 @@ class CircularTeeCutPlanePlacementTest(unittest.TestCase):
                 1.0e-8,
             )
             self.assertEqual(request["schema"], "oneflow.generic-multi-plane-cut-request")
-            self.assertEqual(set(request["planes"][0]), {"name", "point", "normal", "keep_positive"})
             self.assertEqual(
-                {item["plane_name"]: (item["subregion_name"], item["parent_region"])
-                 for item in request["region_assignments"]},
+                set(request["planes"][0]),
+                {"name", "point", "normal", "keep_positive", "boundary"},
+            )
+            self.assertEqual(
+                {plane["name"]: (
+                    plane["boundary"]["subregion_name"],
+                    plane["boundary"]["parent_region"],
+                ) for plane in request["planes"]},
                 {name: (mapping[name][1], mapping[name][0])
                  for name in ("main_left", "main_right", "branch")},
             )

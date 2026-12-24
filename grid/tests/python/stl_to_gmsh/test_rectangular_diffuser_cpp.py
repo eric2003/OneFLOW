@@ -47,10 +47,16 @@ class RectangularDiffuserCppTests(unittest.TestCase):
             self.assertEqual(hybrid["kind"], "hybrid", item["id"])
             self.assertEqual(hybrid["work_languages"], ["cpp", "python"], item["id"])
             self.assertEqual(cpp["status"], "Implemented", item["id"])
-            self.assertEqual(cpp["label"], "C++ migration (current: Hybrid; target: C++)", item["id"])
-            self.assertEqual(cpp["kind"], "hybrid", item["id"])
-            self.assertEqual(cpp["target_kind"], "cpp", item["id"])
-            self.assertEqual(cpp["work_languages"], ["cpp", "python"], item["id"])
+            if item["geometry_source"] == "manual_stl":
+                self.assertEqual(cpp["label"], "Native C++", item["id"])
+                self.assertEqual(cpp["kind"], "cpp", item["id"])
+                self.assertEqual(cpp["work_languages"], ["cpp"], item["id"])
+                self.assertNotIn("migration", cpp, item["id"])
+            else:
+                self.assertEqual(cpp["label"], "C++ (migration in progress)", item["id"])
+                self.assertEqual(cpp["kind"], "cpp", item["id"])
+                self.assertEqual(cpp["target_kind"], "cpp", item["id"])
+                self.assertEqual(cpp["work_languages"], ["cpp", "python"], item["id"])
             self.assertTrue((ROOT / cpp["script"]).is_file(), item["id"])
             self.assertTrue(cpp.get("compiler_standard"), item["id"])
             self.assertIn("Straight Rectangular Diffuser:", item["title"])
@@ -83,6 +89,23 @@ class RectangularDiffuserCppTests(unittest.TestCase):
         self.assertIn('source_stl = source_dir / "source.stl"', runner)
         self.assertNotIn("generic_planar_cut_source", runner)
         self.assertNotIn("rectangular_straight_diffuser_untrimmed_source.stl", runner)
+
+    def test_manual_stl_cpp_adapter_owns_native_volume_mesh_pipeline(self):
+        cpp_adapter = (
+            ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
+            / "manual_stl/automatic_tetrahedra/cpp/run_case.py"
+        ).read_text(encoding="utf-8")
+        hybrid_adapter = (
+            ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser"
+            / "manual_stl/automatic_tetrahedra/hybrid/run_case.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn("native_cpp_volume_mesh=True", cpp_adapter)
+        self.assertNotIn("native_cpp_volume_mesh", hybrid_adapter)
+        runner = (ROOT / "grid/stl_to_gmsh/run_rectangular_diffuser_cpp_case.py").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("run_native_cpp_stl_volume_mesh", runner)
+        self.assertIn("ImplementationStageEvent", runner)
 
     def test_native_cpp_sweep_writes_closed_shell_and_named_patches(self):
         executable = geometry_executable()
@@ -135,13 +158,19 @@ class RectangularDiffuserCppTests(unittest.TestCase):
             environment["ONEFLOW_HOME"] = str(workspace / "oneflow")
             for route in routes:
                 with self.subTest(route=route):
-                    subprocess.run([
+                    command = [
                         sys.executable, str(runner),
                         "--case-directory", str(workspace / route),
                         "--route", route, "--gmsh", gmsh,
                         "--config", str(CONFIG), "--mesh-size", "0.02",
                         "--executable", str(executable),
-                    ], cwd=ROOT, env=environment, check=True, capture_output=True, text=True)
+                    ]
+                    if route == "manual_stl":
+                        command.append("--native-cpp-volume-mesh")
+                    subprocess.run(
+                        command, cwd=ROOT, env=environment,
+                        check=True, capture_output=True, text=True,
+                    )
                     report_path = (
                         workspace / route / "results" /
                         "rectangular_straight_diffuser.cpp-route-report.json"
@@ -158,6 +187,30 @@ class RectangularDiffuserCppTests(unittest.TestCase):
                     if route in {"occ_native", "occ_to_stl"}:
                         self.assertNotIn("--mesh-size", report["commands"]["geometry"])
                     self.assertGreater(report["mesh_summary"]["tetrahedron_elements"], 0)
+                    if route == "manual_stl":
+                        events = workspace / route / "events"
+                        source_events = [
+                            json.loads(line)
+                            for line in (
+                                events / "source_stl_generation.events.jsonl"
+                            ).read_text(encoding="utf-8").splitlines()
+                        ]
+                        volume_events = [
+                            json.loads(line)
+                            for line in (
+                                events / "volume_mesh_generation.events.jsonl"
+                            ).read_text(encoding="utf-8").splitlines()
+                        ]
+                        self.assertTrue(source_events)
+                        self.assertTrue(volume_events)
+                        self.assertTrue(all(event["language"] == "cpp" for event in source_events))
+                        self.assertIn("PASS", {event["status"] for event in source_events})
+                        self.assertTrue(all(event["language"] == "cpp" for event in volume_events))
+                        self.assertIn("PASS", {event["status"] for event in volume_events})
+                        self.assertFalse((events / "mesh_validation.events.jsonl").exists())
+                        self.assertEqual(
+                            report["artifacts"]["native_volume_mesh_status"], "success"
+                        )
             self.assertFalse((workspace / "oneflow" / "mesh-validation").exists())
 
     def test_native_cpp_generic_planar_cut_uses_shared_cut_kernel(self):

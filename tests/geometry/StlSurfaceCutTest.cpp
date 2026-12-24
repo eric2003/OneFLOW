@@ -371,7 +371,7 @@ TEST(StlSurfaceCutTest, CutsBlindCylinderFixtureAndMeasuresObliqueEllipse)
 #ifdef ONEFLOW_SOURCE_DIR
     const std::filesystem::path sourcePath =
         std::filesystem::path(ONEFLOW_SOURCE_DIR) /
-        "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python/input/model.stl";
+        "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python/input/model.stl";
     const auto source = ONEFLOW::StlMeshReader::Read(sourcePath.string());
     ONEFLOW::StlSurfaceCutOptions options;
     options.inlet.point = {-1.2, 0.0, 0.0};
@@ -429,7 +429,7 @@ TEST(StlSurfaceCutTest, PlaneSetCutterSupportsOneObliquePlane)
     plane.keepPositive = true;
     request.planes = {plane};
 
-    const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
+    const auto result = ONEFLOW::ExecuteStlCutRequest(source, request);
     ASSERT_EQ(result.planeResults.size(), 1u);
     EXPECT_FALSE(result.planeResults.at("oblique_port").boundaryLoop.empty());
     EXPECT_FALSE(result.planeResults.at("oblique_port").cap.triangles.empty());
@@ -491,6 +491,42 @@ TEST(StlSurfaceCutTest, PlaneSetCutterMatchesLegacyTwoPlaneGeometry)
 }
 
 
+TEST(StlSurfaceCutTest, TwoPlaneCompatibilityApiDelegatesToCanonicalRequest)
+{
+    const auto source = MakeOutwardTetrahedron();
+    ONEFLOW::StlSurfaceCutOptions options;
+    options.inlet.name = "upstream";
+    options.inlet.point = {0.2, 0.0, 0.0};
+    options.inlet.normal = {1.0, 0.0, 0.0};
+    options.inlet.keepPositive = true;
+    options.outlet.name = "downstream";
+    options.outlet.point = {0.6, 0.0, 0.0};
+    options.outlet.normal = {1.0, 0.0, 0.0};
+    options.outlet.keepPositive = false;
+    options.tolerance = 1.0e-8;
+
+    ONEFLOW::StlCutRequest request;
+    request.planes = {options.inlet, options.outlet};
+    request.tolerance = options.tolerance;
+    request.generateCaps = options.capBoundaries;
+    const auto canonical = ONEFLOW::ExecuteStlCutRequest(source, request);
+    const auto compatibility = ONEFLOW::CutStlSurfaceBetweenPlanes(source, options);
+
+    EXPECT_EQ(compatibility.wall.triangles.size(), canonical.wall.triangles.size());
+    EXPECT_EQ(compatibility.closedSurface.triangles.size(),
+              canonical.closedSurface.triangles.size());
+    EXPECT_EQ(compatibility.inletLoop,
+              canonical.planeResults.at("upstream").boundaryLoop);
+    EXPECT_EQ(compatibility.outletLoop,
+              canonical.planeResults.at("downstream").boundaryLoop);
+    EXPECT_EQ(compatibility.inletCap.triangles.size(),
+              canonical.planeResults.at("upstream").cap.triangles.size());
+    EXPECT_EQ(compatibility.outletCap.triangles.size(),
+              canonical.planeResults.at("downstream").cap.triangles.size());
+    EXPECT_TRUE(compatibility.topology.IsClosedGenusZeroShell());
+    EXPECT_TRUE(compatibility.topology.HasConsistentOutwardOrientation());
+}
+
 TEST(StlSurfaceCutTest, PlaneSetCutterCutsThreeIndependentPortsOnBlindTeeFixture)
 {
 #ifdef ONEFLOW_SOURCE_DIR
@@ -522,12 +558,12 @@ TEST(StlSurfaceCutTest, PlaneSetCutterCutsThreeIndependentPortsOnBlindTeeFixture
     mainRight.normal = {1.0, 0.0, 0.0};
     mainRight.keepPositive = false;
     request.planes = {mainLeft, branch, mainRight};
-    request.regionAssignments = {
+    ONEFLOW::SetStlCutRegionAssignments(request, {
         {"main_left_inflow", "main_left_inflow", "inflow"},
         {"branch_inflow", "branch_inflow", "inflow"},
-        {"main_right_outflow", "main_right_outflow", "outflow"}};
+        {"main_right_outflow", "main_right_outflow", "outflow"}});
 
-    const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
+    const auto result = ONEFLOW::ExecuteStlCutRequest(source, request);
     ASSERT_EQ(result.planeResults.size(), 3u);
     // The fixture has two axial stations in z. Each rectangular port loop
     // therefore contains six vertices and its source cap contains four
@@ -680,14 +716,72 @@ TEST(StlSurfaceCutTest, ReadsVersionedNamedPlaneConfiguration)
     const auto request = ONEFLOW::ReadStlCutRequestJson(configPath.string());
     std::filesystem::remove(configPath);
     EXPECT_EQ(request.planes.size(), 3u);
-    EXPECT_EQ(request.regionAssignments.size(), 3u);
+    EXPECT_EQ(ONEFLOW::GetStlCutRegionAssignments(request).size(), 3u);
     EXPECT_DOUBLE_EQ(request.tolerance, 2.5e-8);
     EXPECT_FALSE(request.generateCaps);
-    EXPECT_EQ(request.regionAssignments[1].subregionName, "branch_inflow");
-    EXPECT_EQ(request.regionAssignments[1].parentRegion, "inflow");
+    EXPECT_EQ(ONEFLOW::GetStlCutRegionAssignments(request)[1].subregionName, "branch_inflow");
+    EXPECT_EQ(ONEFLOW::GetStlCutRegionAssignments(request)[1].parentRegion, "inflow");
     EXPECT_THROW(
         ONEFLOW::LegacyTwoPlaneStlCutter().Execute(MakeOutwardTetrahedron(), request),
         std::invalid_argument);
+}
+
+
+TEST(StlSurfaceCutTest, ReadsNestedPerPlaneBoundarySemantics)
+{
+    const auto configPath =
+        std::filesystem::temp_directory_path() / "oneflow_stl_cut_nested_boundary_test.json";
+    {
+        std::ofstream config(configPath);
+        ASSERT_TRUE(config.good());
+        config << R"({
+            "schema": "oneflow.generic-multi-plane-cut-request",
+            "version": 1,
+            "planes": [
+                {"name": "left", "point": [0,0,0], "normal": [1,0,0],
+                 "boundary": {"subregion_name": "left_port", "parent_region": "inflow"}},
+                {"name": "right", "point": [1,0,0], "normal": [1,0,0],
+                 "boundary": {"subregion_name": "right_port", "parent_region": "outflow"}}
+            ]
+        })";
+    }
+    const auto request = ONEFLOW::ReadStlCutRequestJson(configPath.string());
+    std::filesystem::remove(configPath);
+    ASSERT_EQ(request.planes.size(), 2u);
+    ASSERT_TRUE(request.planes[0].boundary.has_value());
+    EXPECT_EQ(request.planes[0].boundary->subregionName, "left_port");
+    EXPECT_EQ(request.planes[0].boundary->parentRegion, "inflow");
+    EXPECT_EQ(ONEFLOW::GetStlCutRegionAssignments(request).size(), 2u);
+}
+
+
+TEST(StlSurfaceCutTest, RejectsIncompleteRegionAssignmentsInVersionedJsonRequest)
+{
+    const auto configPath =
+        std::filesystem::temp_directory_path() / "oneflow_stl_cut_request_incomplete_test.json";
+    {
+        std::ofstream config(configPath);
+        ASSERT_TRUE(config.good());
+        config << R"({
+            "schema": "oneflow.generic-multi-plane-cut-request",
+            "version": 1,
+            "planes": [
+                {"name": "left", "point": [0.0, 0.0, 0.0],
+                 "normal": [1.0, 0.0, 0.0], "keep_positive": true},
+                {"name": "right", "point": [1.0, 0.0, 0.0],
+                 "normal": [1.0, 0.0, 0.0], "keep_positive": false}
+            ],
+            "region_assignments": [
+                {"plane_name": "left", "subregion_name": "left_port",
+                 "parent_region": "inflow"}
+            ]
+        })";
+    }
+
+    EXPECT_THROW(
+        ONEFLOW::ReadStlCutRequestJson(configPath.string()),
+        std::invalid_argument);
+    std::filesystem::remove(configPath);
 }
 
 
@@ -698,9 +792,9 @@ TEST(StlSurfaceCutTest, SharedExporterSupportsCaseSpecificParentRegionNames)
     request.planes = {
         ONEFLOW::StlCutPlane{{0.2, 0.0, 0.0}, {1.0, 0.0, 0.0}, true, "supply_plane"},
         ONEFLOW::StlCutPlane{{0.6, 0.0, 0.0}, {1.0, 0.0, 0.0}, false, "exhaust_plane"}};
-    request.regionAssignments = {
+    ONEFLOW::SetStlCutRegionAssignments(request, {
         {"supply_plane", "supply_port", "supply"},
-        {"exhaust_plane", "exhaust_port", "exhaust"}};
+        {"exhaust_plane", "exhaust_port", "exhaust"}});
     const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
 
     const auto unique = std::to_string(
@@ -742,9 +836,9 @@ TEST(StlSurfaceCutTest, SharedExporterWritesManifestAndLegacyArtifactNames)
     request.planes = {
         ONEFLOW::StlCutPlane{{0.2, 0.0, 0.0}, {1.0, 0.0, 0.0}, true, "inlet"},
         ONEFLOW::StlCutPlane{{0.6, 0.0, 0.0}, {1.0, 0.0, 0.0}, false, "outlet"}};
-    request.regionAssignments = {
+    ONEFLOW::SetStlCutRegionAssignments(request, {
         {"inlet", "inlet_port", "inflow"},
-        {"outlet", "outlet_port", "outflow"}};
+        {"outlet", "outlet_port", "outflow"}});
     const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
 
     const auto unique = std::to_string(
@@ -804,6 +898,53 @@ TEST(StlSurfaceCutTest, SharedExporterWritesManifestAndLegacyArtifactNames)
 }
 
 
+TEST(StlSurfaceCutTest, SharedExecutionAndExporterAggregateMultiplePortsByRegion)
+{
+    const auto source = MakeOutwardTetrahedron();
+    ONEFLOW::StlCutRequest request;
+    request.planes = {
+        ONEFLOW::StlCutPlane{{0.8, 0.0, 0.0}, {1.0, 0.0, 0.0}, false, "main_left"},
+        ONEFLOW::StlCutPlane{{0.0, 0.8, 0.0}, {0.0, 1.0, 0.0}, false, "branch"},
+        ONEFLOW::StlCutPlane{{0.0, 0.0, 0.8}, {0.0, 0.0, 1.0}, false, "main_right"}};
+    ONEFLOW::SetStlCutRegionAssignments(request, {
+        {"main_left", "main_left_inflow", "inflow"},
+        {"branch", "branch_inflow", "inflow"},
+        {"main_right", "main_right_outflow", "outflow"}});
+
+    const auto result = ONEFLOW::ExecuteStlCutRequest(source, request);
+    const auto unique = std::to_string(
+        std::chrono::steady_clock::now().time_since_epoch().count());
+    const auto output = std::filesystem::temp_directory_path() /
+        ("oneflow_stl_cut_multi_port_" + unique);
+    struct Cleanup {
+        std::filesystem::path path;
+        ~Cleanup() {
+            std::error_code error;
+            std::filesystem::remove_all(path, error);
+        }
+    } cleanup{output};
+
+    ONEFLOW::StlCutExportOptions options;
+    options.outputDirectory = output;
+    options.operation = "multi_port_region_aggregation_test";
+    options.regionFileNames = {
+        {"inflow", "inflow.stl"}, {"outflow", "outflow.stl"}};
+    const auto exported = ONEFLOW::ExportStlCutResult(
+        source, request, result, options);
+    const auto manifest = ONEFLOW::ReadAndValidateStlSurfaceRegionManifest(
+        exported.regionManifestFile, exported.closedSurfaceFile);
+
+    ASSERT_EQ(manifest.subregions.size(), 3u);
+    EXPECT_EQ(manifest.subregions.at("main_left_inflow").parentRegion, "inflow");
+    EXPECT_EQ(manifest.subregions.at("branch_inflow").parentRegion, "inflow");
+    EXPECT_EQ(manifest.subregions.at("main_right_outflow").parentRegion, "outflow");
+    EXPECT_TRUE(manifest.regions.contains("inflow"));
+    EXPECT_TRUE(manifest.regions.contains("outflow"));
+    EXPECT_TRUE(std::filesystem::is_regular_file(output / "inflow.stl"));
+    EXPECT_TRUE(std::filesystem::is_regular_file(output / "outflow.stl"));
+}
+
+
 TEST(StlSurfaceCutTest, UsesOnePlaneSetKernelForTwoThreeAndFourDisjointPorts)
 {
     const auto source = MakeOutwardTetrahedron();
@@ -821,7 +962,9 @@ TEST(StlSurfaceCutTest, UsesOnePlaneSetKernelForTwoThreeAndFourDisjointPorts)
         ONEFLOW::StlCutRequest request;
         request.planes.assign(planes.begin(), planes.begin() + planeCount);
 
-        const auto result = ONEFLOW::PlaneSetStlCutter().Execute(source, request);
+        // Exercise the canonical production entry point used by every
+        // case adapter, not the implementation strategy directly.
+        const auto result = ONEFLOW::ExecuteStlCutRequest(source, request);
         ASSERT_EQ(result.planeResults.size(), planeCount);
         ASSERT_TRUE(result.topology.IsClosedGenusZeroShell());
         EXPECT_TRUE(result.topology.HasConsistentOutwardOrientation());

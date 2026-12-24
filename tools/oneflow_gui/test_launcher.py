@@ -1,8 +1,7 @@
-"""Tests for the cross-platform GUI launcher configuration."""
+"""Tests for the shared cross-platform Python cache location."""
 
 from __future__ import annotations
 
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -10,58 +9,42 @@ from tools.oneflow_gui.__main__ import _bytecode_cache_root
 
 
 class BytecodeCacheRootTest(unittest.TestCase):
-    def test_linux_uses_xdg_cache_home_when_absolute(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = _bytecode_cache_root(
-                platform="linux",
-                environ={"XDG_CACHE_HOME": directory},
-                home=Path("/home/test-user"),
-            )
-            self.assertEqual(root, Path(directory) / "oneflow" / "pycache")
-
-    def test_linux_defaults_to_user_cache_directory(self):
+    def test_default_uses_oneflow_home_directory_on_linux(self):
         root = _bytecode_cache_root(
-            platform="linux",
-            environ={},
-            home=Path("/home/test-user"),
+            platform="linux", environ={}, home=Path("/home/test-user")
         )
-        self.assertEqual(
-            root, Path("/home/test-user/.cache/oneflow/pycache")
-        )
+        self.assertEqual(root, Path("/home/test-user/.oneflow/python/pycache"))
 
-    def test_linux_ignores_relative_xdg_cache_home(self):
-        root = _bytecode_cache_root(
-            platform="linux",
-            environ={"XDG_CACHE_HOME": "relative-cache"},
-            home=Path("/home/test-user"),
-        )
-        self.assertEqual(
-            root, Path("/home/test-user/.cache/oneflow/pycache")
-        )
-
-    def test_windows_uses_local_app_data(self):
+    def test_oneflow_home_overrides_default(self):
         root = _bytecode_cache_root(
             platform="win32",
-            environ={"LOCALAPPDATA": "C:/Users/test/AppData/Local"},
+            environ={"ONEFLOW_HOME": "C:/Users/test/.oneflow"},
             home=Path("C:/Users/test"),
         )
         self.assertEqual(
-            root.as_posix(),
-            "C:/Users/test/AppData/Local/OneFLOW/pycache",
+            root.as_posix(), "C:/Users/test/.oneflow/python/pycache"
         )
+
+    def test_relative_oneflow_home_falls_back_outside_working_directory(self):
+        root = _bytecode_cache_root(
+            platform="linux",
+            environ={"ONEFLOW_HOME": "relative-data"},
+            home=Path("/home/test-user"),
+        )
+        self.assertEqual(root, Path("/home/test-user/.oneflow/python/pycache"))
 
     def test_unknown_platform_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "Unsupported host platform"):
-            _bytecode_cache_root(platform="freebsd", environ={}, home=Path("/home/test"))
+            _bytecode_cache_root(
+                platform="freebsd", environ={}, home=Path("/home/test")
+            )
 
-    def test_macos_uses_library_caches(self):
+    def test_macos_uses_the_same_oneflow_data_root(self):
         root = _bytecode_cache_root(
-            platform="darwin",
-            environ={},
-            home=Path("/Users/test-user"),
+            platform="darwin", environ={}, home=Path("/Users/test-user")
         )
         self.assertEqual(
-            root, Path("/Users/test-user/Library/Caches/OneFLOW/pycache")
+            root, Path("/Users/test-user/.oneflow/python/pycache")
         )
 
 

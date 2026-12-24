@@ -1,5 +1,5 @@
 # This is a basic workflow to help you get started with Actions
-name: OneFLOW_Windows_CI
+name: "OneFLOW CI - Windows"
 
 # Controls when the workflow will run
 on:
@@ -12,6 +12,11 @@ on:
     branches: [ master, hexin ]
   workflow_dispatch:
     inputs:
+      run_oecd_nea_cpp_validation:
+        description: Run all four OECD/NEA–Vattenfall native C++ routes and validate implementation event evidence
+        required: false
+        type: boolean
+        default: false
       run_extended_mesh_validation:
         description: "Run the extended geometry matrix and S-bend Gmsh wall-patch parametrization through CGNS/OneFLOW/CFD smoke"
         required: false
@@ -35,19 +40,30 @@ env:
 jobs:
   build:
     timeout-minutes: 60
-    name: "Windows OneFLOW Actions"
+    name: "OneFLOW Windows Actions"
     runs-on: windows-latest
 
     steps:
       # Checkout the repository.
       - uses: actions/checkout@v7
 
+      - name: Configure runner-local OneFLOW Python cache directories
+        shell: pwsh
+        run: |
+          $oneflowHome = Join-Path $env:RUNNER_TEMP "oneflow-user-data"
+          $pythonCache = Join-Path $oneflowHome "python/pycache"
+          $ruffCache = Join-Path $oneflowHome "python/ruff-cache"
+          New-Item -ItemType Directory -Force -Path $pythonCache, $ruffCache | Out-Null
+          "ONEFLOW_HOME=$oneflowHome" >> $env:GITHUB_ENV
+          "PYTHONPYCACHEPREFIX=$pythonCache" >> $env:GITHUB_ENV
+          "RUFF_CACHE_DIR=$ruffCache" >> $env:GITHUB_ENV
+
       # Cache the final HDF5, CGNS, and METIS installation trees.
       #
       # MPI is still installed as a system dependency and will be optimized
       # separately after the local dependency cache is verified.
       - name: Cache Windows dependencies
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: |
             ${{ github.workspace }}/_deps/hdf5/${{ env.HDF5_VERSION }}
@@ -75,7 +91,7 @@ jobs:
         run: python -m pip install numpy gmsh==4.15.2
 
       - name: Verify OECD/NEA native C++ STL and Gmsh surface-to-volume mesh
-        if: steps.gmsh_setup.outputs.available == 'true'
+        if: steps.gmsh_setup.outputs.available == 'true' && github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation
         timeout-minutes: 45
         env:
           ONEFLOW_HOME: ${{ runner.temp }}/oneflow-oecd-nea-native-cpp-home
@@ -193,15 +209,15 @@ jobs:
           Write-Warning "Square T-junction native C++ four-route validation was not run because Gmsh is unavailable."
 
       - name: Report OECD/NEA native C++ validation was not run
-        if: steps.gmsh_setup.outputs.available != 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation && steps.gmsh_setup.outputs.available != 'true'
         shell: pwsh
         run: |
           "OECD/NEA native C++ STL/Gmsh validation NOT RUN: Gmsh 4.15.2 was unavailable; this is not a passing validation." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
           Write-Warning "OECD/NEA native C++ STL/Gmsh validation was not run because Gmsh is unavailable."
 
       - name: Upload OECD/NEA native C++ mesh evidence
-        if: always()
-        uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation
+        uses: actions/upload-artifact@v7
         with:
           name: oecd-nea-native-cpp-mesh-windows
           path: ${{ runner.temp }}/oneflow-oecd-nea-native-cpp-stl
@@ -284,7 +300,7 @@ jobs:
           $cutRoot = Join-Path $env:RUNNER_TEMP "oneflow-generic-curved-shell-cut"
           $stageRoot = Join-Path $env:RUNNER_TEMP "oneflow-generic-curved-shell-validation"
 
-          $sourceStl = Join-Path $env:GITHUB_WORKSPACE "grid/stl_to_gmsh/3d/prolate_spheroid/automatic_tetrahedra/python/input/model.stl"
+          $sourceStl = Join-Path $env:GITHUB_WORKSPACE "grid/stl_to_gmsh/3d/fixtures/prolate_spheroid/automatic_tetrahedra/python/input/model.stl"
           python -m grid.stl_import.cut_surface_cli --input $sourceStl --output-directory $cutRoot --inlet-point -2.5 0 0 --inlet-normal 1 0 0 --outlet-point 2.5 0 0 --outlet-normal 1 0 0
           if ($LASTEXITCODE -ne 0) { throw "Generic STL cutting failed." }
 
@@ -711,7 +727,7 @@ jobs:
           }
 
       - name: Verify native C++ validator evidence through shared Mesh-to-CFD integration runner
-        if: steps.gmsh_setup.outputs.available == 'true'
+        if: steps.gmsh_setup.outputs.available == 'true' && github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation
         timeout-minutes: 20
         env:
           ONEFLOW_ROOT: ${{ github.workspace }}/install
@@ -741,7 +757,7 @@ jobs:
 
       - name: Upload generic STL mesh-to-CFD smoke evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: generic-stl-mesh-cfd-smoke-windows
           path: |

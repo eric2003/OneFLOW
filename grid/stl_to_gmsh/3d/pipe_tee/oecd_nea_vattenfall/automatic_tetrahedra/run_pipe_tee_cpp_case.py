@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the OECD/NEA–Vattenfall T-junction through the prebuilt shared geometry CLI."""
+"""Run an OECD/NEA route through the shared native C++ composite orchestrator."""
 from __future__ import annotations
 
 import argparse
@@ -32,7 +32,7 @@ def run_case(
     msh_version: str = "4.1",
     implementation_id: str | None = None,
 ) -> Path:
-    """Generate with the CMake-built shared CLI, then run the selected mesh route."""
+    """Select one native route; the C++ composite orchestrator owns all CORE stages."""
     case_directory = case_directory.expanduser().resolve()
     if operating_mode not in {"main_left_branch_inlets", "main_inlets", "branch_inlet"}:
         raise ValueError(f"Unsupported T-junction operating mode: {operating_mode}")
@@ -44,111 +44,57 @@ def run_case(
             or not math.isfinite(source_surface_mesh_size) or source_surface_mesh_size <= 0.0):
         raise ValueError("source_surface_mesh_size and volume_mesh_size must be positive and finite")
 
-    input_dir, results_dir = case_directory / "input", case_directory / "results"
-    input_dir.mkdir(parents=True, exist_ok=True)
-    results_dir.mkdir(parents=True, exist_ok=True)
     geometry_cli = (executable or discover_geometry_executable()).expanduser().resolve()
     if not geometry_cli.is_file():
         raise FileNotFoundError(f"OneFLOW_Geometry_CLI executable does not exist: {geometry_cli}")
-
     gmsh_executable = shutil.which(gmsh) or gmsh
-    if implementation_id is None:
-        implementation_id = (
-            "oecd_nea_vattenfall.occ_to_stl" if meshing_route == "stl"
-            else "oecd_nea_vattenfall.occ_native"
-        )
-    if not implementation_id.strip():
-        raise ValueError("implementation_id must not be empty")
-    source_events_path = results_dir / "source_geometry.events.jsonl"
-    source_events_path.unlink(missing_ok=True)
-    benchmark_path = CASE_DIRECTORY / "benchmark.json"
-    geometry = json.loads(benchmark_path.read_text(encoding="utf-8"))["geometry"]
-    stl = input_dir / "pipe_tee_oecd_nea_vattenfall.stl"
-    command = [
-        str(geometry_cli), "oecd-nea-vattenfall-tee",
-        "--output", str(stl),
-        "--gmsh", gmsh_executable,
-        "--generator-source", str(ROOT / "grid/stl_to_gmsh/3d/pipe_tee/oecd_nea_vattenfall/geometry/cpp/generate_pipe_tee.cpp"),
-        "--mesh-size", str(source_surface_mesh_size if meshing_route == "stl" else volume_mesh_size),
-        "--msh-version", msh_version,
-        "--main-diameter", str(geometry["main_pipe"]["inner_diameter"]),
-        "--branch-diameter", str(geometry["branch_pipe"]["inner_diameter"]),
-        "--main-inlet-length", str(geometry["main_pipe"]["inlet_length"]),
-        "--main-outlet-length", str(geometry["main_pipe"]["outlet_length"]),
-        "--branch-inlet-length", str(geometry["branch_pipe"]["inlet_length"]),
-        "--operating-mode", operating_mode,
-        "--events", str(source_events_path),
-        "--implementation-id", implementation_id,
-    ]
-    subprocess.run(command, cwd=ROOT, check=True, timeout=600)
 
-    mesh = results_dir / "pipe_tee_oecd_nea_vattenfall.msh"
-    if meshing_route == "stl":
-        report_path = mesh.with_suffix(".report.json")
-        events_path = mesh.with_suffix(".events.jsonl")
-        volume_command = [
-            str(geometry_cli), "mesh-stl-volume",
-            "--stl", str(stl),
-            "--region-manifest", str(stl.parent / "region_manifest.json"),
-            "--msh", str(mesh),
-            "--gmsh", gmsh_executable,
-            "--msh-version", msh_version,
-            "--report", str(report_path),
-            "--events", str(events_path),
-            "--implementation-id", implementation_id,
-            "--working-directory", str(case_directory),
-            "--mesh-size-min", str(volume_mesh_size),
-            "--mesh-size-max", str(volume_mesh_size),
-            "--surface-angle-degrees", "40",
-            "--curve-angle-degrees", "180",
-            "--tjunction-main-diameter", str(geometry["main_pipe"]["inner_diameter"]),
-            "--tjunction-branch-diameter", str(geometry["branch_pipe"]["inner_diameter"]),
-            "--tjunction-main-inlet-length", str(geometry["main_pipe"]["inlet_length"]),
-            "--tjunction-main-outlet-length", str(geometry["main_pipe"]["outlet_length"]),
-            "--tjunction-branch-inlet-length", str(geometry["branch_pipe"]["inlet_length"]),
-        ]
-        subprocess.run(volume_command, cwd=ROOT, check=True, timeout=600)
+    if meshing_route == "direct_occ":
+        route = "occ_native"
     else:
-        report_path = mesh.with_suffix(".report.json")
-        events_path = mesh.with_suffix(".events.jsonl")
-        # The native OCC GEO generator defines stable geometric-port groups.
-        # Operating mode changes their flow role, not their physical names.
-        mode_port_groups = {
-            "main_left_branch_inlets": (
-                "main_left_inflow", "main_right_outflow", "branch_inflow",
-            ),
-            "main_inlets": (
-                "main_left_inflow", "main_right_inflow", "branch_outflow",
-            ),
-            "branch_inlet": (
-                "main_left_outflow", "main_right_outflow", "branch_inflow",
-            ),
-        }
-        required_groups = (
-            "wall:2",
-            *(f"{name}:2" for name in mode_port_groups[operating_mode]),
-            "fluid_domain:3",
+        route = (
+            implementation_id.rsplit(".", 1)[-1]
+            if implementation_id is not None else "occ_to_stl"
         )
-        volume_command = [
-            str(geometry_cli), "mesh-volume",
-            "--geo", str(stl.with_suffix(".geo")),
-            "--msh", str(mesh),
-            "--gmsh", gmsh_executable,
-            "--msh-version", msh_version,
-            "--report", str(report_path),
-            "--events", str(events_path),
-            "--implementation-id", implementation_id,
-            "--working-directory", str(case_directory),
-            "--exact-physical-groups",
-            "--tjunction-main-diameter", str(geometry["main_pipe"]["inner_diameter"]),
-            "--tjunction-branch-diameter", str(geometry["branch_pipe"]["inner_diameter"]),
-            "--tjunction-main-inlet-length", str(geometry["main_pipe"]["inlet_length"]),
-            "--tjunction-main-outlet-length", str(geometry["main_pipe"]["outlet_length"]),
-            "--tjunction-branch-inlet-length", str(geometry["branch_pipe"]["inlet_length"]),
-        ]
-        for group in required_groups:
-            volume_command.extend(("--require-group", group))
-        subprocess.run(volume_command, cwd=ROOT, check=True, timeout=600)
+        if route not in {"occ_to_stl", "manual_stl"}:
+            raise ValueError(
+                "STL meshing route implementation_id must select occ_to_stl or manual_stl"
+            )
+
+    command_names = {
+        "occ_native": "oecd-nea-vattenfall-occ-native-case",
+        "occ_to_stl": "oecd-nea-vattenfall-occ-to-stl-case",
+        "manual_stl": "oecd-nea-vattenfall-manual-stl-alias-case",
+    }
+    source_mesh_size = (
+        source_surface_mesh_size if meshing_route == "stl" else volume_mesh_size
+    )
+    command = [
+        str(geometry_cli), command_names[route],
+        "--case-directory", str(case_directory),
+        "--gmsh", gmsh_executable,
+        "--mesh-size", str(source_mesh_size),
+        "--volume-mesh-size", str(volume_mesh_size),
+        "--operating-mode", operating_mode,
+        "--msh-version", msh_version,
+    ]
+    # The composite native route owns directory preparation and every CORE
+    # stage. This launcher only selects parameters and starts the C++ command;
+    # all implementation evidence is therefore written under case/events/.
+    subprocess.run(command, cwd=ROOT, check=True, timeout=1800)
+
+    results_dir = case_directory / "results"
+    mesh = results_dir / "pipe_tee_oecd_nea_vattenfall.msh"
+    route_report = results_dir / f"{route}.route-report.json"
+    if not mesh.is_file() or mesh.stat().st_size == 0:
+        raise RuntimeError(f"Native C++ {route} route did not produce its volume mesh")
+    if not route_report.is_file() or route_report.stat().st_size == 0:
+        raise RuntimeError(f"Native C++ {route} route did not produce its route evidence")
+    evidence = json.loads(route_report.read_text(encoding="utf-8"))
+    if evidence.get("route") != route or evidence.get("validated") is not True:
+        raise RuntimeError(f"Native C++ {route} route evidence does not confirm validation")
+    if evidence.get("native_volume_mesh_report", {}).get("validated") is not True:
+        raise RuntimeError(f"Native C++ {route} route has no successful native volume-mesh evidence")
     return mesh
 
 

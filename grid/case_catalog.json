@@ -334,7 +334,10 @@
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.square.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_square_hybrid",
@@ -343,7 +346,10 @@
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.square.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_square_two_triangles",
@@ -352,7 +358,10 @@
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.square.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_square_two_triangles_hybrid",
@@ -361,7 +370,10 @@
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.square.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_square_automatic_triangles",
@@ -370,7 +382,10 @@
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.square.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_square_automatic_triangles_hybrid",
@@ -379,7 +394,10 @@
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.square.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_square_2x2",
@@ -388,7 +406,10 @@
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.square.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_square_2x2_hybrid",
@@ -397,7 +418,10 @@
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.square.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_two_square_cells",
@@ -406,7 +430,10 @@
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.two_adjacent_squares"
+      ]
     },
     {
       "id": "stl_to_gmsh_two_square_cells_hybrid",
@@ -415,7 +442,10 @@
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.two_adjacent_squares"
+      ]
     },
     {
       "id": "stl_to_gmsh_circle_external_flow",
@@ -424,7 +454,10 @@
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.circle_obstacle"
+      ]
     },
     {
       "id": "stl_to_gmsh_circle_external_flow_hybrid",
@@ -433,7 +466,10 @@
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.circle_obstacle"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_square",
@@ -444,7 +480,10 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/run_python_case.py"
       },
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.square.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_square_two_triangles",
@@ -455,7 +494,10 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/run_python_case.py"
       },
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.square.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_square_automatic_triangles",
@@ -466,7 +508,10 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/run_python_case.py"
       },
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.square.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_two_square_cells",
@@ -477,7 +522,10 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/run_python_case.py"
       },
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.two_adjacent_squares"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_circle_external_flow",
@@ -488,7 +536,10 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/run_python_case.py"
       },
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.circle_obstacle"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_channel_internal_flow",
@@ -499,12 +550,15 @@
         "kind": "python",
         "script": "grid/stl_to_gmsh/run_python_case.py"
       },
-      "dimension": 2
+      "dimension": 2,
+      "geometry_asset_ids": [
+        "geometry.planar.channel_internal_flow"
+      ]
     },
     {
       "id": "stl_to_gmsh_cube_single_hex",
       "title": "STL to Gmsh: Cube with One HEXA_8 Cell (Native C++)",
-      "directory": "grid/stl_to_gmsh/3d/cube/single_hex/cpp",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/cube/single_hex/cpp",
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
@@ -512,12 +566,16 @@
       "geometry_provenance": {
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
-      }
+      },
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cube.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_cube_single_hex_hybrid",
       "title": "STL to Gmsh: Cube with One HEXA_8 Cell (Hybrid)",
-      "directory": "grid/stl_to_gmsh/3d/cube/single_hex/hybrid",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/cube/single_hex/hybrid",
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
@@ -525,12 +583,16 @@
       "geometry_provenance": {
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
-      }
+      },
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cube.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_cube_single_hex",
       "title": "STL to Gmsh: Cube with One HEXA_8 Cell (Python)",
-      "directory": "grid/stl_to_gmsh/3d/cube/single_hex/python",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/cube/single_hex/python",
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
@@ -540,12 +602,16 @@
       "geometry_provenance": {
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
-      }
+      },
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cube.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_cube_six_tetrahedra",
       "title": "STL to Gmsh: Cube with Six TETRA_4 Cells (Native C++)",
-      "directory": "grid/stl_to_gmsh/3d/cube/six_tetrahedra/cpp",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/cube/six_tetrahedra/cpp",
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
@@ -553,12 +619,16 @@
       "geometry_provenance": {
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
-      }
+      },
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cube.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_cube_six_tetrahedra_hybrid",
       "title": "STL to Gmsh: Cube with Six TETRA_4 Cells (Hybrid)",
-      "directory": "grid/stl_to_gmsh/3d/cube/six_tetrahedra/hybrid",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/cube/six_tetrahedra/hybrid",
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
@@ -566,12 +636,16 @@
       "geometry_provenance": {
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
-      }
+      },
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cube.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_cube_six_tetrahedra",
       "title": "STL to Gmsh: Cube with Six TETRA_4 Cells (Python)",
-      "directory": "grid/stl_to_gmsh/3d/cube/six_tetrahedra/python",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/cube/six_tetrahedra/python",
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
@@ -581,12 +655,16 @@
       "geometry_provenance": {
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
-      }
+      },
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cube.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_cube_automatic_tetrahedra",
       "title": "STL to Gmsh: Cube with Automatic TETRA_4 Refinement (Native C++)",
-      "directory": "grid/stl_to_gmsh/3d/cube/automatic_tetrahedra/cpp",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/cube/automatic_tetrahedra/cpp",
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
@@ -594,12 +672,16 @@
       "geometry_provenance": {
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
-      }
+      },
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cube.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_cube_automatic_tetrahedra_hybrid",
       "title": "STL to Gmsh: Cube with Automatic TETRA_4 Refinement (Hybrid)",
-      "directory": "grid/stl_to_gmsh/3d/cube/automatic_tetrahedra/hybrid",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/cube/automatic_tetrahedra/hybrid",
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
@@ -607,12 +689,16 @@
       "geometry_provenance": {
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
-      }
+      },
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cube.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_cube_automatic_tetrahedra",
       "title": "STL to Gmsh: Cube with Automatic TETRA_4 Refinement (Python)",
-      "directory": "grid/stl_to_gmsh/3d/cube/automatic_tetrahedra/python",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/cube/automatic_tetrahedra/python",
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
@@ -622,32 +708,44 @@
       "geometry_provenance": {
         "kind": "unknown",
         "notes": "The checked-in historical cube STL has no companion geometry manifest or independently verified source/generator record. Its original source and generator are unknown."
-      }
+      },
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cube.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_sphere_automatic_tetrahedra",
       "title": "STL to Gmsh: Unit Sphere with Automatic TETRA_4 Volume Mesh (Native C++)",
-      "directory": "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/cpp",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/cpp",
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
       "dimension": 3,
-      "mesh_validation": "cfd_smoke"
+      "mesh_validation": "cfd_smoke",
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.sphere.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_sphere_automatic_tetrahedra_hybrid",
       "title": "STL to Gmsh: Unit Sphere with Automatic TETRA_4 Volume Mesh (Hybrid)",
-      "directory": "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/hybrid",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/hybrid",
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
       "dimension": 3,
-      "mesh_validation": "cfd_smoke"
+      "mesh_validation": "cfd_smoke",
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.sphere.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_sphere_automatic_tetrahedra",
       "title": "STL to Gmsh: Unit Sphere with Automatic TETRA_4 Volume Mesh (Python)",
-      "directory": "grid/stl_to_gmsh/3d/sphere/automatic_tetrahedra/python",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/sphere/automatic_tetrahedra/python",
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
@@ -655,32 +753,44 @@
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
-      "mesh_project_template": true
+      "mesh_project_template": true,
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.sphere.unit"
+      ]
     },
     {
       "id": "stl_to_gmsh_prolate_spheroid_automatic_tetrahedra",
       "title": "STL to Gmsh: 6:1 Prolate Spheroid with Automatic TETRA_4 Volume Mesh (Native C++)",
-      "directory": "grid/stl_to_gmsh/3d/prolate_spheroid/automatic_tetrahedra/cpp",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/prolate_spheroid/automatic_tetrahedra/cpp",
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
       "dimension": 3,
-      "mesh_validation": "cfd_smoke"
+      "mesh_validation": "cfd_smoke",
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.spheroid.prolate_6_to_1"
+      ]
     },
     {
       "id": "stl_to_gmsh_prolate_spheroid_automatic_tetrahedra_hybrid",
       "title": "STL to Gmsh: 6:1 Prolate Spheroid with Automatic TETRA_4 Volume Mesh (Hybrid)",
-      "directory": "grid/stl_to_gmsh/3d/prolate_spheroid/automatic_tetrahedra/hybrid",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/prolate_spheroid/automatic_tetrahedra/hybrid",
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
       "dimension": 3,
-      "mesh_validation": "cfd_smoke"
+      "mesh_validation": "cfd_smoke",
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.spheroid.prolate_6_to_1"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_prolate_spheroid_automatic_tetrahedra",
       "title": "STL to Gmsh: 6:1 Prolate Spheroid with Automatic TETRA_4 Volume Mesh (Python)",
-      "directory": "grid/stl_to_gmsh/3d/prolate_spheroid/automatic_tetrahedra/python",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/prolate_spheroid/automatic_tetrahedra/python",
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
@@ -688,42 +798,54 @@
       },
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
-      "mesh_project_template": true
+      "mesh_project_template": true,
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.spheroid.prolate_6_to_1"
+      ]
     },
     {
       "id": "stl_to_gmsh_cylinder_internal_flow_automatic_tetrahedra",
       "title": "Internal-flow Cylinder with Automatic TETRA_4 Mesh (Native C++)",
-      "directory": "grid/stl_to_gmsh/3d/cylinder_internal_flow/automatic_tetrahedra/cpp",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/cpp",
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
       "dimension": 3,
       "geometry_provenance": {
         "kind": "generated",
-        "manifest": "grid/stl_to_gmsh/3d/cylinder_internal_flow/automatic_tetrahedra/cpp/input/model.geometry.json",
+        "manifest": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/cpp/input/model.geometry.json",
         "asset_id": "geometry.cylinder.internal_flow"
       },
-      "mesh_validation": "cfd_smoke"
+      "mesh_validation": "cfd_smoke",
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cylinder.internal_flow"
+      ]
     },
     {
       "id": "stl_to_gmsh_cylinder_internal_flow_automatic_tetrahedra_hybrid",
       "title": "Internal-flow Cylinder with Automatic TETRA_4 Mesh (Hybrid)",
-      "directory": "grid/stl_to_gmsh/3d/cylinder_internal_flow/automatic_tetrahedra/hybrid",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/hybrid",
       "profile": null,
       "layout": null,
       "group": "STL to Gmsh",
       "dimension": 3,
       "geometry_provenance": {
         "kind": "generated",
-        "manifest": "grid/stl_to_gmsh/3d/cylinder_internal_flow/automatic_tetrahedra/cpp/input/model.geometry.json",
+        "manifest": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/cpp/input/model.geometry.json",
         "asset_id": "geometry.cylinder.internal_flow"
       },
-      "mesh_validation": "cfd_smoke"
+      "mesh_validation": "cfd_smoke",
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cylinder.internal_flow"
+      ]
     },
     {
       "id": "stl_to_gmsh_python_cylinder_internal_flow_automatic_tetrahedra",
       "title": "Internal-flow Cylinder with Automatic TETRA_4 Mesh (Python)",
-      "directory": "grid/stl_to_gmsh/3d/cylinder_internal_flow/automatic_tetrahedra/python",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/python",
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
@@ -732,15 +854,19 @@
       "dimension": 3,
       "geometry_provenance": {
         "kind": "generated",
-        "manifest": "grid/stl_to_gmsh/3d/cylinder_internal_flow/automatic_tetrahedra/python/input/model.geometry.json"
+        "manifest": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/automatic_tetrahedra/python/input/model.geometry.json"
       },
       "mesh_project_template": true,
-      "mesh_validation": "cfd_smoke"
+      "mesh_validation": "cfd_smoke",
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cylinder.internal_flow"
+      ]
     },
     {
       "id": "stl_to_gmsh_cylinder_internal_flow_oblique_cut",
       "title": "Internal-flow Cylinder with Generic Oblique Cut (Native C++)",
-      "directory": "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/cpp",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/cpp",
       "group": "STL to Gmsh",
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -761,12 +887,16 @@
           "name": "fluid_domain",
           "dimension": 3
         }
+      ],
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cylinder.internal_flow"
       ]
     },
     {
       "id": "stl_to_gmsh_cylinder_internal_flow_oblique_cut_hybrid",
       "title": "Internal-flow Cylinder with Generic Oblique Cut (Hybrid)",
-      "directory": "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/hybrid",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/hybrid",
       "group": "STL to Gmsh",
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -787,16 +917,20 @@
           "name": "fluid_domain",
           "dimension": 3
         }
+      ],
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cylinder.internal_flow"
       ]
     },
     {
       "id": "stl_to_gmsh_python_cylinder_internal_flow_oblique_cut",
       "title": "Internal-flow Cylinder with Generic Oblique Cut (Python)",
-      "directory": "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python",
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python/run_cylinder_oblique_cut.py",
+        "script": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python/run_cylinder_oblique_cut.py",
         "output_directory_argument": "--output-directory"
       },
       "dimension": 3,
@@ -818,6 +952,10 @@
           "name": "fluid_domain",
           "dimension": 3
         }
+      ],
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.cylinder.internal_flow"
       ]
     },
     {
@@ -827,7 +965,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra/run_s_bend_case.py",
+        "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -835,7 +973,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra/run_s_bend_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented"
           },
@@ -890,6 +1028,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.pipe_bend.s_bend.constant_diameter"
       ]
     },
     {
@@ -907,14 +1048,14 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python"
           },
           {
             "id": "hybrid",
             "label": "Hybrid",
             "kind": "hybrid",
-            "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_hybrid_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/hybrid/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "hybrid"
           },
@@ -922,7 +1063,7 @@
             "id": "native_cpp_geometry",
             "label": "Native C++ (Production)",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/run_pipe_bend_cpp_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/90_degree/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp"
           }
@@ -958,7 +1099,10 @@
       "geometry_variant": "90_degree",
       "geometry_source": "generated_stl",
       "volume_mesh_method": "automatic_tetrahedra",
-      "operating_mode": "inlet_outlet"
+      "operating_mode": "inlet_outlet",
+      "geometry_asset_ids": [
+        "geometry.pipe_bend.90_degree"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_bend_90_degree_manual_stl",
@@ -1027,7 +1171,10 @@
       "geometry_variant": "90_degree",
       "geometry_source": "manual_stl",
       "volume_mesh_method": "automatic_tetrahedra",
-      "operating_mode": "inlet_outlet"
+      "operating_mode": "inlet_outlet",
+      "geometry_asset_ids": [
+        "geometry.pipe_bend.90_degree"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_bend_90_degree_occ_native",
@@ -1094,7 +1241,10 @@
       "geometry_variant": "90_degree",
       "geometry_source": "occ_native",
       "volume_mesh_method": "automatic_tetrahedra",
-      "operating_mode": "inlet_outlet"
+      "operating_mode": "inlet_outlet",
+      "geometry_asset_ids": [
+        "geometry.pipe_bend.90_degree"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_bend_90_degree_occ_to_stl",
@@ -1161,7 +1311,10 @@
       "geometry_variant": "90_degree",
       "geometry_source": "occ_to_stl",
       "volume_mesh_method": "automatic_tetrahedra",
-      "operating_mode": "inlet_outlet"
+      "operating_mode": "inlet_outlet",
+      "geometry_asset_ids": [
+        "geometry.pipe_bend.90_degree"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_bend_90_degree_generic_planar_cut",
@@ -1230,25 +1383,32 @@
       "geometry_variant": "90_degree",
       "geometry_source": "generic_planar_cut",
       "volume_mesh_method": "automatic_tetrahedra",
-      "operating_mode": "inlet_outlet"
+      "operating_mode": "inlet_outlet",
+      "geometry_asset_ids": [
+        "geometry.pipe_bend.90_degree"
+      ]
     },
     {
       "id": "stl_to_gmsh_circular_pipe",
       "title": "Straight Circular Pipe",
-      "directory": "grid/stl_to_gmsh/3d/circular_pipe/automatic_tetrahedra",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/circular_pipe/automatic_tetrahedra",
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/circular_pipe/automatic_tetrahedra/run_circular_pipe_hybrid_case.py",
+        "script": "grid/stl_to_gmsh/3d/fixtures/circular_pipe/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
           {
-            "id": "hybrid",
-            "label": "Hybrid",
-            "kind": "hybrid",
-            "script": "grid/stl_to_gmsh/3d/circular_pipe/automatic_tetrahedra/run_circular_pipe_hybrid_case.py",
-            "workspace_component": "hybrid"
+            "id": "python_reference",
+            "label": "Python",
+            "kind": "python",
+            "script": "grid/stl_to_gmsh/3d/fixtures/circular_pipe/automatic_tetrahedra/python/run_case.py",
+            "workspace_component": "python",
+            "status": "Implemented",
+            "work_languages": [
+              "python"
+            ]
           }
         ]
       },
@@ -1274,10 +1434,14 @@
       ],
       "geometry_provenance": {
         "kind": "generated",
-        "generator": "oneflow_circular_pipe_geometry",
+        "generator": "oneflow_circular_pipe_python_geometry",
         "asset_id": "geometry.pipe.circular_pipe",
-        "notes": "Straight circular-pipe STL and semantic boundary patches are generated by the shared OneFLOWGeometry CLI and meshed through the generic region-aware Gmsh route."
-      }
+        "notes": "Independent Python parametric cylindrical shell generator with checksum-bound wall, inflow and outflow regions."
+      },
+      "fixture": true,
+      "geometry_asset_ids": [
+        "geometry.pipe.circular_pipe"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall",
@@ -1373,7 +1537,10 @@
         "main_right",
         "branch"
       ],
-      "geometry_shape": "circular_duct"
+      "geometry_shape": "circular_duct",
+      "geometry_asset_ids": [
+        "geometry.pipe_tee.oecd_nea_vattenfall"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_occ_to_stl",
@@ -1459,7 +1626,10 @@
         "main_right",
         "branch"
       ],
-      "geometry_shape": "circular_duct"
+      "geometry_shape": "circular_duct",
+      "geometry_asset_ids": [
+        "geometry.pipe_tee.oecd_nea_vattenfall"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_manual_stl",
@@ -1551,7 +1721,10 @@
         "main_right",
         "branch"
       ],
-      "geometry_shape": "circular_duct"
+      "geometry_shape": "circular_duct",
+      "geometry_asset_ids": [
+        "geometry.pipe_tee.oecd_nea_vattenfall"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_tee_oecd_nea_vattenfall_generic_planar_cut",
@@ -1652,7 +1825,10 @@
         "main_right",
         "branch"
       ],
-      "geometry_shape": "circular_duct"
+      "geometry_shape": "circular_duct",
+      "geometry_asset_ids": [
+        "geometry.pipe_tee.oecd_nea_vattenfall"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_tee_square_duct",
@@ -1661,7 +1837,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/manual_stl/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/manual_stl/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "runtime_arguments": [
@@ -1687,14 +1863,14 @@
             "label": "Python",
             "workspace_component": "python",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/manual_stl/run_case.py"
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/manual_stl/python/run_case.py"
           },
           {
             "id": "hybrid",
             "label": "Hybrid",
             "workspace_component": "hybrid",
             "kind": "hybrid",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_hybrid_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/manual_stl/hybrid/run_case.py",
             "geometry": "manual_stl",
             "geometry_executable_argument": "--executable",
             "compiler_standard": "c++20",
@@ -1705,7 +1881,7 @@
             "label": "Native C++",
             "workspace_component": "cpp",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_cpp_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/manual_stl/cpp/run_cpp_case.py",
             "geometry": "manual_stl",
             "geometry_executable_argument": "--executable",
             "compiler_standard": "c++20",
@@ -1752,6 +1928,9 @@
         "main_left",
         "main_right",
         "branch"
+      ],
+      "geometry_asset_ids": [
+        "geometry.pipe_tee.square_duct"
       ]
     },
     {
@@ -1771,7 +1950,7 @@
       ],
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/occ_native/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/occ_native/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "runtime_arguments": [
@@ -1791,7 +1970,7 @@
             "label": "Python",
             "workspace_component": "python",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/occ_native/run_case.py"
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/occ_native/python/run_case.py"
           },
           {
             "id": "hybrid",
@@ -1809,7 +1988,7 @@
             "label": "Native C++",
             "workspace_component": "cpp",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_cpp_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/occ_native/cpp/run_cpp_case.py",
             "geometry": "occ_native",
             "geometry_executable_argument": "--executable",
             "compiler_standard": "c++20",
@@ -1847,7 +2026,10 @@
         "kind": "generated",
         "generator": "Gmsh OpenCASCADE Box BooleanUnion",
         "notes": "The 4 x 1 x 1 m main duct and 1 x 1 x 3 m branch primitives are Boolean-unioned into one connected square-duct fluid volume and meshed directly without STL re-import."
-      }
+      },
+      "geometry_asset_ids": [
+        "geometry.pipe_tee.square_duct"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_tee_square_duct_occ_to_stl",
@@ -1866,7 +2048,7 @@
       ],
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/occ_to_stl/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/occ_to_stl/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "runtime_arguments": [
@@ -1886,7 +2068,7 @@
             "label": "Python",
             "workspace_component": "python",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/occ_to_stl/run_case.py"
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/occ_to_stl/python/run_case.py"
           },
           {
             "id": "hybrid",
@@ -1904,7 +2086,7 @@
             "label": "Native C++",
             "workspace_component": "cpp",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_cpp_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/occ_to_stl/cpp/run_cpp_case.py",
             "geometry": "occ_to_stl",
             "geometry_executable_argument": "--executable",
             "compiler_standard": "c++20",
@@ -1942,7 +2124,10 @@
         "kind": "generated",
         "generator": "Gmsh OpenCASCADE BooleanUnion exported as STL",
         "notes": "The same OCC Boolean-unioned square-duct geometry is surface-meshed, exported to STL with checksum-bound wall, inlet/outlet and three-port subregions, then remeshed through the generic STL volume mesher."
-      }
+      },
+      "geometry_asset_ids": [
+        "geometry.pipe_tee.square_duct"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_tee_square_duct_generic_planar_cut",
@@ -1963,7 +2148,7 @@
       ],
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/generic_planar_cut/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/generic_planar_cut/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "runtime_arguments": [
@@ -1988,7 +2173,7 @@
             "label": "Python",
             "workspace_component": "python",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/generic_planar_cut/run_case.py"
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/generic_planar_cut/python/run_case.py"
           },
           {
             "id": "hybrid",
@@ -2006,7 +2191,7 @@
             "label": "Native C++",
             "workspace_component": "cpp",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/run_square_tee_cpp_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/square_duct/automatic_tetrahedra/generic_planar_cut/cpp/run_cpp_case.py",
             "geometry": "generic_planar_cut",
             "geometry_executable_argument": "--executable",
             "compiler_standard": "c++20",
@@ -2041,7 +2226,10 @@
         "generator": "OCC source surface + blind-input generic multi-plane STL cutter",
         "notes": "The cutter consumes only the exported closed STL and explicit terminal planes. It does not read the analytic geometry sidecar or source region manifest; exact source terminal caps are reused and wall/inflow/outflow groups are rebuilt from the cut output."
       },
-      "geometry_stl_filename": "generic_planar_cut_source.stl"
+      "geometry_stl_filename": "generic_planar_cut_source.stl",
+      "geometry_asset_ids": [
+        "geometry.pipe_tee.square_duct"
+      ]
     },
     {
       "id": "stl_to_gmsh_pipe_tee_circular_duct_occ_native",
@@ -2050,7 +2238,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_native/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_native/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "runtime_arguments": [
@@ -2075,7 +2263,7 @@
             "label": "Python",
             "workspace_component": "python",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_native/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_native/python/run_case.py",
             "work_languages": [
               "python"
             ]
@@ -2084,7 +2272,7 @@
             "id": "hybrid",
             "label": "Hybrid",
             "kind": "hybrid",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_native/run_hybrid_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_native/hybrid/run_case.py",
             "workspace_component": "hybrid",
             "compiler_standard": "c++20",
             "geometry_executable_argument": "--executable",
@@ -2154,6 +2342,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.pipe_tee.circular_duct"
       ]
     },
     {
@@ -2163,7 +2354,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_to_stl/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_to_stl/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "runtime_arguments": [
@@ -2188,7 +2379,7 @@
             "label": "Python",
             "workspace_component": "python",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_to_stl/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/occ_to_stl/python/run_case.py",
             "status": "Implemented",
             "work_languages": [
               "python"
@@ -2265,6 +2456,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.pipe_tee.circular_duct"
       ]
     },
     {
@@ -2274,7 +2468,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/manual_stl/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/manual_stl/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "runtime_arguments": [
@@ -2299,7 +2493,7 @@
             "label": "Python",
             "workspace_component": "python",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/manual_stl/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/manual_stl/python/run_case.py",
             "status": "Implemented",
             "work_languages": [
               "python"
@@ -2376,6 +2570,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.pipe_tee.circular_duct"
       ]
     },
     {
@@ -2385,7 +2582,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/generic_planar_cut/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/generic_planar_cut/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "runtime_arguments": [
@@ -2409,7 +2606,7 @@
             "label": "Python",
             "workspace_component": "python",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/generic_planar_cut/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra/generic_planar_cut/python/run_case.py",
             "status": "Implemented",
             "work_languages": [
               "python"
@@ -2487,6 +2684,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.pipe_tee.circular_duct"
       ]
     },
     {
@@ -2496,7 +2696,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_native/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_native/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -2504,7 +2704,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_native/automatic_tetrahedra/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_native/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented"
           },
@@ -2563,6 +2763,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.pipe_bend.s_bend.constant_diameter"
       ]
     },
     {
@@ -2572,7 +2775,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_to_stl/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_to_stl/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -2580,7 +2783,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_to_stl/automatic_tetrahedra/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/occ_to_stl/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented"
           },
@@ -2639,6 +2842,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.pipe_bend.s_bend.constant_diameter"
       ]
     },
     {
@@ -2648,7 +2854,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/manual_stl/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/manual_stl/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -2656,7 +2862,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/manual_stl/automatic_tetrahedra/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/manual_stl/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented"
           },
@@ -2664,7 +2870,7 @@
             "id": "hybrid",
             "label": "Hybrid",
             "kind": "hybrid",
-            "script": "grid/stl_to_gmsh/run_pipe_geometry_hybrid_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/manual_stl/automatic_tetrahedra/hybrid/run_case.py",
             "geometry": "s-bend",
             "workspace_component": "hybrid",
             "status": "Implemented"
@@ -2673,10 +2879,11 @@
             "id": "native_cpp_geometry",
             "label": "Native C++ (Production)",
             "kind": "cpp",
-            "script": "grid/stl_to_gmsh/run_pipe_geometry_case.py",
+            "script": "grid/stl_to_gmsh/run_pipe_geometry_native_cpp_case.py",
             "geometry": "s-bend",
             "workspace_component": "cpp",
-            "status": "Implemented"
+            "status": "Implemented",
+            "compiler_standard": "c++20"
           }
         ]
       },
@@ -2713,6 +2920,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.pipe_bend.s_bend.constant_diameter"
       ]
     },
     {
@@ -2722,7 +2932,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/generic_planar_cut/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/generic_planar_cut/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -2730,7 +2940,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/generic_planar_cut/automatic_tetrahedra/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/pipe_bend/s_bend/generic_planar_cut/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented"
           },
@@ -2789,6 +2999,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.pipe_bend.s_bend.constant_diameter"
       ]
     },
     {
@@ -2798,7 +3011,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_native/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_native/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -2806,7 +3019,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_native/automatic_tetrahedra/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_native/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented"
           },
@@ -2821,8 +3034,8 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "C++ migration (current: Hybrid; target: C++)",
-            "kind": "hybrid",
+            "label": "C++ (migration in progress)",
+            "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_native/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
@@ -2871,6 +3084,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.variable_section_duct.straight_circular_diffuser"
       ]
     },
     {
@@ -2880,7 +3096,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_to_stl/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_to_stl/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -2888,7 +3104,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_to_stl/automatic_tetrahedra/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_to_stl/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented"
           },
@@ -2903,8 +3119,8 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "C++ migration (current: Hybrid; target: C++)",
-            "kind": "hybrid",
+            "label": "C++ (migration in progress)",
+            "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/occ_to_stl/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
@@ -2953,6 +3169,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.variable_section_duct.straight_circular_diffuser"
       ]
     },
     {
@@ -2962,7 +3181,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/manual_stl/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/manual_stl/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -2970,7 +3189,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/manual_stl/automatic_tetrahedra/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/manual_stl/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented"
           },
@@ -2985,18 +3204,13 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "C++ migration (current: Hybrid; target: C++)",
-            "kind": "hybrid",
+            "label": "Native C++",
+            "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/manual_stl/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
-            "target_kind": "cpp",
-            "migration": {
-              "status": "in_progress"
-            },
             "work_languages": [
-              "cpp",
-              "python"
+              "cpp"
             ],
             "status": "Implemented"
           }
@@ -3030,11 +3244,14 @@
       "geometry_provenance": {
         "kind": "generated",
         "generator": "oneflow_straight_circular_diffuser",
-        "notes": "Python reference and native C++ implementations generate the same cosine-profile geometry. The C++ route reuses the shared PipeGeometryConstructors and STL sweep kernel; wall tessellation, signed volume and named boundary groups are checked against Python before Gmsh volume meshing."
+        "notes": "Python reference and native C++ implementations generate the same cosine-profile geometry. The C++ route reuses the shared PipeGeometryConstructors and STL sweep kernel; the Manual STL Native C++ implementation uses the shared native C++ STL volume pipeline. C++/Python geometry parity is checked by regression tests, outside the Native C++ runtime path."
       },
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.variable_section_duct.straight_circular_diffuser"
       ]
     },
     {
@@ -3044,7 +3261,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/generic_planar_cut/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/generic_planar_cut/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -3052,7 +3269,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/generic_planar_cut/automatic_tetrahedra/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/generic_planar_cut/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented"
           },
@@ -3067,8 +3284,8 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "C++ migration (current: Hybrid; target: C++)",
-            "kind": "hybrid",
+            "label": "C++ (migration in progress)",
+            "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/generic_planar_cut/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
@@ -3117,6 +3334,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.variable_section_duct.straight_circular_diffuser"
       ]
     },
     {
@@ -3126,7 +3346,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_native/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_native/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -3134,7 +3354,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_native/automatic_tetrahedra/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_native/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented"
           },
@@ -3194,6 +3414,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.straight_duct.rectangular_duct"
       ]
     },
     {
@@ -3203,7 +3426,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_to_stl/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_to_stl/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -3211,7 +3434,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_to_stl/automatic_tetrahedra/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/occ_to_stl/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented"
           },
@@ -3268,6 +3491,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.straight_duct.rectangular_duct"
       ]
     },
     {
@@ -3277,7 +3503,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/manual_stl/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/manual_stl/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -3285,7 +3511,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/manual_stl/automatic_tetrahedra/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/manual_stl/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented"
           },
@@ -3342,6 +3568,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.straight_duct.rectangular_duct"
       ]
     },
     {
@@ -3351,7 +3580,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/generic_planar_cut/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/generic_planar_cut/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -3359,7 +3588,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/generic_planar_cut/automatic_tetrahedra/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/rectangular_duct/generic_planar_cut/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented"
           },
@@ -3416,6 +3645,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.straight_duct.rectangular_duct"
       ]
     },
     {
@@ -3425,7 +3657,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_native/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_native/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -3433,7 +3665,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_native/automatic_tetrahedra/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_native/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented",
             "work_languages": [
@@ -3455,8 +3687,8 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "C++ migration (current: Hybrid; target: C++)",
-            "kind": "hybrid",
+            "label": "C++ (migration in progress)",
+            "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_native/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
@@ -3506,6 +3738,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.variable_section_duct.rectangular_straight_diffuser"
       ]
     },
     {
@@ -3515,7 +3750,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_to_stl/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_to_stl/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -3523,7 +3758,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_to_stl/automatic_tetrahedra/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_to_stl/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented",
             "work_languages": [
@@ -3545,8 +3780,8 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "C++ migration (current: Hybrid; target: C++)",
-            "kind": "hybrid",
+            "label": "C++ (migration in progress)",
+            "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/occ_to_stl/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
@@ -3596,6 +3831,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.variable_section_duct.rectangular_straight_diffuser"
       ]
     },
     {
@@ -3605,7 +3843,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/manual_stl/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/manual_stl/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -3613,7 +3851,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/manual_stl/automatic_tetrahedra/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/manual_stl/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented",
             "work_languages": [
@@ -3635,21 +3873,16 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "C++ migration (current: Hybrid; target: C++)",
-            "kind": "hybrid",
+            "label": "Native C++",
+            "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/manual_stl/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
             "status": "Implemented",
             "work_languages": [
-              "cpp",
-              "python"
+              "cpp"
             ],
-            "notes": "C++ provides the native geometry algorithm, while Python still performs route-level mesh processing and validation. The current implementation kind remains Hybrid until all substantive Python processing is replaced by C++.",
-            "target_kind": "cpp",
-            "migration": {
-              "status": "in_progress"
-            }
+            "notes": "C++ generates the named-region STL and the shared native C++ STL volume pipeline generates and validates the MSH."
           }
         ]
       },
@@ -3686,6 +3919,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.variable_section_duct.rectangular_straight_diffuser"
       ]
     },
     {
@@ -3695,7 +3931,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/generic_planar_cut/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/generic_planar_cut/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -3703,7 +3939,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/generic_planar_cut/automatic_tetrahedra/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/generic_planar_cut/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented",
             "work_languages": [
@@ -3725,8 +3961,8 @@
           },
           {
             "id": "native_cpp_geometry",
-            "label": "C++ migration (current: Hybrid; target: C++)",
-            "kind": "hybrid",
+            "label": "C++ (migration in progress)",
+            "kind": "cpp",
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_straight_diffuser/generic_planar_cut/automatic_tetrahedra/cpp/run_case.py",
             "compiler_standard": "c++20",
             "workspace_component": "cpp",
@@ -3776,6 +4012,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.variable_section_duct.rectangular_straight_diffuser"
       ]
     },
     {
@@ -3785,7 +4024,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/occ_native/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/occ_native/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -3793,7 +4032,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/occ_native/automatic_tetrahedra/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/occ_native/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented"
           },
@@ -3854,6 +4093,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.variable_section_duct.rectangular_c_bend_diffuser"
       ]
     },
     {
@@ -3863,7 +4105,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/occ_to_stl/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/occ_to_stl/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -3871,7 +4113,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/occ_to_stl/automatic_tetrahedra/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/occ_to_stl/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented"
           },
@@ -3932,6 +4174,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.variable_section_duct.rectangular_c_bend_diffuser"
       ]
     },
     {
@@ -3941,7 +4186,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/manual_stl/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/manual_stl/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -3949,7 +4194,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/manual_stl/automatic_tetrahedra/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/manual_stl/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented"
           },
@@ -3960,7 +4205,11 @@
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/manual_stl/automatic_tetrahedra/hybrid/run_case.py",
             "geometry_executable_argument": "--geometry-executable",
             "workspace_component": "hybrid",
-            "status": "Implemented"
+            "status": "Implemented",
+            "work_languages": [
+              "cpp",
+              "python"
+            ]
           },
           {
             "id": "native_cpp_geometry",
@@ -3969,7 +4218,11 @@
             "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/manual_stl/automatic_tetrahedra/cpp/run_case.py",
             "geometry_executable_argument": "--geometry-executable",
             "workspace_component": "cpp",
-            "status": "Implemented"
+            "status": "Implemented",
+            "work_languages": [
+              "cpp"
+            ],
+            "notes": "C++ generates the Manual STL and the shared native C++ STL volume pipeline generates and validates MSH4."
           }
         ],
         "shared_runner_scripts": [
@@ -4010,6 +4263,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.variable_section_duct.rectangular_c_bend_diffuser"
       ]
     },
     {
@@ -4019,7 +4275,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/generic_planar_cut/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/generic_planar_cut/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -4027,7 +4283,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/generic_planar_cut/automatic_tetrahedra/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/variable_section_duct/rectangular_c_bend_diffuser/generic_planar_cut/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented"
           },
@@ -4088,6 +4344,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.variable_section_duct.rectangular_c_bend_diffuser"
       ]
     },
     {
@@ -4097,7 +4356,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/occ_native/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/occ_native/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "shared_runner_scripts": [
@@ -4108,7 +4367,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/occ_native/automatic_tetrahedra/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/occ_native/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented"
           },
@@ -4166,6 +4425,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.straight_duct.hexagonal_duct"
       ]
     },
     {
@@ -4175,7 +4437,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/occ_to_stl/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/occ_to_stl/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -4183,7 +4445,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/occ_to_stl/automatic_tetrahedra/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/occ_to_stl/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented"
           },
@@ -4244,6 +4506,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.straight_duct.hexagonal_duct"
       ]
     },
     {
@@ -4253,7 +4518,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/manual_stl/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/manual_stl/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -4261,7 +4526,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/manual_stl/automatic_tetrahedra/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/manual_stl/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented"
           },
@@ -4322,6 +4587,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.straight_duct.hexagonal_duct"
       ]
     },
     {
@@ -4331,7 +4599,7 @@
       "group": "STL to Gmsh",
       "execution": {
         "kind": "python",
-        "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/generic_planar_cut/automatic_tetrahedra/run_case.py",
+        "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/generic_planar_cut/automatic_tetrahedra/python/run_case.py",
         "generates_input": true,
         "requires_gmsh": true,
         "implementations": [
@@ -4339,7 +4607,7 @@
             "id": "python_reference",
             "label": "Python Reference",
             "kind": "python",
-            "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/generic_planar_cut/automatic_tetrahedra/run_case.py",
+            "script": "grid/stl_to_gmsh/3d/straight_duct/hexagonal_duct/generic_planar_cut/automatic_tetrahedra/python/run_case.py",
             "workspace_component": "python",
             "status": "Implemented"
           },
@@ -4400,6 +4668,9 @@
       "required_implementation_kinds": [
         "python",
         "cpp"
+      ],
+      "geometry_asset_ids": [
+        "geometry.straight_duct.hexagonal_duct"
       ]
     }
   ],
@@ -4407,7 +4678,7 @@
     {
       "id": "stl_to_gmsh_existing_mesh_3d_cylinder_internal_flow",
       "title": "3D Cylinder Internal Flow (Generated MSH)",
-      "directory": "grid/stl_to_gmsh/3d/cylinder_internal_flow",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow",
       "group": "STL to Gmsh",
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -4433,7 +4704,8 @@
           "name": "fluid_domain",
           "dimension": 3
         }
-      ]
+      ],
+      "fixture": true
     },
     {
       "id": "stl_to_gmsh_generic_3d_mesh_handoff",
@@ -4451,7 +4723,7 @@
     {
       "id": "stl_to_gmsh_oblique_cylinder_cut",
       "title": "Oblique-cut Cylinder (Elliptical Inlet, Existing MSH)",
-      "directory": "grid/stl_to_gmsh/3d/cylinder_internal_flow/oblique_cut/python",
+      "directory": "grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/oblique_cut/python",
       "group": "STL to Gmsh",
       "dimension": 3,
       "mesh_validation": "cfd_smoke",
@@ -4477,7 +4749,54 @@
           "name": "fluid_domain",
           "dimension": 3
         }
-      ]
+      ],
+      "fixture": true
     }
-  ]
+  ],
+  "implementation_audit": {
+    "schema": "oneflow.geometry-implementation-audit-checkpoint",
+    "version": 1,
+    "scope": "grid/stl_to_gmsh/3d/",
+    "audit_type": "static",
+    "status": "INCOMPLETE",
+    "audited_ref": "hexin",
+    "audited_commit": "6443dda2d9ac2f5b2e9b39bad4b4b7a004ec0a94",
+    "audited_at": "2026-12-24",
+    "inventory": {
+      "catalog_entries": 64,
+      "fixture_entries": 22,
+      "formal_route_entries": 42,
+      "modern_implementation_registrations": 43,
+      "legacy_or_earlier_registrations": 21
+    },
+    "static_checks": {
+      "declared_executable_implementations": 132,
+      "declared_not_applicable_implementations": 2,
+      "missing_declared_runner_or_cli_paths": 0,
+      "runner_layout_mismatches_observed": 0,
+      "native_cli_command_registration_mismatches_observed": 0,
+      "runtime_core_language_verified": false,
+      "numerical_or_mesh_acceptance_verified": false
+    },
+    "ci_evidence": {
+      "workflow": "OneFLOW CI - Python Tooling",
+      "run_id": 51481721475,
+      "geometry_implementation_audit_unit_tests": {
+        "linux": "PASS (33 tests)",
+        "windows": "PASS (33 tests)"
+      },
+      "report_generation": {
+        "linux": "FAIL (exit code 1)",
+        "windows": "FAIL (exit code 1)"
+      },
+      "detailed_structural_findings": "PENDING_REPORT_RECONCILIATION"
+    },
+    "findings": [
+      "The top-level S-bend entry explicitly marks Hybrid and CPP as Not Applicable; route-specific S-bend Cases carry those implementations.",
+      "The 22 fixture entries are exempt from the four-production-route requirement, but their registered paths and applicable regression tests remain in scope.",
+      "Static path and native CLI command checks observed no missing executable entry paths or command-registration mismatches.",
+      "The repository audit report generation currently exits nonzero on Linux and Windows; the generated report findings must be reconciled before this checkpoint can be marked complete."
+    ],
+    "interpretation": "Static registration and source-tree checks do not establish successful execution, runtime CORE language, pure-CPP completion, or numerical acceptance. Do not treat this checkpoint as a completed audit."
+  }
 }

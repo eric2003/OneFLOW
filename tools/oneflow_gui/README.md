@@ -183,7 +183,7 @@ set only after reviewing existing-code findings, rather than mixing unrelated
 cleanup into Runtime changes.
 
 The portable GUI/runtime contract is checked across Windows and Linux, with a
-macOS GUI contract job checking the platform-independent application boundary.
+macOS platform workflow checking the platform-independent application boundary.
 Keep filesystem behavior, process argument construction, locking, and
 runtime services behind Qt-independent interfaces where practical. Platform
 specific behavior belongs in narrow adapters and must be covered by focused
@@ -542,7 +542,7 @@ cylinder currently has a Python reference Case using its region-aware analytic
 OpenCASCADE handoff, plus a dedicated existing-mesh entry in the 3-D
 Mesh-to-CFD Validation tree. Its standard 48 x 16 STL and companion manifest
 are shared with the Geometry Library and are stored under
-`grid/stl_to_gmsh/3d/cylinder_internal_flow/`. Custom cylinder variants can
+`grid/stl_to_gmsh/3d/fixtures/cylinder_internal_flow/`. Custom cylinder variants can
 still be generated into the user workspace. The spheroid's wall-only Physical
 Group makes its downstream run a mesh-handoff/runtime smoke test, not an
 external-flow accuracy benchmark.
@@ -642,7 +642,7 @@ process_control.py, and test the shared result contract rather than duplicating
 platform branches in GUI widgets or workflow coordinators.
 
 
-Mesh-to-CFD Validation populates its **Geometry Producer** selector from each focused Case's catalog-declared `execution.implementations`. It is shown only when alternative producers exist, leaves multi-implementation choices unselected until the user chooses an implementation ID, and is not tied to a particular geometry family. The selected implementation changes only the `stl_to_gmsh` producer; MSH4 validation, Gmsh-to-CGNS, CGNS-to-OneFLOW, and CFD smoke stages remain shared. Within the dimension/category tree, Case titles omit the redundant `STL to Gmsh:` prefix because the parent category already supplies that context. Long milestone annotations are kept out of the tree and tooltips; lifecycle details remain in the case documentation and structured run reports. Cases with multiple producers identify them concisely as `Python` and `Native C++`, both in the title suffix and in the producer selector. T-junction Case names use the same family/route pattern as Variable-Section Pipe and Straight Rectangular Duct, with the geometry family first, the route (OCC Native, OCC → STL, or Manual STL) second, and the Automatic TETRA_4 mesh description last. OECD/NEA–Vattenfall remains explicit in those reference-case names to distinguish them from the general circular-duct T-junction.
+Mesh-to-CFD Validation populates its **Geometry Producer** selector from each focused Case's catalog-declared `execution.implementations`. It is shown only when alternative producers exist, leaves multi-implementation choices unselected until the user chooses an implementation ID, and is not tied to a particular geometry family. The selected implementation chooses an independent, complete validation workspace: `stl_to_gmsh`, MSH4 validation, Gmsh-to-CGNS, CGNS-to-OneFLOW, and CFD smoke each write only below that implementation's workspace root. Stage definitions, orchestration logic, and installed executables may be shared, but writable inputs, intermediate artifacts, outputs, logs, and event evidence must never be shared between Python, Hybrid, and CPP runs. The selected implementation changes the geometry producer and the workspace identity; it does not require duplicate copies of downstream stage source code or executables. Within the dimension/category tree, Case titles omit the redundant `STL to Gmsh:` prefix because the parent category already supplies that context. Long milestone annotations are kept out of the tree and tooltips; lifecycle details remain in the case documentation and structured run reports. Cases with multiple producers identify them concisely as `Python`, `Hybrid`, and `C++`, both in the title suffix and in the producer selector. T-junction Case names use the same family/route pattern as Variable-Section Pipe and Straight Rectangular Duct, with the geometry family first, the route (OCC Native, OCC → STL, or Manual STL) second, and the Automatic TETRA_4 mesh description last. OECD/NEA–Vattenfall remains explicit in those reference-case names to distinguish them from the general circular-duct T-junction.
 
 
 ## Process execution and cleanup result contract
@@ -666,3 +666,6 @@ failures, real child-process tests, and the Windows/Linux/macOS CI contract.
 
 
 The result distinguishes operation success from cleanup completeness: a direct-child-only result can have successful attempted operations while explicitly remaining incomplete because descendant ownership was not established.
+
+
+The Qt Workbench startup smoke test is an explicit entry in the GUI test execution registry. It is also included in the shared runtime contract suite used by cross-platform Python Tooling CI. Keeping both references ensures the test is run by CI and remains discoverable/executable from the Workbench test runner.

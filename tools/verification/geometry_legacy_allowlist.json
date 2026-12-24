@@ -490,5 +490,29 @@
       "target_kind": "cpp",
       "reason": "C++ migration is in progress; Python still performs substantive route processing."
     }
+  ],
+  "fixture_case_ids": [
+    "stl_to_gmsh_circular_pipe",
+    "stl_to_gmsh_cube_automatic_tetrahedra",
+    "stl_to_gmsh_cube_automatic_tetrahedra_hybrid",
+    "stl_to_gmsh_cube_single_hex",
+    "stl_to_gmsh_cube_single_hex_hybrid",
+    "stl_to_gmsh_cube_six_tetrahedra",
+    "stl_to_gmsh_cube_six_tetrahedra_hybrid",
+    "stl_to_gmsh_cylinder_internal_flow_automatic_tetrahedra",
+    "stl_to_gmsh_cylinder_internal_flow_automatic_tetrahedra_hybrid",
+    "stl_to_gmsh_cylinder_internal_flow_oblique_cut",
+    "stl_to_gmsh_cylinder_internal_flow_oblique_cut_hybrid",
+    "stl_to_gmsh_prolate_spheroid_automatic_tetrahedra",
+    "stl_to_gmsh_prolate_spheroid_automatic_tetrahedra_hybrid",
+    "stl_to_gmsh_python_cube_automatic_tetrahedra",
+    "stl_to_gmsh_python_cube_single_hex",
+    "stl_to_gmsh_python_cube_six_tetrahedra",
+    "stl_to_gmsh_python_cylinder_internal_flow_automatic_tetrahedra",
+    "stl_to_gmsh_python_cylinder_internal_flow_oblique_cut",
+    "stl_to_gmsh_python_prolate_spheroid_automatic_tetrahedra",
+    "stl_to_gmsh_python_sphere_automatic_tetrahedra",
+    "stl_to_gmsh_sphere_automatic_tetrahedra",
+    "stl_to_gmsh_sphere_automatic_tetrahedra_hybrid"
   ]
 }

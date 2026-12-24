@@ -17,14 +17,23 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-python@v7
+      - name: Configure runner-local OneFLOW Python cache directories
+        shell: bash
+        run: |
+          oneflow_home="$RUNNER_TEMP/oneflow-user-data"
+          python_cache="$oneflow_home/python/pycache"
+          ruff_cache="$oneflow_home/python/ruff-cache"
+          mkdir -p "$python_cache" "$ruff_cache"
+          echo "ONEFLOW_HOME=$oneflow_home" >> "$GITHUB_ENV"
+          echo "PYTHONPYCACHEPREFIX=$python_cache" >> "$GITHUB_ENV"
+          echo "RUFF_CACHE_DIR=$ruff_cache" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/setup-python
         with:
-          python-version: "3.12"
-          cache: pip
+          profile: docs
 
       - name: Install dependencies
         run: |

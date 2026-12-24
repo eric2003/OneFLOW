@@ -60,7 +60,7 @@ def _unique_ids(items: list[Any], label: str, issues: list[str]) -> None:
 
 
 def _audit_asset_catalog(root: Path, issues: list[str], selected: str | None) -> int:
-    path = root / "grid/geometry/catalog.json"
+    path = root / "grid/stl/geometry/catalog.json"
     catalog = _load_json(path, "geometry catalog", issues)
     if catalog is None:
         return 0
@@ -77,10 +77,63 @@ def _audit_asset_catalog(root: Path, issues: list[str], selected: str | None) ->
         if selected and selected not in asset_id:
             continue
         checked += 1
-        generator = asset.get("provenance", {}).get("generator", {})
-        source = generator.get("source") if isinstance(generator, dict) else None
-        if source:
-            _repository_file(root, source, f"{asset_id} generator", issues)
+        provenance = asset.get("provenance", {})
+        if not isinstance(provenance, dict):
+            issues.append(f"{asset_id}: provenance must be an object")
+            provenance = {}
+        generators = []
+        legacy_generator = provenance.get("generator")
+        if legacy_generator is not None:
+            generators.append(legacy_generator)
+        declared_generators = provenance.get("generators", [])
+        if not isinstance(declared_generators, list):
+            issues.append(f"{asset_id}: provenance.generators must be an array")
+        else:
+            generators.extend(declared_generators)
+        for index, generator in enumerate(generators):
+            if not isinstance(generator, dict):
+                issues.append(f"{asset_id}: generator entry {index} must be an object")
+                continue
+            source = generator.get("source")
+            if source:
+                _repository_file(root, source, f"{asset_id} generator", issues)
+        representations = asset.get("representations", [])
+        if not isinstance(representations, list):
+            issues.append(f"{asset_id}: representations must be an array")
+        else:
+            for index, representation in enumerate(representations):
+                if not isinstance(representation, dict):
+                    issues.append(f"{asset_id}: representation entry {index} must be an object")
+                    continue
+                representation_path = representation.get("path")
+                if (
+                    isinstance(representation_path, str)
+                    and representation_path
+                    and not representation_path.startswith(IGNORED_OUTPUT_PREFIXES)
+                ):
+                    _repository_file(
+                        root, representation_path,
+                        f"{asset_id} representation {index}", issues
+                    )
+        parameter_sets = asset.get("parameter_sets", [])
+        if not isinstance(parameter_sets, list):
+            issues.append(f"{asset_id}: parameter_sets must be an array")
+        else:
+            parameter_set_ids: set[str] = set()
+            for index, parameter_set in enumerate(parameter_sets):
+                if not isinstance(parameter_set, dict):
+                    issues.append(f"{asset_id}: parameter_sets entry {index} must be an object")
+                    continue
+                parameter_set_id = parameter_set.get("id")
+                if not isinstance(parameter_set_id, str) or not parameter_set_id.strip():
+                    issues.append(f"{asset_id}: parameter_sets entry {index} requires a non-empty id")
+                elif parameter_set_id in parameter_set_ids:
+                    issues.append(f"{asset_id}: duplicate parameter set id {parameter_set_id}")
+                else:
+                    parameter_set_ids.add(parameter_set_id)
+                parameter_set_path = parameter_set.get("path")
+                if parameter_set_path:
+                    _repository_file(root, parameter_set_path, f"{asset_id} parameter set {parameter_set_id}", issues)
         for doc in asset.get("tutorials", []):
             if isinstance(doc, str) and not doc.startswith(IGNORED_OUTPUT_PREFIXES):
                 _repository_file(root, doc, f"{asset_id} documentation", issues)
@@ -89,6 +142,17 @@ def _audit_asset_catalog(root: Path, issues: list[str], selected: str | None) ->
             issues.append(f"{asset_id}: missing definition object")
         elif not isinstance(definition.get("parameters"), dict):
             issues.append(f"{asset_id}: definition.parameters must be an object")
+        generation = asset.get("generation")
+        if generation is not None:
+            if not isinstance(generation, dict):
+                issues.append(f"{asset_id}: generation must be an object")
+            else:
+                surface_mesh = generation.get("surface_mesh")
+                if surface_mesh is not None:
+                    if not isinstance(surface_mesh, dict):
+                        issues.append(f"{asset_id}: generation.surface_mesh must be an object")
+                    elif not isinstance(surface_mesh.get("parameters", {}), dict):
+                        issues.append(f"{asset_id}: generation.surface_mesh.parameters must be an object")
     return checked
 
 
@@ -341,12 +405,74 @@ def _audit_case_catalog(
     return checked, skipped
 
 
+
+def _audit_case_geometry_references(root: Path, issues: list[str]) -> int:
+    """Validate the shared Geometry Asset -> Case Catalog reference contract."""
+    geometry_path = root / "grid/stl/geometry/catalog.json"
+    case_path = root / "grid/case_catalog.json"
+    geometry_catalog = _load_json(geometry_path, "geometry catalog", issues)
+    case_catalog = _load_json(case_path, "case catalog", issues)
+    if geometry_catalog is None or case_catalog is None:
+        return 0
+    assets = geometry_catalog.get("assets", [])
+    cases = case_catalog.get("cases", [])
+    asset_ids = {
+        asset.get("id") for asset in assets
+        if isinstance(asset, dict) and isinstance(asset.get("id"), str)
+    }
+    checked = 0
+    for case in cases:
+        if not isinstance(case, dict):
+            continue
+        directory = case.get("directory", "")
+        normalized_directory = (
+            directory.replace("\\", "/") if isinstance(directory, str) else ""
+        )
+        is_stl_geometry_case = normalized_directory.startswith(
+            ("grid/stl_to_gmsh/2d/", "grid/stl_to_gmsh/3d/")
+        )
+        is_mesh_layout_case = (
+            normalized_directory.startswith("grid/mesh-layout/")
+            or case.get("group") == "Mesh Layout"
+        )
+        references = case.get("geometry_asset_ids")
+        case_id = str(case.get("id", "<missing-id>"))
+        if is_mesh_layout_case and references is not None:
+            issues.append(
+                f"{case_id}: Mesh Layout Cases must not reference the STL geometry asset catalog"
+            )
+            continue
+        if is_stl_geometry_case and references is None:
+            issues.append(
+                f"{case_id}: STL-to-Gmsh geometry Case must declare geometry_asset_ids"
+            )
+            continue
+        if references is None:
+            continue
+        if not isinstance(references, list) or not references:
+            issues.append(f"{case_id}: geometry_asset_ids must be a non-empty array")
+            continue
+        if any(not isinstance(item, str) or not item.strip() for item in references):
+            issues.append(f"{case_id}: geometry_asset_ids entries must be non-empty strings")
+            continue
+        if len(references) != len(set(references)):
+            issues.append(f"{case_id}: geometry_asset_ids contains duplicate references")
+        for asset_id in references:
+            checked += 1
+            if asset_id not in asset_ids:
+                issues.append(
+                    f"{case_id}: references unknown geometry asset {asset_id!r}"
+                )
+    return checked
+
+
 def audit_repository(repository_root: Path, geometry: str | None = None) -> dict[str, Any]:
     """Return a stable, machine-readable static audit result."""
     root = Path(repository_root).resolve()
     issues: list[str] = []
     asset_count = _audit_asset_catalog(root, issues, geometry)
     case_count, cases_skipped = _audit_case_catalog(root, issues, geometry)
+    geometry_references_checked = _audit_case_geometry_references(root, issues)
     return {
         "schema": "oneflow.geometry-audit",
         "version": 1,
@@ -356,6 +482,7 @@ def audit_repository(repository_root: Path, geometry: str | None = None) -> dict
             "assets_checked": asset_count,
             "cases_checked": case_count,
             "cases_skipped_without_execution": cases_skipped,
+            "geometry_references_checked": geometry_references_checked,
             "issue_count": len(issues),
             "status": "FAIL" if issues else "PASS",
         },

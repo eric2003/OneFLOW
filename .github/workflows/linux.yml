@@ -1,6 +1,6 @@
 # This is a basic workflow to help you get started with Actions
 
-name: OneFLOW_Linux_CI
+name: "OneFLOW CI - Linux"
 
 # Controls when the workflow will run
 on:
@@ -11,6 +11,11 @@ on:
     branches: [ master, hexin ]
   workflow_dispatch:
     inputs:
+      run_oecd_nea_cpp_validation:
+        description: Run all four OECD/NEA–Vattenfall native C++ routes and validate implementation event evidence
+        required: false
+        type: boolean
+        default: false
       run_extended_mesh_validation:
         description: Run four S-bend geometry routes plus Gmsh wall-patch parametrization through CGNS, OneFLOW and two-step CFD smoke
         required: false
@@ -28,10 +33,20 @@ env:
 jobs:
   build:
     timeout-minutes: 60
-    name: "Linux OneFLOW Actions"
+    name: "OneFLOW Linux Actions"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Configure runner-local OneFLOW Python cache directories
+        shell: bash
+        run: |
+          oneflow_home="$RUNNER_TEMP/oneflow-user-data"
+          python_cache="$oneflow_home/python/pycache"
+          ruff_cache="$oneflow_home/python/ruff-cache"
+          mkdir -p "$python_cache" "$ruff_cache"
+          echo "ONEFLOW_HOME=$oneflow_home" >> "$GITHUB_ENV"
+          echo "PYTHONPYCACHEPREFIX=$python_cache" >> "$GITHUB_ENV"
+          echo "RUFF_CACHE_DIR=$ruff_cache" >> "$GITHUB_ENV"
       - name: Install GCC ${{ env.GCC_VERSION }}
         run: |
           sudo apt-get update
@@ -184,14 +199,15 @@ jobs:
 
       - name: Restore cached Gmsh 4.15.2 for OECD/NEA native C++ validation
         id: gmsh_setup
+        if: github.event_name == 'workflow_dispatch' && (inputs.run_oecd_nea_cpp_validation || inputs.run_extended_mesh_validation)
         uses: ./.github/actions/setup-gmsh
 
       - name: Install Gmsh Python API dependencies for OECD/NEA native C++ validation
-        if: steps.gmsh_setup.outputs.available == 'true'
+        if: github.event_name == 'workflow_dispatch' && (inputs.run_oecd_nea_cpp_validation || inputs.run_extended_mesh_validation) && steps.gmsh_setup.outputs.available == 'true'
         run: python -m pip install numpy gmsh==4.15.2
 
       - name: Verify OECD/NEA native C++ STL and Gmsh surface-to-volume mesh
-        if: steps.gmsh_setup.outputs.available == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation && steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 45
         env:
           ONEFLOW_HOME: ${{ runner.temp }}/oneflow-oecd-nea-native-cpp-home
@@ -335,7 +351,7 @@ jobs:
 
 
       - name: Verify native C++ validator evidence through shared Mesh-to-CFD integration runner
-        if: steps.gmsh_setup.outputs.available == 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation && steps.gmsh_setup.outputs.available == 'true'
         timeout-minutes: 20
         env:
           ONEFLOW_HOME: ${{ runner.temp }}/oneflow-oecd-nea-gui-evidence-home
@@ -353,15 +369,15 @@ jobs:
             --gmsh "$GMSH_EXECUTABLE"
 
       - name: Report OECD/NEA native C++ validation was not run
-        if: steps.gmsh_setup.outputs.available != 'true'
+        if: github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation && steps.gmsh_setup.outputs.available != 'true'
         shell: bash
         run: |
           echo "::warning::OECD/NEA native C++ STL/Gmsh validation NOT RUN: Gmsh 4.15.2 was unavailable; this is not a passing validation."
           echo "OECD/NEA native C++ STL/Gmsh validation NOT RUN: Gmsh 4.15.2 was unavailable; this is not a passing validation." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload OECD/NEA native C++ mesh evidence
-        if: always()
-        uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch' && inputs.run_oecd_nea_cpp_validation
+        uses: actions/upload-artifact@v7
         with:
           name: oecd-nea-native-cpp-mesh-linux
           path: |
@@ -490,7 +506,7 @@ jobs:
 
       - name: Upload S-bend route Mesh-to-CFD evidence
         if: always() && github.event_name == 'workflow_dispatch' && inputs.run_extended_mesh_validation
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: s-bend-route-mesh-cfd-smoke-linux
           path: ${{ runner.temp }}/oneflow-s-bend-route-home

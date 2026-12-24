@@ -90,7 +90,9 @@ class PythonCaseCommandTest(unittest.TestCase):
             implementation_id="native_cpp_geometry",
         )
         self.assertEqual(command[0], "python")
-        self.assertTrue(command[1].endswith("run_pipe_bend_cpp_case.py"))
+        runner_path = Path(command[1])
+        self.assertEqual(runner_path.name, "run_case.py")
+        self.assertEqual(runner_path.parent.name, "cpp")
         self.assertIn("--case-directory", command)
         self.assertIn("--gmsh", command)
         self.assertNotIn("OneFLOW.exe", command)

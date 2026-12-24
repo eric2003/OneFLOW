@@ -28,7 +28,9 @@ EXTRACTOR = (
     / "geometry/python/generate_pipe_tee.py"
 )
 
-from tools.verification.implementation_events import ImplementationStageEvent
+from tools.verification.implementation_events import (
+    ImplementationStageEvent, prepare_implementation_event_directory,
+)
 from grid.stl_import.surface_validation import validate_surface_cut_artifacts
 from grid.stl_to_gmsh.generate_volume_mesh import generate as generate_volume_mesh
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
@@ -136,7 +138,7 @@ def run_case(
     route_report_path = results / "oecd_nea_vattenfall_generic_planar_cut.route-report.json"
     events_directory = case_root / "events"
     print("[IMPLEMENTATION] route=generic_planar_cut classification=Hybrid languages=CPP,PYTHON", flush=True)
-    events_directory.mkdir(parents=True, exist_ok=True)
+    prepare_implementation_event_directory(events_directory)
 
     for stale in (
         source_stl, source_geo, source_msh, source_stl.with_suffix(".geometry.json"),
@@ -151,9 +153,9 @@ def run_case(
     benchmark = json.loads(benchmark_path.read_text(encoding="utf-8"))
     geometry = benchmark["geometry"]
     planes_document = build_cut_request(operating_mode, cut_inset_diameter_factor)
-    # The canonical request separates geometric plane definitions from
-    # region_assignments. Surface validation compares against the original
-    # geometric planes only; region roles are validated from the cut manifest.
+    # Each canonical plane carries its boundary identity. Surface validation
+    # compares the original geometric planes and independently checks the
+    # resulting region manifest.
     planes = planes_document["planes"]
     planes_document["case_metadata"] = {
         "cut_inset_diameter_factor": cut_inset_diameter_factor,
@@ -224,7 +226,6 @@ def run_case(
             cut_stl, manifest_path, cut_report_path, planes,
             implementation_id="oecd_nea_vattenfall.generic_planar_cut",
             language="python",
-            region_assignments=planes_document["region_assignments"],
         )
         cut_surface_validation = validation_report["closed_surface"]["topology"]
         surface_validation_report_path.write_text(

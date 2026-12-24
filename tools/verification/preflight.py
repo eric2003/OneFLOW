@@ -11,6 +11,8 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+from tools.oneflow_gui.path_utils import relative_path_within
 from typing import Iterable
 
 from .contract_catalog import (
@@ -60,11 +62,11 @@ def find_python_test_candidates(
     matches: list[str] = []
     for path in root.rglob("*.py"):
         try:
-            relative = path.relative_to(root)
+            relative = relative_path_within(path, root)
             if any(part in ignored for part in relative.parts):
                 continue
             resolved = path.resolve()
-            resolved.relative_to(root)
+            relative_path_within(resolved, root)
             if not resolved.is_file():
                 continue
             source = _read_python_source(resolved)
@@ -112,11 +114,11 @@ def find_cpp_test_candidates(
     for suffix in ("*.cpp", "*.cc", "*.cxx"):
         for path in root.rglob(suffix):
             try:
-                relative = path.relative_to(root)
+                relative = relative_path_within(path, root)
                 if any(part.lower() in ignored for part in relative.parts):
                     continue
                 resolved = path.resolve()
-                resolved.relative_to(root)
+                relative_path_within(resolved, root)
                 if not resolved.is_file():
                     continue
                 source = _mask_cpp_non_code(
@@ -202,7 +204,7 @@ def collect_preflight_issues(repository_root: Path) -> tuple[str, ...]:
             if resolution.evidence.kind == "python_test" and resolution.status == "resolved":
                 source = Path(resolution.resolved_path).resolve()
                 try:
-                    relative = source.relative_to(root).as_posix()
+                    relative = relative_path_within(source, root).as_posix()
                 except ValueError:
                     issues.append(
                         f"{summary.id}: Python evidence source escapes repository: "
@@ -218,7 +220,7 @@ def collect_preflight_issues(repository_root: Path) -> tuple[str, ...]:
             elif resolution.status == "resolved" and resolution.evidence.kind in ("linked_test", "google_test"):
                 source = Path(resolution.resolved_path).resolve()
                 try:
-                    relative = source.relative_to(root).as_posix()
+                    relative = relative_path_within(source, root).as_posix()
                 except ValueError:
                     issues.append(f"{summary.id}: GoogleTest evidence source escapes repository: {resolution.resolved_path}")
                     continue

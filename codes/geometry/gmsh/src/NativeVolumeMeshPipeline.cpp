@@ -83,7 +83,8 @@ public:
             {"implementation_id", implementationId_},
             {"stage_id", stageId_},
             {"event", eventKind},
-            {"stage", name},
+            {"stage", stageId_},
+            {"event_name", name},
             {"status", status},
             {"timestamp_unix_ms", milliseconds},
             {"message", message}
@@ -127,6 +128,24 @@ private:
     std::optional<PipelineExecutionContext> executionContext_;
     std::ofstream stream_;
 };
+
+fs::path NormalizeNativeImplementationEventsPath(
+    const fs::path& requested, const fs::path& mesh)
+{
+    fs::path events = requested.empty()
+        ? fs::path(mesh.string() + ".events.jsonl")
+        : fs::absolute(requested).lexically_normal();
+
+    // Native volume-mesh callers historically placed their event JSONL beside
+    // result meshes. Route-owned implementation evidence has one canonical
+    // location, so redirect only the known <stl_to_gmsh>/results layout.
+    const fs::path resultsDirectory = events.parent_path();
+    if (resultsDirectory.filename() == "results" &&
+        resultsDirectory.parent_path().filename() == "stl_to_gmsh") {
+        events = resultsDirectory.parent_path() / "events" / events.filename();
+    }
+    return events.lexically_normal();
+}
 
 using GroupKey = std::pair<int, std::string>;
 
@@ -197,9 +216,8 @@ NativeVolumeMeshResult GenerateAndValidateNativeVolumeMesh(
     const fs::path report = options.reportFile.empty()
         ? fs::path(mesh.string() + ".report.json")
         : fs::absolute(options.reportFile).lexically_normal();
-    const fs::path events = options.eventsFile.empty()
-        ? fs::path(mesh.string() + ".events.jsonl")
-        : fs::absolute(options.eventsFile).lexically_normal();
+    const fs::path events = NormalizeNativeImplementationEventsPath(
+        options.eventsFile, mesh);
     if (!fs::is_regular_file(geometry))
         throw std::runtime_error("Gmsh geometry input does not exist: " + geometry.string());
     if (geometry == mesh || geometry == report || geometry == events || mesh == report ||

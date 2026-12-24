@@ -25,12 +25,12 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
     def setUp(self):
         root = Path(__file__).resolve().parents[4]
         self.stl = (
-            root / "grid" / "stl_to_gmsh" / "3d" / "cylinder_internal_flow"
+            root / "grid" / "stl_to_gmsh" / "3d" / "fixtures" / "cylinder_internal_flow"
             / "automatic_tetrahedra" / "python" / "input" / "model.stl"
         )
         self.source = read_stl(self.stl)
         self.case_directory = (
-            root / "grid" / "stl_to_gmsh" / "3d" / "cylinder_internal_flow"
+            root / "grid" / "stl_to_gmsh" / "3d" / "fixtures" / "cylinder_internal_flow"
             / "oblique_cut" / "python"
         )
         self.case_config = json.loads(
@@ -50,6 +50,53 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
         topology = validate_closed_genus_zero_surface(result["closed_triangles"], 1.0e-8)
         self.assertEqual(topology["euler_characteristic"], 2)
         self.assertGreater(topology["signed_volume"], 0.0)
+
+    def test_nested_plane_boundary_json_drives_multi_region_export(self):
+        planes = [
+            {
+                "name": "left",
+                "point": [-1.5, 0.0, 0.0],
+                "normal": [1.0, 0.0, 0.0],
+                "keep_positive": True,
+                "boundary": {
+                    "subregion_name": "left_port",
+                    "parent_region": "inflow",
+                },
+            },
+            {
+                "name": "right",
+                "point": [1.5, 0.0, 0.0],
+                "normal": [1.0, 0.0, 0.0],
+                "keep_positive": False,
+                "boundary": {
+                    "subregion_name": "right_port",
+                    "parent_region": "outflow",
+                },
+            },
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            request_path = root / "request.json"
+            request_path.write_text(json.dumps({
+                "schema": "oneflow.generic-multi-plane-cut-request",
+                "version": 1,
+                "planes": planes,
+                "tolerance": 1.0e-8,
+                "generate_caps": True,
+            }), encoding="utf-8")
+            output = root / "output"
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(cut_surface_main([
+                    "--input", str(self.stl),
+                    "--output-directory", str(output),
+                    "--planes-json", str(request_path),
+                ]), 0)
+            report = json.loads((output / "cut_report.json").read_text(encoding="utf-8"))
+            self.assertEqual(
+                report["port_parent_regions"],
+                {"left_port": "inflow", "right_port": "outflow"},
+            )
+            self.assertTrue((output / "region_manifest.json").is_file())
 
     def test_cpp_and_python_cut_identical_source_with_matching_geometry(self):
         """Compare both cutters on the exact same STL and plane definitions.
@@ -82,12 +129,12 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
                 "--tolerance", "1e-8",
             ]
             python_arguments = list(arguments)
-            python_arguments[4] = str(python_output)
+            python_arguments[3] = str(python_output)
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(cut_surface_main(python_arguments), 0)
 
             cpp_arguments = list(arguments)
-            cpp_arguments[4] = str(cpp_output)
+            cpp_arguments[3] = str(cpp_output)
             command = [str(executable), "cut", *cpp_arguments]
             native = subprocess.run(
                 command, check=False, capture_output=True, text=True,
@@ -582,7 +629,7 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
 
         root = Path(__file__).resolve().parents[4]
         source = (
-            root / "grid" / "stl_to_gmsh" / "3d" / "prolate_spheroid"
+            root / "grid" / "stl_to_gmsh" / "3d" / "fixtures" / "prolate_spheroid"
             / "automatic_tetrahedra" / "python" / "input" / "model.stl"
         )
         gmsh = shutil.which("gmsh") or shutil.which("gmsh.exe")

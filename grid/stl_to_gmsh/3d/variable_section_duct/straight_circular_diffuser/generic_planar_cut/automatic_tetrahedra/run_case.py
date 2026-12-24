@@ -14,6 +14,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[7]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+import grid  # noqa: F401 -- package initialization applies the shared runtime bootstrap
 GEOMETRY = ROOT / "grid/stl_to_gmsh/3d/variable_section_duct/straight_circular_diffuser/geometry/python"
 if str(GEOMETRY) not in sys.path:
     sys.path.insert(0, str(GEOMETRY))
@@ -79,6 +80,8 @@ def _cut_surface(output: Path, source: Path) -> dict:
 def run_case(case_directory: Path, gmsh: str, mesh_size: float = 0.15) -> Path:
     executable = shutil.which(gmsh) or gmsh
     case_root = Path(case_directory).expanduser().resolve()
+    events_directory = case_root / "events"
+    events_directory.mkdir(parents=True, exist_ok=True)
     input_dir, results_dir = case_root / "input", case_root / "results"
     input_dir.mkdir(parents=True, exist_ok=True)
     results_dir.mkdir(parents=True, exist_ok=True)

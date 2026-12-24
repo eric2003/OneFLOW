@@ -160,6 +160,45 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         self.assertEqual(generic_command[1], "circular-tee-generic-planar-cut-volume")
         self.assertIn("--cut-inset-diameter-factor", generic_command)
 
+    def test_oecd_native_cpp_routes_declare_complete_stage_evidence(self):
+        dispatcher = (
+            ROOT / "tools/geometry_cli/OneFLOW_Geometry_CLI.cpp"
+        ).read_text(encoding="utf-8")
+        # All four route choices share one native C++ orchestrator. The route
+        # differences are stage composition, not separate case implementations.
+        self.assertIn("int run_oecd_nea_vattenfall_case(", dispatcher)
+        for stage in (
+            "source_geometry_producer",
+            "native_volume_mesh",
+            "surface_cut",
+            "cut_surface_export",
+            "surface_validation",
+            "stl_shell_inspection",
+            "volume_mesh_generation",
+        ):
+            self.assertIn(stage, dispatcher)
+        # The orchestrator names the route predicates explicitly and uses
+        # one final allow-list guard for the OCC-to-STL route. Keep this test
+        # tied to that semantic dispatch contract rather than requiring every
+        # route to have a separate equality expression.
+        self.assertIn('const bool occNative = route == "occ_native";', dispatcher)
+        self.assertIn('const bool genericPlanarCut = route == "generic_planar_cut";', dispatcher)
+        self.assertIn('const bool manualStlAlias = route == "manual_stl";', dispatcher)
+        self.assertIn('route != "occ_to_stl"', dispatcher)
+        self.assertIn('eventsDirectory / (sourceStageId + ".events.jsonl")', dispatcher)
+        self.assertIn('eventsDirectory / (volumeStageId + ".events.jsonl")', dispatcher)
+        self.assertIn('eventsDirectory / "surface_validation.events.jsonl"', dispatcher)
+        self.assertIn('eventsDirectory / "surface_cut.events.jsonl"', dispatcher)
+        self.assertIn('eventsDirectory / "cut_surface_export.events.jsonl"', dispatcher)
+        self.assertIn('eventsDirectory / "stl_shell_inspection.events.jsonl"', dispatcher)
+        # One shared lifecycle helper refreshes only direct event files for
+        # both route families while preserving nested stage/component evidence.
+        self.assertIn("void refresh_route_event_directory(", dispatcher)
+        self.assertEqual(dispatcher.count("refresh_route_event_directory(eventsDirectory);"), 2)
+        self.assertNotIn("fs::remove_all(eventsDirectory)", dispatcher)
+        self.assertIn("if (!entry.is_regular_file()) continue;", dispatcher)
+        self.assertIn('filename == "implementation_execution.log"', dispatcher)
+
     def test_native_cpp_stl_routes_use_shared_exporter_and_blind_native_cutter(self):
         automatic = ROOT / "grid/stl_to_gmsh/3d/pipe_tee/circular_duct/automatic_tetrahedra"
         runner = load_module("oneflow_circular_tee_cpp_route_runner", automatic / "run_cpp_route.py")
@@ -176,7 +215,7 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
         # Plane geometry and physical-region mapping are now independent.
         # Verify the native adapter supplies explicit assignments instead of
         # encoding case-specific region semantics in the wall STL header.
-        self.assertIn("cutRequest.regionAssignments = {", dispatcher)
+        self.assertIn("SetStlCutRegionAssignments(cutRequest, {", dispatcher)
         self.assertIn('{"main_left", "main_left_inflow", "inflow"}', dispatcher)
         self.assertIn('{"branch", "branch_inflow", "inflow"}', dispatcher)
         self.assertIn('{"main_right", "main_right_outflow", "outflow"}', dispatcher)
@@ -221,9 +260,12 @@ class CircularTeeComparisonGeometryTest(unittest.TestCase):
             request_path = Path(command[command.index("--request") + 1])
             request = json.loads(request_path.read_text(encoding="utf-8"))
             self.assertEqual(request["schema"], "oneflow.generic-multi-plane-cut-request")
+            self.assertNotIn("region_assignments", request)
             self.assertEqual(
-                {item["plane_name"]: (item["subregion_name"], item["parent_region"])
-                 for item in request["region_assignments"]},
+                {plane["name"]: (
+                    plane["boundary"]["subregion_name"],
+                    plane["boundary"]["parent_region"],
+                ) for plane in request["planes"]},
                 {
                     "main_left": ("main_left_inflow", "inflow"),
                     "main_right": ("main_right_outflow", "outflow"),

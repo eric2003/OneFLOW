@@ -17,7 +17,9 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from grid.stl_to_gmsh.run_pipe_geometry_case import discover_geometry_executable
-from tools.verification.implementation_events import ImplementationStageEvent
+from tools.verification.implementation_events import (
+    ImplementationStageEvent, refresh_implementation_event_directory,
+)
 
 IMPLEMENTATION_ID = "pipe_bend.90_degree.generic_planar_cut"
 PORT_LENGTH = 1.5
@@ -87,7 +89,7 @@ def run_case(
     input_directory.mkdir(parents=True, exist_ok=True)
     results_directory.mkdir(parents=True, exist_ok=True)
     source_directory.mkdir(parents=True, exist_ok=True)
-    events_directory.mkdir(parents=True, exist_ok=True)
+    refresh_implementation_event_directory(events_directory)
     if cut_directory.exists():
         shutil.rmtree(cut_directory)
 
@@ -103,7 +105,7 @@ def run_case(
     for stale in (
         source_stl, cut_stl, region_manifest, cut_report_path,
         surface_validation_path, mesh, mesh_report_path, route_report_path,
-        results_directory / "volume_mesh.events.jsonl",
+        events_directory / "volume_mesh.events.jsonl",
     ):
         stale.unlink(missing_ok=True)
 
@@ -173,7 +175,7 @@ def run_case(
         "--msh-version", "4.1",
         "--working-directory", str(case_root),
         "--report", str(mesh_report_path),
-        "--events", str(results_directory / "volume_mesh.events.jsonl"),
+        "--events", str(events_directory / "volume_mesh.events.jsonl"),
         "--implementation-events", str(events_directory / "volume_mesh_generation.events.jsonl"),
         "--implementation-id", IMPLEMENTATION_ID,
         "--stage-id", "volume_mesh_generation",

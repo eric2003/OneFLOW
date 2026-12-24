@@ -63,8 +63,9 @@ shared runner:
 - **OCC → STL**: the same C++ OCC model is surface-meshed as MSH2, exported to
   named-region STL, then passed through the shared region-aware volume mesher.
 - **Manual STL**: C++ writes the independently swept shell and provenance;
-  wall tessellation, analytic/signed volumes and boundary regions are checked
-  against the Python reference.
+  the named-region STL then uses the shared native C++ `mesh-stl-volume`
+  pipeline for volume generation and MSH validation. The C++/Python geometry
+  parity check runs in regression tests outside the Native C++ route.
 - **Generic Planar Cut**: C++ generates the untrimmed source shell and invokes
   the shared blind-input C++ plane cutter. The cutter receives only plane
   geometry and half-space choices, never the analytic geometry manifest.

@@ -10,6 +10,33 @@ import time
 EVENT_SCHEMA = "oneflow.execution-stage-event"
 
 
+def prepare_implementation_event_directory(directory: Path) -> Path:
+    """Create the shared event directory without deleting existing evidence.
+
+    This helper is safe for nested stage/component producers. Only the route
+    boundary may explicitly refresh an invocation's direct event records.
+    """
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    return directory
+
+
+def refresh_implementation_event_directory(directory: Path) -> Path:
+    """Start a new route invocation by clearing only direct event records.
+
+    Call exactly once at the route boundary, before any stage or child process
+    begins writing. Nested evidence and unrelated user files are preserved.
+    """
+    directory = prepare_implementation_event_directory(directory)
+    for entry in directory.iterdir():
+        if entry.is_file() and (
+            entry.name == "implementation_execution.log"
+            or entry.name.endswith(".events.jsonl")
+        ):
+            entry.unlink()
+    return directory
+
+
 class ImplementationStageEvent(AbstractContextManager):
     """Write one complete stage lifecycle to its own existing-contract JSONL file."""
 
@@ -64,7 +91,11 @@ class ImplementationStageEvent(AbstractContextManager):
 
     def __exit__(self, exc_type, exc, traceback) -> bool:
         if not self._closed:
-            status = "FAIL" if exc is not None else "PASS"
+            status = (
+                "INTERRUPTED"
+                if isinstance(exc, (KeyboardInterrupt, SystemExit))
+                else "FAIL" if exc is not None else "PASS"
+            )
             message = str(exc) if exc is not None else f"{self.stage_id} completed."
             self._emit("stage_end", status, message)
             self._closed = True

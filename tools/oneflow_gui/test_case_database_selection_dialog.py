@@ -11,13 +11,16 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 if os.name == "nt":
     # PySide6 wheels no longer bundle Qt fonts. Point Qt at the fonts already
-    # installed by Windows so the expected font-directory warning does not
-    # become a process-aborting error under QT_FATAL_WARNINGS=1.
+    # installed by Windows before enabling fatal Qt warnings.
     windows_fonts = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
     if windows_fonts.is_dir():
         os.environ.setdefault("QT_QPA_FONTDIR", str(windows_fonts))
-# Turn Qt ownership/lifetime warnings into immediate test failures on both OSes.
-os.environ.setdefault("QT_FATAL_WARNINGS", "1")
+    # Windows has a known font directory and can keep Qt's global fatal-warning
+    # mode. macOS emits a benign CoreText "Sans Serif" alias warning while
+    # constructing the first item view, so macOS uses the selective handler
+    # below to keep ownership/lifetime diagnostics fatal without aborting on
+    # unrelated platform font discovery.
+    os.environ.setdefault("QT_FATAL_WARNINGS", "1")
 
 from PySide6.QtCore import QCoreApplication, QEvent, Qt, qInstallMessageHandler
 from PySide6.QtTest import QTest
@@ -37,10 +40,24 @@ class CaseDatabaseSelectionDialogLayoutTest(unittest.TestCase):
             os.write(2, b"[qt-selector] setUpClass: before QApplication\n")
 
             def report_qt_message(mode, context, message):
-                details = (
-                    f"[qt-selector] Qt message mode={mode}: {message}\n"
-                )
+                details = f"[qt-selector] Qt message mode={mode}: {message}\n"
                 os.write(2, details.encode("utf-8", errors="replace"))
+                if os.name != "nt" and mode == 1:
+                    # Keep lifecycle/ownership warnings fatal on macOS while
+                    # allowing benign CoreText font-family alias diagnostics.
+                    fatal_markers = (
+                        "QObject::",
+                        "QThread: Destroyed",
+                        "QBasicTimer::",
+                        "Timers cannot",
+                        "Cannot create children for a parent",
+                        "already deleted",
+                        "Internal C++ object",
+                        "commitData called with an editor",
+                        "closeEditor called with an editor",
+                    )
+                    if any(marker in message for marker in fatal_markers):
+                        os.abort()
 
             qInstallMessageHandler(report_qt_message)
         cls._application = QApplication.instance() or QApplication([])

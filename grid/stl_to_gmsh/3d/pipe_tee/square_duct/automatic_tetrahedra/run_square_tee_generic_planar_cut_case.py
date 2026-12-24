@@ -172,19 +172,27 @@ def build_cut_request(operating_mode: str, tolerance: float) -> dict:
 def validate_source_cap_reuse(
     cut_report: dict,
     planes: list[dict],
-    region_assignments: list[dict],
 ) -> None:
-    """Validate cap reuse by the canonical plane-to-subregion assignments."""
-    assignments_by_plane = {
-        item["plane_name"]: item for item in region_assignments
+    """Validate cap reuse from each plane's canonical nested boundary record."""
+    boundaries_by_plane = {
+        plane["name"]: plane.get("boundary") for plane in planes
     }
     plane_names = {plane["name"] for plane in planes}
-    if set(assignments_by_plane) != plane_names:
-        raise RuntimeError("Cut region assignments must cover every geometric plane exactly once")
+    if (
+        set(boundaries_by_plane) != plane_names
+        or any(not isinstance(boundary, dict) for boundary in boundaries_by_plane.values())
+    ):
+        raise RuntimeError(
+            "Every geometric plane must contain exactly one nested boundary assignment"
+        )
     caps = cut_report.get("caps", {})
     for plane in planes:
-        assignment = assignments_by_plane[plane["name"]]
-        subregion_name = assignment["subregion_name"]
+        boundary = boundaries_by_plane[plane["name"]]
+        subregion_name = boundary.get("subregion_name")
+        if not isinstance(subregion_name, str) or not subregion_name:
+            raise RuntimeError(
+                f"Cut plane {plane['name']} has no valid boundary subregion name"
+            )
         cap = caps.get(subregion_name, {})
         if not cap.get("reused_from_source") or cap.get("generated") or cap.get("omitted"):
             raise RuntimeError(f"Unexpected source-cap reuse result for {plane['name']}: {cap}")
@@ -228,6 +236,8 @@ def run_case(case_directory: Path, gmsh: str, mesh_size: float = DEFAULT_MESH_SI
     root = Path(case_directory).expanduser().resolve()
     if root == ROOT or ROOT in root.parents:
         raise ValueError("Generated T-junction assets must stay outside the OneFLOW source tree.")
+    events_directory = root / "events"
+    events_directory.mkdir(parents=True, exist_ok=True)
     executable = shutil.which(gmsh) or gmsh
     inputs, results = root / "input", root / "results"
     inputs.mkdir(parents=True, exist_ok=True)
@@ -291,9 +301,7 @@ def run_case(case_directory: Path, gmsh: str, mesh_size: float = DEFAULT_MESH_SI
         raise RuntimeError("Generic Planar Cut must not read the source region manifest")
     if cut_report.get("closed_surface_is_closed") is not True:
         raise RuntimeError("Generic Planar Cut did not produce a closed volume-meshable surface")
-    validate_source_cap_reuse(
-        cut_report, planes, cut_request["region_assignments"],
-    )
+    validate_source_cap_reuse(cut_report, cut_request["planes"])
     cut_surface = Path(cut_report["artifacts"]["closed_surface"])
     if not cut_surface.is_file():
         raise RuntimeError(f"Generic Planar Cut output STL is missing: {cut_surface}")
