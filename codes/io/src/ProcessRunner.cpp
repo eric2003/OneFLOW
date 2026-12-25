@@ -25,6 +25,7 @@ License
 
 #include "ProcessRunner.h"
 
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <stdexcept>
