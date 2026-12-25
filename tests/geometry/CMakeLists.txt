@@ -323,12 +323,15 @@ if (ONEFLOW_GMSH_EXECUTABLE)
         ONEFLOW_GMSH_EXECUTABLE="${ONEFLOW_GMSH_EXECUTABLE}"
     )
 endif()
-# Keep the existing-destination safety test enabled. The external-process
-# round-trip test remains excluded until ProcessRunner has bounded waiting and
-# reliable child-process cleanup.
+# Run the external Gmsh round-trip test. TestStage writes START/END/INCOMPLETE
+# diagnostics to stderr so CI logs identify the last reached stage. Keep an
+# outer CTest timeout as a final guard against a hung external process.
 gtest_discover_tests(GmshMshConverterTest
     DISCOVERY_MODE PRE_TEST
-    TEST_FILTER "-*ConvertsBothSupportedVersionsAndPreservesMeshSemantics"
+)
+set_tests_properties(
+    GmshMshConverterTest.ConvertsBothSupportedVersionsAndPreservesMeshSemantics
+    PROPERTIES TIMEOUT 120
 )
 add_oneflow_gtest(StlVertexWeldingTest StlVertexWeldingTest.cpp)
 add_oneflow_gtest(StlSurfaceSweepTest StlSurfaceSweepTest.cpp)
