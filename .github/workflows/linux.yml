@@ -66,6 +66,10 @@ jobs:
           # may expose a transiently unavailable Microsoft feed (HTTP 403).
           sudo apt-get install libhdf5-dev libcgns-dev libmetis-dev libmpich-dev libgl1 libglu1-mesa -y
         shell: bash
+      - name: Restore or install verified Gmsh 4.15.2 for integration tests
+        id: gmsh_setup
+        uses: ./.github/actions/setup-gmsh
+
       - name: CMake Build and Install
         env:
           CC: gcc-${{ env.GCC_VERSION }}
@@ -113,7 +117,12 @@ jobs:
 
           configure_start=$(date +%s)
 
-          cmake -DONEFLOW_EXTERNAL_TOOL_TESTS=OFF -DCMAKE_INSTALL_PREFIX=${{ github.workspace }}/Run ../
+          external_tool_tests=OFF
+          if [[ -n "${GMSH_EXECUTABLE:-}" && -x "$GMSH_EXECUTABLE" ]]; then
+            external_tool_tests=ON
+          fi
+          echo "ONEFLOW_EXTERNAL_TOOL_TESTS=$external_tool_tests"
+          cmake -DONEFLOW_EXTERNAL_TOOL_TESTS="$external_tool_tests" -DCMAKE_INSTALL_PREFIX=${{ github.workspace }}/Run ../
 
           configure_end=$(date +%s)
 
@@ -196,11 +205,6 @@ jobs:
           python test.py "mpirun -np 1" "OneFLOW" "suites/ci-serial.txt" "baselines/residual-baseline.json" "1e-8"
         
 
-
-      - name: Restore cached Gmsh 4.15.2 for OECD/NEA native C++ validation
-        id: gmsh_setup
-        if: github.event_name == 'workflow_dispatch' && (inputs.run_oecd_nea_cpp_validation || inputs.run_extended_mesh_validation)
-        uses: ./.github/actions/setup-gmsh
 
       - name: Install Gmsh Python API dependencies for OECD/NEA native C++ validation
         if: github.event_name == 'workflow_dispatch' && (inputs.run_oecd_nea_cpp_validation || inputs.run_extended_mesh_validation) && steps.gmsh_setup.outputs.available == 'true'

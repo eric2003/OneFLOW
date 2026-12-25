@@ -29,7 +29,6 @@ env:
   CMAKE_GENERATOR: "Ninja"
   CMAKE_COMPILER: "MSVC"
   CMAKE_BUILD_PARALLEL_LEVEL: "8"
-  ONEFLOW_EXTERNAL_TOOL_TESTS: "OFF"
   
   # Dependency versions
   HDF5_VERSION: "1.14.3"
@@ -71,7 +70,13 @@ jobs:
             ${{ github.workspace }}/_deps/metis/METIS-VS2022-STATIC/${{ env.METIS_VERSION }}
           key: oneflow-windows-deps-v3-hdf5-${{ env.HDF5_VERSION }}-cgns-${{ env.CGNS_VERSION }}-metis-${{ env.METIS_VERSION }}            
 
+      - name: Restore or install verified Gmsh 4.15.2 for integration tests
+        id: gmsh_setup
+        uses: ./.github/actions/setup-gmsh
+
       - name: Download and install MPI, HDF5, CGNS, METIS, then build OneFLOW
+        env:
+          ONEFLOW_EXTERNAL_TOOL_TESTS: ${{ steps.gmsh_setup.outputs.available == 'true' && 'ON' || 'OFF' }}
         run: |
           cd ${{ github.workspace }}
           ls
@@ -79,11 +84,6 @@ jobs:
           $psfile = "${{ github.workspace }}/.github/workflows/oneflow_windows_actions.ps1"
           & $psfile
         shell: pwsh
-
-
-      - name: Restore cached Gmsh 4.15.2 or install on cache miss
-        id: gmsh_setup
-        uses: ./.github/actions/setup-gmsh
 
       - name: Install STL geometry and Gmsh Python API dependencies
         if: steps.gmsh_setup.outputs.available == 'true'
