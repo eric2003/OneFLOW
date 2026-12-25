@@ -23,7 +23,7 @@ License
 
 #include <gtest/gtest.h>
 
-#include <string>
+#include <chrono>\n#include <string>
 #include <vector>
 
 namespace
@@ -56,6 +56,22 @@ namespace
         EXPECT_EQ( result.exitCode, 7 ) << result.errorMessage << "\\n" << result.output;
         EXPECT_NE( result.output.find( "ProcessRunner diagnostic" ),
                    std::string::npos ) << result.errorMessage << "\\n" << result.output;
+    }
+
+    TEST( ProcessRunnerTest, StopsProcessAfterExplicitTimeoutAndKeepsOutput )
+    {
+#ifdef _WIN32
+        const ONEFLOW::ProcessResult result = ONEFLOW::RunProcess(
+            "cmd.exe", { "/d", "/c", "echo ProcessRunner before timeout & ping -n 8 127.0.0.1 >NUL" },
+            {}, std::chrono::milliseconds( 150 ) );
+#else
+        const ONEFLOW::ProcessResult result = ONEFLOW::RunProcess(
+            "/bin/sh", { "-c", "printf 'ProcessRunner before timeout\\n'; sleep 8" },
+            {}, std::chrono::milliseconds( 150 ) );
+#endif
+        EXPECT_TRUE( result.started ) << result.errorMessage;
+        EXPECT_TRUE( result.timedOut ) << result.errorMessage;
+        EXPECT_NE( result.output.find( "ProcessRunner before timeout" ), std::string::npos );
     }
 
     TEST( ProcessRunnerTest, ReportsMissingExecutableWithoutInvokingAShell )

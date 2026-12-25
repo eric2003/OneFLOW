@@ -23,6 +23,7 @@ License
 
 #include "NamespaceMacros.h"
 
+#include <chrono>
 #include <string>
 #include <vector>
 
@@ -34,6 +35,7 @@ struct ProcessResult
     int exitCode{ -1 };
     std::string output;
     std::string errorMessage;
+    bool timedOut{ false };
 };
 
 // Starts an executable directly without invoking a command shell.
@@ -42,6 +44,7 @@ struct ProcessResult
 ProcessResult RunProcess(
     const std::string & executable,
     const std::vector< std::string > & arguments = {},
-    const std::string & workingDirectory = {} );
+    const std::string & workingDirectory = {},
+    std::chrono::milliseconds timeout = std::chrono::seconds( 120 ) );
 
 EndNameSpace
