@@ -80,7 +80,7 @@ public:
         std::filesystem::remove_all(path_, error);
         if (error)
             std::cerr << "Failed to clean up owned Gmsh converter test directory '"
-                      << path_.string() << "': " << error.message() << '\\n';
+                      << path_.string() << "': " << error.message() << '\n';
     }
 
     const std::filesystem::path& Path() const noexcept { return path_; }
