@@ -323,12 +323,12 @@ if (ONEFLOW_GMSH_EXECUTABLE)
         ONEFLOW_GMSH_EXECUTABLE="${ONEFLOW_GMSH_EXECUTABLE}"
     )
 endif()
-# Temporarily exclude the two Gmsh CLI tests that can race on Windows
-# temporary-directory cleanup or block in the external process runner.
-# Keep the remaining converter unit tests registered.
+# Keep the existing-destination safety test enabled. The external-process
+# round-trip test remains excluded until ProcessRunner has bounded waiting and
+# reliable child-process cleanup.
 gtest_discover_tests(GmshMshConverterTest
     DISCOVERY_MODE PRE_TEST
-    TEST_FILTER "-*DoesNotOverwriteExistingDestination:*ConvertsBothSupportedVersionsAndPreservesMeshSemantics"
+    TEST_FILTER "-*ConvertsBothSupportedVersionsAndPreservesMeshSemantics"
 )
 add_oneflow_gtest(StlVertexWeldingTest StlVertexWeldingTest.cpp)
 add_oneflow_gtest(StlSurfaceSweepTest StlSurfaceSweepTest.cpp)
