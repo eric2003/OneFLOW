@@ -28,14 +28,39 @@ License
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <exception>
 #include <iostream>
 #include <random>
 #include <stdexcept>
 #include <system_error>
+#include <utility>
 #include <string>
 
 namespace
 {
+class TestStage
+{
+public:
+    explicit TestStage( std::string name ) : name_( std::move( name ) )
+    {
+        std::cerr << "[GmshMshConverter] START: " << name_ << std::endl;
+    }
+
+    TestStage( const TestStage& ) = delete;
+    TestStage& operator=( const TestStage& ) = delete;
+
+    ~TestStage()
+    {
+        if ( std::uncaught_exceptions() == 0 )
+            std::cerr << "[GmshMshConverter] END: " << name_ << std::endl;
+        else
+            std::cerr << "[GmshMshConverter] FAILED: " << name_ << std::endl;
+    }
+
+private:
+    std::string name_;
+};
+
 class TemporaryDirectory
 {
 public:
@@ -166,32 +191,80 @@ TEST(GmshMshConverterTest, ReportsUnavailableGmshExecutable)
 
 TEST(GmshMshConverterTest, ConvertsBothSupportedVersionsAndPreservesMeshSemantics)
 {
-    const char* configuredExecutable = std::getenv("GMSH_EXECUTABLE");
-    std::string executable = configuredExecutable == nullptr ? "" : configuredExecutable;
+    std::string executable;
+    {
+        const TestStage stage( "resolve Gmsh executable" );
+        const char* configuredExecutable = std::getenv( "GMSH_EXECUTABLE" );
+        if ( configuredExecutable != nullptr )
+            executable = configuredExecutable;
 #ifdef ONEFLOW_GMSH_EXECUTABLE
-    if ( executable.empty() ) executable = ONEFLOW_GMSH_EXECUTABLE;
+        if ( executable.empty() ) executable = ONEFLOW_GMSH_EXECUTABLE;
 #endif
-    if ( executable.empty() )
-        GTEST_SKIP() << "Gmsh was not found; set GMSH_EXECUTABLE to enable the CLI integration test.";
+        if ( executable.empty() )
+            GTEST_SKIP() << "Gmsh was not found; set GMSH_EXECUTABLE to enable the CLI integration test.";
+        ASSERT_FALSE( executable.empty() );
+    }
+
+    const auto fixture = TwoQuadsFixture();
+    ASSERT_TRUE( std::filesystem::is_regular_file( fixture ) )
+        << "MSH fixture does not exist: " << fixture.string();
 
     const TemporaryDirectory directory;
     const auto msh22 = directory.Path() / "converted-22.msh";
     const auto roundTrip41 = directory.Path() / "round-trip-41.msh";
 
-    const auto to22 = ONEFLOW::ConvertGmshMshFile(
-        executable, TwoQuadsFixture(), msh22, ONEFLOW::GmshMshFormat::Msh22);
-    EXPECT_EQ(to22.sourceFormat, ONEFLOW::GmshMshFormat::Msh41);
-    EXPECT_EQ(to22.convertedMesh.version, "2.2");
-    EXPECT_EQ(to22.sourceMesh.nodeCount, to22.convertedMesh.nodeCount);
-    EXPECT_EQ(to22.sourceMesh.elementCount, to22.convertedMesh.elementCount);
+    ONEFLOW::GmshMshConversionReport to22;
+    {
+        const TestStage stage( "convert MSH 4.1 -> 2.2" );
+        to22 = ONEFLOW::ConvertGmshMshFile(
+            executable, fixture, msh22, ONEFLOW::GmshMshFormat::Msh22 );
+    }
 
-    const auto to41 = ONEFLOW::ConvertGmshMshFile(
-        executable, msh22, roundTrip41, ONEFLOW::GmshMshFormat::Msh41);
-    EXPECT_EQ(to41.sourceFormat, ONEFLOW::GmshMshFormat::Msh22);
-    EXPECT_EQ(to41.convertedMesh.version, "4.1");
-    EXPECT_EQ(to41.sourceMesh.nodeCount, to41.convertedMesh.nodeCount);
-    EXPECT_EQ(to41.sourceMesh.elementCount, to41.convertedMesh.elementCount);
+    {
+        const TestStage stage( "validate converted MSH 2.2" );
+        ASSERT_EQ( to22.sourceFormat, ONEFLOW::GmshMshFormat::Msh41 );
+        ASSERT_EQ( to22.convertedMesh.version, "2.2" );
+        ASSERT_EQ( to22.sourceMesh.nodeCount, to22.convertedMesh.nodeCount );
+        ASSERT_EQ( to22.sourceMesh.elementCount, to22.convertedMesh.elementCount );
+        ASSERT_EQ( to22.sourceMesh.physicalGroupCount,
+                   to22.convertedMesh.physicalGroupCount );
+        ASSERT_EQ( to22.sourceMesh.elementTypeCounts,
+                   to22.convertedMesh.elementTypeCounts );
+    }
 
-    
+    ONEFLOW::GmshMshConversionReport to41;
+    {
+        const TestStage stage( "convert MSH 2.2 -> 4.1" );
+        to41 = ONEFLOW::ConvertGmshMshFile(
+            executable, msh22, roundTrip41, ONEFLOW::GmshMshFormat::Msh41 );
+    }
+
+    {
+        const TestStage stage( "validate round-trip MSH 4.1" );
+        ASSERT_EQ( to41.sourceFormat, ONEFLOW::GmshMshFormat::Msh22 );
+        ASSERT_EQ( to41.convertedMesh.version, "4.1" );
+        ASSERT_EQ( to41.sourceMesh.nodeCount, to41.convertedMesh.nodeCount );
+        ASSERT_EQ( to41.sourceMesh.elementCount, to41.convertedMesh.elementCount );
+        ASSERT_EQ( to41.sourceMesh.physicalGroupCount,
+                   to41.convertedMesh.physicalGroupCount );
+        ASSERT_EQ( to41.sourceMesh.elementTypeCounts,
+                   to41.convertedMesh.elementTypeCounts );
+
+        EXPECT_EQ( to41.convertedMesh.nodeCount, to22.sourceMesh.nodeCount );
+        EXPECT_EQ( to41.convertedMesh.elementCount, to22.sourceMesh.elementCount );
+        EXPECT_EQ( to41.convertedMesh.physicalGroupCount,
+                   to22.sourceMesh.physicalGroupCount );
+        EXPECT_EQ( to41.convertedMesh.elementTypeCounts,
+                   to22.sourceMesh.elementTypeCounts );
+    }
+
+    {
+        const TestStage stage( "verify output files" );
+        ASSERT_TRUE( std::filesystem::is_regular_file( msh22 ) )
+            << "Gmsh did not leave the MSH 2.2 output";
+        ASSERT_TRUE( std::filesystem::is_regular_file( roundTrip41 ) )
+            << "Gmsh did not leave the round-trip MSH 4.1 output";
+    }
+}
 }
 }
