@@ -23,23 +23,71 @@ License
 
 #include <gtest/gtest.h>
 
+#include <atomic>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
+#include <random>
 #include <stdexcept>
+#include <system_error>
 #include <string>
 
 namespace
 {
-std::filesystem::path MakeTemporaryDirectory()
+class TemporaryDirectory
 {
-    static unsigned int sequence = 0;
-    const auto path = std::filesystem::temp_directory_path() /
-        ("oneflow-gmsh-msh-converter-" + std::to_string(++sequence));
-    std::filesystem::remove_all(path);
-    std::filesystem::create_directories(path);
-    return path;
-}
+public:
+    TemporaryDirectory()
+    {
+        static std::atomic<unsigned long long> sequence{0};
+        std::random_device random;
+        const auto root = std::filesystem::temp_directory_path();
+        for (unsigned int attempt = 0; attempt < 128; ++attempt)
+        {
+            const auto stamp = std::chrono::steady_clock::now()
+                .time_since_epoch().count();
+            const auto token =
+                (static_cast<unsigned long long>(random()) << 32) ^
+                static_cast<unsigned long long>(random()) ^
+                sequence.fetch_add(1, std::memory_order_relaxed) ^
+                static_cast<unsigned long long>(stamp);
+            const auto candidate = root /
+                ("oneflow-gmsh-msh-converter-" + std::to_string(token));
+            std::error_code error;
+            if (std::filesystem::create_directory(candidate, error))
+            {
+                path_ = candidate;
+                return;
+            }
+            if (error && error != std::errc::file_exists)
+                throw std::filesystem::filesystem_error(
+                    "Cannot create Gmsh converter test directory",
+                    candidate, error);
+        }
+        throw std::runtime_error(
+            "Could not allocate a unique Gmsh converter test directory");
+    }
+
+    TemporaryDirectory(const TemporaryDirectory&) = delete;
+    TemporaryDirectory& operator=(const TemporaryDirectory&) = delete;
+
+    ~TemporaryDirectory()
+    {
+        if (path_.empty()) return;
+        std::error_code error;
+        std::filesystem::remove_all(path_, error);
+        if (error)
+            std::cerr << "Failed to clean up owned Gmsh converter test directory '"
+                      << path_.string() << "': " << error.message() << '\\n';
+    }
+
+    const std::filesystem::path& Path() const noexcept { return path_; }
+
+private:
+    std::filesystem::path path_;
+};
 
 std::filesystem::path TwoQuadsFixture()
 {
@@ -61,8 +109,8 @@ TEST(GmshMshConverterTest, RejectsEmptyExecutableAndInvalidPaths)
 
 TEST(GmshMshConverterTest, DoesNotOverwriteExistingDestination)
 {
-    const auto directory = MakeTemporaryDirectory();
-    const auto destination = directory / "existing.msh";
+    const TemporaryDirectory directory;
+    const auto destination = directory.Path() / "existing.msh";
     {
         std::ofstream output(destination);
         output << "keep";
@@ -76,20 +124,20 @@ TEST(GmshMshConverterTest, DoesNotOverwriteExistingDestination)
     std::string content;
     input >> content;
     EXPECT_EQ(content, "keep");
-    std::filesystem::remove_all(directory);
+    
 }
 
 TEST(GmshMshConverterTest, ReportsUnavailableGmshExecutable)
 {
-    const auto directory = MakeTemporaryDirectory();
+    const TemporaryDirectory directory;
     EXPECT_THROW(
         ONEFLOW::ConvertGmshMshFile(
             "oneflow-gmsh-executable-that-does-not-exist",
-            TwoQuadsFixture(), directory / "converted.msh",
+            TwoQuadsFixture(), directory.Path() / "converted.msh",
             ONEFLOW::GmshMshFormat::Msh22),
         std::runtime_error);
-    EXPECT_FALSE(std::filesystem::exists(directory / "converted.msh"));
-    std::filesystem::remove_all(directory);
+    EXPECT_FALSE(std::filesystem::exists(directory.Path() / "converted.msh"));
+    
 }
 
 TEST(GmshMshConverterTest, ConvertsBothSupportedVersionsAndPreservesMeshSemantics)
@@ -102,9 +150,9 @@ TEST(GmshMshConverterTest, ConvertsBothSupportedVersionsAndPreservesMeshSemantic
     if ( executable.empty() )
         GTEST_SKIP() << "Gmsh was not found; set GMSH_EXECUTABLE to enable the CLI integration test.";
 
-    const auto directory = MakeTemporaryDirectory();
-    const auto msh22 = directory / "converted-22.msh";
-    const auto roundTrip41 = directory / "round-trip-41.msh";
+    const TemporaryDirectory directory;
+    const auto msh22 = directory.Path() / "converted-22.msh";
+    const auto roundTrip41 = directory.Path() / "round-trip-41.msh";
 
     const auto to22 = ONEFLOW::ConvertGmshMshFile(
         executable, TwoQuadsFixture(), msh22, ONEFLOW::GmshMshFormat::Msh22);
@@ -120,6 +168,6 @@ TEST(GmshMshConverterTest, ConvertsBothSupportedVersionsAndPreservesMeshSemantic
     EXPECT_EQ(to41.sourceMesh.nodeCount, to41.convertedMesh.nodeCount);
     EXPECT_EQ(to41.sourceMesh.elementCount, to41.convertedMesh.elementCount);
 
-    std::filesystem::remove_all(directory);
+    
 }
 }
