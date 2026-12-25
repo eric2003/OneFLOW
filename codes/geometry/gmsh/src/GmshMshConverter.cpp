@@ -198,7 +198,7 @@ GmshMshConversionReport ConvertGmshMshFile(
     const ProcessResult process = RunProcess(
         gmshExecutable,
         { sourceAbsolute.string(), "-format", FormatName( targetFormat ),
-          "-o", temporary.Path().string() } );
+          "-o", temporary.Path().string(), "-save", "-nopopup" } );
     if ( !process.started )
         throw std::runtime_error(
             "Failed to start Gmsh executable '" + gmshExecutable + "': " +
