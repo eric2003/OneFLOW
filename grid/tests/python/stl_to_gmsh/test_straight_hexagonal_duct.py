@@ -285,11 +285,15 @@ class StraightHexagonalDuctTest(unittest.TestCase):
         for stage in (
             "source_geometry_generation", "source_stl_generation",
             "surface_stl_export", "surface_cut",
-            "volume_mesh_generation", "mesh_validation",
         ):
             self.assertIn(f'events_dir / "{stage}.events.jsonl"', source)
-        self.assertIn('language="python"', source)
-        self.assertIn('language="cpp" if geometry_executable is not None else "python"', source)
+        self.assertIn("generate_and_validate_volume_mesh", source)
+        runtime = ROOT / "grid/stl_to_gmsh/straight_duct_runtime.py"
+        runtime_source = runtime.read_text(encoding="utf-8")
+        for stage in ("volume_mesh_generation", "mesh_validation"):
+            self.assertIn(f'events_directory / "{stage}.events.jsonl"', runtime_source)
+        self.assertIn('language="python"', runtime_source)
+        self.assertIn("run_native_cpp_stl_volume_mesh", runtime_source)
         self.assertIn("native_cpp_volume_mesh", source)
 
 
