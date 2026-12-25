@@ -30,6 +30,7 @@ License
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <sstream>
 #include <stdexcept>
 #include <system_error>
 #include <utility>
@@ -97,12 +98,92 @@ PhysicalMembership MembershipFor(
     return result;
 }
 
+std::string DescribeElementCounts( const GmshMesh& mesh )
+{
+    std::map<int, std::size_t> counts;
+    for ( const auto& element : mesh.elements )
+        ++counts[element.type];
+
+    std::ostringstream out;
+    out << "total=" << mesh.elements.size() << ", by Gmsh type={";
+    bool first = true;
+    for ( const auto& entry : counts )
+    {
+        if ( !first ) out << ", ";
+        out << entry.first << ":" << entry.second;
+        first = false;
+    }
+    out << "}";
+    return out.str();
+}
+
+std::string DescribeElementTagDifferences(
+    const GmshMesh& source, const GmshMesh& converted )
+{
+    std::map<long long, int> sourceTags;
+    std::map<long long, int> convertedTags;
+    for ( const auto& element : source.elements )
+        sourceTags.emplace( element.tag, element.type );
+    for ( const auto& element : converted.elements )
+        convertedTags.emplace( element.tag, element.type );
+
+    std::ostringstream out;
+    std::size_t missing = 0;
+    std::size_t added = 0;
+    std::size_t changedType = 0;
+    constexpr std::size_t detailLimit = 8;
+
+    for ( const auto& entry : sourceTags )
+    {
+        const auto found = convertedTags.find( entry.first );
+        if ( found == convertedTags.end() )
+        {
+            if ( missing < detailLimit )
+                out << " missing(tag=" << entry.first << ", type=" << entry.second << ")";
+            ++missing;
+        }
+        else if ( found->second != entry.second )
+        {
+            if ( changedType < detailLimit )
+                out << " type-changed(tag=" << entry.first << ", source="
+                    << entry.second << ", converted=" << found->second << ")";
+            ++changedType;
+        }
+    }
+    for ( const auto& entry : convertedTags )
+    {
+        if ( sourceTags.find( entry.first ) == sourceTags.end() )
+        {
+            if ( added < detailLimit )
+                out << " added(tag=" << entry.first << ", type=" << entry.second << ")";
+            ++added;
+        }
+    }
+
+    std::ostringstream summary;
+    summary << "tag differences: missing=" << missing
+            << ", added=" << added << ", type-changed=" << changedType;
+    if ( missing + added + changedType > 0 )
+        summary << ";" << out.str();
+    if ( missing > detailLimit || added > detailLimit ||
+         changedType > detailLimit )
+        summary << " (details limited to " << detailLimit << " per category)";
+    return summary.str();
+}
+
 void ValidateEquivalentMeshes( const GmshMesh& source, const GmshMesh& converted )
 {
     if ( source.nodes.size() != converted.nodes.size() )
-        throw std::runtime_error( "Gmsh conversion changed the node count" );
+        throw std::runtime_error(
+            "Gmsh conversion changed the node count: source=" +
+            std::to_string( source.nodes.size() ) + ", converted=" +
+            std::to_string( converted.nodes.size() ) );
     if ( source.elements.size() != converted.elements.size() )
-        throw std::runtime_error( "Gmsh conversion changed the element count" );
+        throw std::runtime_error(
+            "Gmsh conversion changed the element count: source{" +
+            DescribeElementCounts( source ) + "}, converted{" +
+            DescribeElementCounts( converted ) + "}; " +
+            DescribeElementTagDifferences( source, converted ) );
     if ( source.physicalNames != converted.physicalNames )
         throw std::runtime_error( "Gmsh conversion changed Physical Names" );
 
