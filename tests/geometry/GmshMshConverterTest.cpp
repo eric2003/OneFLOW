@@ -286,5 +286,3 @@ TEST(GmshMshConverterTest, ConvertsBothSupportedVersionsAndPreservesMeshSemantic
         stage.Complete();
     }
 }
-}
-}
