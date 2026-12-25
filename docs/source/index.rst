@@ -42,6 +42,7 @@ Mesh and engineering workflows
 * :doc:`stl_geometry_generation` — parameterized STL geometry library, GUI workflow, sphere/spheroid/cylinder construction, patch identity, units and artifact policy.
 * :doc:`stl_pipe_bend` — swept circular-section 90-degree pipe bend, Python/C++ generators, patch semantics and analytic volume checks.
 * :doc:`stl_pipe_tee` — OECD/NEA–Vattenfall T-junction geometry, published operating point, measurement stations, and reserved future validation scope.
+* :doc:`stl_pipe_y_junction` — Crawford (2005) 60-degree circular Y-junction, experimental pressure-loss data and combining/dividing flow.
 * :doc:`mesh_stl_geometry_pipeline` — geometry asset preparation, STL validation, C++/Python adapters, Gmsh reconstruction and CFD handoff.
 * :doc:`stl_generic_surface_cutting` — blind-input STL cutting with named planar sections, generated end caps, and region mapping.
 * :doc:`python_hybrid_cpp_architecture` — Python Reference, Hybrid Execution, C++ Native, shared algorithm contracts, cross-validation, and T-Junction-first migration.
@@ -180,6 +181,7 @@ The existing reference library covers programming languages, build systems, para
    run_result_reporting
    stl_geometry_generation
    stl_pipe_bend
+   stl_pipe_y_junction
    stl_generic_surface_cutting
    stl_geometry_processing_framework
    mesh_stl_geometry_pipeline

@@ -1173,6 +1173,65 @@
       ],
       "tutorials": [],
       "related_assets": []
+    },
+    {
+      "schema": "oneflow.geometry-asset",
+      "version": 1,
+      "id": "geometry.pipe_y_junction.crawford_2005",
+      "name": "60-Degree Circular Y-Junction (Crawford, 2005)",
+      "description": "Symmetric equal-diameter circular Y-junction with one common leg and two branches, based on Crawford's experimental geometry.",
+      "dimension": 3,
+      "tags": [
+        "pipe-y-junction",
+        "y-bifurcation",
+        "internal-flow",
+        "benchmark",
+        "experimental-validation",
+        "fluid-domain"
+      ],
+      "units": {
+        "length": "mm",
+        "coordinate_system": "Cartesian, right-handed; junction centre at origin; one common leg and two symmetric branch legs with 60-degree included angle."
+      },
+      "definition": {
+        "kind": "parametric",
+        "equations": [
+          "D = 25.4 mm",
+          "theta_included = 60 deg",
+          "theta_half = 30 deg",
+          "r_junction = 0 mm"
+        ],
+        "parameters": {
+          "diameter": 25.4,
+          "included_branch_angle_degrees": 60,
+          "branch_half_angle_degrees": 30,
+          "junction_fillet_radius": 0,
+          "port_count": 3,
+          "inlet_count": 1,
+          "outlet_count": 2
+        },
+        "notes": "The thesis specifies a 60-degree Y-junction with all three legs having 25.4 mm internal diameter and sharp intersections. CFD straight-leg extensions are independent domain parameters and must not be inferred from the experimental rig pipe lengths. Geometry port identities remain inlet, outlet_1 and outlet_2; combining-flow roles are assigned by the CFD boundary adapter."
+      },
+      "provenance": {
+        "kind": "literature_benchmark",
+        "source": "Naomi Crawford, Pressure Losses at Bends and Junctions, PhD thesis, Queen's University Belfast, September 2005, Sections 3.4.3 and 6.4.",
+        "tutorial": "docs/source/stl_pipe_y_junction.rst",
+        "notes": "Experimental pressure measurements and CFD comparisons are reported for combining and dividing configurations. Digitized numerical curves are not yet stored in the repository."
+      },
+      "representations": [
+        {
+          "role": "native_definition",
+          "format": "analytic-parametric",
+          "status": "source"
+        }
+      ],
+      "tutorials": [
+        "docs/source/stl_pipe_y_junction.rst",
+        "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/README.md"
+      ],
+      "related_assets": [
+        "geometry.cylinder.internal_flow"
+      ]
     }
   ]
 }

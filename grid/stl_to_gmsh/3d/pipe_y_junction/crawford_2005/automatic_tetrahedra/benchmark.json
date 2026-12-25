@@ -1,0 +1,151 @@
+{
+  "schema": "oneflow.pipe-y-junction-benchmark",
+  "version": 1,
+  "benchmark_id": "crawford_2005_y_junction_60deg",
+  "source": {
+    "author": "Naomi Crawford",
+    "title": "Pressure Losses at Bends and Junctions",
+    "institution": "Queen's University Belfast",
+    "degree": "PhD",
+    "date": "September 2005",
+    "url": "https://pureadmin.qub.ac.uk/ws/portalfiles/portal/706313660/Pressure_losses_at_bends_and_junctions.pdf",
+    "repository_record": "https://pure.qub.ac.uk/en/studentTheses/pressure-losses-at-bends-and-junctions/",
+    "relevant_sections": [
+      "2.3 Junction Flows",
+      "3.4.3 Junctions",
+      "3.5 Methodology",
+      "6.4 Y-junction"
+    ]
+  },
+  "geometry": {
+    "cross_section": "circular",
+    "diameter_mm": 25.4,
+    "leg_diameters_equal": true,
+    "included_angle_degrees": 60,
+    "symmetric_about_bisector": true,
+    "junction_corner_radius_mm": 0,
+    "computational_leg_lengths": {
+      "status": "pending_digitization_from_source_figure",
+      "unit": "diameters"
+    },
+    "port_identities": [
+      "inlet",
+      "outlet_1",
+      "outlet_2"
+    ],
+    "note": "Experimental straight-pipe lengths and pressure-tap stations are rig details; they are not automatically the CFD domain end planes."
+  },
+  "experimental_rig": {
+    "working_fluid": "air",
+    "material": "aluminium",
+    "straight_pipe_internal_diameter_mm": 25.4,
+    "straight_pipe_lengths_mm": {
+      "upstream": 2540,
+      "downstream": 3050,
+      "interchangeable_upstream_downstream": 3050
+    },
+    "pressure_measurement_locations_diameters": {
+      "upstream": [
+        5,
+        10,
+        50,
+        90
+      ],
+      "downstream": [
+        5,
+        10,
+        20,
+        30,
+        40,
+        50,
+        60,
+        70,
+        90
+      ]
+    },
+    "junction_pressure_taps": {
+      "count": 15,
+      "description": "Three taps between branch legs and six on either side along main and branch legs; see thesis Figure 3.12."
+    },
+    "tested_mass_flow_rate_range_kg_per_s": [
+      0.0071,
+      0.0482
+    ],
+    "reynolds_number_range": [
+      19800,
+      126200
+    ]
+  },
+  "flow_configurations": {
+    "dividing": {
+      "description": "One common leg feeds two branch legs.",
+      "oneflow_roles": {
+        "inlet": "leg_3",
+        "outlet_1": "leg_1",
+        "outlet_2": "leg_2"
+      },
+      "symmetric_flow_ratio": "Q1/Q3 approximately 0.5",
+      "branch_flow_ratio_cases": [
+        0.1,
+        0.3,
+        0.5,
+        0.7,
+        0.9
+      ],
+      "branch_flow_ratio_mass_flow_rates_kg_per_s": [
+        0.0123,
+        0.036
+      ]
+    },
+    "combining": {
+      "description": "Two branch legs merge into one common leg.",
+      "oneflow_roles": {
+        "inlet": [
+          "leg_1",
+          "leg_2"
+        ],
+        "outlet": "leg_3"
+      },
+      "symmetric_flow_ratio": "Q1/Q3 approximately 0.5",
+      "branch_flow_ratio_cases": [
+        0.1,
+        0.3,
+        0.5,
+        0.7,
+        0.9
+      ],
+      "branch_flow_ratio_mass_flow_rates_kg_per_s": [
+        0.0123,
+        0.036
+      ]
+    }
+  },
+  "validation_quantities": [
+    "static_pressure_distribution",
+    "pressure_gradient",
+    "equivalent_length_over_diameter",
+    "total_pressure_loss_coefficient"
+  ],
+  "data_status": {
+    "source_thesis_available": true,
+    "published_experimental_results": true,
+    "published_cfd_comparison": true,
+    "machine_readable_digitization": "pending",
+    "raw_measurement_files_in_repository": false
+  },
+  "implementation_matrix": {
+    "route_order": [
+      "occ_native",
+      "occ_to_stl",
+      "manual_stl",
+      "generic_planar_cut"
+    ],
+    "implementation_order": [
+      "python",
+      "hybrid",
+      "cpp"
+    ],
+    "status": "scaffold_only_not_runnable",
+    "note": "All 12 slots are scaffolded. Do not register as runnable Case Catalog entries or report as implemented until independent route/language CORE and stage evidence are complete."
+  }
+}
