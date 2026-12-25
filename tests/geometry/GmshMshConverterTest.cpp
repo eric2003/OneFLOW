@@ -115,16 +115,40 @@ TEST(GmshMshConverterTest, DoesNotOverwriteExistingDestination)
         std::ofstream output(destination);
         output << "keep";
     }
-    EXPECT_THROW(
+    std::string errorMessage;
+    try
+    {
         ONEFLOW::ConvertGmshMshFile(
             "missing-gmsh-executable", TwoQuadsFixture(), destination,
-            ONEFLOW::GmshMshFormat::Msh22),
-        std::runtime_error);
-    std::ifstream input(destination);
-    std::string content;
-    input >> content;
+            ONEFLOW::GmshMshFormat::Msh22);
+        FAIL() << "Expected conversion to reject an existing destination";
+    }
+    catch (const std::runtime_error& error)
+    {
+        errorMessage = error.what();
+    }
+
+    EXPECT_NE(
+        errorMessage.find("destination already exists"),
+        std::string::npos)
+        << "Unexpected failure reason: " << errorMessage;
+
+    std::ifstream input(destination, std::ios::binary);
+    ASSERT_TRUE(input) << "Existing destination disappeared";
+    const std::string content{
+        std::istreambuf_iterator<char>(input),
+        std::istreambuf_iterator<char>()
+    };
     EXPECT_EQ(content, "keep");
 
+    std::size_t entryCount = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(directory.Path()))
+    {
+        (void)entry;
+        ++entryCount;
+    }
+    EXPECT_EQ(entryCount, 1u)
+        << "Rejected conversion must not leave temporary output files";
 }
 
 TEST(GmshMshConverterTest, ReportsUnavailableGmshExecutable)
