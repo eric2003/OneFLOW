@@ -23,7 +23,8 @@ License
 
 #include <gtest/gtest.h>
 
-#include <chrono>\n#include <string>
+#include <chrono>
+#include <string>
 #include <vector>
 
 namespace
