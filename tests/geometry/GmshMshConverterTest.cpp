@@ -204,7 +204,7 @@ TEST(GmshMshConverterTest, ConvertsBothSupportedVersionsAndPreservesMeshSemantic
 {
     std::string executable;
     {
-        const TestStage stage( "resolve Gmsh executable" );
+        TestStage stage( "resolve Gmsh executable" );
         const char* configuredExecutable = std::getenv( "GMSH_EXECUTABLE" );
         if ( configuredExecutable != nullptr )
             executable = configuredExecutable;
@@ -230,14 +230,14 @@ TEST(GmshMshConverterTest, ConvertsBothSupportedVersionsAndPreservesMeshSemantic
 
     ONEFLOW::GmshMshConversionReport to22;
     {
-        const TestStage stage( "convert MSH 4.1 -> 2.2" );
+        TestStage stage( "convert MSH 4.1 -> 2.2" );
         to22 = ONEFLOW::ConvertGmshMshFile(
             executable, fixture, msh22, ONEFLOW::GmshMshFormat::Msh22 );
         stage.Complete();
     }
 
     {
-        const TestStage stage( "validate converted MSH 2.2" );
+        TestStage stage( "validate converted MSH 2.2" );
         ASSERT_EQ( to22.sourceFormat, ONEFLOW::GmshMshFormat::Msh41 );
         ASSERT_EQ( to22.convertedMesh.version, "2.2" );
         ASSERT_EQ( to22.sourceMesh.nodeCount, to22.convertedMesh.nodeCount );
@@ -251,14 +251,14 @@ TEST(GmshMshConverterTest, ConvertsBothSupportedVersionsAndPreservesMeshSemantic
 
     ONEFLOW::GmshMshConversionReport to41;
     {
-        const TestStage stage( "convert MSH 2.2 -> 4.1" );
+        TestStage stage( "convert MSH 2.2 -> 4.1" );
         to41 = ONEFLOW::ConvertGmshMshFile(
             executable, msh22, roundTrip41, ONEFLOW::GmshMshFormat::Msh41 );
         stage.Complete();
     }
 
     {
-        const TestStage stage( "validate round-trip MSH 4.1" );
+        TestStage stage( "validate round-trip MSH 4.1" );
         ASSERT_EQ( to41.sourceFormat, ONEFLOW::GmshMshFormat::Msh22 );
         ASSERT_EQ( to41.convertedMesh.version, "4.1" );
         ASSERT_EQ( to41.sourceMesh.nodeCount, to41.convertedMesh.nodeCount );
@@ -278,7 +278,7 @@ TEST(GmshMshConverterTest, ConvertsBothSupportedVersionsAndPreservesMeshSemantic
     }
 
     {
-        const TestStage stage( "verify output files" );
+        TestStage stage( "verify output files" );
         ASSERT_TRUE( std::filesystem::is_regular_file( msh22 ) )
             << "Gmsh did not leave the MSH 2.2 output";
         ASSERT_TRUE( std::filesystem::is_regular_file( roundTrip41 ) )
