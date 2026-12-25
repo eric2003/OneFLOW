@@ -124,7 +124,7 @@ TEST(GmshMshConverterTest, DoesNotOverwriteExistingDestination)
     std::string content;
     input >> content;
     EXPECT_EQ(content, "keep");
-    
+
 }
 
 TEST(GmshMshConverterTest, ReportsUnavailableGmshExecutable)
