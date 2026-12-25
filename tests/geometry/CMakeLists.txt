@@ -328,9 +328,6 @@ endif()
 # outer CTest timeout as a final guard against a hung external process.
 gtest_discover_tests(GmshMshConverterTest
     DISCOVERY_MODE PRE_TEST
-)
-set_tests_properties(
-    GmshMshConverterTest.ConvertsBothSupportedVersionsAndPreservesMeshSemantics
     PROPERTIES TIMEOUT 120
 )
 add_oneflow_gtest(StlVertexWeldingTest StlVertexWeldingTest.cpp)
