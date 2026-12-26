@@ -65,8 +65,8 @@ def build_geometry_model(
         raise ValueError(f"Invalid {flow_configuration} leg-length mapping")
     if set(mapping.values()) != {"upstream", "downstream"}:
         raise ValueError(f"{flow_configuration} must map every leg to upstream/downstream")
-    upstream_diameters = float(length_data.get("upstream", 0.0))
-    downstream_diameters = float(length_data.get("downstream", 0.0))
+    upstream_diameters = float(length_data.get("upstream_legs", 0.0))
+    downstream_diameters = float(length_data.get("downstream_legs", 0.0))
     if min(upstream_diameters, downstream_diameters) <= 0.0:
         raise ValueError("Upstream and downstream CFD lengths must be positive")
 

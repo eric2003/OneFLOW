@@ -255,6 +255,7 @@ _PYTHON_UNIT_TESTS = (
     ("Circular-duct manual STL T-junction tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_pipe_tee_circular_manual")),
     ("Circular-duct OCC Native C++ route tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_circular_tee_occ_native_cpp")),
     ("Circular-duct route validation tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_circular_tee_route_validation")),
+    ("Crawford 2005 Y-junction OCC Native tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_y_junction_occ_native")),
     ("Circular-duct Manual STL remeshing and volume-mesh tests", ("-m", "unittest", "grid.tests.python.stl_to_gmsh.test_circular_tee_manual_remeshing")),
     ("STL surface validation tests", ("-m", "unittest", "grid.tests.python.stl_import.test_surface_validation")),
     ("STL surface validation contract tests", ("-m", "unittest", "grid.tests.python.stl_import.test_surface_validation_contract")),

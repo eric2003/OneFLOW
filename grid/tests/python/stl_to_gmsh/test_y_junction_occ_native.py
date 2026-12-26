@@ -60,6 +60,11 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
         )
 
     def test_crawford_50d_70d_lengths_follow_dividing_and_combining_roles(self):
+        length_data = self.benchmark["geometry"]["computational_leg_lengths"]
+        self.assertEqual(length_data["upstream_legs"], 50)
+        self.assertEqual(length_data["downstream_legs"], 70)
+        self.assertNotIn("upstream", length_data)
+        self.assertNotIn("downstream", length_data)
         dividing = build_geometry_model(self.benchmark, "dividing")["legs"]
         combining = build_geometry_model(self.benchmark, "combining")["legs"]
         self.assertEqual(

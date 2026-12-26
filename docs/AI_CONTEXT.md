@@ -2832,3 +2832,17 @@ geometry or meshing defect before implementing the remaining Python routes.
   label conflated the geometry plane with the mirror plane and is superseded.
 - The OCC model now validates the benchmark port identities, branch direction
   rule, geometry plane and reflection plane before generating geometry.
+
+
+## 2026-12-26 continuation: align Y-junction length reader with benchmark schema
+
+- The first cross-platform real-Gmsh run exposed a configuration contract bug
+  before OCC startup: the benchmark's documented fields are
+  `upstream_legs` and `downstream_legs`, while the model reader incorrectly
+  looked for `upstream` and `downstream`. The reader now consumes the exact
+  benchmark field names; the 50D/70D values and flow-role mapping are unchanged.
+- Strengthened the focused length test to assert the exact source schema and
+  reject the shortened aliases, preventing this mismatch from recurring.
+- Registered the new Y-junction unittest module in the GUI's explicit Python
+  test execution registry. The change-aware verification gate had correctly
+  rejected the unregistered test file.
