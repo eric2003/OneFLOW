@@ -134,7 +134,7 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
             for stage in ("source_geometry_generation", "volume_mesh_generation"):
                 records = [
                     json.loads(line)
-                    for line in (event_dir / f"{stage}.events.jsonl").read_text(encoding="utf-8").splitlines()
+                    for line in (event_dir / f"{stage}.dividing.events.jsonl").read_text(encoding="utf-8").splitlines()
                 ]
                 self.assertEqual([item["event"] for item in records], ["stage_start", "stage_end"])
                 self.assertEqual([item["status"] for item in records], ["RUNNING", "PASS"])
@@ -143,6 +143,56 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
                 self.assertEqual({item["implementation_id"] for item in records},
                                  {"pipe_y_junction.crawford_2005.occ_native"})
             self.assertTrue((event_dir / "implementation_execution.log").is_file())
+
+
+    def test_both_flow_runs_keep_separate_event_evidence(self):
+        with TemporaryDirectory() as temporary:
+            workspace = Path(temporary) / "case"
+            groups = [
+                {"dimension": 2, "name": name, "element_count": 20}
+                for name in ("wall", "leg_1", "leg_2", "leg_3")
+            ] + [{"dimension": 3, "name": "fluid_domain", "element_count": 100}]
+            summary = {
+                "format": "4.1", "nodes": 50, "elements": 120,
+                "triangle_elements": 80, "tetrahedron_elements": 40,
+                "physical_groups": groups,
+            }
+
+            def fake_gmsh(command, **_kwargs):
+                output = Path(command[command.index("-o") + 1])
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_text("mock MSH 4.1", encoding="ascii")
+                return SimpleNamespace(stdout="", stderr="", returncode=0)
+
+            with (
+                patch.object(RUNNER_MODULE.subprocess, "run", side_effect=fake_gmsh),
+                patch.object(RUNNER_MODULE, "inspect_msh4", return_value=summary),
+            ):
+                RUNNER_MODULE.run_case(workspace, flow_configuration="dividing")
+                RUNNER_MODULE.run_case(
+                    workspace, flow_configuration="combining", refresh_events=False
+                )
+
+            for flow in ("dividing", "combining"):
+                for stage in ("source_geometry_generation", "volume_mesh_generation"):
+                    event_file = (
+                        workspace / "events" / f"{stage}.{flow}.events.jsonl"
+                    )
+                    records = [
+                        json.loads(line)
+                        for line in event_file.read_text(encoding="utf-8").splitlines()
+                    ]
+                    self.assertEqual(
+                        [record["event"] for record in records],
+                        ["stage_start", "stage_end"],
+                    )
+                    self.assertEqual(records[-1]["status"], "PASS")
+            self.assertTrue(
+                (workspace / "results/crawford_2005_y_junction_dividing.msh").is_file()
+            )
+            self.assertTrue(
+                (workspace / "results/crawford_2005_y_junction_combining.msh").is_file()
+            )
 
     def test_gui_default_generates_both_flow_configurations(self):
         parsed = RUNNER_MODULE.build_parser().parse_args([
@@ -161,7 +211,7 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
                 RUNNER_MODULE.run_case(workspace, gmsh="gmsh")
             records = [
                 json.loads(line)
-                for line in (workspace / "events/volume_mesh_generation.events.jsonl")
+                for line in (workspace / "events/volume_mesh_generation.dividing.events.jsonl")
                 .read_text(encoding="utf-8").splitlines()
             ]
             self.assertEqual([item["event"] for item in records], ["stage_start", "stage_end"])

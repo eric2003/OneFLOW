@@ -78,6 +78,8 @@ def run_case(
     mesh_size_mm: float = 5.08,
     flow_configuration: str = "dividing",
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+    *,
+    refresh_events: bool = True,
 ) -> Path:
     """Generate the selected flow-domain variant in an external user workspace."""
     if not math.isfinite(mesh_size_mm) or mesh_size_mm <= 0.0:
@@ -95,7 +97,9 @@ def run_case(
     events = workspace / "events"
     inputs.mkdir(parents=True, exist_ok=True)
     results.mkdir(parents=True, exist_ok=True)
-    refresh_implementation_event_directory(events)
+    events.mkdir(parents=True, exist_ok=True)
+    if refresh_events:
+        refresh_implementation_event_directory(events)
 
     geometry_file = inputs / f"crawford_2005_y_junction_{flow_configuration}.geo"
     mesh_file = results / f"crawford_2005_y_junction_{flow_configuration}.msh"
@@ -107,7 +111,7 @@ def run_case(
     report_file.unlink(missing_ok=True)
 
     with ImplementationStageEvent(
-        events / "source_geometry_generation.events.jsonl",
+        events / f"source_geometry_generation.{flow_configuration}.events.jsonl",
         "source_geometry_generation",
         implementation_id=IMPLEMENTATION_ID,
         module="y_junction_occ",
@@ -131,7 +135,7 @@ def run_case(
 
     executable = shutil.which(gmsh) or gmsh
     with ImplementationStageEvent(
-        events / "volume_mesh_generation.events.jsonl",
+        events / f"volume_mesh_generation.{flow_configuration}.events.jsonl",
         "volume_mesh_generation",
         implementation_id=IMPLEMENTATION_ID,
         module="run_case",
@@ -208,10 +212,11 @@ def main(argv: list[str] | None = None) -> int:
             if args.flow_configuration == "both"
             else (args.flow_configuration,)
         )
-        for configuration in configurations:
+        for index, configuration in enumerate(configurations):
             run_case(
                 args.case_directory, args.gmsh, args.mesh_size_mm,
                 configuration, args.timeout_seconds,
+                refresh_events=(index == 0),
             )
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         parser.exit(2, f"Y-junction occ_native failed: {error}\n")
