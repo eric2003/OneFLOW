@@ -4544,5 +4544,61 @@ class ExecutionProgressProtocolTest(unittest.TestCase):
         ))
 
 
+class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
+    def test_crawford_2005_y_junction_is_visible_and_runnable_in_mesh_to_cfd_gui(self):
+        from tools.oneflow_gui.mesh_validation_dialog import MeshValidationDialog
+
+        root = Path(__file__).resolve().parents[2]
+        case_id = "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native"
+        expected_title = (
+            "Y-Junction — Crawford (2005), 60° Circular "
+            "(Dividing + Combining)"
+        )
+
+        choices = dict(mesh_case_choices(root))
+        self.assertEqual(choices[case_id], expected_title)
+        grouped = {
+            selected_id: title
+            for dimension, cases in mesh_case_groups(root)
+            if dimension == "3D"
+            for selected_id, title in cases
+        }
+        self.assertEqual(grouped[case_id], expected_title)
+
+        dialog = MeshValidationDialog(root)
+        try:
+            items = dialog._case_items[case_id]
+            self.assertEqual(len(items), 1)
+            item = items[0]
+            self.assertEqual(item.parent().text(0), "Python")
+            self.assertEqual(
+                item.text(0),
+                expected_title + " (Python)",
+            )
+            self.assertFalse(item.isDisabled())
+            self.assertEqual(
+                item.data(0, Qt.ItemDataRole.UserRole + 1),
+                "python_reference",
+            )
+        finally:
+            dialog.close()
+            dialog.deleteLater()
+
+        steps = build_mesh_validation_cases(
+            root, case_id, "laminar_flat_plate",
+            implementation_id="python_reference",
+        )
+        self.assertEqual(
+            [step["id"] for step in steps],
+            ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow", "oneflow_cfd_solve"],
+        )
+        self.assertTrue(
+            mesh_case_requires_oneflow_executable(
+                root, case_id, implementation_id="python_reference"
+            )
+        )
+
+
+
 if __name__ == "__main__":
     unittest.main()

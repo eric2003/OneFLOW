@@ -4675,7 +4675,7 @@
     },
     {
       "id": "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native",
-      "title": "Crawford (2005) 60° Circular Y-Junction — Python OCC Native (Dividing + Combining)",
+      "title": "Y-Junction — Crawford (2005), 60° Circular (Dividing + Combining)",
       "directory": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_native",
       "group": "STL to Gmsh",
       "execution": {

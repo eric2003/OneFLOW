@@ -176,6 +176,32 @@ production mesh-density recommendation. The four routes remain separate
 evidence so a successful route cannot mask a failure in another.
 
 
+
+3-D Y-junction internal flow
+----------------------------
+
+The Crawford (2005) 60-degree circular Y-junction is registered in the 3-D
+**Mesh-to-CFD Validation** selector as **Y-Junction — Crawford (2005), 60°
+Circular (Dividing + Combining)**. The current selectable producer is the
+verified Python OpenCASCADE native route. One GUI run generates both the
+dividing and combining configurations while retaining the three geometric
+port identities as separate dimension-2 Physical Groups: ``leg_1``,
+``leg_2`` and ``leg_3``. The dimension-3 fluid volume is registered as
+``fluid_domain``.
+
+The Y-junction is a distinct benchmark geometry family
+(``pipe_y_junction``), not a T-junction variant. Its GUI entry, geometry
+asset identity and implementation selection are catalog-driven. The other
+Y-junction construction routes remain unselectable until their implementations
+are independently verified; registering this entry does not imply parity
+across Python, Hybrid and C++.
+
+The selected mesh continues through the shared Gmsh-to-CGNS,
+CGNS-to-OneFLOW and bounded Laminar Flat Plate CFD smoke stages. This confirms
+the software handoff and solver execution only; it is not a validation of
+Y-junction flow accuracy or mesh independence.
+
+
 3-D T-junction internal flow
 -----------------------------
 
