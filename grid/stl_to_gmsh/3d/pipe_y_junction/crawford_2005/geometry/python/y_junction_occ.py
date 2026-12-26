@@ -122,6 +122,9 @@ def build_geo_text(
         )
     lines.extend([
         "fluid[] = BooleanUnion{ Volume{1}; Delete; }{ Volume{2,3}; Delete; };",
+        "If (#fluid[] != 1)",
+        '  Error("Crawford Y-junction OCC union must produce exactly one fluid volume.");',
+        "EndIf",
         "surfaces[] = Boundary{ Volume{fluid[]}; };",
         f"eps = {epsilon:.12g};",
     ])
@@ -132,6 +135,11 @@ def build_geo_text(
             f"{{{x-radius-epsilon:.12g}, {y-radius-epsilon:.12g}, {z-radius-epsilon:.12g}, "
             f"{x+radius+epsilon:.12g}, {y+radius+epsilon:.12g}, {z+radius+epsilon:.12g}}};"
         )
+        lines.extend([
+            f"If (#{leg_id}[] != 1)",
+            f'  Error("Y-junction port {leg_id} must resolve to exactly one end-cap surface.");',
+            "EndIf",
+        ])
     lines.append("wall[] = surfaces[];")
     for leg_id in LEG_IDS:
         lines.append(f"wall[] -= {leg_id}[];")

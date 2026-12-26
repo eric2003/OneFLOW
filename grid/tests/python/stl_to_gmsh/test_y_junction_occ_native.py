@@ -68,6 +68,9 @@ class CrawfordYJunctionOccNativeTest(unittest.TestCase):
         geo = build_geo_text(self.benchmark, "dividing", 5.08)
         self.assertIn("Mesh.MshFileVersion = 4.1;", geo)
         self.assertIn("BooleanUnion", geo)
+        self.assertIn("If (#fluid[] != 1)", geo)
+        for name in ("leg_1", "leg_2", "leg_3"):
+            self.assertIn(f"If (#{name}[] != 1)", geo)
         self.assertIn('Physical Surface("wall", 1)', geo)
         for name, tag in (("leg_1", 2), ("leg_2", 3), ("leg_3", 4)):
             self.assertIn(f'Physical Surface("{name}", {tag})', geo)

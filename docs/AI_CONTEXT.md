@@ -2778,3 +2778,14 @@ geometry or meshing defect before implementing the remaining Python routes.
   diagnostic artifact. This integration has been scheduled, not yet verified;
   exact-commit Actions results and actual mesh output still determine whether
   the OCC geometry is accepted.
+
+
+## 2026-12-26 continuation: enforce OCC topology cardinality before meshing
+
+- Tightened the generated GEO contract: the OCC BooleanUnion must yield exactly
+  one volume, and each geometric port selector must resolve to exactly one
+  terminal cap surface. Gmsh now stops with a specific error before meshing if
+  either topological condition is violated.
+- Extended the pure contract test to assert these guards are present. The
+  real dividing/combining Gmsh integration queued in the preceding commit will
+  exercise the guards against the actual OCC kernel and mesh.
