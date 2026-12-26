@@ -4614,7 +4614,7 @@ class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
                     )
                     self.assertTrue(all(item.isDisabled() for item in items))
                     self.assertTrue(all(
-                        "(Not Implemented)" in item.text(0)
+                        "does not permit execution" in item.toolTip(0)
                         for item in items
                     ))
         finally:
