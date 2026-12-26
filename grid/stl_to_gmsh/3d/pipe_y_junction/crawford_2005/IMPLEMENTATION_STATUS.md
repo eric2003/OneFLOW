@@ -34,8 +34,13 @@ The values and source provenance are recorded in `automatic_tetrahedra/benchmark
 The geometric core uses stable port identities `leg_1`, `leg_2`, and
 `leg_3`. The included 60-degree angle is between legs 1 and 2, which are
 symmetric about the leg-3 axis. Dividing/combining flow roles are separate
-benchmark mappings; CFD adapters will map those identities to inlet/outlet
-semantics without changing the geometry model.
+benchmark mappings. The generated MSH uses semantic Physical Groups:
+``wall``, ``inflow``, and ``outflow``. Dividing assigns leg 3 to
+``inflow`` and legs 1/2 to ``outflow``; combining reverses those roles.
+The stable leg-to-role mapping is retained in the generated geometry report.
+The Gmsh-to-CGNS converter therefore writes standard ``BCWall``,
+``BCInflow``, and ``BCOutflow`` types instead of treating the named legs
+as unknown ``UserDefined`` boundaries.
 
 ## Completion requirements
 
@@ -48,7 +53,8 @@ semantics without changing the geometry model.
 - [ ] Hybrid implementations where Python and C++ both perform substantive
       CORE work; a Python launcher alone does not qualify.
 - [ ] Independent Native C++ CORE for all four routes.
-- [ ] Shared CFD boundary adapter for dividing/combining port-role mappings.
+- [x] Flow-dependent semantic boundary groups for dividing/combining, with
+      standard CGNS BCWall/BCInflow/BCOutflow conversion.
 - [ ] Stage-level event evidence and failure/interruption tests for every route.
 - [ ] Mesh-quality acceptance, CGNS handoff, and CFD physical validation.
 - [ ] Digitized experimental pressure data with figure/table provenance.
