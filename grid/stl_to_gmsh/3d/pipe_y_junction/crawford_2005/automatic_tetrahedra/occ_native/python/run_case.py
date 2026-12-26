@@ -235,8 +235,7 @@ def main(argv: list[str] | None = None) -> int:
                 refresh_events=(index == 0),
             )
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
-        parser.exit(2, f"Y-junction occ_native failed: {error}
-")
+        parser.exit(2, f"Y-junction occ_native failed: {error}\n")
     return 0
 
 
