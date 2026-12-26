@@ -100,7 +100,8 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
 
     def test_geometry_only_multi_plane_json_exports_patches_without_region_manifest(self):
         planes = [
-            {"name": "left_port", "point": [-1.5, 0.0, 0.0], "normal": [1.0, 0.0, 0.0]},
+            {"name": "left_port", "point": [-1.5, 0.0, 0.0], "normal": [1.0, 0.0, 0.0],
+             "keep_positive": True},
             {"name": "right_port", "point": [1.5, 0.0, 0.0], "normal": [1.0, 0.0, 0.0],
              "keep_positive": False},
         ]
@@ -128,6 +129,7 @@ class GenericStlSurfaceCutTest(unittest.TestCase):
     def test_partial_multi_plane_boundary_mapping_is_rejected(self):
         planes = [
             {"name": "left", "point": [-1.5, 0.0, 0.0], "normal": [1.0, 0.0, 0.0],
+             "keep_positive": True,
              "boundary": {"subregion_name": "left_port", "parent_region": "inflow"}},
             {"name": "right", "point": [1.5, 0.0, 0.0], "normal": [1.0, 0.0, 0.0],
              "keep_positive": False},

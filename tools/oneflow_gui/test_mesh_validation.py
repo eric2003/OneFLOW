@@ -4755,8 +4755,15 @@ class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
         )
         self.assertEqual(
             [step["id"] for step in steps],
-            ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow"],
+            [
+                "stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow",
+                "oneflow_cfd_solve",
+            ],
         )
+        self.assertEqual(steps[-1]["depends_on"], ["cgns_to_oneflow"])
+        self.assertEqual(steps[-1]["inputs"][0]["artifact"], "oneflow_grid")
+        lifecycle = mesh_case_lifecycle_summary(root, case_id)
+        self.assertIn("cfd_smoke", lifecycle["verification_stages"])
         self.assertTrue(
             mesh_case_requires_oneflow_executable(
                 root, case_id, implementation_id="python_reference"

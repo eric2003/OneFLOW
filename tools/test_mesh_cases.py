@@ -206,7 +206,17 @@ class MeshCaseCatalogTest(unittest.TestCase):
                 case_dir = REPOSITORY_ROOT / entry["directory"]
                 execution = entry.get("execution")
                 if isinstance(execution, dict) and execution.get("kind") == "python":
-                    self.assertTrue(execution.get("script"))
+                    variants = execution.get("implementations", [])
+                    executable_variants = [
+                        variant for variant in variants
+                        if variant.get("status") not in {"Not Implemented", "Not Applicable"}
+                    ]
+                    if variants and not executable_variants:
+                        # Metadata-only registrations intentionally have no
+                        # executable script until an implementation is delivered.
+                        self.assertFalse(execution.get("script"))
+                    else:
+                        self.assertTrue(execution.get("script"))
                     self.assertTrue(case_dir.is_dir())
                 elif execution is None:
                     self.assertTrue(case_dir.is_dir())

@@ -3,7 +3,7 @@
   "version": 1,
   "case_id": "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native",
   "contract_version": 1,
-  "verification_scope": "occ_native_msh4_to_cgns_to_oneflow_grid_boundary_ingestion",
+  "verification_scope": "occ_native_msh4_to_cgns_to_oneflow_grid_ingestion_and_cfd_smoke",
   "stages": [
     {
       "id": "geometry",
@@ -160,12 +160,55 @@
           "description": "OneFLOW ingestion preserves all three distinct port region names and maps their CGNS BCInflow/BCOutflow types to the corresponding OneFLOW boundary types, with wall remaining BCWall."
         }
       ]
+    },
+    {
+      "id": "cfd_smoke",
+      "type": "cfd_smoke",
+      "implementation_status": "implemented",
+      "verification_status": "not_run",
+      "depends_on": [
+        "oneflow_ingestion"
+      ],
+      "implementations": [
+        {
+          "id": "oneflow_cfd_runner",
+          "kind": "oneflow",
+          "status": "implemented",
+          "notes": "Uses the shared OneFLOW CFD stage adapter with the selected bounded 3-D smoke configuration."
+        }
+      ],
+      "inputs": [
+        {
+          "id": "oneflow_native_grid",
+          "format": "oneflow-native-grid",
+          "dimension": 3,
+          "topology": "unstructured"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "cfd_smoke_report",
+          "format": "oneflow.cfd-smoke-report"
+        },
+        {
+          "id": "cfd_residuals",
+          "format": "oneflow-residual-data"
+        }
+      ],
+      "acceptance": [
+        {
+          "id": "y_junction.cfd.smoke",
+          "kind": "smoke",
+          "description": "The shared native solver stage runs the configured bounded 3-D smoke case, exits successfully, and produces finite residuals and required result artifacts."
+        }
+      ]
     }
   ],
   "verification_stages": [
     "geometry",
     "volume_mesh",
     "msh_to_cgns",
-    "oneflow_ingestion"
+    "oneflow_ingestion",
+    "cfd_smoke"
   ]
 }
