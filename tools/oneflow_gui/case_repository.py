@@ -65,7 +65,12 @@ def load_cases(repository_root: Path) -> list[CaseDefinition]:
             (case_directory / entry["runtimeConfig"]).resolve()
             if execution_kind == "oneflow" and entry.get("runtimeConfig") else None
         )
-        execution_script = (root / execution["script"]).resolve() if execution_kind == "python" else None
+        script_value = execution.get("script")
+        execution_script = (
+            (root / script_value).resolve()
+            if execution_kind == "python" and isinstance(script_value, str)
+            else None
+        )
         raw_implementations = execution.get("implementations", [])
         if not isinstance(raw_implementations, list):
             raw_implementations = []

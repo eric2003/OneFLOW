@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import os
@@ -4755,6 +4756,78 @@ class YJunctionMeshValidationRegistrationTest(unittest.TestCase):
             )
         )
 
+
+
+class MetadataOnlyPythonCaseCatalogTest(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(__file__).resolve().parents[2]
+        from tools.mesh_cases import load_catalog
+
+        self.catalog_path = self.root / "grid" / "case_catalog.json"
+        self.catalog = load_catalog(self.catalog_path)
+        self.route_ids = (
+            "stl_to_gmsh_pipe_y_junction_crawford_2005_generic_planar_cut",
+            "stl_to_gmsh_pipe_y_junction_crawford_2005_manual_stl",
+            "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_to_stl",
+        )
+
+    def _entry(self, case_id):
+        return copy.deepcopy(next(
+            entry for entry in self.catalog["cases"] if entry["id"] == case_id
+        ))
+
+    def test_scaffold_routes_load_validate_and_remain_non_executable(self):
+        from tools.oneflow_gui.case_repository import (
+            build_case_command, load_cases,
+        )
+        from tools.mesh_cases import validate_case
+
+        cases = {case.case_id: case for case in load_cases(self.root)}
+        for case_id in self.route_ids:
+            with self.subTest(case_id=case_id):
+                entry = self._entry(case_id)
+                self.assertEqual(validate_case(self.root, entry), [])
+                case = cases[case_id]
+                self.assertIsNone(case.execution_script)
+                self.assertEqual(case.implementations, ())
+                with self.assertRaisesRegex(ValueError, "Python execution script is missing"):
+                    build_case_command(
+                        case, case.case_directory,
+                        python_executable=sys.executable,
+                    )
+
+    def test_metadata_only_case_requires_reason_for_every_unimplemented_variant(self):
+        from tools.mesh_cases import validate_case
+
+        entry = self._entry(self.route_ids[0])
+        entry["execution"]["implementations"][0].pop("reason")
+        errors = validate_case(self.root, entry)
+        self.assertTrue(any(
+            "with status 'Not Implemented' requires a non-empty reason" in error
+            for error in errors
+        ))
+
+    def test_implemented_python_case_still_requires_top_level_script(self):
+        from tools.mesh_cases import load_catalog, validate_case
+
+        entry = self._entry("stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native")
+        entry["execution"].pop("script", None)
+        errors = validate_case(self.root, entry)
+        self.assertTrue(any(
+            "Python execution requires a script" in error for error in errors
+        ))
+
+        minimal_catalog = {
+            "schema": self.catalog["schema"],
+            "version": self.catalog["version"],
+            "cases": [{key: value for key, value in entry.items()
+                       if key != "lifecycle_contract"}],
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "case_catalog.json"
+            path.write_text(json.dumps(minimal_catalog), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "must have execution.script"):
+                load_catalog(path)
 
 
 if __name__ == "__main__":

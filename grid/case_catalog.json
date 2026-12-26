@@ -4789,21 +4789,24 @@
             "label": "Python (Not Implemented)",
             "kind": "python",
             "workspace_component": "python",
-            "status": "Not Implemented"
+            "status": "Not Implemented",
+            "reason": "The Python reference implementation has not yet integrated the shared geometry-neutral multi-plane STL cutter, port-identity preservation, and automatic tetrahedral volume-mesh workflow."
           },
           {
             "id": "hybrid",
             "label": "Hybrid (Not Implemented)",
             "kind": "hybrid",
             "workspace_component": "hybrid",
-            "status": "Not Implemented"
+            "status": "Not Implemented",
+            "reason": "The hybrid implementation has not yet delivered both Python and C++ CORE work for multi-plane STL cutting, port-identity preservation, and automatic tetrahedral volume meshing."
           },
           {
             "id": "native_cpp_geometry",
             "label": "Native C++ (Not Implemented)",
             "kind": "cpp",
             "workspace_component": "cpp",
-            "status": "Not Implemented"
+            "status": "Not Implemented",
+            "reason": "The native C++ implementation has not yet implemented multi-plane STL cutting, port-identity preservation, and automatic tetrahedral volume meshing."
           }
         ]
       },
@@ -4899,21 +4902,24 @@
             "label": "Python (Not Implemented)",
             "kind": "python",
             "workspace_component": "python",
-            "status": "Not Implemented"
+            "status": "Not Implemented",
+            "reason": "The Python reference implementation has not yet implemented an independent Crawford Y-junction source-STL generator and its automatic tetrahedral volume-mesh workflow."
           },
           {
             "id": "hybrid",
             "label": "Hybrid (Not Implemented)",
             "kind": "hybrid",
             "workspace_component": "hybrid",
-            "status": "Not Implemented"
+            "status": "Not Implemented",
+            "reason": "The hybrid implementation has not yet delivered independent source-STL generation and volume-mesh CORE work in both Python and C++."
           },
           {
             "id": "native_cpp_geometry",
             "label": "Native C++ (Not Implemented)",
             "kind": "cpp",
             "workspace_component": "cpp",
-            "status": "Not Implemented"
+            "status": "Not Implemented",
+            "reason": "The native C++ implementation has not yet implemented independent Crawford Y-junction source-STL generation and automatic tetrahedral volume meshing."
           }
         ]
       },
@@ -5009,21 +5015,24 @@
             "label": "Python (Not Implemented)",
             "kind": "python",
             "workspace_component": "python",
-            "status": "Not Implemented"
+            "status": "Not Implemented",
+            "reason": "The Python reference implementation has not yet implemented the OCC source-shell export, STL reimport, three-port identity preservation, and volume-mesh workflow."
           },
           {
             "id": "hybrid",
             "label": "Hybrid (Not Implemented)",
             "kind": "hybrid",
             "workspace_component": "hybrid",
-            "status": "Not Implemented"
+            "status": "Not Implemented",
+            "reason": "The hybrid implementation has not yet delivered OCC-to-STL and volume-mesh CORE work in both Python and C++."
           },
           {
             "id": "native_cpp_geometry",
             "label": "Native C++ (Not Implemented)",
             "kind": "cpp",
             "workspace_component": "cpp",
-            "status": "Not Implemented"
+            "status": "Not Implemented",
+            "reason": "The native C++ implementation has not yet implemented OCC source-shell export, STL reimport, three-port identity preservation, and volume meshing."
           }
         ]
       },
