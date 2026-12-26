@@ -609,6 +609,7 @@ def _lifecycle_workflow_limit(
 def build_mesh_validation_cases(
     repository_root: Path, mesh_case_id: str, cfd_template_id: str,
     implementation_id: str | None = None,
+    source_mesh: Path | None = None,
 ) -> list[dict]:
     """Build the current STL -> Gmsh -> CGNS -> OneFLOW -> CFD route."""
     root = Path(repository_root).resolve()
@@ -684,6 +685,13 @@ def build_mesh_validation_cases(
                 mesh_directory = mesh_dir.relative_to(root).as_posix()
     if implementation == "oneflow":
         msh = _setting(mesh_dir / "script/grid.txt", "targetGridFileName")
+    elif source_mesh is not None:
+        # Existing MSH inputs share the same downstream conversion graph,
+        # regardless of whether their producer is a conventional STL route
+        # or a direct OCC-native geometry Case.
+        if source_mesh.suffix.lower() != ".msh":
+            raise ValueError(f"Existing mesh must use the .msh extension: {source_mesh}")
+        msh = f"results/{source_mesh.name}"
     else:
         expected_path = mesh_dir / "expected.json"
         if not expected_path.is_file():
@@ -2362,7 +2370,10 @@ def run_mesh_validation(
         if source_mesh.suffix.lower() != ".msh":
             raise ValueError(f"Existing mesh must use the .msh extension: {source_mesh}")
         inspect_msh4(source_mesh)
-    cases = build_mesh_validation_cases(REPOSITORY_ROOT, mesh_case_id, cfd_template_id, implementation_id)
+    cases = build_mesh_validation_cases(
+        REPOSITORY_ROOT, mesh_case_id, cfd_template_id, implementation_id,
+        source_mesh=source_mesh,
+    )
     plan = build_case_graph_plan(cases, REPOSITORY_ROOT)
     lifecycle_metadata = mesh_case_lifecycle_summary(
         REPOSITORY_ROOT, mesh_case_id

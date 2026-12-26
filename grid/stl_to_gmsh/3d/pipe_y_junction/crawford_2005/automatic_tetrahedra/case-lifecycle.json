@@ -1,0 +1,171 @@
+{
+  "schema": "oneflow.case-lifecycle",
+  "version": 1,
+  "case_id": "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native",
+  "contract_version": 1,
+  "verification_scope": "occ_native_msh4_to_cgns_to_oneflow_grid_boundary_ingestion",
+  "stages": [
+    {
+      "id": "geometry",
+      "type": "geometry",
+      "implementation_status": "implemented",
+      "verification_status": "not_run",
+      "depends_on": [],
+      "implementations": [
+        {
+          "id": "python_occ_native",
+          "kind": "python",
+          "status": "implemented",
+          "entrypoint": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_native/python/run_case.py"
+        }
+      ],
+      "inputs": [
+        {
+          "id": "crawford_y_junction_parameters",
+          "format": "json"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "occ_geometry",
+          "format": "gmsh-geo",
+          "dimension": 3,
+          "topology": "analytic_boolean_union"
+        }
+      ],
+      "acceptance": [
+        {
+          "id": "y_junction.geometry",
+          "kind": "integration",
+          "description": "One shared geometry model supports dividing and combining flow-domain configurations while preserving geometric port identities."
+        }
+      ]
+    },
+    {
+      "id": "volume_mesh",
+      "type": "volume_discretization",
+      "implementation_status": "implemented",
+      "verification_status": "not_run",
+      "depends_on": [
+        "geometry"
+      ],
+      "implementations": [
+        {
+          "id": "gmsh_occ_volume_mesher",
+          "kind": "gmsh",
+          "status": "implemented",
+          "entrypoint": "grid/stl_to_gmsh/3d/pipe_y_junction/crawford_2005/automatic_tetrahedra/occ_native/python/run_case.py"
+        }
+      ],
+      "inputs": [
+        {
+          "id": "occ_geometry",
+          "format": "gmsh-geo",
+          "dimension": 3,
+          "topology": "analytic_boolean_union"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "msh4_volume_mesh",
+          "format": "gmsh-msh4",
+          "dimension": 3,
+          "topology": "unstructured"
+        }
+      ],
+      "acceptance": [
+        {
+          "id": "y_junction.msh4",
+          "kind": "integration",
+          "description": "Both flow configurations produce MSH 4.1 volume meshes with non-empty wall, inflow, outflow and fluid_domain Physical Groups."
+        }
+      ]
+    },
+    {
+      "id": "msh_to_cgns",
+      "type": "format_conversion",
+      "implementation_status": "implemented",
+      "verification_status": "not_run",
+      "depends_on": [
+        "volume_mesh"
+      ],
+      "implementations": [
+        {
+          "id": "shared_gmsh_to_cgns",
+          "kind": "oneflow",
+          "status": "implemented",
+          "notes": "Uses the shared MSH4 reader and CGNS writer."
+        }
+      ],
+      "inputs": [
+        {
+          "id": "msh4_volume_mesh",
+          "format": "gmsh-msh4",
+          "dimension": 3,
+          "topology": "unstructured"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "cgns_mesh",
+          "format": "cgns",
+          "dimension": 3,
+          "topology": "unstructured"
+        }
+      ],
+      "acceptance": [
+        {
+          "id": "y_junction.cgns",
+          "kind": "integration",
+          "description": "CGNS retains the named wall, inflow and outflow BC_t regions and their boundary-face coverage."
+        }
+      ]
+    },
+    {
+      "id": "oneflow_ingestion",
+      "type": "oneflow_ingestion",
+      "implementation_status": "implemented",
+      "verification_status": "not_run",
+      "depends_on": [
+        "msh_to_cgns"
+      ],
+      "implementations": [
+        {
+          "id": "shared_cgns_to_oneflow",
+          "kind": "oneflow",
+          "status": "implemented",
+          "notes": "Uses the shared CGNS-to-OneFLOW unstructured-grid reader."
+        }
+      ],
+      "inputs": [
+        {
+          "id": "cgns_mesh",
+          "format": "cgns",
+          "dimension": 3,
+          "topology": "unstructured"
+        }
+      ],
+      "outputs": [
+        {
+          "id": "oneflow_native_grid",
+          "format": "oneflow-native-grid",
+          "dimension": 3,
+          "topology": "unstructured"
+        }
+      ],
+      "acceptance": [
+        {
+          "id": "y_junction.oneflow_boundaries",
+          "kind": "integration",
+          "description": "OneFLOW ingestion preserves BCInflow, BCOutflow and BCWall semantics and the corresponding named boundary regions."
+        }
+      ]
+    }
+  ],
+  "verification_stages": [
+    "geometry",
+    "volume_mesh",
+    "msh_to_cgns",
+    "oneflow_ingestion"
+  ]
+}

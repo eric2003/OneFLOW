@@ -1504,6 +1504,31 @@ class MeshValidationCatalogTest(unittest.TestCase):
                 Path("OneFLOW"), Path("gmsh"), self.root / "staged",
             )
 
+    def test_y_junction_occ_native_existing_mesh_uses_shared_conversion_graph(self):
+        source_mesh = Path("external") / "crawford_2005_y_junction_combining.msh"
+        cases = build_mesh_validation_cases(
+            self.root,
+            "stl_to_gmsh_pipe_y_junction_crawford_2005_occ_native",
+            "laminar_flat_plate",
+            source_mesh=source_mesh,
+        )
+        self.assertEqual(
+            [step["id"] for step in cases],
+            ["stl_to_gmsh", "gmsh_to_cgns", "cgns_to_oneflow"],
+        )
+        self.assertEqual(
+            cases[0]["outputs"][0]["path"],
+            "results/crawford_2005_y_junction_combining.msh",
+        )
+        self.assertEqual(cases[1]["inputs"][0]["artifact"], "gmsh_mesh")
+        self.assertEqual(cases[1]["outputs"][0]["path"],
+                         "results/crawford_2005_y_junction_combining.cgns")
+        self.assertEqual(cases[2]["inputs"][0]["artifact"], "cgns_mesh")
+        self.assertEqual(
+            cases[2]["outputs"][0]["path"],
+            "results/crawford_2005_y_junction_combining.oneflow.grid",
+        )
+
     def test_circle_external_flow_is_available_to_mesh_to_cfd_validation(self):
         cases = build_mesh_validation_cases(
             self.root, "stl_to_gmsh_circle_external_flow", "laminar_flat_plate"
